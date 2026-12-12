@@ -1021,6 +1021,1515 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00012
+GOTO YQ%Y7%
+:H00012
+SET PLYN=H00013
+GOTO YS%Y6%%YK%
+:H00013
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00014
+GOTO PBIT
+:H00014
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H00015
+GOTO YM%YI%
+:H00015
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H00016
+GOTO PBIT
+:H00016
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H00017
+GOTO PBIT
+:H00017
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00018
+GOTO IN%YI%
+:H00018
+SET YI=%PLYD%
+SET PLYN=H00019
+GOTO IN%Y7%
+:H00019
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0001A
+SET PLYN=H0001B
+GOTO IN%Y6%
+:H0001B
+SET Y6=%PLYD%
+:H0001A
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H0001C
+GOTO YQ%Y7%
+:H0001C
+SET PLYN=H0001D
+GOTO YS%Y6%%YK%
+:H0001D
+SET PLYN=H0001E
+GOTO YM%YI%
+:H0001E
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H0001F
+GOTO PBIT
+:H0001F
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00020
+GOTO PBIT
+:H00020
+GOTO YWS
+:YWC
+SET PLYN=H00021
+GOTO N%YB%
+:H00021
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00022
+GOTO PBIT
+:H00022
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00023
+GOTO IN%YI%
+:H00023
+SET YI=%PLYD%
+SET PLYN=H00024
+GOTO IN%Y7%
+:H00024
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00025
+SET PLYN=H00026
+GOTO IN%Y6%
+:H00026
+SET Y6=%PLYD%
+:H00025
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00027
+IF "%1"=="." GOTO H00028
+IF "%1"=="" GOTO H00028
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00027
+:H00028
+IF NOT "%1"=="." GOTO H00029
+SHIFT
+:H00029
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
+:GR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GQ
+FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
+ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GW
+SET ST%ZA%%ZB%=%PLYS%
+SET SL%ZA%%ZB%0=%R16%
+SET SL%ZA%%ZB%1=%R17%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -16204,6 +17713,1357 @@ SET SH0=0
 SET SH1=2
 SET PLYEX=0
 GOTO %RFIN%
+:PLYTRAP
+ECHO PLYTRAP=%PLYTR%
+:PLYEND
+IF EXIST _PLY.BAT DEL _PLY.BAT
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>MSIL</strong> — <code>msil/net10</code>, <code>msil/net8</code> (identical output — <code>OperatorsShowcase.dll</code> (disassembled))</summary>
+
+**`OperatorsShowcase.dll`** *(disassembled mnemonics)*
+
+```il
+.assembly OperatorsShowcase {}
+
+.class public abstract sealed OperatorsShowcase extends System.Object {
+  .method public hidebysig static uint32 Mix(uint32 value, int32 shift) cil managed {
+    .maxstack 64
+    .locals init ([0] uint32)
+    IL_0000: ldarg.0
+    IL_0001: ldarg.1
+    IL_0002: call uint32 System.Numerics.BitOperations::RotateLeft(uint32, int32)
+    IL_0007: stloc.0
+    IL_0008: ldloc.0
+    IL_0009: ldc.i4 -1640531527
+    IL_000E: xor
+    IL_000F: ldc.i4 -2048144789
+    IL_0014: mul
+    IL_0015: ret
+    IL_0016: ldc.i4.0
+    IL_0017: ret
+  }
+  .method public hidebysig static int32 SafeAdd(int32 a, int32 b) cil managed {
+    .maxstack 64
+    IL_0000: ldarg.0
+    IL_0001: ldarg.1
+    IL_0002: add.ovf
+    IL_0003: ret
+    IL_0004: ldc.i4.0
+    IL_0005: ret
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><strong>JVM</strong> — <code>jvm/21</code>, <code>jvm/17</code>, <code>jvm/8</code> (identical output — <code>OperatorsShowcase.jar</code> (disassembled))</summary>
+
+**`OperatorsShowcase.jar`** *(disassembled mnemonics)*
+
+```text
+// classfile version 65.0
+public class OperatorsShowcase {
+  public <init>()V;
+    Code: stack=1, locals=1
+      0: aload_0
+      1: invokespecial // Method java/lang/Object.<init>:()V
+      4: return
+  public static Mix(II)I;
+    Code: stack=2, locals=3
+      0: iconst_0
+      1: istore_2
+      2: iload_0
+      3: iload_1
+      4: invokestatic // Method java/lang/Integer.rotateLeft:(II)I
+      7: istore_2
+      8: iload_2
+      9: ldc -1640531527
+      11: ixor
+      12: ldc -2048144789
+      14: imul
+      15: ireturn
+  public static SafeAdd(II)I;
+    Code: stack=2, locals=2
+      0: iload_0
+      1: iload_1
+      2: invokestatic // Method java/lang/Math.addExact:(II)I
+      5: ireturn
+}
+```
+
+</details>
+
+<details>
+<summary><strong>C++</strong> — 3 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>cpp/cpp17</code> (<code>operators_showcase.cpp</code>, <code>operators_showcase.hpp</code>)</summary>
+
+**`operators_showcase.cpp`**
+
+```cpp
+#include "operators_showcase.hpp"
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+
+namespace operators_showcase {
+
+namespace {
+
+template <typename T>
+T ply_checked_add(T a, T b) {
+  if constexpr (std::is_signed_v<T>) {
+    if ((b > 0 && a > std::numeric_limits<T>::max() - b) ||
+        (b < 0 && a < std::numeric_limits<T>::min() - b))
+      throw std::overflow_error("integer overflow");
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(a) + static_cast<U>(b));
+  } else {
+    if (a > std::numeric_limits<T>::max() - b)
+      throw std::overflow_error("integer overflow");
+    return static_cast<T>(a + b);
+  }
+}
+
+template <typename T>
+T ply_rotl(T value, std::int32_t count) {
+  using U = std::make_unsigned_t<T>;
+  constexpr unsigned bits = static_cast<unsigned>(sizeof(T) * 8);
+  const unsigned s = static_cast<unsigned>(count) & (bits - 1u);
+  const U u = static_cast<U>(value);
+  return s == 0u ? value : static_cast<T>((u << s) | (u >> (bits - s)));
+}
+
+} // namespace
+
+std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
+  std::uint32_t rotated = ply_rotl<std::uint32_t>(value, shift);
+  return static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(rotated) ^ static_cast<std::uint32_t>(2654435769u))) * static_cast<std::uint32_t>(2246822507u));
+}
+
+std::int32_t safe_add(std::int32_t a, std::int32_t b) {
+  return ply_checked_add<std::int32_t>(a, b);
+}
+
+} // namespace operators_showcase
+```
+
+**`operators_showcase.hpp`**
+
+```cpp
+#pragma once
+
+#include <cstdint>
+
+namespace operators_showcase {
+
+std::uint32_t mix(std::uint32_t value, std::int32_t shift);
+std::int32_t safe_add(std::int32_t a, std::int32_t b);
+
+} // namespace operators_showcase
+```
+
+</details>
+
+<details>
+<summary>Dialects: <code>cpp/cpp20</code>, <code>cpp/cpp23</code> (<code>operators_showcase.cpp</code>, <code>operators_showcase.hpp</code>)</summary>
+
+**`operators_showcase.cpp`**
+
+```cpp
+#include "operators_showcase.hpp"
+#include <bit>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+
+namespace operators_showcase {
+
+namespace {
+
+template <typename T>
+T ply_checked_add(T a, T b) {
+  if constexpr (std::is_signed_v<T>) {
+    if ((b > 0 && a > std::numeric_limits<T>::max() - b) ||
+        (b < 0 && a < std::numeric_limits<T>::min() - b))
+      throw std::overflow_error("integer overflow");
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(a) + static_cast<U>(b));
+  } else {
+    if (a > std::numeric_limits<T>::max() - b)
+      throw std::overflow_error("integer overflow");
+    return static_cast<T>(a + b);
+  }
+}
+
+} // namespace
+
+std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
+  std::uint32_t rotated = static_cast<std::uint32_t>(std::rotl(static_cast<std::uint32_t>(value), static_cast<int>(shift)));
+  return static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(rotated) ^ static_cast<std::uint32_t>(2654435769u))) * static_cast<std::uint32_t>(2246822507u));
+}
+
+std::int32_t safe_add(std::int32_t a, std::int32_t b) {
+  return ply_checked_add<std::int32_t>(a, b);
+}
+
+} // namespace operators_showcase
+```
+
+**`operators_showcase.hpp`**
+
+```cpp
+#pragma once
+
+#include <cstdint>
+
+namespace operators_showcase {
+
+std::uint32_t mix(std::uint32_t value, std::int32_t shift);
+std::int32_t safe_add(std::int32_t a, std::int32_t b);
+
+} // namespace operators_showcase
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>VBScript</strong> — <code>vbscript/5.8</code> (<code>OperatorsShowcase.vbs</code>)</summary>
+
+```vbscript
+Option Explicit
+
+Function ply_i32(ByVal x)
+  Dim m
+  m = CDbl(x)
+  m = m - Int(m / 4294967296.0) * 4294967296.0
+  If m >= 2147483648.0 Then m = m - 4294967296.0
+  ply_i32 = CLng(m)
+End Function
+
+Function ply_u32(ByVal x)
+  Dim m
+  m = CDbl(x)
+  ply_u32 = m - Int(m / 4294967296.0) * 4294967296.0
+End Function
+
+Function ply_mul32(ByVal a, ByVal b)
+  Dim ua, ub, al, ah, bl, bh, lo, md
+  ua = ply_u32(a)
+  ub = ply_u32(b)
+  al = ua - Int(ua / 65536.0) * 65536.0
+  ah = Int(ua / 65536.0)
+  bl = ub - Int(ub / 65536.0) * 65536.0
+  bh = Int(ub / 65536.0)
+  lo = al * bl
+  md = ah * bl + al * bh
+  md = md - Int(md / 65536.0) * 65536.0
+  ply_mul32 = ply_i32(lo + md * 65536.0)
+End Function
+
+Function ply_or32(ByVal a, ByVal b)
+  ply_or32 = ply_i32(a) Or ply_i32(b)
+End Function
+
+Function ply_xor32(ByVal a, ByVal b)
+  ply_xor32 = ply_i32(a) Xor ply_i32(b)
+End Function
+
+Function ply_shl32(ByVal a, ByVal n)
+  Dim s, p, u
+  s = ply_i32(n) And 31
+  If s = 0 Then
+    ply_shl32 = ply_i32(a)
+    Exit Function
+  End If
+  p = 2.0 ^ (32 - s)
+  u = ply_u32(a)
+  u = u - Int(u / p) * p
+  ply_shl32 = ply_i32(u * (2.0 ^ s))
+End Function
+
+Function ply_ushr32(ByVal a, ByVal n)
+  Dim s
+  s = ply_i32(n) And 31
+  If s = 0 Then
+    ply_ushr32 = ply_u32(a)
+    Exit Function
+  End If
+  ply_ushr32 = Int(ply_u32(a) / (2.0 ^ s))
+End Function
+
+Function ply_chk_range(ByVal v, ByVal lo, ByVal hi)
+  Dim d
+  d = CDbl(v)
+  If d < lo Or d > hi Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
+  ply_chk_range = d
+End Function
+
+Function ply_rotl32(ByVal x, ByVal n, ByVal isSigned)
+  Dim s, r
+  s = ply_i32(n) And 31
+  If s = 0 Then
+    If isSigned Then ply_rotl32 = ply_i32(x) Else ply_rotl32 = ply_u32(x)
+    Exit Function
+  End If
+  r = ply_or32(ply_shl32(x, s), ply_ushr32(x, 32 - s))
+  If isSigned Then ply_rotl32 = r Else ply_rotl32 = ply_u32(r)
+End Function
+
+
+Function Mix(ByVal value, ByVal shift)
+  Dim rotated
+  rotated = ply_rotl32(value, shift, False)
+  Mix = ply_u32(ply_mul32(ply_u32(ply_xor32(rotated, CDbl(2654435769.0))), CDbl(2246822507.0)))
+  Exit Function
+End Function
+
+Function SafeAdd(ByVal a, ByVal b)
+  SafeAdd = ply_i32(ply_chk_range(CDbl(a) + CDbl(b), -2147483648.0, 2147483647.0))
+  Exit Function
+End Function
+```
+
+</details>
+
+<details>
+<summary><strong>Visual Basic (VB6/VBA, VB.NET)</strong> — 14 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialects: <code>visualbasic/vb6</code>, <code>visualbasic/vba6</code>, <code>visualbasic/vba7</code>, <code>visualbasic/vba7-64</code> (<code>OperatorsShowcase.bas</code>)</summary>
+
+```vb
+Attribute VB_Name = "OperatorsShowcase"
+' OperatorsShowcase: generated by polypiler. Change the source, not this file.
+' Visual Basic profile: visualbasic/vb6 (Visual Basic 6.0).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+Option Explicit
+
+Public Function Mix(ByVal value As Long, ByVal shift As Long) As Long
+    Dim rotated As Long
+    Dim value2 As Long
+    Dim count As Long
+    Dim rotateLeft32 As Long
+    Mix = PlyMul32(PlyShl32(value, shift) Or PlyShr32(value, PlyNeg32(shift) And 31) Xor &H9E3779B9, &H85EBCA6B)
+End Function
+
+Public Function SafeAdd(ByVal a As Long, ByVal b As Long) As Long
+    SafeAdd = CLng(a + b)
+End Function
+
+Private Function PlyWrap32(ByVal d As Double) As Long
+    d = d - Int(d / 4294967296#) * 4294967296#
+    If d >= 2147483648# Then
+        d = d - 4294967296#
+    End If
+    PlyWrap32 = CLng(d)
+End Function
+
+Private Function PlyU32(ByVal a As Long) As Double
+    If a < 0 Then
+        PlyU32 = CDbl(a) + 4294967296#
+    Else
+        PlyU32 = CDbl(a)
+    End If
+End Function
+
+Private Function PlyMul32(ByVal a As Long, ByVal b As Long) As Long
+    Dim ua As Double, ub As Double, al As Double, ah As Double, bl As Double, bh As Double, middle As Double
+    ua = PlyU32(a)
+    ub = PlyU32(b)
+    ah = Int(ua / 65536#)
+    al = ua - ah * 65536#
+    bh = Int(ub / 65536#)
+    bl = ub - bh * 65536#
+    middle = ah * bl + al * bh
+    middle = middle - Int(middle / 65536#) * 65536#
+    PlyMul32 = PlyWrap32(al * bl + middle * 65536#)
+End Function
+
+Private Function PlyNeg32(ByVal a As Long) As Long
+    If a = &H80000000 Then
+        PlyNeg32 = a
+    Else
+        PlyNeg32 = -a
+    End If
+End Function
+
+Private Function PlyShl32(ByVal a As Long, ByVal n As Long) As Long
+    PlyShl32 = PlyWrap32(PlyU32(a) * 2 ^ (n And 31))
+End Function
+
+Private Function PlyShr32(ByVal a As Long, ByVal n As Long) As Long
+    PlyShr32 = PlyWrap32(Int(PlyU32(a) / 2 ^ (n And 31)))
+End Function
+```
+
+</details>
+
+<details>
+<summary>Dialects: <code>vbnet/vb9</code>, <code>vbnet/vb10</code>, <code>vbnet/vb11</code>, <code>vbnet/vb12</code>, <code>vbnet/vb14</code>, <code>vbnet/vb15</code>, <code>vbnet/vb15.3</code>, <code>vbnet/vb15.5</code>, <code>vbnet/vb16</code>, <code>vbnet/vb16.9</code> (<code>OperatorsShowcase.vb</code>, <code>OperatorsShowcase.vbproj</code>)</summary>
+
+**`OperatorsShowcase.vb`**
+
+```text
+' OperatorsShowcase: generated by polypiler. Change the source, not this file.
+' Visual Basic profile: vbnet/vb9 (Visual Basic 9 on .NET 10), compiled with RemoveIntegerChecks.
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Public Module OperatorsShowcase
+
+    Public Function Mix(ByVal value As UInteger, ByVal shift As Integer) As UInteger
+        Return (value << shift Or value >> (-shift And 31) Xor 2654435769UI) * 2246822507UI
+    End Function
+
+    Public Function SafeAdd(ByVal a As Integer, ByVal b As Integer) As Integer
+        Return PlyAddChk(a, b)
+    End Function
+
+    Private Function PlyChkInteger(ByVal x As Decimal) As Integer
+        If x < -2147483648D OrElse x > 2147483647D Then
+            Throw New System.OverflowException()
+        End If
+        Return CInt(x)
+    End Function
+
+    Private Function PlyAddChk(ByVal a As Integer, ByVal b As Integer) As Integer
+        Return PlyChkInteger(CDec(a) + CDec(b))
+    End Function
+
+End Module
+```
+
+**`OperatorsShowcase.vbproj`**
+
+```text
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <RootNamespace></RootNamespace>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <OptionCompare>Binary</OptionCompare>
+    <RemoveIntegerChecks>true</RemoveIntegerChecks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatorsshowcase
+
+go 1.18
+```
+
+**`operators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package operatorsshowcase
+
+import "math/bits"
+
+func Mix(value uint32, shift int32) uint32 {
+	rotated := bits.RotateLeft32(value, int(shift))
+	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
+}
+
+func SafeAdd(a, b int32) int32 {
+	return plyAddCheckedInt32(a, b)
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package operatorsshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatorsshowcase
+
+go 1.21
+```
+
+**`operators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package operatorsshowcase
+
+import "math/bits"
+
+func Mix(value uint32, shift int32) uint32 {
+	rotated := bits.RotateLeft32(value, int(shift))
+	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
+}
+
+func SafeAdd(a, b int32) int32 {
+	return plyAddCheckedInt32(a, b)
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package operatorsshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatorsshowcase
+
+go 1.22
+```
+
+**`operators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package operatorsshowcase
+
+import "math/bits"
+
+func Mix(value uint32, shift int32) uint32 {
+	rotated := bits.RotateLeft32(value, int(shift))
+	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
+}
+
+func SafeAdd(a, b int32) int32 {
+	return plyAddCheckedInt32(a, b)
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package operatorsshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatorsshowcase
+
+go 1.23
+```
+
+**`operators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package operatorsshowcase
+
+import "math/bits"
+
+func Mix(value uint32, shift int32) uint32 {
+	rotated := bits.RotateLeft32(value, int(shift))
+	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
+}
+
+func SafeAdd(a, b int32) int32 {
+	return plyAddCheckedInt32(a, b)
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package operatorsshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatorsshowcase
+
+go 1.27
+```
+
+**`operators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package operatorsshowcase
+
+import "math/bits"
+
+func Mix(value uint32, shift int32) uint32 {
+	rotated := bits.RotateLeft32(value, int(shift))
+	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
+}
+
+func SafeAdd(a, b int32) int32 {
+	return plyAddCheckedInt32(a, b)
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package operatorsshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Kotlin</strong> — <code>kotlin2.0</code>, <code>kotlin2.0-jvm11</code>, <code>kotlin2.0-jvm17</code>, <code>kotlin2.0-jvm21</code>, <code>kotlin2.1</code>, <code>kotlin2.1-jvm11</code>, <code>kotlin2.1-jvm17</code>, <code>kotlin2.1-jvm21</code>, <code>kotlin2.2</code>, <code>kotlin2.2-jvm11</code>, <code>kotlin2.2-jvm17</code>, <code>kotlin2.2-jvm21</code>, <code>kotlin2.3</code>, <code>kotlin2.3-jvm11</code>, <code>kotlin2.3-jvm17</code>, <code>kotlin2.3-jvm21</code>, <code>kotlin2.4</code>, <code>kotlin2.4-jvm11</code>, <code>kotlin2.4-jvm17</code>, <code>kotlin2.4-jvm21</code> (identical output — <code>OperatorsShowcase.kt</code>)</summary>
+
+```kotlin
+// OperatorsShowcase: generated by polypiler. Change the source, not this file.
+// Kotlin profile: kotlin2.0, JVM target 1.8.
+
+package operatorsshowcase
+
+fun mix(value_: UInt, shift: Int): UInt {
+    val rotated: UInt = value_.rotateLeft(shift)
+    return (rotated xor 2654435769u) * 2246822507u
+}
+
+fun safeAdd(a: Int, b: Int): Int = Math.addExact(a, b)
+```
+
+</details>
+
+## Recursion
+
+Direct recursive Euclidean GCD and recursive Fibonacci with base cases. Source: [`02-recursion.cs`](showcase/02-recursion.cs).
+
+```csharp
+public static class RecursionShowcase {
+  public static int Gcd(int a, int b) {
+    if (b == 0)
+      return a < 0 ? -a : a;
+    return Gcd(b, a % b);
+  }
+
+  public static int Fib(int n) {
+    if (n <= 1)
+      return n;
+    return Fib(n - 1) + Fib(n - 2);
+  }
+}
+```
+
+<details>
+<summary><strong>JavaScript</strong> — 5 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>es5</code> (<code>RecursionShowcase.cjs</code>)</summary>
+
+```javascript
+// RecursionShowcase: generated by polypiler. Change the source, not this file.
+// JavaScript profile: es5, cjs.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+"use strict";
+
+function ArithmeticError(message) {
+  this.name = "ArithmeticError";
+  this.message = message;
+  this.stack = new RangeError(message).stack;
+}
+ArithmeticError.prototype = Object.create(RangeError.prototype);
+ArithmeticError.prototype.constructor = ArithmeticError;
+
+function DivideByZeroError(message) {
+  this.name = "DivideByZeroError";
+  this.message = message;
+  this.stack = new RangeError(message).stack;
+}
+DivideByZeroError.prototype = Object.create(ArithmeticError.prototype);
+DivideByZeroError.prototype.constructor = DivideByZeroError;
+
+function OverflowError(message) {
+  this.name = "OverflowError";
+  this.message = message;
+  this.stack = new RangeError(message).stack;
+}
+OverflowError.prototype = Object.create(ArithmeticError.prototype);
+OverflowError.prototype.constructor = OverflowError;
+
+// Gcd(a: number, b: number): number
+function Gcd(a, b) {
+  if (b === 0) {
+    return (Math.abs(a)) | 0;
+  }
+  if (b === 0) {
+    throw new DivideByZeroError("divide by zero");
+  }
+  if ((b === (-1)) && (a === (-2147483648))) {
+    throw new OverflowError("integer overflow");
+  }
+  return Gcd(b, (a % b) | 0);
+}
+
+// Fib(n: number): number
+function Fib(n) {
+  if (n <= 1) {
+    return n;
+  }
+  return (Fib((n - 1) | 0) + Fib((n - 2) | 0)) | 0;
+}
+
+exports.Gcd = Gcd;
+exports.Fib = Fib;
+```
+
+</details>
+
+<details>
+<summary>Dialects: <code>es2015</code>, <code>es2017</code>, <code>es2020</code>, <code>es2022</code> (<code>RecursionShowcase.mjs</code>)</summary>
+
+```javascript
+// RecursionShowcase: generated by polypiler. Change the source, not this file.
+// JavaScript profile: es2015, esm.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+class ArithmeticError extends RangeError {
+  constructor(message) {
+    super(message);
+    this.name = "ArithmeticError";
+  }
+}
+
+class DivideByZeroError extends ArithmeticError {
+  constructor(message) {
+    super(message);
+    this.name = "DivideByZeroError";
+  }
+}
+
+class OverflowError extends ArithmeticError {
+  constructor(message) {
+    super(message);
+    this.name = "OverflowError";
+  }
+}
+
+// Gcd(a: number, b: number): number
+export function Gcd(a, b) {
+  if (b === 0) {
+    return (Math.abs(a)) | 0;
+  }
+  if (b === 0) {
+    throw new DivideByZeroError("divide by zero");
+  }
+  if ((b === (-1)) && (a === (-2147483648))) {
+    throw new OverflowError("integer overflow");
+  }
+  return Gcd(b, (a % b) | 0);
+}
+
+// Fib(n: number): number
+export function Fib(n) {
+  if (n <= 1) {
+    return n;
+  }
+  return (Fib((n - 1) | 0) + Fib((n - 2) | 0)) | 0;
+}
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>C#</strong> — <code>net2.0</code>, <code>net3.5</code>, <code>net4.6</code>, <code>net4.8</code>, <code>netstandard2.0</code>, <code>netstandard2.1</code>, <code>netcoreapp3.1</code>, <code>net8.0</code>, <code>net10.0</code> (identical output — <code>RecursionShowcase.cs</code>)</summary>
+
+```csharp
+// RecursionShowcase: generated by polypiler. Change the source, not this file.
+// Profile: net2.0, C# 2.
+
+public static class RecursionShowcase {
+
+  public static int Gcd(int a, int b) {
+    unchecked {
+      if (b == 0) {
+        return (a < 0) ? -a : a;
+      }
+      return Gcd(b, a % b);
+    }
+  }
+
+  public static int Fib(int n) {
+    unchecked {
+      if (n <= 1) {
+        return n;
+      }
+      return Fib(n - 1) + Fib(n - 2);
+    }
+  }
+
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Python</strong> — <code>py3.8</code>, <code>py3.9</code>, <code>py3.10</code>, <code>py3.11</code>, <code>py3.12</code>, <code>py3.13</code>, <code>py3.14</code> (identical output — <code>recursion_showcase.py</code>)</summary>
+
+```python
+# RecursionShowcase: generated by polypiler. Change the source, not this file.
+# Python profile: py3.8.
+# Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+__all__ = ["fib", "gcd"]
+
+
+def _ply_srem(dividend: int, divisor: int, low: int) -> int:
+    if divisor == -1 and dividend == low:
+        raise OverflowError("integer overflow")
+    remainder = abs(dividend) % abs(divisor)
+    return -remainder if dividend < 0 else remainder
+
+
+def gcd(a: int, b: int) -> int:
+    if b == 0:
+        return ((-a & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 if a < 0 else a
+    return gcd(b, _ply_srem(a, b, -2147483648))
+
+
+def fib(n: int) -> int:
+    if n <= 1:
+        return n
+    return (((fib((((n - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + fib((((n - 2) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+```
+
+</details>
+
+<details>
+<summary><strong>Rust</strong> — <code>rust2018</code>, <code>rust2021</code>, <code>rust2024</code> (identical output — <code>Cargo.toml</code>, <code>src/lib.rs</code>, <code>src/recursion_showcase.rs</code>)</summary>
+
+**`Cargo.toml`**
+
+```toml
+[package]
+name = "recursion_showcase"
+version = "0.1.0"
+edition = "2018"
+```
+
+**`src/lib.rs`**
+
+```rust
+//! recursion_showcase: generated by polypiler. Change the source, not this file.
+//! Rust profile: rust2018 (Rust 1.31).
+//! Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+#![forbid(unsafe_code)]
+
+pub mod recursion_showcase;
+```
+
+**`src/recursion_showcase.rs`**
+
+```rust
+fn ply_rem_i32(a: i32, b: i32) -> i32 {
+    if b == 0 {
+        panic!("DivideByZero");
+    }
+    a.checked_rem(b).expect("IntegerOverflow")
+}
+
+pub fn gcd(a: i32, b: i32) -> i32 {
+    if b == 0 {
+        return a.wrapping_abs();
+    }
+    gcd(b, ply_rem_i32(a, b))
+}
+
+pub fn fib(n: i32) -> i32 {
+    if n <= 1 {
+        return n;
+    }
+    fib(n.wrapping_sub(1)).wrapping_add(fib(n.wrapping_sub(2)))
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Perl</strong> — 3 dialects (3 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>perl/5.6</code> (<code>lib/RecursionShowcase.pm</code>)</summary>
+
+```perl
+package RecursionShowcase;
+use 5.006;
+use strict;
+use warnings;
+use Exporter ();
+our @ISA = qw(Exporter);
+use Carp ();
+
+our $VERSION = '0.001';
+our @EXPORT_OK = qw(fib gcd);
+BEGIN { die "RecursionShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
+
+sub gcd {
+    use integer;
+    @_ == 2 or Carp::croak('usage: gcd($a_, $b_)');
+    my ($a_, $b_) = @_;
+    return ((($a_ < 0) ? 1 : 0) ? ((((-($a_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) : $a_) if $b_ == 0;
+    return gcd($b_, do { my ($_l, $_r) = ($a_, $b_); ($_l == -2147483648 && $_r == -1 ? die("Overflow: quotient outside i32\n") : ($_l % $_r)) });
+}
+
+sub fib {
+    use integer;
+    @_ == 1 or Carp::croak('usage: fib($n)');
+    my ($n) = @_;
+    return $n if $n <= 1;
+    return (((((fib(($n - 1)) + fib(($n - 2)))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+RecursionShowcase
+
+=head1 SYNOPSIS
+
+    use RecursionShowcase qw(fib gcd);
+
+=head2 gcd($a_, $b_)
+
+Returns i32.
+
+=head2 fib($n)
+
+Returns i32.
+
+=cut
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>perl/5.8</code> (<code>lib/RecursionShowcase.pm</code>)</summary>
+
+```perl
+package RecursionShowcase;
+use 5.008;
+use strict;
+use warnings;
+use Exporter ();
+our @ISA = qw(Exporter);
+use Carp ();
+
+our $VERSION = '0.001';
+our @EXPORT_OK = qw(fib gcd);
+BEGIN { die "RecursionShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
+
+sub gcd {
+    use integer;
+    @_ == 2 or Carp::croak('usage: gcd($a_, $b_)');
+    my ($a_, $b_) = @_;
+    return ((($a_ < 0) ? 1 : 0) ? ((((-($a_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) : $a_) if $b_ == 0;
+    return gcd($b_, do { my ($_l, $_r) = ($a_, $b_); ($_l == -2147483648 && $_r == -1 ? die("Overflow: quotient outside i32\n") : ($_l % $_r)) });
+}
+
+sub fib {
+    use integer;
+    @_ == 1 or Carp::croak('usage: fib($n)');
+    my ($n) = @_;
+    return $n if $n <= 1;
+    return (((((fib(($n - 1)) + fib(($n - 2)))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+RecursionShowcase
+
+=head1 SYNOPSIS
+
+    use RecursionShowcase qw(fib gcd);
+
+=head2 gcd($a_, $b_)
+
+Returns i32.
+
+=head2 fib($n)
+
+Returns i32.
+
+=cut
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>perl/5</code> (<code>lib/RecursionShowcase.pm</code>)</summary>
+
+```perl
+package RecursionShowcase;
+use strict;
+use warnings;
+use Exporter 'import';
+use Carp ();
+
+our $VERSION = '0.001';
+our @EXPORT_OK = qw(fib gcd);
+BEGIN { die "RecursionShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
+
+sub gcd {
+    use integer;
+    @_ == 2 or Carp::croak('usage: gcd($a_, $b_)');
+    my ($a_, $b_) = @_;
+    return ((($a_ < 0) ? 1 : 0) ? ((((-($a_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) : $a_) if $b_ == 0;
+    return gcd($b_, do { my ($_l, $_r) = ($a_, $b_); ($_l == -2147483648 && $_r == -1 ? die("Overflow: quotient outside i32\n") : ($_l % $_r)) });
+}
+
+sub fib {
+    use integer;
+    @_ == 1 or Carp::croak('usage: fib($n)');
+    my ($n) = @_;
+    return $n if $n <= 1;
+    return (((((fib(($n - 1)) + fib(($n - 2)))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+}
+
+1;
+
+__END__
+
+=head1 NAME
+
+RecursionShowcase
+
+=head1 SYNOPSIS
+
+    use RecursionShowcase qw(fib gcd);
+
+=head2 gcd($a_, $b_)
+
+Returns i32.
+
+=head2 fib($n)
+
+Returns i32.
+
+=cut
+```
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Batch</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>cmd</code> (<code>kernel.bat</code>)</summary>
+
+```bat
+@echo off
+setlocal EnableExtensions EnableDelayedExpansion
+set /a "_SP=0,_HID=0,_CS=0,_WID=0,_EX_ACTIVE=0,_EX_STK_N=0"
+call :__ply_init
+if "%~1"=="Gcd" goto :__ply_cli_Gcd
+if "%~1"=="Fib" goto :__ply_cli_Fib
+>&2 echo PLY_BATCH_ERROR=UnknownEntryPoint
+exit /b 1
+:__ply_cli_Gcd
+shift
+set "_raw=%~1"
+set /a "_CLI_A0=!_raw!"
+set "_raw=%~2"
+set /a "_CLI_A1=!_raw!"
+call :fn_Gcd "!_CLI_A0!" "!_CLI_A1!"
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
+echo(!_RET!
+exit /b 0
+:__ply_cli_Fib
+shift
+set "_raw=%~1"
+set /a "_CLI_A0=!_raw!"
+call :fn_Fib "!_CLI_A0!"
+if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
+echo(!_RET!
+exit /b 0
+:fn_Gcd
+set /a "_SP+=1"
+for %%S in (!_SP!) do (set "_F%%S_v0=%~1" & set "_F%%S_v1=%~2" & set "_F%%S_t0=!_F%%S_v1!" & set "_F%%S_t1=0")
+for %%S in (!_SP!) do if "!_F%%S_t0!"=="!_F%%S_t1!" (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
+for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
+if "!_br!"=="1" goto :_if_t0
+goto :_if_e1
+:_if_t0
+for %%S in (!_SP!) do (set "_F%%S_t1=!_F%%S_v0!" & set "_F%%S_t0=!_F%%S_t1!" & set "_ab_v=!_F%%S_t0!")
+for %%S in (!_SP!) do set /a "_sg=(_ab_v>>31)&1" & if !_sg! EQU 1 set /a "_F%%S_t0=-_ab_v"
+for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
+goto :_ret_fn_Gcd
+:_if_e1
+for %%S in (!_SP!) do (set "_F%%S_t0=!_F%%S_v1!" & set "_F%%S_t1=!_F%%S_v0!" & set "_F%%S_t2=!_F%%S_v1!" & set "_da=!_F%%S_t1!" & set "_db=!_F%%S_t2!")
+if "!_db!"=="0" (call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero" & goto :_ret_fn_Gcd)
+if "!_da!"=="-2147483648" if "!_db!"=="-1" (call :__ply_trap 4 "PLY_BATCH_TRAP=IntegerOverflow" & goto :_ret_fn_Gcd)
+for %%S in (!_SP!) do (set /a "_F%%S_t1=_da%%_db" & set "_ca0=!_F%%S_t0!" & set "_ca1=!_F%%S_t1!")
+call :fn_Gcd "!_ca0!" "!_ca1!"
+if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Gcd
+for %%S in (!_SP!) do (set "_F%%S_t0=!_RET!" & set "_RET=!_F%%S_t0!")
+goto :_ret_fn_Gcd
+:_ret_fn_Gcd
+set /a "_SP-=1"
+goto :eof
+:fn_Fib
+set /a "_SP+=1"
+for %%S in (!_SP!) do (set "_F%%S_v0=%~1" & set "_F%%S_t0=!_F%%S_v0!" & set "_F%%S_t1=1")
+for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1, _csa=(_ca>>31)&1, _csb=(_cb>>31)&1, _cma=_ca&2147483647, _cmb=_cb&2147483647"
+if !_cma! LEQ !_cmb! (set "_cmg=1") else (set "_cmg=0")
+if !_csa! GTR !_csb! (set "_csg=1") else (set "_csg=0")
+for %%S in (!_SP!) do set /a "_csd=_csa^_csb, _F%%S_t0=(_csd&_csg)|((_csd^1)&_cmg)"
+for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
+if "!_br!"=="1" goto :_if_t2
+goto :_if_e3
+:_if_t2
+for %%S in (!_SP!) do (set "_F%%S_t0=!_F%%S_v0!" & set "_RET=!_F%%S_t0!")
+goto :_ret_fn_Fib
+:_if_e3
+for %%S in (!_SP!) do (set "_F%%S_t0=!_F%%S_v0!" & set "_F%%S_t1=1" & set /a "_F%%S_t0=_F%%S_t0-_F%%S_t1" & set "_ca0=!_F%%S_t0!")
+call :fn_Fib "!_ca0!"
+if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Fib
+for %%S in (!_SP!) do (set "_F%%S_t0=!_RET!" & set "_F%%S_t1=!_F%%S_v0!" & set "_F%%S_t2=2" & set /a "_F%%S_t1=_F%%S_t1-_F%%S_t2" & set "_ca0=!_F%%S_t1!")
+call :fn_Fib "!_ca0!"
+if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Fib
+for %%S in (!_SP!) do (set "_F%%S_t1=!_RET!" & set /a "_F%%S_t0=_F%%S_t0+_F%%S_t1" & set "_RET=!_F%%S_t0!")
+goto :_ret_fn_Fib
+:_ret_fn_Fib
+set /a "_SP-=1"
+goto :eof
+:__ply_trap
+set /a "_HID+=1"
+set "_O_!_HID!___t=%~1"
+set "_tm=%~2"
+set /a "_HID+=1"
+set "_S_s!_HID!=!_tm:~15!"
+set /a "_tid=_HID-1"
+for %%T in (!_tid!) do (
+  set "_O_%%T_f_Message=s!_HID!"
+  set "_O_%%T_f_InnerException=__PLY_NULL__"
+  set "_EX_OBJ=%%T"
+)
+set "_EX_TYPE=%~1"
+set "_EX_TRAP=%~2"
+set "_EX_ACTIVE=1"
+goto :eof
+:__ply_init
+for %%I in (1_1 2_2 2_1 3_3 3_2 3_1 4_4 4_2 4_1 5_5 5_1 6_6 6_1 7_7 7_1 8_8 8_1 9_9 9_1 10_10 10_9 10_1 11_11 11_1 12_12 12_1 13_13 13_1 14_14 14_1 15_15 15_1) do set "_ISA_%%I=1"
+goto :eof
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>dos622</code> (<code>kernel.bat</code>)</summary>
+
+```bat
+@ECHO OFF
+SET PLYRA=L00001FE
+GOTO PLYINIT
+:L00001FE
+IF "%1"=="Gcd" GOTO C000
+IF "%1"=="Fib" GOTO C001
+ECHO PLYERR=UnknownEntryPoint
+GOTO PLYEND
+:C000
+SHIFT
+SET PLYN=L00001FF
+GOTO PPAR
+:L00001FF
+SET P00=%R00%
+SET P01=%R01%
+SET P02=%R02%
+SET P03=%R03%
+SET P04=%R04%
+SET P05=%R05%
+SET P06=%R06%
+SET P07=%R07%
+SET PLYN=L0000200
+GOTO PPAR
+:L0000200
+SET P10=%R00%
+SET P11=%R01%
+SET P12=%R02%
+SET P13=%R03%
+SET P14=%R04%
+SET P15=%R05%
+SET P16=%R06%
+SET P17=%R07%
+SET PLYRA=L0000201
+GOTO F000
+:L0000201
+IF "%PLYEX%"=="1" GOTO PLYTRAP
+SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
+ECHO PLYRESULT=%PLYOUT%
+GOTO PLYEND
+:C001
+SHIFT
+SET PLYN=L0000202
+GOTO PPAR
+:L0000202
+SET P00=%R00%
+SET P01=%R01%
+SET P02=%R02%
+SET P03=%R03%
+SET P04=%R04%
+SET P05=%R05%
+SET P06=%R06%
+SET P07=%R07%
+SET PLYRA=L0000203
+GOTO F001
+:L0000203
+IF "%PLYEX%"=="1" GOTO PLYTRAP
+SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
+ECHO PLYRESULT=%PLYOUT%
+GOTO PLYEND
 :PMAL
 SET R30=%R00%
 SET R31=%R01%
@@ -17713,1357 +20573,6 @@ SET ST%ZA%%ZB%=%PLYS%
 SET SL%ZA%%ZB%0=%R16%
 SET SL%ZA%%ZB%1=%R17%
 GOTO %PLYN%
-:PLYTRAP
-ECHO PLYTRAP=%PLYTR%
-:PLYEND
-IF EXIST _PLY.BAT DEL _PLY.BAT
-```
-
-</details>
-
-</details>
-
-<details>
-<summary><strong>MSIL</strong> — <code>msil/net10</code>, <code>msil/net8</code> (identical output — <code>OperatorsShowcase.dll</code> (disassembled))</summary>
-
-**`OperatorsShowcase.dll`** *(disassembled mnemonics)*
-
-```il
-.assembly OperatorsShowcase {}
-
-.class public abstract sealed OperatorsShowcase extends System.Object {
-  .method public hidebysig static uint32 Mix(uint32 value, int32 shift) cil managed {
-    .maxstack 64
-    .locals init ([0] uint32)
-    IL_0000: ldarg.0
-    IL_0001: ldarg.1
-    IL_0002: call uint32 System.Numerics.BitOperations::RotateLeft(uint32, int32)
-    IL_0007: stloc.0
-    IL_0008: ldloc.0
-    IL_0009: ldc.i4 -1640531527
-    IL_000E: xor
-    IL_000F: ldc.i4 -2048144789
-    IL_0014: mul
-    IL_0015: ret
-    IL_0016: ldc.i4.0
-    IL_0017: ret
-  }
-  .method public hidebysig static int32 SafeAdd(int32 a, int32 b) cil managed {
-    .maxstack 64
-    IL_0000: ldarg.0
-    IL_0001: ldarg.1
-    IL_0002: add.ovf
-    IL_0003: ret
-    IL_0004: ldc.i4.0
-    IL_0005: ret
-  }
-}
-```
-
-</details>
-
-<details>
-<summary><strong>JVM</strong> — <code>jvm/21</code>, <code>jvm/17</code>, <code>jvm/8</code> (identical output — <code>OperatorsShowcase.jar</code> (disassembled))</summary>
-
-**`OperatorsShowcase.jar`** *(disassembled mnemonics)*
-
-```text
-// classfile version 65.0
-public class OperatorsShowcase {
-  public <init>()V;
-    Code: stack=1, locals=1
-      0: aload_0
-      1: invokespecial // Method java/lang/Object.<init>:()V
-      4: return
-  public static Mix(II)I;
-    Code: stack=2, locals=3
-      0: iconst_0
-      1: istore_2
-      2: iload_0
-      3: iload_1
-      4: invokestatic // Method java/lang/Integer.rotateLeft:(II)I
-      7: istore_2
-      8: iload_2
-      9: ldc -1640531527
-      11: ixor
-      12: ldc -2048144789
-      14: imul
-      15: ireturn
-  public static SafeAdd(II)I;
-    Code: stack=2, locals=2
-      0: iload_0
-      1: iload_1
-      2: invokestatic // Method java/lang/Math.addExact:(II)I
-      5: ireturn
-}
-```
-
-</details>
-
-<details>
-<summary><strong>C++</strong> — 3 dialects (2 distinct outputs)</summary>
-
-<details>
-<summary>Dialect: <code>cpp/cpp17</code> (<code>operators_showcase.cpp</code>, <code>operators_showcase.hpp</code>)</summary>
-
-**`operators_showcase.cpp`**
-
-```cpp
-#include "operators_showcase.hpp"
-#include <limits>
-#include <stdexcept>
-#include <type_traits>
-
-namespace operators_showcase {
-
-namespace {
-
-template <typename T>
-T ply_checked_add(T a, T b) {
-  if constexpr (std::is_signed_v<T>) {
-    if ((b > 0 && a > std::numeric_limits<T>::max() - b) ||
-        (b < 0 && a < std::numeric_limits<T>::min() - b))
-      throw std::overflow_error("integer overflow");
-    using U = std::make_unsigned_t<T>;
-    return static_cast<T>(static_cast<U>(a) + static_cast<U>(b));
-  } else {
-    if (a > std::numeric_limits<T>::max() - b)
-      throw std::overflow_error("integer overflow");
-    return static_cast<T>(a + b);
-  }
-}
-
-template <typename T>
-T ply_rotl(T value, std::int32_t count) {
-  using U = std::make_unsigned_t<T>;
-  constexpr unsigned bits = static_cast<unsigned>(sizeof(T) * 8);
-  const unsigned s = static_cast<unsigned>(count) & (bits - 1u);
-  const U u = static_cast<U>(value);
-  return s == 0u ? value : static_cast<T>((u << s) | (u >> (bits - s)));
-}
-
-} // namespace
-
-std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
-  std::uint32_t rotated = ply_rotl<std::uint32_t>(value, shift);
-  return static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(rotated) ^ static_cast<std::uint32_t>(2654435769u))) * static_cast<std::uint32_t>(2246822507u));
-}
-
-std::int32_t safe_add(std::int32_t a, std::int32_t b) {
-  return ply_checked_add<std::int32_t>(a, b);
-}
-
-} // namespace operators_showcase
-```
-
-**`operators_showcase.hpp`**
-
-```cpp
-#pragma once
-
-#include <cstdint>
-
-namespace operators_showcase {
-
-std::uint32_t mix(std::uint32_t value, std::int32_t shift);
-std::int32_t safe_add(std::int32_t a, std::int32_t b);
-
-} // namespace operators_showcase
-```
-
-</details>
-
-<details>
-<summary>Dialects: <code>cpp/cpp20</code>, <code>cpp/cpp23</code> (<code>operators_showcase.cpp</code>, <code>operators_showcase.hpp</code>)</summary>
-
-**`operators_showcase.cpp`**
-
-```cpp
-#include "operators_showcase.hpp"
-#include <bit>
-#include <limits>
-#include <stdexcept>
-#include <type_traits>
-
-namespace operators_showcase {
-
-namespace {
-
-template <typename T>
-T ply_checked_add(T a, T b) {
-  if constexpr (std::is_signed_v<T>) {
-    if ((b > 0 && a > std::numeric_limits<T>::max() - b) ||
-        (b < 0 && a < std::numeric_limits<T>::min() - b))
-      throw std::overflow_error("integer overflow");
-    using U = std::make_unsigned_t<T>;
-    return static_cast<T>(static_cast<U>(a) + static_cast<U>(b));
-  } else {
-    if (a > std::numeric_limits<T>::max() - b)
-      throw std::overflow_error("integer overflow");
-    return static_cast<T>(a + b);
-  }
-}
-
-} // namespace
-
-std::uint32_t mix(std::uint32_t value, std::int32_t shift) {
-  std::uint32_t rotated = static_cast<std::uint32_t>(std::rotl(static_cast<std::uint32_t>(value), static_cast<int>(shift)));
-  return static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(static_cast<std::uint32_t>(rotated) ^ static_cast<std::uint32_t>(2654435769u))) * static_cast<std::uint32_t>(2246822507u));
-}
-
-std::int32_t safe_add(std::int32_t a, std::int32_t b) {
-  return ply_checked_add<std::int32_t>(a, b);
-}
-
-} // namespace operators_showcase
-```
-
-**`operators_showcase.hpp`**
-
-```cpp
-#pragma once
-
-#include <cstdint>
-
-namespace operators_showcase {
-
-std::uint32_t mix(std::uint32_t value, std::int32_t shift);
-std::int32_t safe_add(std::int32_t a, std::int32_t b);
-
-} // namespace operators_showcase
-```
-
-</details>
-
-</details>
-
-<details>
-<summary><strong>VBScript</strong> — <code>vbscript/5.8</code> (<code>OperatorsShowcase.vbs</code>)</summary>
-
-```vbscript
-Option Explicit
-
-Function ply_i32(ByVal x)
-  Dim m
-  m = CDbl(x)
-  m = m - Int(m / 4294967296.0) * 4294967296.0
-  If m >= 2147483648.0 Then m = m - 4294967296.0
-  ply_i32 = CLng(m)
-End Function
-
-Function ply_u32(ByVal x)
-  Dim m
-  m = CDbl(x)
-  ply_u32 = m - Int(m / 4294967296.0) * 4294967296.0
-End Function
-
-Function ply_mul32(ByVal a, ByVal b)
-  Dim ua, ub, al, ah, bl, bh, lo, md
-  ua = ply_u32(a)
-  ub = ply_u32(b)
-  al = ua - Int(ua / 65536.0) * 65536.0
-  ah = Int(ua / 65536.0)
-  bl = ub - Int(ub / 65536.0) * 65536.0
-  bh = Int(ub / 65536.0)
-  lo = al * bl
-  md = ah * bl + al * bh
-  md = md - Int(md / 65536.0) * 65536.0
-  ply_mul32 = ply_i32(lo + md * 65536.0)
-End Function
-
-Function ply_or32(ByVal a, ByVal b)
-  ply_or32 = ply_i32(a) Or ply_i32(b)
-End Function
-
-Function ply_xor32(ByVal a, ByVal b)
-  ply_xor32 = ply_i32(a) Xor ply_i32(b)
-End Function
-
-Function ply_shl32(ByVal a, ByVal n)
-  Dim s, p, u
-  s = ply_i32(n) And 31
-  If s = 0 Then
-    ply_shl32 = ply_i32(a)
-    Exit Function
-  End If
-  p = 2.0 ^ (32 - s)
-  u = ply_u32(a)
-  u = u - Int(u / p) * p
-  ply_shl32 = ply_i32(u * (2.0 ^ s))
-End Function
-
-Function ply_ushr32(ByVal a, ByVal n)
-  Dim s
-  s = ply_i32(n) And 31
-  If s = 0 Then
-    ply_ushr32 = ply_u32(a)
-    Exit Function
-  End If
-  ply_ushr32 = Int(ply_u32(a) / (2.0 ^ s))
-End Function
-
-Function ply_chk_range(ByVal v, ByVal lo, ByVal hi)
-  Dim d
-  d = CDbl(v)
-  If d < lo Or d > hi Then Err.Raise vbObjectError + 1002, "OverflowException", "Arithmetic operation resulted in an overflow."
-  ply_chk_range = d
-End Function
-
-Function ply_rotl32(ByVal x, ByVal n, ByVal isSigned)
-  Dim s, r
-  s = ply_i32(n) And 31
-  If s = 0 Then
-    If isSigned Then ply_rotl32 = ply_i32(x) Else ply_rotl32 = ply_u32(x)
-    Exit Function
-  End If
-  r = ply_or32(ply_shl32(x, s), ply_ushr32(x, 32 - s))
-  If isSigned Then ply_rotl32 = r Else ply_rotl32 = ply_u32(r)
-End Function
-
-
-Function Mix(ByVal value, ByVal shift)
-  Dim rotated
-  rotated = ply_rotl32(value, shift, False)
-  Mix = ply_u32(ply_mul32(ply_u32(ply_xor32(rotated, CDbl(2654435769.0))), CDbl(2246822507.0)))
-  Exit Function
-End Function
-
-Function SafeAdd(ByVal a, ByVal b)
-  SafeAdd = ply_i32(ply_chk_range(CDbl(a) + CDbl(b), -2147483648.0, 2147483647.0))
-  Exit Function
-End Function
-```
-
-</details>
-
-<details>
-<summary><strong>Visual Basic (VB6/VBA, VB.NET)</strong> — 14 dialects (2 distinct outputs)</summary>
-
-<details>
-<summary>Dialects: <code>visualbasic/vb6</code>, <code>visualbasic/vba6</code>, <code>visualbasic/vba7</code>, <code>visualbasic/vba7-64</code> (<code>OperatorsShowcase.bas</code>)</summary>
-
-```vb
-Attribute VB_Name = "OperatorsShowcase"
-' OperatorsShowcase: generated by polypiler. Change the source, not this file.
-' Visual Basic profile: visualbasic/vb6 (Visual Basic 6.0).
-' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-Option Explicit
-
-Public Function Mix(ByVal value As Long, ByVal shift As Long) As Long
-    Dim rotated As Long
-    Dim value2 As Long
-    Dim count As Long
-    Dim rotateLeft32 As Long
-    Mix = PlyMul32(PlyShl32(value, shift) Or PlyShr32(value, PlyNeg32(shift) And 31) Xor &H9E3779B9, &H85EBCA6B)
-End Function
-
-Public Function SafeAdd(ByVal a As Long, ByVal b As Long) As Long
-    SafeAdd = CLng(a + b)
-End Function
-
-Private Function PlyWrap32(ByVal d As Double) As Long
-    d = d - Int(d / 4294967296#) * 4294967296#
-    If d >= 2147483648# Then
-        d = d - 4294967296#
-    End If
-    PlyWrap32 = CLng(d)
-End Function
-
-Private Function PlyU32(ByVal a As Long) As Double
-    If a < 0 Then
-        PlyU32 = CDbl(a) + 4294967296#
-    Else
-        PlyU32 = CDbl(a)
-    End If
-End Function
-
-Private Function PlyMul32(ByVal a As Long, ByVal b As Long) As Long
-    Dim ua As Double, ub As Double, al As Double, ah As Double, bl As Double, bh As Double, middle As Double
-    ua = PlyU32(a)
-    ub = PlyU32(b)
-    ah = Int(ua / 65536#)
-    al = ua - ah * 65536#
-    bh = Int(ub / 65536#)
-    bl = ub - bh * 65536#
-    middle = ah * bl + al * bh
-    middle = middle - Int(middle / 65536#) * 65536#
-    PlyMul32 = PlyWrap32(al * bl + middle * 65536#)
-End Function
-
-Private Function PlyNeg32(ByVal a As Long) As Long
-    If a = &H80000000 Then
-        PlyNeg32 = a
-    Else
-        PlyNeg32 = -a
-    End If
-End Function
-
-Private Function PlyShl32(ByVal a As Long, ByVal n As Long) As Long
-    PlyShl32 = PlyWrap32(PlyU32(a) * 2 ^ (n And 31))
-End Function
-
-Private Function PlyShr32(ByVal a As Long, ByVal n As Long) As Long
-    PlyShr32 = PlyWrap32(Int(PlyU32(a) / 2 ^ (n And 31)))
-End Function
-```
-
-</details>
-
-<details>
-<summary>Dialects: <code>vbnet/vb9</code>, <code>vbnet/vb10</code>, <code>vbnet/vb11</code>, <code>vbnet/vb12</code>, <code>vbnet/vb14</code>, <code>vbnet/vb15</code>, <code>vbnet/vb15.3</code>, <code>vbnet/vb15.5</code>, <code>vbnet/vb16</code>, <code>vbnet/vb16.9</code> (<code>OperatorsShowcase.vb</code>, <code>OperatorsShowcase.vbproj</code>)</summary>
-
-**`OperatorsShowcase.vb`**
-
-```text
-' OperatorsShowcase: generated by polypiler. Change the source, not this file.
-' Visual Basic profile: vbnet/vb9 (Visual Basic 9 on .NET 10), compiled with RemoveIntegerChecks.
-' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-Option Explicit On
-Option Strict On
-Option Infer On
-Option Compare Binary
-
-Public Module OperatorsShowcase
-
-    Public Function Mix(ByVal value As UInteger, ByVal shift As Integer) As UInteger
-        Return (value << shift Or value >> (-shift And 31) Xor 2654435769UI) * 2246822507UI
-    End Function
-
-    Public Function SafeAdd(ByVal a As Integer, ByVal b As Integer) As Integer
-        Return PlyAddChk(a, b)
-    End Function
-
-    Private Function PlyChkInteger(ByVal x As Decimal) As Integer
-        If x < -2147483648D OrElse x > 2147483647D Then
-            Throw New System.OverflowException()
-        End If
-        Return CInt(x)
-    End Function
-
-    Private Function PlyAddChk(ByVal a As Integer, ByVal b As Integer) As Integer
-        Return PlyChkInteger(CDec(a) + CDec(b))
-    End Function
-
-End Module
-```
-
-**`OperatorsShowcase.vbproj`**
-
-```text
-<Project Sdk="Microsoft.NET.Sdk">
-
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>9</LangVersion>
-    <RootNamespace></RootNamespace>
-    <OptionExplicit>On</OptionExplicit>
-    <OptionStrict>On</OptionStrict>
-    <OptionInfer>On</OptionInfer>
-    <OptionCompare>Binary</OptionCompare>
-    <RemoveIntegerChecks>true</RemoveIntegerChecks>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Deterministic>true</Deterministic>
-  </PropertyGroup>
-
-</Project>
-```
-
-</details>
-
-</details>
-
-<details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
-
-<details>
-<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
-
-**`go.mod`**
-
-```text
-module operatorsshowcase
-
-go 1.18
-```
-
-**`operators_showcase.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// OperatorsShowcase: change the source, not this file.
-// Go profile: go1.18.
-
-package operatorsshowcase
-
-import "math/bits"
-
-func Mix(value uint32, shift int32) uint32 {
-	rotated := bits.RotateLeft32(value, int(shift))
-	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
-}
-
-func SafeAdd(a, b int32) int32 {
-	return plyAddCheckedInt32(a, b)
-}
-```
-
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package operatorsshowcase
-
-func plyAddCheckedInt32(a, b int32) int32 {
-	r := int64(a) + int64(b)
-	if r < -2147483648 || r > 2147483647 {
-		panic("integer overflow")
-	}
-	return int32(r)
-}
-```
-
-</details>
-
-<details>
-<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
-
-**`go.mod`**
-
-```text
-module operatorsshowcase
-
-go 1.21
-```
-
-**`operators_showcase.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// OperatorsShowcase: change the source, not this file.
-// Go profile: go1.21.
-
-package operatorsshowcase
-
-import "math/bits"
-
-func Mix(value uint32, shift int32) uint32 {
-	rotated := bits.RotateLeft32(value, int(shift))
-	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
-}
-
-func SafeAdd(a, b int32) int32 {
-	return plyAddCheckedInt32(a, b)
-}
-```
-
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package operatorsshowcase
-
-func plyAddCheckedInt32(a, b int32) int32 {
-	r := int64(a) + int64(b)
-	if r < -2147483648 || r > 2147483647 {
-		panic("integer overflow")
-	}
-	return int32(r)
-}
-```
-
-</details>
-
-<details>
-<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
-
-**`go.mod`**
-
-```text
-module operatorsshowcase
-
-go 1.22
-```
-
-**`operators_showcase.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// OperatorsShowcase: change the source, not this file.
-// Go profile: go1.22.
-
-package operatorsshowcase
-
-import "math/bits"
-
-func Mix(value uint32, shift int32) uint32 {
-	rotated := bits.RotateLeft32(value, int(shift))
-	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
-}
-
-func SafeAdd(a, b int32) int32 {
-	return plyAddCheckedInt32(a, b)
-}
-```
-
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package operatorsshowcase
-
-func plyAddCheckedInt32(a, b int32) int32 {
-	r := int64(a) + int64(b)
-	if r < -2147483648 || r > 2147483647 {
-		panic("integer overflow")
-	}
-	return int32(r)
-}
-```
-
-</details>
-
-<details>
-<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
-
-**`go.mod`**
-
-```text
-module operatorsshowcase
-
-go 1.23
-```
-
-**`operators_showcase.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// OperatorsShowcase: change the source, not this file.
-// Go profile: go1.23.
-
-package operatorsshowcase
-
-import "math/bits"
-
-func Mix(value uint32, shift int32) uint32 {
-	rotated := bits.RotateLeft32(value, int(shift))
-	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
-}
-
-func SafeAdd(a, b int32) int32 {
-	return plyAddCheckedInt32(a, b)
-}
-```
-
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package operatorsshowcase
-
-func plyAddCheckedInt32(a, b int32) int32 {
-	r := int64(a) + int64(b)
-	if r < -2147483648 || r > 2147483647 {
-		panic("integer overflow")
-	}
-	return int32(r)
-}
-```
-
-</details>
-
-<details>
-<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
-
-**`go.mod`**
-
-```text
-module operatorsshowcase
-
-go 1.27
-```
-
-**`operators_showcase.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// OperatorsShowcase: change the source, not this file.
-// Go profile: go1.27.
-
-package operatorsshowcase
-
-import "math/bits"
-
-func Mix(value uint32, shift int32) uint32 {
-	rotated := bits.RotateLeft32(value, int(shift))
-	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
-}
-
-func SafeAdd(a, b int32) int32 {
-	return plyAddCheckedInt32(a, b)
-}
-```
-
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package operatorsshowcase
-
-func plyAddCheckedInt32(a, b int32) int32 {
-	r := int64(a) + int64(b)
-	if r < -2147483648 || r > 2147483647 {
-		panic("integer overflow")
-	}
-	return int32(r)
-}
-```
-
-</details>
-
-</details>
-
-<details>
-<summary><strong>Kotlin</strong> — <code>kotlin2.0</code>, <code>kotlin2.0-jvm11</code>, <code>kotlin2.0-jvm17</code>, <code>kotlin2.0-jvm21</code>, <code>kotlin2.1</code>, <code>kotlin2.1-jvm11</code>, <code>kotlin2.1-jvm17</code>, <code>kotlin2.1-jvm21</code>, <code>kotlin2.2</code>, <code>kotlin2.2-jvm11</code>, <code>kotlin2.2-jvm17</code>, <code>kotlin2.2-jvm21</code>, <code>kotlin2.3</code>, <code>kotlin2.3-jvm11</code>, <code>kotlin2.3-jvm17</code>, <code>kotlin2.3-jvm21</code>, <code>kotlin2.4</code>, <code>kotlin2.4-jvm11</code>, <code>kotlin2.4-jvm17</code>, <code>kotlin2.4-jvm21</code> (identical output — <code>OperatorsShowcase.kt</code>)</summary>
-
-```kotlin
-// OperatorsShowcase: generated by polypiler. Change the source, not this file.
-// Kotlin profile: kotlin2.0, JVM target 1.8.
-
-package operatorsshowcase
-
-fun mix(value_: UInt, shift: Int): UInt {
-    val rotated: UInt = value_.rotateLeft(shift)
-    return (rotated xor 2654435769u) * 2246822507u
-}
-
-fun safeAdd(a: Int, b: Int): Int = Math.addExact(a, b)
-```
-
-</details>
-
-## Recursion
-
-Direct recursive Euclidean GCD and recursive Fibonacci with base cases. Source: [`02-recursion.cs`](showcase/02-recursion.cs).
-
-```csharp
-public static class RecursionShowcase {
-  public static int Gcd(int a, int b) {
-    if (b == 0)
-      return a < 0 ? -a : a;
-    return Gcd(b, a % b);
-  }
-
-  public static int Fib(int n) {
-    if (n <= 1)
-      return n;
-    return Fib(n - 1) + Fib(n - 2);
-  }
-}
-```
-
-<details>
-<summary><strong>JavaScript</strong> — 5 dialects (2 distinct outputs)</summary>
-
-<details>
-<summary>Dialect: <code>es5</code> (<code>RecursionShowcase.cjs</code>)</summary>
-
-```javascript
-// RecursionShowcase: generated by polypiler. Change the source, not this file.
-// JavaScript profile: es5, cjs.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-"use strict";
-
-function ArithmeticError(message) {
-  this.name = "ArithmeticError";
-  this.message = message;
-  this.stack = new RangeError(message).stack;
-}
-ArithmeticError.prototype = Object.create(RangeError.prototype);
-ArithmeticError.prototype.constructor = ArithmeticError;
-
-function DivideByZeroError(message) {
-  this.name = "DivideByZeroError";
-  this.message = message;
-  this.stack = new RangeError(message).stack;
-}
-DivideByZeroError.prototype = Object.create(ArithmeticError.prototype);
-DivideByZeroError.prototype.constructor = DivideByZeroError;
-
-function OverflowError(message) {
-  this.name = "OverflowError";
-  this.message = message;
-  this.stack = new RangeError(message).stack;
-}
-OverflowError.prototype = Object.create(ArithmeticError.prototype);
-OverflowError.prototype.constructor = OverflowError;
-
-// Gcd(a: number, b: number): number
-function Gcd(a, b) {
-  if (b === 0) {
-    return (Math.abs(a)) | 0;
-  }
-  if (b === 0) {
-    throw new DivideByZeroError("divide by zero");
-  }
-  if ((b === (-1)) && (a === (-2147483648))) {
-    throw new OverflowError("integer overflow");
-  }
-  return Gcd(b, (a % b) | 0);
-}
-
-// Fib(n: number): number
-function Fib(n) {
-  if (n <= 1) {
-    return n;
-  }
-  return (Fib((n - 1) | 0) + Fib((n - 2) | 0)) | 0;
-}
-
-exports.Gcd = Gcd;
-exports.Fib = Fib;
-```
-
-</details>
-
-<details>
-<summary>Dialects: <code>es2015</code>, <code>es2017</code>, <code>es2020</code>, <code>es2022</code> (<code>RecursionShowcase.mjs</code>)</summary>
-
-```javascript
-// RecursionShowcase: generated by polypiler. Change the source, not this file.
-// JavaScript profile: es2015, esm.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-class ArithmeticError extends RangeError {
-  constructor(message) {
-    super(message);
-    this.name = "ArithmeticError";
-  }
-}
-
-class DivideByZeroError extends ArithmeticError {
-  constructor(message) {
-    super(message);
-    this.name = "DivideByZeroError";
-  }
-}
-
-class OverflowError extends ArithmeticError {
-  constructor(message) {
-    super(message);
-    this.name = "OverflowError";
-  }
-}
-
-// Gcd(a: number, b: number): number
-export function Gcd(a, b) {
-  if (b === 0) {
-    return (Math.abs(a)) | 0;
-  }
-  if (b === 0) {
-    throw new DivideByZeroError("divide by zero");
-  }
-  if ((b === (-1)) && (a === (-2147483648))) {
-    throw new OverflowError("integer overflow");
-  }
-  return Gcd(b, (a % b) | 0);
-}
-
-// Fib(n: number): number
-export function Fib(n) {
-  if (n <= 1) {
-    return n;
-  }
-  return (Fib((n - 1) | 0) + Fib((n - 2) | 0)) | 0;
-}
-```
-
-</details>
-
-</details>
-
-<details>
-<summary><strong>C#</strong> — <code>net2.0</code>, <code>net3.5</code>, <code>net4.6</code>, <code>net4.8</code>, <code>netstandard2.0</code>, <code>netstandard2.1</code>, <code>netcoreapp3.1</code>, <code>net8.0</code>, <code>net10.0</code> (identical output — <code>RecursionShowcase.cs</code>)</summary>
-
-```csharp
-// RecursionShowcase: generated by polypiler. Change the source, not this file.
-// Profile: net2.0, C# 2.
-
-public static class RecursionShowcase {
-
-  public static int Gcd(int a, int b) {
-    unchecked {
-      if (b == 0) {
-        return (a < 0) ? -a : a;
-      }
-      return Gcd(b, a % b);
-    }
-  }
-
-  public static int Fib(int n) {
-    unchecked {
-      if (n <= 1) {
-        return n;
-      }
-      return Fib(n - 1) + Fib(n - 2);
-    }
-  }
-
-}
-```
-
-</details>
-
-<details>
-<summary><strong>Python</strong> — <code>py3.8</code>, <code>py3.9</code>, <code>py3.10</code>, <code>py3.11</code>, <code>py3.12</code>, <code>py3.13</code>, <code>py3.14</code> (identical output — <code>recursion_showcase.py</code>)</summary>
-
-```python
-# RecursionShowcase: generated by polypiler. Change the source, not this file.
-# Python profile: py3.8.
-# Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-__all__ = ["fib", "gcd"]
-
-
-def _ply_srem(dividend: int, divisor: int, low: int) -> int:
-    if divisor == -1 and dividend == low:
-        raise OverflowError("integer overflow")
-    remainder = abs(dividend) % abs(divisor)
-    return -remainder if dividend < 0 else remainder
-
-
-def gcd(a: int, b: int) -> int:
-    if b == 0:
-        return ((-a & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 if a < 0 else a
-    return gcd(b, _ply_srem(a, b, -2147483648))
-
-
-def fib(n: int) -> int:
-    if n <= 1:
-        return n
-    return (((fib((((n - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + fib((((n - 2) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-```
-
-</details>
-
-<details>
-<summary><strong>Rust</strong> — <code>rust2018</code>, <code>rust2021</code>, <code>rust2024</code> (identical output — <code>Cargo.toml</code>, <code>src/lib.rs</code>, <code>src/recursion_showcase.rs</code>)</summary>
-
-**`Cargo.toml`**
-
-```toml
-[package]
-name = "recursion_showcase"
-version = "0.1.0"
-edition = "2018"
-```
-
-**`src/lib.rs`**
-
-```rust
-//! recursion_showcase: generated by polypiler. Change the source, not this file.
-//! Rust profile: rust2018 (Rust 1.31).
-//! Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-#![forbid(unsafe_code)]
-
-pub mod recursion_showcase;
-```
-
-**`src/recursion_showcase.rs`**
-
-```rust
-fn ply_rem_i32(a: i32, b: i32) -> i32 {
-    if b == 0 {
-        panic!("DivideByZero");
-    }
-    a.checked_rem(b).expect("IntegerOverflow")
-}
-
-pub fn gcd(a: i32, b: i32) -> i32 {
-    if b == 0 {
-        return a.wrapping_abs();
-    }
-    gcd(b, ply_rem_i32(a, b))
-}
-
-pub fn fib(n: i32) -> i32 {
-    if n <= 1 {
-        return n;
-    }
-    fib(n.wrapping_sub(1)).wrapping_add(fib(n.wrapping_sub(2)))
-}
-```
-
-</details>
-
-<details>
-<summary><strong>Perl</strong> — 3 dialects (3 distinct outputs)</summary>
-
-<details>
-<summary>Dialect: <code>perl/5.6</code> (<code>lib/RecursionShowcase.pm</code>)</summary>
-
-```perl
-package RecursionShowcase;
-use 5.006;
-use strict;
-use warnings;
-use Exporter ();
-our @ISA = qw(Exporter);
-use Carp ();
-
-our $VERSION = '0.001';
-our @EXPORT_OK = qw(fib gcd);
-BEGIN { die "RecursionShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
-
-sub gcd {
-    use integer;
-    @_ == 2 or Carp::croak('usage: gcd($a_, $b_)');
-    my ($a_, $b_) = @_;
-    return ((($a_ < 0) ? 1 : 0) ? ((((-($a_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) : $a_) if $b_ == 0;
-    return gcd($b_, do { my ($_l, $_r) = ($a_, $b_); ($_l == -2147483648 && $_r == -1 ? die("Overflow: quotient outside i32\n") : ($_l % $_r)) });
-}
-
-sub fib {
-    use integer;
-    @_ == 1 or Carp::croak('usage: fib($n)');
-    my ($n) = @_;
-    return $n if $n <= 1;
-    return (((((fib(($n - 1)) + fib(($n - 2)))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
-}
-
-1;
-
-__END__
-
-=head1 NAME
-
-RecursionShowcase
-
-=head1 SYNOPSIS
-
-    use RecursionShowcase qw(fib gcd);
-
-=head2 gcd($a_, $b_)
-
-Returns i32.
-
-=head2 fib($n)
-
-Returns i32.
-
-=cut
-```
-
-</details>
-
-<details>
-<summary>Dialect: <code>perl/5.8</code> (<code>lib/RecursionShowcase.pm</code>)</summary>
-
-```perl
-package RecursionShowcase;
-use 5.008;
-use strict;
-use warnings;
-use Exporter ();
-our @ISA = qw(Exporter);
-use Carp ();
-
-our $VERSION = '0.001';
-our @EXPORT_OK = qw(fib gcd);
-BEGIN { die "RecursionShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
-
-sub gcd {
-    use integer;
-    @_ == 2 or Carp::croak('usage: gcd($a_, $b_)');
-    my ($a_, $b_) = @_;
-    return ((($a_ < 0) ? 1 : 0) ? ((((-($a_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) : $a_) if $b_ == 0;
-    return gcd($b_, do { my ($_l, $_r) = ($a_, $b_); ($_l == -2147483648 && $_r == -1 ? die("Overflow: quotient outside i32\n") : ($_l % $_r)) });
-}
-
-sub fib {
-    use integer;
-    @_ == 1 or Carp::croak('usage: fib($n)');
-    my ($n) = @_;
-    return $n if $n <= 1;
-    return (((((fib(($n - 1)) + fib(($n - 2)))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
-}
-
-1;
-
-__END__
-
-=head1 NAME
-
-RecursionShowcase
-
-=head1 SYNOPSIS
-
-    use RecursionShowcase qw(fib gcd);
-
-=head2 gcd($a_, $b_)
-
-Returns i32.
-
-=head2 fib($n)
-
-Returns i32.
-
-=cut
-```
-
-</details>
-
-<details>
-<summary>Dialect: <code>perl/5</code> (<code>lib/RecursionShowcase.pm</code>)</summary>
-
-```perl
-package RecursionShowcase;
-use strict;
-use warnings;
-use Exporter 'import';
-use Carp ();
-
-our $VERSION = '0.001';
-our @EXPORT_OK = qw(fib gcd);
-BEGIN { die "RecursionShowcase requires a perl with 64-bit integers\n" unless ~0 > 4294967295; }
-
-sub gcd {
-    use integer;
-    @_ == 2 or Carp::croak('usage: gcd($a_, $b_)');
-    my ($a_, $b_) = @_;
-    return ((($a_ < 0) ? 1 : 0) ? ((((-($a_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) : $a_) if $b_ == 0;
-    return gcd($b_, do { my ($_l, $_r) = ($a_, $b_); ($_l == -2147483648 && $_r == -1 ? die("Overflow: quotient outside i32\n") : ($_l % $_r)) });
-}
-
-sub fib {
-    use integer;
-    @_ == 1 or Carp::croak('usage: fib($n)');
-    my ($n) = @_;
-    return $n if $n <= 1;
-    return (((((fib(($n - 1)) + fib(($n - 2)))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
-}
-
-1;
-
-__END__
-
-=head1 NAME
-
-RecursionShowcase
-
-=head1 SYNOPSIS
-
-    use RecursionShowcase qw(fib gcd);
-
-=head2 gcd($a_, $b_)
-
-Returns i32.
-
-=head2 fib($n)
-
-Returns i32.
-
-=cut
-```
-
-</details>
-
-</details>
-
-<details>
-<summary><strong>Batch</strong> — 2 dialects (2 distinct outputs)</summary>
-
-<details>
-<summary>Dialect: <code>cmd</code> (<code>kernel.bat</code>)</summary>
-
-```bat
-@echo off
-setlocal EnableExtensions EnableDelayedExpansion
-set /a "_SP=0,_HID=0,_CS=0,_WID=0,_EX_ACTIVE=0,_EX_STK_N=0"
-call :__ply_init
-if "%~1"=="Gcd" goto :__ply_cli_Gcd
-if "%~1"=="Fib" goto :__ply_cli_Fib
->&2 echo PLY_BATCH_ERROR=UnknownEntryPoint
-exit /b 1
-:__ply_cli_Gcd
-shift
-set "_raw=%~1"
-set /a "_CLI_A0=!_raw!"
-set "_raw=%~2"
-set /a "_CLI_A1=!_raw!"
-call :fn_Gcd "!_CLI_A0!" "!_CLI_A1!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
-echo(!_RET!
-exit /b 0
-:__ply_cli_Fib
-shift
-set "_raw=%~1"
-set /a "_CLI_A0=!_raw!"
-call :fn_Fib "!_CLI_A0!"
-if "!_EX_ACTIVE!"=="1" (>&2 echo !_EX_TRAP! & exit /b 97)
-echo(!_RET!
-exit /b 0
-:fn_Gcd
-set /a "_SP+=1"
-for %%S in (!_SP!) do (set "_F%%S_v0=%~1" & set "_F%%S_v1=%~2" & set "_F%%S_t0=!_F%%S_v1!" & set "_F%%S_t1=0")
-for %%S in (!_SP!) do if "!_F%%S_t0!"=="!_F%%S_t1!" (set "_F%%S_t0=1") else (set "_F%%S_t0=0")
-for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
-if "!_br!"=="1" goto :_if_t0
-goto :_if_e1
-:_if_t0
-for %%S in (!_SP!) do (set "_F%%S_t1=!_F%%S_v0!" & set "_F%%S_t0=!_F%%S_t1!" & set "_ab_v=!_F%%S_t0!")
-for %%S in (!_SP!) do set /a "_sg=(_ab_v>>31)&1" & if !_sg! EQU 1 set /a "_F%%S_t0=-_ab_v"
-for %%S in (!_SP!) do set "_RET=!_F%%S_t0!"
-goto :_ret_fn_Gcd
-:_if_e1
-for %%S in (!_SP!) do (set "_F%%S_t0=!_F%%S_v1!" & set "_F%%S_t1=!_F%%S_v0!" & set "_F%%S_t2=!_F%%S_v1!" & set "_da=!_F%%S_t1!" & set "_db=!_F%%S_t2!")
-if "!_db!"=="0" (call :__ply_trap 3 "PLY_BATCH_TRAP=DivideByZero" & goto :_ret_fn_Gcd)
-if "!_da!"=="-2147483648" if "!_db!"=="-1" (call :__ply_trap 4 "PLY_BATCH_TRAP=IntegerOverflow" & goto :_ret_fn_Gcd)
-for %%S in (!_SP!) do (set /a "_F%%S_t1=_da%%_db" & set "_ca0=!_F%%S_t0!" & set "_ca1=!_F%%S_t1!")
-call :fn_Gcd "!_ca0!" "!_ca1!"
-if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Gcd
-for %%S in (!_SP!) do (set "_F%%S_t0=!_RET!" & set "_RET=!_F%%S_t0!")
-goto :_ret_fn_Gcd
-:_ret_fn_Gcd
-set /a "_SP-=1"
-goto :eof
-:fn_Fib
-set /a "_SP+=1"
-for %%S in (!_SP!) do (set "_F%%S_v0=%~1" & set "_F%%S_t0=!_F%%S_v0!" & set "_F%%S_t1=1")
-for %%S in (!_SP!) do set /a "_ca=_F%%S_t0, _cb=_F%%S_t1, _csa=(_ca>>31)&1, _csb=(_cb>>31)&1, _cma=_ca&2147483647, _cmb=_cb&2147483647"
-if !_cma! LEQ !_cmb! (set "_cmg=1") else (set "_cmg=0")
-if !_csa! GTR !_csb! (set "_csg=1") else (set "_csg=0")
-for %%S in (!_SP!) do set /a "_csd=_csa^_csb, _F%%S_t0=(_csd&_csg)|((_csd^1)&_cmg)"
-for %%S in (!_SP!) do set "_br=!_F%%S_t0!"
-if "!_br!"=="1" goto :_if_t2
-goto :_if_e3
-:_if_t2
-for %%S in (!_SP!) do (set "_F%%S_t0=!_F%%S_v0!" & set "_RET=!_F%%S_t0!")
-goto :_ret_fn_Fib
-:_if_e3
-for %%S in (!_SP!) do (set "_F%%S_t0=!_F%%S_v0!" & set "_F%%S_t1=1" & set /a "_F%%S_t0=_F%%S_t0-_F%%S_t1" & set "_ca0=!_F%%S_t0!")
-call :fn_Fib "!_ca0!"
-if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Fib
-for %%S in (!_SP!) do (set "_F%%S_t0=!_RET!" & set "_F%%S_t1=!_F%%S_v0!" & set "_F%%S_t2=2" & set /a "_F%%S_t1=_F%%S_t1-_F%%S_t2" & set "_ca0=!_F%%S_t1!")
-call :fn_Fib "!_ca0!"
-if "!_EX_ACTIVE!"=="1" goto :_ret_fn_Fib
-for %%S in (!_SP!) do (set "_F%%S_t1=!_RET!" & set /a "_F%%S_t0=_F%%S_t0+_F%%S_t1" & set "_RET=!_F%%S_t0!")
-goto :_ret_fn_Fib
-:_ret_fn_Fib
-set /a "_SP-=1"
-goto :eof
-:__ply_trap
-set /a "_HID+=1"
-set "_O_!_HID!___t=%~1"
-set "_tm=%~2"
-set /a "_HID+=1"
-set "_S_s!_HID!=!_tm:~15!"
-set /a "_tid=_HID-1"
-for %%T in (!_tid!) do (
-  set "_O_%%T_f_Message=s!_HID!"
-  set "_O_%%T_f_InnerException=__PLY_NULL__"
-  set "_EX_OBJ=%%T"
-)
-set "_EX_TYPE=%~1"
-set "_EX_TRAP=%~2"
-set "_EX_ACTIVE=1"
-goto :eof
-:__ply_init
-for %%I in (1_1 2_2 2_1 3_3 3_2 3_1 4_4 4_2 4_1 5_5 5_1 6_6 6_1 7_7 7_1 8_8 8_1 9_9 9_1 10_10 10_9 10_1 11_11 11_1 12_12 12_1 13_13 13_1 14_14 14_1 15_15 15_1) do set "_ISA_%%I=1"
-goto :eof
-```
-
-</details>
-
-<details>
-<summary>Dialect: <code>dos622</code> (<code>kernel.bat</code>)</summary>
-
-```bat
-@ECHO OFF
-SET PLYRA=L00001FE
-GOTO PLYINIT
-:L00001FE
-IF "%1"=="Gcd" GOTO C000
-IF "%1"=="Fib" GOTO C001
-ECHO PLYERR=UnknownEntryPoint
-GOTO PLYEND
-:C000
-SHIFT
-SET PLYN=L00001FF
-GOTO PPAR
-:L00001FF
-SET P00=%R00%
-SET P01=%R01%
-SET P02=%R02%
-SET P03=%R03%
-SET P04=%R04%
-SET P05=%R05%
-SET P06=%R06%
-SET P07=%R07%
-SET PLYN=L0000200
-GOTO PPAR
-:L0000200
-SET P10=%R00%
-SET P11=%R01%
-SET P12=%R02%
-SET P13=%R03%
-SET P14=%R04%
-SET P15=%R05%
-SET P16=%R06%
-SET P17=%R07%
-SET PLYRA=L0000201
-GOTO F000
-:L0000201
-IF "%PLYEX%"=="1" GOTO PLYTRAP
-SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
-ECHO PLYRESULT=%PLYOUT%
-GOTO PLYEND
-:C001
-SHIFT
-SET PLYN=L0000202
-GOTO PPAR
-:L0000202
-SET P00=%R00%
-SET P01=%R01%
-SET P02=%R02%
-SET P03=%R03%
-SET P04=%R04%
-SET P05=%R05%
-SET P06=%R06%
-SET P07=%R07%
-SET PLYRA=L0000203
-GOTO F001
-:L0000203
-IF "%PLYEX%"=="1" GOTO PLYTRAP
-SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
-ECHO PLYRESULT=%PLYOUT%
-GOTO PLYEND
 :F000
 SET PLYN=L0000023
 GOTO QS00
@@ -28211,1515 +29720,6 @@ SET PLYEX=0
 SET SP0=0
 SET SP1=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00012
-GOTO YQ%Y7%
-:H00012
-SET PLYN=H00013
-GOTO YS%Y6%%YK%
-:H00013
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00014
-GOTO PBIT
-:H00014
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H00015
-GOTO YM%YI%
-:H00015
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H00016
-GOTO PBIT
-:H00016
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H00017
-GOTO PBIT
-:H00017
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00018
-GOTO IN%YI%
-:H00018
-SET YI=%PLYD%
-SET PLYN=H00019
-GOTO IN%Y7%
-:H00019
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0001A
-SET PLYN=H0001B
-GOTO IN%Y6%
-:H0001B
-SET Y6=%PLYD%
-:H0001A
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H0001C
-GOTO YQ%Y7%
-:H0001C
-SET PLYN=H0001D
-GOTO YS%Y6%%YK%
-:H0001D
-SET PLYN=H0001E
-GOTO YM%YI%
-:H0001E
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H0001F
-GOTO PBIT
-:H0001F
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00020
-GOTO PBIT
-:H00020
-GOTO YWS
-:YWC
-SET PLYN=H00021
-GOTO N%YB%
-:H00021
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00022
-GOTO PBIT
-:H00022
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00023
-GOTO IN%YI%
-:H00023
-SET YI=%PLYD%
-SET PLYN=H00024
-GOTO IN%Y7%
-:H00024
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00025
-SET PLYN=H00026
-GOTO IN%Y6%
-:H00026
-SET Y6=%PLYD%
-:H00025
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00027
-IF "%1"=="." GOTO H00028
-IF "%1"=="" GOTO H00028
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00027
-:H00028
-IF NOT "%1"=="." GOTO H00029
-SHIFT
-:H00029
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
-:GR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GQ
-FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
-ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GW
-SET ST%ZA%%ZB%=%PLYS%
-SET SL%ZA%%ZB%0=%R16%
-SET SL%ZA%%ZB%1=%R17%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -31329,6 +31329,632 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00012
+IF "%1"=="." GOTO H00013
+IF "%1"=="" GOTO H00013
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00012
+:H00013
+IF NOT "%1"=="." GOTO H00014
+SHIFT
+:H00014
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -34637,632 +35263,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00012
-IF "%1"=="." GOTO H00013
-IF "%1"=="" GOTO H00013
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00012
-:H00013
-IF NOT "%1"=="." GOTO H00014
-SHIFT
-:H00014
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -37055,6 +37055,1448 @@ GOTO F002
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00001
+IF %R36%%R37%==00 GOTO H00002
+IF %HP0%==4 GOTO H00003
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00004
+GOTO MW
+:H00004
+SET PLYN=H00005
+GOTO IN%HP1%
+:H00005
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00006
+SET PLYN=H00007
+GOTO IN%HP0%
+:H00007
+SET HP0=%PLYD%
+:H00006
+SET PLYN=H00008
+GOTO DN%R37%
+:H00008
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00009
+SET PLYN=H0000A
+GOTO DN%R36%
+:H0000A
+SET R36=%PLYD%
+:H00009
+GOTO H00001
+:H00003
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00002
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00012
+GOTO A
+:H00012
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00013
+GOTO YQ%Y7%
+:H00013
+SET PLYN=H00014
+GOTO YS%Y6%%YK%
+:H00014
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00015
+GOTO PBIT
+:H00015
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H00016
+GOTO YM%YI%
+:H00016
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H00017
+GOTO PBIT
+:H00017
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H00018
+GOTO PBIT
+:H00018
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00019
+GOTO IN%YI%
+:H00019
+SET YI=%PLYD%
+SET PLYN=H0001A
+GOTO IN%Y7%
+:H0001A
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0001B
+SET PLYN=H0001C
+GOTO IN%Y6%
+:H0001C
+SET Y6=%PLYD%
+:H0001B
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H0001D
+GOTO YQ%Y7%
+:H0001D
+SET PLYN=H0001E
+GOTO YS%Y6%%YK%
+:H0001E
+SET PLYN=H0001F
+GOTO YM%YI%
+:H0001F
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00020
+GOTO PBIT
+:H00020
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00021
+GOTO PBIT
+:H00021
+GOTO YWS
+:YWC
+SET PLYN=H00022
+GOTO N%YB%
+:H00022
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00023
+GOTO PBIT
+:H00023
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00024
+GOTO IN%YI%
+:H00024
+SET YI=%PLYD%
+SET PLYN=H00025
+GOTO IN%Y7%
+:H00025
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00026
+SET PLYN=H00027
+GOTO IN%Y6%
+:H00027
+SET Y6=%PLYD%
+:H00026
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00028
+IF "%1"=="." GOTO H00029
+IF "%1"=="" GOTO H00029
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00028
+:H00029
+IF NOT "%1"=="." GOTO H0002A
+SHIFT
+:H0002A
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET PLYRA=L000000B
@@ -42648,1448 +44090,6 @@ SET RFIN=%PLYRA%
 SET HP0=0
 SET HP1=1
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00001
-IF %R36%%R37%==00 GOTO H00002
-IF %HP0%==4 GOTO H00003
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00004
-GOTO MW
-:H00004
-SET PLYN=H00005
-GOTO IN%HP1%
-:H00005
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00006
-SET PLYN=H00007
-GOTO IN%HP0%
-:H00007
-SET HP0=%PLYD%
-:H00006
-SET PLYN=H00008
-GOTO DN%R37%
-:H00008
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00009
-SET PLYN=H0000A
-GOTO DN%R36%
-:H0000A
-SET R36=%PLYD%
-:H00009
-GOTO H00001
-:H00003
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00002
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00012
-GOTO A
-:H00012
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00013
-GOTO YQ%Y7%
-:H00013
-SET PLYN=H00014
-GOTO YS%Y6%%YK%
-:H00014
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00015
-GOTO PBIT
-:H00015
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H00016
-GOTO YM%YI%
-:H00016
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H00017
-GOTO PBIT
-:H00017
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H00018
-GOTO PBIT
-:H00018
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00019
-GOTO IN%YI%
-:H00019
-SET YI=%PLYD%
-SET PLYN=H0001A
-GOTO IN%Y7%
-:H0001A
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0001B
-SET PLYN=H0001C
-GOTO IN%Y6%
-:H0001C
-SET Y6=%PLYD%
-:H0001B
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H0001D
-GOTO YQ%Y7%
-:H0001D
-SET PLYN=H0001E
-GOTO YS%Y6%%YK%
-:H0001E
-SET PLYN=H0001F
-GOTO YM%YI%
-:H0001F
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00020
-GOTO PBIT
-:H00020
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00021
-GOTO PBIT
-:H00021
-GOTO YWS
-:YWC
-SET PLYN=H00022
-GOTO N%YB%
-:H00022
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00023
-GOTO PBIT
-:H00023
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00024
-GOTO IN%YI%
-:H00024
-SET YI=%PLYD%
-SET PLYN=H00025
-GOTO IN%Y7%
-:H00025
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00026
-SET PLYN=H00027
-GOTO IN%Y6%
-:H00027
-SET Y6=%PLYD%
-:H00026
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00028
-IF "%1"=="." GOTO H00029
-IF "%1"=="" GOTO H00029
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00028
-:H00029
-IF NOT "%1"=="." GOTO H0002A
-SHIFT
-:H0002A
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -46408,6 +46408,1448 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00003
+IF %R36%%R37%==00 GOTO H00004
+IF %HP0%==4 GOTO H00005
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00006
+GOTO MW
+:H00006
+SET PLYN=H00007
+GOTO IN%HP1%
+:H00007
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO IN%HP0%
+:H00009
+SET HP0=%PLYD%
+:H00008
+SET PLYN=H0000A
+GOTO DN%R37%
+:H0000A
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H0000B
+SET PLYN=H0000C
+GOTO DN%R36%
+:H0000C
+SET R36=%PLYD%
+:H0000B
+GOTO H00003
+:H00005
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00004
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00012
+GOTO A
+:H00012
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00013
+GOTO A
+:H00013
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00014
+GOTO A
+:H00014
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00015
+GOTO YQ%Y7%
+:H00015
+SET PLYN=H00016
+GOTO YS%Y6%%YK%
+:H00016
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00017
+GOTO PBIT
+:H00017
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H00018
+GOTO YM%YI%
+:H00018
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H00019
+GOTO PBIT
+:H00019
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H0001A
+GOTO PBIT
+:H0001A
+SET YH=%PLYD%
+:YLN
+SET PLYN=H0001B
+GOTO IN%YI%
+:H0001B
+SET YI=%PLYD%
+SET PLYN=H0001C
+GOTO IN%Y7%
+:H0001C
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0001D
+SET PLYN=H0001E
+GOTO IN%Y6%
+:H0001E
+SET Y6=%PLYD%
+:H0001D
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H0001F
+GOTO YQ%Y7%
+:H0001F
+SET PLYN=H00020
+GOTO YS%Y6%%YK%
+:H00020
+SET PLYN=H00021
+GOTO YM%YI%
+:H00021
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00022
+GOTO PBIT
+:H00022
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00023
+GOTO PBIT
+:H00023
+GOTO YWS
+:YWC
+SET PLYN=H00024
+GOTO N%YB%
+:H00024
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00025
+GOTO PBIT
+:H00025
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00026
+GOTO IN%YI%
+:H00026
+SET YI=%PLYD%
+SET PLYN=H00027
+GOTO IN%Y7%
+:H00027
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00028
+SET PLYN=H00029
+GOTO IN%Y6%
+:H00029
+SET Y6=%PLYD%
+:H00028
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0002A
+IF "%1"=="." GOTO H0002B
+IF "%1"=="" GOTO H0002B
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H0002A
+:H0002B
+IF NOT "%1"=="." GOTO H0002C
+SHIFT
+:H0002C
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -51819,1448 +53261,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00003
-IF %R36%%R37%==00 GOTO H00004
-IF %HP0%==4 GOTO H00005
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00006
-GOTO MW
-:H00006
-SET PLYN=H00007
-GOTO IN%HP1%
-:H00007
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO IN%HP0%
-:H00009
-SET HP0=%PLYD%
-:H00008
-SET PLYN=H0000A
-GOTO DN%R37%
-:H0000A
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H0000B
-SET PLYN=H0000C
-GOTO DN%R36%
-:H0000C
-SET R36=%PLYD%
-:H0000B
-GOTO H00003
-:H00005
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00004
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00012
-GOTO A
-:H00012
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00013
-GOTO A
-:H00013
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00014
-GOTO A
-:H00014
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00015
-GOTO YQ%Y7%
-:H00015
-SET PLYN=H00016
-GOTO YS%Y6%%YK%
-:H00016
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00017
-GOTO PBIT
-:H00017
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H00018
-GOTO YM%YI%
-:H00018
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H00019
-GOTO PBIT
-:H00019
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H0001A
-GOTO PBIT
-:H0001A
-SET YH=%PLYD%
-:YLN
-SET PLYN=H0001B
-GOTO IN%YI%
-:H0001B
-SET YI=%PLYD%
-SET PLYN=H0001C
-GOTO IN%Y7%
-:H0001C
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0001D
-SET PLYN=H0001E
-GOTO IN%Y6%
-:H0001E
-SET Y6=%PLYD%
-:H0001D
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H0001F
-GOTO YQ%Y7%
-:H0001F
-SET PLYN=H00020
-GOTO YS%Y6%%YK%
-:H00020
-SET PLYN=H00021
-GOTO YM%YI%
-:H00021
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00022
-GOTO PBIT
-:H00022
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00023
-GOTO PBIT
-:H00023
-GOTO YWS
-:YWC
-SET PLYN=H00024
-GOTO N%YB%
-:H00024
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00025
-GOTO PBIT
-:H00025
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00026
-GOTO IN%YI%
-:H00026
-SET YI=%PLYD%
-SET PLYN=H00027
-GOTO IN%Y7%
-:H00027
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00028
-SET PLYN=H00029
-GOTO IN%Y6%
-:H00029
-SET Y6=%PLYD%
-:H00028
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0002A
-IF "%1"=="." GOTO H0002B
-IF "%1"=="" GOTO H0002B
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H0002A
-:H0002B
-IF NOT "%1"=="." GOTO H0002C
-SHIFT
-:H0002C
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -54309,6 +54309,1497 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PCMPU
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00012
+GOTO DC
+:H00012
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00013
+GOTO DC
+:H00013
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00014
+GOTO DC
+:H00014
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00015
+GOTO DC
+:H00015
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00016
+GOTO DC
+:H00016
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00017
+GOTO DC
+:H00017
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00018
+GOTO DC
+:H00018
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00019
+GOTO DC
+:H00019
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H0001A
+GOTO YQ%Y7%
+:H0001A
+SET PLYN=H0001B
+GOTO YS%Y6%%YK%
+:H0001B
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H0001C
+GOTO PBIT
+:H0001C
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H0001D
+GOTO YM%YI%
+:H0001D
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H0001E
+GOTO PBIT
+:H0001E
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H0001F
+GOTO PBIT
+:H0001F
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00020
+GOTO IN%YI%
+:H00020
+SET YI=%PLYD%
+SET PLYN=H00021
+GOTO IN%Y7%
+:H00021
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00022
+SET PLYN=H00023
+GOTO IN%Y6%
+:H00023
+SET Y6=%PLYD%
+:H00022
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H00024
+GOTO YQ%Y7%
+:H00024
+SET PLYN=H00025
+GOTO YS%Y6%%YK%
+:H00025
+SET PLYN=H00026
+GOTO YM%YI%
+:H00026
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00027
+GOTO PBIT
+:H00027
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00028
+GOTO PBIT
+:H00028
+GOTO YWS
+:YWC
+SET PLYN=H00029
+GOTO N%YB%
+:H00029
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H0002A
+GOTO PBIT
+:H0002A
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H0002B
+GOTO IN%YI%
+:H0002B
+SET YI=%PLYD%
+SET PLYN=H0002C
+GOTO IN%Y7%
+:H0002C
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0002D
+SET PLYN=H0002E
+GOTO IN%Y6%
+:H0002E
+SET Y6=%PLYD%
+:H0002D
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0002F
+IF "%1"=="." GOTO H00030
+IF "%1"=="" GOTO H00030
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H0002F
+:H00030
+IF NOT "%1"=="." GOTO H00031
+SHIFT
+:H00031
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -59187,1497 +60678,6 @@ SET G025=%T0085%
 SET G026=%T0086%
 SET G027=%T0087%
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PCMPU
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00012
-GOTO DC
-:H00012
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00013
-GOTO DC
-:H00013
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00014
-GOTO DC
-:H00014
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00015
-GOTO DC
-:H00015
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00016
-GOTO DC
-:H00016
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00017
-GOTO DC
-:H00017
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00018
-GOTO DC
-:H00018
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00019
-GOTO DC
-:H00019
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H0001A
-GOTO YQ%Y7%
-:H0001A
-SET PLYN=H0001B
-GOTO YS%Y6%%YK%
-:H0001B
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H0001C
-GOTO PBIT
-:H0001C
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H0001D
-GOTO YM%YI%
-:H0001D
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H0001E
-GOTO PBIT
-:H0001E
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H0001F
-GOTO PBIT
-:H0001F
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00020
-GOTO IN%YI%
-:H00020
-SET YI=%PLYD%
-SET PLYN=H00021
-GOTO IN%Y7%
-:H00021
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00022
-SET PLYN=H00023
-GOTO IN%Y6%
-:H00023
-SET Y6=%PLYD%
-:H00022
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H00024
-GOTO YQ%Y7%
-:H00024
-SET PLYN=H00025
-GOTO YS%Y6%%YK%
-:H00025
-SET PLYN=H00026
-GOTO YM%YI%
-:H00026
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00027
-GOTO PBIT
-:H00027
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00028
-GOTO PBIT
-:H00028
-GOTO YWS
-:YWC
-SET PLYN=H00029
-GOTO N%YB%
-:H00029
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H0002A
-GOTO PBIT
-:H0002A
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H0002B
-GOTO IN%YI%
-:H0002B
-SET YI=%PLYD%
-SET PLYN=H0002C
-GOTO IN%Y7%
-:H0002C
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0002D
-SET PLYN=H0002E
-GOTO IN%Y6%
-:H0002E
-SET Y6=%PLYD%
-:H0002D
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0002F
-IF "%1"=="." GOTO H00030
-IF "%1"=="" GOTO H00030
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H0002F
-:H00030
-IF NOT "%1"=="." GOTO H00031
-SHIFT
-:H00031
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -62687,6 +62687,1494 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:TISA
+IF %R06%%R07%%R16%%R17%==0101 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0202 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0201 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0303 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0302 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0301 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0404 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0402 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0401 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0505 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0501 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0606 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0601 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0707 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0701 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0808 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0801 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0909 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0901 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0A0A GOTO H00000
+IF %R06%%R07%%R16%%R17%==0A09 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0A01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0B0B GOTO H00000
+IF %R06%%R07%%R16%%R17%==0B01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0C0C GOTO H00000
+IF %R06%%R07%%R16%%R17%==0C01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0D0D GOTO H00000
+IF %R06%%R07%%R16%%R17%==0D01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0E0E GOTO H00000
+IF %R06%%R07%%R16%%R17%==0E01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0F0F GOTO H00000
+IF %R06%%R07%%R16%%R17%==0F01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1111 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1110 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1212 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1211 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1210 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1313 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1311 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1310 GOTO H00000
+SET PLYF=0
+GOTO %PLYN2%
+:H00000
+SET PLYF=1
+GOTO %PLYN2%
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00001
+IF %R36%%R37%==00 GOTO H00002
+IF %HP0%==4 GOTO H00003
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00004
+GOTO MW
+:H00004
+SET PLYN=H00005
+GOTO IN%HP1%
+:H00005
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00006
+SET PLYN=H00007
+GOTO IN%HP0%
+:H00007
+SET HP0=%PLYD%
+:H00006
+SET PLYN=H00008
+GOTO DN%R37%
+:H00008
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00009
+SET PLYN=H0000A
+GOTO DN%R36%
+:H0000A
+SET R36=%PLYD%
+:H00009
+GOTO H00001
+:H00003
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00002
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00012
+GOTO A
+:H00012
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00013
+GOTO YQ%Y7%
+:H00013
+SET PLYN=H00014
+GOTO YS%Y6%%YK%
+:H00014
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00015
+GOTO PBIT
+:H00015
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H00016
+GOTO YM%YI%
+:H00016
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H00017
+GOTO PBIT
+:H00017
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H00018
+GOTO PBIT
+:H00018
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00019
+GOTO IN%YI%
+:H00019
+SET YI=%PLYD%
+SET PLYN=H0001A
+GOTO IN%Y7%
+:H0001A
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0001B
+SET PLYN=H0001C
+GOTO IN%Y6%
+:H0001C
+SET Y6=%PLYD%
+:H0001B
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H0001D
+GOTO YQ%Y7%
+:H0001D
+SET PLYN=H0001E
+GOTO YS%Y6%%YK%
+:H0001E
+SET PLYN=H0001F
+GOTO YM%YI%
+:H0001F
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00020
+GOTO PBIT
+:H00020
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00021
+GOTO PBIT
+:H00021
+GOTO YWS
+:YWC
+SET PLYN=H00022
+GOTO N%YB%
+:H00022
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00023
+GOTO PBIT
+:H00023
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00024
+GOTO IN%YI%
+:H00024
+SET YI=%PLYD%
+SET PLYN=H00025
+GOTO IN%Y7%
+:H00025
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00026
+SET PLYN=H00027
+GOTO IN%Y6%
+:H00027
+SET Y6=%PLYD%
+:H00026
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00028
+IF "%1"=="." GOTO H00029
+IF "%1"=="" GOTO H00029
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00028
+:H00029
+IF NOT "%1"=="." GOTO H0002A
+SHIFT
+:H0002A
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -67954,1494 +69442,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:TISA
-IF %R06%%R07%%R16%%R17%==0101 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0202 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0201 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0303 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0302 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0301 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0404 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0402 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0401 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0505 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0501 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0606 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0601 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0707 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0701 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0808 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0801 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0909 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0901 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0A0A GOTO H00000
-IF %R06%%R07%%R16%%R17%==0A09 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0A01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0B0B GOTO H00000
-IF %R06%%R07%%R16%%R17%==0B01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0C0C GOTO H00000
-IF %R06%%R07%%R16%%R17%==0C01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0D0D GOTO H00000
-IF %R06%%R07%%R16%%R17%==0D01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0E0E GOTO H00000
-IF %R06%%R07%%R16%%R17%==0E01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0F0F GOTO H00000
-IF %R06%%R07%%R16%%R17%==0F01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1111 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1110 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1212 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1211 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1210 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1313 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1311 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1310 GOTO H00000
-SET PLYF=0
-GOTO %PLYN2%
-:H00000
-SET PLYF=1
-GOTO %PLYN2%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00001
-IF %R36%%R37%==00 GOTO H00002
-IF %HP0%==4 GOTO H00003
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00004
-GOTO MW
-:H00004
-SET PLYN=H00005
-GOTO IN%HP1%
-:H00005
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00006
-SET PLYN=H00007
-GOTO IN%HP0%
-:H00007
-SET HP0=%PLYD%
-:H00006
-SET PLYN=H00008
-GOTO DN%R37%
-:H00008
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00009
-SET PLYN=H0000A
-GOTO DN%R36%
-:H0000A
-SET R36=%PLYD%
-:H00009
-GOTO H00001
-:H00003
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00002
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00012
-GOTO A
-:H00012
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00013
-GOTO YQ%Y7%
-:H00013
-SET PLYN=H00014
-GOTO YS%Y6%%YK%
-:H00014
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00015
-GOTO PBIT
-:H00015
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H00016
-GOTO YM%YI%
-:H00016
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H00017
-GOTO PBIT
-:H00017
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H00018
-GOTO PBIT
-:H00018
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00019
-GOTO IN%YI%
-:H00019
-SET YI=%PLYD%
-SET PLYN=H0001A
-GOTO IN%Y7%
-:H0001A
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0001B
-SET PLYN=H0001C
-GOTO IN%Y6%
-:H0001C
-SET Y6=%PLYD%
-:H0001B
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H0001D
-GOTO YQ%Y7%
-:H0001D
-SET PLYN=H0001E
-GOTO YS%Y6%%YK%
-:H0001E
-SET PLYN=H0001F
-GOTO YM%YI%
-:H0001F
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00020
-GOTO PBIT
-:H00020
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00021
-GOTO PBIT
-:H00021
-GOTO YWS
-:YWC
-SET PLYN=H00022
-GOTO N%YB%
-:H00022
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00023
-GOTO PBIT
-:H00023
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00024
-GOTO IN%YI%
-:H00024
-SET YI=%PLYD%
-SET PLYN=H00025
-GOTO IN%Y7%
-:H00025
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00026
-SET PLYN=H00027
-GOTO IN%Y6%
-:H00027
-SET Y6=%PLYD%
-:H00026
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00028
-IF "%1"=="." GOTO H00029
-IF "%1"=="" GOTO H00029
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00028
-:H00029
-IF NOT "%1"=="." GOTO H0002A
-SHIFT
-:H0002A
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -71312,6 +71312,1269 @@ SET PLYOH=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 SET PLYOL=%R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%
 ECHO PLYRESULT=%PLYOH%%PLYOL%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00012
+GOTO YQ%Y7%
+:H00012
+SET PLYN=H00013
+GOTO YS%Y6%%YK%
+:H00013
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00014
+GOTO PBIT
+:H00014
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H00015
+GOTO YM%YI%
+:H00015
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H00016
+GOTO PBIT
+:H00016
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H00017
+GOTO PBIT
+:H00017
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00018
+GOTO IN%YI%
+:H00018
+SET YI=%PLYD%
+SET PLYN=H00019
+GOTO IN%Y7%
+:H00019
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0001A
+SET PLYN=H0001B
+GOTO IN%Y6%
+:H0001B
+SET Y6=%PLYD%
+:H0001A
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H0001C
+GOTO YQ%Y7%
+:H0001C
+SET PLYN=H0001D
+GOTO YS%Y6%%YK%
+:H0001D
+SET PLYN=H0001E
+GOTO YM%YI%
+:H0001E
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H0001F
+GOTO PBIT
+:H0001F
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00020
+GOTO PBIT
+:H00020
+GOTO YWS
+:YWC
+SET PLYN=H00021
+GOTO N%YB%
+:H00021
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00022
+GOTO PBIT
+:H00022
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00023
+GOTO IN%YI%
+:H00023
+SET YI=%PLYD%
+SET PLYN=H00024
+GOTO IN%Y7%
+:H00024
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00025
+SET PLYN=H00026
+GOTO IN%Y6%
+:H00026
+SET Y6=%PLYD%
+:H00025
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00027
+IF "%1"=="." GOTO H00028
+IF "%1"=="" GOTO H00028
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00027
+:H00028
+IF NOT "%1"=="." GOTO H00029
+SHIFT
+:H00029
+GOTO %PLYN%
+:PPAR6
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+:H0002A
+IF "%1"=="." GOTO H0002B
+IF "%1"=="" GOTO H0002B
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%R10%
+SET R10=%R11%
+SET R11=%R12%
+SET R12=%R13%
+SET R13=%R14%
+SET R14=%R15%
+SET R15=%R16%
+SET R16=%R17%
+SET R17=%1
+SHIFT
+GOTO H0002A
+:H0002B
+IF NOT "%1"=="." GOTO H0002C
+SHIFT
+:H0002C
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -75725,1269 +76988,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00012
-GOTO YQ%Y7%
-:H00012
-SET PLYN=H00013
-GOTO YS%Y6%%YK%
-:H00013
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00014
-GOTO PBIT
-:H00014
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H00015
-GOTO YM%YI%
-:H00015
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H00016
-GOTO PBIT
-:H00016
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H00017
-GOTO PBIT
-:H00017
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00018
-GOTO IN%YI%
-:H00018
-SET YI=%PLYD%
-SET PLYN=H00019
-GOTO IN%Y7%
-:H00019
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0001A
-SET PLYN=H0001B
-GOTO IN%Y6%
-:H0001B
-SET Y6=%PLYD%
-:H0001A
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H0001C
-GOTO YQ%Y7%
-:H0001C
-SET PLYN=H0001D
-GOTO YS%Y6%%YK%
-:H0001D
-SET PLYN=H0001E
-GOTO YM%YI%
-:H0001E
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H0001F
-GOTO PBIT
-:H0001F
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00020
-GOTO PBIT
-:H00020
-GOTO YWS
-:YWC
-SET PLYN=H00021
-GOTO N%YB%
-:H00021
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00022
-GOTO PBIT
-:H00022
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00023
-GOTO IN%YI%
-:H00023
-SET YI=%PLYD%
-SET PLYN=H00024
-GOTO IN%Y7%
-:H00024
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00025
-SET PLYN=H00026
-GOTO IN%Y6%
-:H00026
-SET Y6=%PLYD%
-:H00025
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00027
-IF "%1"=="." GOTO H00028
-IF "%1"=="" GOTO H00028
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00027
-:H00028
-IF NOT "%1"=="." GOTO H00029
-SHIFT
-:H00029
-GOTO %PLYN%
-:PPAR6
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
-:H0002A
-IF "%1"=="." GOTO H0002B
-IF "%1"=="" GOTO H0002B
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%R10%
-SET R10=%R11%
-SET R11=%R12%
-SET R12=%R13%
-SET R13=%R14%
-SET R14=%R15%
-SET R15=%R16%
-SET R16=%R17%
-SET R17=%1
-SHIFT
-GOTO H0002A
-:H0002B
-IF NOT "%1"=="." GOTO H0002C
-SHIFT
-:H0002C
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -78123,6 +78123,1448 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00002
+IF %R36%%R37%==00 GOTO H00003
+IF %HP0%==4 GOTO H00004
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00005
+GOTO MW
+:H00005
+SET PLYN=H00006
+GOTO IN%HP1%
+:H00006
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00007
+SET PLYN=H00008
+GOTO IN%HP0%
+:H00008
+SET HP0=%PLYD%
+:H00007
+SET PLYN=H00009
+GOTO DN%R37%
+:H00009
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H0000A
+SET PLYN=H0000B
+GOTO DN%R36%
+:H0000B
+SET R36=%PLYD%
+:H0000A
+GOTO H00002
+:H00004
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00003
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00012
+GOTO A
+:H00012
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00013
+GOTO A
+:H00013
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00014
+GOTO YQ%Y7%
+:H00014
+SET PLYN=H00015
+GOTO YS%Y6%%YK%
+:H00015
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00016
+GOTO PBIT
+:H00016
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H00017
+GOTO YM%YI%
+:H00017
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H00018
+GOTO PBIT
+:H00018
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H00019
+GOTO PBIT
+:H00019
+SET YH=%PLYD%
+:YLN
+SET PLYN=H0001A
+GOTO IN%YI%
+:H0001A
+SET YI=%PLYD%
+SET PLYN=H0001B
+GOTO IN%Y7%
+:H0001B
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0001C
+SET PLYN=H0001D
+GOTO IN%Y6%
+:H0001D
+SET Y6=%PLYD%
+:H0001C
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H0001E
+GOTO YQ%Y7%
+:H0001E
+SET PLYN=H0001F
+GOTO YS%Y6%%YK%
+:H0001F
+SET PLYN=H00020
+GOTO YM%YI%
+:H00020
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00021
+GOTO PBIT
+:H00021
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00022
+GOTO PBIT
+:H00022
+GOTO YWS
+:YWC
+SET PLYN=H00023
+GOTO N%YB%
+:H00023
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00024
+GOTO PBIT
+:H00024
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00025
+GOTO IN%YI%
+:H00025
+SET YI=%PLYD%
+SET PLYN=H00026
+GOTO IN%Y7%
+:H00026
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00027
+SET PLYN=H00028
+GOTO IN%Y6%
+:H00028
+SET Y6=%PLYD%
+:H00027
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00029
+IF "%1"=="." GOTO H0002A
+IF "%1"=="" GOTO H0002A
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00029
+:H0002A
+IF NOT "%1"=="." GOTO H0002B
+SHIFT
+:H0002B
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -82993,1448 +84435,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00002
-IF %R36%%R37%==00 GOTO H00003
-IF %HP0%==4 GOTO H00004
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00005
-GOTO MW
-:H00005
-SET PLYN=H00006
-GOTO IN%HP1%
-:H00006
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00007
-SET PLYN=H00008
-GOTO IN%HP0%
-:H00008
-SET HP0=%PLYD%
-:H00007
-SET PLYN=H00009
-GOTO DN%R37%
-:H00009
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H0000A
-SET PLYN=H0000B
-GOTO DN%R36%
-:H0000B
-SET R36=%PLYD%
-:H0000A
-GOTO H00002
-:H00004
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00003
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00012
-GOTO A
-:H00012
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00013
-GOTO A
-:H00013
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00014
-GOTO YQ%Y7%
-:H00014
-SET PLYN=H00015
-GOTO YS%Y6%%YK%
-:H00015
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00016
-GOTO PBIT
-:H00016
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H00017
-GOTO YM%YI%
-:H00017
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H00018
-GOTO PBIT
-:H00018
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H00019
-GOTO PBIT
-:H00019
-SET YH=%PLYD%
-:YLN
-SET PLYN=H0001A
-GOTO IN%YI%
-:H0001A
-SET YI=%PLYD%
-SET PLYN=H0001B
-GOTO IN%Y7%
-:H0001B
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0001C
-SET PLYN=H0001D
-GOTO IN%Y6%
-:H0001D
-SET Y6=%PLYD%
-:H0001C
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H0001E
-GOTO YQ%Y7%
-:H0001E
-SET PLYN=H0001F
-GOTO YS%Y6%%YK%
-:H0001F
-SET PLYN=H00020
-GOTO YM%YI%
-:H00020
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00021
-GOTO PBIT
-:H00021
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00022
-GOTO PBIT
-:H00022
-GOTO YWS
-:YWC
-SET PLYN=H00023
-GOTO N%YB%
-:H00023
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00024
-GOTO PBIT
-:H00024
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00025
-GOTO IN%YI%
-:H00025
-SET YI=%PLYD%
-SET PLYN=H00026
-GOTO IN%Y7%
-:H00026
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00027
-SET PLYN=H00028
-GOTO IN%Y6%
-:H00028
-SET Y6=%PLYD%
-:H00027
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00029
-IF "%1"=="." GOTO H0002A
-IF "%1"=="" GOTO H0002A
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00029
-:H0002A
-IF NOT "%1"=="." GOTO H0002B
-SHIFT
-:H0002B
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -85907,6 +85907,1545 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PCMPU
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00012
+GOTO DC
+:H00012
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00013
+GOTO DC
+:H00013
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00014
+GOTO DC
+:H00014
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00015
+GOTO DC
+:H00015
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00016
+GOTO DC
+:H00016
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00017
+GOTO DC
+:H00017
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00018
+GOTO DC
+:H00018
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00019
+GOTO DC
+:H00019
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H0001A
+GOTO YQ%Y7%
+:H0001A
+SET PLYN=H0001B
+GOTO YS%Y6%%YK%
+:H0001B
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H0001C
+GOTO PBIT
+:H0001C
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H0001D
+GOTO YM%YI%
+:H0001D
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H0001E
+GOTO PBIT
+:H0001E
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H0001F
+GOTO PBIT
+:H0001F
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00020
+GOTO IN%YI%
+:H00020
+SET YI=%PLYD%
+SET PLYN=H00021
+GOTO IN%Y7%
+:H00021
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00022
+SET PLYN=H00023
+GOTO IN%Y6%
+:H00023
+SET Y6=%PLYD%
+:H00022
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H00024
+GOTO YQ%Y7%
+:H00024
+SET PLYN=H00025
+GOTO YS%Y6%%YK%
+:H00025
+SET PLYN=H00026
+GOTO YM%YI%
+:H00026
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00027
+GOTO PBIT
+:H00027
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00028
+GOTO PBIT
+:H00028
+GOTO YWS
+:YWC
+SET PLYN=H00029
+GOTO N%YB%
+:H00029
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H0002A
+GOTO PBIT
+:H0002A
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H0002B
+GOTO IN%YI%
+:H0002B
+SET YI=%PLYD%
+SET PLYN=H0002C
+GOTO IN%Y7%
+:H0002C
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0002D
+SET PLYN=H0002E
+GOTO IN%Y6%
+:H0002E
+SET Y6=%PLYD%
+:H0002D
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0002F
+IF "%1"=="." GOTO H00030
+IF "%1"=="" GOTO H00030
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H0002F
+:H00030
+IF NOT "%1"=="." GOTO H00031
+SHIFT
+:H00031
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -91855,1545 +93394,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PCMPU
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00012
-GOTO DC
-:H00012
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00013
-GOTO DC
-:H00013
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00014
-GOTO DC
-:H00014
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00015
-GOTO DC
-:H00015
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00016
-GOTO DC
-:H00016
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00017
-GOTO DC
-:H00017
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00018
-GOTO DC
-:H00018
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00019
-GOTO DC
-:H00019
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H0001A
-GOTO YQ%Y7%
-:H0001A
-SET PLYN=H0001B
-GOTO YS%Y6%%YK%
-:H0001B
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H0001C
-GOTO PBIT
-:H0001C
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H0001D
-GOTO YM%YI%
-:H0001D
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H0001E
-GOTO PBIT
-:H0001E
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H0001F
-GOTO PBIT
-:H0001F
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00020
-GOTO IN%YI%
-:H00020
-SET YI=%PLYD%
-SET PLYN=H00021
-GOTO IN%Y7%
-:H00021
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00022
-SET PLYN=H00023
-GOTO IN%Y6%
-:H00023
-SET Y6=%PLYD%
-:H00022
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H00024
-GOTO YQ%Y7%
-:H00024
-SET PLYN=H00025
-GOTO YS%Y6%%YK%
-:H00025
-SET PLYN=H00026
-GOTO YM%YI%
-:H00026
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00027
-GOTO PBIT
-:H00027
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00028
-GOTO PBIT
-:H00028
-GOTO YWS
-:YWC
-SET PLYN=H00029
-GOTO N%YB%
-:H00029
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H0002A
-GOTO PBIT
-:H0002A
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H0002B
-GOTO IN%YI%
-:H0002B
-SET YI=%PLYD%
-SET PLYN=H0002C
-GOTO IN%Y7%
-:H0002C
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0002D
-SET PLYN=H0002E
-GOTO IN%Y6%
-:H0002E
-SET Y6=%PLYD%
-:H0002D
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0002F
-IF "%1"=="." GOTO H00030
-IF "%1"=="" GOTO H00030
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H0002F
-:H00030
-IF NOT "%1"=="." GOTO H00031
-SHIFT
-:H00031
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -94617,6 +94617,697 @@ GOTO F000
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PAND
+SET ZO=B
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H0000A
+GOTO PBIT
+:H0000A
+SET R00=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H0000B
+GOTO PBIT
+:H0000B
+SET R01=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000C
+GOTO PBIT
+:H0000C
+SET R02=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000D
+GOTO PBIT
+:H0000D
+SET R03=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000E
+GOTO PBIT
+:H0000E
+SET R04=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000F
+GOTO PBIT
+:H0000F
+SET R05=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00010
+GOTO PBIT
+:H00010
+SET R06=%PLYD%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00011
+GOTO PBIT
+:H00011
+SET R07=%PLYD%
+GOTO %PLYN1%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00012
+IF "%1"=="." GOTO H00013
+IF "%1"=="" GOTO H00013
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00012
+:H00013
+IF NOT "%1"=="." GOTO H00014
+SHIFT
+:H00014
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -97337,697 +98028,6 @@ SET RFIN=%PLYRA%
 SET HP0=0
 SET HP1=1
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PAND
-SET ZO=B
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H0000A
-GOTO PBIT
-:H0000A
-SET R00=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H0000B
-GOTO PBIT
-:H0000B
-SET R01=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000C
-GOTO PBIT
-:H0000C
-SET R02=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000D
-GOTO PBIT
-:H0000D
-SET R03=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000E
-GOTO PBIT
-:H0000E
-SET R04=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000F
-GOTO PBIT
-:H0000F
-SET R05=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00010
-GOTO PBIT
-:H00010
-SET R06=%PLYD%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00011
-GOTO PBIT
-:H00011
-SET R07=%PLYD%
-GOTO %PLYN1%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00012
-IF "%1"=="." GOTO H00013
-IF "%1"=="" GOTO H00013
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00012
-:H00013
-IF NOT "%1"=="." GOTO H00014
-SHIFT
-:H00014
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -99735,6 +99735,2055 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMFND
+SET MFR2=%PLYN2%
+SET MFK0=%R10%
+SET MFK1=%R11%
+SET MFK2=%R12%
+SET MFK3=%R13%
+SET MFK4=%R14%
+SET MFK5=%R15%
+SET MFK6=%R16%
+SET MFK7=%R17%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00005
+GOTO PADD
+:H00005
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001BC
+GOTO MR
+:L00001BC
+SET MFN0=%R00%
+SET MFN1=%R01%
+SET MFN2=%R02%
+SET MFN3=%R03%
+SET MFN4=%R04%
+SET MFN5=%R05%
+SET MFN6=%R06%
+SET MFN7=%R07%
+:H00000
+IF %MFN0%%MFN1%%MFN2%%MFN3%%MFN4%%MFN5%%MFN6%%MFN7%==00000000 GOTO H00001
+SET R00=%MFN0%
+SET R01=%MFN1%
+SET R02=%MFN2%
+SET R03=%MFN3%
+SET R04=%MFN4%
+SET R05=%MFN5%
+SET R06=%MFN6%
+SET R07=%MFN7%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00006
+GOTO PADD
+:H00006
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001BD
+GOTO MR
+:L00001BD
+IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00003
+SET R00=%MFN0%
+SET R01=%MFN1%
+SET R02=%MFN2%
+SET R03=%MFN3%
+SET R04=%MFN4%
+SET R05=%MFN5%
+SET R06=%MFN6%
+SET R07=%MFN7%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=2
+SET PLYN1=H00007
+GOTO PADD
+:H00007
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001BE
+GOTO MR
+:L00001BE
+IF %PLYX%==0 GOTO H00004
+SET R10=%MFK0%
+SET R11=%MFK1%
+SET R12=%MFK2%
+SET R13=%MFK3%
+SET R14=%MFK4%
+SET R15=%MFK5%
+SET R16=%MFK6%
+SET R17=%MFK7%
+SET PLYN2=H00008
+GOTO PSTQ
+:H00008
+IF %PLYF%==1 GOTO H00002
+GOTO H00003
+:H00004
+IF NOT %R00%==%MFK0% GOTO H00003
+IF NOT %R01%==%MFK1% GOTO H00003
+IF NOT %R02%==%MFK2% GOTO H00003
+IF NOT %R03%==%MFK3% GOTO H00003
+IF NOT %R04%==%MFK4% GOTO H00003
+IF NOT %R05%==%MFK5% GOTO H00003
+IF NOT %R06%==%MFK6% GOTO H00003
+IF NOT %R07%==%MFK7% GOTO H00003
+GOTO H00002
+:H00003
+SET R00=%MFN0%
+SET R01=%MFN1%
+SET R02=%MFN2%
+SET R03=%MFN3%
+SET R04=%MFN4%
+SET R05=%MFN5%
+SET R06=%MFN6%
+SET R07=%MFN7%
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001BF
+GOTO MR
+:L00001BF
+SET MFN0=%R00%
+SET MFN1=%R01%
+SET MFN2=%R02%
+SET MFN3=%R03%
+SET MFN4=%R04%
+SET MFN5=%R05%
+SET MFN6=%R06%
+SET MFN7=%R07%
+GOTO H00000
+:H00002
+SET R00=%MFN0%
+SET R01=%MFN1%
+SET R02=%MFN2%
+SET R03=%MFN3%
+SET R04=%MFN4%
+SET R05=%MFN5%
+SET R06=%MFN6%
+SET R07=%MFN7%
+GOTO %MFR2%
+:H00001
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %MFR2%
+:PMALC
+SET MAR2=%PLYN2%
+SET MAM0=%R00%
+SET MAM1=%R01%
+SET MAM2=%R02%
+SET MAM3=%R03%
+SET MAM4=%R04%
+SET MAM5=%R05%
+SET MAM6=%R06%
+SET MAM7=%R07%
+SET MAS0=%R10%
+SET MAS1=%R11%
+SET MAS2=%R12%
+SET MAS3=%R13%
+SET MAS4=%R14%
+SET MAS5=%R15%
+SET MAS6=%R16%
+SET MAS7=%R17%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=3
+SET PLYN1=H00010
+GOTO PADD
+:H00010
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001C0
+GOTO MR
+:L00001C0
+IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00009
+SET R00=%MAM0%
+SET R01=%MAM1%
+SET R02=%MAM2%
+SET R03=%MAM3%
+SET R04=%MAM4%
+SET R05=%MAM5%
+SET R06=%MAM6%
+SET R07=%MAM7%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00011
+GOTO PADD
+:H00011
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001C1
+GOTO MR
+:L00001C1
+SET MAN0=%R00%
+SET MAN1=%R01%
+SET MAN2=%R02%
+SET MAN3=%R03%
+SET MAN4=%R04%
+SET MAN5=%R05%
+SET MAN6=%R06%
+SET MAN7=%R07%
+:H0000A
+IF %MAN0%%MAN1%%MAN2%%MAN3%%MAN4%%MAN5%%MAN6%%MAN7%==00000000 GOTO H00009
+SET R00=%MAN0%
+SET R01=%MAN1%
+SET R02=%MAN2%
+SET R03=%MAN3%
+SET R04=%MAN4%
+SET R05=%MAN5%
+SET R06=%MAN6%
+SET R07=%MAN7%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00012
+GOTO PADD
+:H00012
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001C2
+GOTO MR
+:L00001C2
+IF NOT %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000B
+SET R00=%MAN0%
+SET R01=%MAN1%
+SET R02=%MAN2%
+SET R03=%MAN3%
+SET R04=%MAN4%
+SET R05=%MAN5%
+SET R06=%MAN6%
+SET R07=%MAN7%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00013
+GOTO PADD
+:H00013
+SET R10=%R00%
+SET R11=%R01%
+SET R12=%R02%
+SET R13=%R03%
+SET R14=%R04%
+SET R15=%R05%
+SET R16=%R06%
+SET R17=%R07%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
+SET R07=1
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L00001C3
+GOTO MW
+:L00001C3
+SET R00=%MAN0%
+SET R01=%MAN1%
+SET R02=%MAN2%
+SET R03=%MAN3%
+SET R04=%MAN4%
+SET R05=%MAN5%
+SET R06=%MAN6%
+SET R07=%MAN7%
+GOTO H0000F
+:H0000B
+SET R00=%MAN0%
+SET R01=%MAN1%
+SET R02=%MAN2%
+SET R03=%MAN3%
+SET R04=%MAN4%
+SET R05=%MAN5%
+SET R06=%MAN6%
+SET R07=%MAN7%
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001C4
+GOTO MR
+:L00001C4
+SET MAN0=%R00%
+SET MAN1=%R01%
+SET MAN2=%R02%
+SET MAN3=%R03%
+SET MAN4=%R04%
+SET MAN5=%R05%
+SET MAN6=%R06%
+SET MAN7=%R07%
+GOTO H0000A
+:H00009
+:H0000C
+SET R00=%MAS0%
+SET R01=%MAS1%
+SET R02=%MAS2%
+SET R03=%MAS3%
+SET R04=%MAS4%
+SET R05=%MAS5%
+SET R06=%MAS6%
+SET R07=%MAS7%
+SET PLYN1=H00014
+GOTO PMAL
+:H00014
+SET MAN0=%R00%
+SET MAN1=%R01%
+SET MAN2=%R02%
+SET MAN3=%R03%
+SET MAN4=%R04%
+SET MAN5=%R05%
+SET MAN6=%R06%
+SET MAN7=%R07%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00015
+GOTO PADD
+:H00015
+SET R10=%R00%
+SET R11=%R01%
+SET R12=%R02%
+SET R13=%R03%
+SET R14=%R04%
+SET R15=%R05%
+SET R16=%R06%
+SET R17=%R07%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
+SET R07=1
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L00001C5
+GOTO MW
+:L00001C5
+SET R00=%MAM0%
+SET R01=%MAM1%
+SET R02=%MAM2%
+SET R03=%MAM3%
+SET R04=%MAM4%
+SET R05=%MAM5%
+SET R06=%MAM6%
+SET R07=%MAM7%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00016
+GOTO PADD
+:H00016
+SET MAP0=%R00%
+SET MAP1=%R01%
+SET MAP2=%R02%
+SET MAP3=%R03%
+SET MAP4=%R04%
+SET MAP5=%R05%
+SET MAP6=%R06%
+SET MAP7=%R07%
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001C6
+GOTO MR
+:L00001C6
+IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000E
+:H0000D
+SET MAP0=%R00%
+SET MAP1=%R01%
+SET MAP2=%R02%
+SET MAP3=%R03%
+SET MAP4=%R04%
+SET MAP5=%R05%
+SET MAP6=%R06%
+SET MAP7=%R07%
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001C7
+GOTO MR
+:L00001C7
+IF NOT %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000D
+:H0000E
+SET R10=%MAP0%
+SET R11=%MAP1%
+SET R12=%MAP2%
+SET R13=%MAP3%
+SET R14=%MAP4%
+SET R15=%MAP5%
+SET R16=%MAP6%
+SET R17=%MAP7%
+SET R00=%MAN0%
+SET R01=%MAN1%
+SET R02=%MAN2%
+SET R03=%MAN3%
+SET R04=%MAN4%
+SET R05=%MAN5%
+SET R06=%MAN6%
+SET R07=%MAN7%
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L00001C8
+GOTO MW
+:L00001C8
+SET R00=%MAN0%
+SET R01=%MAN1%
+SET R02=%MAN2%
+SET R03=%MAN3%
+SET R04=%MAN4%
+SET R05=%MAN5%
+SET R06=%MAN6%
+SET R07=%MAN7%
+:H0000F
+SET R00=%MAM0%
+SET R01=%MAM1%
+SET R02=%MAM2%
+SET R03=%MAM3%
+SET R04=%MAM4%
+SET R05=%MAM5%
+SET R06=%MAM6%
+SET R07=%MAM7%
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001C9
+GOTO MR
+:L00001C9
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00017
+GOTO PADD
+:H00017
+SET R10=%MAM0%
+SET R11=%MAM1%
+SET R12=%MAM2%
+SET R13=%MAM3%
+SET R14=%MAM4%
+SET R15=%MAM5%
+SET R16=%MAM6%
+SET R17=%MAM7%
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L00001CA
+GOTO MW
+:L00001CA
+SET R00=%MAM0%
+SET R01=%MAM1%
+SET R02=%MAM2%
+SET R03=%MAM3%
+SET R04=%MAM4%
+SET R05=%MAM5%
+SET R06=%MAM6%
+SET R07=%MAM7%
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=2
+SET PLYN1=H00018
+GOTO PADD
+:H00018
+SET MAP0=%R00%
+SET MAP1=%R01%
+SET MAP2=%R02%
+SET MAP3=%R03%
+SET MAP4=%R04%
+SET MAP5=%R05%
+SET MAP6=%R06%
+SET MAP7=%R07%
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001CB
+GOTO MR
+:L00001CB
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+SET PLYN1=H00019
+GOTO PADD
+:H00019
+SET R10=%MAP0%
+SET R11=%MAP1%
+SET R12=%MAP2%
+SET R13=%MAP3%
+SET R14=%MAP4%
+SET R15=%MAP5%
+SET R16=%MAP6%
+SET R17=%MAP7%
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L00001CC
+GOTO MW
+:L00001CC
+SET R00=%MAN0%
+SET R01=%MAN1%
+SET R02=%MAN2%
+SET R03=%MAN3%
+SET R04=%MAN4%
+SET R05=%MAN5%
+SET R06=%MAN6%
+SET R07=%MAN7%
+GOTO %MAR2%
+:PSTQ
+IF NOT %R00%==%R10% GOTO H0001C
+IF NOT %R01%==%R11% GOTO H0001C
+IF NOT %R02%==%R12% GOTO H0001C
+IF NOT %R03%==%R13% GOTO H0001C
+IF NOT %R04%==%R14% GOTO H0001C
+IF NOT %R05%==%R15% GOTO H0001C
+IF NOT %R06%==%R16% GOTO H0001C
+IF NOT %R07%==%R17% GOTO H0001C
+GOTO H0001A
+:H0001C
+IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0001B
+IF %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H0001B
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L00001CD
+GOTO GR
+:L00001CD
+SET ZA=%R16%
+SET ZB=%R17%
+SET PLYN=L00001CE
+GOTO GQ
+:L00001CE
+IF "%PLYS%"=="%PLYQ%" GOTO H0001A
+:H0001B
+SET PLYF=0
+GOTO %PLYN2%
+:H0001A
+SET PLYF=1
+GOTO %PLYN2%
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0001D
+IF %R36%%R37%==00 GOTO H0001E
+IF %HP0%==F GOTO H0001F
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00020
+GOTO MW
+:H00020
+SET PLYN=H00021
+GOTO IN%HP1%
+:H00021
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00022
+SET PLYN=H00023
+GOTO IN%HP0%
+:H00023
+SET HP0=%PLYD%
+:H00022
+SET PLYN=H00024
+GOTO DN%R37%
+:H00024
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00025
+SET PLYN=H00026
+GOTO DN%R36%
+:H00026
+SET R36=%PLYD%
+:H00025
+GOTO H0001D
+:H0001F
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H0001E
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00027
+GOTO A
+:H00027
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00028
+GOTO A
+:H00028
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00029
+GOTO A
+:H00029
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0002A
+GOTO A
+:H0002A
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0002B
+GOTO A
+:H0002B
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0002C
+GOTO A
+:H0002C
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H0002D
+GOTO A
+:H0002D
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H0002E
+GOTO A
+:H0002E
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PCMPU
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H0002F
+GOTO DC
+:H0002F
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00030
+GOTO DC
+:H00030
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00031
+GOTO DC
+:H00031
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00032
+GOTO DC
+:H00032
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00033
+GOTO DC
+:H00033
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00034
+GOTO DC
+:H00034
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00035
+GOTO DC
+:H00035
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00036
+GOTO DC
+:H00036
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00037
+GOTO YQ%Y7%
+:H00037
+SET PLYN=H00038
+GOTO YS%Y6%%YK%
+:H00038
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00039
+GOTO PBIT
+:H00039
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H0003A
+GOTO YM%YI%
+:H0003A
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H0003B
+GOTO PBIT
+:H0003B
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H0003C
+GOTO PBIT
+:H0003C
+SET YH=%PLYD%
+:YLN
+SET PLYN=H0003D
+GOTO IN%YI%
+:H0003D
+SET YI=%PLYD%
+SET PLYN=H0003E
+GOTO IN%Y7%
+:H0003E
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0003F
+SET PLYN=H00040
+GOTO IN%Y6%
+:H00040
+SET Y6=%PLYD%
+:H0003F
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H00041
+GOTO YQ%Y7%
+:H00041
+SET PLYN=H00042
+GOTO YS%Y6%%YK%
+:H00042
+SET PLYN=H00043
+GOTO YM%YI%
+:H00043
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00044
+GOTO PBIT
+:H00044
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00045
+GOTO PBIT
+:H00045
+GOTO YWS
+:YWC
+SET PLYN=H00046
+GOTO N%YB%
+:H00046
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00047
+GOTO PBIT
+:H00047
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00048
+GOTO IN%YI%
+:H00048
+SET YI=%PLYD%
+SET PLYN=H00049
+GOTO IN%Y7%
+:H00049
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0004A
+SET PLYN=H0004B
+GOTO IN%Y6%
+:H0004B
+SET Y6=%PLYD%
+:H0004A
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0004C
+IF "%1"=="." GOTO H0004D
+IF "%1"=="" GOTO H0004D
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H0004C
+:H0004D
+IF NOT "%1"=="." GOTO H0004E
+SHIFT
+:H0004E
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
+:GR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GQ
+FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
+ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GW
+SET ST%ZA%%ZB%=%PLYS%
+SET SL%ZA%%ZB%0=%R16%
+SET SL%ZA%%ZB%1=%R17%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -106662,2055 +108711,6 @@ SET SH0=0
 SET SH1=3
 SET PLYEX=0
 GOTO %RFIN%
-:PMFND
-SET MFR2=%PLYN2%
-SET MFK0=%R10%
-SET MFK1=%R11%
-SET MFK2=%R12%
-SET MFK3=%R13%
-SET MFK4=%R14%
-SET MFK5=%R15%
-SET MFK6=%R16%
-SET MFK7=%R17%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00005
-GOTO PADD
-:H00005
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001BC
-GOTO MR
-:L00001BC
-SET MFN0=%R00%
-SET MFN1=%R01%
-SET MFN2=%R02%
-SET MFN3=%R03%
-SET MFN4=%R04%
-SET MFN5=%R05%
-SET MFN6=%R06%
-SET MFN7=%R07%
-:H00000
-IF %MFN0%%MFN1%%MFN2%%MFN3%%MFN4%%MFN5%%MFN6%%MFN7%==00000000 GOTO H00001
-SET R00=%MFN0%
-SET R01=%MFN1%
-SET R02=%MFN2%
-SET R03=%MFN3%
-SET R04=%MFN4%
-SET R05=%MFN5%
-SET R06=%MFN6%
-SET R07=%MFN7%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00006
-GOTO PADD
-:H00006
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001BD
-GOTO MR
-:L00001BD
-IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00003
-SET R00=%MFN0%
-SET R01=%MFN1%
-SET R02=%MFN2%
-SET R03=%MFN3%
-SET R04=%MFN4%
-SET R05=%MFN5%
-SET R06=%MFN6%
-SET R07=%MFN7%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=2
-SET PLYN1=H00007
-GOTO PADD
-:H00007
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001BE
-GOTO MR
-:L00001BE
-IF %PLYX%==0 GOTO H00004
-SET R10=%MFK0%
-SET R11=%MFK1%
-SET R12=%MFK2%
-SET R13=%MFK3%
-SET R14=%MFK4%
-SET R15=%MFK5%
-SET R16=%MFK6%
-SET R17=%MFK7%
-SET PLYN2=H00008
-GOTO PSTQ
-:H00008
-IF %PLYF%==1 GOTO H00002
-GOTO H00003
-:H00004
-IF NOT %R00%==%MFK0% GOTO H00003
-IF NOT %R01%==%MFK1% GOTO H00003
-IF NOT %R02%==%MFK2% GOTO H00003
-IF NOT %R03%==%MFK3% GOTO H00003
-IF NOT %R04%==%MFK4% GOTO H00003
-IF NOT %R05%==%MFK5% GOTO H00003
-IF NOT %R06%==%MFK6% GOTO H00003
-IF NOT %R07%==%MFK7% GOTO H00003
-GOTO H00002
-:H00003
-SET R00=%MFN0%
-SET R01=%MFN1%
-SET R02=%MFN2%
-SET R03=%MFN3%
-SET R04=%MFN4%
-SET R05=%MFN5%
-SET R06=%MFN6%
-SET R07=%MFN7%
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001BF
-GOTO MR
-:L00001BF
-SET MFN0=%R00%
-SET MFN1=%R01%
-SET MFN2=%R02%
-SET MFN3=%R03%
-SET MFN4=%R04%
-SET MFN5=%R05%
-SET MFN6=%R06%
-SET MFN7=%R07%
-GOTO H00000
-:H00002
-SET R00=%MFN0%
-SET R01=%MFN1%
-SET R02=%MFN2%
-SET R03=%MFN3%
-SET R04=%MFN4%
-SET R05=%MFN5%
-SET R06=%MFN6%
-SET R07=%MFN7%
-GOTO %MFR2%
-:H00001
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %MFR2%
-:PMALC
-SET MAR2=%PLYN2%
-SET MAM0=%R00%
-SET MAM1=%R01%
-SET MAM2=%R02%
-SET MAM3=%R03%
-SET MAM4=%R04%
-SET MAM5=%R05%
-SET MAM6=%R06%
-SET MAM7=%R07%
-SET MAS0=%R10%
-SET MAS1=%R11%
-SET MAS2=%R12%
-SET MAS3=%R13%
-SET MAS4=%R14%
-SET MAS5=%R15%
-SET MAS6=%R16%
-SET MAS7=%R17%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=3
-SET PLYN1=H00010
-GOTO PADD
-:H00010
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001C0
-GOTO MR
-:L00001C0
-IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00009
-SET R00=%MAM0%
-SET R01=%MAM1%
-SET R02=%MAM2%
-SET R03=%MAM3%
-SET R04=%MAM4%
-SET R05=%MAM5%
-SET R06=%MAM6%
-SET R07=%MAM7%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00011
-GOTO PADD
-:H00011
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001C1
-GOTO MR
-:L00001C1
-SET MAN0=%R00%
-SET MAN1=%R01%
-SET MAN2=%R02%
-SET MAN3=%R03%
-SET MAN4=%R04%
-SET MAN5=%R05%
-SET MAN6=%R06%
-SET MAN7=%R07%
-:H0000A
-IF %MAN0%%MAN1%%MAN2%%MAN3%%MAN4%%MAN5%%MAN6%%MAN7%==00000000 GOTO H00009
-SET R00=%MAN0%
-SET R01=%MAN1%
-SET R02=%MAN2%
-SET R03=%MAN3%
-SET R04=%MAN4%
-SET R05=%MAN5%
-SET R06=%MAN6%
-SET R07=%MAN7%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00012
-GOTO PADD
-:H00012
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001C2
-GOTO MR
-:L00001C2
-IF NOT %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000B
-SET R00=%MAN0%
-SET R01=%MAN1%
-SET R02=%MAN2%
-SET R03=%MAN3%
-SET R04=%MAN4%
-SET R05=%MAN5%
-SET R06=%MAN6%
-SET R07=%MAN7%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00013
-GOTO PADD
-:H00013
-SET R10=%R00%
-SET R11=%R01%
-SET R12=%R02%
-SET R13=%R03%
-SET R14=%R04%
-SET R15=%R05%
-SET R16=%R06%
-SET R17=%R07%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
-SET R07=1
-SET ZA=%R16%
-SET ZB=%R17%
-SET PLYN=L00001C3
-GOTO MW
-:L00001C3
-SET R00=%MAN0%
-SET R01=%MAN1%
-SET R02=%MAN2%
-SET R03=%MAN3%
-SET R04=%MAN4%
-SET R05=%MAN5%
-SET R06=%MAN6%
-SET R07=%MAN7%
-GOTO H0000F
-:H0000B
-SET R00=%MAN0%
-SET R01=%MAN1%
-SET R02=%MAN2%
-SET R03=%MAN3%
-SET R04=%MAN4%
-SET R05=%MAN5%
-SET R06=%MAN6%
-SET R07=%MAN7%
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001C4
-GOTO MR
-:L00001C4
-SET MAN0=%R00%
-SET MAN1=%R01%
-SET MAN2=%R02%
-SET MAN3=%R03%
-SET MAN4=%R04%
-SET MAN5=%R05%
-SET MAN6=%R06%
-SET MAN7=%R07%
-GOTO H0000A
-:H00009
-:H0000C
-SET R00=%MAS0%
-SET R01=%MAS1%
-SET R02=%MAS2%
-SET R03=%MAS3%
-SET R04=%MAS4%
-SET R05=%MAS5%
-SET R06=%MAS6%
-SET R07=%MAS7%
-SET PLYN1=H00014
-GOTO PMAL
-:H00014
-SET MAN0=%R00%
-SET MAN1=%R01%
-SET MAN2=%R02%
-SET MAN3=%R03%
-SET MAN4=%R04%
-SET MAN5=%R05%
-SET MAN6=%R06%
-SET MAN7=%R07%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00015
-GOTO PADD
-:H00015
-SET R10=%R00%
-SET R11=%R01%
-SET R12=%R02%
-SET R13=%R03%
-SET R14=%R04%
-SET R15=%R05%
-SET R16=%R06%
-SET R17=%R07%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R0%%D=0
-SET R07=1
-SET ZA=%R16%
-SET ZB=%R17%
-SET PLYN=L00001C5
-GOTO MW
-:L00001C5
-SET R00=%MAM0%
-SET R01=%MAM1%
-SET R02=%MAM2%
-SET R03=%MAM3%
-SET R04=%MAM4%
-SET R05=%MAM5%
-SET R06=%MAM6%
-SET R07=%MAM7%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00016
-GOTO PADD
-:H00016
-SET MAP0=%R00%
-SET MAP1=%R01%
-SET MAP2=%R02%
-SET MAP3=%R03%
-SET MAP4=%R04%
-SET MAP5=%R05%
-SET MAP6=%R06%
-SET MAP7=%R07%
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001C6
-GOTO MR
-:L00001C6
-IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000E
-:H0000D
-SET MAP0=%R00%
-SET MAP1=%R01%
-SET MAP2=%R02%
-SET MAP3=%R03%
-SET MAP4=%R04%
-SET MAP5=%R05%
-SET MAP6=%R06%
-SET MAP7=%R07%
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001C7
-GOTO MR
-:L00001C7
-IF NOT %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000D
-:H0000E
-SET R10=%MAP0%
-SET R11=%MAP1%
-SET R12=%MAP2%
-SET R13=%MAP3%
-SET R14=%MAP4%
-SET R15=%MAP5%
-SET R16=%MAP6%
-SET R17=%MAP7%
-SET R00=%MAN0%
-SET R01=%MAN1%
-SET R02=%MAN2%
-SET R03=%MAN3%
-SET R04=%MAN4%
-SET R05=%MAN5%
-SET R06=%MAN6%
-SET R07=%MAN7%
-SET ZA=%R16%
-SET ZB=%R17%
-SET PLYN=L00001C8
-GOTO MW
-:L00001C8
-SET R00=%MAN0%
-SET R01=%MAN1%
-SET R02=%MAN2%
-SET R03=%MAN3%
-SET R04=%MAN4%
-SET R05=%MAN5%
-SET R06=%MAN6%
-SET R07=%MAN7%
-:H0000F
-SET R00=%MAM0%
-SET R01=%MAM1%
-SET R02=%MAM2%
-SET R03=%MAM3%
-SET R04=%MAM4%
-SET R05=%MAM5%
-SET R06=%MAM6%
-SET R07=%MAM7%
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001C9
-GOTO MR
-:L00001C9
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00017
-GOTO PADD
-:H00017
-SET R10=%MAM0%
-SET R11=%MAM1%
-SET R12=%MAM2%
-SET R13=%MAM3%
-SET R14=%MAM4%
-SET R15=%MAM5%
-SET R16=%MAM6%
-SET R17=%MAM7%
-SET ZA=%R16%
-SET ZB=%R17%
-SET PLYN=L00001CA
-GOTO MW
-:L00001CA
-SET R00=%MAM0%
-SET R01=%MAM1%
-SET R02=%MAM2%
-SET R03=%MAM3%
-SET R04=%MAM4%
-SET R05=%MAM5%
-SET R06=%MAM6%
-SET R07=%MAM7%
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=2
-SET PLYN1=H00018
-GOTO PADD
-:H00018
-SET MAP0=%R00%
-SET MAP1=%R01%
-SET MAP2=%R02%
-SET MAP3=%R03%
-SET MAP4=%R04%
-SET MAP5=%R05%
-SET MAP6=%R06%
-SET MAP7=%R07%
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001CB
-GOTO MR
-:L00001CB
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-SET PLYN1=H00019
-GOTO PADD
-:H00019
-SET R10=%MAP0%
-SET R11=%MAP1%
-SET R12=%MAP2%
-SET R13=%MAP3%
-SET R14=%MAP4%
-SET R15=%MAP5%
-SET R16=%MAP6%
-SET R17=%MAP7%
-SET ZA=%R16%
-SET ZB=%R17%
-SET PLYN=L00001CC
-GOTO MW
-:L00001CC
-SET R00=%MAN0%
-SET R01=%MAN1%
-SET R02=%MAN2%
-SET R03=%MAN3%
-SET R04=%MAN4%
-SET R05=%MAN5%
-SET R06=%MAN6%
-SET R07=%MAN7%
-GOTO %MAR2%
-:PSTQ
-IF NOT %R00%==%R10% GOTO H0001C
-IF NOT %R01%==%R11% GOTO H0001C
-IF NOT %R02%==%R12% GOTO H0001C
-IF NOT %R03%==%R13% GOTO H0001C
-IF NOT %R04%==%R14% GOTO H0001C
-IF NOT %R05%==%R15% GOTO H0001C
-IF NOT %R06%==%R16% GOTO H0001C
-IF NOT %R07%==%R17% GOTO H0001C
-GOTO H0001A
-:H0001C
-IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0001B
-IF %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H0001B
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L00001CD
-GOTO GR
-:L00001CD
-SET ZA=%R16%
-SET ZB=%R17%
-SET PLYN=L00001CE
-GOTO GQ
-:L00001CE
-IF "%PLYS%"=="%PLYQ%" GOTO H0001A
-:H0001B
-SET PLYF=0
-GOTO %PLYN2%
-:H0001A
-SET PLYF=1
-GOTO %PLYN2%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0001D
-IF %R36%%R37%==00 GOTO H0001E
-IF %HP0%==F GOTO H0001F
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00020
-GOTO MW
-:H00020
-SET PLYN=H00021
-GOTO IN%HP1%
-:H00021
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00022
-SET PLYN=H00023
-GOTO IN%HP0%
-:H00023
-SET HP0=%PLYD%
-:H00022
-SET PLYN=H00024
-GOTO DN%R37%
-:H00024
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00025
-SET PLYN=H00026
-GOTO DN%R36%
-:H00026
-SET R36=%PLYD%
-:H00025
-GOTO H0001D
-:H0001F
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H0001E
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00027
-GOTO A
-:H00027
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00028
-GOTO A
-:H00028
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00029
-GOTO A
-:H00029
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0002A
-GOTO A
-:H0002A
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0002B
-GOTO A
-:H0002B
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0002C
-GOTO A
-:H0002C
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H0002D
-GOTO A
-:H0002D
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H0002E
-GOTO A
-:H0002E
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PCMPU
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H0002F
-GOTO DC
-:H0002F
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00030
-GOTO DC
-:H00030
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00031
-GOTO DC
-:H00031
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00032
-GOTO DC
-:H00032
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00033
-GOTO DC
-:H00033
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00034
-GOTO DC
-:H00034
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00035
-GOTO DC
-:H00035
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00036
-GOTO DC
-:H00036
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00037
-GOTO YQ%Y7%
-:H00037
-SET PLYN=H00038
-GOTO YS%Y6%%YK%
-:H00038
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00039
-GOTO PBIT
-:H00039
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H0003A
-GOTO YM%YI%
-:H0003A
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H0003B
-GOTO PBIT
-:H0003B
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H0003C
-GOTO PBIT
-:H0003C
-SET YH=%PLYD%
-:YLN
-SET PLYN=H0003D
-GOTO IN%YI%
-:H0003D
-SET YI=%PLYD%
-SET PLYN=H0003E
-GOTO IN%Y7%
-:H0003E
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0003F
-SET PLYN=H00040
-GOTO IN%Y6%
-:H00040
-SET Y6=%PLYD%
-:H0003F
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H00041
-GOTO YQ%Y7%
-:H00041
-SET PLYN=H00042
-GOTO YS%Y6%%YK%
-:H00042
-SET PLYN=H00043
-GOTO YM%YI%
-:H00043
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00044
-GOTO PBIT
-:H00044
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00045
-GOTO PBIT
-:H00045
-GOTO YWS
-:YWC
-SET PLYN=H00046
-GOTO N%YB%
-:H00046
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00047
-GOTO PBIT
-:H00047
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00048
-GOTO IN%YI%
-:H00048
-SET YI=%PLYD%
-SET PLYN=H00049
-GOTO IN%Y7%
-:H00049
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0004A
-SET PLYN=H0004B
-GOTO IN%Y6%
-:H0004B
-SET Y6=%PLYD%
-:H0004A
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0004C
-IF "%1"=="." GOTO H0004D
-IF "%1"=="" GOTO H0004D
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H0004C
-:H0004D
-IF NOT "%1"=="." GOTO H0004E
-SHIFT
-:H0004E
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
-:GR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GQ
-FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
-ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GW
-SET ST%ZA%%ZB%=%PLYS%
-SET SL%ZA%%ZB%0=%R16%
-SET SL%ZA%%ZB%1=%R17%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -110565,6 +110565,697 @@ GOTO F001
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00012
+IF "%1"=="." GOTO H00013
+IF "%1"=="" GOTO H00013
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00012
+:H00013
+IF NOT "%1"=="." GOTO H00014
+SHIFT
+:H00014
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET R70=%P00%
@@ -114638,697 +115329,6 @@ SET RFIN=%PLYRA%
 SET HP0=0
 SET HP1=1
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00012
-IF "%1"=="." GOTO H00013
-IF "%1"=="" GOTO H00013
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00012
-:H00013
-IF NOT "%1"=="." GOTO H00014
-SHIFT
-:H00014
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -117091,6 +117091,1564 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PCMPU
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00012
+GOTO DC
+:H00012
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00013
+GOTO DC
+:H00013
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00014
+GOTO DC
+:H00014
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00015
+GOTO DC
+:H00015
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00016
+GOTO DC
+:H00016
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00017
+GOTO DC
+:H00017
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00018
+GOTO DC
+:H00018
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00019
+GOTO DC
+:H00019
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H0001A
+GOTO YQ%Y7%
+:H0001A
+SET PLYN=H0001B
+GOTO YS%Y6%%YK%
+:H0001B
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H0001C
+GOTO PBIT
+:H0001C
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H0001D
+GOTO YM%YI%
+:H0001D
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H0001E
+GOTO PBIT
+:H0001E
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H0001F
+GOTO PBIT
+:H0001F
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00020
+GOTO IN%YI%
+:H00020
+SET YI=%PLYD%
+SET PLYN=H00021
+GOTO IN%Y7%
+:H00021
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00022
+SET PLYN=H00023
+GOTO IN%Y6%
+:H00023
+SET Y6=%PLYD%
+:H00022
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H00024
+GOTO YQ%Y7%
+:H00024
+SET PLYN=H00025
+GOTO YS%Y6%%YK%
+:H00025
+SET PLYN=H00026
+GOTO YM%YI%
+:H00026
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00027
+GOTO PBIT
+:H00027
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00028
+GOTO PBIT
+:H00028
+GOTO YWS
+:YWC
+SET PLYN=H00029
+GOTO N%YB%
+:H00029
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H0002A
+GOTO PBIT
+:H0002A
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H0002B
+GOTO IN%YI%
+:H0002B
+SET YI=%PLYD%
+SET PLYN=H0002C
+GOTO IN%Y7%
+:H0002C
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0002D
+SET PLYN=H0002E
+GOTO IN%Y6%
+:H0002E
+SET Y6=%PLYD%
+:H0002D
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0002F
+IF "%1"=="." GOTO H00030
+IF "%1"=="" GOTO H00030
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H0002F
+:H00030
+IF NOT "%1"=="." GOTO H00031
+SHIFT
+:H00031
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
+:GR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GQ
+FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
+ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GW
+SET ST%ZA%%ZB%=%PLYS%
+SET SL%ZA%%ZB%0=%R16%
+SET SL%ZA%%ZB%1=%R17%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -123554,1564 +125112,6 @@ SET SH0=0
 SET SH1=2
 SET PLYEX=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PCMPU
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00012
-GOTO DC
-:H00012
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00013
-GOTO DC
-:H00013
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00014
-GOTO DC
-:H00014
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00015
-GOTO DC
-:H00015
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00016
-GOTO DC
-:H00016
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00017
-GOTO DC
-:H00017
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00018
-GOTO DC
-:H00018
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00019
-GOTO DC
-:H00019
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H0001A
-GOTO YQ%Y7%
-:H0001A
-SET PLYN=H0001B
-GOTO YS%Y6%%YK%
-:H0001B
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H0001C
-GOTO PBIT
-:H0001C
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H0001D
-GOTO YM%YI%
-:H0001D
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H0001E
-GOTO PBIT
-:H0001E
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H0001F
-GOTO PBIT
-:H0001F
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00020
-GOTO IN%YI%
-:H00020
-SET YI=%PLYD%
-SET PLYN=H00021
-GOTO IN%Y7%
-:H00021
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00022
-SET PLYN=H00023
-GOTO IN%Y6%
-:H00023
-SET Y6=%PLYD%
-:H00022
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H00024
-GOTO YQ%Y7%
-:H00024
-SET PLYN=H00025
-GOTO YS%Y6%%YK%
-:H00025
-SET PLYN=H00026
-GOTO YM%YI%
-:H00026
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00027
-GOTO PBIT
-:H00027
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00028
-GOTO PBIT
-:H00028
-GOTO YWS
-:YWC
-SET PLYN=H00029
-GOTO N%YB%
-:H00029
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H0002A
-GOTO PBIT
-:H0002A
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H0002B
-GOTO IN%YI%
-:H0002B
-SET YI=%PLYD%
-SET PLYN=H0002C
-GOTO IN%Y7%
-:H0002C
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0002D
-SET PLYN=H0002E
-GOTO IN%Y6%
-:H0002E
-SET Y6=%PLYD%
-:H0002D
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0002F
-IF "%1"=="." GOTO H00030
-IF "%1"=="" GOTO H00030
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H0002F
-:H00030
-IF NOT "%1"=="." GOTO H00031
-SHIFT
-:H00031
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
-:GR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GQ
-FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
-ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GW
-SET ST%ZA%%ZB%=%PLYS%
-SET SL%ZA%%ZB%0=%R16%
-SET SL%ZA%%ZB%1=%R17%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -127378,6 +127378,1557 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:TISA
+IF %R06%%R07%%R16%%R17%==0101 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0202 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0201 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0303 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0302 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0301 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0404 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0402 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0401 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0505 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0501 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0606 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0601 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0707 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0701 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0808 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0801 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0909 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0901 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0A0A GOTO H00000
+IF %R06%%R07%%R16%%R17%==0A09 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0A01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0B0B GOTO H00000
+IF %R06%%R07%%R16%%R17%==0B01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0C0C GOTO H00000
+IF %R06%%R07%%R16%%R17%==0C01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0D0D GOTO H00000
+IF %R06%%R07%%R16%%R17%==0D01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0E0E GOTO H00000
+IF %R06%%R07%%R16%%R17%==0E01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==0F0F GOTO H00000
+IF %R06%%R07%%R16%%R17%==0F01 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1111 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1101 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1212 GOTO H00000
+IF %R06%%R07%%R16%%R17%==1210 GOTO H00000
+SET PLYF=0
+GOTO %PLYN2%
+:H00000
+SET PLYF=1
+GOTO %PLYN2%
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00001
+IF %R36%%R37%==00 GOTO H00002
+IF %HP0%==4 GOTO H00003
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00004
+GOTO MW
+:H00004
+SET PLYN=H00005
+GOTO IN%HP1%
+:H00005
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00006
+SET PLYN=H00007
+GOTO IN%HP0%
+:H00007
+SET HP0=%PLYD%
+:H00006
+SET PLYN=H00008
+GOTO DN%R37%
+:H00008
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00009
+SET PLYN=H0000A
+GOTO DN%R36%
+:H0000A
+SET R36=%PLYD%
+:H00009
+GOTO H00001
+:H00003
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00002
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00012
+GOTO A
+:H00012
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00013
+GOTO YQ%Y7%
+:H00013
+SET PLYN=H00014
+GOTO YS%Y6%%YK%
+:H00014
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00015
+GOTO PBIT
+:H00015
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H00016
+GOTO YM%YI%
+:H00016
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H00017
+GOTO PBIT
+:H00017
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H00018
+GOTO PBIT
+:H00018
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00019
+GOTO IN%YI%
+:H00019
+SET YI=%PLYD%
+SET PLYN=H0001A
+GOTO IN%Y7%
+:H0001A
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0001B
+SET PLYN=H0001C
+GOTO IN%Y6%
+:H0001C
+SET Y6=%PLYD%
+:H0001B
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H0001D
+GOTO YQ%Y7%
+:H0001D
+SET PLYN=H0001E
+GOTO YS%Y6%%YK%
+:H0001E
+SET PLYN=H0001F
+GOTO YM%YI%
+:H0001F
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00020
+GOTO PBIT
+:H00020
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00021
+GOTO PBIT
+:H00021
+GOTO YWS
+:YWC
+SET PLYN=H00022
+GOTO N%YB%
+:H00022
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H00023
+GOTO PBIT
+:H00023
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H00024
+GOTO IN%YI%
+:H00024
+SET YI=%PLYD%
+SET PLYN=H00025
+GOTO IN%Y7%
+:H00025
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00026
+SET PLYN=H00027
+GOTO IN%Y6%
+:H00027
+SET Y6=%PLYD%
+:H00026
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00028
+IF "%1"=="." GOTO H00029
+IF "%1"=="" GOTO H00029
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00028
+:H00029
+IF NOT "%1"=="." GOTO H0002A
+SHIFT
+:H0002A
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
+:GR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GQ
+FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
+ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GW
+SET ST%ZA%%ZB%=%PLYS%
+SET SL%ZA%%ZB%0=%R16%
+SET SL%ZA%%ZB%1=%R17%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -133708,1557 +135259,6 @@ SET SH0=0
 SET SH1=2
 SET PLYEX=0
 GOTO %RFIN%
-:TISA
-IF %R06%%R07%%R16%%R17%==0101 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0202 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0201 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0303 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0302 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0301 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0404 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0402 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0401 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0505 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0501 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0606 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0601 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0707 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0701 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0808 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0801 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0909 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0901 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0A0A GOTO H00000
-IF %R06%%R07%%R16%%R17%==0A09 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0A01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0B0B GOTO H00000
-IF %R06%%R07%%R16%%R17%==0B01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0C0C GOTO H00000
-IF %R06%%R07%%R16%%R17%==0C01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0D0D GOTO H00000
-IF %R06%%R07%%R16%%R17%==0D01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0E0E GOTO H00000
-IF %R06%%R07%%R16%%R17%==0E01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==0F0F GOTO H00000
-IF %R06%%R07%%R16%%R17%==0F01 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1111 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1101 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1212 GOTO H00000
-IF %R06%%R07%%R16%%R17%==1210 GOTO H00000
-SET PLYF=0
-GOTO %PLYN2%
-:H00000
-SET PLYF=1
-GOTO %PLYN2%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00001
-IF %R36%%R37%==00 GOTO H00002
-IF %HP0%==4 GOTO H00003
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00004
-GOTO MW
-:H00004
-SET PLYN=H00005
-GOTO IN%HP1%
-:H00005
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00006
-SET PLYN=H00007
-GOTO IN%HP0%
-:H00007
-SET HP0=%PLYD%
-:H00006
-SET PLYN=H00008
-GOTO DN%R37%
-:H00008
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00009
-SET PLYN=H0000A
-GOTO DN%R36%
-:H0000A
-SET R36=%PLYD%
-:H00009
-GOTO H00001
-:H00003
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00002
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00012
-GOTO A
-:H00012
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00013
-GOTO YQ%Y7%
-:H00013
-SET PLYN=H00014
-GOTO YS%Y6%%YK%
-:H00014
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00015
-GOTO PBIT
-:H00015
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H00016
-GOTO YM%YI%
-:H00016
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H00017
-GOTO PBIT
-:H00017
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H00018
-GOTO PBIT
-:H00018
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00019
-GOTO IN%YI%
-:H00019
-SET YI=%PLYD%
-SET PLYN=H0001A
-GOTO IN%Y7%
-:H0001A
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0001B
-SET PLYN=H0001C
-GOTO IN%Y6%
-:H0001C
-SET Y6=%PLYD%
-:H0001B
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H0001D
-GOTO YQ%Y7%
-:H0001D
-SET PLYN=H0001E
-GOTO YS%Y6%%YK%
-:H0001E
-SET PLYN=H0001F
-GOTO YM%YI%
-:H0001F
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00020
-GOTO PBIT
-:H00020
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00021
-GOTO PBIT
-:H00021
-GOTO YWS
-:YWC
-SET PLYN=H00022
-GOTO N%YB%
-:H00022
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H00023
-GOTO PBIT
-:H00023
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H00024
-GOTO IN%YI%
-:H00024
-SET YI=%PLYD%
-SET PLYN=H00025
-GOTO IN%Y7%
-:H00025
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00026
-SET PLYN=H00027
-GOTO IN%Y6%
-:H00027
-SET Y6=%PLYD%
-:H00026
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00028
-IF "%1"=="." GOTO H00029
-IF "%1"=="" GOTO H00029
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00028
-:H00029
-IF NOT "%1"=="." GOTO H0002A
-SHIFT
-:H0002A
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
-:GR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GQ
-FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
-ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GW
-SET ST%ZA%%ZB%=%PLYS%
-SET SL%ZA%%ZB%0=%R16%
-SET SL%ZA%%ZB%1=%R17%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -136654,6 +136654,1497 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PCMPU
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00012
+GOTO DC
+:H00012
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00013
+GOTO DC
+:H00013
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00014
+GOTO DC
+:H00014
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00015
+GOTO DC
+:H00015
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00016
+GOTO DC
+:H00016
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00017
+GOTO DC
+:H00017
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00018
+GOTO DC
+:H00018
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00019
+GOTO DC
+:H00019
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H0001A
+GOTO YQ%Y7%
+:H0001A
+SET PLYN=H0001B
+GOTO YS%Y6%%YK%
+:H0001B
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H0001C
+GOTO PBIT
+:H0001C
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H0001D
+GOTO YM%YI%
+:H0001D
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H0001E
+GOTO PBIT
+:H0001E
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H0001F
+GOTO PBIT
+:H0001F
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00020
+GOTO IN%YI%
+:H00020
+SET YI=%PLYD%
+SET PLYN=H00021
+GOTO IN%Y7%
+:H00021
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00022
+SET PLYN=H00023
+GOTO IN%Y6%
+:H00023
+SET Y6=%PLYD%
+:H00022
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H00024
+GOTO YQ%Y7%
+:H00024
+SET PLYN=H00025
+GOTO YS%Y6%%YK%
+:H00025
+SET PLYN=H00026
+GOTO YM%YI%
+:H00026
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00027
+GOTO PBIT
+:H00027
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00028
+GOTO PBIT
+:H00028
+GOTO YWS
+:YWC
+SET PLYN=H00029
+GOTO N%YB%
+:H00029
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H0002A
+GOTO PBIT
+:H0002A
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H0002B
+GOTO IN%YI%
+:H0002B
+SET YI=%PLYD%
+SET PLYN=H0002C
+GOTO IN%Y7%
+:H0002C
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0002D
+SET PLYN=H0002E
+GOTO IN%Y6%
+:H0002E
+SET Y6=%PLYD%
+:H0002D
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0002F
+IF "%1"=="." GOTO H00030
+IF "%1"=="" GOTO H00030
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H0002F
+:H00030
+IF NOT "%1"=="." GOTO H00031
+SHIFT
+:H00031
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -141378,1497 +142869,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PCMPU
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00012
-GOTO DC
-:H00012
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00013
-GOTO DC
-:H00013
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00014
-GOTO DC
-:H00014
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00015
-GOTO DC
-:H00015
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00016
-GOTO DC
-:H00016
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00017
-GOTO DC
-:H00017
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00018
-GOTO DC
-:H00018
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00019
-GOTO DC
-:H00019
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H0001A
-GOTO YQ%Y7%
-:H0001A
-SET PLYN=H0001B
-GOTO YS%Y6%%YK%
-:H0001B
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H0001C
-GOTO PBIT
-:H0001C
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H0001D
-GOTO YM%YI%
-:H0001D
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H0001E
-GOTO PBIT
-:H0001E
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H0001F
-GOTO PBIT
-:H0001F
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00020
-GOTO IN%YI%
-:H00020
-SET YI=%PLYD%
-SET PLYN=H00021
-GOTO IN%Y7%
-:H00021
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00022
-SET PLYN=H00023
-GOTO IN%Y6%
-:H00023
-SET Y6=%PLYD%
-:H00022
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H00024
-GOTO YQ%Y7%
-:H00024
-SET PLYN=H00025
-GOTO YS%Y6%%YK%
-:H00025
-SET PLYN=H00026
-GOTO YM%YI%
-:H00026
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00027
-GOTO PBIT
-:H00027
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00028
-GOTO PBIT
-:H00028
-GOTO YWS
-:YWC
-SET PLYN=H00029
-GOTO N%YB%
-:H00029
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H0002A
-GOTO PBIT
-:H0002A
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H0002B
-GOTO IN%YI%
-:H0002B
-SET YI=%PLYD%
-SET PLYN=H0002C
-GOTO IN%Y7%
-:H0002C
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0002D
-SET PLYN=H0002E
-GOTO IN%Y6%
-:H0002E
-SET Y6=%PLYD%
-:H0002D
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0002F
-IF "%1"=="." GOTO H00030
-IF "%1"=="" GOTO H00030
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H0002F
-:H00030
-IF NOT "%1"=="." GOTO H00031
-SHIFT
-:H00031
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -143925,6 +143925,1916 @@ GOTO F000
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PDEC
+IF NOT %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00000
+SET PLYS=0
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=1
+GOTO %PLYN2%
+:H00000
+SET PLYSG=0
+FOR %%H IN (8 9 A B C D E F) DO IF %R00%==%%H SET PLYSG=1
+IF %PLYSG%==0 GOTO H00003
+SET PLYN1=H00004
+GOTO PNEG
+:H00004
+:H00003
+SET PLYS=
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R6%%D=0
+:H00001
+IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00002
+FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
+SET R17=A
+SET PLYN1=H00005
+GOTO PUDIV
+:H00005
+SET PLYS=%R17%%PLYS%
+SET PLYN=H00006
+GOTO IN%R67%
+:H00006
+SET R67=%PLYD%
+IF %PLYC%==0 GOTO H00007
+SET PLYN=H00008
+GOTO IN%R66%
+:H00008
+SET R66=%PLYD%
+:H00007
+GOTO H00001
+:H00002
+IF %PLYSG%==0 GOTO H00009
+SET PLYS=-%PLYS%
+SET PLYN=H0000A
+GOTO IN%R67%
+:H0000A
+SET R67=%PLYD%
+IF %PLYC%==0 GOTO H0000B
+SET PLYN=H0000C
+GOTO IN%R66%
+:H0000C
+SET R66=%PLYD%
+:H0000B
+:H00009
+SET R10=%R60%
+SET R11=%R61%
+SET R12=%R62%
+SET R13=%R63%
+SET R14=%R64%
+SET R15=%R65%
+SET R16=%R66%
+SET R17=%R67%
+GOTO %PLYN2%
+:PSTC
+SET R20=%R10%
+SET R21=%R11%
+SET R22=%R12%
+SET R23=%R13%
+SET R24=%R14%
+SET R25=%R15%
+SET R26=%R16%
+SET R27=%R17%
+IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000D
+SET ZA=%R06%
+SET ZB=%R07%
+SET PLYN=L0000166
+GOTO GR
+:L0000166
+GOTO H0000E
+:H0000D
+SET PLYS=
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H0000E
+IF %R20%%R21%%R22%%R23%%R24%%R25%%R26%%R27%==00000000 GOTO H0000F
+SET ZA=%R26%
+SET ZB=%R27%
+SET PLYN=L0000167
+GOTO GQ
+:L0000167
+GOTO H00010
+:H0000F
+SET PLYQ=
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
+:H00010
+SET PLYS=%PLYS%%PLYQ%
+SET PLYN1=H00011
+GOTO PADD
+:H00011
+SET R10=%R00%
+SET R11=%R01%
+SET R12=%R02%
+SET R13=%R03%
+SET R14=%R04%
+SET R15=%R05%
+SET R16=%R06%
+SET R17=%R07%
+SET PLYN1=H00012
+GOTO PSTRW
+:H00012
+GOTO %PLYN2%
+:PUDIV
+IF NOT %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H00013
+SET PLYEX=1
+SET ET0=0
+SET ET1=3
+SET PLYTR=DivideByZero
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00013
+SET R40=%R00%
+SET R41=%R01%
+SET R42=%R02%
+SET R43=%R03%
+SET R44=%R04%
+SET R45=%R05%
+SET R46=%R06%
+SET R47=%R07%
+SET R50=%R10%
+SET R51=%R11%
+SET R52=%R12%
+SET R53=%R13%
+SET R54=%R14%
+SET R55=%R15%
+SET R56=%R16%
+SET R57=%R17%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R3%%D=0
+SET PLYJ=2
+SET PLYK=0
+:H00014
+IF NOT %PLYK%==0 GOTO H00017
+IF %PLYJ%==0 GOTO H00016
+SET PLYN=H00018
+GOTO DN%PLYJ%
+:H00018
+SET PLYJ=%PLYD%
+SET PLYK=F
+GOTO H0001A
+:H00017
+SET PLYN=H00019
+GOTO DN%PLYK%
+:H00019
+SET PLYK=%PLYD%
+:H0001A
+SET PLYC=0
+SET PLYN=H0001B
+GOTO KL%R47%%PLYC%
+:H0001B
+SET R47=%PLYD%
+SET PLYN=H0001C
+GOTO KL%R46%%PLYC%
+:H0001C
+SET R46=%PLYD%
+SET PLYN=H0001D
+GOTO KL%R45%%PLYC%
+:H0001D
+SET R45=%PLYD%
+SET PLYN=H0001E
+GOTO KL%R44%%PLYC%
+:H0001E
+SET R44=%PLYD%
+SET PLYN=H0001F
+GOTO KL%R43%%PLYC%
+:H0001F
+SET R43=%PLYD%
+SET PLYN=H00020
+GOTO KL%R42%%PLYC%
+:H00020
+SET R42=%PLYD%
+SET PLYN=H00021
+GOTO KL%R41%%PLYC%
+:H00021
+SET R41=%PLYD%
+SET PLYN=H00022
+GOTO KL%R40%%PLYC%
+:H00022
+SET R40=%PLYD%
+SET PLYN=H00023
+GOTO KL%R37%%PLYC%
+:H00023
+SET R37=%PLYD%
+SET PLYN=H00024
+GOTO KL%R36%%PLYC%
+:H00024
+SET R36=%PLYD%
+SET PLYN=H00025
+GOTO KL%R35%%PLYC%
+:H00025
+SET R35=%PLYD%
+SET PLYN=H00026
+GOTO KL%R34%%PLYC%
+:H00026
+SET R34=%PLYD%
+SET PLYN=H00027
+GOTO KL%R33%%PLYC%
+:H00027
+SET R33=%PLYD%
+SET PLYN=H00028
+GOTO KL%R32%%PLYC%
+:H00028
+SET R32=%PLYD%
+SET PLYN=H00029
+GOTO KL%R31%%PLYC%
+:H00029
+SET R31=%PLYD%
+SET PLYN=H0002A
+GOTO KL%R30%%PLYC%
+:H0002A
+SET R30=%PLYD%
+SET PLYC=0
+SET PLYN=H0002B
+GOTO KL%R27%%PLYC%
+:H0002B
+SET R27=%PLYD%
+SET PLYN=H0002C
+GOTO KL%R26%%PLYC%
+:H0002C
+SET R26=%PLYD%
+SET PLYN=H0002D
+GOTO KL%R25%%PLYC%
+:H0002D
+SET R25=%PLYD%
+SET PLYN=H0002E
+GOTO KL%R24%%PLYC%
+:H0002E
+SET R24=%PLYD%
+SET PLYN=H0002F
+GOTO KL%R23%%PLYC%
+:H0002F
+SET R23=%PLYD%
+SET PLYN=H00030
+GOTO KL%R22%%PLYC%
+:H00030
+SET R22=%PLYD%
+SET PLYN=H00031
+GOTO KL%R21%%PLYC%
+:H00031
+SET R21=%PLYD%
+SET PLYN=H00032
+GOTO KL%R20%%PLYC%
+:H00032
+SET R20=%PLYD%
+SET ZA=%R30%
+SET ZB=%R50%
+SET PLYN=H00034
+GOTO DC
+:H00034
+IF NOT %PLYF%==E GOTO H00033
+SET ZA=%R31%
+SET ZB=%R51%
+SET PLYN=H00035
+GOTO DC
+:H00035
+IF NOT %PLYF%==E GOTO H00033
+SET ZA=%R32%
+SET ZB=%R52%
+SET PLYN=H00036
+GOTO DC
+:H00036
+IF NOT %PLYF%==E GOTO H00033
+SET ZA=%R33%
+SET ZB=%R53%
+SET PLYN=H00037
+GOTO DC
+:H00037
+IF NOT %PLYF%==E GOTO H00033
+SET ZA=%R34%
+SET ZB=%R54%
+SET PLYN=H00038
+GOTO DC
+:H00038
+IF NOT %PLYF%==E GOTO H00033
+SET ZA=%R35%
+SET ZB=%R55%
+SET PLYN=H00039
+GOTO DC
+:H00039
+IF NOT %PLYF%==E GOTO H00033
+SET ZA=%R36%
+SET ZB=%R56%
+SET PLYN=H0003A
+GOTO DC
+:H0003A
+IF NOT %PLYF%==E GOTO H00033
+SET ZA=%R37%
+SET ZB=%R57%
+SET PLYN=H0003B
+GOTO DC
+:H0003B
+:H00033
+IF %PLYF%==L GOTO H00015
+SET PLYC=1
+SET PLYN=H0003C
+GOTO N%R57%
+:H0003C
+SET ZA=%R37%
+SET ZB=%PLYD%
+SET PLYN=H0003D
+GOTO A
+:H0003D
+SET R37=%PLYD%
+SET PLYN=H0003E
+GOTO N%R56%
+:H0003E
+SET ZA=%R36%
+SET ZB=%PLYD%
+SET PLYN=H0003F
+GOTO A
+:H0003F
+SET R36=%PLYD%
+SET PLYN=H00040
+GOTO N%R55%
+:H00040
+SET ZA=%R35%
+SET ZB=%PLYD%
+SET PLYN=H00041
+GOTO A
+:H00041
+SET R35=%PLYD%
+SET PLYN=H00042
+GOTO N%R54%
+:H00042
+SET ZA=%R34%
+SET ZB=%PLYD%
+SET PLYN=H00043
+GOTO A
+:H00043
+SET R34=%PLYD%
+SET PLYN=H00044
+GOTO N%R53%
+:H00044
+SET ZA=%R33%
+SET ZB=%PLYD%
+SET PLYN=H00045
+GOTO A
+:H00045
+SET R33=%PLYD%
+SET PLYN=H00046
+GOTO N%R52%
+:H00046
+SET ZA=%R32%
+SET ZB=%PLYD%
+SET PLYN=H00047
+GOTO A
+:H00047
+SET R32=%PLYD%
+SET PLYN=H00048
+GOTO N%R51%
+:H00048
+SET ZA=%R31%
+SET ZB=%PLYD%
+SET PLYN=H00049
+GOTO A
+:H00049
+SET R31=%PLYD%
+SET PLYN=H0004A
+GOTO N%R50%
+:H0004A
+SET ZA=%R30%
+SET ZB=%PLYD%
+SET PLYN=H0004B
+GOTO A
+:H0004B
+SET R30=%PLYD%
+SET PLYC=0
+SET ZA=%R27%
+SET ZB=1
+SET PLYN=H0004C
+GOTO A
+:H0004C
+SET R27=%PLYD%
+:H00015
+GOTO H00014
+:H00016
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+SET R10=%R30%
+SET R11=%R31%
+SET R12=%R32%
+SET R13=%R33%
+SET R14=%R34%
+SET R15=%R35%
+SET R16=%R36%
+SET R17=%R37%
+GOTO %PLYN1%
+:PSTRW
+IF %SH0%==2 GOTO H0004D
+GOTO H0004E
+:H0004D
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H0004E
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+SET R06=%SH0%
+SET R07=%SH1%
+SET ZA=%SH0%
+SET ZB=%SH1%
+SET PLYN=H0004F
+GOTO GW
+:H0004F
+SET PLYN=H00050
+GOTO IN%SH1%
+:H00050
+SET SH1=%PLYD%
+IF %PLYC%==0 GOTO H00051
+SET PLYN=H00052
+GOTO IN%SH0%
+:H00052
+SET SH0=%PLYD%
+:H00051
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00053
+GOTO A
+:H00053
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00054
+GOTO A
+:H00054
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00055
+GOTO A
+:H00055
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00056
+GOTO A
+:H00056
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00057
+GOTO A
+:H00057
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00058
+GOTO A
+:H00058
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00059
+GOTO A
+:H00059
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H0005A
+GOTO A
+:H0005A
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PNEG
+SET PLYC=1
+SET PLYN=H0005B
+GOTO N%R07%
+:H0005B
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H0005C
+GOTO A
+:H0005C
+SET R07=%PLYD%
+SET PLYN=H0005D
+GOTO N%R06%
+:H0005D
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H0005E
+GOTO A
+:H0005E
+SET R06=%PLYD%
+SET PLYN=H0005F
+GOTO N%R05%
+:H0005F
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H00060
+GOTO A
+:H00060
+SET R05=%PLYD%
+SET PLYN=H00061
+GOTO N%R04%
+:H00061
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H00062
+GOTO A
+:H00062
+SET R04=%PLYD%
+SET PLYN=H00063
+GOTO N%R03%
+:H00063
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H00064
+GOTO A
+:H00064
+SET R03=%PLYD%
+SET PLYN=H00065
+GOTO N%R02%
+:H00065
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H00066
+GOTO A
+:H00066
+SET R02=%PLYD%
+SET PLYN=H00067
+GOTO N%R01%
+:H00067
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H00068
+GOTO A
+:H00068
+SET R01=%PLYD%
+SET PLYN=H00069
+GOTO N%R00%
+:H00069
+SET ZA=%PLYD%
+SET ZB=0
+SET PLYN=H0006A
+GOTO A
+:H0006A
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H0006B
+GOTO YQ%Y7%
+:H0006B
+SET PLYN=H0006C
+GOTO YS%Y6%%YK%
+:H0006C
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H0006D
+GOTO PBIT
+:H0006D
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H0006E
+GOTO YM%YI%
+:H0006E
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H0006F
+GOTO PBIT
+:H0006F
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H00070
+GOTO PBIT
+:H00070
+SET YH=%PLYD%
+:YLN
+SET PLYN=H00071
+GOTO IN%YI%
+:H00071
+SET YI=%PLYD%
+SET PLYN=H00072
+GOTO IN%Y7%
+:H00072
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00073
+SET PLYN=H00074
+GOTO IN%Y6%
+:H00074
+SET Y6=%PLYD%
+:H00073
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:PWLB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWZ
+IF NOT %R37%==4 GOTO YWG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YWG
+GOTO YW%R26%%R27%
+:YW00
+SET R07=%R47%
+GOTO YWZ
+:YW04
+SET R06=%R47%
+GOTO YWZ
+:YW08
+SET R05=%R47%
+GOTO YWZ
+:YW0C
+SET R04=%R47%
+GOTO YWZ
+:YW10
+SET R03=%R47%
+GOTO YWZ
+:YW14
+SET R02=%R47%
+GOTO YWZ
+:YW18
+SET R01=%R47%
+GOTO YWZ
+:YW1C
+SET R00=%R47%
+GOTO YWZ
+:YW20
+SET R17=%R47%
+GOTO YWZ
+:YW24
+SET R16=%R47%
+GOTO YWZ
+:YW28
+SET R15=%R47%
+GOTO YWZ
+:YW2C
+SET R14=%R47%
+GOTO YWZ
+:YW30
+SET R13=%R47%
+GOTO YWZ
+:YW34
+SET R12=%R47%
+GOTO YWZ
+:YW38
+SET R11=%R47%
+GOTO YWZ
+:YW3C
+SET R10=%R47%
+GOTO YWZ
+:YWG
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YWL
+IF %YI%==%R37% GOTO YWZ
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YWN
+SET PLYN=H00075
+GOTO YQ%Y7%
+:H00075
+SET PLYN=H00076
+GOTO YS%Y6%%YK%
+:H00076
+SET PLYN=H00077
+GOTO YM%YI%
+:H00077
+SET YV=%R47%
+IF %YN%==H SET YV=%R46%
+SET ZO=B
+SET ZA=%YV%
+SET ZB=%YM%
+SET PLYN=H00078
+GOTO PBIT
+:H00078
+IF %PLYD%==0 GOTO YWC
+SET ZO=O
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H00079
+GOTO PBIT
+:H00079
+GOTO YWS
+:YWC
+SET PLYN=H0007A
+GOTO N%YB%
+:H0007A
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%PLYD%
+SET PLYN=H0007B
+GOTO PBIT
+:H0007B
+:YWS
+SET YD=%PLYD%
+SET PLYN=YWN
+GOTO YT%Y6%%YK%
+:YWN
+SET PLYN=H0007C
+GOTO IN%YI%
+:H0007C
+SET YI=%PLYD%
+SET PLYN=H0007D
+GOTO IN%Y7%
+:H0007D
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H0007E
+SET PLYN=H0007F
+GOTO IN%Y6%
+:H0007F
+SET Y6=%PLYD%
+:H0007E
+GOTO YWL
+:YWZ
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:GR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GQ
+FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
+ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
+ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
+ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:GW
+SET ST%ZA%%ZB%=%PLYS%
+SET SL%ZA%%ZB%0=%R16%
+SET SL%ZA%%ZB%1=%R17%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 FOR %%D IN (0 1 2 3 4 5 6 7) DO SET V000%%D=0
@@ -149708,1916 +151618,6 @@ SET SL021=6
 SET SH0=0
 SET SH1=3
 GOTO %RFIN%
-:PDEC
-IF NOT %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00000
-SET PLYS=0
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=1
-GOTO %PLYN2%
-:H00000
-SET PLYSG=0
-FOR %%H IN (8 9 A B C D E F) DO IF %R00%==%%H SET PLYSG=1
-IF %PLYSG%==0 GOTO H00003
-SET PLYN1=H00004
-GOTO PNEG
-:H00004
-:H00003
-SET PLYS=
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R6%%D=0
-:H00001
-IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H00002
-FOR %%D IN (0 1 2 3 4 5 6) DO SET R1%%D=0
-SET R17=A
-SET PLYN1=H00005
-GOTO PUDIV
-:H00005
-SET PLYS=%R17%%PLYS%
-SET PLYN=H00006
-GOTO IN%R67%
-:H00006
-SET R67=%PLYD%
-IF %PLYC%==0 GOTO H00007
-SET PLYN=H00008
-GOTO IN%R66%
-:H00008
-SET R66=%PLYD%
-:H00007
-GOTO H00001
-:H00002
-IF %PLYSG%==0 GOTO H00009
-SET PLYS=-%PLYS%
-SET PLYN=H0000A
-GOTO IN%R67%
-:H0000A
-SET R67=%PLYD%
-IF %PLYC%==0 GOTO H0000B
-SET PLYN=H0000C
-GOTO IN%R66%
-:H0000C
-SET R66=%PLYD%
-:H0000B
-:H00009
-SET R10=%R60%
-SET R11=%R61%
-SET R12=%R62%
-SET R13=%R63%
-SET R14=%R64%
-SET R15=%R65%
-SET R16=%R66%
-SET R17=%R67%
-GOTO %PLYN2%
-:PSTC
-SET R20=%R10%
-SET R21=%R11%
-SET R22=%R12%
-SET R23=%R13%
-SET R24=%R14%
-SET R25=%R15%
-SET R26=%R16%
-SET R27=%R17%
-IF %R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%==00000000 GOTO H0000D
-SET ZA=%R06%
-SET ZB=%R07%
-SET PLYN=L0000166
-GOTO GR
-:L0000166
-GOTO H0000E
-:H0000D
-SET PLYS=
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H0000E
-IF %R20%%R21%%R22%%R23%%R24%%R25%%R26%%R27%==00000000 GOTO H0000F
-SET ZA=%R26%
-SET ZB=%R27%
-SET PLYN=L0000167
-GOTO GQ
-:L0000167
-GOTO H00010
-:H0000F
-SET PLYQ=
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R1%%D=0
-:H00010
-SET PLYS=%PLYS%%PLYQ%
-SET PLYN1=H00011
-GOTO PADD
-:H00011
-SET R10=%R00%
-SET R11=%R01%
-SET R12=%R02%
-SET R13=%R03%
-SET R14=%R04%
-SET R15=%R05%
-SET R16=%R06%
-SET R17=%R07%
-SET PLYN1=H00012
-GOTO PSTRW
-:H00012
-GOTO %PLYN2%
-:PUDIV
-IF NOT %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H00013
-SET PLYEX=1
-SET ET0=0
-SET ET1=3
-SET PLYTR=DivideByZero
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00013
-SET R40=%R00%
-SET R41=%R01%
-SET R42=%R02%
-SET R43=%R03%
-SET R44=%R04%
-SET R45=%R05%
-SET R46=%R06%
-SET R47=%R07%
-SET R50=%R10%
-SET R51=%R11%
-SET R52=%R12%
-SET R53=%R13%
-SET R54=%R14%
-SET R55=%R15%
-SET R56=%R16%
-SET R57=%R17%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R3%%D=0
-SET PLYJ=2
-SET PLYK=0
-:H00014
-IF NOT %PLYK%==0 GOTO H00017
-IF %PLYJ%==0 GOTO H00016
-SET PLYN=H00018
-GOTO DN%PLYJ%
-:H00018
-SET PLYJ=%PLYD%
-SET PLYK=F
-GOTO H0001A
-:H00017
-SET PLYN=H00019
-GOTO DN%PLYK%
-:H00019
-SET PLYK=%PLYD%
-:H0001A
-SET PLYC=0
-SET PLYN=H0001B
-GOTO KL%R47%%PLYC%
-:H0001B
-SET R47=%PLYD%
-SET PLYN=H0001C
-GOTO KL%R46%%PLYC%
-:H0001C
-SET R46=%PLYD%
-SET PLYN=H0001D
-GOTO KL%R45%%PLYC%
-:H0001D
-SET R45=%PLYD%
-SET PLYN=H0001E
-GOTO KL%R44%%PLYC%
-:H0001E
-SET R44=%PLYD%
-SET PLYN=H0001F
-GOTO KL%R43%%PLYC%
-:H0001F
-SET R43=%PLYD%
-SET PLYN=H00020
-GOTO KL%R42%%PLYC%
-:H00020
-SET R42=%PLYD%
-SET PLYN=H00021
-GOTO KL%R41%%PLYC%
-:H00021
-SET R41=%PLYD%
-SET PLYN=H00022
-GOTO KL%R40%%PLYC%
-:H00022
-SET R40=%PLYD%
-SET PLYN=H00023
-GOTO KL%R37%%PLYC%
-:H00023
-SET R37=%PLYD%
-SET PLYN=H00024
-GOTO KL%R36%%PLYC%
-:H00024
-SET R36=%PLYD%
-SET PLYN=H00025
-GOTO KL%R35%%PLYC%
-:H00025
-SET R35=%PLYD%
-SET PLYN=H00026
-GOTO KL%R34%%PLYC%
-:H00026
-SET R34=%PLYD%
-SET PLYN=H00027
-GOTO KL%R33%%PLYC%
-:H00027
-SET R33=%PLYD%
-SET PLYN=H00028
-GOTO KL%R32%%PLYC%
-:H00028
-SET R32=%PLYD%
-SET PLYN=H00029
-GOTO KL%R31%%PLYC%
-:H00029
-SET R31=%PLYD%
-SET PLYN=H0002A
-GOTO KL%R30%%PLYC%
-:H0002A
-SET R30=%PLYD%
-SET PLYC=0
-SET PLYN=H0002B
-GOTO KL%R27%%PLYC%
-:H0002B
-SET R27=%PLYD%
-SET PLYN=H0002C
-GOTO KL%R26%%PLYC%
-:H0002C
-SET R26=%PLYD%
-SET PLYN=H0002D
-GOTO KL%R25%%PLYC%
-:H0002D
-SET R25=%PLYD%
-SET PLYN=H0002E
-GOTO KL%R24%%PLYC%
-:H0002E
-SET R24=%PLYD%
-SET PLYN=H0002F
-GOTO KL%R23%%PLYC%
-:H0002F
-SET R23=%PLYD%
-SET PLYN=H00030
-GOTO KL%R22%%PLYC%
-:H00030
-SET R22=%PLYD%
-SET PLYN=H00031
-GOTO KL%R21%%PLYC%
-:H00031
-SET R21=%PLYD%
-SET PLYN=H00032
-GOTO KL%R20%%PLYC%
-:H00032
-SET R20=%PLYD%
-SET ZA=%R30%
-SET ZB=%R50%
-SET PLYN=H00034
-GOTO DC
-:H00034
-IF NOT %PLYF%==E GOTO H00033
-SET ZA=%R31%
-SET ZB=%R51%
-SET PLYN=H00035
-GOTO DC
-:H00035
-IF NOT %PLYF%==E GOTO H00033
-SET ZA=%R32%
-SET ZB=%R52%
-SET PLYN=H00036
-GOTO DC
-:H00036
-IF NOT %PLYF%==E GOTO H00033
-SET ZA=%R33%
-SET ZB=%R53%
-SET PLYN=H00037
-GOTO DC
-:H00037
-IF NOT %PLYF%==E GOTO H00033
-SET ZA=%R34%
-SET ZB=%R54%
-SET PLYN=H00038
-GOTO DC
-:H00038
-IF NOT %PLYF%==E GOTO H00033
-SET ZA=%R35%
-SET ZB=%R55%
-SET PLYN=H00039
-GOTO DC
-:H00039
-IF NOT %PLYF%==E GOTO H00033
-SET ZA=%R36%
-SET ZB=%R56%
-SET PLYN=H0003A
-GOTO DC
-:H0003A
-IF NOT %PLYF%==E GOTO H00033
-SET ZA=%R37%
-SET ZB=%R57%
-SET PLYN=H0003B
-GOTO DC
-:H0003B
-:H00033
-IF %PLYF%==L GOTO H00015
-SET PLYC=1
-SET PLYN=H0003C
-GOTO N%R57%
-:H0003C
-SET ZA=%R37%
-SET ZB=%PLYD%
-SET PLYN=H0003D
-GOTO A
-:H0003D
-SET R37=%PLYD%
-SET PLYN=H0003E
-GOTO N%R56%
-:H0003E
-SET ZA=%R36%
-SET ZB=%PLYD%
-SET PLYN=H0003F
-GOTO A
-:H0003F
-SET R36=%PLYD%
-SET PLYN=H00040
-GOTO N%R55%
-:H00040
-SET ZA=%R35%
-SET ZB=%PLYD%
-SET PLYN=H00041
-GOTO A
-:H00041
-SET R35=%PLYD%
-SET PLYN=H00042
-GOTO N%R54%
-:H00042
-SET ZA=%R34%
-SET ZB=%PLYD%
-SET PLYN=H00043
-GOTO A
-:H00043
-SET R34=%PLYD%
-SET PLYN=H00044
-GOTO N%R53%
-:H00044
-SET ZA=%R33%
-SET ZB=%PLYD%
-SET PLYN=H00045
-GOTO A
-:H00045
-SET R33=%PLYD%
-SET PLYN=H00046
-GOTO N%R52%
-:H00046
-SET ZA=%R32%
-SET ZB=%PLYD%
-SET PLYN=H00047
-GOTO A
-:H00047
-SET R32=%PLYD%
-SET PLYN=H00048
-GOTO N%R51%
-:H00048
-SET ZA=%R31%
-SET ZB=%PLYD%
-SET PLYN=H00049
-GOTO A
-:H00049
-SET R31=%PLYD%
-SET PLYN=H0004A
-GOTO N%R50%
-:H0004A
-SET ZA=%R30%
-SET ZB=%PLYD%
-SET PLYN=H0004B
-GOTO A
-:H0004B
-SET R30=%PLYD%
-SET PLYC=0
-SET ZA=%R27%
-SET ZB=1
-SET PLYN=H0004C
-GOTO A
-:H0004C
-SET R27=%PLYD%
-:H00015
-GOTO H00014
-:H00016
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-SET R10=%R30%
-SET R11=%R31%
-SET R12=%R32%
-SET R13=%R33%
-SET R14=%R34%
-SET R15=%R35%
-SET R16=%R36%
-SET R17=%R37%
-GOTO %PLYN1%
-:PSTRW
-IF %SH0%==2 GOTO H0004D
-GOTO H0004E
-:H0004D
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H0004E
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-SET R06=%SH0%
-SET R07=%SH1%
-SET ZA=%SH0%
-SET ZB=%SH1%
-SET PLYN=H0004F
-GOTO GW
-:H0004F
-SET PLYN=H00050
-GOTO IN%SH1%
-:H00050
-SET SH1=%PLYD%
-IF %PLYC%==0 GOTO H00051
-SET PLYN=H00052
-GOTO IN%SH0%
-:H00052
-SET SH0=%PLYD%
-:H00051
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00053
-GOTO A
-:H00053
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00054
-GOTO A
-:H00054
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00055
-GOTO A
-:H00055
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00056
-GOTO A
-:H00056
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00057
-GOTO A
-:H00057
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00058
-GOTO A
-:H00058
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00059
-GOTO A
-:H00059
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H0005A
-GOTO A
-:H0005A
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PNEG
-SET PLYC=1
-SET PLYN=H0005B
-GOTO N%R07%
-:H0005B
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H0005C
-GOTO A
-:H0005C
-SET R07=%PLYD%
-SET PLYN=H0005D
-GOTO N%R06%
-:H0005D
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H0005E
-GOTO A
-:H0005E
-SET R06=%PLYD%
-SET PLYN=H0005F
-GOTO N%R05%
-:H0005F
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H00060
-GOTO A
-:H00060
-SET R05=%PLYD%
-SET PLYN=H00061
-GOTO N%R04%
-:H00061
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H00062
-GOTO A
-:H00062
-SET R04=%PLYD%
-SET PLYN=H00063
-GOTO N%R03%
-:H00063
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H00064
-GOTO A
-:H00064
-SET R03=%PLYD%
-SET PLYN=H00065
-GOTO N%R02%
-:H00065
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H00066
-GOTO A
-:H00066
-SET R02=%PLYD%
-SET PLYN=H00067
-GOTO N%R01%
-:H00067
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H00068
-GOTO A
-:H00068
-SET R01=%PLYD%
-SET PLYN=H00069
-GOTO N%R00%
-:H00069
-SET ZA=%PLYD%
-SET ZB=0
-SET PLYN=H0006A
-GOTO A
-:H0006A
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H0006B
-GOTO YQ%Y7%
-:H0006B
-SET PLYN=H0006C
-GOTO YS%Y6%%YK%
-:H0006C
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H0006D
-GOTO PBIT
-:H0006D
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H0006E
-GOTO YM%YI%
-:H0006E
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H0006F
-GOTO PBIT
-:H0006F
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H00070
-GOTO PBIT
-:H00070
-SET YH=%PLYD%
-:YLN
-SET PLYN=H00071
-GOTO IN%YI%
-:H00071
-SET YI=%PLYD%
-SET PLYN=H00072
-GOTO IN%Y7%
-:H00072
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00073
-SET PLYN=H00074
-GOTO IN%Y6%
-:H00074
-SET Y6=%PLYD%
-:H00073
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:PWLB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YWZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YWZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWZ
-IF NOT %R37%==4 GOTO YWG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YWG
-GOTO YW%R26%%R27%
-:YW00
-SET R07=%R47%
-GOTO YWZ
-:YW04
-SET R06=%R47%
-GOTO YWZ
-:YW08
-SET R05=%R47%
-GOTO YWZ
-:YW0C
-SET R04=%R47%
-GOTO YWZ
-:YW10
-SET R03=%R47%
-GOTO YWZ
-:YW14
-SET R02=%R47%
-GOTO YWZ
-:YW18
-SET R01=%R47%
-GOTO YWZ
-:YW1C
-SET R00=%R47%
-GOTO YWZ
-:YW20
-SET R17=%R47%
-GOTO YWZ
-:YW24
-SET R16=%R47%
-GOTO YWZ
-:YW28
-SET R15=%R47%
-GOTO YWZ
-:YW2C
-SET R14=%R47%
-GOTO YWZ
-:YW30
-SET R13=%R47%
-GOTO YWZ
-:YW34
-SET R12=%R47%
-GOTO YWZ
-:YW38
-SET R11=%R47%
-GOTO YWZ
-:YW3C
-SET R10=%R47%
-GOTO YWZ
-:YWG
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YWL
-IF %YI%==%R37% GOTO YWZ
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YWN
-SET PLYN=H00075
-GOTO YQ%Y7%
-:H00075
-SET PLYN=H00076
-GOTO YS%Y6%%YK%
-:H00076
-SET PLYN=H00077
-GOTO YM%YI%
-:H00077
-SET YV=%R47%
-IF %YN%==H SET YV=%R46%
-SET ZO=B
-SET ZA=%YV%
-SET ZB=%YM%
-SET PLYN=H00078
-GOTO PBIT
-:H00078
-IF %PLYD%==0 GOTO YWC
-SET ZO=O
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H00079
-GOTO PBIT
-:H00079
-GOTO YWS
-:YWC
-SET PLYN=H0007A
-GOTO N%YB%
-:H0007A
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%PLYD%
-SET PLYN=H0007B
-GOTO PBIT
-:H0007B
-:YWS
-SET YD=%PLYD%
-SET PLYN=YWN
-GOTO YT%Y6%%YK%
-:YWN
-SET PLYN=H0007C
-GOTO IN%YI%
-:H0007C
-SET YI=%PLYD%
-SET PLYN=H0007D
-GOTO IN%Y7%
-:H0007D
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H0007E
-SET PLYN=H0007F
-GOTO IN%Y6%
-:H0007F
-SET Y6=%PLYD%
-:H0007E
-GOTO YWL
-:YWZ
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:GR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GQ
-FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0
-ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT
-ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT
-ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:GW
-SET ST%ZA%%ZB%=%PLYS%
-SET SL%ZA%%ZB%0=%R16%
-SET SL%ZA%%ZB%1=%R17%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -154293,6 +154293,2032 @@ IF "%PLYEX%"=="1" GOTO PLYTRAP
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PUDIV
+IF NOT %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H00000
+SET PLYEX=1
+SET ET0=0
+SET ET1=3
+SET PLYTR=DivideByZero
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00000
+SET R40=%R00%
+SET R41=%R01%
+SET R42=%R02%
+SET R43=%R03%
+SET R44=%R04%
+SET R45=%R05%
+SET R46=%R06%
+SET R47=%R07%
+SET R50=%R10%
+SET R51=%R11%
+SET R52=%R12%
+SET R53=%R13%
+SET R54=%R14%
+SET R55=%R15%
+SET R56=%R16%
+SET R57=%R17%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R3%%D=0
+SET PLYJ=2
+SET PLYK=0
+:H00001
+IF NOT %PLYK%==0 GOTO H00004
+IF %PLYJ%==0 GOTO H00003
+SET PLYN=H00005
+GOTO DN%PLYJ%
+:H00005
+SET PLYJ=%PLYD%
+SET PLYK=F
+GOTO H00007
+:H00004
+SET PLYN=H00006
+GOTO DN%PLYK%
+:H00006
+SET PLYK=%PLYD%
+:H00007
+SET PLYC=0
+SET PLYN=H00008
+GOTO KL%R47%%PLYC%
+:H00008
+SET R47=%PLYD%
+SET PLYN=H00009
+GOTO KL%R46%%PLYC%
+:H00009
+SET R46=%PLYD%
+SET PLYN=H0000A
+GOTO KL%R45%%PLYC%
+:H0000A
+SET R45=%PLYD%
+SET PLYN=H0000B
+GOTO KL%R44%%PLYC%
+:H0000B
+SET R44=%PLYD%
+SET PLYN=H0000C
+GOTO KL%R43%%PLYC%
+:H0000C
+SET R43=%PLYD%
+SET PLYN=H0000D
+GOTO KL%R42%%PLYC%
+:H0000D
+SET R42=%PLYD%
+SET PLYN=H0000E
+GOTO KL%R41%%PLYC%
+:H0000E
+SET R41=%PLYD%
+SET PLYN=H0000F
+GOTO KL%R40%%PLYC%
+:H0000F
+SET R40=%PLYD%
+SET PLYN=H00010
+GOTO KL%R37%%PLYC%
+:H00010
+SET R37=%PLYD%
+SET PLYN=H00011
+GOTO KL%R36%%PLYC%
+:H00011
+SET R36=%PLYD%
+SET PLYN=H00012
+GOTO KL%R35%%PLYC%
+:H00012
+SET R35=%PLYD%
+SET PLYN=H00013
+GOTO KL%R34%%PLYC%
+:H00013
+SET R34=%PLYD%
+SET PLYN=H00014
+GOTO KL%R33%%PLYC%
+:H00014
+SET R33=%PLYD%
+SET PLYN=H00015
+GOTO KL%R32%%PLYC%
+:H00015
+SET R32=%PLYD%
+SET PLYN=H00016
+GOTO KL%R31%%PLYC%
+:H00016
+SET R31=%PLYD%
+SET PLYN=H00017
+GOTO KL%R30%%PLYC%
+:H00017
+SET R30=%PLYD%
+SET PLYC=0
+SET PLYN=H00018
+GOTO KL%R27%%PLYC%
+:H00018
+SET R27=%PLYD%
+SET PLYN=H00019
+GOTO KL%R26%%PLYC%
+:H00019
+SET R26=%PLYD%
+SET PLYN=H0001A
+GOTO KL%R25%%PLYC%
+:H0001A
+SET R25=%PLYD%
+SET PLYN=H0001B
+GOTO KL%R24%%PLYC%
+:H0001B
+SET R24=%PLYD%
+SET PLYN=H0001C
+GOTO KL%R23%%PLYC%
+:H0001C
+SET R23=%PLYD%
+SET PLYN=H0001D
+GOTO KL%R22%%PLYC%
+:H0001D
+SET R22=%PLYD%
+SET PLYN=H0001E
+GOTO KL%R21%%PLYC%
+:H0001E
+SET R21=%PLYD%
+SET PLYN=H0001F
+GOTO KL%R20%%PLYC%
+:H0001F
+SET R20=%PLYD%
+SET ZA=%R30%
+SET ZB=%R50%
+SET PLYN=H00021
+GOTO DC
+:H00021
+IF NOT %PLYF%==E GOTO H00020
+SET ZA=%R31%
+SET ZB=%R51%
+SET PLYN=H00022
+GOTO DC
+:H00022
+IF NOT %PLYF%==E GOTO H00020
+SET ZA=%R32%
+SET ZB=%R52%
+SET PLYN=H00023
+GOTO DC
+:H00023
+IF NOT %PLYF%==E GOTO H00020
+SET ZA=%R33%
+SET ZB=%R53%
+SET PLYN=H00024
+GOTO DC
+:H00024
+IF NOT %PLYF%==E GOTO H00020
+SET ZA=%R34%
+SET ZB=%R54%
+SET PLYN=H00025
+GOTO DC
+:H00025
+IF NOT %PLYF%==E GOTO H00020
+SET ZA=%R35%
+SET ZB=%R55%
+SET PLYN=H00026
+GOTO DC
+:H00026
+IF NOT %PLYF%==E GOTO H00020
+SET ZA=%R36%
+SET ZB=%R56%
+SET PLYN=H00027
+GOTO DC
+:H00027
+IF NOT %PLYF%==E GOTO H00020
+SET ZA=%R37%
+SET ZB=%R57%
+SET PLYN=H00028
+GOTO DC
+:H00028
+:H00020
+IF %PLYF%==L GOTO H00002
+SET PLYC=1
+SET PLYN=H00029
+GOTO N%R57%
+:H00029
+SET ZA=%R37%
+SET ZB=%PLYD%
+SET PLYN=H0002A
+GOTO A
+:H0002A
+SET R37=%PLYD%
+SET PLYN=H0002B
+GOTO N%R56%
+:H0002B
+SET ZA=%R36%
+SET ZB=%PLYD%
+SET PLYN=H0002C
+GOTO A
+:H0002C
+SET R36=%PLYD%
+SET PLYN=H0002D
+GOTO N%R55%
+:H0002D
+SET ZA=%R35%
+SET ZB=%PLYD%
+SET PLYN=H0002E
+GOTO A
+:H0002E
+SET R35=%PLYD%
+SET PLYN=H0002F
+GOTO N%R54%
+:H0002F
+SET ZA=%R34%
+SET ZB=%PLYD%
+SET PLYN=H00030
+GOTO A
+:H00030
+SET R34=%PLYD%
+SET PLYN=H00031
+GOTO N%R53%
+:H00031
+SET ZA=%R33%
+SET ZB=%PLYD%
+SET PLYN=H00032
+GOTO A
+:H00032
+SET R33=%PLYD%
+SET PLYN=H00033
+GOTO N%R52%
+:H00033
+SET ZA=%R32%
+SET ZB=%PLYD%
+SET PLYN=H00034
+GOTO A
+:H00034
+SET R32=%PLYD%
+SET PLYN=H00035
+GOTO N%R51%
+:H00035
+SET ZA=%R31%
+SET ZB=%PLYD%
+SET PLYN=H00036
+GOTO A
+:H00036
+SET R31=%PLYD%
+SET PLYN=H00037
+GOTO N%R50%
+:H00037
+SET ZA=%R30%
+SET ZB=%PLYD%
+SET PLYN=H00038
+GOTO A
+:H00038
+SET R30=%PLYD%
+SET PLYC=0
+SET ZA=%R27%
+SET ZB=1
+SET PLYN=H00039
+GOTO A
+:H00039
+SET R27=%PLYD%
+:H00002
+GOTO H00001
+:H00003
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+SET R10=%R30%
+SET R11=%R31%
+SET R12=%R32%
+SET R13=%R33%
+SET R14=%R34%
+SET R15=%R35%
+SET R16=%R36%
+SET R17=%R37%
+GOTO %PLYN1%
+:PMUL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+:H0003A
+IF %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H0003C
+SET PLYK=0
+FOR %%H IN (1 3 5 7 9 B D F) DO IF %R17%==%%H SET PLYK=1
+IF %PLYK%==0 GOTO H0003B
+SET PLYC=0
+SET ZA=%R27%
+SET ZB=%R37%
+SET PLYN=H0003D
+GOTO A
+:H0003D
+SET R27=%PLYD%
+SET ZA=%R26%
+SET ZB=%R36%
+SET PLYN=H0003E
+GOTO A
+:H0003E
+SET R26=%PLYD%
+SET ZA=%R25%
+SET ZB=%R35%
+SET PLYN=H0003F
+GOTO A
+:H0003F
+SET R25=%PLYD%
+SET ZA=%R24%
+SET ZB=%R34%
+SET PLYN=H00040
+GOTO A
+:H00040
+SET R24=%PLYD%
+SET ZA=%R23%
+SET ZB=%R33%
+SET PLYN=H00041
+GOTO A
+:H00041
+SET R23=%PLYD%
+SET ZA=%R22%
+SET ZB=%R32%
+SET PLYN=H00042
+GOTO A
+:H00042
+SET R22=%PLYD%
+SET ZA=%R21%
+SET ZB=%R31%
+SET PLYN=H00043
+GOTO A
+:H00043
+SET R21=%PLYD%
+SET ZA=%R20%
+SET ZB=%R30%
+SET PLYN=H00044
+GOTO A
+:H00044
+SET R20=%PLYD%
+:H0003B
+SET PLYC=0
+SET PLYN=H00045
+GOTO KL%R37%%PLYC%
+:H00045
+SET R37=%PLYD%
+SET PLYN=H00046
+GOTO KL%R36%%PLYC%
+:H00046
+SET R36=%PLYD%
+SET PLYN=H00047
+GOTO KL%R35%%PLYC%
+:H00047
+SET R35=%PLYD%
+SET PLYN=H00048
+GOTO KL%R34%%PLYC%
+:H00048
+SET R34=%PLYD%
+SET PLYN=H00049
+GOTO KL%R33%%PLYC%
+:H00049
+SET R33=%PLYD%
+SET PLYN=H0004A
+GOTO KL%R32%%PLYC%
+:H0004A
+SET R32=%PLYD%
+SET PLYN=H0004B
+GOTO KL%R31%%PLYC%
+:H0004B
+SET R31=%PLYD%
+SET PLYN=H0004C
+GOTO KL%R30%%PLYC%
+:H0004C
+SET R30=%PLYD%
+SET PLYC=0
+SET PLYN=H0004D
+GOTO KR%R10%%PLYC%
+:H0004D
+SET R10=%PLYD%
+SET PLYN=H0004E
+GOTO KR%R11%%PLYC%
+:H0004E
+SET R11=%PLYD%
+SET PLYN=H0004F
+GOTO KR%R12%%PLYC%
+:H0004F
+SET R12=%PLYD%
+SET PLYN=H00050
+GOTO KR%R13%%PLYC%
+:H00050
+SET R13=%PLYD%
+SET PLYN=H00051
+GOTO KR%R14%%PLYC%
+:H00051
+SET R14=%PLYD%
+SET PLYN=H00052
+GOTO KR%R15%%PLYC%
+:H00052
+SET R15=%PLYD%
+SET PLYN=H00053
+GOTO KR%R16%%PLYC%
+:H00053
+SET R16=%PLYD%
+SET PLYN=H00054
+GOTO KR%R17%%PLYC%
+:H00054
+SET R17=%PLYD%
+GOTO H0003A
+:H0003C
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00055
+IF %R36%%R37%==00 GOTO H00056
+IF %HP0%==4 GOTO H00057
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00058
+GOTO MW
+:H00058
+SET PLYN=H00059
+GOTO IN%HP1%
+:H00059
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H0005A
+SET PLYN=H0005B
+GOTO IN%HP0%
+:H0005B
+SET HP0=%PLYD%
+:H0005A
+SET PLYN=H0005C
+GOTO DN%R37%
+:H0005C
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H0005D
+SET PLYN=H0005E
+GOTO DN%R36%
+:H0005E
+SET R36=%PLYD%
+:H0005D
+GOTO H00055
+:H00057
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00056
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0005F
+GOTO A
+:H0005F
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00060
+GOTO A
+:H00060
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00061
+GOTO A
+:H00061
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00062
+GOTO A
+:H00062
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00063
+GOTO A
+:H00063
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00064
+GOTO A
+:H00064
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00065
+GOTO A
+:H00065
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00066
+GOTO A
+:H00066
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PSUB
+SET PLYC=1
+SET PLYN=H00067
+GOTO N%R17%
+:H00067
+SET ZA=%R07%
+SET ZB=%PLYD%
+SET PLYN=H00068
+GOTO A
+:H00068
+SET R07=%PLYD%
+SET PLYN=H00069
+GOTO N%R16%
+:H00069
+SET ZA=%R06%
+SET ZB=%PLYD%
+SET PLYN=H0006A
+GOTO A
+:H0006A
+SET R06=%PLYD%
+SET PLYN=H0006B
+GOTO N%R15%
+:H0006B
+SET ZA=%R05%
+SET ZB=%PLYD%
+SET PLYN=H0006C
+GOTO A
+:H0006C
+SET R05=%PLYD%
+SET PLYN=H0006D
+GOTO N%R14%
+:H0006D
+SET ZA=%R04%
+SET ZB=%PLYD%
+SET PLYN=H0006E
+GOTO A
+:H0006E
+SET R04=%PLYD%
+SET PLYN=H0006F
+GOTO N%R13%
+:H0006F
+SET ZA=%R03%
+SET ZB=%PLYD%
+SET PLYN=H00070
+GOTO A
+:H00070
+SET R03=%PLYD%
+SET PLYN=H00071
+GOTO N%R12%
+:H00071
+SET ZA=%R02%
+SET ZB=%PLYD%
+SET PLYN=H00072
+GOTO A
+:H00072
+SET R02=%PLYD%
+SET PLYN=H00073
+GOTO N%R11%
+:H00073
+SET ZA=%R01%
+SET ZB=%PLYD%
+SET PLYN=H00074
+GOTO A
+:H00074
+SET R01=%PLYD%
+SET PLYN=H00075
+GOTO N%R10%
+:H00075
+SET ZA=%R00%
+SET ZB=%PLYD%
+SET PLYN=H00076
+GOTO A
+:H00076
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PCMPS
+SET PLYN=H00077
+GOTO KS%R00%
+:H00077
+SET PLYX=%PLYD%
+SET PLYN=H00078
+GOTO KS%R10%
+:H00078
+SET PLYY=%PLYD%
+SET ZA=%PLYX%
+SET ZB=%PLYY%
+SET PLYN=H00079
+GOTO DC
+:H00079
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H0007A
+GOTO DC
+:H0007A
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0007B
+GOTO DC
+:H0007B
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0007C
+GOTO DC
+:H0007C
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0007D
+GOTO DC
+:H0007D
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0007E
+GOTO DC
+:H0007E
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0007F
+GOTO DC
+:H0007F
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00080
+GOTO DC
+:H00080
+GOTO %PLYN1%
+:PCMPU
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00081
+GOTO DC
+:H00081
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00082
+GOTO DC
+:H00082
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H00083
+GOTO DC
+:H00083
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H00084
+GOTO DC
+:H00084
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H00085
+GOTO DC
+:H00085
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H00086
+GOTO DC
+:H00086
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H00087
+GOTO DC
+:H00087
+IF NOT %PLYF%==E GOTO %PLYN1%
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H00088
+GOTO DC
+:H00088
+GOTO %PLYN1%
+:PLMB
+IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
+IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
+SET YZ=0
+FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLZ
+SET YH=0
+IF NOT %R37%==4 GOTO YLG
+SET YZ=0
+FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
+IF %YZ%==0 GOTO YLG
+GOTO YA%R26%%R27%
+:YA00
+SET YL=%R07%
+GOTO YLR
+:YA04
+SET YL=%R06%
+GOTO YLR
+:YA08
+SET YL=%R05%
+GOTO YLR
+:YA0C
+SET YL=%R04%
+GOTO YLR
+:YA10
+SET YL=%R03%
+GOTO YLR
+:YA14
+SET YL=%R02%
+GOTO YLR
+:YA18
+SET YL=%R01%
+GOTO YLR
+:YA1C
+SET YL=%R00%
+GOTO YLR
+:YA20
+SET YL=%R17%
+GOTO YLR
+:YA24
+SET YL=%R16%
+GOTO YLR
+:YA28
+SET YL=%R15%
+GOTO YLR
+:YA2C
+SET YL=%R14%
+GOTO YLR
+:YA30
+SET YL=%R13%
+GOTO YLR
+:YA34
+SET YL=%R12%
+GOTO YLR
+:YA38
+SET YL=%R11%
+GOTO YLR
+:YA3C
+SET YL=%R10%
+GOTO YLR
+:YLG
+SET YH=0
+SET YL=0
+SET YI=0
+SET Y6=%R26%
+SET Y7=%R27%
+:YLL
+IF %YI%==%R37% GOTO YLR
+SET YZ=0
+FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
+IF %YZ%==1 GOTO YLN
+SET PLYN=H00089
+GOTO YQ%Y7%
+:H00089
+SET PLYN=H0008A
+GOTO YS%Y6%%YK%
+:H0008A
+SET ZO=B
+SET ZA=%YD%
+SET ZB=%YB%
+SET PLYN=H0008B
+GOTO PBIT
+:H0008B
+IF %PLYD%==0 GOTO YLN
+SET PLYN=H0008C
+GOTO YM%YI%
+:H0008C
+IF %YN%==H GOTO YLUH
+SET ZO=O
+SET ZA=%YL%
+SET ZB=%YM%
+SET PLYN=H0008D
+GOTO PBIT
+:H0008D
+SET YL=%PLYD%
+GOTO YLN
+:YLUH
+SET ZO=O
+SET ZA=%YH%
+SET ZB=%YM%
+SET PLYN=H0008E
+GOTO PBIT
+:H0008E
+SET YH=%PLYD%
+:YLN
+SET PLYN=H0008F
+GOTO IN%YI%
+:H0008F
+SET YI=%PLYD%
+SET PLYN=H00090
+GOTO IN%Y7%
+:H00090
+SET Y7=%PLYD%
+IF %PLYC%==0 GOTO H00091
+SET PLYN=H00092
+GOTO IN%Y6%
+:H00092
+SET Y6=%PLYD%
+:H00091
+GOTO YLL
+:YLR
+FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
+SET R06=%YH%
+SET R07=%YL%
+GOTO %PLYN1%
+:YLZ
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+GOTO %PLYN1%
+:YQ0
+SET YK=0
+SET YB=1
+GOTO %PLYN%
+:YQ1
+SET YK=0
+SET YB=2
+GOTO %PLYN%
+:YQ2
+SET YK=0
+SET YB=4
+GOTO %PLYN%
+:YQ3
+SET YK=0
+SET YB=8
+GOTO %PLYN%
+:YQ4
+SET YK=1
+SET YB=1
+GOTO %PLYN%
+:YQ5
+SET YK=1
+SET YB=2
+GOTO %PLYN%
+:YQ6
+SET YK=1
+SET YB=4
+GOTO %PLYN%
+:YQ7
+SET YK=1
+SET YB=8
+GOTO %PLYN%
+:YQ8
+SET YK=2
+SET YB=1
+GOTO %PLYN%
+:YQ9
+SET YK=2
+SET YB=2
+GOTO %PLYN%
+:YQA
+SET YK=2
+SET YB=4
+GOTO %PLYN%
+:YQB
+SET YK=2
+SET YB=8
+GOTO %PLYN%
+:YQC
+SET YK=3
+SET YB=1
+GOTO %PLYN%
+:YQD
+SET YK=3
+SET YB=2
+GOTO %PLYN%
+:YQE
+SET YK=3
+SET YB=4
+GOTO %PLYN%
+:YQF
+SET YK=3
+SET YB=8
+GOTO %PLYN%
+:YS00
+SET YD=%R07%
+GOTO %PLYN%
+:YS01
+SET YD=%R06%
+GOTO %PLYN%
+:YS02
+SET YD=%R05%
+GOTO %PLYN%
+:YS03
+SET YD=%R04%
+GOTO %PLYN%
+:YS10
+SET YD=%R03%
+GOTO %PLYN%
+:YS11
+SET YD=%R02%
+GOTO %PLYN%
+:YS12
+SET YD=%R01%
+GOTO %PLYN%
+:YS13
+SET YD=%R00%
+GOTO %PLYN%
+:YS20
+SET YD=%R17%
+GOTO %PLYN%
+:YS21
+SET YD=%R16%
+GOTO %PLYN%
+:YS22
+SET YD=%R15%
+GOTO %PLYN%
+:YS23
+SET YD=%R14%
+GOTO %PLYN%
+:YS30
+SET YD=%R13%
+GOTO %PLYN%
+:YS31
+SET YD=%R12%
+GOTO %PLYN%
+:YS32
+SET YD=%R11%
+GOTO %PLYN%
+:YS33
+SET YD=%R10%
+GOTO %PLYN%
+:YT00
+SET R07=%YD%
+GOTO %PLYN%
+:YT01
+SET R06=%YD%
+GOTO %PLYN%
+:YT02
+SET R05=%YD%
+GOTO %PLYN%
+:YT03
+SET R04=%YD%
+GOTO %PLYN%
+:YT10
+SET R03=%YD%
+GOTO %PLYN%
+:YT11
+SET R02=%YD%
+GOTO %PLYN%
+:YT12
+SET R01=%YD%
+GOTO %PLYN%
+:YT13
+SET R00=%YD%
+GOTO %PLYN%
+:YT20
+SET R17=%YD%
+GOTO %PLYN%
+:YT21
+SET R16=%YD%
+GOTO %PLYN%
+:YT22
+SET R15=%YD%
+GOTO %PLYN%
+:YT23
+SET R14=%YD%
+GOTO %PLYN%
+:YT30
+SET R13=%YD%
+GOTO %PLYN%
+:YT31
+SET R12=%YD%
+GOTO %PLYN%
+:YT32
+SET R11=%YD%
+GOTO %PLYN%
+:YT33
+SET R10=%YD%
+GOTO %PLYN%
+:YM0
+SET YM=1
+SET YN=L
+GOTO %PLYN%
+:YM1
+SET YM=2
+SET YN=L
+GOTO %PLYN%
+:YM2
+SET YM=4
+SET YN=L
+GOTO %PLYN%
+:YM3
+SET YM=8
+SET YN=L
+GOTO %PLYN%
+:YM4
+SET YM=1
+SET YN=H
+GOTO %PLYN%
+:YM5
+SET YM=2
+SET YN=H
+GOTO %PLYN%
+:YM6
+SET YM=4
+SET YN=H
+GOTO %PLYN%
+:YM7
+SET YM=8
+SET YN=H
+GOTO %PLYN%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00093
+IF "%1"=="." GOTO H00094
+IF "%1"=="" GOTO H00094
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00093
+:H00094
+IF NOT "%1"=="." GOTO H00095
+SHIFT
+:H00095
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:KS0
+SET PLYD=8
+GOTO %PLYN%
+:KS1
+SET PLYD=9
+GOTO %PLYN%
+:KS2
+SET PLYD=A
+GOTO %PLYN%
+:KS3
+SET PLYD=B
+GOTO %PLYN%
+:KS4
+SET PLYD=C
+GOTO %PLYN%
+:KS5
+SET PLYD=D
+GOTO %PLYN%
+:KS6
+SET PLYD=E
+GOTO %PLYN%
+:KS7
+SET PLYD=F
+GOTO %PLYN%
+:KS8
+SET PLYD=0
+GOTO %PLYN%
+:KS9
+SET PLYD=1
+GOTO %PLYN%
+:KSA
+SET PLYD=2
+GOTO %PLYN%
+:KSB
+SET PLYD=3
+GOTO %PLYN%
+:KSC
+SET PLYD=4
+GOTO %PLYN%
+:KSD
+SET PLYD=5
+GOTO %PLYN%
+:KSE
+SET PLYD=6
+GOTO %PLYN%
+:KSF
+SET PLYD=7
+GOTO %PLYN%
+:PBIT
+SET ZU=BU1
+GOTO UH%ZA%
+:BU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=BU2
+GOTO UH%ZB%
+:BU2
+SET ZU=BA1
+GOTO %ZO%%Z2%%ZL%
+:BA1
+SET Z2=%PLYD%
+SET ZU=BA2
+GOTO %ZO%%Z1%%ZH%
+:BA2
+GOTO PK%PLYD%%Z2%
+:B00
+SET PLYD=0
+GOTO %ZU%
+:B01
+SET PLYD=0
+GOTO %ZU%
+:B02
+SET PLYD=0
+GOTO %ZU%
+:B03
+SET PLYD=0
+GOTO %ZU%
+:B10
+SET PLYD=0
+GOTO %ZU%
+:B11
+SET PLYD=1
+GOTO %ZU%
+:B12
+SET PLYD=0
+GOTO %ZU%
+:B13
+SET PLYD=1
+GOTO %ZU%
+:B20
+SET PLYD=0
+GOTO %ZU%
+:B21
+SET PLYD=0
+GOTO %ZU%
+:B22
+SET PLYD=2
+GOTO %ZU%
+:B23
+SET PLYD=2
+GOTO %ZU%
+:B30
+SET PLYD=0
+GOTO %ZU%
+:B31
+SET PLYD=1
+GOTO %ZU%
+:B32
+SET PLYD=2
+GOTO %ZU%
+:B33
+SET PLYD=3
+GOTO %ZU%
+:O00
+SET PLYD=0
+GOTO %ZU%
+:O01
+SET PLYD=1
+GOTO %ZU%
+:O02
+SET PLYD=2
+GOTO %ZU%
+:O03
+SET PLYD=3
+GOTO %ZU%
+:O10
+SET PLYD=1
+GOTO %ZU%
+:O11
+SET PLYD=1
+GOTO %ZU%
+:O12
+SET PLYD=3
+GOTO %ZU%
+:O13
+SET PLYD=3
+GOTO %ZU%
+:O20
+SET PLYD=2
+GOTO %ZU%
+:O21
+SET PLYD=3
+GOTO %ZU%
+:O22
+SET PLYD=2
+GOTO %ZU%
+:O23
+SET PLYD=3
+GOTO %ZU%
+:O30
+SET PLYD=3
+GOTO %ZU%
+:O31
+SET PLYD=3
+GOTO %ZU%
+:O32
+SET PLYD=3
+GOTO %ZU%
+:O33
+SET PLYD=3
+GOTO %ZU%
+:X00
+SET PLYD=0
+GOTO %ZU%
+:X01
+SET PLYD=1
+GOTO %ZU%
+:X02
+SET PLYD=2
+GOTO %ZU%
+:X03
+SET PLYD=3
+GOTO %ZU%
+:X10
+SET PLYD=1
+GOTO %ZU%
+:X11
+SET PLYD=0
+GOTO %ZU%
+:X12
+SET PLYD=3
+GOTO %ZU%
+:X13
+SET PLYD=2
+GOTO %ZU%
+:X20
+SET PLYD=2
+GOTO %ZU%
+:X21
+SET PLYD=3
+GOTO %ZU%
+:X22
+SET PLYD=0
+GOTO %ZU%
+:X23
+SET PLYD=1
+GOTO %ZU%
+:X30
+SET PLYD=3
+GOTO %ZU%
+:X31
+SET PLYD=2
+GOTO %ZU%
+:X32
+SET PLYD=1
+GOTO %ZU%
+:X33
+SET PLYD=0
+GOTO %ZU%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:KL00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KL01
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KL10
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KL11
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KL20
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KL21
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KL30
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KL31
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KL40
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KL41
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KL50
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KL51
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KL60
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KL61
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KL70
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KL71
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KL80
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KL81
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KL90
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KL91
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KLA0
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KLA1
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KLB0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KLB1
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KLC0
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KLC1
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KLD0
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KLD1
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KLE0
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KLE1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KLF0
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KLF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:KR00
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:KR01
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:KR10
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:KR11
+SET PLYD=8
+SET PLYC=1
+GOTO %PLYN%
+:KR20
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:KR21
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:KR30
+SET PLYD=1
+SET PLYC=1
+GOTO %PLYN%
+:KR31
+SET PLYD=9
+SET PLYC=1
+GOTO %PLYN%
+:KR40
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:KR41
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:KR50
+SET PLYD=2
+SET PLYC=1
+GOTO %PLYN%
+:KR51
+SET PLYD=A
+SET PLYC=1
+GOTO %PLYN%
+:KR60
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:KR61
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:KR70
+SET PLYD=3
+SET PLYC=1
+GOTO %PLYN%
+:KR71
+SET PLYD=B
+SET PLYC=1
+GOTO %PLYN%
+:KR80
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:KR81
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:KR90
+SET PLYD=4
+SET PLYC=1
+GOTO %PLYN%
+:KR91
+SET PLYD=C
+SET PLYC=1
+GOTO %PLYN%
+:KRA0
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:KRA1
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:KRB0
+SET PLYD=5
+SET PLYC=1
+GOTO %PLYN%
+:KRB1
+SET PLYD=D
+SET PLYC=1
+GOTO %PLYN%
+:KRC0
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:KRC1
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:KRD0
+SET PLYD=6
+SET PLYC=1
+GOTO %PLYN%
+:KRD1
+SET PLYD=E
+SET PLYC=1
+GOTO %PLYN%
+:KRE0
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:KRE1
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:KRF0
+SET PLYD=7
+SET PLYC=1
+GOTO %PLYN%
+:KRF1
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -173350,2032 +175376,6 @@ SET HP0=0
 SET HP1=1
 SET PLYEX=0
 GOTO %RFIN%
-:PUDIV
-IF NOT %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H00000
-SET PLYEX=1
-SET ET0=0
-SET ET1=3
-SET PLYTR=DivideByZero
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00000
-SET R40=%R00%
-SET R41=%R01%
-SET R42=%R02%
-SET R43=%R03%
-SET R44=%R04%
-SET R45=%R05%
-SET R46=%R06%
-SET R47=%R07%
-SET R50=%R10%
-SET R51=%R11%
-SET R52=%R12%
-SET R53=%R13%
-SET R54=%R14%
-SET R55=%R15%
-SET R56=%R16%
-SET R57=%R17%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R3%%D=0
-SET PLYJ=2
-SET PLYK=0
-:H00001
-IF NOT %PLYK%==0 GOTO H00004
-IF %PLYJ%==0 GOTO H00003
-SET PLYN=H00005
-GOTO DN%PLYJ%
-:H00005
-SET PLYJ=%PLYD%
-SET PLYK=F
-GOTO H00007
-:H00004
-SET PLYN=H00006
-GOTO DN%PLYK%
-:H00006
-SET PLYK=%PLYD%
-:H00007
-SET PLYC=0
-SET PLYN=H00008
-GOTO KL%R47%%PLYC%
-:H00008
-SET R47=%PLYD%
-SET PLYN=H00009
-GOTO KL%R46%%PLYC%
-:H00009
-SET R46=%PLYD%
-SET PLYN=H0000A
-GOTO KL%R45%%PLYC%
-:H0000A
-SET R45=%PLYD%
-SET PLYN=H0000B
-GOTO KL%R44%%PLYC%
-:H0000B
-SET R44=%PLYD%
-SET PLYN=H0000C
-GOTO KL%R43%%PLYC%
-:H0000C
-SET R43=%PLYD%
-SET PLYN=H0000D
-GOTO KL%R42%%PLYC%
-:H0000D
-SET R42=%PLYD%
-SET PLYN=H0000E
-GOTO KL%R41%%PLYC%
-:H0000E
-SET R41=%PLYD%
-SET PLYN=H0000F
-GOTO KL%R40%%PLYC%
-:H0000F
-SET R40=%PLYD%
-SET PLYN=H00010
-GOTO KL%R37%%PLYC%
-:H00010
-SET R37=%PLYD%
-SET PLYN=H00011
-GOTO KL%R36%%PLYC%
-:H00011
-SET R36=%PLYD%
-SET PLYN=H00012
-GOTO KL%R35%%PLYC%
-:H00012
-SET R35=%PLYD%
-SET PLYN=H00013
-GOTO KL%R34%%PLYC%
-:H00013
-SET R34=%PLYD%
-SET PLYN=H00014
-GOTO KL%R33%%PLYC%
-:H00014
-SET R33=%PLYD%
-SET PLYN=H00015
-GOTO KL%R32%%PLYC%
-:H00015
-SET R32=%PLYD%
-SET PLYN=H00016
-GOTO KL%R31%%PLYC%
-:H00016
-SET R31=%PLYD%
-SET PLYN=H00017
-GOTO KL%R30%%PLYC%
-:H00017
-SET R30=%PLYD%
-SET PLYC=0
-SET PLYN=H00018
-GOTO KL%R27%%PLYC%
-:H00018
-SET R27=%PLYD%
-SET PLYN=H00019
-GOTO KL%R26%%PLYC%
-:H00019
-SET R26=%PLYD%
-SET PLYN=H0001A
-GOTO KL%R25%%PLYC%
-:H0001A
-SET R25=%PLYD%
-SET PLYN=H0001B
-GOTO KL%R24%%PLYC%
-:H0001B
-SET R24=%PLYD%
-SET PLYN=H0001C
-GOTO KL%R23%%PLYC%
-:H0001C
-SET R23=%PLYD%
-SET PLYN=H0001D
-GOTO KL%R22%%PLYC%
-:H0001D
-SET R22=%PLYD%
-SET PLYN=H0001E
-GOTO KL%R21%%PLYC%
-:H0001E
-SET R21=%PLYD%
-SET PLYN=H0001F
-GOTO KL%R20%%PLYC%
-:H0001F
-SET R20=%PLYD%
-SET ZA=%R30%
-SET ZB=%R50%
-SET PLYN=H00021
-GOTO DC
-:H00021
-IF NOT %PLYF%==E GOTO H00020
-SET ZA=%R31%
-SET ZB=%R51%
-SET PLYN=H00022
-GOTO DC
-:H00022
-IF NOT %PLYF%==E GOTO H00020
-SET ZA=%R32%
-SET ZB=%R52%
-SET PLYN=H00023
-GOTO DC
-:H00023
-IF NOT %PLYF%==E GOTO H00020
-SET ZA=%R33%
-SET ZB=%R53%
-SET PLYN=H00024
-GOTO DC
-:H00024
-IF NOT %PLYF%==E GOTO H00020
-SET ZA=%R34%
-SET ZB=%R54%
-SET PLYN=H00025
-GOTO DC
-:H00025
-IF NOT %PLYF%==E GOTO H00020
-SET ZA=%R35%
-SET ZB=%R55%
-SET PLYN=H00026
-GOTO DC
-:H00026
-IF NOT %PLYF%==E GOTO H00020
-SET ZA=%R36%
-SET ZB=%R56%
-SET PLYN=H00027
-GOTO DC
-:H00027
-IF NOT %PLYF%==E GOTO H00020
-SET ZA=%R37%
-SET ZB=%R57%
-SET PLYN=H00028
-GOTO DC
-:H00028
-:H00020
-IF %PLYF%==L GOTO H00002
-SET PLYC=1
-SET PLYN=H00029
-GOTO N%R57%
-:H00029
-SET ZA=%R37%
-SET ZB=%PLYD%
-SET PLYN=H0002A
-GOTO A
-:H0002A
-SET R37=%PLYD%
-SET PLYN=H0002B
-GOTO N%R56%
-:H0002B
-SET ZA=%R36%
-SET ZB=%PLYD%
-SET PLYN=H0002C
-GOTO A
-:H0002C
-SET R36=%PLYD%
-SET PLYN=H0002D
-GOTO N%R55%
-:H0002D
-SET ZA=%R35%
-SET ZB=%PLYD%
-SET PLYN=H0002E
-GOTO A
-:H0002E
-SET R35=%PLYD%
-SET PLYN=H0002F
-GOTO N%R54%
-:H0002F
-SET ZA=%R34%
-SET ZB=%PLYD%
-SET PLYN=H00030
-GOTO A
-:H00030
-SET R34=%PLYD%
-SET PLYN=H00031
-GOTO N%R53%
-:H00031
-SET ZA=%R33%
-SET ZB=%PLYD%
-SET PLYN=H00032
-GOTO A
-:H00032
-SET R33=%PLYD%
-SET PLYN=H00033
-GOTO N%R52%
-:H00033
-SET ZA=%R32%
-SET ZB=%PLYD%
-SET PLYN=H00034
-GOTO A
-:H00034
-SET R32=%PLYD%
-SET PLYN=H00035
-GOTO N%R51%
-:H00035
-SET ZA=%R31%
-SET ZB=%PLYD%
-SET PLYN=H00036
-GOTO A
-:H00036
-SET R31=%PLYD%
-SET PLYN=H00037
-GOTO N%R50%
-:H00037
-SET ZA=%R30%
-SET ZB=%PLYD%
-SET PLYN=H00038
-GOTO A
-:H00038
-SET R30=%PLYD%
-SET PLYC=0
-SET ZA=%R27%
-SET ZB=1
-SET PLYN=H00039
-GOTO A
-:H00039
-SET R27=%PLYD%
-:H00002
-GOTO H00001
-:H00003
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-SET R10=%R30%
-SET R11=%R31%
-SET R12=%R32%
-SET R13=%R33%
-SET R14=%R34%
-SET R15=%R35%
-SET R16=%R36%
-SET R17=%R37%
-GOTO %PLYN1%
-:PMUL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-:H0003A
-IF %R10%%R11%%R12%%R13%%R14%%R15%%R16%%R17%==00000000 GOTO H0003C
-SET PLYK=0
-FOR %%H IN (1 3 5 7 9 B D F) DO IF %R17%==%%H SET PLYK=1
-IF %PLYK%==0 GOTO H0003B
-SET PLYC=0
-SET ZA=%R27%
-SET ZB=%R37%
-SET PLYN=H0003D
-GOTO A
-:H0003D
-SET R27=%PLYD%
-SET ZA=%R26%
-SET ZB=%R36%
-SET PLYN=H0003E
-GOTO A
-:H0003E
-SET R26=%PLYD%
-SET ZA=%R25%
-SET ZB=%R35%
-SET PLYN=H0003F
-GOTO A
-:H0003F
-SET R25=%PLYD%
-SET ZA=%R24%
-SET ZB=%R34%
-SET PLYN=H00040
-GOTO A
-:H00040
-SET R24=%PLYD%
-SET ZA=%R23%
-SET ZB=%R33%
-SET PLYN=H00041
-GOTO A
-:H00041
-SET R23=%PLYD%
-SET ZA=%R22%
-SET ZB=%R32%
-SET PLYN=H00042
-GOTO A
-:H00042
-SET R22=%PLYD%
-SET ZA=%R21%
-SET ZB=%R31%
-SET PLYN=H00043
-GOTO A
-:H00043
-SET R21=%PLYD%
-SET ZA=%R20%
-SET ZB=%R30%
-SET PLYN=H00044
-GOTO A
-:H00044
-SET R20=%PLYD%
-:H0003B
-SET PLYC=0
-SET PLYN=H00045
-GOTO KL%R37%%PLYC%
-:H00045
-SET R37=%PLYD%
-SET PLYN=H00046
-GOTO KL%R36%%PLYC%
-:H00046
-SET R36=%PLYD%
-SET PLYN=H00047
-GOTO KL%R35%%PLYC%
-:H00047
-SET R35=%PLYD%
-SET PLYN=H00048
-GOTO KL%R34%%PLYC%
-:H00048
-SET R34=%PLYD%
-SET PLYN=H00049
-GOTO KL%R33%%PLYC%
-:H00049
-SET R33=%PLYD%
-SET PLYN=H0004A
-GOTO KL%R32%%PLYC%
-:H0004A
-SET R32=%PLYD%
-SET PLYN=H0004B
-GOTO KL%R31%%PLYC%
-:H0004B
-SET R31=%PLYD%
-SET PLYN=H0004C
-GOTO KL%R30%%PLYC%
-:H0004C
-SET R30=%PLYD%
-SET PLYC=0
-SET PLYN=H0004D
-GOTO KR%R10%%PLYC%
-:H0004D
-SET R10=%PLYD%
-SET PLYN=H0004E
-GOTO KR%R11%%PLYC%
-:H0004E
-SET R11=%PLYD%
-SET PLYN=H0004F
-GOTO KR%R12%%PLYC%
-:H0004F
-SET R12=%PLYD%
-SET PLYN=H00050
-GOTO KR%R13%%PLYC%
-:H00050
-SET R13=%PLYD%
-SET PLYN=H00051
-GOTO KR%R14%%PLYC%
-:H00051
-SET R14=%PLYD%
-SET PLYN=H00052
-GOTO KR%R15%%PLYC%
-:H00052
-SET R15=%PLYD%
-SET PLYN=H00053
-GOTO KR%R16%%PLYC%
-:H00053
-SET R16=%PLYD%
-SET PLYN=H00054
-GOTO KR%R17%%PLYC%
-:H00054
-SET R17=%PLYD%
-GOTO H0003A
-:H0003C
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00055
-IF %R36%%R37%==00 GOTO H00056
-IF %HP0%==4 GOTO H00057
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00058
-GOTO MW
-:H00058
-SET PLYN=H00059
-GOTO IN%HP1%
-:H00059
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H0005A
-SET PLYN=H0005B
-GOTO IN%HP0%
-:H0005B
-SET HP0=%PLYD%
-:H0005A
-SET PLYN=H0005C
-GOTO DN%R37%
-:H0005C
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H0005D
-SET PLYN=H0005E
-GOTO DN%R36%
-:H0005E
-SET R36=%PLYD%
-:H0005D
-GOTO H00055
-:H00057
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00056
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0005F
-GOTO A
-:H0005F
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00060
-GOTO A
-:H00060
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00061
-GOTO A
-:H00061
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00062
-GOTO A
-:H00062
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00063
-GOTO A
-:H00063
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00064
-GOTO A
-:H00064
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00065
-GOTO A
-:H00065
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00066
-GOTO A
-:H00066
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PSUB
-SET PLYC=1
-SET PLYN=H00067
-GOTO N%R17%
-:H00067
-SET ZA=%R07%
-SET ZB=%PLYD%
-SET PLYN=H00068
-GOTO A
-:H00068
-SET R07=%PLYD%
-SET PLYN=H00069
-GOTO N%R16%
-:H00069
-SET ZA=%R06%
-SET ZB=%PLYD%
-SET PLYN=H0006A
-GOTO A
-:H0006A
-SET R06=%PLYD%
-SET PLYN=H0006B
-GOTO N%R15%
-:H0006B
-SET ZA=%R05%
-SET ZB=%PLYD%
-SET PLYN=H0006C
-GOTO A
-:H0006C
-SET R05=%PLYD%
-SET PLYN=H0006D
-GOTO N%R14%
-:H0006D
-SET ZA=%R04%
-SET ZB=%PLYD%
-SET PLYN=H0006E
-GOTO A
-:H0006E
-SET R04=%PLYD%
-SET PLYN=H0006F
-GOTO N%R13%
-:H0006F
-SET ZA=%R03%
-SET ZB=%PLYD%
-SET PLYN=H00070
-GOTO A
-:H00070
-SET R03=%PLYD%
-SET PLYN=H00071
-GOTO N%R12%
-:H00071
-SET ZA=%R02%
-SET ZB=%PLYD%
-SET PLYN=H00072
-GOTO A
-:H00072
-SET R02=%PLYD%
-SET PLYN=H00073
-GOTO N%R11%
-:H00073
-SET ZA=%R01%
-SET ZB=%PLYD%
-SET PLYN=H00074
-GOTO A
-:H00074
-SET R01=%PLYD%
-SET PLYN=H00075
-GOTO N%R10%
-:H00075
-SET ZA=%R00%
-SET ZB=%PLYD%
-SET PLYN=H00076
-GOTO A
-:H00076
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PCMPS
-SET PLYN=H00077
-GOTO KS%R00%
-:H00077
-SET PLYX=%PLYD%
-SET PLYN=H00078
-GOTO KS%R10%
-:H00078
-SET PLYY=%PLYD%
-SET ZA=%PLYX%
-SET ZB=%PLYY%
-SET PLYN=H00079
-GOTO DC
-:H00079
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H0007A
-GOTO DC
-:H0007A
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0007B
-GOTO DC
-:H0007B
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0007C
-GOTO DC
-:H0007C
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0007D
-GOTO DC
-:H0007D
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0007E
-GOTO DC
-:H0007E
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0007F
-GOTO DC
-:H0007F
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00080
-GOTO DC
-:H00080
-GOTO %PLYN1%
-:PCMPU
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00081
-GOTO DC
-:H00081
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00082
-GOTO DC
-:H00082
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H00083
-GOTO DC
-:H00083
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H00084
-GOTO DC
-:H00084
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H00085
-GOTO DC
-:H00085
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H00086
-GOTO DC
-:H00086
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H00087
-GOTO DC
-:H00087
-IF NOT %PLYF%==E GOTO %PLYN1%
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H00088
-GOTO DC
-:H00088
-GOTO %PLYN1%
-:PLMB
-IF NOT %R20%%R21%%R22%%R23%%R24%%R25%==000000 GOTO YLZ
-IF NOT %R30%%R31%%R32%%R33%%R34%%R35%%R36%==0000000 GOTO YLZ
-SET YZ=0
-FOR %%H IN (0 9 A B C D E F) DO IF %R37%==%%H SET YZ=1
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %R26%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLZ
-SET YH=0
-IF NOT %R37%==4 GOTO YLG
-SET YZ=0
-FOR %%H IN (0 4 8 C) DO IF %R27%==%%H SET YZ=1
-IF %YZ%==0 GOTO YLG
-GOTO YA%R26%%R27%
-:YA00
-SET YL=%R07%
-GOTO YLR
-:YA04
-SET YL=%R06%
-GOTO YLR
-:YA08
-SET YL=%R05%
-GOTO YLR
-:YA0C
-SET YL=%R04%
-GOTO YLR
-:YA10
-SET YL=%R03%
-GOTO YLR
-:YA14
-SET YL=%R02%
-GOTO YLR
-:YA18
-SET YL=%R01%
-GOTO YLR
-:YA1C
-SET YL=%R00%
-GOTO YLR
-:YA20
-SET YL=%R17%
-GOTO YLR
-:YA24
-SET YL=%R16%
-GOTO YLR
-:YA28
-SET YL=%R15%
-GOTO YLR
-:YA2C
-SET YL=%R14%
-GOTO YLR
-:YA30
-SET YL=%R13%
-GOTO YLR
-:YA34
-SET YL=%R12%
-GOTO YLR
-:YA38
-SET YL=%R11%
-GOTO YLR
-:YA3C
-SET YL=%R10%
-GOTO YLR
-:YLG
-SET YH=0
-SET YL=0
-SET YI=0
-SET Y6=%R26%
-SET Y7=%R27%
-:YLL
-IF %YI%==%R37% GOTO YLR
-SET YZ=0
-FOR %%H IN (4 5 6 7 8 9 A B C D E F) DO IF %Y6%==%%H SET YZ=1
-IF %YZ%==1 GOTO YLN
-SET PLYN=H00089
-GOTO YQ%Y7%
-:H00089
-SET PLYN=H0008A
-GOTO YS%Y6%%YK%
-:H0008A
-SET ZO=B
-SET ZA=%YD%
-SET ZB=%YB%
-SET PLYN=H0008B
-GOTO PBIT
-:H0008B
-IF %PLYD%==0 GOTO YLN
-SET PLYN=H0008C
-GOTO YM%YI%
-:H0008C
-IF %YN%==H GOTO YLUH
-SET ZO=O
-SET ZA=%YL%
-SET ZB=%YM%
-SET PLYN=H0008D
-GOTO PBIT
-:H0008D
-SET YL=%PLYD%
-GOTO YLN
-:YLUH
-SET ZO=O
-SET ZA=%YH%
-SET ZB=%YM%
-SET PLYN=H0008E
-GOTO PBIT
-:H0008E
-SET YH=%PLYD%
-:YLN
-SET PLYN=H0008F
-GOTO IN%YI%
-:H0008F
-SET YI=%PLYD%
-SET PLYN=H00090
-GOTO IN%Y7%
-:H00090
-SET Y7=%PLYD%
-IF %PLYC%==0 GOTO H00091
-SET PLYN=H00092
-GOTO IN%Y6%
-:H00092
-SET Y6=%PLYD%
-:H00091
-GOTO YLL
-:YLR
-FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0
-SET R06=%YH%
-SET R07=%YL%
-GOTO %PLYN1%
-:YLZ
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-GOTO %PLYN1%
-:YQ0
-SET YK=0
-SET YB=1
-GOTO %PLYN%
-:YQ1
-SET YK=0
-SET YB=2
-GOTO %PLYN%
-:YQ2
-SET YK=0
-SET YB=4
-GOTO %PLYN%
-:YQ3
-SET YK=0
-SET YB=8
-GOTO %PLYN%
-:YQ4
-SET YK=1
-SET YB=1
-GOTO %PLYN%
-:YQ5
-SET YK=1
-SET YB=2
-GOTO %PLYN%
-:YQ6
-SET YK=1
-SET YB=4
-GOTO %PLYN%
-:YQ7
-SET YK=1
-SET YB=8
-GOTO %PLYN%
-:YQ8
-SET YK=2
-SET YB=1
-GOTO %PLYN%
-:YQ9
-SET YK=2
-SET YB=2
-GOTO %PLYN%
-:YQA
-SET YK=2
-SET YB=4
-GOTO %PLYN%
-:YQB
-SET YK=2
-SET YB=8
-GOTO %PLYN%
-:YQC
-SET YK=3
-SET YB=1
-GOTO %PLYN%
-:YQD
-SET YK=3
-SET YB=2
-GOTO %PLYN%
-:YQE
-SET YK=3
-SET YB=4
-GOTO %PLYN%
-:YQF
-SET YK=3
-SET YB=8
-GOTO %PLYN%
-:YS00
-SET YD=%R07%
-GOTO %PLYN%
-:YS01
-SET YD=%R06%
-GOTO %PLYN%
-:YS02
-SET YD=%R05%
-GOTO %PLYN%
-:YS03
-SET YD=%R04%
-GOTO %PLYN%
-:YS10
-SET YD=%R03%
-GOTO %PLYN%
-:YS11
-SET YD=%R02%
-GOTO %PLYN%
-:YS12
-SET YD=%R01%
-GOTO %PLYN%
-:YS13
-SET YD=%R00%
-GOTO %PLYN%
-:YS20
-SET YD=%R17%
-GOTO %PLYN%
-:YS21
-SET YD=%R16%
-GOTO %PLYN%
-:YS22
-SET YD=%R15%
-GOTO %PLYN%
-:YS23
-SET YD=%R14%
-GOTO %PLYN%
-:YS30
-SET YD=%R13%
-GOTO %PLYN%
-:YS31
-SET YD=%R12%
-GOTO %PLYN%
-:YS32
-SET YD=%R11%
-GOTO %PLYN%
-:YS33
-SET YD=%R10%
-GOTO %PLYN%
-:YT00
-SET R07=%YD%
-GOTO %PLYN%
-:YT01
-SET R06=%YD%
-GOTO %PLYN%
-:YT02
-SET R05=%YD%
-GOTO %PLYN%
-:YT03
-SET R04=%YD%
-GOTO %PLYN%
-:YT10
-SET R03=%YD%
-GOTO %PLYN%
-:YT11
-SET R02=%YD%
-GOTO %PLYN%
-:YT12
-SET R01=%YD%
-GOTO %PLYN%
-:YT13
-SET R00=%YD%
-GOTO %PLYN%
-:YT20
-SET R17=%YD%
-GOTO %PLYN%
-:YT21
-SET R16=%YD%
-GOTO %PLYN%
-:YT22
-SET R15=%YD%
-GOTO %PLYN%
-:YT23
-SET R14=%YD%
-GOTO %PLYN%
-:YT30
-SET R13=%YD%
-GOTO %PLYN%
-:YT31
-SET R12=%YD%
-GOTO %PLYN%
-:YT32
-SET R11=%YD%
-GOTO %PLYN%
-:YT33
-SET R10=%YD%
-GOTO %PLYN%
-:YM0
-SET YM=1
-SET YN=L
-GOTO %PLYN%
-:YM1
-SET YM=2
-SET YN=L
-GOTO %PLYN%
-:YM2
-SET YM=4
-SET YN=L
-GOTO %PLYN%
-:YM3
-SET YM=8
-SET YN=L
-GOTO %PLYN%
-:YM4
-SET YM=1
-SET YN=H
-GOTO %PLYN%
-:YM5
-SET YM=2
-SET YN=H
-GOTO %PLYN%
-:YM6
-SET YM=4
-SET YN=H
-GOTO %PLYN%
-:YM7
-SET YM=8
-SET YN=H
-GOTO %PLYN%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00093
-IF "%1"=="." GOTO H00094
-IF "%1"=="" GOTO H00094
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00093
-:H00094
-IF NOT "%1"=="." GOTO H00095
-SHIFT
-:H00095
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:KS0
-SET PLYD=8
-GOTO %PLYN%
-:KS1
-SET PLYD=9
-GOTO %PLYN%
-:KS2
-SET PLYD=A
-GOTO %PLYN%
-:KS3
-SET PLYD=B
-GOTO %PLYN%
-:KS4
-SET PLYD=C
-GOTO %PLYN%
-:KS5
-SET PLYD=D
-GOTO %PLYN%
-:KS6
-SET PLYD=E
-GOTO %PLYN%
-:KS7
-SET PLYD=F
-GOTO %PLYN%
-:KS8
-SET PLYD=0
-GOTO %PLYN%
-:KS9
-SET PLYD=1
-GOTO %PLYN%
-:KSA
-SET PLYD=2
-GOTO %PLYN%
-:KSB
-SET PLYD=3
-GOTO %PLYN%
-:KSC
-SET PLYD=4
-GOTO %PLYN%
-:KSD
-SET PLYD=5
-GOTO %PLYN%
-:KSE
-SET PLYD=6
-GOTO %PLYN%
-:KSF
-SET PLYD=7
-GOTO %PLYN%
-:PBIT
-SET ZU=BU1
-GOTO UH%ZA%
-:BU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=BU2
-GOTO UH%ZB%
-:BU2
-SET ZU=BA1
-GOTO %ZO%%Z2%%ZL%
-:BA1
-SET Z2=%PLYD%
-SET ZU=BA2
-GOTO %ZO%%Z1%%ZH%
-:BA2
-GOTO PK%PLYD%%Z2%
-:B00
-SET PLYD=0
-GOTO %ZU%
-:B01
-SET PLYD=0
-GOTO %ZU%
-:B02
-SET PLYD=0
-GOTO %ZU%
-:B03
-SET PLYD=0
-GOTO %ZU%
-:B10
-SET PLYD=0
-GOTO %ZU%
-:B11
-SET PLYD=1
-GOTO %ZU%
-:B12
-SET PLYD=0
-GOTO %ZU%
-:B13
-SET PLYD=1
-GOTO %ZU%
-:B20
-SET PLYD=0
-GOTO %ZU%
-:B21
-SET PLYD=0
-GOTO %ZU%
-:B22
-SET PLYD=2
-GOTO %ZU%
-:B23
-SET PLYD=2
-GOTO %ZU%
-:B30
-SET PLYD=0
-GOTO %ZU%
-:B31
-SET PLYD=1
-GOTO %ZU%
-:B32
-SET PLYD=2
-GOTO %ZU%
-:B33
-SET PLYD=3
-GOTO %ZU%
-:O00
-SET PLYD=0
-GOTO %ZU%
-:O01
-SET PLYD=1
-GOTO %ZU%
-:O02
-SET PLYD=2
-GOTO %ZU%
-:O03
-SET PLYD=3
-GOTO %ZU%
-:O10
-SET PLYD=1
-GOTO %ZU%
-:O11
-SET PLYD=1
-GOTO %ZU%
-:O12
-SET PLYD=3
-GOTO %ZU%
-:O13
-SET PLYD=3
-GOTO %ZU%
-:O20
-SET PLYD=2
-GOTO %ZU%
-:O21
-SET PLYD=3
-GOTO %ZU%
-:O22
-SET PLYD=2
-GOTO %ZU%
-:O23
-SET PLYD=3
-GOTO %ZU%
-:O30
-SET PLYD=3
-GOTO %ZU%
-:O31
-SET PLYD=3
-GOTO %ZU%
-:O32
-SET PLYD=3
-GOTO %ZU%
-:O33
-SET PLYD=3
-GOTO %ZU%
-:X00
-SET PLYD=0
-GOTO %ZU%
-:X01
-SET PLYD=1
-GOTO %ZU%
-:X02
-SET PLYD=2
-GOTO %ZU%
-:X03
-SET PLYD=3
-GOTO %ZU%
-:X10
-SET PLYD=1
-GOTO %ZU%
-:X11
-SET PLYD=0
-GOTO %ZU%
-:X12
-SET PLYD=3
-GOTO %ZU%
-:X13
-SET PLYD=2
-GOTO %ZU%
-:X20
-SET PLYD=2
-GOTO %ZU%
-:X21
-SET PLYD=3
-GOTO %ZU%
-:X22
-SET PLYD=0
-GOTO %ZU%
-:X23
-SET PLYD=1
-GOTO %ZU%
-:X30
-SET PLYD=3
-GOTO %ZU%
-:X31
-SET PLYD=2
-GOTO %ZU%
-:X32
-SET PLYD=1
-GOTO %ZU%
-:X33
-SET PLYD=0
-GOTO %ZU%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:KL00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KL01
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KL10
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KL11
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KL20
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KL21
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KL30
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KL31
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KL40
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KL41
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KL50
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KL51
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KL60
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KL61
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KL70
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KL71
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KL80
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KL81
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KL90
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KL91
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KLA0
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KLA1
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KLB0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KLB1
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KLC0
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KLC1
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KLD0
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KLD1
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KLE0
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KLE1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KLF0
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KLF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:KR00
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:KR01
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:KR10
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:KR11
-SET PLYD=8
-SET PLYC=1
-GOTO %PLYN%
-:KR20
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:KR21
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:KR30
-SET PLYD=1
-SET PLYC=1
-GOTO %PLYN%
-:KR31
-SET PLYD=9
-SET PLYC=1
-GOTO %PLYN%
-:KR40
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:KR41
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:KR50
-SET PLYD=2
-SET PLYC=1
-GOTO %PLYN%
-:KR51
-SET PLYD=A
-SET PLYC=1
-GOTO %PLYN%
-:KR60
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:KR61
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:KR70
-SET PLYD=3
-SET PLYC=1
-GOTO %PLYN%
-:KR71
-SET PLYD=B
-SET PLYC=1
-GOTO %PLYN%
-:KR80
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:KR81
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:KR90
-SET PLYD=4
-SET PLYC=1
-GOTO %PLYN%
-:KR91
-SET PLYD=C
-SET PLYC=1
-GOTO %PLYN%
-:KRA0
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:KRA1
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:KRB0
-SET PLYD=5
-SET PLYC=1
-GOTO %PLYN%
-:KRB1
-SET PLYD=D
-SET PLYC=1
-GOTO %PLYN%
-:KRC0
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:KRC1
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:KRD0
-SET PLYD=6
-SET PLYC=1
-GOTO %PLYN%
-:KRD1
-SET PLYD=E
-SET PLYC=1
-GOTO %PLYN%
-:KRE0
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:KRE1
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:KRF0
-SET PLYD=7
-SET PLYC=1
-GOTO %PLYN%
-:KRF1
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
@@ -177829,6 +177829,632 @@ GOTO F000
 SET PLYOUT=%R00%%R01%%R02%%R03%%R04%%R05%%R06%%R07%
 ECHO PLYRESULT=%PLYOUT%
 GOTO PLYEND
+:PMAL
+SET R30=%R00%
+SET R31=%R01%
+SET R32=%R02%
+SET R33=%R03%
+SET R34=%R04%
+SET R35=%R05%
+SET R36=%R06%
+SET R37=%R07%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
+SET R26=%HP0%
+SET R27=%HP1%
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00000
+IF %R36%%R37%==00 GOTO H00001
+IF %HP0%==4 GOTO H00002
+SET ZA=%HP0%
+SET ZB=%HP1%
+SET PLYN=H00003
+GOTO MW
+:H00003
+SET PLYN=H00004
+GOTO IN%HP1%
+:H00004
+SET HP1=%PLYD%
+IF %PLYC%==0 GOTO H00005
+SET PLYN=H00006
+GOTO IN%HP0%
+:H00006
+SET HP0=%PLYD%
+:H00005
+SET PLYN=H00007
+GOTO DN%R37%
+:H00007
+SET R37=%PLYD%
+IF %PLYC%==0 GOTO H00008
+SET PLYN=H00009
+GOTO DN%R36%
+:H00009
+SET R36=%PLYD%
+:H00008
+GOTO H00000
+:H00002
+SET PLYEX=1
+SET ET0=0
+SET ET1=8
+SET PLYTR=OutOfMemory
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
+GOTO %PLYN1%
+:H00001
+SET R00=%R20%
+SET R01=%R21%
+SET R02=%R22%
+SET R03=%R23%
+SET R04=%R24%
+SET R05=%R25%
+SET R06=%R26%
+SET R07=%R27%
+GOTO %PLYN1%
+:PADD
+SET PLYC=0
+SET ZA=%R07%
+SET ZB=%R17%
+SET PLYN=H0000A
+GOTO A
+:H0000A
+SET R07=%PLYD%
+SET ZA=%R06%
+SET ZB=%R16%
+SET PLYN=H0000B
+GOTO A
+:H0000B
+SET R06=%PLYD%
+SET ZA=%R05%
+SET ZB=%R15%
+SET PLYN=H0000C
+GOTO A
+:H0000C
+SET R05=%PLYD%
+SET ZA=%R04%
+SET ZB=%R14%
+SET PLYN=H0000D
+GOTO A
+:H0000D
+SET R04=%PLYD%
+SET ZA=%R03%
+SET ZB=%R13%
+SET PLYN=H0000E
+GOTO A
+:H0000E
+SET R03=%PLYD%
+SET ZA=%R02%
+SET ZB=%R12%
+SET PLYN=H0000F
+GOTO A
+:H0000F
+SET R02=%PLYD%
+SET ZA=%R01%
+SET ZB=%R11%
+SET PLYN=H00010
+GOTO A
+:H00010
+SET R01=%PLYD%
+SET ZA=%R00%
+SET ZB=%R10%
+SET PLYN=H00011
+GOTO A
+:H00011
+SET R00=%PLYD%
+GOTO %PLYN1%
+:PPAR
+FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
+:H00012
+IF "%1"=="." GOTO H00013
+IF "%1"=="" GOTO H00013
+SET R00=%R01%
+SET R01=%R02%
+SET R02=%R03%
+SET R03=%R04%
+SET R04=%R05%
+SET R05=%R06%
+SET R06=%R07%
+SET R07=%1
+SHIFT
+GOTO H00012
+:H00013
+IF NOT "%1"=="." GOTO H00014
+SHIFT
+:H00014
+GOTO %PLYN%
+:UH0
+SET ZH=0
+SET ZL=0
+GOTO %ZU%
+:UH1
+SET ZH=0
+SET ZL=1
+GOTO %ZU%
+:UH2
+SET ZH=0
+SET ZL=2
+GOTO %ZU%
+:UH3
+SET ZH=0
+SET ZL=3
+GOTO %ZU%
+:UH4
+SET ZH=1
+SET ZL=0
+GOTO %ZU%
+:UH5
+SET ZH=1
+SET ZL=1
+GOTO %ZU%
+:UH6
+SET ZH=1
+SET ZL=2
+GOTO %ZU%
+:UH7
+SET ZH=1
+SET ZL=3
+GOTO %ZU%
+:UH8
+SET ZH=2
+SET ZL=0
+GOTO %ZU%
+:UH9
+SET ZH=2
+SET ZL=1
+GOTO %ZU%
+:UHA
+SET ZH=2
+SET ZL=2
+GOTO %ZU%
+:UHB
+SET ZH=2
+SET ZL=3
+GOTO %ZU%
+:UHC
+SET ZH=3
+SET ZL=0
+GOTO %ZU%
+:UHD
+SET ZH=3
+SET ZL=1
+GOTO %ZU%
+:UHE
+SET ZH=3
+SET ZL=2
+GOTO %ZU%
+:UHF
+SET ZH=3
+SET ZL=3
+GOTO %ZU%
+:PK00
+SET PLYD=0
+GOTO %PLYN%
+:PK01
+SET PLYD=1
+GOTO %PLYN%
+:PK02
+SET PLYD=2
+GOTO %PLYN%
+:PK03
+SET PLYD=3
+GOTO %PLYN%
+:PK10
+SET PLYD=4
+GOTO %PLYN%
+:PK11
+SET PLYD=5
+GOTO %PLYN%
+:PK12
+SET PLYD=6
+GOTO %PLYN%
+:PK13
+SET PLYD=7
+GOTO %PLYN%
+:PK20
+SET PLYD=8
+GOTO %PLYN%
+:PK21
+SET PLYD=9
+GOTO %PLYN%
+:PK22
+SET PLYD=A
+GOTO %PLYN%
+:PK23
+SET PLYD=B
+GOTO %PLYN%
+:PK30
+SET PLYD=C
+GOTO %PLYN%
+:PK31
+SET PLYD=D
+GOTO %PLYN%
+:PK32
+SET PLYD=E
+GOTO %PLYN%
+:PK33
+SET PLYD=F
+GOTO %PLYN%
+:A
+SET ZU=AU1
+GOTO UH%ZA%
+:AU1
+SET Z1=%ZH%
+SET Z2=%ZL%
+SET ZU=AU2
+GOTO UH%ZB%
+:AU2
+SET ZU=AA1
+GOTO CA%Z2%%ZL%%PLYC%
+:AA1
+SET Z2=%PLYD%
+SET ZU=AA2
+GOTO CA%Z1%%ZH%%PLYC%
+:AA2
+GOTO PK%PLYD%%Z2%
+:CA000
+SET PLYD=0
+SET PLYC=0
+GOTO %ZU%
+:CA001
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA010
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA011
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA020
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA021
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA030
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA031
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA100
+SET PLYD=1
+SET PLYC=0
+GOTO %ZU%
+:CA101
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA110
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA111
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA120
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA121
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA130
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA131
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA200
+SET PLYD=2
+SET PLYC=0
+GOTO %ZU%
+:CA201
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA210
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA211
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA220
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA221
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA230
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA231
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA300
+SET PLYD=3
+SET PLYC=0
+GOTO %ZU%
+:CA301
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA310
+SET PLYD=0
+SET PLYC=1
+GOTO %ZU%
+:CA311
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA320
+SET PLYD=1
+SET PLYC=1
+GOTO %ZU%
+:CA321
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA330
+SET PLYD=2
+SET PLYC=1
+GOTO %ZU%
+:CA331
+SET PLYD=3
+SET PLYC=1
+GOTO %ZU%
+:N0
+SET PLYD=F
+GOTO %PLYN%
+:N1
+SET PLYD=E
+GOTO %PLYN%
+:N2
+SET PLYD=D
+GOTO %PLYN%
+:N3
+SET PLYD=C
+GOTO %PLYN%
+:N4
+SET PLYD=B
+GOTO %PLYN%
+:N5
+SET PLYD=A
+GOTO %PLYN%
+:N6
+SET PLYD=9
+GOTO %PLYN%
+:N7
+SET PLYD=8
+GOTO %PLYN%
+:N8
+SET PLYD=7
+GOTO %PLYN%
+:N9
+SET PLYD=6
+GOTO %PLYN%
+:NA
+SET PLYD=5
+GOTO %PLYN%
+:NB
+SET PLYD=4
+GOTO %PLYN%
+:NC
+SET PLYD=3
+GOTO %PLYN%
+:ND
+SET PLYD=2
+GOTO %PLYN%
+:NE
+SET PLYD=1
+GOTO %PLYN%
+:NF
+SET PLYD=0
+GOTO %PLYN%
+:DC
+IF %ZA%==%ZB% GOTO DCEQ
+GOTO DC%ZA%
+:DCF
+IF %ZB%==E GOTO DCG
+:DCE
+IF %ZB%==D GOTO DCG
+:DCD
+IF %ZB%==C GOTO DCG
+:DCC
+IF %ZB%==B GOTO DCG
+:DCB
+IF %ZB%==A GOTO DCG
+:DCA
+IF %ZB%==9 GOTO DCG
+:DC9
+IF %ZB%==8 GOTO DCG
+:DC8
+IF %ZB%==7 GOTO DCG
+:DC7
+IF %ZB%==6 GOTO DCG
+:DC6
+IF %ZB%==5 GOTO DCG
+:DC5
+IF %ZB%==4 GOTO DCG
+:DC4
+IF %ZB%==3 GOTO DCG
+:DC3
+IF %ZB%==2 GOTO DCG
+:DC2
+IF %ZB%==1 GOTO DCG
+:DC1
+IF %ZB%==0 GOTO DCG
+:DC0
+SET PLYF=L
+GOTO %PLYN%
+:DCG
+SET PLYF=G
+GOTO %PLYN%
+:DCEQ
+SET PLYF=E
+GOTO %PLYN%
+:IN0
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:IN1
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:IN2
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:IN3
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:IN4
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:IN5
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:IN6
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:IN7
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:IN8
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:IN9
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:INA
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:INB
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:INC
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:IND
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:INE
+SET PLYD=F
+SET PLYC=0
+GOTO %PLYN%
+:INF
+SET PLYD=0
+SET PLYC=1
+GOTO %PLYN%
+:DN0
+SET PLYD=F
+SET PLYC=1
+GOTO %PLYN%
+:DN1
+SET PLYD=0
+SET PLYC=0
+GOTO %PLYN%
+:DN2
+SET PLYD=1
+SET PLYC=0
+GOTO %PLYN%
+:DN3
+SET PLYD=2
+SET PLYC=0
+GOTO %PLYN%
+:DN4
+SET PLYD=3
+SET PLYC=0
+GOTO %PLYN%
+:DN5
+SET PLYD=4
+SET PLYC=0
+GOTO %PLYN%
+:DN6
+SET PLYD=5
+SET PLYC=0
+GOTO %PLYN%
+:DN7
+SET PLYD=6
+SET PLYC=0
+GOTO %PLYN%
+:DN8
+SET PLYD=7
+SET PLYC=0
+GOTO %PLYN%
+:DN9
+SET PLYD=8
+SET PLYC=0
+GOTO %PLYN%
+:DNA
+SET PLYD=9
+SET PLYC=0
+GOTO %PLYN%
+:DNB
+SET PLYD=A
+SET PLYC=0
+GOTO %PLYN%
+:DNC
+SET PLYD=B
+SET PLYC=0
+GOTO %PLYN%
+:DND
+SET PLYD=C
+SET PLYC=0
+GOTO %PLYN%
+:DNE
+SET PLYD=D
+SET PLYC=0
+GOTO %PLYN%
+:DNF
+SET PLYD=E
+SET PLYC=0
+GOTO %PLYN%
+:MR
+ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
+ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
+ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
+ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
+ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
+ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
+ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
+ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
+CALL _PLY.BAT
+GOTO %PLYN%
+:MW
+SET M%ZA%%ZB%0=%R00%
+SET M%ZA%%ZB%1=%R01%
+SET M%ZA%%ZB%2=%R02%
+SET M%ZA%%ZB%3=%R03%
+SET M%ZA%%ZB%4=%R04%
+SET M%ZA%%ZB%5=%R05%
+SET M%ZA%%ZB%6=%R06%
+SET M%ZA%%ZB%7=%R07%
+GOTO %PLYN%
 :F000
 SET RF00=%PLYRA%
 SET V0000=%P00%
@@ -180746,632 +181372,6 @@ SET RFIN=%PLYRA%
 SET HP0=0
 SET HP1=1
 GOTO %RFIN%
-:PMAL
-SET R30=%R00%
-SET R31=%R01%
-SET R32=%R02%
-SET R33=%R03%
-SET R34=%R04%
-SET R35=%R05%
-SET R36=%R06%
-SET R37=%R07%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R2%%D=0
-SET R26=%HP0%
-SET R27=%HP1%
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00000
-IF %R36%%R37%==00 GOTO H00001
-IF %HP0%==4 GOTO H00002
-SET ZA=%HP0%
-SET ZB=%HP1%
-SET PLYN=H00003
-GOTO MW
-:H00003
-SET PLYN=H00004
-GOTO IN%HP1%
-:H00004
-SET HP1=%PLYD%
-IF %PLYC%==0 GOTO H00005
-SET PLYN=H00006
-GOTO IN%HP0%
-:H00006
-SET HP0=%PLYD%
-:H00005
-SET PLYN=H00007
-GOTO DN%R37%
-:H00007
-SET R37=%PLYD%
-IF %PLYC%==0 GOTO H00008
-SET PLYN=H00009
-GOTO DN%R36%
-:H00009
-SET R36=%PLYD%
-:H00008
-GOTO H00000
-:H00002
-SET PLYEX=1
-SET ET0=0
-SET ET1=8
-SET PLYTR=OutOfMemory
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET EO%%D=0
-GOTO %PLYN1%
-:H00001
-SET R00=%R20%
-SET R01=%R21%
-SET R02=%R22%
-SET R03=%R23%
-SET R04=%R24%
-SET R05=%R25%
-SET R06=%R26%
-SET R07=%R27%
-GOTO %PLYN1%
-:PADD
-SET PLYC=0
-SET ZA=%R07%
-SET ZB=%R17%
-SET PLYN=H0000A
-GOTO A
-:H0000A
-SET R07=%PLYD%
-SET ZA=%R06%
-SET ZB=%R16%
-SET PLYN=H0000B
-GOTO A
-:H0000B
-SET R06=%PLYD%
-SET ZA=%R05%
-SET ZB=%R15%
-SET PLYN=H0000C
-GOTO A
-:H0000C
-SET R05=%PLYD%
-SET ZA=%R04%
-SET ZB=%R14%
-SET PLYN=H0000D
-GOTO A
-:H0000D
-SET R04=%PLYD%
-SET ZA=%R03%
-SET ZB=%R13%
-SET PLYN=H0000E
-GOTO A
-:H0000E
-SET R03=%PLYD%
-SET ZA=%R02%
-SET ZB=%R12%
-SET PLYN=H0000F
-GOTO A
-:H0000F
-SET R02=%PLYD%
-SET ZA=%R01%
-SET ZB=%R11%
-SET PLYN=H00010
-GOTO A
-:H00010
-SET R01=%PLYD%
-SET ZA=%R00%
-SET ZB=%R10%
-SET PLYN=H00011
-GOTO A
-:H00011
-SET R00=%PLYD%
-GOTO %PLYN1%
-:PPAR
-FOR %%D IN (0 1 2 3 4 5 6 7) DO SET R0%%D=0
-:H00012
-IF "%1"=="." GOTO H00013
-IF "%1"=="" GOTO H00013
-SET R00=%R01%
-SET R01=%R02%
-SET R02=%R03%
-SET R03=%R04%
-SET R04=%R05%
-SET R05=%R06%
-SET R06=%R07%
-SET R07=%1
-SHIFT
-GOTO H00012
-:H00013
-IF NOT "%1"=="." GOTO H00014
-SHIFT
-:H00014
-GOTO %PLYN%
-:UH0
-SET ZH=0
-SET ZL=0
-GOTO %ZU%
-:UH1
-SET ZH=0
-SET ZL=1
-GOTO %ZU%
-:UH2
-SET ZH=0
-SET ZL=2
-GOTO %ZU%
-:UH3
-SET ZH=0
-SET ZL=3
-GOTO %ZU%
-:UH4
-SET ZH=1
-SET ZL=0
-GOTO %ZU%
-:UH5
-SET ZH=1
-SET ZL=1
-GOTO %ZU%
-:UH6
-SET ZH=1
-SET ZL=2
-GOTO %ZU%
-:UH7
-SET ZH=1
-SET ZL=3
-GOTO %ZU%
-:UH8
-SET ZH=2
-SET ZL=0
-GOTO %ZU%
-:UH9
-SET ZH=2
-SET ZL=1
-GOTO %ZU%
-:UHA
-SET ZH=2
-SET ZL=2
-GOTO %ZU%
-:UHB
-SET ZH=2
-SET ZL=3
-GOTO %ZU%
-:UHC
-SET ZH=3
-SET ZL=0
-GOTO %ZU%
-:UHD
-SET ZH=3
-SET ZL=1
-GOTO %ZU%
-:UHE
-SET ZH=3
-SET ZL=2
-GOTO %ZU%
-:UHF
-SET ZH=3
-SET ZL=3
-GOTO %ZU%
-:PK00
-SET PLYD=0
-GOTO %PLYN%
-:PK01
-SET PLYD=1
-GOTO %PLYN%
-:PK02
-SET PLYD=2
-GOTO %PLYN%
-:PK03
-SET PLYD=3
-GOTO %PLYN%
-:PK10
-SET PLYD=4
-GOTO %PLYN%
-:PK11
-SET PLYD=5
-GOTO %PLYN%
-:PK12
-SET PLYD=6
-GOTO %PLYN%
-:PK13
-SET PLYD=7
-GOTO %PLYN%
-:PK20
-SET PLYD=8
-GOTO %PLYN%
-:PK21
-SET PLYD=9
-GOTO %PLYN%
-:PK22
-SET PLYD=A
-GOTO %PLYN%
-:PK23
-SET PLYD=B
-GOTO %PLYN%
-:PK30
-SET PLYD=C
-GOTO %PLYN%
-:PK31
-SET PLYD=D
-GOTO %PLYN%
-:PK32
-SET PLYD=E
-GOTO %PLYN%
-:PK33
-SET PLYD=F
-GOTO %PLYN%
-:A
-SET ZU=AU1
-GOTO UH%ZA%
-:AU1
-SET Z1=%ZH%
-SET Z2=%ZL%
-SET ZU=AU2
-GOTO UH%ZB%
-:AU2
-SET ZU=AA1
-GOTO CA%Z2%%ZL%%PLYC%
-:AA1
-SET Z2=%PLYD%
-SET ZU=AA2
-GOTO CA%Z1%%ZH%%PLYC%
-:AA2
-GOTO PK%PLYD%%Z2%
-:CA000
-SET PLYD=0
-SET PLYC=0
-GOTO %ZU%
-:CA001
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA010
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA011
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA020
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA021
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA030
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA031
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA100
-SET PLYD=1
-SET PLYC=0
-GOTO %ZU%
-:CA101
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA110
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA111
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA120
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA121
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA130
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA131
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA200
-SET PLYD=2
-SET PLYC=0
-GOTO %ZU%
-:CA201
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA210
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA211
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA220
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA221
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA230
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA231
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA300
-SET PLYD=3
-SET PLYC=0
-GOTO %ZU%
-:CA301
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA310
-SET PLYD=0
-SET PLYC=1
-GOTO %ZU%
-:CA311
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA320
-SET PLYD=1
-SET PLYC=1
-GOTO %ZU%
-:CA321
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA330
-SET PLYD=2
-SET PLYC=1
-GOTO %ZU%
-:CA331
-SET PLYD=3
-SET PLYC=1
-GOTO %ZU%
-:N0
-SET PLYD=F
-GOTO %PLYN%
-:N1
-SET PLYD=E
-GOTO %PLYN%
-:N2
-SET PLYD=D
-GOTO %PLYN%
-:N3
-SET PLYD=C
-GOTO %PLYN%
-:N4
-SET PLYD=B
-GOTO %PLYN%
-:N5
-SET PLYD=A
-GOTO %PLYN%
-:N6
-SET PLYD=9
-GOTO %PLYN%
-:N7
-SET PLYD=8
-GOTO %PLYN%
-:N8
-SET PLYD=7
-GOTO %PLYN%
-:N9
-SET PLYD=6
-GOTO %PLYN%
-:NA
-SET PLYD=5
-GOTO %PLYN%
-:NB
-SET PLYD=4
-GOTO %PLYN%
-:NC
-SET PLYD=3
-GOTO %PLYN%
-:ND
-SET PLYD=2
-GOTO %PLYN%
-:NE
-SET PLYD=1
-GOTO %PLYN%
-:NF
-SET PLYD=0
-GOTO %PLYN%
-:DC
-IF %ZA%==%ZB% GOTO DCEQ
-GOTO DC%ZA%
-:DCF
-IF %ZB%==E GOTO DCG
-:DCE
-IF %ZB%==D GOTO DCG
-:DCD
-IF %ZB%==C GOTO DCG
-:DCC
-IF %ZB%==B GOTO DCG
-:DCB
-IF %ZB%==A GOTO DCG
-:DCA
-IF %ZB%==9 GOTO DCG
-:DC9
-IF %ZB%==8 GOTO DCG
-:DC8
-IF %ZB%==7 GOTO DCG
-:DC7
-IF %ZB%==6 GOTO DCG
-:DC6
-IF %ZB%==5 GOTO DCG
-:DC5
-IF %ZB%==4 GOTO DCG
-:DC4
-IF %ZB%==3 GOTO DCG
-:DC3
-IF %ZB%==2 GOTO DCG
-:DC2
-IF %ZB%==1 GOTO DCG
-:DC1
-IF %ZB%==0 GOTO DCG
-:DC0
-SET PLYF=L
-GOTO %PLYN%
-:DCG
-SET PLYF=G
-GOTO %PLYN%
-:DCEQ
-SET PLYF=E
-GOTO %PLYN%
-:IN0
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:IN1
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:IN2
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:IN3
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:IN4
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:IN5
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:IN6
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:IN7
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:IN8
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:IN9
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:INA
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:INB
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:INC
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:IND
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:INE
-SET PLYD=F
-SET PLYC=0
-GOTO %PLYN%
-:INF
-SET PLYD=0
-SET PLYC=1
-GOTO %PLYN%
-:DN0
-SET PLYD=F
-SET PLYC=1
-GOTO %PLYN%
-:DN1
-SET PLYD=0
-SET PLYC=0
-GOTO %PLYN%
-:DN2
-SET PLYD=1
-SET PLYC=0
-GOTO %PLYN%
-:DN3
-SET PLYD=2
-SET PLYC=0
-GOTO %PLYN%
-:DN4
-SET PLYD=3
-SET PLYC=0
-GOTO %PLYN%
-:DN5
-SET PLYD=4
-SET PLYC=0
-GOTO %PLYN%
-:DN6
-SET PLYD=5
-SET PLYC=0
-GOTO %PLYN%
-:DN7
-SET PLYD=6
-SET PLYC=0
-GOTO %PLYN%
-:DN8
-SET PLYD=7
-SET PLYC=0
-GOTO %PLYN%
-:DN9
-SET PLYD=8
-SET PLYC=0
-GOTO %PLYN%
-:DNA
-SET PLYD=9
-SET PLYC=0
-GOTO %PLYN%
-:DNB
-SET PLYD=A
-SET PLYC=0
-GOTO %PLYN%
-:DNC
-SET PLYD=B
-SET PLYC=0
-GOTO %PLYN%
-:DND
-SET PLYD=C
-SET PLYC=0
-GOTO %PLYN%
-:DNE
-SET PLYD=D
-SET PLYC=0
-GOTO %PLYN%
-:DNF
-SET PLYD=E
-SET PLYC=0
-GOTO %PLYN%
-:MR
-ECHO @SET R00=%%M%ZA%%ZB%0%%>_PLY.BAT
-ECHO @SET R01=%%M%ZA%%ZB%1%%>>_PLY.BAT
-ECHO @SET R02=%%M%ZA%%ZB%2%%>>_PLY.BAT
-ECHO @SET R03=%%M%ZA%%ZB%3%%>>_PLY.BAT
-ECHO @SET R04=%%M%ZA%%ZB%4%%>>_PLY.BAT
-ECHO @SET R05=%%M%ZA%%ZB%5%%>>_PLY.BAT
-ECHO @SET R06=%%M%ZA%%ZB%6%%>>_PLY.BAT
-ECHO @SET R07=%%M%ZA%%ZB%7%%>>_PLY.BAT
-CALL _PLY.BAT
-GOTO %PLYN%
-:MW
-SET M%ZA%%ZB%0=%R00%
-SET M%ZA%%ZB%1=%R01%
-SET M%ZA%%ZB%2=%R02%
-SET M%ZA%%ZB%3=%R03%
-SET M%ZA%%ZB%4=%R04%
-SET M%ZA%%ZB%5=%R05%
-SET M%ZA%%ZB%6=%R06%
-SET M%ZA%%ZB%7=%R07%
-GOTO %PLYN%
 :PLYTRAP
 ECHO PLYTRAP=%PLYTR%
 :PLYEND
