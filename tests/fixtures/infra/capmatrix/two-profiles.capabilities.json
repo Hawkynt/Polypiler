@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "generatedFrom": {
+    "commit": "1234567890abcdef1234567890abcdef12345678",
+    "gateRecords": 3
+  },
+  "states": [
+    "planned",
+    "parsed",
+    "lifted",
+    "recognized",
+    "proved",
+    "legalized",
+    "emitted",
+    "compiled",
+    "executed",
+    "verified",
+    "performance-validated"
+  ],
+  "pairs": [
+    {
+      "from": "csharp",
+      "sourceProfile": "net10",
+      "to": "csharp",
+      "targetProfile": "net10",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "csharp",
+      "sourceProfile": "net10",
+      "to": "javascript",
+      "targetProfile": "es2022",
+      "state": "verified",
+      "fixtures": 1,
+      "evidence": "artifacts/gates/csharp--javascript--net10--es2022.json",
+      "limitations": []
+    },
+    {
+      "from": "csharp",
+      "sourceProfile": "net10",
+      "to": "javascript",
+      "targetProfile": "es5",
+      "state": "emitted",
+      "fixtures": 1,
+      "evidence": "artifacts/gates/csharp--javascript--net10--es5.json",
+      "limitations": []
+    },
+    {
+      "from": "csharp",
+      "sourceProfile": "net10",
+      "to": "kotlin",
+      "targetProfile": "jvm17",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "csharp",
+      "sourceProfile": "net10",
+      "to": "perl",
+      "targetProfile": "5.36",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "javascript",
+      "sourceProfile": "es2022",
+      "to": "csharp",
+      "targetProfile": "net10",
+      "state": "compiled",
+      "fixtures": 1,
+      "evidence": "artifacts/gates/javascript--csharp--es2022--net10.json",
+      "limitations": []
+    },
+    {
+      "from": "javascript",
+      "sourceProfile": "es2022",
+      "to": "javascript",
+      "targetProfile": "es2022",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "javascript",
+      "sourceProfile": "es2022",
+      "to": "javascript",
+      "targetProfile": "es5",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "javascript",
+      "sourceProfile": "es2022",
+      "to": "kotlin",
+      "targetProfile": "jvm17",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "javascript",
+      "sourceProfile": "es2022",
+      "to": "perl",
+      "targetProfile": "5.36",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "kotlin",
+      "sourceProfile": "jvm17",
+      "to": "csharp",
+      "targetProfile": "net10",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "kotlin",
+      "sourceProfile": "jvm17",
+      "to": "javascript",
+      "targetProfile": "es2022",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "kotlin",
+      "sourceProfile": "jvm17",
+      "to": "javascript",
+      "targetProfile": "es5",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "kotlin",
+      "sourceProfile": "jvm17",
+      "to": "kotlin",
+      "targetProfile": "jvm17",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "kotlin",
+      "sourceProfile": "jvm17",
+      "to": "perl",
+      "targetProfile": "5.36",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "perl",
+      "sourceProfile": "5.36",
+      "to": "csharp",
+      "targetProfile": "net10",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "perl",
+      "sourceProfile": "5.36",
+      "to": "javascript",
+      "targetProfile": "es2022",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "perl",
+      "sourceProfile": "5.36",
+      "to": "javascript",
+      "targetProfile": "es5",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "perl",
+      "sourceProfile": "5.36",
+      "to": "kotlin",
+      "targetProfile": "jvm17",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    },
+    {
+      "from": "perl",
+      "sourceProfile": "5.36",
+      "to": "perl",
+      "targetProfile": "5.36",
+      "state": "planned",
+      "fixtures": 0,
+      "evidence": null,
+      "limitations": []
+    }
+  ]
+}

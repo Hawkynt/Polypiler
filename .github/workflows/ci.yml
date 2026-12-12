@@ -31,7 +31,8 @@ jobs:
   # The documents generated from the specifications must match them: the error catalogue docs/errors
   # is what spec/diagnostics.yaml and the notes of docs/errors/notes give (PLY0091 otherwise), and the
   # capability report docs/capabilities.{json,md} claims no pair above its gate records (PLY0061) and
-  # none below them (PLY0091). No job publishes gate records to this one yet, so the gate directory is
+  # none below them (PLY0091), and the capability matrix docs/capabilities/index.html is the page that
+  # report gives (PLY0091). No job publishes gate records to this one yet, so the gate directory is
   # created empty and every committed cell must read planned; a missing directory would be an error.
   generated-docs:
     name: generated documents
@@ -50,6 +51,8 @@ jobs:
         run: |
           mkdir -p artifacts/gates
           time dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report capabilities --gates artifacts/gates --check
+      - name: report capability-matrix --check
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report capability-matrix --check
       # The translation showcase is not checked here: it is regenerated from the build on every push and
       # after every landing (refresh-showcase.yml), and a batch of pull requests that are each current
       # alone can be stale together, which must not fail the train.
