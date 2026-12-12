@@ -1013,16 +1013,16 @@ function PlyVarLet(v) {
 function PlyVarArith(op, a, b) {
   let PlyVarArith = [0];
   let z = 0;
-  let value = a[0];
-  if ((value < (-32768)) || (value > 32767)) {
-    throw new OverflowError("integer overflow");
-  }
-  let ta = value << 16 >> 16;
-  let value2 = b[0];
+  let value2 = a[0];
   if ((value2 < (-32768)) || (value2 > 32767)) {
     throw new OverflowError("integer overflow");
   }
-  let tb = value2 << 16 >> 16;
+  let ta = value2 << 16 >> 16;
+  let value3 = b[0];
+  if ((value3 < (-32768)) || (value3 > 32767)) {
+    throw new OverflowError("integer overflow");
+  }
+  let tb = value3 << 16 >> 16;
   if ((ta === 1) || (tb === 1)) {
     PlyVarArith = [1];
     return PlyVarArith;
@@ -1063,11 +1063,11 @@ function PlyVarArith(op, a, b) {
       } else {
         z = PlyCheckD(x - y);
       }
-      let value3 = 0 - 657434;
-      if ((value3 < (-2147483648)) || (value3 > 2147483647)) {
+      let value = 0 - 657434;
+      if ((value < (-2147483648)) || (value > 2147483647)) {
         throw new OverflowError("integer overflow");
       }
-      if ((z < (value3 | 0)) || (z >= 2958466)) {
+      if ((z < (value | 0)) || (z >= 2958466)) {
         PlyVarArith = [5, z];
       } else {
         PlyVarArith = [7, z];

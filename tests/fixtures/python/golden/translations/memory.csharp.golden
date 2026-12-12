@@ -1298,21 +1298,9 @@ public static class @memory {
         throw new StructError("'I' format requires 0 <= number <= 4294967295");
       }
       var result = new byte[7];
-      var value = (uint)(ushort)v0;
-      if (0 > (result.Length - 2)) {
-        throw new global::System.IndexOutOfRangeException("index out of range");
-      }
-      result[0] = (byte)value;
-      result[1] = (byte)(value >> 8);
+      Store32(result, 0, (uint)(ushort)v0, 2, true);
       result[2] = (byte)v1;
-      var value2 = (uint)v2;
-      if (3 > (result.Length - 4)) {
-        throw new global::System.IndexOutOfRangeException("index out of range");
-      }
-      result[3] = (byte)value2;
-      result[4] = (byte)(value2 >> 8);
-      result[5] = (byte)(value2 >> 16);
-      result[6] = (byte)(value2 >> 24);
+      Store32(result, 3, (uint)v2, 4, true);
       return result;
     }
   }
@@ -1337,24 +1325,8 @@ public static class @memory {
         throw new StructError("'Q' format requires 0 <= number <= 18446744073709551615");
       }
       var result = new byte[10];
-      var value = (uint)(short)v0;
-      if (0 > (result.Length - 2)) {
-        throw new global::System.IndexOutOfRangeException("index out of range");
-      }
-      result[1] = (byte)value;
-      result[0] = (byte)(value >> 8);
-      var value2 = (ulong)v1;
-      if (2 > (result.Length - 8)) {
-        throw new global::System.IndexOutOfRangeException("index out of range");
-      }
-      result[9] = (byte)value2;
-      result[8] = (byte)(value2 >> 8);
-      result[7] = (byte)(value2 >> 16);
-      result[6] = (byte)(value2 >> 24);
-      result[5] = (byte)(value2 >> 32);
-      result[4] = (byte)(value2 >> 40);
-      result[3] = (byte)(value2 >> 48);
-      result[2] = (byte)(value2 >> 56);
+      Store32(result, 0, (uint)(short)v0, 2, false);
+      Store64(result, 2, (ulong)v1, false);
       return result;
     }
   }
@@ -1427,26 +1399,8 @@ public static class @memory {
         throw new global::System.OverflowException("float too large to pack with f format");
       }
       var result = new byte[13];
-      var value = (uint)global::System.BitConverter.SingleToInt32Bits((float)v0);
-      if (0 > (result.Length - 4)) {
-        throw new global::System.IndexOutOfRangeException("index out of range");
-      }
-      result[0] = (byte)value;
-      result[1] = (byte)(value >> 8);
-      result[2] = (byte)(value >> 16);
-      result[3] = (byte)(value >> 24);
-      var value2 = (ulong)global::System.BitConverter.DoubleToInt64Bits(v1);
-      if (4 > (result.Length - 8)) {
-        throw new global::System.IndexOutOfRangeException("index out of range");
-      }
-      result[4] = (byte)value2;
-      result[5] = (byte)(value2 >> 8);
-      result[6] = (byte)(value2 >> 16);
-      result[7] = (byte)(value2 >> 24);
-      result[8] = (byte)(value2 >> 32);
-      result[9] = (byte)(value2 >> 40);
-      result[10] = (byte)(value2 >> 48);
-      result[11] = (byte)(value2 >> 56);
+      Store32(result, 0, (uint)global::System.BitConverter.SingleToInt32Bits((float)v0), 4, true);
+      Store64(result, 4, (ulong)global::System.BitConverter.DoubleToInt64Bits(v1), true);
       result[12] = v2 ? (byte)1 : (byte)0;
       return result;
     }
@@ -1603,20 +1557,10 @@ public static class @memory {
   }
 
   internal static long PyOrd(string text) {
-    unchecked {
-      if (PyStrLength(text) != 1L) {
-        throw new global::System.InvalidCastException("ord() expected a character");
-      }
-      int stringCodePointAt;
-      int high = text[0];
-      if (((high < 55296) || (high > 56319)) || (1 >= text.Length)) {
-        stringCodePointAt = high;
-      } else {
-        int low = text[1];
-        stringCodePointAt = ((low < 56320) || (low > 57343)) ? high : ((((high - 55296) << 10) + (low - 56320)) + 65536);
-      }
-      return (long)stringCodePointAt;
+    if (PyStrLength(text) != 1L) {
+      throw new global::System.InvalidCastException("ord() expected a character");
     }
+    return (long)StringCodePointAt(text, 0);
   }
 
   internal static byte[] PyEncodeUtf8(string text) {
@@ -1831,6 +1775,37 @@ public static class @memory {
     return list;
   }
 
+  internal static void Store32(byte[] array, int index_, uint value, int size, bool little) {
+    unchecked {
+      if ((index_ < 0) || (index_ > (array.Length - size))) {
+        throw new global::System.IndexOutOfRangeException("index out of range");
+      }
+      {
+        int offset = 0;
+        while (offset < size) {
+          array[index_ + (little ? offset : ((size - 1) - offset))] = (byte)(value >> (8 * offset));
+          offset = offset + 1;
+        }
+      }
+    }
+  }
+
+  internal static void Store64(byte[] array, int index_, ulong value, bool little) {
+    unchecked {
+      if ((index_ < 0) || (index_ > (array.Length - 8))) {
+        throw new global::System.IndexOutOfRangeException("index out of range");
+      }
+      array[index_ + (little ? 0 : 7)] = (byte)value;
+      array[index_ + (little ? 1 : 6)] = (byte)(value >> 8);
+      array[index_ + (little ? 2 : 5)] = (byte)(value >> 16);
+      array[index_ + (little ? 3 : 4)] = (byte)(value >> 24);
+      array[index_ + (little ? 4 : 3)] = (byte)(value >> 32);
+      array[index_ + (little ? 5 : 2)] = (byte)(value >> 40);
+      array[index_ + (little ? 6 : 1)] = (byte)(value >> 48);
+      array[index_ + (little ? 7 : 0)] = (byte)(value >> 56);
+    }
+  }
+
   internal static string StringRepeat(string text, int count) {
     if (count < 0) {
       throw new global::System.OverflowException();
@@ -2011,7 +1986,7 @@ public static class @memory {
   "outputs": [
     {
       "path": "memory.cs",
-      "sha256": "673a20bfc12ba7d913b24b607d5920e3110d12de371c81f4218c46b738fb738d",
+      "sha256": "be61fdae78a83f708b500e29bc8bcde97ce25f80b1463d88e13bbb5904cbd60c",
       "role": "source"
     }
   ],
@@ -2809,10 +2784,26 @@ public static class @memory {
       "dependsOn": []
     },
     {
+      "symbol": "Store32",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
+      "callSites": 4,
+      "size": 457,
+      "dependsOn": []
+    },
+    {
+      "symbol": "Store64",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
+      "callSites": 2,
+      "size": 716,
+      "dependsOn": []
+    },
+    {
       "symbol": "StringCodePointAt",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
-      "callSites": 2,
+      "callSites": 3,
       "size": 357,
       "dependsOn": []
     },
@@ -2868,15 +2859,15 @@ public static class @memory {
         "proofClass": "unproven"
       },
       {
-        "id": "O0001",
-        "proofClass": "unproven"
-      },
-      {
         "id": "O0005",
         "proofClass": "unproven"
       },
       {
         "id": "O0023",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       }
     ]

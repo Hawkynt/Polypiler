@@ -24530,8 +24530,7 @@ function Run(a, b) {
   var widen64 = { hi: (value < 0) ? 4294967295 : 0, lo: value >>> 0 };
   var right = longBox.Value;
   var low = (widen64.lo + right.lo) >>> 0;
-  var add64 = { hi: (((widen64.hi + right.hi) >>> 0) + ((low < widen64.lo) ? 1 : 0)) >>> 0, lo: low };
-  return add64;
+  return { hi: (((widen64.hi + right.hi) >>> 0) + ((low < widen64.lo) ? 1 : 0)) >>> 0, lo: low };
 }
 
 // Clamp$i32(value: number, min: number, max: number): number
@@ -24612,8 +24611,7 @@ export function Run(a, b) {
   let widen64 = { hi: (value < 0) ? 4294967295 : 0, lo: value >>> 0 };
   let right = longBox.Value;
   let low = (widen64.lo + right.lo) >>> 0;
-  let add64 = { hi: (((widen64.hi + right.hi) >>> 0) + ((low < widen64.lo) ? 1 : 0)) >>> 0, lo: low };
-  return add64;
+  return { hi: (((widen64.hi + right.hi) >>> 0) + ((low < widen64.lo) ? 1 : 0)) >>> 0, lo: low };
 }
 
 // Clamp$i32(value: number, min: number, max: number): number
