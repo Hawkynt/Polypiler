@@ -53,6 +53,8 @@ public static class MsilEmitter {
   /// <param name="floatMode">The floating-point mode.</param>
   /// <returns>The legalized module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, MsilProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
@@ -69,6 +71,9 @@ public static class MsilEmitter {
   /// <param name="profile">The MSIL profile, or <see langword="null"/> for default.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, MsilProfile? profile = null) {
+    if (AlternativeSelection.Refusals(module, "MSIL") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     _ = profile;
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "MSIL").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();

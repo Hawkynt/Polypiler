@@ -250,6 +250,9 @@ public static partial class VisualBasicEmitter {
   /// type, operation, control construct or name Visual Basic cannot carry. Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VisualBasicProfile profile, VisualBasicCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "Visual Basic") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
@@ -311,6 +314,8 @@ public static partial class VisualBasicEmitter {
   /// <returns>The module to emit.</returns>
   /// <remarks>In classic Visual Basic an optional (#2029) other than one of Null alone over a string, an array or an object is written as a Variant.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VisualBasicProfile profile, FloatMode mode) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
     var floats = FloatLegalization.Rewrite(Writes);

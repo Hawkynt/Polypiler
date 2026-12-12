@@ -60,6 +60,8 @@ public static class IrPurity {
     IrUnionTagOf tag => [tag.Value],
     IrUnionValue value => [value.Value],
     IrRef reference => [reference.Place],
+    // A walk that asks what is read sees both parts of an alternative (ADR 0400).
+    IrAlternative alternative => [alternative.Chosen, alternative.Original],
     _ => []
   };
 

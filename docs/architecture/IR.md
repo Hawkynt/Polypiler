@@ -425,6 +425,38 @@ gives the summary's own places. `IrEffects.Commutes` keeps two observable events
 accesses do. Status: the accesses and the dependence kinds are implemented on the tree; the DIR half
 waits for #2206, the dependence graph is #2217.
 
+## Alternatives of recovered operations
+
+A rule of the optimizer that recovers an operation keeps the code it replaced ([ADR 0400](../adr/0400-recognition-and-selection.md), #2194):
+
+- **Nodes.** `IrAlternative(Chosen, Original)` for an expression rule and `IrAlternativeStmt(Chosen, Original)`
+  for a statement rule, in `Polypiler.Core.IR/Alternatives`. An `IrAlternative` has the type of its chosen part.
+  Both parts of an `IrAlternativeStmt` are blocks, because a statement rule may put several statements in place of one
+  (O0101 makes `c = c + PopCount(x); x = 0;` of a Kernighan loop).
+- **Recording.** `Optimizer.Pass` records the original where it commits a replacement, so no rule can drop it. The
+  original is the code as written: alternatives within it are replaced by their own originals. A statement rewrite inside
+  the chosen part of an alternative replaces chosen statements and keeps the original. Statements that declare a local
+  are spliced in without an alternative, since a block part would end the local's scope.
+- **What sees which part.** The rules see the code with every alternative replaced by its chosen part and the chosen
+  statements spliced into their block, and are never offered an original part, so the rules stage applies the same
+  rules at the same positions as without alternatives. `IrTree.Operands`, `IrTree.Blocks`, `IrPurity.Operands` and
+  `IrStatements.Blocks` list both parts, so a walk that asks what is read or written visits both. A pass that cannot keep
+  both parts consistent may replace an alternative by its chosen part (`IrAlternatives.Chosen`).
+- **Verifier.** Both parts verify; `PLY0100` "alternative types differ" for parts of different types and "nested
+  alternative" for an alternative inside an original part.
+- **Interpreter.** Only the chosen part runs. With `IrInterpreter.CheckAlternatives`, which the test projects turn on for
+  the whole run, the original part runs too, on a copy of the variables, and a difference in value, trap or how the
+  statements ended throws `AlternativeMismatchException`. A variable the parts leave different does so once the code after
+  them reads it before writing it: a rule's proof covers only what stays live. An original that writes anything but
+  variables, and a traced, observed or budgeted run, run the chosen part alone.
+- **Serialization.** `IrModuleFormat` writes both parts (tags `Alternative` and `AlternativeStmt`); a module without
+  alternatives has the bytes it always had.
+- **Backends.** `OptimizerOptions.KeepAlternatives` hands the alternatives on; `translate` sets it, and without it
+  `Optimizer.Run` returns the chosen parts. Every backend's `Lower` starts with `AlternativeSelection.Select`
+  (`Polypiler.Core.Legalize`), and every backend's `Check` refuses an alternative that is left with `PLY0102`
+  (`AlternativeSelection.Refusals`). Until the selection by capability and cost (#2195) exists, `Select` takes the chosen
+  part, so the output is the one the rules produced before alternatives existed.
+
 ## The reference interpreter
 
 `IrInterpreter` is the executable definition of the IR and the oracle of the differential tests.

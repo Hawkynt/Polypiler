@@ -57,6 +57,8 @@ public static partial class JavaScriptEmitter {
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, System.Func<IrModule> implementations, JavaScriptProfile profile, FloatMode mode, JavaScriptCapabilities? capabilities = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     var table = capabilities ?? JavaScriptCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, mode, table));
     var helpers = JavaScriptLibrary.Rewrite(profile, table);

@@ -19,10 +19,17 @@ public static class IrBlockValues {
   /// <summary>The code of a block value the target has no form for.</summary>
   public const string Code = "PLY0102";
 
-  /// <summary>A block value that does not run first in its statement, in a function of a target that has no form for it.</summary>
+  /// <summary>
+  /// A construct of a function that legalization left and the target has no form for: a block value that does
+  /// not run first in its statement, or an alternative (ADR 0400) that was not selected. The arguments are the
+  /// function, the target and the construct.
+  /// </summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor Unwritten = new(Code, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct,
-    "'{0}': {1} has no form yet for a statement inside an expression that does not run first in its statement", "ir.blockvalue.form");
+    "'{0}': {1} has no form yet for {2}", "ir.blockvalue.form");
+
+  /// <summary>The construct <see cref="Unwritten"/> names for a block value.</summary>
+  public const string BlockValueConstruct = "a statement inside an expression that does not run first in its statement";
 
   /// <summary>The module without the block values the forms write; the module itself when it has none.</summary>
   /// <param name="module">The module.</param>
@@ -97,7 +104,7 @@ public static class IrBlockValues {
   /// <returns>The refusals; empty when no function holds a block value.</returns>
   public static IReadOnlyList<Diagnostic> Refusals(IrModule module, string target) {
     ArgumentNullException.ThrowIfNull(module);
-    return [.. module.Functions.Where(Holds).Select(function => Diagnostic.Create(Unwritten, null, function.Name, target))];
+    return [.. module.Functions.Where(Holds).Select(function => Diagnostic.Create(Unwritten, null, function.Name, target, BlockValueConstruct))];
   }
 
   private sealed class Lowering(IrBlockValueForms forms) {

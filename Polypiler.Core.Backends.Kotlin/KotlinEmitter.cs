@@ -169,6 +169,9 @@ public static partial class KotlinEmitter {
   /// type, operation, control construct or name Kotlin cannot carry. Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, KotlinProfile profile, KotlinCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "Kotlin") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
@@ -230,6 +233,8 @@ public static partial class KotlinEmitter {
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, KotlinProfile profile, FloatMode mode, KotlinCapabilities? capabilities = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
     var table = capabilities ?? KotlinCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));

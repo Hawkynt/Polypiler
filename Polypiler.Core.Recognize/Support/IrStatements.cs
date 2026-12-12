@@ -27,6 +27,8 @@ public static class IrStatements {
     IrUsing scope => [scope.Body],
     IrForEachCollection loop => [loop.Body],
     IrForEachSequence loop => [loop.Body],
+    // What is read or written is asked of both parts (ADR 0400).
+    IrAlternativeStmt alternative => [alternative.Chosen, alternative.Original],
     _ => []
   };
 

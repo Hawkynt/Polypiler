@@ -29,6 +29,7 @@ public static partial class IrInterpreter {
     private object? Pointer(IrIntrinsic intrinsic, Frame frame) {
       if (intrinsic.Op == IrIntrinsicOp.AddressOf) {
         var local = ((IrLocalRef)intrinsic.Arguments[0]).Local;
+        frame.Touch(local);
         return new PointerValue(View.Of(frame.Locals[local].Box(local.Type), local.Type), 0);
       }
 

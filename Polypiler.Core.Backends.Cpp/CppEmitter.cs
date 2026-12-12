@@ -50,6 +50,8 @@ public static partial class CppEmitter {
   /// <param name="floatMode">The floating-point accuracy mode.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
@@ -75,6 +77,9 @@ public static partial class CppEmitter {
   /// <param name="profile">The C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, CppProfile? profile = null) {
+    if (AlternativeSelection.Refusals(module, "C++") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "C++").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)

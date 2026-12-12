@@ -193,6 +193,12 @@ public static partial class IrVerifier {
         case IrBlock block:
           this.Block(block);
           break;
+        case IrAlternativeStmt alternative:
+          // Both parts are checked as the code they are; the original holds the code a rule was offered, no alternative (ADR 0400).
+          this.Block(alternative.Chosen);
+          this.Block(alternative.Original);
+          this.Require(!IrAlternatives.Holds(alternative.Original), "nested alternative: the original part of an alternative holds another");
+          break;
         case IrDeclare declare:
           this.Require(this._locals.Contains(declare.Local),
             $"local '{declare.Local.Name}' is not among the locals of the function");
@@ -571,6 +577,13 @@ public static partial class IrVerifier {
 
           this.Expression(block.Value);
           this._visible.ExceptWith(declared);
+          break;
+        case IrAlternative alternative:
+          this.Expression(alternative.Chosen);
+          this.Expression(alternative.Original);
+          this.Require(alternative.Chosen.Type == alternative.Original.Type,
+            $"alternative types differ: the chosen part is {alternative.Chosen.Type}, the original part {alternative.Original.Type}");
+          this.Require(!IrAlternatives.Holds(alternative.Original), "nested alternative: the original part of an alternative holds another");
           break;
         default:
           throw IrTree.Unknown(expression);

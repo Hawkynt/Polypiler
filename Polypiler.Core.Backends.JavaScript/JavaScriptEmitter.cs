@@ -158,6 +158,9 @@ public static partial class JavaScriptEmitter {
   /// Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "JavaScript") is { Count: > 0 } alternatives)
+      return alternatives;
+
     module = SequenceFusion.Run(module);
     var problems = IrVerifier.Verify(module);
     if (problems.Count > 0)
