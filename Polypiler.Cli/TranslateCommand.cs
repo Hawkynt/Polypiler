@@ -1099,9 +1099,11 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
     options => options.GetValueOrDefault(Profile) is null or BatchEmitter.Profile or DosBatchEmitter.Profile ? null : $"unknown Batch profile '{options[Profile]}'",
-    (module, options) => IsDosBatch(options) ? AlternativeSelection.Select(module) : BatchEmitter.Legalize(module, implementations),
-    (module, options) => IsDosBatch(options) ? DosBatchEmitter.Check(module) : BatchEmitter.Check(module),
-    (module, options, _, _) => new(IsDosBatch(options) ? DosBatchEmitter.Emit(module) : BatchEmitter.Emit(module), []),
+    (module, options) => IsDosBatch(options) ? DosBatchEmitter.Legalize(module, implementations) : BatchEmitter.Legalize(module, implementations),
+    // The passes over the legalized module may write an operation the DOS profile has no form of, which
+    // a second legalization replaces; on a module without one it changes nothing.
+    (module, options) => IsDosBatch(options) ? DosBatchEmitter.Check(DosBatchEmitter.Legalize(module, implementations)) : BatchEmitter.Check(module),
+    (module, options, _, _) => new(IsDosBatch(options) ? DosBatchEmitter.Emit(DosBatchEmitter.Legalize(module, implementations)) : BatchEmitter.Emit(module), []),
     [BatchEmitter.Profile, DosBatchEmitter.Profile],
     options => IsDosBatch(options) ? "command.com" : "cmd");
 

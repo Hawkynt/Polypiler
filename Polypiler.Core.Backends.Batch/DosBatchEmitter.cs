@@ -19,6 +19,27 @@ public static partial class DosBatchEmitter {
   public static readonly DiagnosticDescriptor Unsupported = new("PLY2851", DiagnosticSeverity.Error,
     ExitCode.UnsupportedConstruct, "'{0}' cannot be emitted for the dos622 Batch profile", "batch.backend.dos622");
 
+  /// <summary>The width of a limb of the DOS profile: one hexadecimal digit, the operand of its nibble tables (ADR 0303).</summary>
+  public const int LimbWidth = 4;
+
+  /// <summary>
+  /// The legalization of the DOS profile (ADR 0301, ADR 0303): the chosen part of every alternative, then
+  /// the sequence operations as the loops the profile writes, whose counters and sums are arithmetic too, then
+  /// the integer arithmetic of 32 and 64 bits as calls of the limb library at 4-bit limbs, whose helpers
+  /// compute on values within a byte. The profile keeps what it computes itself: an operation on values
+  /// within a byte, a conversion, the limb access, and the equality of two integers, which compares their
+  /// digits in one <c>IF</c>. Legalizing a legalized module changes nothing.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="implementations">Gives the libraries as one module; asked only when a call needs it.</param>
+  /// <returns>The legalized module.</returns>
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations) {
+    ArgumentNullException.ThrowIfNull(module);
+    ArgumentNullException.ThrowIfNull(implementations);
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(AlternativeSelection.Select(module)), implementations, NarrowIntegerLibrary.Rewrite(LimbWidth, NarrowPrimitives.Equality));
+    return NarrowIntegerLibrary.Specialize(legalized, LimbWidth);
+  }
+
   /// <summary>Checks that a verified module can be emitted under the DOS profile.</summary>
   public static IReadOnlyList<Diagnostic> Check(IrModule module)
     => AlternativeSelection.Refusals(module, "MS-DOS Batch") is { Count: > 0 } alternatives ? alternatives : Build(module).Diagnostics;
@@ -163,7 +184,6 @@ public static partial class DosBatchEmitter {
     private bool _needsShiftRight;
     private bool _needsInc;
     private bool _needsDec;
-    private bool _needsPopCountTable;
     private bool _needsMemory;
     private bool _needsStrings;
     private bool _usesTempBatch;
@@ -388,6 +408,9 @@ public static partial class DosBatchEmitter {
     }
 
     private string AllocateLocalWord() {
+      if (this._frame is not null)
+        return this.AllocateFrameWord();
+
       var slot = Slot('V', this._nextLocalSlot++);
       this.ReserveSlotVars(slot);
       return slot;
@@ -418,7 +441,7 @@ public static partial class DosBatchEmitter {
     }
 
     private string TempSlot(int index) {
-      var slot = Slot('T', index);
+      var slot = Slot(this._frame is null ? 'T' : 'W', index);
       this.ReserveSlotVars(slot);
       return slot;
     }
@@ -501,7 +524,6 @@ public static partial class DosBatchEmitter {
     private void RequireShiftRight() { this.RequireL0(); this._needsShiftRight = true; }
     private void RequireInc() { this.RequireL0(); this._needsInc = true; }
     private void RequireDec() { this.RequireL0(); this._needsDec = true; }
-    private void RequirePopCountTable() { this.RequireL0(); this._needsPopCountTable = true; }
 
     private void RequireL1() {
       this.RequireL0();
@@ -515,8 +537,8 @@ public static partial class DosBatchEmitter {
 
     private void RequireHelper(string name) {
       this._usedHelpers.Add(name);
-      if (name is "pdec" or "pdecu" or "pa64" or "ps64" or "pneg64" or "pc64u" or "pc64s" or "pm64" or "pd64u" or "pd64s"
-        or "pshl64" or "pshr64" or "psar64" or "pbit64" or "pdec6" or "pdec6u" or "pstq" or "pstc" or "plfnd" or "pmfnd" or "pmrem" or "pmalc")
+      if (name is "pdec" or "pdecu" or "pneg64" or "pd64u"
+        or "pbit64" or "pdec6" or "pdec6u" or "pstq" or "pstc" or "plfnd" or "pmfnd" or "pmrem" or "pmalc")
         this.RequireL2();
       else
         this.RequireL1();
@@ -619,11 +641,14 @@ public static partial class DosBatchEmitter {
       }
 
       this.ReserveVar(_retAddr, 8);
+      var helpers = this.FramedHelpers();
       foreach (var fn in this._module.Functions) {
-        if (this.IsAbstractOrInterfaceStub(fn))
+        if (this.IsAbstractOrInterfaceStub(fn) || helpers.Contains(fn.Name))
           continue;
         this.EmitUserFunction(fn);
       }
+
+      this.EmitFramedHelpers(helpers);
 
       this.DrainPendingSubroutines();
 
@@ -846,7 +871,8 @@ public static partial class DosBatchEmitter {
     }
 
     private void EmitCliDispatcher() {
-      var publicFns = this._module.Functions.Where(f => f.IsPublic).ToList();
+      var copied = this._module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
+      var publicFns = this._module.Functions.Where(f => f.IsPublic && !copied.Contains(f.Name)).ToList();
       var defaultFn = publicFns.Count == 1 && publicFns[0].Parameters.Count == 0 ? publicFns[0] : null;
       if (defaultFn is not null)
         this.Line($"IF \"%1\"==\"\" GOTO {CliLabel(this._functionIds[defaultFn.Name])}");
@@ -1109,6 +1135,24 @@ public static partial class DosBatchEmitter {
       this.ReserveVar(_output, _digitCount);
       this.Set(_output, PackSlot(this.Reg(0)));
       this.Line($"ECHO PLYRESULT={Read(_output)}");
+    }
+
+    /// <summary>
+    /// Jumps to <paramref name="target"/> unless two words hold the same digits, a missing word all zeros:
+    /// one IF where it fits a command line, else one for each half of the digits.
+    /// </summary>
+    private void EmitJumpUnlessSame(string left, string? right, string target) {
+      var whole = $"IF NOT {PackSlot(left)}=={(right is null ? "00000000" : PackSlot(right))} GOTO {target}";
+      if (whole.Length <= _lineLimit) {
+        this.Line(whole);
+        return;
+      }
+
+      for (var half = 0; half < _digitCount; half += _digitCount / 2) {
+        var digits = Enumerable.Range(half, _digitCount / 2).ToList();
+        var other = right is null ? new string('0', digits.Count) : string.Concat(digits.Select(i => Read(Digit(right, i))));
+        this.Line($"IF NOT {string.Concat(digits.Select(i => Read(Digit(left, i))))}=={other} GOTO {target}");
+      }
     }
 
     private static string PackSlot(string slot) {
