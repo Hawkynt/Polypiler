@@ -91,12 +91,20 @@ public static class BatchRuntimeFromLibrary {
     return File.ReadAllText(Directory.EnumerateFiles(output, "*.bat").Single());
   }
 
-  /// <summary>An argument of 32 bits as the script reads it: its hexadecimal digits one parameter each, then a dot.</summary>
+  /// <summary>
+  /// An argument of 32 bits as the script reads it: its hexadecimal digits one parameter each, then a
+  /// dot. Spaces separate them: COMMAND.COM also splits at commas, the shell of DOSBox-X does not.
+  /// </summary>
   /// <param name="value">The value.</param>
   /// <returns>The parameters.</returns>
-  public static string Argument(uint value) => string.Join(',', value.ToString("X", CultureInfo.InvariantCulture).ToCharArray()) + ",.";
+  public static string Argument(uint value) => string.Join(' ', value.ToString("X", CultureInfo.InvariantCulture).ToCharArray()) + " .";
 
-  /// <summary>Runs a script with its arguments in DOSBox-X and gives what it prints.</summary>
+  /// <summary>
+  /// Runs a script with its arguments in DOSBox-X and gives what it prints. The script runs as the
+  /// profile expects, in a child <c>COMMAND /C</c> with 32 768 bytes of environment to spare: the
+  /// redirection of a batch file started from AUTOEXEC would end with that command, and control would
+  /// not come back to <c>exit</c>.
+  /// </summary>
   /// <param name="script">The script.</param>
   /// <param name="arguments">The command line after the script's name.</param>
   /// <returns>The output.</returns>
@@ -106,13 +114,15 @@ public static class BatchRuntimeFromLibrary {
       ["KERNEL.BAT"] = Encoding.ASCII.GetBytes(script),
       ["dosbox.conf"] = Encoding.ASCII.GetBytes(string.Join("\r\n",
         "[sdl]", "autolock=false", "[dosbox]", "quit warning=false", "fastbioslogo=true", "startbanner=false",
-        "[cpu]", "cycles=max", "[autoexec]", "mount c .", "c:", $"KERNEL.BAT {arguments} > {_output}", "exit", ""))
+        // COMMAND.COM /E:32768 in DOSBox-X, whose shell takes no /E: the child's environment is the parent's and this much more.
+        "[dos]", "additional environment block size on exec=32768",
+        "[cpu]", "cycles=max", "[autoexec]", "mount c .", "c:", $"COMMAND /C KERNEL.BAT {arguments} > {_output}", "exit", ""))
     };
     var emulator = new ProcessSpec("dosbox-x", "-fastlaunch", "-nomenu", "-conf", "dosbox.conf") {
       Environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["SDL_VIDEODRIVER"] = "dummy", ["SDL_AUDIODRIVER"] = "dummy" }
     };
     // The library's multiply runs some 65 000 commands and DOSBox-X reads every GOTO's label from the
-    // top of the script, which takes longer than the default minute on a CI runner (#2321).
+    // top of the script (#2321).
     var limits = new RunLimits(TimeSpan.FromMinutes(5), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
     var run = await new CrossLanguageRunner(RunnerTesting.Host, RunnerTesting.Toolchains)
       .RunAsync(new(files, [], emulator, limits, TrustLevel.Trusted) { Collect = [_output] });
