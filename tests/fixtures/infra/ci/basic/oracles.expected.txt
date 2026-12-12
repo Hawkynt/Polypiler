@@ -12,3 +12,4 @@
 | cc65 | cc65 | ci |
 | nasm | nasm | ci |
 | msdos622-genuine | - | external |
+| z88dk | z88dk | ci |

@@ -34,6 +34,7 @@ public sealed class MachineProfileSchemaTests {
 
   [TestCase("Polypiler.Core.MachineSemantics/Profiles/BuiltIn/c64.machine.json")]
   [TestCase("Polypiler.Core.MachineSemantics/Profiles/BuiltIn/mos6502-bare.machine.json")]
+  [TestCase("Polypiler.Core.MachineSemantics/Profiles/BuiltIn/z80-bare.machine.json")]
   [TestCase("tests/fixtures/retro/mos6502/sum8.machine.json")]
   public void EveryProfileOfTheRepository_ConformsToTheSchema(string path)
     => Assert.That(Valid(File.ReadAllText(Path.Combine(PrototypeFixture.RepositoryRoot, path))), Is.True);

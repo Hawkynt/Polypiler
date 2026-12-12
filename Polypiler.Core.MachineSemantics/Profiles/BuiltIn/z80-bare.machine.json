@@ -1,0 +1,9 @@
+{
+  "id": "z80-bare",
+  "cpu": "z80",
+  "entryPoints": [],
+  "regions": [
+    { "name": "ram", "start": "0x0000", "end": "0xFFFF", "kind": "ram" }
+  ],
+  "ports": []
+}

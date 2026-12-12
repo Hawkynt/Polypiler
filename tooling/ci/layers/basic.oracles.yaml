@@ -33,3 +33,5 @@ oracles:
   # licensed MS-DOS 6.22 guest that runs its programs natively cannot be redistributed to a hosted runner.
   - { oracle: nasm, toolchain: nasm, availability: ci }
   - { oracle: msdos622-genuine, availability: external }
+  # z88dk-z80asm and z88dk-dis of z88dk, the independent assembler and disassembler of the Z80 decoder (#1052).
+  - { oracle: z88dk, toolchain: z88dk, availability: ci }

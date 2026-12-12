@@ -32,6 +32,12 @@ public sealed record ZeroPageSpan(byte Start, byte End) {
 
 }
 
+/// <summary>A named range of I/O ports, <paramref name="Start"/> to <paramref name="End"/> inclusive, such as a Z80 machine's devices (#1052).</summary>
+/// <param name="Name">The name, such as <c>ula</c>.</param>
+/// <param name="Start">The first port.</param>
+/// <param name="End">The last port.</param>
+public sealed record PortRange(string Name, ushort Start, ushort End);
+
 /// <summary>
 /// The platform profile of a 6502 image (#1024): where it loads, where execution starts, which addresses
 /// are RAM, ROM, stack or hardware, what holds at entry, which routines outside the image it may call and
@@ -54,6 +60,9 @@ public sealed record MachineProfile(string Id, string Cpu, ushort? LoadAddress, 
   /// says <see langword="false"/>; an image makes them executable when it has bytes in them.
   /// </summary>
   public ImmutableHashSet<string> UnstatedExecutable { get; init; } = [];
+
+  /// <summary>The I/O ports of a CPU with a port address space, such as the Z80; empty for one without, or when the document names none.</summary>
+  public ImmutableArray<PortRange> Ports { get; init; } = [];
 
   /// <summary>The address map of <see cref="Regions"/> over the 16-bit address space.</summary>
   /// <exception cref="MachineException">The regions overlap or leave the address space; a loaded profile never does.</exception>

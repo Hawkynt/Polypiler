@@ -1,0 +1,854 @@
+id: BINARY.z80.instructions
+title: Zilog Z80 instruction table
+version: 1
+status: normative
+owner: Hawkynt
+issue: "#1052"
+tests:
+  - Polypiler.Tests/Retro/Z80/DecoderTests.cs
+  - tests/features/retro/isa-z80-decode.feature
+  - Polypiler.Tests.Acceptance/Retro/Z80DisassemblerOracleTests.cs
+introducedIn: P5
+compatibility: none
+reviewedRevision: 1
+normative: >-
+  The rows with documented true are the instruction set of the Z80 CPU User Manual (Zilog UM0080): the
+  unprefixed table without the prefix bytes CB, DD, ED and FD (252 rows), the CB table (248), the documented
+  rows of the ED table (58), the DD and FD forms that replace HL by IX or IY and (HL) by (IX+d) or (IY+d)
+  (39 each), and the DD CB and FD CB forms on (IX+d) or (IY+d) (31 each). Mnemonic and operands are those
+  of its instruction descriptions in Zilog syntax, where n is an immediate byte, nn an immediate word, (nn)
+  and (n) a memory and a port address, d the signed displacement and e the signed offset of a relative
+  jump; the flags are those it lists as affected, with PV the parity/overflow flag. The opcode of a DD CB or
+  FD CB row omits the displacement, which the encoding places between CB and the last byte. The rows with
+  documented false are encodings The Undocumented Z80 Documented (Sean Young) describes and the manual
+  does not: SLL (CB 30-37 and DD CB/FD CB 36), and the DD and FD forms on the halves IXH, IXL, IYH and IYL;
+  their flags are not stated. A decoder MUST refuse them (PLY3501), as it MUST refuse an ED, DD CB or FD CB
+  encoding without a row (PLY3501), and MUST treat a DD or FD byte before an opcode without a row as a prefix
+  without documented effect (PLY3503), never as NOP.
+spec:
+  kind: instructions
+  cpu: {name: z80, variant: nmos, byteOrder: little}
+  registers:
+    - {name: A, bits: 8}
+    - {name: F, bits: 8}
+    - {name: B, bits: 8}
+    - {name: C, bits: 8}
+    - {name: D, bits: 8}
+    - {name: E, bits: 8}
+    - {name: H, bits: 8}
+    - {name: L, bits: 8}
+    - {name: I, bits: 8}
+    - {name: R, bits: 8}
+    - {name: IX, bits: 16}
+    - {name: IY, bits: 16}
+    - {name: SP, bits: 16}
+    - {name: PC, bits: 16}
+  flags: [S, Z, H, PV, N, C]
+  modes:
+    - {name: implied, operandBytes: 0}
+    - {name: immediate, operandBytes: 1}
+    - {name: immediateExtended, operandBytes: 2}
+    - {name: relative, operandBytes: 1}
+    - {name: indexed, operandBytes: 1}
+    - {name: indexedImmediate, operandBytes: 2}
+  instructions:
+    - {opcode: "0x00", mnemonic: NOP, operands: "", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x01", mnemonic: LD, operands: "BC,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x02", mnemonic: LD, operands: "(BC),A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x03", mnemonic: INC, operands: "BC", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x04", mnemonic: INC, operands: "B", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x05", mnemonic: DEC, operands: "B", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x06", mnemonic: LD, operands: "B,n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x07", mnemonic: RLCA, operands: "", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x08", mnemonic: EX, operands: "AF,AF'", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x09", mnemonic: ADD, operands: "HL,BC", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x0A", mnemonic: LD, operands: "A,(BC)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x0B", mnemonic: DEC, operands: "BC", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x0C", mnemonic: INC, operands: "C", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x0D", mnemonic: DEC, operands: "C", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x0E", mnemonic: LD, operands: "C,n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x0F", mnemonic: RRCA, operands: "", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x10", mnemonic: DJNZ, operands: "e", mode: relative, length: 2, flags: [], documented: true}
+    - {opcode: "0x11", mnemonic: LD, operands: "DE,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x12", mnemonic: LD, operands: "(DE),A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x13", mnemonic: INC, operands: "DE", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x14", mnemonic: INC, operands: "D", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x15", mnemonic: DEC, operands: "D", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x16", mnemonic: LD, operands: "D,n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x17", mnemonic: RLA, operands: "", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x18", mnemonic: JR, operands: "e", mode: relative, length: 2, flags: [], documented: true}
+    - {opcode: "0x19", mnemonic: ADD, operands: "HL,DE", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x1A", mnemonic: LD, operands: "A,(DE)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x1B", mnemonic: DEC, operands: "DE", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x1C", mnemonic: INC, operands: "E", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x1D", mnemonic: DEC, operands: "E", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x1E", mnemonic: LD, operands: "E,n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x1F", mnemonic: RRA, operands: "", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x20", mnemonic: JR, operands: "NZ,e", mode: relative, length: 2, flags: [], documented: true}
+    - {opcode: "0x21", mnemonic: LD, operands: "HL,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x22", mnemonic: LD, operands: "(nn),HL", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x23", mnemonic: INC, operands: "HL", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x24", mnemonic: INC, operands: "H", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x25", mnemonic: DEC, operands: "H", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x26", mnemonic: LD, operands: "H,n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x27", mnemonic: DAA, operands: "", mode: implied, length: 1, flags: [S, Z, H, PV, C], documented: true}
+    - {opcode: "0x28", mnemonic: JR, operands: "Z,e", mode: relative, length: 2, flags: [], documented: true}
+    - {opcode: "0x29", mnemonic: ADD, operands: "HL,HL", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x2A", mnemonic: LD, operands: "HL,(nn)", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x2B", mnemonic: DEC, operands: "HL", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x2C", mnemonic: INC, operands: "L", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x2D", mnemonic: DEC, operands: "L", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x2E", mnemonic: LD, operands: "L,n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x2F", mnemonic: CPL, operands: "", mode: implied, length: 1, flags: [H, N], documented: true}
+    - {opcode: "0x30", mnemonic: JR, operands: "NC,e", mode: relative, length: 2, flags: [], documented: true}
+    - {opcode: "0x31", mnemonic: LD, operands: "SP,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x32", mnemonic: LD, operands: "(nn),A", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x33", mnemonic: INC, operands: "SP", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x34", mnemonic: INC, operands: "(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x35", mnemonic: DEC, operands: "(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x36", mnemonic: LD, operands: "(HL),n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x37", mnemonic: SCF, operands: "", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x38", mnemonic: JR, operands: "C,e", mode: relative, length: 2, flags: [], documented: true}
+    - {opcode: "0x39", mnemonic: ADD, operands: "HL,SP", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x3A", mnemonic: LD, operands: "A,(nn)", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0x3B", mnemonic: DEC, operands: "SP", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x3C", mnemonic: INC, operands: "A", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x3D", mnemonic: DEC, operands: "A", mode: implied, length: 1, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0x3E", mnemonic: LD, operands: "A,n", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0x3F", mnemonic: CCF, operands: "", mode: implied, length: 1, flags: [H, N, C], documented: true}
+    - {opcode: "0x40", mnemonic: LD, operands: "B,B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x41", mnemonic: LD, operands: "B,C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x42", mnemonic: LD, operands: "B,D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x43", mnemonic: LD, operands: "B,E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x44", mnemonic: LD, operands: "B,H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x45", mnemonic: LD, operands: "B,L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x46", mnemonic: LD, operands: "B,(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x47", mnemonic: LD, operands: "B,A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x48", mnemonic: LD, operands: "C,B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x49", mnemonic: LD, operands: "C,C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x4A", mnemonic: LD, operands: "C,D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x4B", mnemonic: LD, operands: "C,E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x4C", mnemonic: LD, operands: "C,H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x4D", mnemonic: LD, operands: "C,L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x4E", mnemonic: LD, operands: "C,(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x4F", mnemonic: LD, operands: "C,A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x50", mnemonic: LD, operands: "D,B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x51", mnemonic: LD, operands: "D,C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x52", mnemonic: LD, operands: "D,D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x53", mnemonic: LD, operands: "D,E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x54", mnemonic: LD, operands: "D,H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x55", mnemonic: LD, operands: "D,L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x56", mnemonic: LD, operands: "D,(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x57", mnemonic: LD, operands: "D,A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x58", mnemonic: LD, operands: "E,B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x59", mnemonic: LD, operands: "E,C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x5A", mnemonic: LD, operands: "E,D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x5B", mnemonic: LD, operands: "E,E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x5C", mnemonic: LD, operands: "E,H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x5D", mnemonic: LD, operands: "E,L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x5E", mnemonic: LD, operands: "E,(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x5F", mnemonic: LD, operands: "E,A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x60", mnemonic: LD, operands: "H,B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x61", mnemonic: LD, operands: "H,C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x62", mnemonic: LD, operands: "H,D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x63", mnemonic: LD, operands: "H,E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x64", mnemonic: LD, operands: "H,H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x65", mnemonic: LD, operands: "H,L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x66", mnemonic: LD, operands: "H,(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x67", mnemonic: LD, operands: "H,A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x68", mnemonic: LD, operands: "L,B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x69", mnemonic: LD, operands: "L,C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x6A", mnemonic: LD, operands: "L,D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x6B", mnemonic: LD, operands: "L,E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x6C", mnemonic: LD, operands: "L,H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x6D", mnemonic: LD, operands: "L,L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x6E", mnemonic: LD, operands: "L,(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x6F", mnemonic: LD, operands: "L,A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x70", mnemonic: LD, operands: "(HL),B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x71", mnemonic: LD, operands: "(HL),C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x72", mnemonic: LD, operands: "(HL),D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x73", mnemonic: LD, operands: "(HL),E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x74", mnemonic: LD, operands: "(HL),H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x75", mnemonic: LD, operands: "(HL),L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x76", mnemonic: HALT, operands: "", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x77", mnemonic: LD, operands: "(HL),A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x78", mnemonic: LD, operands: "A,B", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x79", mnemonic: LD, operands: "A,C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x7A", mnemonic: LD, operands: "A,D", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x7B", mnemonic: LD, operands: "A,E", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x7C", mnemonic: LD, operands: "A,H", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x7D", mnemonic: LD, operands: "A,L", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x7E", mnemonic: LD, operands: "A,(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x7F", mnemonic: LD, operands: "A,A", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0x80", mnemonic: ADD, operands: "A,B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x81", mnemonic: ADD, operands: "A,C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x82", mnemonic: ADD, operands: "A,D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x83", mnemonic: ADD, operands: "A,E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x84", mnemonic: ADD, operands: "A,H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x85", mnemonic: ADD, operands: "A,L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x86", mnemonic: ADD, operands: "A,(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x87", mnemonic: ADD, operands: "A,A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x88", mnemonic: ADC, operands: "A,B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x89", mnemonic: ADC, operands: "A,C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x8A", mnemonic: ADC, operands: "A,D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x8B", mnemonic: ADC, operands: "A,E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x8C", mnemonic: ADC, operands: "A,H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x8D", mnemonic: ADC, operands: "A,L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x8E", mnemonic: ADC, operands: "A,(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x8F", mnemonic: ADC, operands: "A,A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x90", mnemonic: SUB, operands: "B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x91", mnemonic: SUB, operands: "C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x92", mnemonic: SUB, operands: "D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x93", mnemonic: SUB, operands: "E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x94", mnemonic: SUB, operands: "H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x95", mnemonic: SUB, operands: "L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x96", mnemonic: SUB, operands: "(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x97", mnemonic: SUB, operands: "A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x98", mnemonic: SBC, operands: "A,B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x99", mnemonic: SBC, operands: "A,C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x9A", mnemonic: SBC, operands: "A,D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x9B", mnemonic: SBC, operands: "A,E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x9C", mnemonic: SBC, operands: "A,H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x9D", mnemonic: SBC, operands: "A,L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x9E", mnemonic: SBC, operands: "A,(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0x9F", mnemonic: SBC, operands: "A,A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA0", mnemonic: AND, operands: "B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA1", mnemonic: AND, operands: "C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA2", mnemonic: AND, operands: "D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA3", mnemonic: AND, operands: "E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA4", mnemonic: AND, operands: "H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA5", mnemonic: AND, operands: "L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA6", mnemonic: AND, operands: "(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA7", mnemonic: AND, operands: "A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA8", mnemonic: XOR, operands: "B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xA9", mnemonic: XOR, operands: "C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xAA", mnemonic: XOR, operands: "D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xAB", mnemonic: XOR, operands: "E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xAC", mnemonic: XOR, operands: "H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xAD", mnemonic: XOR, operands: "L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xAE", mnemonic: XOR, operands: "(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xAF", mnemonic: XOR, operands: "A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB0", mnemonic: OR, operands: "B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB1", mnemonic: OR, operands: "C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB2", mnemonic: OR, operands: "D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB3", mnemonic: OR, operands: "E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB4", mnemonic: OR, operands: "H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB5", mnemonic: OR, operands: "L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB6", mnemonic: OR, operands: "(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB7", mnemonic: OR, operands: "A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB8", mnemonic: CP, operands: "B", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xB9", mnemonic: CP, operands: "C", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xBA", mnemonic: CP, operands: "D", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xBB", mnemonic: CP, operands: "E", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xBC", mnemonic: CP, operands: "H", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xBD", mnemonic: CP, operands: "L", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xBE", mnemonic: CP, operands: "(HL)", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xBF", mnemonic: CP, operands: "A", mode: implied, length: 1, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xC0", mnemonic: RET, operands: "NZ", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xC1", mnemonic: POP, operands: "BC", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xC2", mnemonic: JP, operands: "NZ,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xC3", mnemonic: JP, operands: "nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xC4", mnemonic: CALL, operands: "NZ,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xC5", mnemonic: PUSH, operands: "BC", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xC6", mnemonic: ADD, operands: "A,n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xC7", mnemonic: RST, operands: "$00", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xC8", mnemonic: RET, operands: "Z", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xC9", mnemonic: RET, operands: "", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xCA", mnemonic: JP, operands: "Z,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xCC", mnemonic: CALL, operands: "Z,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xCD", mnemonic: CALL, operands: "nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xCE", mnemonic: ADC, operands: "A,n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCF", mnemonic: RST, operands: "$08", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xD0", mnemonic: RET, operands: "NC", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xD1", mnemonic: POP, operands: "DE", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xD2", mnemonic: JP, operands: "NC,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xD3", mnemonic: OUT, operands: "(n),A", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0xD4", mnemonic: CALL, operands: "NC,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xD5", mnemonic: PUSH, operands: "DE", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xD6", mnemonic: SUB, operands: "n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xD7", mnemonic: RST, operands: "$10", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xD8", mnemonic: RET, operands: "C", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xD9", mnemonic: EXX, operands: "", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xDA", mnemonic: JP, operands: "C,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xDB", mnemonic: IN, operands: "A,(n)", mode: immediate, length: 2, flags: [], documented: true}
+    - {opcode: "0xDC", mnemonic: CALL, operands: "C,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xDE", mnemonic: SBC, operands: "A,n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDF", mnemonic: RST, operands: "$18", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xE0", mnemonic: RET, operands: "PO", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xE1", mnemonic: POP, operands: "HL", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xE2", mnemonic: JP, operands: "PO,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xE3", mnemonic: EX, operands: "(SP),HL", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xE4", mnemonic: CALL, operands: "PO,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xE5", mnemonic: PUSH, operands: "HL", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xE6", mnemonic: AND, operands: "n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xE7", mnemonic: RST, operands: "$20", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xE8", mnemonic: RET, operands: "PE", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xE9", mnemonic: JP, operands: "(HL)", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xEA", mnemonic: JP, operands: "PE,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xEB", mnemonic: EX, operands: "DE,HL", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xEC", mnemonic: CALL, operands: "PE,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xEE", mnemonic: XOR, operands: "n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xEF", mnemonic: RST, operands: "$28", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xF0", mnemonic: RET, operands: "P", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xF1", mnemonic: POP, operands: "AF", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xF2", mnemonic: JP, operands: "P,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xF3", mnemonic: DI, operands: "", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xF4", mnemonic: CALL, operands: "P,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xF5", mnemonic: PUSH, operands: "AF", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xF6", mnemonic: OR, operands: "n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xF7", mnemonic: RST, operands: "$30", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xF8", mnemonic: RET, operands: "M", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xF9", mnemonic: LD, operands: "SP,HL", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xFA", mnemonic: JP, operands: "M,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xFB", mnemonic: EI, operands: "", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xFC", mnemonic: CALL, operands: "M,nn", mode: immediateExtended, length: 3, flags: [], documented: true}
+    - {opcode: "0xFE", mnemonic: CP, operands: "n", mode: immediate, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFF", mnemonic: RST, operands: "$38", mode: implied, length: 1, flags: [], documented: true}
+    - {opcode: "0xCB00", mnemonic: RLC, operands: "B", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB01", mnemonic: RLC, operands: "C", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB02", mnemonic: RLC, operands: "D", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB03", mnemonic: RLC, operands: "E", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB04", mnemonic: RLC, operands: "H", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB05", mnemonic: RLC, operands: "L", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB06", mnemonic: RLC, operands: "(HL)", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB07", mnemonic: RLC, operands: "A", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB08", mnemonic: RRC, operands: "B", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB09", mnemonic: RRC, operands: "C", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB0A", mnemonic: RRC, operands: "D", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB0B", mnemonic: RRC, operands: "E", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB0C", mnemonic: RRC, operands: "H", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB0D", mnemonic: RRC, operands: "L", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB0E", mnemonic: RRC, operands: "(HL)", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB0F", mnemonic: RRC, operands: "A", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB10", mnemonic: RL, operands: "B", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB11", mnemonic: RL, operands: "C", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB12", mnemonic: RL, operands: "D", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB13", mnemonic: RL, operands: "E", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB14", mnemonic: RL, operands: "H", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB15", mnemonic: RL, operands: "L", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB16", mnemonic: RL, operands: "(HL)", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB17", mnemonic: RL, operands: "A", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB18", mnemonic: RR, operands: "B", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB19", mnemonic: RR, operands: "C", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB1A", mnemonic: RR, operands: "D", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB1B", mnemonic: RR, operands: "E", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB1C", mnemonic: RR, operands: "H", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB1D", mnemonic: RR, operands: "L", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB1E", mnemonic: RR, operands: "(HL)", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB1F", mnemonic: RR, operands: "A", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB20", mnemonic: SLA, operands: "B", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB21", mnemonic: SLA, operands: "C", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB22", mnemonic: SLA, operands: "D", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB23", mnemonic: SLA, operands: "E", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB24", mnemonic: SLA, operands: "H", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB25", mnemonic: SLA, operands: "L", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB26", mnemonic: SLA, operands: "(HL)", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB27", mnemonic: SLA, operands: "A", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB28", mnemonic: SRA, operands: "B", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB29", mnemonic: SRA, operands: "C", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB2A", mnemonic: SRA, operands: "D", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB2B", mnemonic: SRA, operands: "E", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB2C", mnemonic: SRA, operands: "H", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB2D", mnemonic: SRA, operands: "L", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB2E", mnemonic: SRA, operands: "(HL)", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB2F", mnemonic: SRA, operands: "A", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB30", mnemonic: SLL, operands: "B", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB31", mnemonic: SLL, operands: "C", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB32", mnemonic: SLL, operands: "D", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB33", mnemonic: SLL, operands: "E", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB34", mnemonic: SLL, operands: "H", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB35", mnemonic: SLL, operands: "L", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB36", mnemonic: SLL, operands: "(HL)", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB37", mnemonic: SLL, operands: "A", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xCB38", mnemonic: SRL, operands: "B", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB39", mnemonic: SRL, operands: "C", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB3A", mnemonic: SRL, operands: "D", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB3B", mnemonic: SRL, operands: "E", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB3C", mnemonic: SRL, operands: "H", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB3D", mnemonic: SRL, operands: "L", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB3E", mnemonic: SRL, operands: "(HL)", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB3F", mnemonic: SRL, operands: "A", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xCB40", mnemonic: BIT, operands: "0,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB41", mnemonic: BIT, operands: "0,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB42", mnemonic: BIT, operands: "0,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB43", mnemonic: BIT, operands: "0,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB44", mnemonic: BIT, operands: "0,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB45", mnemonic: BIT, operands: "0,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB46", mnemonic: BIT, operands: "0,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB47", mnemonic: BIT, operands: "0,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB48", mnemonic: BIT, operands: "1,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB49", mnemonic: BIT, operands: "1,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB4A", mnemonic: BIT, operands: "1,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB4B", mnemonic: BIT, operands: "1,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB4C", mnemonic: BIT, operands: "1,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB4D", mnemonic: BIT, operands: "1,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB4E", mnemonic: BIT, operands: "1,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB4F", mnemonic: BIT, operands: "1,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB50", mnemonic: BIT, operands: "2,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB51", mnemonic: BIT, operands: "2,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB52", mnemonic: BIT, operands: "2,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB53", mnemonic: BIT, operands: "2,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB54", mnemonic: BIT, operands: "2,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB55", mnemonic: BIT, operands: "2,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB56", mnemonic: BIT, operands: "2,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB57", mnemonic: BIT, operands: "2,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB58", mnemonic: BIT, operands: "3,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB59", mnemonic: BIT, operands: "3,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB5A", mnemonic: BIT, operands: "3,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB5B", mnemonic: BIT, operands: "3,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB5C", mnemonic: BIT, operands: "3,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB5D", mnemonic: BIT, operands: "3,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB5E", mnemonic: BIT, operands: "3,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB5F", mnemonic: BIT, operands: "3,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB60", mnemonic: BIT, operands: "4,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB61", mnemonic: BIT, operands: "4,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB62", mnemonic: BIT, operands: "4,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB63", mnemonic: BIT, operands: "4,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB64", mnemonic: BIT, operands: "4,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB65", mnemonic: BIT, operands: "4,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB66", mnemonic: BIT, operands: "4,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB67", mnemonic: BIT, operands: "4,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB68", mnemonic: BIT, operands: "5,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB69", mnemonic: BIT, operands: "5,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB6A", mnemonic: BIT, operands: "5,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB6B", mnemonic: BIT, operands: "5,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB6C", mnemonic: BIT, operands: "5,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB6D", mnemonic: BIT, operands: "5,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB6E", mnemonic: BIT, operands: "5,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB6F", mnemonic: BIT, operands: "5,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB70", mnemonic: BIT, operands: "6,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB71", mnemonic: BIT, operands: "6,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB72", mnemonic: BIT, operands: "6,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB73", mnemonic: BIT, operands: "6,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB74", mnemonic: BIT, operands: "6,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB75", mnemonic: BIT, operands: "6,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB76", mnemonic: BIT, operands: "6,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB77", mnemonic: BIT, operands: "6,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB78", mnemonic: BIT, operands: "7,B", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB79", mnemonic: BIT, operands: "7,C", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB7A", mnemonic: BIT, operands: "7,D", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB7B", mnemonic: BIT, operands: "7,E", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB7C", mnemonic: BIT, operands: "7,H", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB7D", mnemonic: BIT, operands: "7,L", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB7E", mnemonic: BIT, operands: "7,(HL)", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB7F", mnemonic: BIT, operands: "7,A", mode: implied, length: 2, flags: [Z, H, N], documented: true}
+    - {opcode: "0xCB80", mnemonic: RES, operands: "0,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB81", mnemonic: RES, operands: "0,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB82", mnemonic: RES, operands: "0,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB83", mnemonic: RES, operands: "0,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB84", mnemonic: RES, operands: "0,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB85", mnemonic: RES, operands: "0,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB86", mnemonic: RES, operands: "0,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB87", mnemonic: RES, operands: "0,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB88", mnemonic: RES, operands: "1,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB89", mnemonic: RES, operands: "1,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB8A", mnemonic: RES, operands: "1,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB8B", mnemonic: RES, operands: "1,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB8C", mnemonic: RES, operands: "1,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB8D", mnemonic: RES, operands: "1,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB8E", mnemonic: RES, operands: "1,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB8F", mnemonic: RES, operands: "1,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB90", mnemonic: RES, operands: "2,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB91", mnemonic: RES, operands: "2,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB92", mnemonic: RES, operands: "2,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB93", mnemonic: RES, operands: "2,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB94", mnemonic: RES, operands: "2,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB95", mnemonic: RES, operands: "2,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB96", mnemonic: RES, operands: "2,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB97", mnemonic: RES, operands: "2,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB98", mnemonic: RES, operands: "3,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB99", mnemonic: RES, operands: "3,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB9A", mnemonic: RES, operands: "3,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB9B", mnemonic: RES, operands: "3,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB9C", mnemonic: RES, operands: "3,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB9D", mnemonic: RES, operands: "3,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB9E", mnemonic: RES, operands: "3,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCB9F", mnemonic: RES, operands: "3,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA0", mnemonic: RES, operands: "4,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA1", mnemonic: RES, operands: "4,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA2", mnemonic: RES, operands: "4,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA3", mnemonic: RES, operands: "4,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA4", mnemonic: RES, operands: "4,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA5", mnemonic: RES, operands: "4,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA6", mnemonic: RES, operands: "4,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA7", mnemonic: RES, operands: "4,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA8", mnemonic: RES, operands: "5,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBA9", mnemonic: RES, operands: "5,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBAA", mnemonic: RES, operands: "5,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBAB", mnemonic: RES, operands: "5,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBAC", mnemonic: RES, operands: "5,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBAD", mnemonic: RES, operands: "5,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBAE", mnemonic: RES, operands: "5,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBAF", mnemonic: RES, operands: "5,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB0", mnemonic: RES, operands: "6,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB1", mnemonic: RES, operands: "6,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB2", mnemonic: RES, operands: "6,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB3", mnemonic: RES, operands: "6,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB4", mnemonic: RES, operands: "6,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB5", mnemonic: RES, operands: "6,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB6", mnemonic: RES, operands: "6,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB7", mnemonic: RES, operands: "6,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB8", mnemonic: RES, operands: "7,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBB9", mnemonic: RES, operands: "7,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBBA", mnemonic: RES, operands: "7,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBBB", mnemonic: RES, operands: "7,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBBC", mnemonic: RES, operands: "7,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBBD", mnemonic: RES, operands: "7,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBBE", mnemonic: RES, operands: "7,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBBF", mnemonic: RES, operands: "7,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC0", mnemonic: SET, operands: "0,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC1", mnemonic: SET, operands: "0,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC2", mnemonic: SET, operands: "0,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC3", mnemonic: SET, operands: "0,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC4", mnemonic: SET, operands: "0,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC5", mnemonic: SET, operands: "0,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC6", mnemonic: SET, operands: "0,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC7", mnemonic: SET, operands: "0,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC8", mnemonic: SET, operands: "1,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBC9", mnemonic: SET, operands: "1,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBCA", mnemonic: SET, operands: "1,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBCB", mnemonic: SET, operands: "1,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBCC", mnemonic: SET, operands: "1,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBCD", mnemonic: SET, operands: "1,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBCE", mnemonic: SET, operands: "1,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBCF", mnemonic: SET, operands: "1,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD0", mnemonic: SET, operands: "2,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD1", mnemonic: SET, operands: "2,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD2", mnemonic: SET, operands: "2,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD3", mnemonic: SET, operands: "2,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD4", mnemonic: SET, operands: "2,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD5", mnemonic: SET, operands: "2,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD6", mnemonic: SET, operands: "2,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD7", mnemonic: SET, operands: "2,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD8", mnemonic: SET, operands: "3,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBD9", mnemonic: SET, operands: "3,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBDA", mnemonic: SET, operands: "3,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBDB", mnemonic: SET, operands: "3,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBDC", mnemonic: SET, operands: "3,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBDD", mnemonic: SET, operands: "3,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBDE", mnemonic: SET, operands: "3,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBDF", mnemonic: SET, operands: "3,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE0", mnemonic: SET, operands: "4,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE1", mnemonic: SET, operands: "4,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE2", mnemonic: SET, operands: "4,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE3", mnemonic: SET, operands: "4,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE4", mnemonic: SET, operands: "4,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE5", mnemonic: SET, operands: "4,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE6", mnemonic: SET, operands: "4,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE7", mnemonic: SET, operands: "4,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE8", mnemonic: SET, operands: "5,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBE9", mnemonic: SET, operands: "5,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBEA", mnemonic: SET, operands: "5,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBEB", mnemonic: SET, operands: "5,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBEC", mnemonic: SET, operands: "5,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBED", mnemonic: SET, operands: "5,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBEE", mnemonic: SET, operands: "5,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBEF", mnemonic: SET, operands: "5,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF0", mnemonic: SET, operands: "6,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF1", mnemonic: SET, operands: "6,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF2", mnemonic: SET, operands: "6,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF3", mnemonic: SET, operands: "6,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF4", mnemonic: SET, operands: "6,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF5", mnemonic: SET, operands: "6,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF6", mnemonic: SET, operands: "6,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF7", mnemonic: SET, operands: "6,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF8", mnemonic: SET, operands: "7,B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBF9", mnemonic: SET, operands: "7,C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBFA", mnemonic: SET, operands: "7,D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBFB", mnemonic: SET, operands: "7,E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBFC", mnemonic: SET, operands: "7,H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBFD", mnemonic: SET, operands: "7,L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBFE", mnemonic: SET, operands: "7,(HL)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xCBFF", mnemonic: SET, operands: "7,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED40", mnemonic: IN, operands: "B,(C)", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED41", mnemonic: OUT, operands: "(C),B", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED42", mnemonic: SBC, operands: "HL,BC", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED43", mnemonic: LD, operands: "(nn),BC", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xED44", mnemonic: NEG, operands: "", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED45", mnemonic: RETN, operands: "", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED46", mnemonic: IM, operands: "0", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED47", mnemonic: LD, operands: "I,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED48", mnemonic: IN, operands: "C,(C)", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED49", mnemonic: OUT, operands: "(C),C", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED4A", mnemonic: ADC, operands: "HL,BC", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED4B", mnemonic: LD, operands: "BC,(nn)", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xED4D", mnemonic: RETI, operands: "", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED4F", mnemonic: LD, operands: "R,A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED50", mnemonic: IN, operands: "D,(C)", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED51", mnemonic: OUT, operands: "(C),D", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED52", mnemonic: SBC, operands: "HL,DE", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED53", mnemonic: LD, operands: "(nn),DE", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xED56", mnemonic: IM, operands: "1", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED57", mnemonic: LD, operands: "A,I", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED58", mnemonic: IN, operands: "E,(C)", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED59", mnemonic: OUT, operands: "(C),E", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED5A", mnemonic: ADC, operands: "HL,DE", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED5B", mnemonic: LD, operands: "DE,(nn)", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xED5E", mnemonic: IM, operands: "2", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED5F", mnemonic: LD, operands: "A,R", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED60", mnemonic: IN, operands: "H,(C)", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED61", mnemonic: OUT, operands: "(C),H", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED62", mnemonic: SBC, operands: "HL,HL", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED63", mnemonic: LD, operands: "(nn),HL", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xED67", mnemonic: RRD, operands: "", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED68", mnemonic: IN, operands: "L,(C)", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED69", mnemonic: OUT, operands: "(C),L", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED6A", mnemonic: ADC, operands: "HL,HL", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED6B", mnemonic: LD, operands: "HL,(nn)", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xED6F", mnemonic: RLD, operands: "", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED72", mnemonic: SBC, operands: "HL,SP", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED73", mnemonic: LD, operands: "(nn),SP", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xED78", mnemonic: IN, operands: "A,(C)", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xED79", mnemonic: OUT, operands: "(C),A", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xED7A", mnemonic: ADC, operands: "HL,SP", mode: implied, length: 2, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xED7B", mnemonic: LD, operands: "SP,(nn)", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xEDA0", mnemonic: LDI, operands: "", mode: implied, length: 2, flags: [H, PV, N], documented: true}
+    - {opcode: "0xEDA1", mnemonic: CPI, operands: "", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xEDA2", mnemonic: INI, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xEDA3", mnemonic: OUTI, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xEDA8", mnemonic: LDD, operands: "", mode: implied, length: 2, flags: [H, PV, N], documented: true}
+    - {opcode: "0xEDA9", mnemonic: CPD, operands: "", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xEDAA", mnemonic: IND, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xEDAB", mnemonic: OUTD, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xEDB0", mnemonic: LDIR, operands: "", mode: implied, length: 2, flags: [H, PV, N], documented: true}
+    - {opcode: "0xEDB1", mnemonic: CPIR, operands: "", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xEDB2", mnemonic: INIR, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xEDB3", mnemonic: OTIR, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xEDB8", mnemonic: LDDR, operands: "", mode: implied, length: 2, flags: [H, PV, N], documented: true}
+    - {opcode: "0xEDB9", mnemonic: CPDR, operands: "", mode: implied, length: 2, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xEDBA", mnemonic: INDR, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xEDBB", mnemonic: OTDR, operands: "", mode: implied, length: 2, flags: [Z, N], documented: true}
+    - {opcode: "0xDD09", mnemonic: ADD, operands: "IX,BC", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xDD19", mnemonic: ADD, operands: "IX,DE", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xDD21", mnemonic: LD, operands: "IX,nn", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xDD22", mnemonic: LD, operands: "(nn),IX", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xDD23", mnemonic: INC, operands: "IX", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xDD24", mnemonic: INC, operands: "IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD25", mnemonic: DEC, operands: "IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD26", mnemonic: LD, operands: "IXH,n", mode: immediate, length: 3, flags: [], documented: false}
+    - {opcode: "0xDD29", mnemonic: ADD, operands: "IX,IX", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xDD2A", mnemonic: LD, operands: "IX,(nn)", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xDD2B", mnemonic: DEC, operands: "IX", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xDD2C", mnemonic: INC, operands: "IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD2D", mnemonic: DEC, operands: "IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD2E", mnemonic: LD, operands: "IXL,n", mode: immediate, length: 3, flags: [], documented: false}
+    - {opcode: "0xDD34", mnemonic: INC, operands: "(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xDD35", mnemonic: DEC, operands: "(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xDD36", mnemonic: LD, operands: "(IX+d),n", mode: indexedImmediate, length: 4, flags: [], documented: true}
+    - {opcode: "0xDD39", mnemonic: ADD, operands: "IX,SP", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xDD44", mnemonic: LD, operands: "B,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD45", mnemonic: LD, operands: "B,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD46", mnemonic: LD, operands: "B,(IX+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD4C", mnemonic: LD, operands: "C,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD4D", mnemonic: LD, operands: "C,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD4E", mnemonic: LD, operands: "C,(IX+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD54", mnemonic: LD, operands: "D,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD55", mnemonic: LD, operands: "D,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD56", mnemonic: LD, operands: "D,(IX+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD5C", mnemonic: LD, operands: "E,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD5D", mnemonic: LD, operands: "E,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD5E", mnemonic: LD, operands: "E,(IX+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD60", mnemonic: LD, operands: "IXH,B", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD61", mnemonic: LD, operands: "IXH,C", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD62", mnemonic: LD, operands: "IXH,D", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD63", mnemonic: LD, operands: "IXH,E", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD64", mnemonic: LD, operands: "IXH,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD65", mnemonic: LD, operands: "IXH,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD66", mnemonic: LD, operands: "H,(IX+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD67", mnemonic: LD, operands: "IXH,A", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD68", mnemonic: LD, operands: "IXL,B", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD69", mnemonic: LD, operands: "IXL,C", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD6A", mnemonic: LD, operands: "IXL,D", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD6B", mnemonic: LD, operands: "IXL,E", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD6C", mnemonic: LD, operands: "IXL,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD6D", mnemonic: LD, operands: "IXL,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD6E", mnemonic: LD, operands: "L,(IX+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD6F", mnemonic: LD, operands: "IXL,A", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD70", mnemonic: LD, operands: "(IX+d),B", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD71", mnemonic: LD, operands: "(IX+d),C", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD72", mnemonic: LD, operands: "(IX+d),D", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD73", mnemonic: LD, operands: "(IX+d),E", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD74", mnemonic: LD, operands: "(IX+d),H", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD75", mnemonic: LD, operands: "(IX+d),L", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD77", mnemonic: LD, operands: "(IX+d),A", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD7C", mnemonic: LD, operands: "A,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD7D", mnemonic: LD, operands: "A,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD7E", mnemonic: LD, operands: "A,(IX+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xDD84", mnemonic: ADD, operands: "A,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD85", mnemonic: ADD, operands: "A,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD86", mnemonic: ADD, operands: "A,(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDD8C", mnemonic: ADC, operands: "A,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD8D", mnemonic: ADC, operands: "A,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD8E", mnemonic: ADC, operands: "A,(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDD94", mnemonic: SUB, operands: "IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD95", mnemonic: SUB, operands: "IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD96", mnemonic: SUB, operands: "(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDD9C", mnemonic: SBC, operands: "A,IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD9D", mnemonic: SBC, operands: "A,IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDD9E", mnemonic: SBC, operands: "A,(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDA4", mnemonic: AND, operands: "IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDA5", mnemonic: AND, operands: "IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDA6", mnemonic: AND, operands: "(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDAC", mnemonic: XOR, operands: "IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDAD", mnemonic: XOR, operands: "IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDAE", mnemonic: XOR, operands: "(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDB4", mnemonic: OR, operands: "IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDB5", mnemonic: OR, operands: "IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDB6", mnemonic: OR, operands: "(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDBC", mnemonic: CP, operands: "IXH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDBD", mnemonic: CP, operands: "IXL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xDDBE", mnemonic: CP, operands: "(IX+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDE1", mnemonic: POP, operands: "IX", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xDDE3", mnemonic: EX, operands: "(SP),IX", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xDDE5", mnemonic: PUSH, operands: "IX", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xDDE9", mnemonic: JP, operands: "(IX)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xDDF9", mnemonic: LD, operands: "SP,IX", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xDDCB06", mnemonic: RLC, operands: "(IX+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDCB0E", mnemonic: RRC, operands: "(IX+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDCB16", mnemonic: RL, operands: "(IX+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDCB1E", mnemonic: RR, operands: "(IX+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDCB26", mnemonic: SLA, operands: "(IX+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDCB2E", mnemonic: SRA, operands: "(IX+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDCB36", mnemonic: SLL, operands: "(IX+d)", mode: indexed, length: 4, flags: [], documented: false}
+    - {opcode: "0xDDCB3E", mnemonic: SRL, operands: "(IX+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xDDCB46", mnemonic: BIT, operands: "0,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB4E", mnemonic: BIT, operands: "1,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB56", mnemonic: BIT, operands: "2,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB5E", mnemonic: BIT, operands: "3,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB66", mnemonic: BIT, operands: "4,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB6E", mnemonic: BIT, operands: "5,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB76", mnemonic: BIT, operands: "6,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB7E", mnemonic: BIT, operands: "7,(IX+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xDDCB86", mnemonic: RES, operands: "0,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCB8E", mnemonic: RES, operands: "1,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCB96", mnemonic: RES, operands: "2,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCB9E", mnemonic: RES, operands: "3,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBA6", mnemonic: RES, operands: "4,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBAE", mnemonic: RES, operands: "5,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBB6", mnemonic: RES, operands: "6,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBBE", mnemonic: RES, operands: "7,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBC6", mnemonic: SET, operands: "0,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBCE", mnemonic: SET, operands: "1,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBD6", mnemonic: SET, operands: "2,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBDE", mnemonic: SET, operands: "3,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBE6", mnemonic: SET, operands: "4,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBEE", mnemonic: SET, operands: "5,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBF6", mnemonic: SET, operands: "6,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xDDCBFE", mnemonic: SET, operands: "7,(IX+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFD09", mnemonic: ADD, operands: "IY,BC", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xFD19", mnemonic: ADD, operands: "IY,DE", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xFD21", mnemonic: LD, operands: "IY,nn", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xFD22", mnemonic: LD, operands: "(nn),IY", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xFD23", mnemonic: INC, operands: "IY", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xFD24", mnemonic: INC, operands: "IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD25", mnemonic: DEC, operands: "IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD26", mnemonic: LD, operands: "IYH,n", mode: immediate, length: 3, flags: [], documented: false}
+    - {opcode: "0xFD29", mnemonic: ADD, operands: "IY,IY", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xFD2A", mnemonic: LD, operands: "IY,(nn)", mode: immediateExtended, length: 4, flags: [], documented: true}
+    - {opcode: "0xFD2B", mnemonic: DEC, operands: "IY", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xFD2C", mnemonic: INC, operands: "IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD2D", mnemonic: DEC, operands: "IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD2E", mnemonic: LD, operands: "IYL,n", mode: immediate, length: 3, flags: [], documented: false}
+    - {opcode: "0xFD34", mnemonic: INC, operands: "(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xFD35", mnemonic: DEC, operands: "(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N], documented: true}
+    - {opcode: "0xFD36", mnemonic: LD, operands: "(IY+d),n", mode: indexedImmediate, length: 4, flags: [], documented: true}
+    - {opcode: "0xFD39", mnemonic: ADD, operands: "IY,SP", mode: implied, length: 2, flags: [H, N, C], documented: true}
+    - {opcode: "0xFD44", mnemonic: LD, operands: "B,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD45", mnemonic: LD, operands: "B,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD46", mnemonic: LD, operands: "B,(IY+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD4C", mnemonic: LD, operands: "C,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD4D", mnemonic: LD, operands: "C,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD4E", mnemonic: LD, operands: "C,(IY+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD54", mnemonic: LD, operands: "D,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD55", mnemonic: LD, operands: "D,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD56", mnemonic: LD, operands: "D,(IY+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD5C", mnemonic: LD, operands: "E,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD5D", mnemonic: LD, operands: "E,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD5E", mnemonic: LD, operands: "E,(IY+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD60", mnemonic: LD, operands: "IYH,B", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD61", mnemonic: LD, operands: "IYH,C", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD62", mnemonic: LD, operands: "IYH,D", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD63", mnemonic: LD, operands: "IYH,E", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD64", mnemonic: LD, operands: "IYH,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD65", mnemonic: LD, operands: "IYH,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD66", mnemonic: LD, operands: "H,(IY+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD67", mnemonic: LD, operands: "IYH,A", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD68", mnemonic: LD, operands: "IYL,B", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD69", mnemonic: LD, operands: "IYL,C", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD6A", mnemonic: LD, operands: "IYL,D", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD6B", mnemonic: LD, operands: "IYL,E", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD6C", mnemonic: LD, operands: "IYL,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD6D", mnemonic: LD, operands: "IYL,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD6E", mnemonic: LD, operands: "L,(IY+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD6F", mnemonic: LD, operands: "IYL,A", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD70", mnemonic: LD, operands: "(IY+d),B", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD71", mnemonic: LD, operands: "(IY+d),C", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD72", mnemonic: LD, operands: "(IY+d),D", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD73", mnemonic: LD, operands: "(IY+d),E", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD74", mnemonic: LD, operands: "(IY+d),H", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD75", mnemonic: LD, operands: "(IY+d),L", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD77", mnemonic: LD, operands: "(IY+d),A", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD7C", mnemonic: LD, operands: "A,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD7D", mnemonic: LD, operands: "A,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD7E", mnemonic: LD, operands: "A,(IY+d)", mode: indexed, length: 3, flags: [], documented: true}
+    - {opcode: "0xFD84", mnemonic: ADD, operands: "A,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD85", mnemonic: ADD, operands: "A,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD86", mnemonic: ADD, operands: "A,(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFD8C", mnemonic: ADC, operands: "A,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD8D", mnemonic: ADC, operands: "A,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD8E", mnemonic: ADC, operands: "A,(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFD94", mnemonic: SUB, operands: "IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD95", mnemonic: SUB, operands: "IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD96", mnemonic: SUB, operands: "(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFD9C", mnemonic: SBC, operands: "A,IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD9D", mnemonic: SBC, operands: "A,IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFD9E", mnemonic: SBC, operands: "A,(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDA4", mnemonic: AND, operands: "IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDA5", mnemonic: AND, operands: "IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDA6", mnemonic: AND, operands: "(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDAC", mnemonic: XOR, operands: "IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDAD", mnemonic: XOR, operands: "IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDAE", mnemonic: XOR, operands: "(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDB4", mnemonic: OR, operands: "IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDB5", mnemonic: OR, operands: "IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDB6", mnemonic: OR, operands: "(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDBC", mnemonic: CP, operands: "IYH", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDBD", mnemonic: CP, operands: "IYL", mode: implied, length: 2, flags: [], documented: false}
+    - {opcode: "0xFDBE", mnemonic: CP, operands: "(IY+d)", mode: indexed, length: 3, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDE1", mnemonic: POP, operands: "IY", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xFDE3", mnemonic: EX, operands: "(SP),IY", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xFDE5", mnemonic: PUSH, operands: "IY", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xFDE9", mnemonic: JP, operands: "(IY)", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xFDF9", mnemonic: LD, operands: "SP,IY", mode: implied, length: 2, flags: [], documented: true}
+    - {opcode: "0xFDCB06", mnemonic: RLC, operands: "(IY+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDCB0E", mnemonic: RRC, operands: "(IY+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDCB16", mnemonic: RL, operands: "(IY+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDCB1E", mnemonic: RR, operands: "(IY+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDCB26", mnemonic: SLA, operands: "(IY+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDCB2E", mnemonic: SRA, operands: "(IY+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDCB36", mnemonic: SLL, operands: "(IY+d)", mode: indexed, length: 4, flags: [], documented: false}
+    - {opcode: "0xFDCB3E", mnemonic: SRL, operands: "(IY+d)", mode: indexed, length: 4, flags: [S, Z, H, PV, N, C], documented: true}
+    - {opcode: "0xFDCB46", mnemonic: BIT, operands: "0,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB4E", mnemonic: BIT, operands: "1,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB56", mnemonic: BIT, operands: "2,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB5E", mnemonic: BIT, operands: "3,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB66", mnemonic: BIT, operands: "4,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB6E", mnemonic: BIT, operands: "5,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB76", mnemonic: BIT, operands: "6,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB7E", mnemonic: BIT, operands: "7,(IY+d)", mode: indexed, length: 4, flags: [Z, H, N], documented: true}
+    - {opcode: "0xFDCB86", mnemonic: RES, operands: "0,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCB8E", mnemonic: RES, operands: "1,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCB96", mnemonic: RES, operands: "2,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCB9E", mnemonic: RES, operands: "3,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBA6", mnemonic: RES, operands: "4,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBAE", mnemonic: RES, operands: "5,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBB6", mnemonic: RES, operands: "6,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBBE", mnemonic: RES, operands: "7,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBC6", mnemonic: SET, operands: "0,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBCE", mnemonic: SET, operands: "1,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBD6", mnemonic: SET, operands: "2,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBDE", mnemonic: SET, operands: "3,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBE6", mnemonic: SET, operands: "4,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBEE", mnemonic: SET, operands: "5,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBF6", mnemonic: SET, operands: "6,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}
+    - {opcode: "0xFDCBFE", mnemonic: SET, operands: "7,(IY+d)", mode: indexed, length: 4, flags: [], documented: true}

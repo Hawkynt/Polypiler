@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/machine-profile.schema.json",
   "title": "Polypiler machine profile",
-  "description": "The platform profile of a 6502 image (#1024): load address, entry points, address map, the state at entry, the routines outside the image and the free zero-page cells. Every address is a string in decimal, 0x… or $…. The loader MachineProfiles also refuses addresses beyond the 16-bit address space (an entry point or load address there is PLY3402), regions that overlap or end before they start, and a region name given twice; the image loaders refuse an empty entryPoints list.",
+  "description": "The platform profile of a 6502 image (#1024): load address, entry points, address map, the state at entry, the routines outside the image, the free zero-page cells and, for a Z80 machine, the port map (#1052). Every address is a string in decimal, 0x… or $…. The loader MachineProfiles also refuses addresses beyond the 16-bit address space (an entry point or load address there is PLY3402), regions that overlap or end before they start, and a region name given twice; the image loaders refuse an empty entryPoints list.",
   "type": "object",
   "required": ["id", "cpu", "entryPoints", "regions"],
   "additionalProperties": false,
@@ -65,6 +65,16 @@
         "required": ["start", "end"],
         "additionalProperties": false,
         "properties": { "start": { "$ref": "#/$defs/address" }, "end": { "$ref": "#/$defs/address" } }
+      }
+    },
+    "ports": {
+      "description": "The I/O ports of a CPU with a port address space, such as the Z80 (#1052): named ranges, start to end inclusive, up to 0xFFFF; a name may not repeat.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "start", "end"],
+        "additionalProperties": false,
+        "properties": { "name": { "$ref": "#/$defs/name" }, "start": { "$ref": "#/$defs/address" }, "end": { "$ref": "#/$defs/address" } }
       }
     }
   },
