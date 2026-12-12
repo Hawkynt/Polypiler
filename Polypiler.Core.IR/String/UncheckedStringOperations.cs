@@ -36,14 +36,16 @@ public static class UncheckedStringOperations {
 
   /// <summary>
   /// What is wrong with an unchecked operation where it stands, or <see langword="null"/>: it belongs to
-  /// the helpers of the library, and a module without any is program code.
+  /// the helpers of the library, and a module that neither carries one nor had the code of one copied
+  /// into its functions (<see cref="IrModule.Inlined"/>, O0006) is program code. A helper inlined at
+  /// its every call and then removed leaves its operation, behind its own check, in the caller.
   /// </summary>
   /// <param name="intrinsic">The node.</param>
   /// <param name="module">The module it stands in.</param>
   public static string? Problem(IrIntrinsic intrinsic, IrModule module) {
     ArgumentNullException.ThrowIfNull(intrinsic);
     ArgumentNullException.ThrowIfNull(module);
-    return IsUnchecked(intrinsic.Op) && module.Implementations.Count == 0
+    return IsUnchecked(intrinsic.Op) && module.Implementations.Count == 0 && module.Inlined.Count == 0
       ? $"{intrinsic.Op} stands only in the helpers of the library, and the module carries none"
       : null;
   }

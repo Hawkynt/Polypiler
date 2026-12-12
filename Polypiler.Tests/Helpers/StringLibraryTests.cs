@@ -3,6 +3,8 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Passes;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Helpers.Support;
 using Polypiler.Tests.String;
@@ -149,6 +151,26 @@ public sealed class StringLibraryTests {
     Assert.That(UncheckedStringOperations.IsUnchecked(IrIntrinsicOp.StrCodeUnitAt), Is.False);
     Assert.That(() => UncheckedStringOperations.Problem(null!, Module(unit, true)), Throws.ArgumentNullException);
     Assert.That(() => UncheckedStringOperations.Problem(unit, null!), Throws.ArgumentNullException);
+  }
+
+  /// <summary>
+  /// Regression (#1358, train run 48958799033): a checked helper inlined at its every call and then
+  /// removed leaves its unchecked operation, behind its check, in program code; the module records the
+  /// copy in <see cref="IrModule.Inlined"/>, and the verifier accepts it there - after every pass of the
+  /// pipeline, as the CLI runs it, and in a module that only records the copy.
+  /// </summary>
+  [Test]
+  public void AnInlinedHelper_LeavesItsUncheckedOperationAccepted() {
+    var module = StringModules.Operations with { Functions = [.. StringModules.Operations.Functions.Where(function => function.Name == "CodeUnitAt")] };
+    var legalized = LibraryLegalization.Lower(module, () => HelperHarness.Library, StringLibrary.Checked);
+    var optimized = IrPassPipeline.Default.Run(legalized, new OptimizerOptions { Verify = true }).Module;
+    Assert.That(optimized.Implementations, Is.Empty, "the helper is gone");
+    Assert.That(optimized.Inlined, Does.Contain("StringUnitAt"));
+    Assert.That(optimized.Functions.Single().Body.Statements.SelectMany(IrTree.Nodes).OfType<IrIntrinsic>().Select(node => node.Op), Does.Contain(IrIntrinsicOp.UnitAtUnchecked));
+    Assert.That(IrVerifier.Verify(optimized), Is.Empty);
+    foreach (var arguments in StringModules.Calls("CodeUnitAt"))
+      Assert.That(Outcome(() => IrInterpreter.Call(optimized, "CodeUnitAt", arguments)), Is.EqualTo(Outcome(() => IrInterpreter.Call(module, "CodeUnitAt", arguments))));
+    Assert.That(IrVerifier.Verify(optimized with { Inlined = [] }), Is.Not.Empty, "without the record it is program code");
   }
 
   /// <summary>The library itself carries its helpers, so the unchecked operations in them pass the verifier.</summary>
