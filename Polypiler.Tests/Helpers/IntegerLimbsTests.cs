@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.IR;
 
@@ -16,6 +17,9 @@ namespace Polypiler.Tests.Helpers;
 public sealed class IntegerLimbsTests {
 
   private static readonly byte[] _widths = [8, 4];
+
+  /// <summary>Every limb width the library takes; the random pairs run at each.</summary>
+  private static readonly byte[] _allWidths = [8, 4, 2, 1];
 
   private static readonly uint[] _edges32 = [0, 1, 2, 3, 0x7F, 0x80, 0xFF, 0x100, 0xFFFF, 0x10000, 0x7FFFFFFF, 0x80000000, 0x80000001, 0xFFFFFFFE, 0xFFFFFFFF, 0x12345678, 0x00010001, 10];
 
@@ -34,11 +38,24 @@ public sealed class IntegerLimbsTests {
     });
   }
 
-  /// <summary>Test design #4: every pair of 8-bit operands, at 32 and at 64 bits, zero- and sign-extended.</summary>
+  /// <summary>The bytes of the fast slice of the byte and 16-bit checks: the limb and the sign boundaries.</summary>
+  private static readonly int[] _sliceBytes = [0, 1, 2, 3, 7, 8, 15, 16, 0x7E, 0x7F, 0x80, 0x81, 0xF0, 0xFE, 0xFF];
+
+  /// <summary>
+  /// Test design #4: every pair of 8-bit operands, at 32 and at 64 bits, zero- and sign-extended. Under
+  /// the coverage collector the 65 536 pairs take minutes; the fast tier runs the slice below.
+  /// </summary>
+  [Test, Category("Slow"), Category("Exhaustive")]
+  public void EveryPairOfBytes_AgreesWithDotNet([ValueSource(nameof(_widths))] byte width)
+    => PairsOfBytes(Enumerable.Range(0, 256).ToArray(), width);
+
+  /// <summary>Test design #4 on a slice: every pair of the boundary bytes.</summary>
   [Test]
-  public void EveryPairOfBytes_AgreesWithDotNet([ValueSource(nameof(_widths))] byte width) {
-    for (var a = 0; a < 256; a++)
-      for (var b = 0; b < 256; b++) {
+  public void BoundaryPairsOfBytes_AgreeWithDotNet([ValueSource(nameof(_widths))] byte width) => PairsOfBytes(_sliceBytes, width);
+
+  private static void PairsOfBytes(int[] bytes, byte width) {
+    foreach (var a in bytes)
+      foreach (var b in bytes) {
         Check32((uint)a, (uint)b, width);
         Check32((uint)(sbyte)a, (uint)(sbyte)b, width);
         Check64((ulong)a, (ulong)b, width);
@@ -47,9 +64,16 @@ public sealed class IntegerLimbsTests {
   }
 
   /// <summary>Every 16-bit value against itself, its neighbour and the edges: the unary operations and the order.</summary>
+  [Test, Category("Slow"), Category("Exhaustive")]
+  public void Every16BitValue_AgreesWithDotNet([ValueSource(nameof(_widths))] byte width) => SixteenBitValues(Enumerable.Range(0, 0x10000), width);
+
+  /// <summary>The 16-bit check on a slice: every value whose bytes are both boundary bytes.</summary>
   [Test]
-  public void Every16BitValue_AgreesWithDotNet([ValueSource(nameof(_widths))] byte width) {
-    for (var value = 0; value < 0x10000; value++) {
+  public void Boundary16BitValues_AgreeWithDotNet([ValueSource(nameof(_widths))] byte width)
+    => SixteenBitValues(from high in _sliceBytes from low in _sliceBytes select high << 8 | low, width);
+
+  private static void SixteenBitValues(IEnumerable<int> values, byte width) {
+    foreach (var value in values) {
       var (narrow, wide) = ((uint)value, (ulong)value);
       Assert.That(HelperOperations.NegateLimbs32(narrow, width), Is.EqualTo(unchecked(0u - narrow)));
       Assert.That(HelperOperations.NotLimbs32(narrow, width), Is.EqualTo(~narrow));
@@ -108,12 +132,14 @@ public sealed class IntegerLimbsTests {
     });
   }
 
-  /// <summary>Test design #6: random pairs with the seed 75, every operation at 32 and at 64 bits.</summary>
+  /// <summary>Test design #6: random pairs with the seed 75, every operation at 32 and at 64 bits, at every limb width.</summary>
   [Test]
-  public void RandomPairs_AgreeWithDotNet([ValueSource(nameof(_widths))] byte width) => Random(width, 20_000);
+  public void RandomPairs_AgreeWithDotNet([ValueSource(nameof(_allWidths))] byte width)
+    // A product or quotient of n limbs takes n^2 steps: fewer pairs where the limbs are narrower.
+    => Random(width, width switch { >= 4 => 2_000, 2 => 300, _ => 100 });
 
   /// <summary>Test design #6 at the size of the issue: 1 000 000 random pairs with the seed 75 at 32 and at 64 bits.</summary>
-  [Test, Category("Slow")]
+  [Test, Category("Slow"), Category("Exhaustive")]
   public void AMillionRandomPairs_AgreeWithDotNet([ValueSource(nameof(_widths))] byte width) => Random(width, 1_000_000);
 
   [Test]

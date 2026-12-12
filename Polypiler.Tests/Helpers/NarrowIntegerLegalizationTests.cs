@@ -46,11 +46,32 @@ public sealed class NarrowIntegerLegalizationTests {
        from contract in new[] { IrConversion.Wrap, IrConversion.Trap }
        select new TestCaseData(source, target, contract).SetArgDisplayNames(source.ToString(), target.ToString(), contract.ToString());
 
-  [TestCaseSource(nameof(Binaries))]
+  /// <summary>
+  /// Every operator at every width on every pair of the edge values. Interpreting the helpers of 64-bit
+  /// division on 196 pairs takes minutes under the coverage collector, which runs the slice below.
+  /// </summary>
+  [TestCaseSource(nameof(Binaries)), Category("Slow"), Category("Exhaustive")]
   public void Operator_ComputesWhatTheOperationComputes(IrBinaryOp op, IrType type, int width) {
     var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
     var node = new IrBinary(op, new IrLocalRef(a), new IrLocalRef(b));
     Agree(Function(node.Type, [a, b], node), Pairs(type), width);
+  }
+
+  private static readonly long[] _slice = [0, 1, -1, 0x80, int.MinValue, long.MinValue];
+
+  /// <summary>The slice of the fast tier: every operator and type at one width, on the pairs of six edge values.</summary>
+  private static IEnumerable<TestCaseData> BinarySlice()
+    => from op in _binary
+       from type in _wide
+       let width = type.Kind is IrTypeKind.I32 or IrTypeKind.U64 ? 4 : 8
+       select new TestCaseData(op, type, width).SetArgDisplayNames(op.ToString(), type.ToString(), width.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+  [TestCaseSource(nameof(BinarySlice))]
+  public void Operator_ComputesWhatTheOperationComputesOnASlice(IrBinaryOp op, IrType type, int width) {
+    var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
+    var node = new IrBinary(op, new IrLocalRef(a), new IrLocalRef(b));
+    var values = _slice.Select(value => HelperHarness.Host(type, value)).Distinct().ToList();
+    Agree(Function(node.Type, [a, b], node), from left in values from right in values select new[] { left, right }, width);
   }
 
   [Test]
