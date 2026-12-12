@@ -629,3 +629,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4080](PLY4080.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be emitted as a linked Linux ELF kernel` | MACH-BIN-ELF |
 | [PLY4090](PLY4090.md) | error | 4 (InvalidSource) | `invalid x86-64 instruction in '<file>' at <address>` | #1575 |
 | [PLY4091](PLY4091.md) | error | 3 (UnsupportedConstruct) | `ELF scalar recovery of '<file>' cannot continue: <detail>` | #1575 |
+
+## PLY4100–PLY4199 · dataflow
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY4106](PLY4106.md) | error | 4 (InvalidSource) | `DIR text line <n>: <reason>` | #2206 |

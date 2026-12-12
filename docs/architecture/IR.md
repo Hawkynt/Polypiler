@@ -15,7 +15,7 @@ operation.
 | Level | Kind | Status on `main` |
 | --- | --- | --- |
 | SIR, the structured tree | stored form | implemented: every frontend, pass and backend |
-| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | decided; block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); built by the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) in `Polypiler.Core.DataFlow` |
+| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | the data structure, its text and its bytes are implemented in `Polypiler.Core.DataFlow` ([DIR](#dir)); block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); verifier, interpreter and conversions follow in the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) |
 | BIR, behaviour before recovery: indirect transfers, flags, undefined values | legality set over DIR, the same object model ([ADR 0100](../adr/0100-dir-representation.md)) | decided; [#2221](https://github.com/Hawkynt/Polypiler/issues/2221) |
 | AIR, algorithmic operations (the intrinsics and recognitions) | legality set over SIR and DIR | the intrinsics and recognition rules of today |
 | TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; [#2236](https://github.com/Hawkynt/Polypiler/issues/2236) |
@@ -24,9 +24,72 @@ operation.
 The tree enters DIR by SSA construction and leaves it by structuring, irreducible regions through a
 dispatch loop; the round trip of [#2210](https://github.com/Hawkynt/Polypiler/issues/2210) verifies both. Frontends and backends keep the tree.
 
+## DIR
+
+`Polypiler.Core.DataFlow` (layer 3, over `Polypiler.Core.IR` only) holds DIR as
+[ADR 0100](../adr/0100-dir-representation.md) decides it:
+
+- **`DirFunction`** owns a mutable arena of values, instructions and blocks. `DirValue` and `DirBlock` are
+  handles: numbers within their function. The entry block comes first; its parameters are the function's.
+- **Values:** a block parameter, a constant or an instruction result. A constant (`bool`, an integer or a
+  float, carried as `IrConst` carries it) is one value per type and value, usable in every block.
+- **Instructions (`DirInstruction`):** an operation of the tree with its arguments and the result type.
+  The operations are `DirBinary` (`IrBinaryOp`), `DirUnary`, `DirConvert` (`IrConversion`), `DirIntrinsic`
+  (`IrIntrinsicOp`), `DirCall`, `DirLoadElement`/`DirStoreElement` (as `IrArrayLoad`/`IrStore`) and `DirHost`
+  (`IrHostOp`). Each means exactly the tree operation of the same name.
+- **Terminators:** `DirJump`, `DirBranch`, `DirSwitch`, `DirIndirectJump` (targets as edges, or unresolved),
+  `DirReturn` and `DirTrap`. Every edge passes one argument per parameter of its target.
+- **Edits:** `ReplaceUses` records an alias that every read resolves. `RemoveParameter` also removes the
+  argument from every incoming edge. `Predecessors` lists the incoming edges as block and edge index.
+  `Clone` copies the tables.
+
+`DirText` prints and parses a function exactly (print, parse and print again gives the same text):
+
+```text
+fn sum(n: i32) -> i32 {
+entry: jump loop(0, 0)
+loop(i: i32, s: i32):
+  c = lt.i32 i, n
+  branch c, body(), exit(s)
+body():
+  s2 = add.i32 s, i
+  i2 = add.i32 i, 1
+  jump loop(i2, s2)
+exit(r: i32): return r
+}
+```
+
+**Instructions.** An instruction is `name = operation.type operands`. One without a result is written
+`operation operands`, for example `store_element a, i, v` or `call @g(x)`.
+
+- For a binary or a unary operator, the type is that of its operands. A comparison yields `bool`. For every
+  other operation, the type is that of the result.
+- Operator names are short: `add`, `sub`, `mul`, `div`, `rem`, `and`, `or`, `xor`, `shl`, `shr`,
+  `shr_logical`, `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `neg`, `not`. Checked and logical forms carry a suffix,
+  such as `add_checked` or `logical_and`.
+- Conversions are `convert_wrap`, `convert_trap` and `convert_saturate`.
+- Intrinsics are the lower-case `IrIntrinsicOp` name (`popcount`). Host operations are `host_` and the
+  lower-case `IrHostOp` name (`host_writeoutput`).
+
+**Constants** are written inline. Where the position fixes the type, the constant stands alone: both
+operands of an operator, an edge argument, the returned value, a branch condition. Anywhere else it carries
+its type, as `5:i32`. A NaN is written as its bits in hexadecimal, so it reads back exactly.
+
+**Refused text.** Text that does not parse is refused with `PLY4106` ("DIR text line <n>: <reason>"). The
+dataflow block `PLY4100`–`PLY4199` is registered for the diagnostics of DIR.
+
+`DirFormat` writes a function as bytes in the manner of `IrModuleFormat`: magic `PLYDIRFN`, a version
+(`DirFormat.Version`), the content and its SHA-256. It keeps every value number, name, alias and removed
+parameter. Bytes of another version, or damaged bytes, are refused.
+
+**Coverage.** Text and bytes cover the types without declarations: `void`, `bool`, the numbers, `bigint`,
+`variant`, `str`, and pointers, arrays, spans, memories and optionals of those. Declared, tagged and
+qualified types, and `IrHostOp.Open` (whose result is a class of the library), arrive with the conversions
+of [#2208](https://github.com/Hawkynt/Polypiler/issues/2208), which bring the module's declarations.
+
 ## Core data model
 
-- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it is decided (see [IR levels](#ir-levels)) and not yet built.
+- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes; nothing converts to or from it yet (see [IR levels](#ir-levels)).
 - **Semantic types:** sized integers, arbitrary precision when required, floats with format and rounding, fixed point, encoded values, structures, variants, closed tagged unions ([unions](../reference/unions.md)), functions, ownership and dynamic shapes.
 - **Memory:** allocations, address spaces, provenance, alias classes, byte/bit offsets, alignment, lifetime and storage identity.
 - **Effects:** per-function summaries (`IrEffects`) of writes/reads, potential faults, exceptions, synchronization, device I/O, external calls, stack/register/flag state and dynamic control flow.
