@@ -1390,6 +1390,15 @@ codes:
     area: catalog
     owner: CAT-MODEL
     surfaces: "standard error of polypiler-tooling catalog check, once per CatalogProblem of CatalogLoader.Load; the subject is \"catalogue entry '<id>'\" or, for a problem without an entry, \"catalogue '<path>'\"; the rules are index-format, id-grammar, unique-id, alias-collision, use-requires-blocked, gpl-needs-notice, obligation-missing, vector-set-missing, export-unknown and alternate-is-source"
+  - code: PLY0901
+    severity: error
+    exit: EnvironmentError
+    title: catalogue selector refused
+    message: "selector '<selector>' <is not valid: <reason>|matches no catalogue entry>"
+    rule: catalog.naming.selector
+    area: catalog
+    owner: CAT-NAMING
+    surfaces: "standard error of polypiler-tooling catalog list for a '--select' that breaks the selector grammar (exit 2, a usage error: 'it is empty', 'segment <n> is empty', 'segment '<s>' is not a lower-case letter followed by lower-case letters, digits and '-'', ''*' stands alone or ends the selector as '.*' or '.**'', 'it has more than 8 segments', 'it is longer than 128 characters') and for one that selects no entry (exit 1)"
   - code: PLY0902
     severity: error
     exit: EnvironmentError
@@ -1399,6 +1408,15 @@ codes:
     area: catalog
     owner: CAT-STORE
     surfaces: "standard error of polypiler-tooling catalog build; the reasons are 'spec tree is invalid' (after the PLY0040-PLY0049 findings of spec validate --family catalog), 'entry '<id>': vector of <n> bytes must be a vector set', 'vector file '<path>' is referenced by no entry', 'vector file '<path>' does not exist', 'targets file 'targets.json' <is not JSON|has no 'targets' list|has a row without id, language, profile or a gate state>' and, with --check, 'entry '<id>' is missing from the index', 'entry '<id>' has no document', 'entry '<id>' differs from its document', 'index does not exist' or 'index is not in canonical form'; a built index that breaks a model rule is PLY0900"
+  - code: PLY0908
+    severity: error
+    exit: EnvironmentError
+    title: catalogue naming conflict
+    message: "'<id>' and '<id>' both map to '<name>' for <language>"
+    rule: catalog.naming.collision
+    area: catalog
+    owner: CAT-NAMING
+    surfaces: "standard error of polypiler-tooling catalog build, once per pair of entries whose target names are equal without case in a language of the mapping table (rule namespace-collision, naming the first such language in the table's order) and once per ID that is also the namespace of another entry, as ''<id>' is both an algorithm and a namespace' (rule id-shadows-namespace); nothing is written"
   - code: PLY0950
     severity: error
     exit: LicenseBlocker

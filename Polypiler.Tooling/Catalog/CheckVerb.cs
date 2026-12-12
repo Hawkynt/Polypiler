@@ -52,7 +52,7 @@ public sealed class CheckVerb(string currentDirectory, Func<string?> locate) {
 
     LicencePolicy policy;
     try {
-      policy = LicencePolicy.Load(PolicyFile(path));
+      policy = LicencePolicy.Load(CatalogPolicy.FileFor(path, currentDirectory));
     } catch (CorpusException exception) {
       foreach (var diagnostic in exception.Diagnostics)
         error.WriteLine(DiagnosticRenderer.ToText(diagnostic));
@@ -69,14 +69,6 @@ public sealed class CheckVerb(string currentDirectory, Func<string?> locate) {
     return Program.Success;
   }
 
-  /// <summary>The policy file of the nearest directory, from the catalogue upwards, that has one; the repository path under the current directory when none does.</summary>
-  private string PolicyFile(string catalogue) {
-    var relative = LicencePolicy.RepositoryPath.Replace('/', Path.DirectorySeparatorChar);
-    for (var directory = new DirectoryInfo(catalogue); directory is not null; directory = directory.Parent)
-      if (File.Exists(Path.Combine(directory.FullName, relative)))
-        return Path.Combine(directory.FullName, relative);
-    return Path.Combine(currentDirectory, relative);
-  }
 
   private static int Usage(TextWriter error, string message) {
     error.WriteLine($"{Program.Name}: error {ToolchainsCommand.UsageCode}: {message}");
