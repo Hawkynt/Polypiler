@@ -3773,6 +3773,59 @@ codes:
     area: x86
     owner: ISA-X86-DECODE-EXT
     surfaces: X86Decoder.Decode for POPCNT, a VEX BMI instruction or MOVBE outside the declared X86Features; X86Features.Parse for a feature name it does not know
+  - code: PLY3800
+    severity: error
+    exit: UnsupportedConstruct
+    title: undefined A32 encoding
+    message: "word <word> at <address> is not a defined <set> instruction"
+    rule: isa.arm32.undefined
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for a word the ARMv7-A ARM instruction set leaves UNDEFINED, including a conditional UDF and the unallocated encodings of condition 1111
+  - code: PLY3801
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated or misaligned A32 instruction
+    message: "instruction at <address> is truncated (<count> of <length> byte(s))"
+    rule: isa.arm32.truncated
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode when fewer than four bytes remain, or with "address <address> is not aligned to <alignment> for mode <mode>" for an address that is not a multiple of 4
+  - code: PLY3802
+    severity: warning
+    title: A32 instruction in an opaque group
+    message: "'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.arm32.opaque
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for the float-simd, atomic, system and dsp groups of spec/binary/arm32/instructions.yaml
+  - code: PLY3803
+    severity: error
+    exit: UnsupportedConstruct
+    title: UNPREDICTABLE A32 encoding
+    message: "word <word> at <address> is UNPREDICTABLE (<reason>)"
+    rule: isa.arm32.unpredictable
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for an encoding the Arm ARM calls UNPREDICTABLE (the PC where an operand may not be the PC, writeback to the transfer register, a should-be field that is not as the manual gives it) and for the SP or PC as a shifted register, which llvm-mc refuses
+  - code: PLY3804
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported ARM mode or byte order
+    message: "mode '<mode>' or byte order '<order>' is not supported for ISA 'arm32'"
+    rule: isa.arm32.mode
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for Thumb state or big-endian instructions; ArmDecoder.Disassemble for a mode other than arm
+  - code: PLY3805
+    severity: error
+    exit: UnsupportedConstruct
+    title: A32 instruction needs a CPU feature
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>'"
+    rule: isa.arm32.feature
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for SDIV and UDIV without ArmFeatures.Idiv
   - code: PLY3850
     severity: error
     exit: UnsupportedConstruct

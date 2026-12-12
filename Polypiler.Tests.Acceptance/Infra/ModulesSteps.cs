@@ -50,6 +50,7 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Backends.VBScript",
     "Polypiler.Core.Backends.VisualBasic",
     "Polypiler.Core.Frontends.AArch64",
+    "Polypiler.Core.Frontends.Arm32",
     "Polypiler.Core.Frontends.Batch",
     "Polypiler.Core.Frontends.Cpp",
     "Polypiler.Core.Frontends.Elf",
