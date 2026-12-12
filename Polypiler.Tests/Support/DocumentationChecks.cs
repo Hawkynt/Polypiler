@@ -160,9 +160,25 @@ internal static class DocumentationChecks {
   /// <summary>The six conditions of <c>docs/architecture/PARALLELIZATION.md</c> (#2246), each a section of its own.</summary>
   public static IReadOnlyList<string> ParallelizationConditions { get; } = ["Independence", "Exceptions", "Ordered effects", "Reductions", "Synchronization", "Placement"];
 
-  /// <summary>The section headings (<c>## …</c>, one level only, unlike <see cref="Headings"/>) of a Markdown text, in order.</summary>
+  /// <summary>The six strategies of <c>docs/architecture/VECTORIZATION.md</c> (#2244), each a section of its own.</summary>
+  public static IReadOnlyList<string> VectorizationStrategies { get; } = ["Native SIMD", "Vector<T>", "WebAssembly SIMD", "SWAR", "Retro", "Scalar"];
+
+  /// <summary>The five legality conditions every strategy of <c>docs/architecture/VECTORIZATION.md</c> states, each a bold item of its section (#2244).</summary>
+  public static IReadOnlyList<string> VectorizationConditions { get; } = ["Independence", "Exceptions", "Ordered effects", "Reductions", "Floating point"];
+
+  /// <summary>
+  /// The section headings (<c>## …</c>, one level only, unlike <see cref="Headings"/>) of a Markdown text, in order,
+  /// as they read: a heading written as a code span (<c>## `Vector&lt;T&gt;`</c>, so that the angle brackets
+  /// render) is its text without the backticks.
+  /// </summary>
   public static List<string> SectionHeadings(string markdown)
-    => [.. Regex.Matches(markdown, @"(?m)^## (.+?)\s*$").Select(match => match.Groups[1].Value)];
+    => [.. Regex.Matches(markdown, @"(?m)^## (.+?)\s*$").Select(match => HeadingText(match.Groups[1].Value))];
+
+  /// <summary>The conditions of <paramref name="required"/> that a section does not state as a bold list item (<c>- **Condition:**</c>).</summary>
+  public static List<string> MissingConditions(string section, IEnumerable<string> required)
+    => [.. required.Where(condition => !Regex.IsMatch(section, $@"(?m)^- \*\*{Regex.Escape(condition)}:\*\*"))];
+
+  private static string HeadingText(string heading) => heading.Length > 2 && heading[0] == '`' && heading[^1] == '`' ? heading[1..^1] : heading;
 
   /// <summary>The headings of <paramref name="required"/> that no section of a Markdown text has.</summary>
   public static List<string> MissingHeadings(string markdown, IEnumerable<string> required) {
@@ -170,9 +186,9 @@ internal static class DocumentationChecks {
     return [.. required.Where(heading => !headings.Contains(heading, StringComparer.Ordinal))];
   }
 
-  /// <summary>The text of a section (<c>## heading</c>) up to the next section, or empty when there is none.</summary>
+  /// <summary>The text of a section (<c>## heading</c>, or its heading as a code span) up to the next section, or empty when there is none.</summary>
   public static string Section(string markdown, string heading) {
-    var match = Regex.Match(markdown, $@"(?ms)^## {Regex.Escape(heading)}\s*$(.*?)(?=^## |\z)");
+    var match = Regex.Match(markdown, $@"(?ms)^## (?:{Regex.Escape(heading)}|`{Regex.Escape(heading)}`)\s*$(.*?)(?=^## |\z)");
     return match.Success ? match.Groups[1].Value : "";
   }
 

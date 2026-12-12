@@ -51,6 +51,11 @@ A cost is a mapping of `latency` and `size` (required) and `memory` and `allocat
 A missing `swar`, `simd`, `threads`, `gpu` or `npu` means the target has none; a missing `forms` lists no
 optional form.
 
+The cost model names the data paths of an element-wise operation after these keys: `scalar` always,
+`swar-<registerBits>` for the `swar` key and `simd-<width>` for each entry of `simd`. Which of them is legal for a
+loop, and how the legalizer chooses between native SIMD, `Vector<T>`, WebAssembly SIMD, SWAR, retro forms and
+scalar code, is the [vectorization guide](../../docs/architecture/VECTORIZATION.md).
+
 `Op.type` names an operation of the IR at a scalar type: `Op` is a member name of `IrBinaryOp`, `IrUnaryOp` or
 `IrIntrinsicOp` (`Xor`, `Negate`, `RotateLeft`, `PopCount`), `type` the lower-case name of a scalar `IrTypeKind`
 (`bool`, `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32`, `f64`). The element width of the type sets

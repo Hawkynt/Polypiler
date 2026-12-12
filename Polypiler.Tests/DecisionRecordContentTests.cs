@@ -61,6 +61,32 @@ public sealed class DecisionRecordContentTests {
     => Assert.That(SectionHeadings(Read("docs/architecture/PARALLELIZATION.md")).Where(ParallelizationConditions.Contains), Is.EqualTo(ParallelizationConditions));
 
   [Test]
+  public void VectorizationGuide_HasTheSixStrategiesInOrder()
+    => Assert.That(SectionHeadings(Read("docs/architecture/VECTORIZATION.md")).Where(VectorizationStrategies.Contains), Is.EqualTo(VectorizationStrategies));
+
+  [Test]
+  public void VectorizationGuide_StatesTheFiveConditionsForEveryStrategy() {
+    var guide = Read("docs/architecture/VECTORIZATION.md");
+    Assert.Multiple(() => {
+      foreach (var strategy in VectorizationStrategies)
+        Assert.That(MissingConditions(Section(guide, strategy), VectorizationConditions), Is.Empty, strategy);
+    });
+  }
+
+  [Test]
+  public void SectionHeadings_ReadAHeadingWrittenAsACodeSpanAsItsText()
+    => Assert.That(SectionHeadings("## `Vector<T>`\n## `\n## Plain `code` inside\n"), Is.EqualTo(new[] { "Vector<T>", "`", "Plain `code` inside" }));
+
+  [Test]
+  public void Section_FindsAHeadingWrittenAsACodeSpan()
+    => Assert.That(Section("## `Vector<T>`\nwide\n## B\nnarrow\n", "Vector<T>"), Does.Contain("wide").And.Not.Contain("narrow"));
+
+  [Test]
+  public void MissingConditions_NamesEachConditionNotStatedAsABoldItem()
+    => Assert.That(MissingConditions("- **Independence:** yes\n- **Exceptions** no colon\nText **Reductions:** inline\n", ["Independence", "Exceptions", "Reductions"]),
+      Is.EqualTo(new[] { "Exceptions", "Reductions" }));
+
+  [Test]
   public void MissingHeadings_NamesEachMissingSection()
     => Assert.That(MissingHeadings("# Title\n\n## Independence\n\n### Reductions\n\nText ## Placement\n", ["Independence", "Reductions", "Placement"]),
       Is.EqualTo(new[] { "Reductions", "Placement" }));
