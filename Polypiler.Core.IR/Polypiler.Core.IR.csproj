@@ -9,6 +9,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Float\Operations\*.cs" LogicalName="Polypiler.Core.IR.Float.Operations.%(Filename).cs" />
     <EmbeddedResource Include="Helpers\Operations\*.cs" LogicalName="Polypiler.Core.IR.Helpers.Operations.%(Filename).cs" />
+    <EmbeddedResource Include="Helpers\Runtime\*.cs" LogicalName="Polypiler.Core.IR.Helpers.Runtime.%(Filename).cs" />
   </ItemGroup>
 
   <ItemGroup>

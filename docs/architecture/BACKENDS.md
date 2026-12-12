@@ -107,6 +107,7 @@ and why:
 | --- | --- |
 | `Polypiler.Core.Backends.CSharp/Helpers/CSharpHelper.cs` | The type of a C# helper written as source lines, which the exceptions of the C# backend are made of. |
 | `Polypiler.Core.Backends.CSharp/Helpers/CSharpHelpers.cs` | `Ignore<T>` stands in for the discard C# 7 brought, `Fill<T>` and `Clear` for `Array.Fill` and `Array.Clear` on any element type: a generic of the target's language, where the library has a helper per type. |
+| `Polypiler.Core.Backends.CSharp/Helpers/Limbs.cs` | The limb access `Limb` and `WithLimb` of the narrow test profile `narrow8` (ADR 0303): a byte target addresses one limb of a value, which C# writes on the `uint` or `ulong` that holds the limbs; it moves bits without computing on them. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Views.cs` | Below .NET Standard 2.1 a view is an `ArraySegment<T>`; its helpers work on that representation, which the IR does not see. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Collections/CSharpCollectionClasses.cs` | The nested classes the keyed collections are where .NET's do not order or compare as the IR says: a representation of the target. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Host/CSharpHostFiles.cs` | The nested classes `HostFile` and `IoError`, `HostStreams`, and `HostClock` (the clock of #2067 on `DateTime`, `Stopwatch` and `Thread.Sleep`): the host files of ADR 0010 (#1760) on `FileStream`, the encodings and newline handlings as the IR states them, and the host-neutral error - the target's own runtime, which no IR function can express. |
@@ -159,11 +160,16 @@ the exception a trap of a class throws, with the class's default message (ADR 00
 
 ## Runtime synthesis
 
-**Status:** decided by [ADR 0301](../adr/0301-runtime-synthesis.md); not implemented yet. The first
-migration is the integer arithmetic of the DOS Batch profile
-([#2233](https://github.com/Hawkynt/Polypiler/issues/2233), [#2234](https://github.com/Hawkynt/Polypiler/issues/2234)), over the
-nibble table lookups that [ADR 0303](../adr/0303-batch-runtime-primitives.md) makes the primitives of
-`dos622`, with a limb library generic in the limb width.
+**Status:** decided by [ADR 0301](../adr/0301-runtime-synthesis.md); the first feature is implemented.
+The integer arithmetic of 32 and 64 bits over narrow limbs is the runtime library
+`Polypiler.Core.IR/Helpers/Runtime/IntegerLimbs.cs`, generic in the limb width, which
+`NarrowIntegerLibrary` legalizes into ([#2233](https://github.com/Hawkynt/Polypiler/issues/2233),
+[O0075](../optimizations/O0075-wide-integer-legalization.md#narrow-limbs)); the C# test profile `narrow8`
+(.NET 10 with integer arithmetic on bytes only) runs it end to end. Its first target is the DOS Batch
+profile ([#2234](https://github.com/Hawkynt/Polypiler/issues/2234)), over the nibble table lookups that
+[ADR 0303](../adr/0303-batch-runtime-primitives.md) makes the primitives of `dos622`, at the limb width 4.
+The primitives such a profile writes itself are the limb access `Limb` and `WithLimb`, the operations whose
+operands lie within a byte, and the conversions that only move limbs.
 
 The library above replaces an *operation* the profile lacks. A *feature* the profile lacks - classes
 and dispatch, closures, exceptions, coroutines, allocation, integers wider than the target's,

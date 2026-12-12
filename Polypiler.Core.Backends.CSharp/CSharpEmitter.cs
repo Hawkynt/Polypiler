@@ -316,6 +316,12 @@ public static partial class CSharpEmitter {
   private static LibraryRewrite Rewrite(CSharpProfile profile, FloatMode mode, CSharpCapabilities table) {
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, mode, table));
     var helpers = Helpers(profile, table);
+    if (profile.LimbWidth is { } width) {
+      // A test profile with a narrow widest integer: its integer arithmetic comes from the limbs of the runtime library.
+      var limbs = NarrowIntegerLibrary.Rewrite(width);
+      return (expression, calls) => floats(expression, calls) ?? limbs(expression, calls) ?? helpers(expression, calls);
+    }
+
     return (expression, calls) => floats(expression, calls) ?? helpers(expression, calls);
   }
 

@@ -553,8 +553,9 @@ public sealed class CSharpCapabilitiesTests {
     // The helpers of the collections take the nested classes of the collections (#1328), which are C# 2 as well.
     string[] classes = [CSharpCollectionClasses.KeyedSlots, CSharpCollectionClasses.FloatKeys, CSharpCollectionClasses.SingleKeys];
     var text = $"public static class Helpers {{\n\n{string.Join("\n\n", helpers.Select(helper => "  " + string.Join("\n  ", helper.Lines(helper.Name))).Concat(classes))}\n\n}}\n";
-    // The operations are helpers of the library now; what stays with the backend is the language and the runtime it stands in for.
-    Assert.That(helpers, Has.Count.EqualTo(36));
+    // The operations are helpers of the library now; what stays with the backend is the language and the runtime it stands in for,
+    // and the limb access of the narrow test profiles (#2233), four helpers.
+    Assert.That(helpers, Has.Count.EqualTo(40));
     var span = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpViewHelpers.StoreSpan.Lines("StoreSpan"))}\n\n}}\n";
     Assert.That(GeneratedCSharp.ComplaintsFor(span, "netstandard2.1", "8"), Is.Empty, span);
     var big = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpBigIntegerHelpers.BigToDouble.Lines("BigToDouble"))}\n\n}}\n";

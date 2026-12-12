@@ -1255,7 +1255,23 @@ public enum IrIntrinsicOp {
   StreamClose,
 
   /// <summary><c>stream&lt;T, c&gt; → stream&lt;T, c'&gt;</c>: the same stream as a type with a subset <c>c'</c> of its capabilities.</summary>
-  StreamRestrict
+  StreamRestrict,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width) → u8</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the limb of
+  /// <c>width</c> bits (1 to 8) from bit <c>position</c> on, at the bottom of the byte; bits above the
+  /// type read as 0, and a position outside the type or a width outside 1 to 8 gives 0. A profile whose
+  /// widest native integer is narrower than the type reads its limbs with it (ADR 0303); it never traps.
+  /// </summary>
+  Limb,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width, u8 limb) → T</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the
+  /// value with its <c>width</c> bits from bit <c>position</c> on replaced by the lowest bits of
+  /// <c>limb</c>, the inverse of <see cref="Limb"/>; bits above the type are dropped, and a position
+  /// outside the type or a width outside 1 to 8 gives the value unchanged. It never traps.
+  /// </summary>
+  WithLimb
 
 }
 

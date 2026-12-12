@@ -26,12 +26,22 @@ public sealed class LibraryCalls : IIntrinsicLibrary {
   private readonly Func<string, IReadOnlyList<IrExpr>, IrCall> _call;
   private readonly Func<string, IrFunction> _signature;
   private readonly Func<IrExpr, IrExpr> _legalize;
+  private readonly Func<IrExpr?> _parent;
 
-  internal LibraryCalls(Func<string, IReadOnlyList<IrExpr>, IrCall> call, Func<string, IrFunction> signature, Func<IrExpr, IrExpr> legalize) {
+  internal LibraryCalls(Func<string, IReadOnlyList<IrExpr>, IrCall> call, Func<string, IrFunction> signature, Func<IrExpr, IrExpr> legalize, Func<IrExpr?> parent) {
     this._call = call;
     this._signature = signature;
     this._legalize = legalize;
+    this._parent = parent;
   }
+
+  /// <summary>
+  /// The expression the one being rewritten is an operand of, as it stood before its operands were
+  /// legalized; <see langword="null"/> where it is the expression of a statement. A rewrite reads it
+  /// where what the target computes depends on how the value is used, as a sum of two bytes that is
+  /// cut back to a byte at once.
+  /// </summary>
+  public IrExpr? Parent => this._parent();
 
   /// <summary>
   /// An expression a rewrite builds of other operations, legalized as the module is: its nodes that
@@ -134,7 +144,10 @@ public static class LibraryLegalization {
     /// <summary>Whether a rewrite replaced an expression by one that calls no function of the libraries.</summary>
     public bool Changed { get; private set; }
 
-    private LibraryCalls Calls => this._calls ??= new(this.CallOf, this.Signature, this.Expression);
+    private LibraryCalls Calls => this._calls ??= new(this.CallOf, this.Signature, this.Expression, () => this._parent);
+
+    /// <summary>The expression whose operands are being legalized, while they are.</summary>
+    private IrExpr? _parent;
 
     public IrFunction Function(IrFunction function) => function with { Body = this.Block(function.Body) };
 
@@ -268,7 +281,15 @@ public static class LibraryLegalization {
     }
 
     private IrExpr Expression(IrExpr expression) {
-      var operands = this.Operands(expression);
+      var parent = this._parent;
+      this._parent = expression;
+      IrExpr operands;
+      try {
+        operands = this.Operands(expression);
+      } finally {
+        this._parent = parent;
+      }
+
       try {
         if (rewrite(operands, this.Calls) is { } replaced) {
           this.Changed = true;

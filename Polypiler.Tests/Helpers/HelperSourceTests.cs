@@ -39,7 +39,16 @@ public sealed class HelperSourceTests {
       // A helper that takes a function value is checked by the tests of its operation, which pass one (StableSort: IrSequenceOpsTests).
       .Where(method => !method.GetParameters().Any(parameter => typeof(Delegate).IsAssignableFrom(parameter.ParameterType)))
       .OrderBy(method => method.Name, StringComparer.Ordinal)
-      .Select(method => new TestCaseData(method.Name).SetArgDisplayNames(method.Name));
+      .Select(method => Heavy(method.Name)
+        ? new TestCaseData(method.Name).SetArgDisplayNames(method.Name).SetCategory("Slow").SetCategory("Exhaustive")
+        : new TestCaseData(method.Name).SetArgDisplayNames(method.Name));
+
+  /// <summary>
+  /// The products, quotients and remainders of the limb library (#2233), whose interpreted import takes
+  /// minutes under the coverage collector; NarrowIntegerLegalizationTests interprets them on a slice.
+  /// </summary>
+  private static bool Heavy(string name)
+    => name.Contains("Limbs", StringComparison.Ordinal) && (name.StartsWith("Multiply", StringComparison.Ordinal) || name.StartsWith("Divide", StringComparison.Ordinal) || name.StartsWith("Remainder", StringComparison.Ordinal));
 
   [TestCaseSource(nameof(Methods))]
   public void CompiledHelper_ComputesWhatItsImportComputes(string name) {
@@ -90,6 +99,18 @@ public sealed class HelperSourceTests {
 
     if (type == typeof(float))
       return [.. _numbers.Select(number => (object)(float)number)];
+
+    // The limb library of the runtime (#2233): a limb width divides 8, a source width is a multiple of it.
+    // The interpreted import runs 1- and 2-bit limbs 16 to 64 times longer than 4-bit ones on the same
+    // code; IntegerLimbsTests checks every width of the library against .NET.
+    if (type == typeof(byte) && parameter.Name is "width")
+      return [(byte)8, (byte)4];
+
+    if (type == typeof(byte) && parameter.Name is "from")
+      return [(byte)8, (byte)16, (byte)32];
+
+    if (type == typeof(byte))
+      return [.. new[] { 0, 1, 2, 3, 7, 8, 15, 16, 31, 32, 63, 64, 127, 128, 200, 255 }.Select(value => (object)(byte)value)];
 
     if (type == typeof(int) && parameter.Name is "bits" or "width")
       return [8, 16];

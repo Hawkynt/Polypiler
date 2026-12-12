@@ -201,7 +201,7 @@ public static class IrPurity {
     IrIntrinsicOp.RotateLeft, IrIntrinsicOp.RotateRight, IrIntrinsicOp.PopCount, IrIntrinsicOp.LeadingZeroCount, IrIntrinsicOp.TrailingZeroCount,
     IrIntrinsicOp.Parity, IrIntrinsicOp.ByteSwap, IrIntrinsicOp.BitReverse, IrIntrinsicOp.Min, IrIntrinsicOp.Max, IrIntrinsicOp.AbsWrap, IrIntrinsicOp.MulHigh,
     IrIntrinsicOp.Sign, IrIntrinsicOp.Log2, IrIntrinsicOp.IsolateLowestSet, IrIntrinsicOp.ClearLowestSet, IrIntrinsicOp.MaskToLowestSet,
-    IrIntrinsicOp.HighWord, IrIntrinsicOp.JoinWords
+    IrIntrinsicOp.HighWord, IrIntrinsicOp.JoinWords, IrIntrinsicOp.Limb, IrIntrinsicOp.WithLimb
   ];
 
   /// <summary>
