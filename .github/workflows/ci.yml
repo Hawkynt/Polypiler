@@ -642,6 +642,22 @@ jobs:
         run: dotnet test Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release --no-build --filter "TestCategory=Layer.corpus" --logger "trx;LogFileName=layer-corpus.trx" --logger "console;verbosity=detailed" --results-directory artifacts
       - name: report capabilities --check
         run: $TOOLING report capabilities --gates artifacts/gates --check
+      # run.json beside the gate records (spec/schemas/run-description.schema.json): the leg, the commit
+      # the records name, this run and the versions the toolchain probe reported. The nightly's
+      # dashboard job folds the legs into the compatibility dashboard (#637).
+      - name: describe run
+        if: always()
+        env:
+          LEG: ${{ matrix.os == 'windows-latest' && 'windows-x64' || 'linux-x64' }}
+        run: |
+          mkdir -p artifacts
+          toolchains=""
+          if [ -f artifacts/probe.txt ]; then
+            toolchains=$(sed -n 's/^\([a-z0-9][a-z0-9.-]*\) [A-Za-z]* expected=[^ ]* actual=\([^ ]*\).*/"\1": "\2"/p' artifacts/probe.txt | paste -sd, -)
+          fi
+          printf '{\n  "schemaVersion": 1,\n  "leg": "%s",\n  "commit": "%s",\n  "runId": "%s",\n  "runUrl": "%s/%s/actions/runs/%s",\n  "os": "%s",\n  "finishedAt": "%s",\n  "toolchains": {%s}\n}\n' \
+            "$LEG" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$RUNNER_OS" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$toolchains" > artifacts/run.json
+          cat artifacts/run.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

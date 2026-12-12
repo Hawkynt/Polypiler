@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/dashboard.schema.json",
+  "title": "Compatibility dashboard",
+  "description": "dashboard.json: per language pair and CI leg the gate state the leg's records of one commit prove, written by polypiler-tooling report dashboard (#637, PRD §8 P4, §23.6). A pair without a record in a leg is 'not run' there; its summary is the lowest state among the legs that ran it, 'planned' when none did.",
+  "type": "object",
+  "required": ["schemaVersion", "commit", "generatedFrom", "pairs"],
+  "additionalProperties": false,
+  "$defs": {
+    "state": { "enum": ["planned", "parsed", "lifted", "recognized", "proved", "legalized", "emitted", "compiled", "executed", "verified", "performance-validated"] }
+  },
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "generatedFrom": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["leg", "runId", "runUrl", "finishedAt", "toolchains"],
+        "additionalProperties": false,
+        "properties": {
+          "leg": { "type": "string", "minLength": 1 },
+          "runId": { "type": "string", "minLength": 1 },
+          "runUrl": { "type": "string", "minLength": 1 },
+          "finishedAt": { "type": "string", "minLength": 1 },
+          "toolchains": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      }
+    },
+    "pairs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "sourceProfile", "targetProfile", "summary", "cells"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string", "minLength": 1 },
+          "to": { "type": "string", "minLength": 1 },
+          "sourceProfile": { "type": "string", "minLength": 1 },
+          "targetProfile": { "type": "string", "minLength": 1 },
+          "summary": { "$ref": "#/$defs/state" },
+          "cells": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["state", "fixtures", "runUrl"],
+              "additionalProperties": false,
+              "properties": {
+                "state": { "anyOf": [{ "$ref": "#/$defs/state" }, { "const": "not run" }] },
+                "fixtures": { "type": "integer", "minimum": 0 },
+                "runUrl": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

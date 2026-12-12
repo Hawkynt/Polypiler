@@ -83,7 +83,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0083](PLY0083.md) (reserved) | error | 2 (UsageError) | `<reason>` | CLI-RECOVER |
 | [PLY0084](PLY0084.md) (reserved) | error | 9 (MissingDependency) | `<reason>` | CLI-RECOVER |
 | [PLY0085](PLY0085.md) (reserved) | error | 2 (UsageError) | `<reason>` | CLI-PACKAGE |
-| [PLY0090](PLY0090.md) (reserved) | error | 1 (EnvironmentError) | `<reason>` | INFRA-DASHBOARD |
+| [PLY0090](PLY0090.md) | error | 1 (EnvironmentError) | `dashboard evidence missing or stale: <reason>` | INFRA-DASHBOARD |
 | [PLY0091](PLY0091.md) | error | 1 (EnvironmentError) | `<reason>` | INFRA-DEVDOCS |
 
 ## PLY0100–PLY0199 · ir
