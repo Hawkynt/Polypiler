@@ -3,9 +3,11 @@
 <!-- status: implemented (prototype) -->
 > **Status: implemented (prototype).** `WideIntegerLibrary` (`Polypiler.Core.Legalize`) legalizes the 64-bit
 > integers of a JavaScript profile below ECMAScript 2020, which has no `BigInt`, into two 32-bit limbs
-> ([#1358](https://github.com/Hawkynt/Polypiler/issues/1358)). Wider integers, other limb widths and other
-> targets stay [#263](https://github.com/Hawkynt/Polypiler/issues/263). It is a legalization and cannot be
-> switched off.
+> ([#1358](https://github.com/Hawkynt/Polypiler/issues/1358)). `NarrowIntegerLibrary` legalizes the integers of
+> 32 and 64 bits of a profile whose widest native integer is a byte into limbs of 8 or 4 bits
+> ([#2233](https://github.com/Hawkynt/Polypiler/issues/2233), [ADR 0303](../adr/0303-batch-runtime-primitives.md)),
+> proven on the C# test profile `narrow8`. Integers wider than 64 bits and the remaining targets stay
+> [#263](https://github.com/Hawkynt/Polypiler/issues/263). It is a legalization and cannot be switched off.
 
 ## What it does
 
@@ -43,6 +45,33 @@ What the profile writes itself is the representation: a 64-bit integer is the ob
 limbs, `HighWord` is `.hi`, `JoinWords` the object literal, the low limb `.lo`, a change of signedness
 changes nothing. A switch over a 64-bit value compares the text of the limbs, a record compares the two
 limbs of a field, a keyed collection keys by their text.
+
+### Narrow limbs
+
+A byte machine (6502, Z80) or DOS Batch, whose digit variables hold four bits, has no 32-bit integer at all.
+For such a profile the operations on 32 and on 64 bits are helpers of the runtime library
+(`Polypiler.Core.IR/Helpers/Runtime/IntegerLimbs.cs`, [ADR 0301](../adr/0301-runtime-synthesis.md)), written
+once with the limb width as a parameter: 8 bits for a byte machine and the test profile `narrow8`, 4 bits for
+Batch (a limb held in a byte with the range `[0, 15]`). The IR has two operations for them: `Limb` reads the
+limb of a width of 1 to 8 bits at a bit position of a `u32` or `u64`, `WithLimb` replaces it; neither traps.
+A helper computes on `byte` and `bool` alone, every operation on values within a byte and every result that
+may leave one cut back at once, so that it is one operation of the target's narrowest integer:
+
+| Operation | Helper (suffix `32` or `64`, last argument the limb width) |
+| --- | --- |
+| `+`, `-`, unary `-`, `~`, `&`, `\|`, `^` | `AddLimbs`, `SubtractLimbs`, `NegateLimbs`, `NotLimbs`, `AndLimbs`, `OrLimbs`, `XorLimbs`: carries and borrows from the lowest limb up |
+| `<<`, `>>`, `>>>` (count modulo the width, its lowest byte passed) | `ShiftLeftLimbs`, `ShiftRightArithmeticLimbs`, `ShiftRightLogicalLimbs`: whole limbs, then the bits within one |
+| `==`, `!=`, the orders | `CompareLimbs`, a byte: 0 less, 1 equal, 2 greater, the sign bits flipped for signed values; `OrderLimbs` for a generic order |
+| `*` | `MultiplyLimbs`: the schoolbook product, the high limb of each partial product by `LimbProductHigh` |
+| `/`, `%` | `DivideSignedLimbs`, `RemainderSignedLimbs`, `DivideUnsignedLimbs`, `RemainderUnsignedLimbs`: bit by bit |
+| checked `+`, `-`, `*` | `AddChecked*Limbs`, `SubtractChecked*Limbs`, `MultiplyChecked*Limbs` |
+| a signed integer widened | the zero-extension, then `SignExtendLimbs` fills the limbs above with the sign |
+
+An operation whose integer operands all lie within a byte (a constant, a byte widened, an operation of such
+values) is kept: it is the target's own. A conversion that drops limbs, fills with zero limbs or reinterprets
+them is the representation and kept as well; a checked conversion, an intrinsic and a step use the libraries
+of the operations, whose own arithmetic is legalized into limbs in turn. `NarrowIntegerLibrary.Wider` lists
+what a legalized module computes beyond a byte, and finds nothing in the library or in what it legalizes.
 
 The helpers are then optimised like the program: inlining (O0006), propagation (O0003), folding (O0001)
 and dead-code removal (O0005) specialise them to their calls, so that an operand whose limb is a constant
@@ -88,6 +117,8 @@ function F(x) {
 
 - The profile has no `BigInt` (ECMAScript 5 to 2019) and the capability table replaces it with the pairs of
   halves. A table without that replacement has no 64-bit integer at all, which the backend reports.
+- Narrow limbs: the profile's widest native integer is narrower than 32 bits (`narrow8`; the Batch profile
+  `dos622` with #2234), for every operation on 32 or 64 bits whose operands do not all lie within a byte.
 - The node is an operation on `i64` or `u64`, or on an enum of 64 bits: a binary or unary operator, a
   conversion from or to a 64-bit integer other than the low limb and the change of signedness, a step, a
   generic equality or order, `HasFlag`.
@@ -104,6 +135,14 @@ the C# compiler, computes what its import computes. `WideIntegerScenarioTests` (
 with the interpreter on every call at ECMAScript 5, with the passes and without the inlining. The proof
 obligations of the target state stay [#263](https://github.com/Hawkynt/Polypiler/issues/263).
 
+Narrow limbs: `IntegerLimbsTests` runs every helper as .NET at the limb widths 8 and 4 against .NET's own
+arithmetic - every pair of 8-bit operands, every 16-bit value, the shift counts at the limb and the type
+boundaries, the traps, and 1 000 000 random pairs at 32 and at 64 bits with the seed 75.
+`NarrowIntegerLegalizationTests` gives every operator, conversion, step and intrinsic, legalized at both
+widths, the value or the trap of the operation in the interpreter, with nothing computed beyond a byte. The
+feature `tests/features/intrinsics/int-limbs8.feature` translates the CRC-32 fixture with `narrow8` and runs
+it.
+
 ## When it must not fire
 
 - Carry by signed comparison: `0x00000000_FFFFFFFF + 1` — the low limb wraps to 0 and `0 < 0xFFFFFFFF` must be evaluated unsigned; signed it is false (−1) and the carry is lost. `Add64` compares the `uint` limbs.
@@ -112,6 +151,11 @@ obligations of the target state stay [#263](https://github.com/Hawkynt/Polypiler
 - Signed comparison of `−1` (`0xFFFFFFFF_FFFFFFFF`) and `0`: comparing the top limb unsigned says −1 is larger. `CompareSigned64` compares the high limbs as `int`.
 - The smallest value divided by −1, and its remainder: both trap, as the IR's division does, after the check of the divisor.
 - A profile with `BigInt`: the operations are the level's own, nothing is legalized.
+- Narrow limbs, a carry out of a full limb: `0xFF + 0x01 + carry` wraps within the byte. `AddLimbs` tests the
+  carry as `a > mask - b`, which no limb width overflows, never by the wrapped sum.
+- Narrow limbs, an operation kept on bytes whose result leaves a byte: `(a + b) + c` on three bytes needs nine
+  bits for the inner sum. Only an operation whose operands all lie within a byte is kept; the outer sum is
+  legalized, and the library cuts every inner result back to a byte.
 
 ## Switching it off
 
