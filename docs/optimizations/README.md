@@ -7,7 +7,7 @@ the page then describes what the code does rather than what is planned. The fami
 "Loop transformations" on are borrowed from PB-Compiler; the [catalog](pb-compiler-catalog.md)
 maps every one of its optimization documents to the page here that covers it.
 
-**35 of 294 implemented** - in the pass pipeline of `translate` (#1307), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
+**36 of 295 implemented** - in the pass pipeline of `translate` (#1307), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
 
 ## General passes
 
@@ -261,6 +261,7 @@ maps every one of its optimization documents to the page here that covers it.
 - [ ] [O0374](O0374-float-classification-simplification.md) — Fold floating-point comparisons and class tests decided by sign, finiteness and NaN facts (P3)
 - [ ] [O0375](O0375-mixed-precision-narrowing.md) — Execute a binary32 operation that was widened to binary64 and rounded back directly in binary32 (P3)
 - [ ] [O0376](O0376-overflow-check-coalescing.md) — Replace the overflow checks of a straight-line chain of operations by one test of their combined flags (P3)
+- [x] [O0602](O0602-equality-saturation.md) — Saturate pure expression regions in an e-graph and extract the cheapest form under the profile's cost model (P2)
 
 ## Interprocedural
 
