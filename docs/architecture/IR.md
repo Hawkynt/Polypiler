@@ -112,6 +112,19 @@ machine level. Values cross the boundary as they cross `IrInterpreter.Call`. The
 `tests/fixtures/dataflow` each have a C# tree equivalent beside them, and every function agrees with
 `IrInterpreter` on it.
 
+**Back to the tree.** `DirToTree.Structure(function, diagnostics)` structures a DIR function into the tree
+that every backend prints, by the dominator-tree algorithm of Ramsey ("Beyond Relooper", ICFP 2022). A
+loop header heads `while (true)`; a block that merge blocks follow is `do { … } while (false)`, the merge
+blocks after it, latest outermost; an edge back to a header is `continue`, an edge to a merge block is
+`break`, and an exit past an inner loop or switch sets an exit local and is taken again after it. A
+`switch` with one case is an `if`. Block parameters become locals, which every edge assigns in parallel:
+copies are ordered so that none reads a local already overwritten, and a cycle goes through one
+temporary. Every other value is a local assigned once, constants stay inline, and origins carry over. An
+irreducible graph, a structured form larger than 64 units (tree nodes) per instruction plus 10 000, or
+constructs nested deeper than 256, give the whole function as one dispatch loop, `while (true) switch
+(label)` with one section per block, reported as `PLY4103` (info). The irreducible fixtures are in
+`tests/fixtures/dataflow/irreducible/`.
+
 ## Core data model
 
 - **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes; nothing converts to or from it yet (see [IR levels](#ir-levels)).

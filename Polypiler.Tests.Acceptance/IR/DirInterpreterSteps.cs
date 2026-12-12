@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Acceptance.IR;
 public sealed class DirInterpreterSteps {
 
   /// <summary>The loop of the scenario of <c>ir-dir-core.feature</c>.</summary>
-  private const string Sum = """
+  internal const string Sum = """
     fn sum(n: i32) -> i32 {
     entry: jump loop(0, 0)
     loop(i: i32, s: i32):
