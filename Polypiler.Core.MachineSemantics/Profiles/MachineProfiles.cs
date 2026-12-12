@@ -12,7 +12,7 @@ namespace Polypiler.Core.MachineSemantics.Profiles;
 /// <summary>
 /// Reads machine profile documents (#1024): JSON as <c>spec/schemas/machine-profile.schema.json</c>
 /// describes it, with every address a string in decimal, <c>0x…</c> or <c>$…</c>, and the built-in
-/// profiles <c>c64</c> and <c>mos6502-bare</c>. A malformed document is <c>PLY3400</c>, an entry point or
+/// profiles <c>c64</c>, <c>mos6502-bare</c> and <c>z80-bare</c>. A malformed document is <c>PLY3400</c>, an entry point or
 /// load address beyond <c>0xFFFF</c> <c>PLY3402</c>; nothing is defaulted that the document must state.
 /// </summary>
 public static class MachineProfiles {
@@ -21,9 +21,9 @@ public static class MachineProfiles {
   public const string Mos6502 = "mos6502";
 
   /// <summary>The IDs of the built-in profiles.</summary>
-  public static IReadOnlyList<string> BuiltInIds { get; } = ["c64", "mos6502-bare"];
+  public static IReadOnlyList<string> BuiltInIds { get; } = ["c64", "mos6502-bare", "z80-bare"];
 
-  private static readonly string[] _properties = ["id", "cpu", "loadAddress", "entryPoints", "regions", "initial", "externals", "freeZeroPage"];
+  private static readonly string[] _properties = ["id", "cpu", "loadAddress", "entryPoints", "regions", "initial", "externals", "freeZeroPage", "ports"];
 
   /// <summary>Reads a built-in profile.</summary>
   /// <param name="id">The profile, one of <see cref="BuiltInIds"/>.</param>
@@ -168,7 +168,17 @@ public static class MachineProfiles {
         return end >= start ? new ZeroPageSpan((byte)start, (byte)end) : throw new ProfileProblem($"{at}: end {Hex(end)} lies before start {Hex(start)}");
       }) : [];
 
-      return new(id, cpu, load, entries, regions, initial, externals, free) { UnstatedExecutable = unstated.ToImmutable() };
+      var ports = keys.TryGetValue("ports", out var portsElement) ? List(portsElement, "ports", (element, at) => {
+        var port = Properties(element, at, "name", "start", "end");
+        var name = Text(Required(port, at, "name"), at + ".name");
+        var start = Address(Required(port, at, "start"), at + ".start", 0xFFFF);
+        var end = Address(Required(port, at, "end"), at + ".end", 0xFFFF);
+        return end >= start ? new PortRange(name, (ushort)start, (ushort)end) : throw new ProfileProblem($"{at}: end {Hex(end)} lies before start {Hex(start)}");
+      }) : [];
+      if (ports.GroupBy(port => port.Name, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } twice)
+        throw new ProfileProblem($"port range '{twice.Key}' is named twice");
+
+      return new(id, cpu, load, entries, regions, initial, externals, free) { UnstatedExecutable = unstated.ToImmutable(), Ports = ports };
     }
 
     private static Dictionary<string, JsonElement> Properties(JsonElement element, string at, params string[] allowed) {

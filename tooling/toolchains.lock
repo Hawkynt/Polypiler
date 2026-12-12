@@ -92,6 +92,11 @@
 #               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
 #               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
 #               an external process.
+#   z88dk       the independent Z80 assembler and disassembler of the Z80 decoder (#1052): z88dk-z80asm and
+#               z88dk-dis of the release v2.5, built from its source archive z88dk-src-2.5.tgz by the BASIC
+#               layer (tooling/ci/basic/install.sh) and on the development host. The assembler reports no
+#               release number, only its build "26997-37960a1a59-20261111", which is that release's and is the
+#               pin. Clarified Artistic License; used only as an external process.
 #   netfx       the .NET Framework of the windows-latest runner (windows-2025-vs2026 image 20261207.335.1:
 #               4.8.9363.0), as Windows PowerShell's RuntimeInformation.FrameworkDescription names it. The
 #               workflow cost-bench.yml runs the net2.0 cost harness on it, standing in for CLR 2.0 (#2201).
@@ -595,4 +600,12 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: MIT
     source: https://github.com/Z3Prover/z3/releases
+    oracleOnly: true
+  z88dk:
+    version: "26997-37960a1a59-20261111"
+    probe: [z88dk-z80asm]
+    versionPattern: '^Z80 Macro Assembler (?<version>\S+)'
+    platforms: [linux]
+    licence: ClArtistic
+    source: https://github.com/z88dk/z88dk/releases/tag/v2.5
     oracleOnly: true

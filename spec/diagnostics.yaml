@@ -3557,6 +3557,33 @@ codes:
     area: mos65xx
     owner: ISA-6502-ORACLE
     surfaces: "Py65Oracle.Run for a machine vector file whose isa is not mos6502, a program whose mode is not nmos, or a vector whose initial SP leaves no room for the return address the driver pushes"
+  - code: PLY3501
+    severity: error
+    exit: UnsupportedConstruct
+    title: undocumented Z80 encoding
+    message: "$<address>: <bytes> is an undocumented Z80 encoding"
+    rule: z80.decode.undocumented
+    area: z80-8080-68000
+    owner: "#1052"
+    surfaces: "Z80Decoder.Decode, Disassemble and Sweep at a row spec/binary/z80/instructions.yaml marks documented: false (SLL, the IXH/IXL/IYH/IYL forms) or at an ED, DD CB or FD CB encoding without a row"
+  - code: PLY3502
+    severity: error
+    exit: InvalidSource
+    title: truncated Z80 instruction
+    message: "$<address>: instruction is truncated after <count> byte(s)"
+    rule: z80.decode.truncated
+    area: z80-8080-68000
+    owner: "#1052"
+    surfaces: "Z80Decoder.Decode, Disassemble and Sweep when the bytes end inside a prefix, a displacement, an opcode or an immediate"
+  - code: PLY3503
+    severity: error
+    exit: UnsupportedConstruct
+    title: Z80 prefix without documented effect
+    message: "$<address>: prefix $<prefix> has no documented effect on $<byte>"
+    rule: z80.decode.prefix
+    area: z80-8080-68000
+    owner: "#1052"
+    surfaces: "Z80Decoder.Decode, Disassemble and Sweep at a DD or FD byte followed by another prefix (DD, FD, ED) or by an opcode the prefix does not change"
   - code: PLY3602
     severity: error
     exit: UnsupportedConstruct
