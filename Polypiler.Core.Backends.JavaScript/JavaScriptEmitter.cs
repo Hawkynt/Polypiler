@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.JavaScript.Passes;
 using Polypiler.Core.Backends.JavaScript.Printing;
 using Polypiler.Core.Backends.JavaScript.Syntax;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.JavaScript;
@@ -117,6 +118,9 @@ public static partial class JavaScriptEmitter {
     var table = capabilities ?? JavaScriptCapabilities.Standard;
     module = SequenceFusion.Run(module);
     var problems = IrVerifier.Verify(module);
+    if (problems.Count == 0)
+      module = ReferenceLegalization.Exported(module);
+
     var writer = new Writer(profile, table, mode) { Naming = problems.Count > 0 ? new([], new HashSet<string>(), true) : Named(module, profile, table, mode) };
     var program = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -166,10 +170,13 @@ public static partial class JavaScriptEmitter {
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {use.Function}" })];
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
-    var references = IrReferences.Of(module);
-    if (references.Count > 0)
-      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {function}" })];
+    // JavaScript has no reference to storage: a parameter passed by reference is a box of two closures
+    // (#1997, ADR 0013), which a caller outside the module cannot pass to an exported function.
+    var exported = ReferenceLegalization.UnexportableReferences(module);
+    if (exported.Count > 0)
+      return [.. exported.Select(function => InexpressibleDescriptor.At($"'ref or out parameter of an exported function' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {function}" })];
+
+    module = ReferenceLegalization.Exported(module);
 
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);

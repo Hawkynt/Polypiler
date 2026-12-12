@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Frontends.Perl;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Prototype;
+using Polypiler.Tests.Acceptance.Python;
+using Reqnroll;
+
+namespace Polypiler.Tests.Acceptance.IR;
+
+/// <summary>The steps of <c>tests/features/ir/ir-storage-references.feature</c> and <c>ir-storage-references-python.feature</c>.</summary>
+[Binding, Scope(Feature = "Storage references"), Scope(Feature = "Storage references in Python")]
+public sealed class StorageReferenceSteps {
+
+  /// <summary>Every call of the fixture: each place, the aliasing, out and in, and the bounds trap where a reference is bound.</summary>
+  private static readonly PrototypeCall[] _fixtureCalls = [
+    new("Local", [1]), new("Element", [0]), new("Element", [2]), new("Field", [4]), new("Static", [3]),
+    new("Aliased", [1]), new("Out", [9]), new("Out", [8]), new("In", [5]), new("Outside", [2]), new("Outside", [1])
+  ];
+
+  private static readonly Type _compiled = typeof(Polypiler.Fixtures.Prototype.References.StorageReferences);
+
+  private IrModule? _module;
+  private PrototypeCall[] _calls = [];
+  private IReadOnlyList<string> _outcomes = [];
+
+  private IrModule Module => this._module ?? throw new AssertionException("no module was given");
+
+  /// <summary>The fixture, imported by the C# frontend.</summary>
+  [Given("^the prototype fixture \"(.*)\"$")]
+  public void Fixture(string fixture) {
+    this._module = PrototypeFixture.Imported(fixture);
+    this._calls = _fixtureCalls;
+  }
+
+  /// <summary>A sub <c>f</c> that returns a string.</summary>
+  [Given("^the Perl sub \"(.*)\"$")]
+  public void PerlSub(string sub) {
+    var result = PerlFrontend.Import("alias.pl", sub + "\n1;\n", new PerlImportOptions { Contracts = "f.return: str" });
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    this._module = result.Module;
+    this._calls = [new("f", []) { Returns = typeof(string) }];
+  }
+
+  /// <summary>The outcome of every call in the target, its own compiler or runtime running the translation.</summary>
+  [When("^it is translated to (csharp|javascript|python)$")]
+  public void TranslatedTo(string target) {
+    Assert.That(IrVerifier.Verify(this.Module), Is.Empty);
+    this._outcomes = target switch {
+      "csharp" => this.InCSharp(),
+      "javascript" => this.InNode(),
+      _ => this.InPython()
+    };
+  }
+
+  private IReadOnlyList<string> InCSharp() {
+    var generated = GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(this.Module)[0].Content);
+    return [.. this._calls.Select(generated.Outcome)];
+  }
+
+  private IReadOnlyList<string> InNode() {
+    Require("node");
+    var directory = Directory.CreateTempSubdirectory("polypiler-references-").FullName;
+    try {
+      File.WriteAllText(Path.Combine(directory, "references.mjs"), LegalizedJavaScript.Emit(this.Module).Single().Content);
+      return Toolchain.NodeOutcomes(directory, "references.mjs", this._calls);
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  private IReadOnlyList<string> InPython() {
+    Require("python");
+    var translated = PythonFixtures.Translate(this.Module);
+    Assert.That(translated.Problems, Is.Empty);
+    return PythonDriver.OutcomesAsync(translated.Source!, [.. this._calls.Select(call => call with { Method = translated.Names![call.Method] })]).GetAwaiter().GetResult();
+  }
+
+  /// <summary>Ends the scenario as the attribute ends a test where the toolchain is missing.</summary>
+  private static void Require(string toolchain) => new RequiresToolchainAttribute(toolchain).Check(Environment.GetEnvironmentVariable("POLYPILER_REQUIRE_TOOLCHAINS"));
+
+  /// <summary>Every outcome is the one of the fixture as the C# compiler built it.</summary>
+  [Then("^every call has the outcome of the compiled fixture$")]
+  public void AsCompiled()
+    => Assert.That(this._outcomes, Is.EqualTo(this._calls.Select(call => PrototypeFixture.InvokedOutcome(_compiled.GetMethod(call.Method)!, call))));
+
+  /// <summary>The target's <c>f()</c> is perl's, and so is the interpreter's.</summary>
+  [Then("^f gives \"(.*)\"$")]
+  public void Gives(string result) {
+    Assert.That(IrInterpreter.Call(this.Module, "f", []), Is.EqualTo(result));
+    Assert.That(this._outcomes, Is.EqualTo(new[] { PrototypeFixture.InterpretedOutcome(this.Module, this._calls[0]) }));
+  }
+
+}

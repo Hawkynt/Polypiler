@@ -577,6 +577,11 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (!backend.WritesMissingSets)
       module = IrMissingSets.ToVariants(module);
 
+    // A reference local - perl's foreach aliasing among them - is written as its place on every target
+    // (ADR 0013 decision 4); only a parameter passed by reference needs a form of the target's own.
+    if (IrReferences.Of(module).Count > 0 && IrVerifier.Verify(module).Count == 0)
+      module = Core.Legalize.ReferenceLegalization.PlaceForm(module);
+
     try {
       module = backend.Lower(module, options);
     } catch (InvalidDataException exception) {

@@ -57,6 +57,68 @@ public static class ReferenceLegalization {
     return module with { Functions = [.. lowered, .. boxes.Constructors], Types = [.. module.Types, .. boxes.Classes] };
   }
 
+  /// <summary>The suffix of the implementation of an exported function whose parameters are passed <c>in</c>.</summary>
+  public const string Implementation = "Refs";
+
+  /// <summary>
+  /// Whether a target without references can write a module through <see cref="Exported"/>: no exported
+  /// function takes a parameter by <c>ref</c> or <c>out</c>, which a caller outside the module could only
+  /// pass in the target's native form of a reference, which such a target has none of.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The exported functions that take a parameter by <c>ref</c> or <c>out</c>; empty when there is none.</returns>
+  public static IReadOnlyList<string> UnexportableReferences(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    return [.. module.Functions.Where(function => function.IsPublic && function.Parameters.Any(parameter => parameter.Mode is IrLocalMode.Ref or IrLocalMode.Out)).Select(function => function.Name)];
+  }
+
+  /// <summary>
+  /// The module for a target without references (ADR 0013 decision 4): every exported function that takes
+  /// a parameter <c>in</c> keeps its name and native signature, a value for each such parameter, and calls
+  /// a private implementation <c>&lt;name&gt;Refs</c>, which every call inside the module calls directly;
+  /// then <see cref="Accessors"/>. The module itself when it has no reference; unchanged when an exported
+  /// function takes a parameter by <c>ref</c> or <c>out</c> (<see cref="UnexportableReferences"/>), which
+  /// the target refuses by name.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The module without references, or the module itself.</returns>
+  public static IrModule Exported(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    if (IrReferences.Of(module).Count == 0 || UnexportableReferences(module).Count > 0)
+      return module;
+
+    var taken = new HashSet<string>(module.Functions.Select(function => function.Name), StringComparer.Ordinal);
+    var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var function in module.Functions.Where(function => function.IsPublic && function.Parameters.Any(parameter => parameter.IsReference))) {
+      var name = function.Name + Implementation;
+      for (var index = 2; !taken.Add(name); ++index)
+        name = $"{function.Name}{Implementation}{index}";
+
+      renamed[function.Name] = name;
+    }
+
+    if (renamed.Count == 0)
+      return Accessors(module);
+
+    var functions = new List<IrFunction>();
+    foreach (var function in module.Functions) {
+      var body = new Renamer(function, renamed).Function();
+      if (!renamed.TryGetValue(function.Name, out var implementation)) {
+        functions.Add(body);
+        continue;
+      }
+
+      functions.Add(body with { Name = implementation, IsPublic = false });
+      var parameters = function.Parameters.Select(parameter => new IrLocal(parameter.Name, parameter.Type)).ToList();
+      IrExpr call = new IrCall(implementation, function.ReturnType,
+        [.. parameters.Select((parameter, index) => function.Parameters[index].IsReference ? new IrRef(new IrLocalRef(parameter)) : (IrExpr)new IrLocalRef(parameter))]);
+      IrStmt[] statements = function.ReturnType.Representation == IrType.Void ? [new IrExprStmt(call), new IrReturn(null)] : [new IrReturn(call)];
+      functions.Add(function with { Parameters = parameters, Locals = [], Body = new IrBlock(statements) });
+    }
+
+    return Accessors(module with { Functions = functions });
+  }
+
   /// <summary>Every variable of a function, those of its lambdas included.</summary>
   private static IEnumerable<IrLocal> Locals(IrFunction function)
     => function.Parameters.Concat(function.Locals).Concat(IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Parameters.Concat(lambda.Locals)));
@@ -189,6 +251,23 @@ public static class ReferenceLegalization {
       var locals = this.Declared;
       this.Declared = outer;
       return lambda with { Locals = [.. locals.Where(local => !local.IsReference)], Body = body };
+    }
+
+  }
+
+  /// <summary>The calls of a function with the exported functions they call renamed to their implementations.</summary>
+  private sealed class Renamer : Rewriter {
+
+    private readonly IrFunction _function;
+    private readonly IReadOnlyDictionary<string, string> _renamed;
+
+    public Renamer(IrFunction function, IReadOnlyDictionary<string, string> renamed) : base(function) => (this._function, this._renamed) = (function, renamed);
+
+    public IrFunction Function() => this._function with { Body = this.Block(this._function.Body) };
+
+    protected override IrExpr Expression(IrExpr expression) {
+      var rewritten = base.Expression(expression);
+      return rewritten is IrCall call && this._renamed.TryGetValue(call.Function, out var implementation) ? call with { Function = implementation } : rewritten;
     }
 
   }
