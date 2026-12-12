@@ -18,7 +18,7 @@ operation.
 | DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | decided; block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); built by the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) in `Polypiler.Core.DataFlow` |
 | BIR, behaviour before recovery: indirect transfers, flags, undefined values | legality set over DIR, the same object model ([ADR 0100](../adr/0100-dir-representation.md)) | decided; [#2221](https://github.com/Hawkynt/Polypiler/issues/2221) |
 | AIR, algorithmic operations (the intrinsics and recognitions) | legality set over SIR and DIR | the intrinsics and recognition rules of today |
-| TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; [#2236](https://github.com/Hawkynt/Polypiler/issues/2236) |
+| TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; the decisions and their order: [TARGET-EXECUTION.md](TARGET-EXECUTION.md) |
 | MIR, [MachineIR](MACHINE-IR.md) | stored form | implemented in `Polypiler.Core.MachineSemantics` |
 
 The tree enters DIR by SSA construction and leaves it by structuring, irreducible regions through a
