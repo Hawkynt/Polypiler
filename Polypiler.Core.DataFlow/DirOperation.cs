@@ -59,6 +59,22 @@ public sealed record DirStoreElement : DirOperation {
 
 }
 
+/// <summary>The number of elements of an array, as <see cref="IrArrayLength"/> reads it: the argument is the array; the result is an <c>i32</c>.</summary>
+public sealed record DirArrayLength : DirOperation {
+
+  /// <summary>The one instance.</summary>
+  public static DirArrayLength Instance { get; } = new();
+
+}
+
+/// <summary>A new array of the result type, as <see cref="IrNewArray"/> makes it: the argument is the number of elements.</summary>
+public sealed record DirNewArray : DirOperation {
+
+  /// <summary>The one instance.</summary>
+  public static DirNewArray Instance { get; } = new();
+
+}
+
 /// <summary>An operation of the host, as <see cref="IrHost"/> performs it.</summary>
 /// <param name="Op">The operation.</param>
 /// <remarks>

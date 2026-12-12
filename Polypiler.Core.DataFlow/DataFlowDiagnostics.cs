@@ -13,6 +13,10 @@ public static class DataFlowDiagnostics {
   [Diagnostic]
   public static readonly DiagnosticDescriptor Budget = new("PLY4105", DiagnosticSeverity.Error, ExitCode.InternalError, "DIR interpreter step budget of {0} exhausted in '{1}'", "dataflow.dir.budget");
 
+  /// <summary><c>PLY4107</c>: a function <see cref="TreeToDir"/> leaves as a tree. Arguments: the function, the construct.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor StaysTree = new("PLY4107", DiagnosticSeverity.Warning, null, "'{0}' stays a tree: {1} has no DIR form yet", "dataflow.dir.construction");
+
   /// <summary><c>PLY4106</c>: DIR text that does not parse. Arguments: the line, the reason.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor Syntax = new("PLY4106", DiagnosticSeverity.Error, ExitCode.InvalidSource, "DIR text line {0}: {1}", "dataflow.dir.syntax");
@@ -23,6 +27,13 @@ public static class DataFlowDiagnostics {
   /// <returns>The diagnostic, at the line.</returns>
   public static Diagnostic SyntaxAt(int line, string reason)
     => Syntax.At(string.Format(CultureInfo.InvariantCulture, Syntax.MessageFormat, line, reason), line: line);
+
+  /// <summary>The diagnostic of a function the conversion leaves as a tree.</summary>
+  /// <param name="function">The name of the function.</param>
+  /// <param name="construct">What has no DIR form, for example <c>await</c>.</param>
+  /// <returns>The diagnostic.</returns>
+  public static Diagnostic StaysTreeFor(string function, string construct)
+    => StaysTree.At(string.Format(CultureInfo.InvariantCulture, StaysTree.MessageFormat, function, construct));
 
   /// <summary>The diagnostic of a run that exhausted its budget.</summary>
   /// <param name="budget">The most steps the run could take.</param>

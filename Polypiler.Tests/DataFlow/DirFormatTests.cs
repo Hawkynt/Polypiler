@@ -23,6 +23,7 @@ public sealed class DirFormatTests {
   [TestCase("fn f(v: i32) -> i32 {\nentry: switch v, 1: one(), -2: two(v), default: other()\none(): return 1\ntwo(x: i32): return x\nother(): return 0\n}")]
   [TestCase("fn f(c: bool) -> f64 {\nentry: branch c, a(), b()\na(): return inf\nb(): return 0x7FF8000000000001\n}")]
   [TestCase("fn f(a: i32, arr: i32[], s: str) {\nentry:\n  x = add.i32 a, 1\n  y = neg.i32 x\n  z = popcount.i32 y\n  w = convert_wrap.i64 z\n  u = call.i32 @g(a, 2:i64)\n  call @h()\n  e = load_element.i32 arr, a\n  store_element arr, 0, e\n  args = host_arguments.str[]\n  host_writeoutput s\n  return\n}")]
+  [TestCase("fn f(arr: i32[]) -> i32 {\nentry:\n  n = array_length.i32 arr\n  b = new_array.u8[] n\n  return n\n}")]
   public void AFunction_SurvivesTheBytes(string text) {
     var function = DirText.Parse(text);
     var read = RoundTrip(function);
@@ -73,13 +74,13 @@ public sealed class DirFormatTests {
   public void BadBytes_AreRefused() {
     var bytes = DirFormat.Write(DirText.Parse(DirTextTests.Sum));
     var otherVersion = (byte[])bytes.Clone();
-    otherVersion[8] = 2;
+    otherVersion[8] = 1;
     var damaged = (byte[])bytes.Clone();
     damaged[20] ^= 1;
     Assert.Multiple(() => {
       Assert.That(() => DirFormat.Read([]), Throws.InstanceOf<InvalidDataException>().With.Message.Contains("no DIR function"));
       Assert.That(() => DirFormat.Read(new byte[bytes.Length]), Throws.InstanceOf<InvalidDataException>().With.Message.Contains("no DIR function"));
-      Assert.That(() => DirFormat.Read(otherVersion), Throws.InstanceOf<InvalidDataException>().With.Message.EqualTo("The DIR function has version 2; this build reads version 1."));
+      Assert.That(() => DirFormat.Read(otherVersion), Throws.InstanceOf<InvalidDataException>().With.Message.EqualTo("The DIR function has version 1; this build reads version 2."));
       Assert.That(() => DirFormat.Read(damaged), Throws.InstanceOf<InvalidDataException>().With.Message.Contains("damaged"));
     });
   }
@@ -92,7 +93,7 @@ public sealed class DirFormatTests {
   [TestCase("Trailing bytes", "bytes after its end")]
   [TestCase("Count beyond the bytes", "a count of 2147483647")]
   [TestCase("Truncated content", "is not valid")]
-  [TestCase("Unknown operation", "an operation of unknown kind 9")]
+  [TestCase("Unknown operation", "an operation of unknown kind 99")]
   [TestCase("Unknown binary operator", "99 is not a IrBinaryOp")]
   [TestCase("Constant twice", "defines value 1 twice")]
   [TestCase("Cycle of aliases", "form a cycle through value 0")]
@@ -125,7 +126,7 @@ public sealed class DirFormatTests {
           writer.Write("i32");
           writer.Write(false);
           writer.Write(@case == "Instruction in no block" ? 7 : 0);
-          writer.Write((byte)(@case == "Unknown operation" ? 9 : 0));
+          writer.Write((byte)(@case == "Unknown operation" ? 99 : 0));
           writer.Write(@case == "Unknown binary operator" ? 99 : 0);
           writer.Write(0);
           writer.Write((byte)6);

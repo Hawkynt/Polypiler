@@ -139,6 +139,8 @@ public static class DirInterpreter {
           DirConvert conversion => new IrConvert(instruction.Type, reads[0], conversion.Mode),
           DirIntrinsic intrinsic => new IrIntrinsic(intrinsic.Op, instruction.Type, reads),
           DirLoadElement => new IrArrayLoad(reads[0], reads[1]),
+          DirArrayLength => new IrArrayLength(reads[0]),
+          DirNewArray => new IrNewArray(instruction.Type, reads[0]),
           _ => new IrHost(((DirHost)operation).Op, instruction.Type, reads)
         }, null, operands)
       };

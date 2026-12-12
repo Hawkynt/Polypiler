@@ -102,6 +102,16 @@ public sealed class DirInterpreterTests {
     Assert.That(() => Run(Down, new DirInterpreterOptions { MaxSteps = long.MaxValue }, 100_000_000L), Throws.TypeOf<InsufficientExecutionStackException>());
   }
 
+  /// <summary>A new array has the length asked for, and its elements are zero until stored.</summary>
+  [Test]
+  public void ANewArray_HasItsLength() {
+    const string Text = "fn f(n: i32) -> i32 {\nentry:\n  a = new_array.i64[] n\n  store_element a, 0, 7:i64\n  x = load_element.i64 a, 0\n  l = array_length.i32 a\n  y = convert_wrap.i32 x\n  r = add.i32 l, y\n  return r\n}";
+    Assert.Multiple(() => {
+      Assert.That(Run(Text, 3), Is.EqualTo(10));
+      Assert.That(() => Run(Text, -1), Throws.TypeOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.IntegerOverflow));
+    });
+  }
+
   [Test]
   public void AFunctionOfNoValue_ReturnsNull()
     => Assert.That(Run("fn f() {\nentry: return\n}"), Is.Null);

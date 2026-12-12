@@ -21,7 +21,7 @@ public sealed class DirSyntaxTests {
       .Concat(Enum.GetValues<IrConversion>().Select(mode => new DirConvert(mode)))
       .Concat(Enum.GetValues<IrIntrinsicOp>().Select(op => new DirIntrinsic(op)))
       .Concat(Enum.GetValues<IrHostOp>().Where(op => op != IrHostOp.Open).Select(op => new DirHost(op)))
-      .Concat([DirLoadElement.Instance, DirStoreElement.Instance])
+      .Concat([DirLoadElement.Instance, DirStoreElement.Instance, DirArrayLength.Instance, DirNewArray.Instance])
       .ToList();
     var names = operations.Select(DirSyntax.NameOf).ToList();
     Assert.Multiple(() => {

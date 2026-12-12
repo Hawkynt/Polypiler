@@ -4345,3 +4345,11 @@ codes:
     area: dataflow
     owner: "#2206"
     surfaces: "DirText.Parse for text that does not describe a DIR function: a token out of place, an unbalanced parenthesis, an operation that does not exist ('frob' is not a DIR operation), a block without a terminator, a name defined twice or not defined, and a constant whose type its position does not fix or that is no value of its type"
+  - code: PLY4107
+    severity: warning
+    title: function stays a tree
+    message: "'<function>' stays a tree: <construct> has no DIR form yet"
+    rule: dataflow.dir.construction
+    area: dataflow
+    owner: "#2208"
+    surfaces: "TreeToDir.Convert for a function that uses a construct DIR has no operation for, which it leaves as a tree instead of converting part of it: a lambda, try, throw, a reference to a place, a global, a string, an object, a collection, a sequence, an await, a step of a place other than a local or an element, a call of a function the module does not define, and a value without a DIR constant"

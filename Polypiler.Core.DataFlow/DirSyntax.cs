@@ -37,7 +37,9 @@ public static class DirSyntax {
   private static readonly Lazy<Dictionary<string, DirOperation>> _operations = new(() => {
     var operations = new Dictionary<string, DirOperation>(StringComparer.Ordinal) {
       ["load_element"] = DirLoadElement.Instance,
-      ["store_element"] = DirStoreElement.Instance
+      ["store_element"] = DirStoreElement.Instance,
+      ["array_length"] = DirArrayLength.Instance,
+      ["new_array"] = DirNewArray.Instance
     };
     foreach (var (op, name) in _binary)
       operations.Add(name, new DirBinary(op));
@@ -72,6 +74,8 @@ public static class DirSyntax {
     DirCall => Call,
     DirLoadElement => "load_element",
     DirStoreElement => "store_element",
+    DirArrayLength => "array_length",
+    DirNewArray => "new_array",
     DirHost { Op: not IrHostOp.Open } host => "host_" + host.Op.ToString().ToLowerInvariant(),
     _ => throw new ArgumentException($"The operation {operation} has no DIR text form yet.", nameof(operation))
   };
@@ -80,7 +84,7 @@ public static class DirSyntax {
   /// The type an operand is expected to have where it stands, so that a constant there is written
   /// without its type: both operands of a binary operator have the type its name carries (a shift count
   /// is an <c>i32</c>), the operand of a unary operator its type, the index of an element access is an
-  /// <c>i32</c>.
+  /// <c>i32</c>, and so is the length of a new array.
   /// </summary>
   /// <param name="operation">The operation.</param>
   /// <param name="named">The type the name of the operation carries: the operand type of a binary operator, else the result type.</param>
@@ -90,6 +94,7 @@ public static class DirSyntax {
     DirBinary binary => position == 1 && binary.IsShift ? IrType.I32 : named,
     DirUnary => named,
     DirLoadElement or DirStoreElement when position == 1 => IrType.I32,
+    DirNewArray => IrType.I32,
     _ => null
   };
 
