@@ -67,6 +67,7 @@ blocks:
   - { first: PLY3800, last: PLY3899, area: arm }
   - { first: PLY3900, last: PLY3999, area: tokenized-basic }
   - { first: PLY4000, last: PLY4099, area: machine }
+  - { first: PLY4100, last: PLY4199, area: dataflow }
 
 codes:
   - code: PLY0001
@@ -4326,3 +4327,12 @@ codes:
     area: machine
     owner: "#1575"
     surfaces: ELF scalar recovery (x86-64 and i386 cdecl) for an unsupported image, symbol, call, instruction, stack frame or register dataflow
+  - code: PLY4106
+    severity: error
+    exit: InvalidSource
+    title: DIR text not valid
+    message: "DIR text line <n>: <reason>"
+    rule: dataflow.dir.syntax
+    area: dataflow
+    owner: "#2206"
+    surfaces: "DirText.Parse for text that does not describe a DIR function: a token out of place, an unbalanced parenthesis, an operation that does not exist ('frob' is not a DIR operation), a block without a terminator, a name defined twice or not defined, and a constant whose type its position does not fix or that is no value of its type"
