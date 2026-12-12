@@ -165,11 +165,14 @@ The integer arithmetic of 32 and 64 bits over narrow limbs is the runtime librar
 `Polypiler.Core.IR/Helpers/Runtime/IntegerLimbs.cs`, generic in the limb width, which
 `NarrowIntegerLibrary` legalizes into ([#2233](https://github.com/Hawkynt/Polypiler/issues/2233),
 [O0075](../optimizations/O0075-wide-integer-legalization.md#narrow-limbs)); the C# test profile `narrow8`
-(.NET 10 with integer arithmetic on bytes only) runs it end to end. Its first target is the DOS Batch
-profile ([#2234](https://github.com/Hawkynt/Polypiler/issues/2234)), over the nibble table lookups that
-[ADR 0303](../adr/0303-batch-runtime-primitives.md) makes the primitives of `dos622`, at the limb width 4.
-The primitives such a profile writes itself are the limb access `Limb` and `WithLimb`, the operations whose
-operands lie within a byte, and the conversions that only move limbs.
+(.NET 10 with integer arithmetic on bytes only) runs it end to end. The DOS Batch profile `dos622`
+computes all its integer arithmetic with it at the limb width 4
+([#2234](https://github.com/Hawkynt/Polypiler/issues/2234)), over the nibble table lookups that
+[ADR 0303](../adr/0303-batch-runtime-primitives.md) makes its primitives; `DosBatchEmitter.Legalize`
+brings the profile onto the shared path, and the helpers live in overlay frames so that the environment
+stays within 32 KB. The primitives such a profile writes itself are the limb access `Limb` and
+`WithLimb`, the operations whose operands and result lie within a byte, the equality of two words, and
+the conversions that only move limbs.
 
 The library above replaces an *operation* the profile lacks. A *feature* the profile lacks - classes
 and dispatch, closures, exceptions, coroutines, allocation, integers wider than the target's,

@@ -124,6 +124,35 @@ the script sets were counted from the text.
 - The cost profile of `dos622` gives one table lookup the unit cost, so that extraction ([ADR 0304](0304-equality-saturation.md))
   can weigh a library form against another.
 
+## As implemented (#2234)
+
+The integer arithmetic of `dos622` is the limb library's at the limb width 4; the backend computes only
+what the profile keeps: byte operations on two digits, conversions, `Limb`/`WithLimb` (`PLMB`, `PWLB`)
+and the equality of two words in one `IF`. Departures from the decision, each with its reason:
+
+- **Not every one of the 1 195 lines left.** Removed: the 32-bit shifts, wide multiply, PEXT/PDEP,
+  population count, leading and trailing zeros, complement, and the whole 64-bit family except
+  negation and decrement. Kept, because representation code calls them, not the program's arithmetic:
+  `padd`, `psub`, `pmul`, `pudiv`, `psdiv` and `pcmpu` for addresses, pointers, bounds checks, lists
+  and enum steps; `pdec`, `pd64u`, `pneg` and `pneg64` for decimal formatting; `pcmps`/`pcmpu` for the
+  order of enum values and `Math.Min`/`Max` of 32 bits; `pand` and `pbit64` for `Enum.HasFlag`. Moving
+  them follows decision 4.
+- **The library helpers live in overlay frames.** A helper never calls back into the program, so the
+  helpers that never call one another share the same variables, each frame above those of its callers,
+  and block-scoped locals share words. Without the frames, programs that use many helpers set more than
+  the 32 768 bytes of environment.
+- **Specialized to the width.** Legalization drops the `width` parameter of every limb helper and
+  folds `LimbMask`; with O0023 unrolling counted loops over a constant, the limb positions are
+  constants and each limb access is one digit.
+- **The cost is not the measured option 1.** Result 1 measured the limb algorithm written by hand; the
+  IR library through the general emitter copies whole words where a hand-written helper moves one
+  digit. Commands executed (simulator): `int.MaxValue + 1` 4 391 (baseline 269), `uint` multiply
+  65 350, signed division 146 651 (baseline 7 089); scripts are 2.5 to 6 times longer. The outputs are
+  equal to the old backend's on every fixture and showcase. The gap is the follow-up of this record
+  ([#2321](https://github.com/Hawkynt/Polypiler/issues/2321)):
+  value-range facts of a nibble so that a digit is not moved as a word, and the extraction of
+  [ADR 0304](0304-equality-saturation.md) choosing between library forms by the cost of `dos622`.
+
 ## Rejected alternatives
 
 - **Option 2, bytes over the nibble tables.** Sharing the 6502/Z80 instance is attractive, but on Batch
