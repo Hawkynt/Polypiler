@@ -14,6 +14,7 @@
     <EmbeddedResource Include="Profiles\BuiltIn\mos6502-bare.machine.json" LogicalName="Polypiler.Core.MachineSemantics.Profiles.BuiltIn.mos6502-bare.machine.json" />
     <EmbeddedResource Include="Profiles\BuiltIn\z80-bare.machine.json" LogicalName="Polypiler.Core.MachineSemantics.Profiles.BuiltIn.z80-bare.machine.json" />
     <EmbeddedResource Include="..\spec\binary\mos6502\instructions.yaml" LogicalName="Polypiler.Core.MachineSemantics.Mos6502.instructions.yaml" Link="Mos6502\instructions.yaml" />
+    <EmbeddedResource Include="..\spec\binary\z80\instructions.yaml" LogicalName="Polypiler.Core.MachineSemantics.Z80.instructions.yaml" Link="Z80\instructions.yaml" />
   </ItemGroup>
 
   <ItemGroup>

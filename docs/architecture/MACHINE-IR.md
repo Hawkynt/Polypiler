@@ -324,6 +324,36 @@ is the `IDisassembler` of the ISA `mos6502`, mode `nmos`.
   (`pb-compiler-matrix.txt`), and the fuzz target `mos6502-decode` checks that any bytes give
   instructions or one decoder diagnostic.
 
+`Z80Decoder` (`Polypiler.Core.MachineSemantics.Z80`, [#1052](https://github.com/Hawkynt/Polypiler/issues/1052))
+is the `IDisassembler` of the ISA `z80`, mode `nmos`.
+- **Table.** `Z80OpcodeTable` is `spec/binary/z80/instructions.yaml`, embedded in the assembly at build
+  time: the 698 documented encodings of Zilog's UM0080 (unprefixed 252, `CB` 248, `ED` 58, `DD` and `FD`
+  39 each, `DD CB` and `FD CB` 31 each) with mnemonic, operands in Zilog syntax, mode, length and the flags
+  affected, and 102 undocumented rows (`SLL`, the `IXH`/`IXL`/`IYH`/`IYL` forms) that are named only to be
+  refused.
+- **Decoding.** `Decode` turns the bytes at an address into a `Z80Instruction`: its bytes, the
+  `Z80Mnemonic` and up to two typed `Z80Operand`s (`Reg8`, `Reg16`, `Imm8`, `Imm16`, `MemReg16`,
+  `MemIndexed`, `MemAbs`, `Port8`, `PortC`, `Condition`, `BitIndex`, `RstVector`, `InterruptMode`), with
+  the target of `JR` and `DJNZ` modulo 65536. A `DD` or `FD` prefix turns `HL` into `IX` or `IY` and `(HL)`
+  into `(IX+d)` with a signed displacement, which in `DD CB d op` precedes the last opcode byte. `Sweep`
+  decodes one instruction after another and stops at the first diagnostic.
+- **Port.** `Disassemble` maps `JP nn` and `JR e` to `Jump`, their conditional forms and `DJNZ` to
+  `ConditionalJump`, `CALL` and `RST` to `Call`, `RET`, `RETI` and `RETN` to `Return` (a conditional `RET`
+  may fall through), `JP (HL)`/`(IX)`/`(IY)` to `IndirectJump`, `HALT` to `Trap` (an interrupt resumes after
+  it) and everything else to `Sequential`.
+- **Text.** `Z80Formatter` writes `LD (IY-$03),$2A`, `DJNZ $8000`, `EX AF,AF'`.
+- **Diagnostics.** `PLY3501`: an undocumented encoding, by its bytes. `PLY3502`: the bytes end inside an
+  instruction. `PLY3503`: a `DD` or `FD` prefix before another prefix or before an opcode it does not
+  change. `PLY3412`: no byte at the address.
+- **Checks.** `z88dk-z80asm` assembles `all-documented.asm`, every documented encoding once; the decoder's
+  text must match the source and the listing of `z88dk-dis`, line by line (with the `A,` z88dk-dis leaves
+  out of 8-bit `ADD`, `ADC` and `SBC` put back). `z88dk-dis` also decodes every undocumented row to the same
+  text and length, and the fuzz target `z80-decode` checks that any bytes give instructions or one decoder
+  diagnostic.
+
+A machine profile of a CPU with a port address space names its ports: `ports` is a list of named ranges
+up to `$FFFF` (`PortRange`), each name once.
+
 `Mos6502Semantics` ([#1027](https://github.com/Hawkynt/Polypiler/issues/1027)) is the `IInstructionSemantics`
 of `mos6502`. It gives 54 of the 56 documented mnemonics their meaning in MachineIR; `ADC` and `SBC` with the
 decimal mode are [#1026](https://github.com/Hawkynt/Polypiler/issues/1026) and are `PLY3415` here.
