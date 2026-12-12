@@ -425,6 +425,13 @@ gives the summary's own places. `IrEffects.Commutes` keeps two observable events
 accesses do. Status: the accesses and the dependence kinds are implemented on the tree; the DIR half
 waits for #2206, the dependence graph is #2217.
 
+The memory dependencies of a DIR function are MemorySSA, a side structure the analysis manager builds on
+demand ([ADR 0201](../adr/0201-dir-memory-dependencies.md)). DIR instructions carry no version or token
+operands. The partitions are the targets of ADR 0012 joined where they may overlap, plus one partition
+whose definitions are the observable events, kept in one chain. `ClobberingAccess` walks up from a load
+to the nearest definition that `IrAccess.Conflicts` says it depends on. Status: decided; built by
+[#86](https://github.com/Hawkynt/Polypiler/issues/86).
+
 ## Alternatives of recovered operations
 
 A rule of the optimizer that recovers an operation keeps the code it replaced ([ADR 0400](../adr/0400-recognition-and-selection.md), #2194):

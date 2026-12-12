@@ -218,5 +218,6 @@ is `null` and it may be hoisted.
   is named in that pull request.
 - #2217 builds the dependence graph from these kinds. #2215 decides how memory versions are stored. It
   inherits this record's notion of overlap, so a version boundary is never finer than an access.
+  [ADR 0201](0201-dir-memory-dependencies.md) decides it: MemorySSA over partitions of overlapping targets.
 - The parallel-execution record (#2246) states its independence conditions in these kinds.
 - ADR 0009 decision 2 stands for the tree: no effect tokens.
