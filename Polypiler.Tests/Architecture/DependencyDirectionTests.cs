@@ -419,6 +419,80 @@ public sealed class DependencyDirectionTests {
     }
   }
 
+  /// <summary>
+  /// A directory whose listing is denied while it is being deleted is passed over like one that is gone:
+  /// the listing answers "access denied" as Windows does for a delete-pending directory, and the
+  /// directory no longer exists afterwards (#2306).
+  /// </summary>
+  [Test]
+  public void Discover_PassesOverADirectoryDeniedWhileItIsDeleted() {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, "kept"), "Polypiler.Core.Types");
+      var deleting = Path.Combine(tree, "deleting");
+      WriteProject(Path.Combine(deleting, "deeper"), "Polypiler.Core.Analysis");
+      var projects = ProjectFile.Discover(tree, null, directory => {
+        if (directory != deleting)
+          return (Directory.GetFiles(directory, "*.csproj"), Directory.GetDirectories(directory));
+
+        Directory.Delete(directory, true);
+        throw new UnauthorizedAccessException($"Access to the path '{directory}' is denied.");
+      });
+      Assert.That(projects.Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>A directory that is denied and still exists is genuinely unreadable: the walk fails loudly instead of dropping its projects (#2306).</summary>
+  [Test]
+  public void Discover_FailsOnADeniedDirectoryThatStillExists() {
+    var tree = TemporaryTree();
+    try {
+      var locked = Path.Combine(tree, "locked");
+      WriteProject(locked, "Polypiler.Core.Analysis");
+      var error = Assert.Throws<UnauthorizedAccessException>(() => ProjectFile.Discover(tree, null, directory => directory == locked
+        ? throw new UnauthorizedAccessException($"Access to the path '{directory}' is denied.")
+        : (Directory.GetFiles(directory, "*.csproj"), Directory.GetDirectories(directory))))!;
+      Assert.That(error.Message, Does.Contain(locked));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>
+  /// The same on a real file system: a directory the walk may not list fails it while the directory is
+  /// there, and is passed over once its parent hides it, which is how it looks while it is going away.
+  /// Unix only, for the permission bits; root reads every directory.
+  /// </summary>
+  [Test, Platform(Exclude = "Win"), System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+  public void Discover_OnUnix_FailsOnAnUnreadableDirectory_AndPassesOverAHiddenOne() {
+    if (Environment.UserName == "root")
+      Assert.Ignore("root may list every directory");
+
+    var tree = TemporaryTree();
+    var locked = Path.Combine(tree, "parent", "locked");
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(locked, "Polypiler.Core.Analysis");
+      File.SetUnixFileMode(locked, UnixFileMode.None);
+      Assert.Throws<UnauthorizedAccessException>(() => ProjectFile.Discover(tree));
+
+      File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+      var parent = Path.GetDirectoryName(locked)!;
+      var projects = ProjectFile.Discover(tree, directory => {
+        if (directory == parent)
+          File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+      });
+      Assert.That(projects.Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR" }));
+    } finally {
+      foreach (var directory in new[] { Path.GetDirectoryName(locked)!, locked }.Where(Directory.Exists))
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+      Directory.Delete(tree, true);
+    }
+  }
+
   /// <summary>A root that is gone holds no project.</summary>
   [Test]
   public void Discover_OfAMissingRootIsEmpty()
