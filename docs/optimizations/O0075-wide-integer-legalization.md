@@ -68,7 +68,9 @@ may leave one cut back at once, so that it is one operation of the target's narr
 | a signed integer widened | the zero-extension, then `SignExtendLimbs` fills the limbs above with the sign |
 
 An operation whose integer operands all lie within a byte (a constant, a byte widened, an operation of such
-values) is kept: it is the target's own. A conversion that drops limbs, fills with zero limbs or reinterprets
+values) is kept where its result lies within a byte too or the expression it is an operand of cuts it back to
+one at once: it is the target's own. A result that leaves a byte uncut - a difference of two bytes below zero,
+a byte shifted into an `int` - is computed by the library. A conversion that drops limbs, fills with zero limbs or reinterprets
 them is the representation and kept as well; a checked conversion, an intrinsic and a step use the libraries
 of the operations, whose own arithmetic is legalized into limbs in turn. `NarrowIntegerLibrary.Wider` lists
 what a legalized module computes beyond a byte, and finds nothing in the library or in what it legalizes.
@@ -118,7 +120,8 @@ function F(x) {
 - The profile has no `BigInt` (ECMAScript 5 to 2019) and the capability table replaces it with the pairs of
   halves. A table without that replacement has no 64-bit integer at all, which the backend reports.
 - Narrow limbs: the profile's widest native integer is narrower than 32 bits (`narrow8`; the Batch profile
-  `dos622` with #2234), for every operation on 32 or 64 bits whose operands do not all lie within a byte.
+  `dos622` with #2234), for every operation on 32 or 64 bits whose operands do not all lie within a byte, or whose result leaves
+  a byte without a conversion to at most 8 bits around it.
 - The node is an operation on `i64` or `u64`, or on an enum of 64 bits: a binary or unary operator, a
   conversion from or to a 64-bit integer other than the low limb and the change of signedness, a step, a
   generic equality or order, `HasFlag`.
@@ -154,8 +157,12 @@ it.
 - Narrow limbs, a carry out of a full limb: `0xFF + 0x01 + carry` wraps within the byte. `AddLimbs` tests the
   carry as `a > mask - b`, which no limb width overflows, never by the wrapped sum.
 - Narrow limbs, an operation kept on bytes whose result leaves a byte: `(a + b) + c` on three bytes needs nine
-  bits for the inner sum. Only an operation whose operands all lie within a byte is kept; the outer sum is
-  legalized, and the library cuts every inner result back to a byte.
+  bits for the inner sum. Only an operation whose operands and result lie within a byte, or whose result is
+  cut back to one at once, is kept; here both sums are legalized, and the library cuts every inner result back
+  to a byte.
+- Narrow limbs, a byte operation used as an `int`: `int d = a - b` on two bytes is negative where `a < b`, and
+  `b << n` leaves the byte. Neither is cut back, so both are calls of the library
+  (`AnOperationOnBytesWithAWiderResult_IsComputedByTheLibrary`).
 
 ## Switching it off
 

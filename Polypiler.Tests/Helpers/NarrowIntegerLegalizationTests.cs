@@ -123,6 +123,31 @@ public sealed class NarrowIntegerLegalizationTests {
     Assert.That(NarrowIntegerLibrary.Wider(wider), Is.Not.Empty);
   }
 
+  /// <summary>
+  /// An operation on two bytes whose result may leave a byte and is not cut back to one - a difference
+  /// below zero, a sum, a product or a shift kept as an <c>int</c> - is no operation of the narrowest
+  /// integer: it is computed by the library, exactly, and the module then computes on bytes alone.
+  /// </summary>
+  [Test]
+  public void AnOperationOnBytesWithAWiderResult_IsComputedByTheLibrary(
+    [Values(IrBinaryOp.Add, IrBinaryOp.Subtract, IrBinaryOp.Multiply, IrBinaryOp.ShiftLeft, IrBinaryOp.Xor)] IrBinaryOp op, [ValueSource(nameof(_widths))] int width) {
+    var (a, b) = (new IrLocal("a", IrType.U8), new IrLocal("b", IrType.U8));
+    var module = Function(IrType.I32, [a, b], new IrBinary(op, new IrConvert(IrType.I32, new IrLocalRef(a)), new IrConvert(IrType.I32, new IrLocalRef(b))));
+    var bytes = new byte[] { 0, 1, 2, 7, 31, 127, 128, 200, 255 };
+    Agree(module, from x in bytes from y in bytes select new object[] { x, y }, width);
+  }
+
+  /// <summary>A negation or complement of a byte leaves it; cut back to a byte it is one of the narrowest integer.</summary>
+  [Test]
+  public void AUnaryOnAByte_IsKeptOnlyWhereCutBack([Values(IrUnaryOp.Negate, IrUnaryOp.BitNot)] IrUnaryOp op) {
+    var a = new IrLocal("a", IrType.U8);
+    var value = new IrUnary(op, new IrConvert(IrType.I32, new IrLocalRef(a)));
+    var cut = Function(IrType.U8, [a], new IrConvert(IrType.U8, value));
+    Assert.That(Legalized(cut, 8), Is.SameAs(cut));
+    var bytes = new byte[] { 0, 1, 127, 128, 255 };
+    Agree(Function(IrType.I32, [a], value), bytes.Select(x => new object[] { x }), 8);
+  }
+
   /// <summary>The runtime library at both limb widths, legalized for a profile of narrow limbs, computes on bytes alone: no helper calls another for its own arithmetic.</summary>
   [Test]
   public void TheLibrary_ComputesOnBytesAlone([ValueSource(nameof(_widths))] int width) {

@@ -10,7 +10,8 @@ namespace Polypiler.Core.Legalize;
 /// integers becomes the call of its helper of the runtime library
 /// (<c>Polypiler.Core.IR/Helpers/Runtime</c>, the family of <c>AddLimbs32</c>), told the limb width. What
 /// stays is what such a profile computes or represents itself: an operation whose integer operands all
-/// lie within a byte, which is one operation on its narrowest integer; a conversion that only drops,
+/// lie within a byte and whose result does too or is cut back to one by the expression around it, which
+/// is one operation on its narrowest integer; a conversion that only drops,
 /// fills with zeros or reinterprets limbs; and the limb access <see cref="IrIntrinsicOp.Limb"/> and
 /// <see cref="IrIntrinsicOp.WithLimb"/>. A signed widening fills the limbs above the source with its
 /// sign through a helper; a checked conversion, an intrinsic and a step use the libraries of the
@@ -41,8 +42,8 @@ public static class NarrowIntegerLibrary {
     ArgumentNullException.ThrowIfNull(node);
     ArgumentNullException.ThrowIfNull(calls);
     return node switch {
-      IrBinary binary when binary.Left.Type.IsWideInteger && !binary.Left.Type.IsEnum && !InByte(binary.Left, binary.Right) => Binary(binary, calls, width),
-      IrUnary unary when unary.Type.IsWideInteger && !unary.Type.IsEnum && unary.Op != IrUnaryOp.LogicalNot && !InByte(unary.Operand) => Unary(unary, calls, width),
+      IrBinary binary when binary.Left.Type.IsWideInteger && !binary.Left.Type.IsEnum && !OnBytes(binary, calls.Parent, binary.Left, binary.Right) => Binary(binary, calls, width),
+      IrUnary unary when unary.Type.IsWideInteger && !unary.Type.IsEnum && unary.Op != IrUnaryOp.LogicalNot && !OnBytes(unary, calls.Parent, unary.Operand) => Unary(unary, calls, width),
       IrConvert conversion when conversion.Type.IsInteger && conversion.Operand.Type.IsInteger && !conversion.Type.IsEnum && !conversion.Operand.Type.IsEnum
         => Conversion(conversion, calls, width),
       IrStep step when step.Type.IsWideInteger && !step.Type.IsEnum => Step(step, calls, width),
@@ -130,11 +131,18 @@ public static class NarrowIntegerLibrary {
     if (!InByte(operands))
       return $"{what} on {operands[0].Type} with an operand beyond a byte";
 
-    if (!node.Type.IsInteger || InByte(node) || parent is IrConvert { Type: { IsInteger: true, Bits: <= 8 } })
-      return null;
-
-    return $"{what} on {operands[0].Type} with a result beyond a byte that is not cut back to one";
+    return CutToByte(node, parent) ? null : $"{what} on {operands[0].Type} with a result beyond a byte that is not cut back to one";
   }
+
+  /// <summary>
+  /// Whether an operation is one of the narrowest integer: its operands lie within a byte, and so does
+  /// its result, or the expression it is an operand of cuts it back to one.
+  /// </summary>
+  private static bool OnBytes(IrExpr node, IrExpr? parent, params IrExpr[] operands) => InByte(operands) && CutToByte(node, parent);
+
+  /// <summary>Whether a result is a truth value, lies within a byte, or is cut back to one by a conversion to at most 8 bits.</summary>
+  private static bool CutToByte(IrExpr node, IrExpr? parent)
+    => !node.Type.IsInteger || InByte(node) || parent is IrConvert { Type: { IsInteger: true, Bits: <= 8 } };
 
   /// <summary>Whether every operand lies within a byte, so that the operation is one on the narrowest integer.</summary>
   private static bool InByte(params IrExpr[] operands) {
