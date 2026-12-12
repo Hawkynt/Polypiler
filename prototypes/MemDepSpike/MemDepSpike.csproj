@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS1591;CA1515;CA1812;CA1822;CA1002;CA1051;CA1819;CA1859;CA2201;IDE0005</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="alias/**" />
+    <Compile Include="..\DirSpike\Form.cs" Link="Dir\Form.cs" />
+    <Compile Include="..\DirSpike\Arena.cs" Link="Dir\Arena.cs" />
+    <Compile Include="..\DirSpike\Lowering.cs" Link="Dir\Lowering.cs" />
+    <None Include="*.cs" CopyToOutputDirectory="PreserveNewest" Link="src/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+    <ProjectReference Include="..\..\Polypiler.Core.Analysis\Polypiler.Core.Analysis.csproj" />
+    <ProjectReference Include="..\..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />
+  </ItemGroup>
+</Project>

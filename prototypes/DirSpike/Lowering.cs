@@ -22,10 +22,16 @@ public sealed class Lowering {
   private readonly Dictionary<int, List<(IrLocal Local, int Param)>> _incomplete = [];
   private readonly List<List<(int Pred, int Edge)>> _preds = [];
   private readonly Stack<(int Break, int Continue)> _loops = new();
+  private readonly Action<int, object, IrBlock, int>? _observe;
   private int _entry;
   private int _current;
+  private IrBlock? _block;
+  private int _index;
 
-  private Lowering(IDirForm form) => this._form = form;
+  private Lowering(IDirForm form, Action<int, object, IrBlock, int>? observe) {
+    this._form = form;
+    this._observe = observe;
+  }
 
   /// <summary>Whether the prototype can take a function at all.</summary>
   public static string? Refusal(IrFunction function) {
@@ -41,8 +47,9 @@ public sealed class Lowering {
   }
 
   /// <summary>Converts a function into the form.</summary>
-  public static void Convert(IrFunction function, IDirForm form) {
-    var lowering = new Lowering(form);
+  /// <param name="observe">Called for every opaque instruction made from a tree node: its value, the node and the tree point (block, statement index) it runs at.</param>
+  public static void Convert(IrFunction function, IDirForm form, Action<int, object, IrBlock, int>? observe = null) {
+    var lowering = new Lowering(form, observe);
     lowering.Run(function);
     form.Freeze();
   }
@@ -157,8 +164,12 @@ public sealed class Lowering {
   // --- statements ---
 
   private void Statements(IrBlock block) {
-    foreach (var statement in block.Statements)
-      this.Statement(statement);
+    var (savedBlock, savedIndex) = (this._block, this._index);
+    for (var i = 0; i < block.Statements.Count; ++i) {
+      (this._block, this._index) = (block, i);
+      this.Statement(block.Statements[i]);
+    }
+    (this._block, this._index) = (savedBlock, savedIndex);
   }
 
   private void Statement(IrStmt statement) {
@@ -207,7 +218,8 @@ public sealed class Lowering {
         if (IrTree.Blocks(statement).Count > 0)
           throw new UnsupportedException(statement.GetType().Name);
         var args = IrTree.Expressions(statement).Select(this.Expr).ToArray();
-        this._form.Append(this._current, Op.Opaque, IrType.Void, args, statement.GetType().Name);
+        var made = this._form.Append(this._current, Op.Opaque, IrType.Void, args, statement.GetType().Name);
+        this._observe?.Invoke(made, statement, this._block!, this._index);
         break;
     }
   }
@@ -368,7 +380,9 @@ public sealed class Lowering {
       default: {
         var args = IrTree.Operands(expression).Select(this.Expr).ToArray();
         var payload = expression is IrIntrinsic intrinsic ? "Intrinsic." + intrinsic.Op : expression.GetType().Name;
-        return this._form.Append(this._current, Op.Opaque, expression.Type, args, payload);
+        var made = this._form.Append(this._current, Op.Opaque, expression.Type, args, payload);
+        this._observe?.Invoke(made, expression, this._block!, this._index);
+        return made;
       }
     }
   }
