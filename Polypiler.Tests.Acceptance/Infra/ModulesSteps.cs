@@ -63,7 +63,8 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Frontends.Rust",
     "Polypiler.Core.Frontends.VBScript",
     "Polypiler.Core.Frontends.VisualBasic",
-    "Polypiler.Core.Frontends.X86"
+    "Polypiler.Core.Frontends.X86",
+    "Polypiler.Core.Frontends.X86.Asm"
   ];
 
   /// <summary>The projects added after the module issue that the frontends share: the runtime of the generated parsers and the source generator that writes them (ADR 1000) and the classic Visual Basic both Visual Basic frontends lower with (#1633).</summary>

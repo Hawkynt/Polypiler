@@ -39,6 +39,7 @@
   <Project Path="Polypiler.Core.Frontends.AArch64/Polypiler.Core.Frontends.AArch64.csproj" />
   <Project Path="Polypiler.Core.Frontends.X86/Polypiler.Core.Frontends.X86.csproj" />
   <Project Path="Polypiler.Core.Frontends.Arm32/Polypiler.Core.Frontends.Arm32.csproj" />
+  <Project Path="Polypiler.Core.Frontends.X86.Asm/Polypiler.Core.Frontends.X86.Asm.csproj" />
   <Project Path="Polypiler.Core.Languages.VisualBasic/Polypiler.Core.Languages.VisualBasic.csproj" />
   <Project Path="Polypiler.Core.IR/Polypiler.Core.IR.csproj" />
   <Project Path="Polypiler.Core.Legalize/Polypiler.Core.Legalize.csproj" />

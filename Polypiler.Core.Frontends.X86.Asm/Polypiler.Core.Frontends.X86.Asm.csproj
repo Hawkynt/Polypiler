@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+  </ItemGroup>
+  <!-- The mnemonic table is the decoder's group table, read as it stands (#1684). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\spec\binary\x86\instructions.yaml" LogicalName="X86Instructions.yaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Syntax\Polypiler.Core.Syntax.csproj" />
+  </ItemGroup>
+  <!-- The parser is generated from its grammar when the project compiles (ADR 1000). -->
+  <ItemGroup>
+    <AdditionalFiles Include="Syntax\asm-x86.pgram" />
+    <ProjectReference Include="..\Polypiler.Core.Syntax.Generator\Polypiler.Core.Syntax.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

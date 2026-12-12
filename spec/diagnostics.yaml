@@ -3773,6 +3773,51 @@ codes:
     area: x86
     owner: ISA-X86-DECODE-EXT
     surfaces: X86Decoder.Decode for POPCNT, a VEX BMI instruction or MOVBE outside the declared X86Features; X86Features.Parse for a feature name it does not know
+  - code: PLY3780
+    severity: error
+    exit: InvalidSource
+    title: invalid x86 assembler syntax
+    message: "assembler syntax: <reason>"
+    rule: asm.x86.syntax
+    area: x86
+    owner: "#1684"
+    surfaces: X86AsmGrammarParser.ReadSource and ReadListing for a malformed line, number, string, listing column or effective address, a register the mode lacks; the first error at its line and column, the line NASM reports it at kept beside it
+  - code: PLY3781
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 assembler construct outside the accepted subset
+    message: "assembler construct '<name>' is outside the accepted subset"
+    rule: asm.x86.subset
+    area: x86
+    owner: "#1684"
+    surfaces: X86AsmGrammarParser for a preprocessor directive (%define, %macro, %rep, ...), incbin, struc and the other refused directives, a register of the FPU, vector, control or debug files, section attributes, a backquoted string, a macro expansion line of a listing
+  - code: PLY3782
+    severity: error
+    exit: InvalidSource
+    title: unknown x86 mnemonic
+    message: "'<mnemonic>' is not a known x86 mnemonic"
+    rule: asm.x86.mnemonic
+    area: x86
+    owner: "#1684"
+    surfaces: X86AsmGrammarParser for a word where a mnemonic stands that the mnemonic table (the decoder's group table and the SDM's alternate condition mnemonics) does not list
+  - code: PLY3783
+    severity: error
+    exit: InvalidSource
+    title: x86 assembler symbol undefined or defined twice
+    message: "symbol '<name>' is not defined | symbol '<name>' is defined twice (first at line <line>)"
+    rule: asm.x86.symbol
+    area: x86
+    owner: "#1684"
+    surfaces: AsmChecks.Check after the parse of a file
+  - code: PLY3784
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 assembler text parsed but not assembled
+    message: "'<file>' parsed as x86 assembler text (<n> line(s)); assembling it to machine code is not supported yet (#912)"
+    rule: asm.x86.parse-only
+    area: x86
+    owner: "#1684"
+    surfaces: polypiler translate --from x86-asm for a file that parses, until the assembler of #912 hands it to the binary pipeline
   - code: PLY3800
     severity: error
     exit: UnsupportedConstruct
