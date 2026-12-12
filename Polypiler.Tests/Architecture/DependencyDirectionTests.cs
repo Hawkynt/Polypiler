@@ -419,6 +419,54 @@ public sealed class DependencyDirectionTests {
     }
   }
 
+  /// <summary>
+  /// A directory that Windows still lists while its delete is pending refuses the listing with
+  /// <see cref="UnauthorizedAccessException"/> instead of <see cref="DirectoryNotFoundException"/>;
+  /// once it is gone, the walk passes over it like a vanished one (#2306).
+  /// </summary>
+  [Test]
+  public void Discover_PassesOverADirectoryDeniedWhileItIsBeingDeleted() {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, "kept"), "Polypiler.Core.Types");
+      var deleting = Path.Combine(tree, "deleting");
+      WriteProject(Path.Combine(deleting, "deeper"), "Polypiler.Core.Analysis");
+      var entered = new List<string>();
+      var projects = ProjectFile.Discover(tree, directory => {
+        entered.Add(Path.GetFileName(directory));
+        if (directory != deleting)
+          return;
+
+        Directory.Delete(directory, true);
+        throw new UnauthorizedAccessException($"Access to the path '{directory}' is denied.");
+      });
+      Assert.That(projects.Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
+      Assert.That(entered, Does.Contain("deleting"));
+      Assert.That(entered, Does.Not.Contain("deeper"));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>A directory that still exists and cannot be read fails the walk instead of being passed over (#2306).</summary>
+  [Test]
+  public void Discover_FailsOnADirectoryThatStaysUnreadable() {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      var locked = Path.Combine(tree, "locked");
+      WriteProject(locked, "Polypiler.Core.Types");
+      var exception = Assert.Throws<UnauthorizedAccessException>(() => ProjectFile.Discover(tree, directory => {
+        if (directory == locked)
+          throw new UnauthorizedAccessException($"Access to the path '{directory}' is denied.");
+      }))!;
+      Assert.That(exception.Message, Does.Contain(locked));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
   /// <summary>A root that is gone holds no project.</summary>
   [Test]
   public void Discover_OfAMissingRootIsEmpty()

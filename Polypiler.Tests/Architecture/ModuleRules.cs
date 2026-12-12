@@ -60,10 +60,13 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
   /// Reads every project file below a directory. The <see cref="SkippedDirectories"/>, directories
   /// whose name starts with a dot, the fixture tree <c>tests/fixtures</c> and the harness sources of
   /// <c>tests/support</c> are not searched: what lies there is data, not a project of the repository. A directory that vanishes while the walk
-  /// runs is passed over, so the verdict depends only on the projects that stay (#2180).
+  /// runs is passed over, so the verdict depends only on the projects that stay (#2180). So is one that refuses the listing
+  /// with <see cref="UnauthorizedAccessException"/> and no longer exists afterwards, as Windows does while a delete is
+  /// pending (#2306); a directory that still exists and cannot be read fails the walk.
   /// </summary>
   /// <param name="root">The directory to search.</param>
-  /// <param name="entering">Called with each directory just before the walk lists it; lets a test remove one in that window.</param>
+  /// <param name="entering">Called with each directory just before the walk lists it; lets a test remove one in that window.
+  /// What it throws counts as thrown by the listing.</param>
   public static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering = null) {
     string[] outside = [Path.GetFullPath(Path.Combine(root, "tests", "fixtures")), Path.GetFullPath(Path.Combine(root, "tests", "support"))];
     var found = new List<ProjectFile>();
@@ -71,12 +74,14 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
     pending.Push(Path.GetFullPath(root));
     while (pending.Count > 0) {
       var directory = pending.Pop();
-      entering?.Invoke(directory);
       string[] files, children;
       try {
+        entering?.Invoke(directory);
         files = Directory.GetFiles(directory, "*.csproj");
         children = Directory.GetDirectories(directory);
       } catch (DirectoryNotFoundException) {
+        continue;
+      } catch (UnauthorizedAccessException) when (!Directory.Exists(directory)) {
         continue;
       }
 
