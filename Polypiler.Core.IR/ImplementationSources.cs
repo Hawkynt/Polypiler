@@ -60,6 +60,8 @@ public static class ImplementationSources {
     return floats with {
       Functions = [.. floats.Functions, .. helpers.Functions],
       Constants = [.. floats.Constants, .. helpers.Constants],
+      // The library implements every function it declares, which lets the helpers hold the unchecked operations (#1358).
+      Implementations = [.. floats.Functions.Concat(helpers.Functions).Select(function => (function.Name, function.Name))],
       Types = [.. floats.Types, .. helpers.Types.Where(type => !floats.Types.Contains(type))]
     };
   }

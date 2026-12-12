@@ -82,6 +82,17 @@ occurrence, ECMA-262's `split`, `padStart`, `padEnd` and `codePointAt`, and the 
 white-space sets. The C# rows take them where a profile lacks the member - `String.Trim()` before .NET
 Framework 4, `String.StartsWith(Char)` before .NET Standard 2.1 - and everywhere for what no framework has.
 
+JavaScript never traps where the IR does: `charCodeAt` gives a NaN outside the string, `substring`
+clamps, `indexOf` takes any position. The library's `StringUnitAt`, `StringSubstring`,
+`StringSubstringFrom` and `StringIndexOfFrom` are the check of the IR followed by an unchecked
+operation (`UnitAtUnchecked`, `SubstringUnchecked`, `IndexOfUnchecked`, #1358) that JavaScript writes
+as its own method. Only the library holds these operations: the C# frontend imports the methods that
+stand for them for the library alone, and the verifier accepts them only in a module that carries
+helpers of the library, where inlining may copy them (`UncheckedStringOperations`). The JavaScript rows
+(`JavaScriptLibrary.StringRows`, `StringLibrary.Checked`) take these, the comparison of operands not read
+once, the searches and replacements a level lacks and every algorithm ECMAScript has no method for
+from the library; what a level has, the writer writes.
+
 The passes over the legalized module ([pipeline](PIPELINE.md)) make a helper cheap where its arguments
 say more than its signature: `ushort.RotateLeft(x, 3)` becomes the call of `RotateLeftNarrow(x, 3, 16)`,
 which inlining (O0006), propagation (O0003), folding (O0001) and dead-code removal (O0005) turn into
@@ -129,8 +140,7 @@ and why:
 | `Polypiler.Core.Backends.JavaScript/Helpers/Pointers.cs` | A pointer is a region object `{ a, o, n, s, k }` and a byte offset, its loads and stores of another kind go through a `DataView` or the bits of a plain array's elements: a representation of the IR's bounded pointer, like the view's. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/Async.cs` | `$async` drives the generator an async function is at ECMAScript 2015 on the native `Promise`, `$whenAll` waits for every promise and rejects with the first rejection in argument order (#1330): both work on the target's `Promise`, of which the IR has no type the library could be written in. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/Enum/Enums.cs` | The frozen object an enum is, looked up by name and value: a representation. |
-| `Polypiler.Core.Backends.JavaScript/Helpers/String/Strings.cs` | The string operations of .NET and of the later levels in JavaScript: operations of the IR, not yet carried into the library (a follow-up of #1353). |
-| `Polypiler.Core.Backends.JavaScript/Helpers/String/NumberText.cs` | The numbers to text and back of .NET in JavaScript: operations of the IR, not yet carried into the library (a follow-up of #1353). |
+| `Polypiler.Core.Backends.JavaScript/Helpers/String/NumberText.cs` | The numbers to text and back of .NET in JavaScript: operations of the IR, not yet carried into the library (a follow-up of #1353). It keeps `$trimNet`, .NET's trim, for its parsing helpers and the enum helpers that call them; the string operations of the program take the trim from the library. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/Variant.cs` | `$variant`: the payload of a value of the dynamic type, which JavaScript writes as a pair `[tag, payload]`, with the cast trap on another tag; `$unionTag`, `$union` and `$unionEq`: the tag, the checked payload and the equality of a closed union, written as its members' own values or as the same pair - the target's representation of the types, which no IR function sees. |
 | `Polypiler.Core.Backends.Python/Helpers/PythonHelpers.cs` | The operations of the IR Python has no expression for, written with what Python has: it cannot raise inside an expression, so every operation that traps is a function (the checked range of an integer, the truncating division and remainder, a negative index or array length, the conversions of a float to an integer); its float division and remainder raise where IEEE 754 gives an infinity or a NaN; it has no binary32 type, so rounding to it goes through `struct`; and the operations that have no portable implementation in the IR (square root, roundings, sign, IEEE minimum and maximum) are written as Python computes them exactly. Each is the operation itself, for which the IR has no weaker operation to write it with. |
 | `Polypiler.Core.Backends.Python/Helpers/PythonHelpers.Objects.cs` | The object model where Python has no expression: the checked cast (`_ply_cast`), an exception with its cause and its message, an assignment to a cell inside an expression, a raise where a value stands, the unwrap of an optional value, the orders and equalities of generic definitions, a dict key of a NaN, an array of distinct structs, the restartable sequence `_PlySequence` (an object whose every enumeration calls the generator function anew, as the IR's restartable sequence is), the names of an enum's values as .NET writes and parses them, the payload of a variant (`_ply_variant`), the tag, the checked payload and the equalities of a closed union (`_ply_union_tag`, `_ply_union`, `_ply_union_eq`, `_ply_union_pair_eq`), and ECMA-262's `ToInt32`/`ToUint32`: representations of the target and operations of the IR not yet carried into the library. |

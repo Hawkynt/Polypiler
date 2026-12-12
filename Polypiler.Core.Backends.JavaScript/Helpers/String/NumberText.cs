@@ -17,6 +17,15 @@ internal static partial class JavaScriptHelpers {
 
   /// <summary>Every helper of the conversions with its text for a profile.</summary>
   private static IEnumerable<(string Name, Func<Func<string, bool>, string> Text)> NumberTextHelpers => [
+    // .NET's trim of white space, which the parsing helpers below and the enum helpers call; the string operations take it from the library (#1358) and it goes with this family.
+    Same("$trimNet", Lines(
+      "function $trimNet(s, start, end) {",
+      "  @let first = 0;",
+      "  @let last = s.length;",
+      "  while (start && first < last && \"\\u0009\\n\\u000B\\u000C\\u000D \\u0085\\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\".indexOf(s.charAt(first)) >= 0) ++first;",
+      "  while (end && last > first && \"\\u0009\\n\\u000B\\u000C\\u000D \\u0085\\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\".indexOf(s.charAt(last - 1)) >= 0) --last;",
+      "  return s.substring(first, last);",
+      "}")),
     Same("$radix", """
       function $radix(x, radix, min, upper) {
         @let s = (x < 0 ? -x : x).toString(radix);

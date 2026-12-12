@@ -85,6 +85,9 @@ public sealed class HelperSourceTests {
     if (type == typeof(ushort[]))
       return [.. new[] { 0, 1, 3, 8 }.Select(length => (object)Enumerable.Range(0, length).Select(index => _units[(index + length) % _units.Length]).ToArray())];
 
+    if (type == typeof(char[]))
+      return [.. new[] { 0, 1, 3, 8 }.Select(length => (object)Enumerable.Range(0, length).Select(index => (char)_units[(index + length) % _units.Length]).ToArray())];
+
     if (type == typeof(double))
       return [.. _numbers.Select(number => (object)number)];
 
@@ -133,6 +136,8 @@ public sealed class HelperSourceTests {
     double number => number.ToString("R", CultureInfo.InvariantCulture),
     float number => number.ToString("R", CultureInfo.InvariantCulture),
     string text => "\"" + string.Join("", text.Select(unit => unit is >= ' ' and <= '~' ? unit.ToString() : $"\\u{(int)unit:X4}")) + "\"",
+    // C#'s char and the IR's u16 are one code unit (ADR 0011): both show as the number.
+    char unit => ((int)unit).ToString(CultureInfo.InvariantCulture),
     Array array => Show(array),
     _ => System.Convert.ToString(value, CultureInfo.InvariantCulture)!
   };

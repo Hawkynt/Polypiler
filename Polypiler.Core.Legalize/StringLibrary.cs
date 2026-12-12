@@ -50,4 +50,43 @@ public static class StringLibrary {
     };
   }
 
+  /// <summary>
+  /// A node of a string operation as the call of the helper of the library that makes the check of
+  /// the IR and then the operation a target that never traps has (#1358): the code unit at an index, a
+  /// range, the first index from a position, the ordinal comparison, the search at either end, every
+  /// replacement, the repetition of a code unit, the width of a code point and the strings of arrays of
+  /// C#'s <c>char</c>; and every node <see cref="Call"/> takes. <see langword="null"/> for any other.
+  /// A target chooses which of these nodes it writes itself.
+  /// </summary>
+  /// <param name="node">The node, an <see cref="IrIntrinsic"/> whose operands are legalized.</param>
+  /// <param name="calls">Makes the calls.</param>
+  /// <returns>An expression of the type of the node that evaluates its arguments once, in their order.</returns>
+  public static IrExpr? Checked(IrExpr node, LibraryCalls calls) {
+    ArgumentNullException.ThrowIfNull(calls);
+    if (node is not IrIntrinsic intrinsic || intrinsic.Arguments.Count == 0)
+      return null;
+
+    var arguments = intrinsic.Arguments;
+    IrExpr Helper(string name, params System.Collections.Generic.IReadOnlyList<IrExpr> values) => calls.Call(name, intrinsic.Type, values);
+    IrExpr Text(IrExpr value) => value.Type.Representation == IrType.U16 ? new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [value]) : value;
+    var chars = (intrinsic.Op == IrIntrinsicOp.StrToCodeUnits ? intrinsic.Type : arguments[0].Type).Element is { } element
+      && element.Representation == IrType.U16 && element != IrType.U16;
+    return (intrinsic.Op, arguments.Count) switch {
+      (IrIntrinsicOp.StrCodeUnitAt, 2) => Helper("StringUnitAt", arguments),
+      (IrIntrinsicOp.StrSubstring, 2) => Helper("StringSubstringFrom", arguments),
+      (IrIntrinsicOp.StrSubstring, 3) => Helper("StringSubstring", arguments),
+      (IrIntrinsicOp.StrIndexOf, 3) => Helper("StringIndexOfFrom", arguments[0], Text(arguments[1]), arguments[2]),
+      (IrIntrinsicOp.StrCompareOrdinal, 2) => Helper("StringCompareOrdinal", arguments),
+      (IrIntrinsicOp.StrStartsWith, 2) when arguments[1].Type.IsString => Helper("StringStartsWith", arguments),
+      (IrIntrinsicOp.StrEndsWith, 2) when arguments[1].Type.IsString => Helper("StringEndsWith", arguments),
+      (IrIntrinsicOp.StrReplaceAll, 3) => Helper("StringReplaceAll", arguments[0], Text(arguments[1]), Text(arguments[2])),
+      (IrIntrinsicOp.StrRepeat, 2) when arguments[0].Type.IsInteger => Helper("StringRepeat", Text(arguments[0]), arguments[1]),
+      (IrIntrinsicOp.StrNextCodePoint, 2) => Helper("StringNextCodePoint", arguments),
+      (IrIntrinsicOp.StrFromCodeUnits, 1) when chars => Helper("StringOfAllChars", arguments),
+      (IrIntrinsicOp.StrFromCodeUnits, 3) when chars => Helper("StringOfChars", arguments),
+      (IrIntrinsicOp.StrToCodeUnits, 1) when chars => Helper("StringToChars", arguments),
+      _ => Call(node, calls)
+    };
+  }
+
 }

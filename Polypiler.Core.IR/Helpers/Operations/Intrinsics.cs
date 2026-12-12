@@ -29,4 +29,21 @@ public static partial class HelperOperations {
   /// <param name="low">The lower 32 bits.</param>
   public static long IntrinsicJoinWords(uint high, uint low) => (long)(((ulong)high << 32) | low);
 
+  /// <summary>The operation <see cref="IrIntrinsicOp.UnitAtUnchecked"/>: the code unit at an index the caller has checked.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="index">The index, within the string.</param>
+  public static ushort IntrinsicCodeUnitAt(string text, int index) => text[index];
+
+  /// <summary>The operation <see cref="IrIntrinsicOp.SubstringUnchecked"/>: a range the caller has checked.</summary>
+  /// <param name="text">The string.</param>
+  /// <param name="start">The first code unit, within the string.</param>
+  /// <param name="length">The number of code units, within the string.</param>
+  public static string IntrinsicSubstring(string text, int start, int length) => text.Substring(start, length);
+
+  /// <summary>The operation <see cref="IrIntrinsicOp.IndexOfUnchecked"/>: the first start of a needle at or after a position the caller has checked.</summary>
+  /// <param name="text">The string searched.</param>
+  /// <param name="needle">The string sought.</param>
+  /// <param name="from">The first start looked at, within <c>[0, length]</c>.</param>
+  public static int IntrinsicIndexOf(string text, string needle, int from) => text.IndexOf(needle, from, System.StringComparison.Ordinal);
+
 }

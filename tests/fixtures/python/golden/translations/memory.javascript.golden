@@ -112,29 +112,6 @@ function $len(length) {
   return length;
 }
 
-function $repeat(s, n) {
-  if (n < 0) throw new OverflowError("integer overflow");
-  return s.repeat(n);
-}
-
-function $substr(s, start, length) {
-  if (start < 0 || length < 0 || start > s.length - length) throw new IndexOutOfRangeError("index out of range");
-  return s.substring(start, start + length);
-}
-
-function $codePointAt(s, i) {
-  if (i < 0 || i >= s.length) throw new IndexOutOfRangeError("index out of range");
-  return s.codePointAt(i);
-}
-
-function $nextCodePoint(s, i) {
-  if (i < 0 || i >= s.length) throw new IndexOutOfRangeError("index out of range");
-  const high = s.charCodeAt(i);
-  if (high < 0xD800 || high > 0xDBFF || i + 1 >= s.length) return 1;
-  const low = s.charCodeAt(i + 1);
-  return low < 0xDC00 || low > 0xDFFF ? 1 : 2;
-}
-
 function $lget(list, index) {
   if (index < 0 || index >= list.length) throw new ArgumentOutOfRangeError("argument out of range");
   return list[index];
@@ -632,15 +609,20 @@ export function strings(n) {
 
 // string_iteration(n: bigint): bigint
 export function string_iteration(n) {
-  let total = 0n;
   let c = "";
-  total = 0n;
+  let total = 0n;
   let held = PyRepeat_str("a\uD83D\uDE00b", $bigfit(n, -9223372036854775808n, 9223372036854775807n));
   let at = 0;
   let width = 0;
   for (; at < held.length; at = (at + width) | 0) {
-    width = $nextCodePoint(held, at);
-    c = $substr(held, at, width);
+    width = StringNextCodePoint(held, at);
+    let start = at;
+    let length = width;
+    if (((start < 0) || (length < 0)) || (start > ((held.length - length) | 0))) {
+      throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+    }
+    let stringSubstring = held.substring(start, start + length);
+    c = stringSubstring;
     total = (total * 2n) + BigInt((c === "\uD83D\uDE00") ? 1 : 0);
   }
   return total;
@@ -1630,7 +1612,7 @@ function PyRepeat_str(sequence, times) {
   if ((length > 0n) && (times > $div64(2147483647n, length))) {
     throw new OverflowError("repeated sequence is too long");
   }
-  return (times === 0n) ? "" : $repeat(sequence, Number(BigInt.asIntN(32, times)));
+  return (times === 0n) ? "" : StringRepeat(sequence, Number(BigInt.asIntN(32, times)));
 }
 
 // PyStrLength(text: string): bigint
@@ -1638,7 +1620,7 @@ function PyStrLength(text) {
   let at = 0;
   let count = 0n;
   while (at < text.length) {
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
     count = BigInt.asIntN(64, count + 1n);
   }
   return count;
@@ -1667,37 +1649,39 @@ function PySlice_str(sequence, hasStart, start, hasStop, stop, hasStep, step) {
   let at = 0n;
   for (; i < Number(BigInt.asIntN(32, length)); i = (i + 1) | 0) {
     $set(offsets, i, Number(BigInt.asIntN(32, at)));
-    at = BigInt.asIntN(64, at + BigInt($nextCodePoint(sequence, Number(BigInt.asIntN(32, at)))));
+    at = BigInt.asIntN(64, at + BigInt(StringNextCodePoint(sequence, Number(BigInt.asIntN(32, at)))));
   }
   $set(offsets, Number(BigInt.asIntN(32, length)), Number(BigInt.asIntN(32, at)));
-  {
+  if (start < 0n) {
+    start = BigInt.asIntN(64, start + length);
     if (start < 0n) {
-      start = BigInt.asIntN(64, start + length);
-      if (start < 0n) {
-        start = (step < 0n) ? (-1n) : 0n;
-      }
-    }
-    if (start >= length) {
-      start = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+      start = (step < 0n) ? (-1n) : 0n;
     }
   }
-  {
+  if (start >= length) {
+    start = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+  }
+  if (stop < 0n) {
+    stop = BigInt.asIntN(64, stop + length);
     if (stop < 0n) {
-      stop = BigInt.asIntN(64, stop + length);
-      if (stop < 0n) {
-        stop = (step < 0n) ? (-1n) : 0n;
-      }
+      stop = (step < 0n) ? (-1n) : 0n;
     }
-    if (stop >= length) {
-      stop = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
-    }
+  }
+  if (stop >= length) {
+    stop = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
   }
   let count = (step < 0n) ? ((stop < start) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, start - stop) - 1n), BigInt.asIntN(64, 0n - step)) + 1n) : 0n) : ((start < stop) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, stop - start) - 1n), step) + 1n) : 0n);
   let k = 0n;
   at = start;
   let result = "";
   for (; k < count; k = BigInt.asIntN(64, k + 1n), at = BigInt.asIntN(64, at + step)) {
-    result = result + $substr(sequence, $get(offsets, Number(BigInt.asIntN(32, at))), ($get(offsets, (Number(BigInt.asIntN(32, at)) + 1) | 0) - $get(offsets, Number(BigInt.asIntN(32, at)))) | 0);
+    let start2 = $get(offsets, Number(BigInt.asIntN(32, at)));
+    let length2 = ($get(offsets, (Number(BigInt.asIntN(32, at)) + 1) | 0) - $get(offsets, Number(BigInt.asIntN(32, at)))) | 0;
+    if (((start2 < 0) || (length2 < 0)) || (start2 > ((sequence.length - length2) | 0))) {
+      throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+    }
+    let stringSubstring = sequence.substring(start2, start2 + length2);
+    result = result + stringSubstring;
   }
   return result;
 }
@@ -1713,10 +1697,16 @@ function PyStrGet(text, index) {
   let at = 0;
   let k = 0n;
   while (k < index) {
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
     k = BigInt.asIntN(64, k + 1n);
   }
-  return $substr(text, at, $nextCodePoint(text, at));
+  let start = at;
+  let length = StringNextCodePoint(text, at);
+  if (((start < 0) || (length < 0)) || (start > ((text.length - length) | 0))) {
+    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+  }
+  let stringSubstring = text.substring(start, start + length);
+  return stringSubstring;
 }
 
 // PyOrd(text: string): bigint
@@ -1724,7 +1714,7 @@ function PyOrd(text) {
   if (PyStrLength(text) !== 1n) {
     throw new InvalidCastError("ord() expected a character");
   }
-  return BigInt($codePointAt(text, 0));
+  return BigInt(StringCodePointAt(text, 0));
 }
 
 // PyEncodeUtf8(text: string): Uint8Array
@@ -1733,18 +1723,18 @@ function PyEncodeUtf8(text) {
   let point = 0;
   let size = 0;
   while (at < text.length) {
-    point = $codePointAt(text, at);
+    point = StringCodePointAt(text, at);
     if ((point >= 55296) && (point <= 57343)) {
       throw new UnicodeEncodeError("'utf-8' codec can't encode character: surrogates not allowed");
     }
     size = (size + ((point < 128) ? 1 : ((point < 2048) ? 2 : ((point < 65536) ? 3 : 4)))) | 0;
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
   }
   let result = new Uint8Array($len(size));
   let k = 0;
   at = 0;
   while (at < text.length) {
-    point = $codePointAt(text, at);
+    point = StringCodePointAt(text, at);
     if (point < 128) {
       {
         $set(result, k, point & 0xFF);
@@ -1790,7 +1780,7 @@ function PyEncodeUtf8(text) {
         k = (k + 1) | 0;
       }
     }
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
   }
   return result;
 }
@@ -1949,6 +1939,25 @@ function PySorted_bigint_By_bigint_seq_bigint__single_pass$ToList(source) {
   return list;
 }
 
+// StringNextCodePoint(text: string, index: number): number
+function StringNextCodePoint(text, index) {
+  if ((index < 0) || (index >= text.length)) {
+    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+  }
+  let stringUnitAt = text.charCodeAt(index);
+  let high = stringUnitAt;
+  if (((high < 55296) || (high > 56319)) || (((index + 1) | 0) >= text.length)) {
+    return 1;
+  }
+  let index3 = (index + 1) | 0;
+  if ((index3 < 0) || (index3 >= text.length)) {
+    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+  }
+  let stringUnitAt2 = text.charCodeAt(index3);
+  let low = stringUnitAt2;
+  return ((low < 56320) || (low > 57343)) ? 1 : 2;
+}
+
 // Store32(array: Uint8Array, index: number, value: number, size: number, little: boolean): void
 function Store32(array, index, value, size, little) {
   if ((index < 0) || (index > ((array.length - size) | 0))) {
@@ -2009,6 +2018,44 @@ function Load64(array, index, little) {
 // FloatIsFiniteF(x: number): boolean
 function FloatIsFiniteF(x) {
   return ($bits32(x) & 2147483647) < 2139095040;
+}
+
+// StringRepeat(text: string, count: number): string
+function StringRepeat(text, count) {
+  if (count < 0) {
+    throw new OverflowError("Arithmetic operation resulted in an overflow.");
+  }
+  let result = "";
+  let piece = text;
+  while (count > 0) {
+    if ((count & 1) !== 0) {
+      result = result + piece;
+    }
+    count = count >> 1;
+    if (count > 0) {
+      piece = piece + piece;
+    }
+  }
+  return result;
+}
+
+// StringCodePointAt(text: string, index: number): number
+function StringCodePointAt(text, index) {
+  if ((index < 0) || (index >= text.length)) {
+    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+  }
+  let stringUnitAt = text.charCodeAt(index);
+  let high = stringUnitAt;
+  if (((high < 55296) || (high > 56319)) || (((index + 1) | 0) >= text.length)) {
+    return high;
+  }
+  let index3 = (index + 1) | 0;
+  if ((index3 < 0) || (index3 >= text.length)) {
+    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+  }
+  let stringUnitAt2 = text.charCodeAt(index3);
+  let low = stringUnitAt2;
+  return ((low < 56320) || (low > 57343)) ? high : (((((((high - 55296) | 0) << 10) + ((low - 56320) | 0)) | 0) + 65536) | 0);
 }
 
 // aliased_rows$ToList_Bound(source: Iterable<bigint>): Array<Array<bigint>>
@@ -2154,7 +2201,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "9ac87796abed3b45bb3c4a781b1c591918910fdbed98da0aee2c57ff74cc0017",
+      "sha256": "a26a7c911d322bbc6a8494e232d5aed198ce6d21df818a208e42410a4fe697c4",
       "role": "source"
     }
   ],
@@ -2559,27 +2606,27 @@ function generator_any$All_Bound(source) {
     },
     {
       "name": "strings",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "string_iteration",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "encode",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "encode_surrogate",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "characters",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "string_in",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "float_list",
@@ -2819,27 +2866,27 @@ function generator_any$All_Bound(source) {
     },
     {
       "name": "PyRepeat_str",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyStrLength",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PySlice_str",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyStrGet",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyOrd",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyEncodeUtf8",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyChr",
@@ -2927,15 +2974,13 @@ function generator_any$All_Bound(source) {
     "INTRINSICS.BitsFloat",
     "INTRINSICS.FloatBits",
     "INTRINSICS.Min",
-    "INTRINSICS.StrCodePointAt",
     "INTRINSICS.StrConcat",
     "INTRINSICS.StrContains",
     "INTRINSICS.StrEquals",
     "INTRINSICS.StrFromCodeUnit",
     "INTRINSICS.StrLength",
-    "INTRINSICS.StrNextCodePoint",
-    "INTRINSICS.StrRepeat",
-    "INTRINSICS.StrSubstring"
+    "INTRINSICS.SubstringUnchecked",
+    "INTRINSICS.UnitAtUnchecked"
   ],
   "floatingPoint": {
     "mode": "accurate",
@@ -2970,16 +3015,6 @@ function generator_any$All_Bound(source) {
       "size": 89,
       "dependsOn": [
         "$view"
-      ]
-    },
-    {
-      "symbol": "$codePointAt",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 3,
-      "size": 143,
-      "dependsOn": [
-        "IndexOutOfRangeError"
       ]
     },
     {
@@ -3064,41 +3099,11 @@ function generator_any$All_Bound(source) {
       ]
     },
     {
-      "symbol": "$nextCodePoint",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 7,
-      "size": 301,
-      "dependsOn": [
-        "IndexOutOfRangeError"
-      ]
-    },
-    {
-      "symbol": "$repeat",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 1,
-      "size": 107,
-      "dependsOn": [
-        "OverflowError"
-      ]
-    },
-    {
       "symbol": "$set",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
       "callSites": 39,
       "size": 159,
-      "dependsOn": [
-        "IndexOutOfRangeError"
-      ]
-    },
-    {
-      "symbol": "$substr",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 3,
-      "size": 198,
       "dependsOn": [
         "IndexOutOfRangeError"
       ]
@@ -3177,7 +3182,7 @@ function generator_any$All_Bound(source) {
       "symbol": "IndexOutOfRangeError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 20,
+      "callSites": 24,
       "size": 0,
       "dependsOn": []
     },
@@ -3239,6 +3244,36 @@ function generator_any$All_Bound(source) {
       "dependsOn": [
         "$set",
         "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "StringCodePointAt",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 3,
+      "size": 720,
+      "dependsOn": [
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "StringNextCodePoint",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 7,
+      "size": 643,
+      "dependsOn": [
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "StringRepeat",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 1,
+      "size": 368,
+      "dependsOn": [
+        "OverflowError"
       ]
     }
   ],

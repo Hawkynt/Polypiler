@@ -138,7 +138,8 @@ public sealed class IntrinsicsSpecFamilyTests {
 
   /// <summary>
   /// The seed is every exact intrinsic the IR implements: each document names an operation of
-  /// <see cref="IrIntrinsicOp"/>, and the operations without one are the four array operations, the operations on views and the
+  /// <see cref="IrIntrinsicOp"/>, and the operations without one are the four array operations, the operations on views,
+  /// the unchecked string operations only the helpers of the library hold (#1358) and the
   /// floating-point operations whose contract is <c>ulp(n)</c>, which wait for their tolerance documents.
   /// </summary>
   [Test]
@@ -148,7 +149,7 @@ public sealed class IntrinsicsSpecFamilyTests {
     Assert.That(names.Where(name => !Enum.TryParse<IrIntrinsicOp>(name, out _)), Is.Empty);
     var missing = Enum.GetValues<IrIntrinsicOp>().Where(op => !names.Contains(op.ToString())).ToList();
     bool Inexact(IrIntrinsicOp op) => FloatOperationTable.Of(op) is { Contract.Kind: FloatContractKind.Ulp } && !IntegerOperations.Operations.Contains(op);
-    Assert.That(missing.Where(op => !Inexact(op)), Is.EquivalentTo(new[] { IrIntrinsicOp.ArrayOf, IrIntrinsicOp.ArrayCopy, IrIntrinsicOp.ArrayFill, IrIntrinsicOp.ArrayClear }.Concat(IrViews.Operations).Concat(IrPointers.Operations).Concat(IrSequenceOps.Operations).Concat(IrOverlays.Operations).Concat(IrPackedFields.Operations).Concat(IrStreams.Operations)));
+    Assert.That(missing.Where(op => !Inexact(op)), Is.EquivalentTo(new[] { IrIntrinsicOp.ArrayOf, IrIntrinsicOp.ArrayCopy, IrIntrinsicOp.ArrayFill, IrIntrinsicOp.ArrayClear }.Concat(IrViews.Operations).Concat(IrPointers.Operations).Concat(IrSequenceOps.Operations).Concat(IrOverlays.Operations).Concat(IrPackedFields.Operations).Concat(IrStreams.Operations).Concat(UncheckedStringOperations.Operations)));
     Assert.That(Enum.GetValues<IrIntrinsicOp>().Where(Inexact).Where(op => names.Contains(op.ToString())), Is.Empty);
   }
 

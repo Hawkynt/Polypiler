@@ -69,7 +69,8 @@ The same module for JavaScript at `es5` has no branch and no call left in `F`, a
   - the body has at most `O0006Inlining.Small` nodes - 24 - and its copies at every call together at
     most `O0006Inlining.Spread` - 128 -: a helper of 20 nodes is copied to up to six calls;
   - the call has a constant argument, and the body with the constants standing for their parameters,
-    folded and with the choices they decide taken, has at most `O0006Inlining.Folded` nodes - 12.
+    folded and with the choices they decide taken, has at most `O0006Inlining.Folded` nodes - 12 -
+    and throws nowhere.
 
   A larger body copied to every call of it costs more than the call: the portable multiplication of the
   float library would be copied 55 times into the strict `Dct8` for ECMAScript 5, and the operations on
@@ -99,6 +100,9 @@ The same module for JavaScript at `es5` has no branch and no call left in `F`, a
   argument: `Add64` in a module that calls it 30 times.
 - A call whose constant argument leaves more than 12 nodes once folded: the constant changes the copy,
   but does not make it smaller than the call it replaces and the body it shares.
+- A call whose constant argument leaves a check standing: `StringUnitAt(text, 0)` still compares 0
+  with the length of a string nothing knows, and its copy keeps the comparison and the throw where the
+  call was one line.
 
 ## Switching it off
 
