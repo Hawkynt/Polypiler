@@ -61,6 +61,21 @@ public sealed class DecisionRecordContentTests {
     => Assert.That(SectionHeadings(Read("docs/architecture/PARALLELIZATION.md")).Where(ParallelizationConditions.Contains), Is.EqualTo(ParallelizationConditions));
 
   [Test]
+  public void TargetExecutionGuide_HasTheSixDecisionsInOrder()
+    => Assert.That(SectionHeadings(Read("docs/architecture/TARGET-EXECUTION.md")).Where(TargetExecutionDecisions.Contains), Is.EqualTo(TargetExecutionDecisions));
+
+  [TestCase("Integer representation")]
+  [TestCase("Storage")]
+  [TestCase("Invocation")]
+  [TestCase("Exceptions")]
+  [TestCase("Parallelism")]
+  [TestCase("Memory access")]
+  public void TargetExecutionGuide_StatesInputsAndCommandComForEveryDecision(string decision) {
+    var section = Section(Read("docs/architecture/TARGET-EXECUTION.md"), decision);
+    Assert.That(section, Does.Contain("**Inputs:**").And.Contain("**Decided by:**").And.Contain("**COMMAND.COM:**"), decision);
+  }
+
+  [Test]
   public void MissingHeadings_NamesEachMissingSection()
     => Assert.That(MissingHeadings("# Title\n\n## Independence\n\n### Reductions\n\nText ## Placement\n", ["Independence", "Reductions", "Placement"]),
       Is.EqualTo(new[] { "Reductions", "Placement" }));
