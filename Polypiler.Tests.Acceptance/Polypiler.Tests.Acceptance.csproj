@@ -104,6 +104,7 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.VisualBasic\Polypiler.Core.Frontends.VisualBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.AArch64\Polypiler.Core.Frontends.AArch64.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.X86\Polypiler.Core.Frontends.X86.csproj" />
     <ProjectReference Include="..\Polypiler.Core.MachineSemantics\Polypiler.Core.MachineSemantics.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Recovery\Polypiler.Core.Recovery.csproj" />
