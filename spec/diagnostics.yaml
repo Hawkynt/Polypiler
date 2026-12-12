@@ -3772,6 +3772,50 @@ codes:
     area: x86
     owner: ISA-X86-DECODE-EXT
     surfaces: X86Decoder.Decode for POPCNT, a VEX BMI instruction or MOVBE outside the declared X86Features; X86Features.Parse for a feature name it does not know
+  - code: PLY3850
+    severity: error
+    exit: UnsupportedConstruct
+    title: unallocated A64 encoding
+    message: "word <word> at <address> is not an allocated A64 instruction"
+    rule: isa.aarch64.unallocated
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for a word that no ARMv8.0-A instruction encodes, including a reserved logical-immediate pattern and a reserved MOVZ/MOVN shift
+  - code: PLY3851
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated or misaligned A64 instruction
+    message: "instruction at <address> is truncated (<count> of 4 byte(s))"
+    rule: isa.aarch64.truncated
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode when fewer than four bytes remain, or with "address <address> is not aligned to 4" for an address that is not a multiple of 4
+  - code: PLY3852
+    severity: warning
+    title: A64 instruction in an opaque group
+    message: "'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.aarch64.opaque
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for the FP/SIMD, atomic, system and (with the crc feature) CRC32 groups of spec/binary/aarch64/instructions.yaml
+  - code: PLY3853
+    severity: error
+    exit: UnsupportedConstruct
+    title: A64 CPU feature not enabled
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>'"
+    rule: isa.aarch64.feature
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for a CRC32 instruction without A64Features.Crc
+  - code: PLY3854
+    severity: error
+    exit: UnsupportedConstruct
+    title: A64 mode or byte order not supported
+    message: "mode '<mode>' or byte order '<order>' is not supported for ISA 'aarch64'"
+    rule: isa.aarch64.mode
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode and Disassemble for a mode other than a64 or a big-endian byte order
   - code: PLY3900
     severity: error
     exit: InvalidSource
