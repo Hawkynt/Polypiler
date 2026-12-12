@@ -173,6 +173,33 @@ public sealed class NarrowIntegerLegalizationTests {
     Agree(module, from x in bytes from y in bytes select new object[] { x, y }, width);
   }
 
+  /// <summary>
+  /// A product, quotient or remainder of two bytes, cut back to a byte or not, comes from the library's
+  /// operations on bytes, which multiply and divide bit by bit; a zero divisor traps as before.
+  /// </summary>
+  [Test]
+  public void AProductOrQuotientOfBytes_IsComputedBitByBit(
+    [Values(IrBinaryOp.Multiply, IrBinaryOp.MultiplyChecked, IrBinaryOp.Divide, IrBinaryOp.Remainder)] IrBinaryOp op, [Values] bool cut) {
+    var (a, b) = (new IrLocal("a", IrType.U8), new IrLocal("b", IrType.U8));
+    IrExpr value = new IrBinary(op, new IrConvert(IrType.I32, new IrLocalRef(a)), new IrConvert(IrType.I32, new IrLocalRef(b)));
+    var module = cut ? Function(IrType.U8, [a, b], new IrConvert(IrType.U8, value)) : Function(IrType.I32, [a, b], value);
+    var legalized = Legalized(module, 4);
+    Assert.That(IrTree.Nodes(legalized.Functions[0].Body).OfType<IrBinary>().Where(binary => binary.Op == op), Is.Empty);
+    var bytes = new byte[] { 0, 1, 2, 3, 7, 16, 127, 128, 200, 255 };
+    Agree(module, from x in bytes from y in bytes select new object[] { x, y }, 4);
+  }
+
+  /// <summary>A profile that declares the equality of two integers its own keeps it; one that does not compares their limbs.</summary>
+  [Test]
+  public void Equality_IsKeptWhereTheProfileDeclaresIt([ValueSource(nameof(_wide))] IrType type, [Values] bool native) {
+    var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
+    var module = Function(IrType.Bool, [a, b], new IrBinary(IrBinaryOp.Equal, new IrLocalRef(a), new IrLocalRef(b)));
+    var legalized = LibraryLegalization.Lower(module, () => HelperHarness.Library, NarrowIntegerLibrary.Rewrite(4, native ? NarrowPrimitives.Equality : NarrowPrimitives.None));
+    Assert.That(legalized.Functions.Any(function => function.Name.Contains("CompareLimbs", StringComparison.Ordinal)), Is.EqualTo(!native));
+    foreach (var pair in Pairs(type))
+      Assert.That(HelperHarness.Outcome(legalized, pair), Is.EqualTo(HelperHarness.Outcome(module, pair)));
+  }
+
   /// <summary>A negation or complement of a byte leaves it; cut back to a byte it is one of the narrowest integer.</summary>
   [Test]
   public void AUnaryOnAByte_IsKeptOnlyWhereCutBack([Values(IrUnaryOp.Negate, IrUnaryOp.BitNot)] IrUnaryOp op) {

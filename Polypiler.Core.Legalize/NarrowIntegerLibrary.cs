@@ -21,14 +21,23 @@ public static class NarrowIntegerLibrary {
 
   /// <summary>The rewrite for a limb width.</summary>
   /// <param name="width">The limb width in bits: 1, 2, 4 or 8.</param>
+  /// <param name="primitives">The operations on integers of 32 and 64 bits the profile computes itself (ADR 0301, the primitives a backend declares).</param>
   /// <returns>The rewrite: a node as the call of its helper, or <see langword="null"/> for one the profile keeps.</returns>
   /// <exception cref="ArgumentOutOfRangeException">The width does not divide 8.</exception>
-  public static LibraryRewrite Rewrite(int width) {
+  public static LibraryRewrite Rewrite(int width, NarrowPrimitives primitives = NarrowPrimitives.None) {
     if (width is not (1 or 2 or 4 or 8))
       throw new ArgumentOutOfRangeException(nameof(width), width, "a limb width divides 8");
 
-    return (expression, calls) => Call(expression, calls, width);
+    return (expression, calls) => Kept(expression, primitives) ? null : Call(expression, calls, width);
   }
+
+  /// <summary>Whether a profile computes a node on integers of 32 or 64 bits itself, by a primitive it declares.</summary>
+  private static bool Kept(IrExpr node, NarrowPrimitives primitives)
+    => primitives.HasFlag(NarrowPrimitives.Equality) && node switch {
+      IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual } binary => binary.Left.Type.IsWideInteger,
+      IrGenericEquals equality => equality.Left.Type.IsWideInteger && !equality.Left.Type.IsEnum,
+      _ => false
+    };
 
   /// <summary>
   /// A node on integers of 32 or 64 bits as the call of its helper for a limb width;
@@ -42,6 +51,8 @@ public static class NarrowIntegerLibrary {
     ArgumentNullException.ThrowIfNull(node);
     ArgumentNullException.ThrowIfNull(calls);
     return node switch {
+      IrBinary { Op: IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary
+        when binary.Left.Type.IsWideInteger && !binary.Left.Type.IsEnum && OnBytes(binary, calls.Parent, binary.Left, binary.Right) => Bytes(binary, calls),
       IrBinary binary when binary.Left.Type.IsWideInteger && !binary.Left.Type.IsEnum && !OnBytes(binary, calls.Parent, binary.Left, binary.Right) => Binary(binary, calls, width),
       IrUnary unary when unary.Type.IsWideInteger && !unary.Type.IsEnum && unary.Op != IrUnaryOp.LogicalNot && !OnBytes(unary, calls.Parent, unary.Operand) => Unary(unary, calls, width),
       IrConvert conversion when conversion.Type.IsInteger && conversion.Operand.Type.IsInteger && !conversion.Type.IsEnum && !conversion.Operand.Type.IsEnum
@@ -222,6 +233,19 @@ public static class NarrowIntegerLibrary {
   }
 
   /// <summary>
+  /// A product, quotient or remainder of two values within a byte, which a profile of narrow limbs does
+  /// not compute itself: the low byte of the product shifted in and added (exact where it stays within a
+  /// byte, and all a cut back to a byte keeps), the quotient and remainder by the division of bytes. The
+  /// operands are not negative, so the signed and the unsigned quotient agree, and two bytes multiplied
+  /// never overflow an <c>int</c>.
+  /// </summary>
+  private static IrExpr Bytes(IrBinary binary, LibraryCalls calls) => binary.Op switch {
+    IrBinaryOp.Divide => calls.Call("DivideBytes", binary.Type, binary.Left, binary.Right),
+    IrBinaryOp.Remainder => calls.Call("RemainderBytes", binary.Type, binary.Left, binary.Right),
+    _ => calls.Call("LimbProductLow", binary.Type, binary.Left, binary.Right, Width(8))
+  };
+
+  /// <summary>
   /// A comparison as the order the helper gives, a byte: 0 where the first operand is less, 1 where both
   /// are equal, 2 where it is greater; each relation is a test of that byte.
   /// </summary>
@@ -280,5 +304,24 @@ public static class NarrowIntegerLibrary {
     };
     return WideIntegerLibrary.Stepped(step, before => calls.Legalize(new IrBinary(op, before, new IrConst(type, 1))));
   }
+
+}
+
+/// <summary>
+/// The operations on integers of 32 and 64 bits a profile of narrow limbs computes itself, besides
+/// those on values within a byte and the limb access: what its backend declares as primitives
+/// (ADR 0301 §2), which the legalization then keeps.
+/// </summary>
+[Flags]
+public enum NarrowPrimitives {
+
+  /// <summary>Every operation on 32 or 64 bits comes from the library.</summary>
+  None = 0,
+
+  /// <summary>
+  /// Equality and inequality of two integers: the profile compares their representations at once,
+  /// as DOS Batch compares the digits of two values in one <c>IF</c>.
+  /// </summary>
+  Equality = 1
 
 }

@@ -165,6 +165,18 @@ public sealed class IntegerLimbsTests {
         Assert.That(HelperOperations.LimbProductLow((byte)a, (byte)b, (byte)width), Is.EqualTo((a * b) & mask), $"{a} * {b}");
   }
 
+  [Test]
+  public void DivideBytes_IsTheQuotientAndRemainderOfEveryPair() {
+    for (var a = 0; a < 256; a++) {
+      for (var b = 1; b < 256; b++) {
+        Assert.That(HelperOperations.DivideBytes((byte)a, (byte)b), Is.EqualTo(a / b), $"{a} / {b}");
+        Assert.That(HelperOperations.RemainderBytes((byte)a, (byte)b), Is.EqualTo(a % b), $"{a} % {b}");
+      }
+
+      Assert.That(() => HelperOperations.DivideBytes((byte)a, 0), Throws.TypeOf<DivideByZeroException>());
+    }
+  }
+
   /// <summary>The limb access the helpers build on: a position outside the type or a width outside 1 to 8 reads 0 and writes nothing.</summary>
   [Test]
   public void LimbAccess_IsTotal() {

@@ -57,6 +57,48 @@ public static partial class HelperOperations {
     return high;
   }
 
+  /// <summary>
+  /// The quotient or the remainder of two bytes, bit by bit as the division of the limbs restores: the
+  /// division of a profile whose narrowest integer has none.
+  /// </summary>
+  /// <param name="dividend">The dividend.</param>
+  /// <param name="divisor">The divisor.</param>
+  /// <param name="remainder">Whether the remainder is wanted rather than the quotient.</param>
+  /// <exception cref="DivideByZeroException">The divisor is 0.</exception>
+  public static byte DivisionOfBytes(byte dividend, byte divisor, bool remainder) {
+    if (divisor == 0)
+      throw new DivideByZeroException("divide by zero");
+
+    byte quotient = 0;
+    byte rest = 0;
+    byte bit = 8;
+    while (bit > 0) {
+      bit--;
+      // The rest stays below the divisor, so twice it plus one bit still fits a byte only below 128:
+      // a rest of 128 or more is greater than any divisor once doubled, and the divisor is subtracted.
+      var over = rest > 127;
+      rest = (byte)((byte)(rest << 1) | (byte)((byte)(dividend >> bit) & 1));
+      if (over || rest >= divisor) {
+        rest = (byte)(rest - divisor);
+        quotient = (byte)(quotient | (byte)(1 << bit));
+      }
+    }
+
+    return remainder ? rest : quotient;
+  }
+
+  /// <summary>The quotient of two bytes.</summary>
+  /// <param name="dividend">The dividend.</param>
+  /// <param name="divisor">The divisor.</param>
+  /// <exception cref="DivideByZeroException">The divisor is 0.</exception>
+  public static byte DivideBytes(byte dividend, byte divisor) => DivisionOfBytes(dividend, divisor, false);
+
+  /// <summary>The remainder of two bytes.</summary>
+  /// <param name="dividend">The dividend.</param>
+  /// <param name="divisor">The divisor.</param>
+  /// <exception cref="DivideByZeroException">The divisor is 0.</exception>
+  public static byte RemainderBytes(byte dividend, byte divisor) => DivisionOfBytes(dividend, divisor, true);
+
   /// <summary>The low limb of the product of two limbs: shifted in bit by bit and added, the bits above the width dropped.</summary>
   /// <param name="left">The first factor, a limb.</param>
   /// <param name="right">The second factor, a limb.</param>
