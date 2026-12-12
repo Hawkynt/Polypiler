@@ -1489,7 +1489,8 @@ public static partial class JvmEmitter {
           return;
         }
 
-        if (binary.Left.Type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
+        // The verifier lets a union be an operand of == and != only.
+        if (binary.Left.Type.IsUnion) {
           this.EmitUnionEquality(binary);
           return;
         }

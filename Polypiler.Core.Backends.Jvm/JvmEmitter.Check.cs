@@ -172,7 +172,8 @@ public static partial class JvmEmitter {
         case IrBinary binary:
           CheckExpr(binary.Left, problems);
           CheckExpr(binary.Right, problems);
-          if (binary.Left.Type.UnionType is { } union && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && !union.Members.All(IsComparableMember))
+          // The verifier lets a union be an operand of == and != only.
+          if (binary.Left.Type.UnionType is { } union && !union.Members.All(IsComparableMember))
             problems.Add(UnsupportedConstruct.At($"== of {binary.Left.Type} is not supported by the JVM backend"));
           break;
         case IrUnionOf made:

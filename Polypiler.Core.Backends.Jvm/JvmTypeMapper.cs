@@ -207,20 +207,21 @@ internal sealed class JvmModuleNames {
     { Declaration: { } declaration } => JvmTypeMapper.SanitizeIdentifier(declaration.Name),
     { IsString: true } => "String",
     { IsArray: true, Element: { } element } => "ArrayOf" + ReadableName(element),
-    _ => type.Integral.Kind switch {
-      IrTypeKind.Bool => "Boolean",
-      IrTypeKind.I8 => "Int8",
-      IrTypeKind.U8 => "UInt8",
-      IrTypeKind.I16 => "Int16",
-      IrTypeKind.U16 => "UInt16",
-      IrTypeKind.I32 => "Int32",
-      IrTypeKind.U32 => "UInt32",
-      IrTypeKind.I64 => "Int64",
-      IrTypeKind.U64 => "UInt64",
-      IrTypeKind.F32 => "Single",
-      IrTypeKind.F64 => "Double",
-      var kind => kind.ToString()
-    }
+    _ => _scalarNames.GetValueOrDefault(type.Integral.Kind, type.Integral.Kind.ToString())
+  };
+
+  private static readonly Dictionary<IrTypeKind, string> _scalarNames = new() {
+    [IrTypeKind.Bool] = "Boolean",
+    [IrTypeKind.I8] = "Int8",
+    [IrTypeKind.U8] = "UInt8",
+    [IrTypeKind.I16] = "Int16",
+    [IrTypeKind.U16] = "UInt16",
+    [IrTypeKind.I32] = "Int32",
+    [IrTypeKind.U32] = "UInt32",
+    [IrTypeKind.I64] = "Int64",
+    [IrTypeKind.U64] = "UInt64",
+    [IrTypeKind.F32] = "Single",
+    [IrTypeKind.F64] = "Double"
   };
 
   /// <summary>The internal JVM name of the main module class.</summary>

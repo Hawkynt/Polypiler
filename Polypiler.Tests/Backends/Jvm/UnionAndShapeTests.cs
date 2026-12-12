@@ -121,6 +121,100 @@ public sealed class UnionAndShapeTests {
     Assert.That(JvmEmitter.Check(ScalarModule()), Is.Empty);
   }
 
+  [TestCaseSource(nameof(ComparableMembers))]
+  public void AnOptionalMember_IsComparedUnlessItIsAFloat(IrType held, bool refused) {
+    var union = IrType.Union(IrType.Optional(held), IrType.I32);
+    var (a, b) = (new IrLocal("a", union), new IrLocal("b", union));
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.Bool, [a, b], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(a), new IrLocalRef(b)))])), UnionCases.BoxConstructor()]) { Types = [UnionCases.Box] };
+    var messages = JvmEmitter.Check(module).Select(problem => problem.Message);
+    Assert.That(messages, refused ? Has.Some.Contains($"== of {union}") : Is.Empty);
+  }
+
+  private static IEnumerable<TestCaseData> ComparableMembers() {
+    yield return new TestCaseData(IrType.String, false).SetName("AnOptionalString_IsCompared");
+    yield return new TestCaseData(IrType.Object(UnionCases.Box), false).SetName("AnOptionalObject_IsCompared");
+    yield return new TestCaseData(IrType.I64, false).SetName("AnOptionalLong_IsCompared");
+    yield return new TestCaseData(IrType.F32, true).SetName("AnOptionalSingle_IsRefused");
+    yield return new TestCaseData(IrType.Array(IrType.I32), true).SetName("AnOptionalArray_IsRefused");
+  }
+
+  [TestCaseSource(nameof(MemberNames))]
+  public void AMember_IsAClassNamedByWhatItIs(IrType member, string name) {
+    var union = IrType.Union(member, IrType.String);
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.I32, [new IrLocal("a", union)], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 0))]))]) { Types = [UnionCases.Point] };
+    Assert.That(Classes(module, JvmProfile.Java17).Select(file => file.Path), Has.Some.EndsWith("$" + name + ".class"));
+  }
+
+  private static IEnumerable<TestCaseData> MemberNames() {
+    (IrType, string)[] names = [
+      (IrType.Bool, "Boolean"), (IrType.I8, "Int8"), (IrType.U8, "UInt8"), (IrType.I16, "Int16"), (IrType.U16, "UInt16"), (IrType.I32, "Int32"),
+      (IrType.U32, "UInt32"), (IrType.I64, "Int64"), (IrType.U64, "UInt64"), (IrType.F32, "Single"), (IrType.F64, "Double"),
+      (IrType.Optional(IrType.I32), "OptionalInt32"), (IrType.Optional(IrType.Array(IrType.I32)), "OptionalArrayOfInt32"), (IrType.Struct(UnionCases.Point), "Point")
+    ];
+    return names.Select(entry => new TestCaseData(entry.Item1, entry.Item2).SetName($"AMember_IsAClassNamedByWhatItIs({entry.Item2})"));
+  }
+
+  [Test]
+  public void TwoUnionsOfOneName_AreNumbered() {
+    var named = new IrStructType("Int32", [new IrField("X", IrType.I32, false)]);
+    var (first, second) = (IrType.Union(IrType.I32, IrType.String), IrType.Union(IrType.Struct(named), IrType.String));
+    var module = new IrModule("M", [
+      new IrFunction("F", true, IrType.I32, [new IrLocal("a", first)], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 0))])),
+      new IrFunction("G", true, IrType.I32, [new IrLocal("b", second)], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 0))]))
+    ]) { Types = [named] };
+    Assert.That(Classes(module, JvmProfile.Java17).Select(file => file.Path), Does.Contain("M$Int32OrString.class").And.Contain("M$Int32OrString2.class"));
+  }
+
+  /// <summary>
+  /// <c>union&lt;f32, i64&gt;</c> compared by <c>fcmpl</c> and <c>lcmp</c>, a NaN equal to nothing, its
+  /// long read back; and the <c>u8</c> payload of <c>union&lt;u8, str&gt;</c>, read back unsigned.
+  /// </summary>
+  private static IrModule WideModule() {
+    var singleOrLong = IrType.Union(IrType.F32, IrType.I64);
+    var byteOrText = IrType.Union(IrType.U8, IrType.String);
+    int Of(IrType union, IrType member) => union.UnionType!.Members.ToList().IndexOf(member);
+    var which = new IrLocal("which", IrType.I32);
+    var (a, b) = (new IrLocal("a", IrType.I32), new IrLocal("b", IrType.I32));
+    IrExpr Is(int value) => new IrBinary(IrBinaryOp.Equal, new IrLocalRef(which), new IrConst(IrType.I32, value));
+    IrExpr Single(double value) => new IrUnionOf(singleOrLong, Of(singleOrLong, IrType.F32), new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, value)));
+    IrCall Wide(IrLocal local) => new("Wide", singleOrLong, [new IrLocalRef(local)]);
+    IrFunction Public(string name, IrType returns, IrLocal[] parameters, IrExpr value) => new(name, true, returns, parameters, [], new IrBlock([new IrReturn(value)]));
+    return new IrModule("Wides", [
+      new IrFunction("Wide", false, singleOrLong, [which], [], new IrBlock([
+        new IrIf(Is(0), new IrBlock([new IrReturn(Single(1.5))]), null),
+        new IrIf(Is(1), new IrBlock([new IrReturn(new IrUnionOf(singleOrLong, Of(singleOrLong, IrType.I64), new IrConst(IrType.I64, 5_000_000_000L)))]), null),
+        new IrReturn(Single(double.NaN))
+      ])),
+      Public("WideSame", IrType.Bool, [a, b], new IrBinary(IrBinaryOp.Equal, Wide(a), Wide(b))),
+      Public("WideDiffers", IrType.Bool, [a, b], new IrBinary(IrBinaryOp.NotEqual, Wide(a), Wide(b))),
+      Public("WideLong", IrType.I64, [which], new IrUnionValue(Wide(which), Of(singleOrLong, IrType.I64))),
+      Public("ByteValue", IrType.I32, [], new IrConvert(IrType.I32, new IrUnionValue(new IrUnionOf(byteOrText, Of(byteOrText, IrType.U8), new IrConst(IrType.U8, 200)), Of(byteOrText, IrType.U8)), IrConversion.Wrap))
+    ]);
+  }
+
+  private static IReadOnlyList<(string Function, int[] Arguments)> WideCalls() {
+    var calls = new List<(string, int[])>();
+    foreach (var function in new[] { "WideSame", "WideDiffers" })
+      calls.AddRange([(function, [0, 0]), (function, [1, 1]), (function, [2, 2]), (function, [0, 1])]);
+
+    calls.AddRange([("WideLong", [1]), ("WideLong", [0]), ("ByteValue", [])]);
+    return calls;
+  }
+
+  [Test]
+  public void AUnionOfAFloatAndALong_IsAccepted() => Assert.That(JvmEmitter.Check(WideModule()), Is.Empty);
+
+  /// <summary>A float, a long and an unsigned byte as members, on every profile.</summary>
+  [Test, Category("Slow")]
+  public void TheWideCases_ComputeWhatTheInterpreterComputes_OnEveryProfile() {
+    var module = WideModule();
+    var calls = WideCalls();
+    var expected = calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments)).ToList();
+    Assert.That(expected, Does.Contain("trap").And.Contain("200").And.Contain("5000000000"));
+    foreach (var profile in Profiles)
+      Assert.That(Run(module, "Wides", profile, calls, "System.out.println(true);").Skip(1), Is.EqualTo(expected), profile.Name);
+  }
+
   /// <summary>Test design 1–4 and 6: every kind of member against the interpreter, and the classes sealed and records from 61, on every profile.</summary>
   [Test, Category("Slow")]
   public void TheUnionCases_ComputeWhatTheInterpreterComputes_OnEveryProfile() {
