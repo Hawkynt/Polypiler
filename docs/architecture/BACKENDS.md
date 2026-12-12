@@ -161,7 +161,9 @@ the exception a trap of a class throws, with the class's default message (ADR 00
 
 **Status:** decided by [ADR 0301](../adr/0301-runtime-synthesis.md); not implemented yet. The first
 migration is the integer arithmetic of the DOS Batch profile
-([#2233](https://github.com/Hawkynt/Polypiler/issues/2233), [#2234](https://github.com/Hawkynt/Polypiler/issues/2234)).
+([#2233](https://github.com/Hawkynt/Polypiler/issues/2233), [#2234](https://github.com/Hawkynt/Polypiler/issues/2234)), over the
+nibble table lookups that [ADR 0303](../adr/0303-batch-runtime-primitives.md) makes the primitives of
+`dos622`, with a limb library generic in the limb width.
 
 The library above replaces an *operation* the profile lacks. A *feature* the profile lacks - classes
 and dispatch, closures, exceptions, coroutines, allocation, integers wider than the target's,

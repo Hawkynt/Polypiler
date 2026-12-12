@@ -1,0 +1,29 @@
+| Fixture | Option | Lines | Bytes | Longest line | Environment bytes set | Commands executed | cmd s (median of 3) | dosbox-x s (median of 3) | Output |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| ordinary addition | baseline | 327 | 3847 | 67 | 381 | 278 | 0.07 | 0.18 | PLYRESULT=0000002A |
+| ordinary addition | option 1 | 327 | 3847 | 67 | 381 | 278 | 0.07 | 0.18 | PLYRESULT=0000002A |
+| ordinary addition | option 2 | 327 | 3847 | 67 | 381 | 278 | 0.08 | 0.19 | PLYRESULT=0000002A |
+| array and compare | baseline | 1702 | 26468 | 87 | 1652 | 6061 | 2.92 | 0.86 (wrong output) | PLYRESULT=0000002A |
+| array and compare | option 1 | 1703 | 26465 | 87 | 1652 | 6062 | 2.90 | 0.86 (wrong output) | PLYRESULT=0000002A |
+| array and compare | option 2 | 1915 | 28870 | 87 | 1742 | 6602 | 3.44 | 0.92 (wrong output) | PLYRESULT=0000002A |
+| carry out | baseline | 316 | 3662 | 67 | 237 | 270 | 0.07 | 0.18 | PLYRESULT=00000000 |
+| carry out | option 1 | 316 | 3662 | 67 | 237 | 270 | 0.08 | 0.19 | PLYRESULT=00000000 |
+| carry out | option 2 | 316 | 3662 | 67 | 237 | 270 | 0.08 | 0.18 | PLYRESULT=00000000 |
+| checked Int32.MaxValue - 1 + 1 | baseline | 374 | 4697 | 67 | 537 | 338 | 0.08 | 0.19 | PLYRESULT=7FFFFFFF |
+| checked Int32.MaxValue - 1 + 1 | option 1 | 375 | 4694 | 67 | 536 | 339 | 0.09 | 0.18 | PLYRESULT=7FFFFFFF |
+| checked Int32.MaxValue - 1 + 1 | option 2 | 629 | 7641 | 67 | 633 | 375 | 0.11 | 0.19 | PLYRESULT=7FFFFFFF |
+| loops and branches | baseline | 611 | 9461 | 67 | 597 | 3164 | 0.85 | 0.46 | PLYRESULT=00000008 |
+| loops and branches | option 1 | 611 | 9461 | 67 | 597 | 3164 | 0.83 | 0.46 | PLYRESULT=00000008 |
+| loops and branches | option 2 | 611 | 9461 | 67 | 597 | 3164 | 0.83 | 0.46 | PLYRESULT=00000008 |
+| mixed signs | baseline | 318 | 3684 | 67 | 237 | 270 | 0.08 | 0.19 | PLYRESULT=FFFFFFD4 |
+| mixed signs | option 1 | 318 | 3684 | 67 | 237 | 270 | 0.08 | 0.19 | PLYRESULT=FFFFFFD4 |
+| mixed signs | option 2 | 318 | 3684 | 67 | 237 | 270 | 0.08 | 0.18 | PLYRESULT=FFFFFFD4 |
+| nested operands | baseline | 419 | 5241 | 67 | 365 | 787 | 0.22 | 0.23 | PLYRESULT=00000111 |
+| nested operands | option 1 | 419 | 5241 | 67 | 365 | 787 | 0.21 | 0.23 | PLYRESULT=00000111 |
+| nested operands | option 2 | 419 | 5241 | 67 | 365 | 787 | 0.21 | 0.23 | PLYRESULT=00000111 |
+| unequal branch | baseline | 28 | 786 | 67 | 40 | 31 | 0.01 | 0.18 | PLYRESULT=0000002A |
+| unequal branch | option 1 | 28 | 786 | 67 | 40 | 31 | 0.01 | 0.18 | PLYRESULT=0000002A |
+| unequal branch | option 2 | 28 | 786 | 67 | 40 | 31 | 0.01 | 0.18 | PLYRESULT=0000002A |
+| Int32.MaxValue + 1 | baseline | 317 | 3673 | 67 | 245 | 270 | 0.08 | 0.18 | PLYRESULT=80000000 |
+| Int32.MaxValue + 1 | option 1 | 317 | 3673 | 67 | 245 | 270 | 0.07 | 0.19 | PLYRESULT=80000000 |
+| Int32.MaxValue + 1 | option 2 | 317 | 3673 | 67 | 245 | 270 | 0.08 | 0.18 | PLYRESULT=80000000 |
