@@ -38,7 +38,9 @@ public sealed class ToolchainLock {
 
   private static readonly string[] _required = ["version", "probe", "versionPattern", "platforms", "licence", "source"];
 
-  private static readonly string[] _optional = ["home", "oracleOnly", "kind", "requires", "roots"];
+  private static readonly string[] _optional = ["home", "oracleOnly", "kind", "requires", "roots", "extensions"];
+
+  private static readonly Regex _extension = new("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant);
 
   private static readonly Regex _variable = new("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant);
 
@@ -263,6 +265,9 @@ public sealed class ToolchainLock {
       var roots = this.Strings(properties, "roots", key);
       foreach (var variable in roots?.Where(variable => !_variable.IsMatch(variable)) ?? [])
         this.Report(properties["roots"].Value, $"root '{variable}' of '{key}' is not the name of an environment variable");
+      var extensions = this.Strings(properties, "extensions", key);
+      foreach (var extension in extensions?.Where(extension => !_extension.IsMatch(extension)) ?? [])
+        this.Report(properties["extensions"].Value, $"extension '{extension}' of '{key}' is not the name of an extension");
       var oracleOnly = false;
       var kind = ToolchainKind.Tool;
 
@@ -291,6 +296,7 @@ public sealed class ToolchainLock {
         Kind = kind,
         Requires = requires,
         Roots = (IReadOnlyList<string>?)roots ?? [],
+        Extensions = (IReadOnlyList<string>?)extensions ?? [],
         Line = keyNode.Line,
         Column = keyNode.Column
       };

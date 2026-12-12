@@ -59,6 +59,12 @@ public sealed record ToolchainEntry(
   /// </summary>
   public IReadOnlyList<string> Roots { get; init; } = [];
 
+  /// <summary>
+  /// The extensions an interpreter loads with <c>-d extension=&lt;name&gt;</c> because the runner starts it
+  /// without any ini file, for example <c>mbstring</c> for <c>php</c> (#727). Empty unless the lock says otherwise.
+  /// </summary>
+  public IReadOnlyList<string> Extensions { get; init; } = [];
+
   /// <summary>The line of the entry's key in the lock, counted from 1.</summary>
   public int Line { get; init; }
 
