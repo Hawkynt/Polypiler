@@ -78,3 +78,6 @@ tests/fixtures/python/dictupdate/golden/* text eol=lf
 tests/fixtures/python/sys/golden/* text eol=lf
 # The NASM bytes of every DOS COM exit status (#1652) are a sealed golden file; its hash is over LF bytes.
 tests/fixtures/retro/x86-16/exit-emit/golden/* text eol=lf
+# The catalogue index is compared byte for byte with its rebuild (#602), and the store fixtures hold expected indexes and sealed vector files.
+catalog/index.json text eol=lf
+tests/fixtures/catalog/store/** text eol=lf

@@ -118,7 +118,9 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   restricted asset of the policy, needs the audit's clearance granted as well.
 - A catalogue directory (`catalog/index.json` and the vector files it names, [docs/catalog/model.md](docs/catalog/model.md))
   is checked by `polypiler-tooling catalog check [--catalog <path>]`: every broken model rule is `PLY0900`, and an
-  entry is never accepted with a problem attached.
+  entry is never accepted with a problem attached. The index is built from `spec/catalog/`, never edited by hand:
+  after changing a document run `polypiler-tooling catalog build` and commit `catalog/index.json`; CI runs
+  `catalog build --check` and refuses a stale index (`PLY0902`, [docs/catalog/store.md](docs/catalog/store.md)).
 - Generated and foreign code is built and run only through the cross-language runner
   (`Polypiler.Core.Verification/Running`), under the limits of
   [`tooling/ci/runner.yaml`](tooling/ci/runner.yaml). On Linux with a working `bwrap` (bubblewrap) the

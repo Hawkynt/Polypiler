@@ -1001,6 +1001,9 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static string? ExportMisuse(IReadOnlyDictionary<string, string> options)
     => options.TryGetValue(Export, out var names) && Names(names).Length == 0 ? $"the option '{Export}' names no function" : null;
 
+  /// <summary>Every language identifier a frontend or a backend of <c>translate</c> has, sorted ordinally.</summary>
+  internal static IReadOnlyList<string> Languages { get; } = [.. _frontends.Select(frontend => frontend.Name).Concat(_backends.Select(backend => backend.Name)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
   /// <summary>Lists every supported target backend and its dialect profiles in canonical order.</summary>
   public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
     => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];

@@ -333,7 +333,7 @@ polypiler generate color.dithering.floyd-steinberg \
   --to rust --verify --output ./generated/floyd-steinberg
 ```
 
-The catalogue and publishing workflows are later deliverables. A generated package is not automatically published to NuGet, crates.io, npm, CPAN, PyPI or any other registry.
+`polypiler search` works on the catalogue today ([docs/cli/search.md](docs/cli/search.md)); `generate` and the publishing workflows are later deliverables. A generated package is not automatically published to NuGet, crates.io, npm, CPAN, PyPI or any other registry.
 
 ## 📚 Documentation
 

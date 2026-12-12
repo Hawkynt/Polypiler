@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "checksum.adler32",
+      "title": "Adler-32 checksum",
+      "summary": "Adler-32 checksum as used by zlib",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "adler32",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "adler32",
+          "input": "",
+          "output": "00000001",
+          "origin": "upstream",
+          "reference": "adler.js test list, RFC 1950"
+        },
+        {
+          "export": "adler32",
+          "input": "616263",
+          "output": "024D0127",
+          "origin": "independent",
+          "reference": "zlib adler32"
+        },
+        {
+          "export": "adler32",
+          "input": "57696B697065646961",
+          "output": "11E60398",
+          "origin": "independent",
+          "reference": "zlib adler32"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    }
+  ]
+}

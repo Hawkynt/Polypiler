@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "fixture": "catalog.demo.arithmetic.sum32",
+  "provenance": {
+    "kind": "reference-run",
+    "source": "python",
+    "detail": "python3 -c \"print('%08X' % ((0xFFFFFFFF + 1) % 2**32), '%08X' % ((0x80000000 + 0x80000000) % 2**32))\" prints 00000000 00000000",
+    "generatedBy": "python"
+  },
+  "vectors": [
+    {
+      "name": "wraps-at-the-top",
+      "input": {
+        "hex": "FFFFFFFF00000001"
+      },
+      "expected": {
+        "hex": "00000000"
+      }
+    },
+    {
+      "name": "two-halves",
+      "input": {
+        "hex": "8000000080000000"
+      },
+      "expected": {
+        "hex": "00000000"
+      }
+    }
+  ]
+}

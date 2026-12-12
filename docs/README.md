@@ -26,6 +26,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [Intrinsic contracts and the registry](reference/intrinsics.md) — the contract of every intrinsic under `spec/intrinsics/`, bound to its evaluator and fallback: how to add one, the optional properties, several results and the diagnostics PLY0250 to PLY0256.
 - [Known runtime defects](reference/known-runtime-defects.md) — defects of a target runtime that change what correct generated code computes, their minimal reproductions and the forms the backends write around them.
 - [Import differences](reference/import-differences.md) — where an import could compute something other than the original, and whether it behaves like it, is refused or is announced.
+- [polypiler search](cli/search.md) — finding a catalogued algorithm by name, alias or tag, the ranking rule and the languages it is verified in.
 - [Exit codes](cli/exit-codes.md) — the exit code of every failure category of `polypiler`, generated from the code; `polypiler help exit-codes` prints the same table.
 - [Registered options](cli/registered-options.md) — the options and identifiers other areas contribute to the commands of `polypiler`, their planned owners and what is registered today, generated from the code.
 - [Value records](reference/records.md) — structs, record structs and fixed-shape object literals: their value semantics, what each frontend imports and how each profile writes them.
@@ -43,6 +44,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [Module state](reference/module-state.md) — static fields and module variables shared by every call: their initialisation rule, what each frontend imports or refuses and how each profile and module format writes them.
 - [Module graphs](reference/module-graphs.md) — a JavaScript file imported with the files it requires: the UMD factory, the wrapper and CommonJS shapes, what is folded away, how names cross files and what the entry reaches.
 - [Catalogue model](catalog/model.md) — algorithm IDs, the catalogue index, what an entry's licence lets its source be used for and the licence of what is derived from it, the model rules and `polypiler-tooling catalog check`.
+- [Catalogue store](catalog/store.md) — how `polypiler-tooling catalog build` makes `catalog/index.json` from `spec/catalog/`, its canonical form and the `--check` that refuses a stale index.
 - [Cipher corpus](corpus/cipher.md) — every Cipher algorithm file translated to C# and Rust and checked on its own known-answer tests: the table of what translates, builds and passes, and the refusal reasons by how many files each blocks.
 - [Views](reference/views.md) — `Span<T>`, `ReadOnlySpan<T>`, `stackalloc` and `subarray`: the view of the IR, its traps, what each frontend imports and how each profile writes it.
 - [Pointers](reference/pointers.md) — unsafe C# pointers, `fixed`, `stackalloc` and `sizeof` as bounded pointers of the IR: a region and an offset, their traps, what the C# frontend imports or refuses and how each profile writes them.

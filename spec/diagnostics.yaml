@@ -218,9 +218,10 @@ codes:
     exit: EnvironmentError
     title: catalogue index unreadable
     message: "catalogue index '<path>' not found"
+    rule: catalog.index
     area: infrastructure
     owner: CLI-SEARCH
-    reserved: true
+    surfaces: "standard error of polypiler search for a --catalog path (or the catalogue CatalogLocator finds) without an index; also \"catalogue index '<path>' is not valid: <problems>\" for an index CatalogLoader does not load"
   - code: PLY0019
     severity: error
     exit: UsageError
@@ -1389,6 +1390,15 @@ codes:
     area: catalog
     owner: CAT-MODEL
     surfaces: "standard error of polypiler-tooling catalog check, once per CatalogProblem of CatalogLoader.Load; the subject is \"catalogue entry '<id>'\" or, for a problem without an entry, \"catalogue '<path>'\"; the rules are index-format, id-grammar, unique-id, alias-collision, use-requires-blocked, gpl-needs-notice, obligation-missing, vector-set-missing, export-unknown and alternate-is-source"
+  - code: PLY0902
+    severity: error
+    exit: EnvironmentError
+    title: catalogue index stale or inconsistent
+    message: "catalogue index '<path>' is stale or inconsistent: <reason>"
+    rule: catalog.store
+    area: catalog
+    owner: CAT-STORE
+    surfaces: "standard error of polypiler-tooling catalog build; the reasons are 'spec tree is invalid' (after the PLY0040-PLY0049 findings of spec validate --family catalog), 'entry '<id>': vector of <n> bytes must be a vector set', 'vector file '<path>' is referenced by no entry', 'vector file '<path>' does not exist', 'targets file 'targets.json' <is not JSON|has no 'targets' list|has a row without id, language, profile or a gate state>' and, with --check, 'entry '<id>' is missing from the index', 'entry '<id>' has no document', 'entry '<id>' differs from its document', 'index does not exist' or 'index is not in canonical form'; a built index that breaks a model rule is PLY0900"
   - code: PLY0950
     severity: error
     exit: LicenseBlocker

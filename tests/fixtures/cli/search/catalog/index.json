@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "checksum.adler32",
+      "title": "Adler-32",
+      "summary": "Adler-32",
+      "aliases": [
+        "adler"
+      ],
+      "tags": [
+        "checksum",
+        "zlib"
+      ],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "adler32",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": [
+        {
+          "language": "csharp",
+          "profile": "net10",
+          "state": "verified"
+        }
+      ]
+    },
+    {
+      "id": "checksum.fletcher16",
+      "title": "Fletcher-16",
+      "summary": "Fletcher-16",
+      "aliases": [],
+      "tags": [
+        "checksum"
+      ],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/fletcher.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "fletcher16",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": [
+        {
+          "language": "csharp",
+          "profile": "net10",
+          "state": "compiled"
+        }
+      ]
+    },
+    {
+      "id": "color.dithering.floyd-steinberg",
+      "title": "Floyd-Steinberg dithering",
+      "summary": "Floyd-Steinberg dithering",
+      "aliases": [
+        "error diffusion"
+      ],
+      "tags": [
+        "image",
+        "dithering"
+      ],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Dithering/FloydSteinberg.cs",
+        "language": "LANGUAGES.csharp",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "dither",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": [
+        {
+          "language": "rust",
+          "profile": "rust-2024",
+          "state": "verified"
+        },
+        {
+          "language": "perl",
+          "profile": "perl5",
+          "state": "verified"
+        },
+        {
+          "language": "javascript",
+          "profile": "es2022",
+          "state": "executed"
+        }
+      ]
+    },
+    {
+      "id": "hash.crc32",
+      "title": "CRC-32 cyclic redundancy check",
+      "summary": "CRC-32 cyclic redundancy check",
+      "aliases": [
+        "crc"
+      ],
+      "tags": [
+        "checksum",
+        "zlib"
+      ],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/crc32.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "crc32",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": [
+        {
+          "language": "csharp",
+          "profile": "net10",
+          "state": "verified"
+        },
+        {
+          "language": "rust",
+          "profile": "rust-2024",
+          "state": "performance-validated"
+        }
+      ]
+    }
+  ]
+}

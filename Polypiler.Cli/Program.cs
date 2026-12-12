@@ -13,13 +13,28 @@ namespace Polypiler.Cli;
 /// </summary>
 public static class Program {
 
-  /// <summary>Runs the command line and returns the process exit code.</summary>
-  public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+  /// <summary>
+  /// Runs the command line and returns the process exit code. Redirected output is UTF-8: on Windows
+  /// it would otherwise be in the console's code page, and a character such as the arrow of
+  /// <c>search</c> would arrive as a substitute character.
+  /// </summary>
+  public static int Main(string[] args) {
+    if (OperatingSystem.IsWindows() && (Console.IsOutputRedirected || Console.IsErrorRedirected)) {
+      try {
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+      } catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) {
+        // Without a console the code page cannot change; the output keeps the default encoding.
+      }
+    }
+
+    return Run(args, Console.Out, Console.Error);
+  }
 
   /// <summary>The commands of <c>polypiler</c>: the single place a command is registered.</summary>
   public static CommandRegistry CreateRegistry() {
     var registry = new CommandRegistry();
     registry.Add(new Polypiler.Cli.Capabilities.CapabilitiesCommand());
+    registry.Add(new Polypiler.Cli.Search.SearchCommand());
     registry.Add(new TargetsCommand());
     registry.Add(new TranslateCommand());
     registry.Add(new VerifyCommand());
