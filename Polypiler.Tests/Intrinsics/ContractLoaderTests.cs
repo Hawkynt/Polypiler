@@ -73,6 +73,9 @@ public sealed class ContractLoaderTests {
   [TestCase("attributes", "[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"low\": 8, \"high\": 7}]", "property 'attributes[0]': the range [8, 7] is empty")]
   [TestCase("attributes", "[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"low\": \"0\", \"high\": 7}]", "property 'attributes[0].low': not an integer")]
   [TestCase("attributes", "[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"high\": 7}]", "property 'attributes[0].low': missing")]
+  [TestCase("attributes", "[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"low\": 1, \"high\": 7, \"divides\": \"y\"}]", "property 'attributes[0].divides': 'y' is no scalar parameter of the intrinsic")]
+  [TestCase("attributes", "[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"low\": 1, \"high\": 7, \"divides\": \"x\", \"parts\": 0}]", "property 'attributes[0].parts': 0 is not positive")]
+  [TestCase("attributes", "[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"low\": 1, \"high\": 7, \"parts\": 2}]", "property 'attributes[0].parts': parts without divides")]
   [TestCase("algebra", "[\"distributive\"]", "property 'algebra[0]': 'distributive' is no algebraic law")]
   [TestCase("lowersTo", "[3]", "property 'lowersTo[0]': not a string")]
   [TestCase("facts", "{\"resultSize\": 1}", "property 'facts': 'resultSize' is no fact")]
@@ -89,6 +92,19 @@ public sealed class ContractLoaderTests {
   [TestCase("vectors", "[{\"inputs\": [], \"outputs\": []}]", "property 'vectors[0].types': missing")]
   public void APropertyOutsideTheSchema_IsRefusedNamingIt(string property, string? json, string expected)
     => Assert.That(Refusal(Changed(property, json is null ? null : JsonNode.Parse(json))), Does.StartWith("intrinsic contract 'x.yaml': " + expected));
+
+  [Test]
+  public void AnAttributeDividingAnArrayParameter_IsRefused() {
+    var document = Changed("parameters", JsonNode.Parse("[{\"name\": \"x\", \"type\": \"T[]\"}]"));
+    ((JsonObject)document["spec"]!)["attributes"] = JsonNode.Parse("[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"low\": 1, \"high\": 7, \"divides\": \"x\"}]");
+    Assert.That(Refusal(document), Does.StartWith("intrinsic contract 'x.yaml': property 'attributes[0].divides': 'x' is no scalar parameter of the intrinsic"));
+  }
+
+  [Test]
+  public void AnAttributeThatDividesAParameter_IsReadWithItsParts() {
+    var contract = ContractLoader.Load("x.yaml", Changed("attributes", JsonNode.Parse("[{\"name\": \"n\", \"type\": \"TYPES.i32\", \"low\": 1, \"high\": 7, \"divides\": \"x\", \"parts\": 2}]")));
+    Assert.That((contract.Attributes[0].Divides, contract.Attributes[0].Parts), Is.EqualTo(("x", 2)));
+  }
 
   [Test]
   public void TheOptionalProperties_MayBeAbsent() {
