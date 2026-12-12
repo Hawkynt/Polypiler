@@ -1,0 +1,31 @@
+fn neg(a: i32) -> i32 {
+entry:
+  r = neg.i32 a
+  return r
+}
+
+fn neg_checked(a: i32) -> i32 {
+entry:
+  r = neg_checked.i32 a
+  return r
+}
+
+fn not(a: i32) -> i32 {
+entry:
+  r = not.i32 a
+  return r
+}
+
+fn logical_not(a: i32) -> bool {
+entry:
+  c = lt.i32 a, 0
+  r = logical_not.bool c
+  return r
+}
+
+fn neg_f64(a: i32) -> f64 {
+entry:
+  d = convert_wrap.f64 a
+  r = neg.f64 d
+  return r
+}

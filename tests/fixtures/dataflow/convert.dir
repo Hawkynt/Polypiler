@@ -1,0 +1,36 @@
+fn widen(a: i64) -> i64 {
+entry:
+  n = convert_wrap.i32 a
+  r = convert_wrap.i64 n
+  return r
+}
+
+fn narrow_checked(a: i64) -> i32 {
+entry:
+  r = convert_trap.i32 a
+  return r
+}
+
+fn to_byte(a: i64) -> u8 {
+entry:
+  r = convert_wrap.u8 a
+  return r
+}
+
+fn to_unsigned(a: i64) -> u32 {
+entry:
+  r = convert_wrap.u32 a
+  return r
+}
+
+fn to_double(a: i64) -> f64 {
+entry:
+  r = convert_wrap.f64 a
+  return r
+}
+
+fn to_single(a: i64) -> f32 {
+entry:
+  r = convert_wrap.f32 a
+  return r
+}

@@ -4327,6 +4327,15 @@ codes:
     area: machine
     owner: "#1575"
     surfaces: ELF scalar recovery (x86-64 and i386 cdecl) for an unsupported image, symbol, call, instruction, stack frame or register dataflow
+  - code: PLY4105
+    severity: error
+    exit: InternalError
+    title: DIR interpreter step budget exhausted
+    message: "DIR interpreter step budget of <n> exhausted in '<function>'"
+    rule: dataflow.dir.budget
+    area: dataflow
+    owner: "#2207"
+    surfaces: "DirInterpreter.Run, thrown as a DirException, when the run takes more steps than DirInterpreterOptions.MaxSteps: each instruction and each terminator executed is one step, so a loop such as 'loop(): jump loop()' ends at the budget"
   - code: PLY4106
     severity: error
     exit: InvalidSource
