@@ -40,12 +40,12 @@ public static class IrAlternatives {
   /// <param name="statement">The statement.</param>
   /// <returns><see langword="true"/> when it holds one.</returns>
   public static bool Holds(IrStmt statement) => Statements(statement).Any(inner => inner is IrAlternativeStmt)
-    || IrTree.Nodes(statement).Any(node => node is IrAlternative);
+    || IrTree.Nodes(statement).Any(Marks);
 
   /// <summary>Whether an expression holds an alternative anywhere.</summary>
   /// <param name="expression">The expression.</param>
   /// <returns><see langword="true"/> when it holds one.</returns>
-  public static bool Holds(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrAlternative);
+  public static bool Holds(IrExpr expression) => IrTree.Nodes(expression).Any(Marks);
 
   /// <summary>The functions of a module that hold an alternative, in module order.</summary>
   /// <param name="module">The module.</param>
@@ -137,6 +137,14 @@ public static class IrAlternatives {
         [.. IrTree.Blocks(statement).Select(block => (IrBlock)Collapse(block, original))])
     };
   }
+
+  /// <summary>Whether an expression node is an alternative or has one among the statements of its own body.</summary>
+  private static bool Marks(IrExpr node) => node switch {
+    IrAlternative => true,
+    IrBlockValue block => Statements(block.Body).Any(inner => inner is IrAlternativeStmt),
+    IrLambda lambda => Statements(lambda.Body).Any(inner => inner is IrAlternativeStmt),
+    _ => false
+  };
 
   /// <summary>Every statement within a statement, the statement first, both parts of an alternative included.</summary>
   private static IEnumerable<IrStmt> Statements(IrStmt statement) {
