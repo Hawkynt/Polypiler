@@ -1,0 +1,27 @@
+     1                                  ; A 32-bit routine: labels, local labels, memory operands and a string instruction.
+     2                                  bits 32
+     3                                  section .text
+     4                                  global copy_words
+     5                                  
+     6                                  copy_words:
+     7 00000000 55                              push ebp
+     8 00000001 89E5                            mov ebp, esp
+     9 00000003 56                              push esi
+    10 00000004 57                              push edi
+    11 00000005 8B7508                          mov esi, [ebp+8]                ; source
+    12 00000008 8B7D0C                          mov edi, [ebp+12]               ; destination
+    13 0000000B 8B4D10                          mov ecx, [ebp+16]               ; count
+    14 0000000E FC                              cld
+    15 0000000F F3A5                            rep movsd
+    16 00000011 5F                      .done:  pop edi
+    17 00000012 5E                              pop esi
+    18 00000013 C9                              leave
+    19 00000014 C3                              ret
+    20                                  
+    21 00000015 31C0                    sum:    xor eax, eax
+    22 00000017 8B542404                        mov edx, [esp+4]
+    23 0000001B 8B4C2408                        mov ecx, [esp+8]
+    24 0000001F 03448AFC                .loop:  add eax, [edx+ecx*4-4]
+    25 00000023 49                              dec ecx
+    26 00000024 75F9                            jnz .loop
+    27 00000026 C3                              ret

@@ -1,0 +1,13 @@
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Label: "first", Statement: AsmInstruction(At: 2:9, Mnemonic: "nop"))
+  AsmLine(At: 3:1, Label: "second", Statement: AsmInstruction(At: 3:9, Mnemonic: "nop"))
+  AsmLine(At: 4:1, Label: "..@local", Statement: AsmInstruction(At: 4:11, Mnemonic: "nop"))
+  AsmLine(At: 5:1, Label: "eax", Statement: AsmInstruction(At: 5:9, Mnemonic: "nop"))
+  AsmLine(At: 6:9, Statement: AsmInstruction(At: 6:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 6:13, Value: AsmSymbolReference(At: 6:13, Name: "eax"))]))
+  AsmLine(At: 7:1, Label: ".a", Statement: AsmInstruction(At: 7:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 7:13, Value: AsmSymbolReference(At: 7:13, Name: ".a"))]))
+  AsmLine(At: 8:1, Label: "next")
+  AsmLine(At: 9:1, Label: ".a", Statement: AsmInstruction(At: 9:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 9:13, Value: AsmSymbolReference(At: 9:13, Name: ".a"))]))
+  AsmLine(At: 10:9, Statement: AsmInstruction(At: 10:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 10:13, Value: AsmSymbolReference(At: 10:13, Name: "eax.a"))]))
+  AsmLine(At: 11:9, Statement: AsmInstruction(At: 11:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 11:13, Value: AsmSymbolReference(At: 11:13, Name: "next.a"))]))
+  AsmLine(At: 12:9, Statement: AsmInstruction(At: 12:9, Mnemonic: "jmp", Operands: [AsmImmediate(At: 12:13, Value: AsmSymbolReference(At: 12:13, Name: "..@local"))]))

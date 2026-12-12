@@ -1,0 +1,249 @@
+{
+  "accept/addressing.asm": {
+    "accepted": true
+  },
+  "accept/aliases.asm": {
+    "accepted": true
+  },
+  "accept/case.asm": {
+    "accepted": true
+  },
+  "accept/comments.asm": {
+    "accepted": true
+  },
+  "accept/continuation.asm": {
+    "accepted": true
+  },
+  "accept/data.asm": {
+    "accepted": true
+  },
+  "accept/directives16.asm": {
+    "accepted": true
+  },
+  "accept/empty.asm": {
+    "accepted": true
+  },
+  "accept/expressions.asm": {
+    "accepted": true
+  },
+  "accept/labels.asm": {
+    "accepted": true
+  },
+  "accept/prefixes.asm": {
+    "accepted": true
+  },
+  "accept/routine32.asm": {
+    "accepted": true
+  },
+  "accept/routine64.asm": {
+    "accepted": true
+  },
+  "refuse/16-bit-pair.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid 16-bit effective address"
+  },
+  "refuse/address-16-in-64.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "impossible combination of address sizes"
+  },
+  "refuse/bad-number.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "expression syntax error"
+  },
+  "refuse/bits.asm": {
+    "accepted": false,
+    "line": 1,
+    "message": "`8' is not a valid segment size; must be 16, 32 or 64"
+  },
+  "refuse/byte-address.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid 32-bit effective address"
+  },
+  "refuse/continued-error.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "expression syntax error"
+  },
+  "refuse/dollar-hex.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "$ prefix for hexadecimal is deprecated [-w+error=number-deprecated-hex]"
+  },
+  "refuse/duplicate-label.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "label `again' inconsistently redefined"
+  },
+  "refuse/equ-without-label.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "EQU not preceded by label"
+  },
+  "refuse/esp-index.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid 32-bit effective address"
+  },
+  "refuse/listing-in-source.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "label, instruction or prefix expected at start of line, found `4'"
+  },
+  "refuse/long-address.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid operands in 32-bit mode"
+  },
+  "refuse/long-register.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "instruction not supported in 32-bit mode"
+  },
+  "refuse/missing-operand.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "invalid combination of opcode and operands"
+  },
+  "refuse/mixed-address.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "impossible combination of address sizes"
+  },
+  "refuse/number-overflow.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "numeric constant 0x1_0000_0000_0000_0000 does not fit in 64 bits [-w+error=number-overflow]"
+  },
+  "refuse/orphan-label.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "label `foo' alone on a line without a colon might be in error [-w+error=label-orphan]"
+  },
+  "refuse/register-difference.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "assertion i == -1 || s > 0 failed in mref_set_optype at asm/parser.c:283"
+  },
+  "refuse/register-in-immediate.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "register set not valid for operand"
+  },
+  "refuse/rip-index.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "symbol `rip' not defined"
+  },
+  "refuse/rip-operand.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "symbol `rip' not defined"
+  },
+  "refuse/scale.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid 32-bit effective address"
+  },
+  "refuse/segment-override.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid segment override"
+  },
+  "refuse/special-symbol.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "unrecognised special symbol `..special'"
+  },
+  "refuse/stray-character.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "comma, colon, decorator or end of line expected after operand"
+  },
+  "refuse/too-many-registers.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid effective address: too many registers"
+  },
+  "refuse/trailing.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "comma, colon, decorator or end of line expected after operand"
+  },
+  "refuse/two-index.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "invalid effective address: two index registers"
+  },
+  "refuse/unbalanced-bracket.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "expecting ] at end of memory operand"
+  },
+  "refuse/undefined-local.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "symbol `b.x' not defined"
+  },
+  "refuse/undefined-symbol.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "symbol `nowhere' not defined"
+  },
+  "refuse/unknown-mnemonic.asm": {
+    "accepted": false,
+    "line": 3,
+    "message": "symbol `qx' not defined"
+  },
+  "refuse/unterminated-string.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "unterminated string (missing `\"') [-w+error=pp-open-string]"
+  },
+  "subset/backquote.asm": {
+    "accepted": true
+  },
+  "subset/control-register.asm": {
+    "accepted": true
+  },
+  "subset/define.asm": {
+    "accepted": true
+  },
+  "subset/incbin.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "`incbin': unable to get length of file `data.bin'"
+  },
+  "subset/macro.asm": {
+    "accepted": true
+  },
+  "subset/rep.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "trailing garbage after expression ignored [-w+error=pp-trailing]"
+  },
+  "subset/section-attribute.asm": {
+    "accepted": true
+  },
+  "subset/seg.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "binary output format does not support segment base references"
+  },
+  "subset/struc.asm": {
+    "accepted": true
+  },
+  "subset/tword.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "integer supplied as 80-bit data"
+  },
+  "subset/xmm-register.asm": {
+    "accepted": false,
+    "line": 2,
+    "message": "invalid combination of opcode and operands"
+  }
+}
