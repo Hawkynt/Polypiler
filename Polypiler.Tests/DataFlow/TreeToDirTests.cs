@@ -133,6 +133,8 @@ public sealed class TreeToDirTests {
   [TestCase("static void Inc(ref int x) { x++; } static int F(int a) { Inc(ref a); return a; }", "F", "ref", TestName = "A local by reference")]
   [TestCase("static int F(int a) { try { return 10 / a; } catch (System.DivideByZeroException) { return 0; } }", "F", "try", TestName = "Try")]
   [TestCase("static string F() { return \"x\"; }", "F", "str const", TestName = "A string")]
+  [TestCase("static unsafe int F(int[] a) { fixed (int* p = a) { return *p; } }", "F", "a pin", TestName = "A pin")]
+  [TestCase("static unsafe int F() { int* p = stackalloc int[2]; p[1] = 3; return p[1]; }", "F", "a stackalloc into a pointer", TestName = "A stackalloc into a pointer")]
   public void AConstructWithoutADirForm_IsLeftAlone(string methods, string name, string construct) {
     var module = Snippet(methods);
     var function = module.Functions.Single(candidate => candidate.Name == name);
@@ -337,6 +339,121 @@ public sealed class TreeToDirTests {
     } catch (IrTrapException exception) {
       return PrototypeFixture.Trap(exception.Trap);
     }
+  }
+
+
+  /// <summary>A test of a local that holds a constant on every edge into its block sends each edge where the test goes (#2210).</summary>
+  [TestCase("if (k == 1) return 10; return 20;")]
+  [TestCase("if (1 != k) return 20; return 10;")]
+  [TestCase("switch (k) { case 1: return 10; case 2: return 20; default: return 0; }")]
+  public void ATestOfAConstantOnEveryEdge_IsDecidedOnTheEdges(string test) {
+    var (function, module) = Converted($"static int F(bool a) {{ int k; if (a) k = 1; else k = 2; {test} }}", "F");
+    Assert.Multiple(() => {
+      Assert.That(Instructions(function).Select(instruction => instruction.Operation), Has.None.InstanceOf<DirBinary>());
+      Assert.That(function.Blocks.Select(function.TerminatorOf), Has.None.InstanceOf<DirSwitch>());
+      foreach (var a in new[] { false, true })
+        Assert.That(Run(function, a), Is.EqualTo(IrInterpreter.Call(module, "F", [a])), $"a = {a}");
+    });
+  }
+
+  /// <summary>A flag whose loop changes it is no constant at the loop's header: the guess fails, and the conversion reads it as a parameter.</summary>
+  [TestCase(0)]
+  [TestCase(1)]
+  [TestCase(4)]
+  [TestCase(9)]
+  public void AFlagTheLoopChanges_IsAParameterOfTheHeader(int n) {
+    const string Source = "static int F(int n) { int flag = 0; int r = 0; for (int i = 0; i < n; i++) { if (i % 3 == 1) flag = 1; if (flag == 1) r += i; } return r; }";
+    var (function, module) = Converted(Source, "F");
+    Assert.Multiple(() => {
+      Assert.That(function.ParametersOf(BlockNamed(function, "loop")).Select(parameter => function.NameOf(parameter)), Does.Contain("flag"));
+      Assert.That(Run(function, n), Is.EqualTo(IrInterpreter.Call(module, "F", [n])));
+    });
+  }
+
+  /// <summary>An operation on integer and bool constants is a constant; one that traps stays an instruction and traps where it runs.</summary>
+  [Test]
+  public void AnOperationOnConstants_IsAConstantUnlessItTraps() {
+    var x = new IrLocal("x", IrType.I32);
+    var folded = new IrFunction("Folded", true, IrType.I32, [], [x], new IrBlock([
+      new IrDeclare(x, new IrBinary(IrBinaryOp.Add, new IrConst(IrType.I32, 3), new IrConvert(IrType.I32, new IrUnary(IrUnaryOp.Negate, new IrConst(IrType.I64, 4)), IrConversion.Wrap))),
+      new IrReturn(new IrBinary(IrBinaryOp.Multiply, new IrLocalRef(x), new IrConst(IrType.I32, 6)))]));
+    var trapping = new IrFunction("Trapping", true, IrType.I32, [], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Divide, new IrConst(IrType.I32, 1), new IrConst(IrType.I32, 0)))]));
+    var module = new IrModule("m", [folded, trapping]);
+    var diagnostics = new List<Diagnostic>();
+    var (first, second) = (TreeToDir.Convert(module, folded, diagnostics)!, TreeToDir.Convert(module, trapping, diagnostics)!);
+    Assert.Multiple(() => {
+      Assert.That(diagnostics, Is.Empty);
+      Assert.That(Instructions(first), Is.Empty);
+      Assert.That(Run(first), Is.EqualTo(-6));
+      Assert.That(Instructions(second).Single().Operation, Is.EqualTo(new DirBinary(IrBinaryOp.Divide)));
+      Assert.That(() => Run(second), Throws.TypeOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.DivideByZero));
+    });
+  }
+
+  /// <summary>An endless loop is its header: only a break reaches the block after it.</summary>
+  [Test]
+  public void AnEndlessLoop_IsItsHeader() {
+    var (function, module) = Converted("static int F(int n) { int i = 0; while (true) { if (i >= n) break; i++; } return i; }", "F");
+    Assert.Multiple(() => {
+      Assert.That(function.TerminatorOf(BlockNamed(function, "loop")), Is.Not.InstanceOf<DirJump>());
+      Assert.That(function.Blocks.Select(block => function.NameOf(block)), Has.None.EqualTo("body"));
+      Assert.That(Run(function, 5), Is.EqualTo(5));
+    });
+  }
+
+
+  /// <summary>A step of a narrow integer is one in i32 narrowed back, wrapping or trapping, as the tree's arithmetic is on the wide types (#2210).</summary>
+  [TestCase("static byte F(byte b) { b++; return b; }", (byte)255, TestName = "A byte wraps")]
+  [TestCase("static short F(short s) { s--; return s; }", (short)-32768, TestName = "A short wraps")]
+  [TestCase("static byte F(byte b) { checked { b++; } return b; }", (byte)254, TestName = "A checked byte steps")]
+  public void AStepOfANarrowInteger_IsOneInI32(string source, object argument) {
+    var (function, module) = Converted(source, "F");
+    Assert.Multiple(() => {
+      Assert.That(Instructions(function).Where(instruction => instruction.Operation is DirBinary).Select(instruction => instruction.Type), Has.All.EqualTo(IrType.I32));
+      Assert.That(Run(function, argument), Is.EqualTo(IrInterpreter.Call(module, "F", [argument])));
+    });
+  }
+
+  /// <summary>A checked step of a narrow integer past its range traps, as the tree's does.</summary>
+  [Test]
+  public void ACheckedStepOfANarrowIntegerPastItsRange_Traps() {
+    var (function, _) = Converted("static byte F(byte b) { checked { b++; } return b; }", "F");
+    Assert.That(() => Run(function, (byte)255), Throws.TypeOf<IrTrapException>());
+  }
+
+  /// <summary>The signature of an abstract method has no code: the module conversion leaves it out without a diagnostic.</summary>
+  [Test]
+  public void TheSignatureOfAnAbstractMethod_IsLeftOut() {
+    var module = PrototypeFixture.Import("Snippet.cs", "abstract class Shape { public abstract int Sides(); } sealed class Square : Shape { public override int Sides() => 4; } static class Program { public static int F() => new Square().Sides(); }");
+    var signature = module.Functions.Single(TreeToDir.IsSignature);
+    var diagnostics = new List<Diagnostic>();
+    var converted = TreeToDir.Convert(module, diagnostics);
+    Assert.Multiple(() => {
+      Assert.That(converted.Find(signature.Name), Is.Null);
+      Assert.That(diagnostics.Select(diagnostic => diagnostic.Message), Has.None.Contains(signature.Name));
+    });
+  }
+
+  /// <summary>An element at a constant index of a fresh array of constants is that constant.</summary>
+  [Test]
+  public void AnElementOfAFreshArrayOfConstants_IsThatConstant() {
+    var array = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [new IrConst(IrType.I32, 7), new IrConst(IrType.I32, 9)]);
+    var function = Tree(IrType.I32, [], new IrReturn(new IrArrayLoad(array, new IrConst(IrType.I32, 1))))!;
+    Assert.Multiple(() => {
+      Assert.That(Instructions(function), Is.Empty);
+      Assert.That(Run(function), Is.EqualTo(9));
+    });
+  }
+
+  /// <summary>The body of a loop whose condition is the constant false is a block run once: a flag tested in it is decided on its edges.</summary>
+  [Test]
+  public void ALoopOnceAround_IsABlock() {
+    var (function, module) = Converted("static int F(bool a) { int k = 0; do { if (a) { k = 1; break; } k = 2; } while (false); if (k == 1) return 10; return 20; }", "F");
+    Assert.Multiple(() => {
+      Assert.That(Instructions(function).Select(instruction => instruction.Operation), Has.None.EqualTo(new DirBinary(IrBinaryOp.Equal)));
+      foreach (var a in new[] { false, true })
+        Assert.That(Run(function, a), Is.EqualTo(IrInterpreter.Call(module, "F", [a])), $"a = {a}");
+    });
   }
 
 }

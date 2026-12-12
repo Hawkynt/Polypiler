@@ -96,9 +96,12 @@ whose address is taken stays memory: a region of one element (`arrayof`), read a
 address `pin` of the region. Every instruction keeps the origins of its expression, or of its statement.
 `TreeToDir.Convert(module, diagnostics)` converts a module, leaving out a function whose calls reach one
 that stays a tree. A function with a construct DIR has no operation for (a lambda, `try`, `throw`, a
-reference, a global, a string, an object, a collection, a sequence, `await`) stays a tree with `PLY4107`
-("'<function>' stays a tree: <construct> has no DIR form yet"); it is never converted in part. Of the 1 829
-functions of the C# files of `tests/fixtures/prototype`, 1 416 (77.4 %) convert.
+reference, a global, a string, an object, a collection, a sequence, `await`, a pin or a `stackalloc` into a
+pointer, whose region lasts until the end of a block) stays a tree with `PLY4107` ("'<function>' stays a
+tree: <construct> has no DIR form yet"); it is never converted in part. The signature of an abstract method
+has no code and is left out of a module without a diagnostic. A step of a narrow integer is one in `i32`,
+narrowed back by wrapping or trapping, as the tree computes it. Of the 1 829 functions of the C# files of
+`tests/fixtures/prototype`, 1 396 (76.3 %) convert.
 
 **Running DIR.** `DirInterpreter.Run(module, function, arguments, options)` runs a function of a
 `DirModule`, a named set of functions that calls resolve against. It has no arithmetic of its own: each
@@ -119,15 +122,27 @@ blocks after it, latest outermost; an edge back to a header is `continue`, an ed
 `break`, and an exit past an inner loop or switch sets an exit local and is taken again after it. A
 `switch` with one case is an `if`. Block parameters become locals, which every edge assigns in parallel:
 copies are ordered so that none reads a local already overwritten, and a cycle goes through one
-temporary. Every other value is a local assigned once, constants stay inline, and origins carry over. An
+temporary. A value read once, by what is evaluated right after it, is written where it is read; every other
+value is a local assigned once, constants stay inline, and origins carry over. A section of a switch that
+ends the block before a merge block reaches it by its end, without an exit. Regions of one element come back
+as what they were made for: one only read is its value, one also written or pinned is a local whose
+address is taken. Given the constants of the module, a table the entry block makes of the values of one of
+them and only reads is read as that constant again. An
 irreducible graph, a structured form larger than 64 units (tree nodes) per instruction plus 10 000, or
 constructs nested deeper than 256, give the whole function as one dispatch loop, `while (true) switch
 (label)` with one section per block, reported as `PLY4103` (info). The irreducible fixtures are in
 `tests/fixtures/dataflow/irreducible/`.
 
+**The round trip.** The test tier `DataFlowRoundTrip` (#2210) converts every function of the C# prototype
+fixtures into DIR and structures it back, with the original tree as the oracle: every generated call of a
+function of scalars at its boundary values, and every call list of a fixture, has the original's result,
+trap and output in `IrInterpreter`; every backend in every profile takes each module round-tripped that it
+takes as written; the C# build of each, in every C# profile, computes what the C# compiler's build of the
+original does; and a second round trip writes the same IR text.
+
 ## Core data model
 
-- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes; nothing converts to or from it yet (see [IR levels](#ir-levels)).
+- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes, which `TreeToDir` and `DirToTree` convert to and from; no stage of the pipeline uses it yet (see [IR levels](#ir-levels)).
 - **Semantic types:** sized integers, arbitrary precision when required, floats with format and rounding, fixed point, encoded values, structures, variants, closed tagged unions ([unions](../reference/unions.md)), functions, ownership and dynamic shapes.
 - **Memory:** allocations, address spaces, provenance, alias classes, byte/bit offsets, alignment, lifetime and storage identity.
 - **Effects:** per-function summaries (`IrEffects`) of writes/reads, potential faults, exceptions, synchronization, device I/O, external calls, stack/register/flag state and dynamic control flow.

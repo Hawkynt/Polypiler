@@ -37,7 +37,26 @@ public static class TreeToDir {
     ArgumentNullException.ThrowIfNull(function);
     ArgumentNullException.ThrowIfNull(diagnostics);
     try {
-      return new Builder(module, function).Run();
+      // A test of a local after an inner loop, whose value reaches it through a loop header, is decided
+      // per edge only once the header is sealed - and a flag the tests reset is one constant at the header
+      // only once they are decided. The first conversion finds, for each flag (a local only ever given
+      // constants), the constant it enters each loop with; the next reads the flag so at the header,
+      // decides the tests on their edges and checks every edge into the header for that constant. A flag
+      // an edge contradicts is read as a parameter in the next try; with none left, the first stands.
+      var first = new Builder(module, function, null);
+      var converted = first.Run();
+      if (!first.Undecided)
+        return converted;
+
+      for (var guesses = first.Guesses(); guesses.Count > 0;) {
+        try {
+          return new Builder(module, function, guesses).Run();
+        } catch (KnownMismatchException mismatch) {
+          guesses.Remove(mismatch.Key);
+        }
+      }
+
+      return converted;
     } catch (NoDirFormException refusal) {
       diagnostics.Add(DataFlowDiagnostics.StaysTreeFor(function.Name, refusal.Construct));
       return null;
@@ -46,7 +65,8 @@ public static class TreeToDir {
 
   /// <summary>
   /// Converts the functions of a module: every one that converts and whose calls all name functions that
-  /// convert too, so that the module runs without the tree.
+  /// convert too, so that the module runs without the tree. The signature of an abstract method has no code
+  /// to convert and is left out without a diagnostic.
   /// </summary>
   /// <param name="module">The module.</param>
   /// <param name="diagnostics">Receives <c>PLY4107</c> for each function that stays a tree.</param>
@@ -55,7 +75,7 @@ public static class TreeToDir {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(diagnostics);
     var converted = new Dictionary<string, DirFunction>(StringComparer.Ordinal);
-    foreach (var function in module.Functions)
+    foreach (var function in module.Functions.Where(function => !IsSignature(function)))
       if (Convert(module, function, diagnostics) is { } dir)
         converted[function.Name] = dir;
 
@@ -77,6 +97,17 @@ public static class TreeToDir {
     return new DirModule(module.Name, module.Functions.Where(function => converted.ContainsKey(function.Name)).Select(function => converted[function.Name]));
   }
 
+  /// <summary>
+  /// Whether a function is the signature of an abstract method of its receiver's class or interface: no
+  /// code, only the shape of its implementations, which nothing calls and which stays as it is.
+  /// </summary>
+  /// <param name="function">The function.</param>
+  /// <returns><see langword="true"/> for the signature of an abstract method.</returns>
+  public static bool IsSignature(IrFunction function)
+    => function.Parameters is [{ Type: var receiver }, ..]
+      && (receiver.ClassType?.Methods ?? receiver.InterfaceType?.Methods ?? [])
+        .Any(method => method.Dispatch == IrDispatch.Abstract && method.Function == function.Name);
+
   /// <summary>The name of a node of the tree as <c>PLY4107</c> reports it: <c>IrStrConst</c> is <c>str const</c>, <c>IrAwait</c> is <c>await</c>.</summary>
   /// <param name="node">The node.</param>
   /// <returns>The name.</returns>
@@ -95,10 +126,32 @@ public static class TreeToDir {
     return words.ToString();
   }
 
+  /// <summary>
+  /// A name without its numbering suffixes <c>_n</c>, which the parameters of one local get and a local of
+  /// structured DIR keeps: numbered afresh, a function converted again from its own structured form gets
+  /// the names it had.
+  /// </summary>
+  internal static string Stem(string name) {
+    while (true) {
+      var underscore = name.LastIndexOf('_');
+      if (underscore <= 0 || underscore == name.Length - 1 || !name[(underscore + 1)..].All(char.IsAsciiDigit))
+        return name;
+
+      name = name[..underscore];
+    }
+  }
+
   /// <summary>A construct with no DIR form, which leaves the function a tree.</summary>
   private sealed class NoDirFormException(string construct) : Exception(construct) {
 
     public string Construct { get; } = construct;
+
+  }
+
+  /// <summary>A local read as a constant at a loop header, which an edge into the header contradicts.</summary>
+  private sealed class KnownMismatchException((IrStmt Loop, IrLocal Local) key) : Exception {
+
+    public (IrStmt Loop, IrLocal Local) Key { get; } = key;
 
   }
 
@@ -112,14 +165,49 @@ public static class TreeToDir {
     private readonly Dictionary<(IrLocal Local, DirBlock Block), DirValue> _definitions = [];
     private readonly HashSet<DirBlock> _sealed = [];
     private readonly HashSet<DirBlock> _unreachable = [];
+    private readonly HashSet<DirBlock> _written = [];
     private readonly Dictionary<DirBlock, List<(IrLocal Local, DirValue Parameter)>> _incomplete = [];
     private readonly Stack<(DirBlock Break, DirBlock? Continue)> _targets = new();
     private readonly Dictionary<IrModuleConst, DirValue> _tables = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, int> _names = new(StringComparer.Ordinal);
     private IReadOnlyList<Origin> _statement = [];
+    private readonly IReadOnlyDictionary<(IrStmt Loop, IrLocal Local), long>? _known;
+    private readonly Dictionary<DirBlock, IrStmt> _loops = [];
+    private readonly List<(IrStmt Loop, DirBlock Header, IrLocal Local, DirValue Parameter)> _headerParameters = [];
+    private readonly HashSet<IrLocal> _flags;
+    private readonly List<(IrStmt Loop, DirBlock Header, IrLocal Local, long Bits)> _expected = [];
+
+    /// <summary>Whether a test of a local was left undecided because a value reaching it was not yet a constant.</summary>
+    public bool Undecided { get; private set; }
+
+    /// <summary>For each flag and loop, the constant the flag enters the loop with, by its parameter at the header.</summary>
+    public Dictionary<(IrStmt Loop, IrLocal Local), long> Guesses() {
+      var guesses = new Dictionary<(IrStmt Loop, IrLocal Local), long>();
+      foreach (var (loop, header, local, parameter) in this._headerParameters.Where(entry => this._flags.Contains(entry.Local))) {
+        var value = this._function.Resolve(parameter);
+        if (this._function.KindOf(value) == DirValueKind.Constant) {
+          guesses[(loop, local)] = this._function.ConstantBits(value);
+          continue;
+        }
+
+        if (this._function.KindOf(value) != DirValueKind.Parameter || !this._function.ParametersOf(header).Contains(value))
+          continue;
+
+        var index = IndexOf(this._function.ParametersOf(header), value);
+        foreach (var (block, edge) in this._function.Predecessors(header))
+          if (this._function.Resolve(this._function.TerminatorOf(block)!.Edges[edge].Arguments[index]) is var argument && this._function.KindOf(argument) == DirValueKind.Constant) {
+            guesses[(loop, local)] = this._function.ConstantBits(argument);
+            break;
+          }
+      }
+
+      return guesses;
+    }
+
     private DirBlock _current;
 
-    public Builder(IrModule module, IrFunction function) {
+    public Builder(IrModule module, IrFunction function, IReadOnlyDictionary<(IrStmt Loop, IrLocal Local), long>? known) {
+      this._known = known;
       this._module = module;
       this._tree = function;
       this._function = new DirFunction(function.Name, function.ReturnType, "entry");
@@ -128,6 +216,24 @@ public static class TreeToDir {
       this._memory = [.. IrTree.Nodes(function.Body).OfType<IrIntrinsic>()
         .Where(intrinsic => intrinsic.Op == IrIntrinsicOp.AddressOf && intrinsic.Arguments is [IrLocalRef])
         .Select(intrinsic => ((IrLocalRef)intrinsic.Arguments[0]).Local)];
+
+      // A flag: a local of the function's own that every assignment and its declaration give a constant.
+      var statements = new List<IrStmt>();
+      var pending = new Stack<IrStmt>([function.Body]);
+      while (pending.Count > 0) {
+        var statement = pending.Pop();
+        statements.Add(statement);
+        foreach (var inner in statement is IrBlock block ? block.Statements : IrTree.Blocks(statement))
+          pending.Push(inner);
+      }
+
+      var stepped = IrTree.Nodes(function.Body).OfType<IrStep>().Select(step => step.Target).OfType<IrLocalRef>().Select(reference => reference.Local).ToHashSet();
+      this._flags = [.. function.Locals.Where(local => !this._memory.Contains(local) && !stepped.Contains(local) && IsConstant(local.Type)
+        && statements.All(statement => statement switch {
+          IrAssign assign when assign.Local == local => assign.Value is IrConst,
+          IrDeclare declare when declare.Local == local => declare.Initializer is null or IrConst,
+          _ => true
+        }))];
     }
 
     public DirFunction Run() {
@@ -170,7 +276,13 @@ public static class TreeToDir {
 
     /// <summary>Ends the current block; a block no edge reaches ends in a trap, so that no edge leaves it into code that runs.</summary>
     private void Terminate(DirTerminator terminator)
-      => this._function.SetTerminator(this._current, this._unreachable.Contains(this._current) ? DirTrap.Instance : terminator);
+      => this._function.SetTerminator(this._current, this._unreachable.Contains(this._current) ? DirTrap.Instance : Folded(terminator));
+
+    /// <summary>A branch on a constant is a jump to the edge it takes: the other target is reached by no edge from here.</summary>
+    private DirTerminator Folded(DirTerminator terminator)
+      => terminator is DirBranch branch && this._function.KindOf(this._function.Resolve(branch.Condition)) == DirValueKind.Constant
+        ? new DirJump(this._function.ConstantBits(this._function.Resolve(branch.Condition)) != 0 ? branch.Then : branch.Else)
+        : terminator;
 
     private void Jump(DirBlock target, params DirValue[] arguments) => this.Terminate(new DirJump(new DirEdge(target, arguments)));
 
@@ -190,7 +302,10 @@ public static class TreeToDir {
 
     // --- Braun et al. ---
 
-    private void Write(IrLocal local, DirValue value) => this._definitions[(local, this._current)] = value;
+    private void Write(IrLocal local, DirValue value) {
+      this._definitions[(local, this._current)] = value;
+      this._written.Add(this._current);
+    }
 
     private DirValue Read(IrLocal local, DirBlock block)
       => this._definitions.TryGetValue((local, block), out var value) ? this._function.Resolve(value) : this.ReadRecursive(local, block);
@@ -198,18 +313,23 @@ public static class TreeToDir {
     private DirValue ReadRecursive(IrLocal local, DirBlock block) {
       var predecessors = this._function.Predecessors(block);
       DirValue value;
-      if (!this._sealed.Contains(block)) {
-        value = this._function.AddParameter(block, local.Type, this.Unique(local.Name));
+      if (!this._sealed.Contains(block) && this._loops.TryGetValue(block, out var loop) && this._known?.TryGetValue((loop, local), out var bits) == true) {
+        value = this._function.Constant(local.Type, bits);
+        this._expected.Add((loop, block, local, bits));
+      } else if (!this._sealed.Contains(block)) {
+        value = this._function.AddParameter(block, local.Type, this.Unique(TreeToDir.Stem(local.Name)));
         if (!this._incomplete.TryGetValue(block, out var pending))
           this._incomplete[block] = pending = [];
         pending.Add((local, value));
+        if (this._loops.TryGetValue(block, out var header) && IsConstant(local.Type))
+          this._headerParameters.Add((header, block, local, value));
       } else if (predecessors.Count == 1) {
         value = this.Read(local, predecessors[0].Block);
       } else if (predecessors.Count == 0) {
         // No definition reaches: only code no edge reaches, which reads what it likes, as the tree never runs it.
         value = this.Zero(local.Type) ?? throw new NoDirFormException($"a read of '{local.Name}' where it may hold no value");
       } else {
-        value = this._function.AddParameter(block, local.Type, this.Unique(local.Name));
+        value = this._function.AddParameter(block, local.Type, this.Unique(TreeToDir.Stem(local.Name)));
         this._definitions[(local, block)] = value;
         foreach (var predecessor in predecessors)
           this.AddArgument(predecessor, this.Read(local, predecessor.Block));
@@ -252,6 +372,11 @@ public static class TreeToDir {
     }
 
     private void Seal(DirBlock block) {
+      foreach (var (loop, _, local, bits) in this._expected.Where(expected => expected.Header == block).ToList())
+        foreach (var predecessor in this._function.Predecessors(block))
+          if (this.Read(local, predecessor.Block) is var value && (this._function.KindOf(value) != DirValueKind.Constant || !Same(local.Type, this._function.ConstantBits(value), bits)))
+            throw new KnownMismatchException((loop, local));
+
       if (this._incomplete.TryGetValue(block, out var pending)) {
         // By index: a read on a predecessor may come back to this block, which is not sealed yet.
         for (var index = 0; index < pending.Count; ++index)
@@ -379,11 +504,13 @@ public static class TreeToDir {
     }
 
     private void If(IrIf choice) {
-      var condition = this.Expression(choice.Condition);
       var then = this.Block("then");
       var otherwise = choice.Else is null ? null : (DirBlock?)this.Block("else");
       var join = this.Block("join");
-      this.Terminate(new DirBranch(condition, new DirEdge(then, []), new DirEdge(otherwise ?? join, [])));
+      if (Tested(choice.Condition) is var (local, constant, equal) && this.Arriving(local) is { } arriving)
+        this.Thread(arriving, bits => Same(local.Type, bits, constant) == equal ? then : otherwise ?? join);
+      else
+        this.Terminate(new DirBranch(this.Expression(choice.Condition), new DirEdge(then, []), new DirEdge(otherwise ?? join, [])));
       this.Enter(then);
       this.Statements(choice.Then);
       this.Jump(join);
@@ -396,20 +523,83 @@ public static class TreeToDir {
       this.Enter(join);
     }
 
+    /// <summary>
+    /// The constant a local holds on each edge into the current block, where the block has nothing of its
+    /// own yet - no instruction, parameter or assignment - and every edge brings a constant: then a test
+    /// of the local is decided on each edge, and the edge can go straight where the test sends it. The
+    /// structured form tests its exit local so after every construct an exit leaves.
+    /// </summary>
+    private List<(DirPredecessor Edge, long Bits)>? Arriving(IrLocal local) {
+      var block = this._current;
+      if (block == this._function.Entry || this._memory.Contains(local) || this._unreachable.Contains(block) || !this._sealed.Contains(block)
+          || this._written.Contains(block) || this._function.InstructionsOf(block).Count > 0 || this._function.ParametersOf(block).Count > 0
+          || !(local.Type == IrType.Bool || local.Type.IsInteger))
+        return null;
+
+      var predecessors = this._function.Predecessors(block);
+      var arriving = new List<(DirPredecessor Edge, long Bits)>();
+      foreach (var predecessor in predecessors) {
+        var value = this.Read(local, predecessor.Block);
+        if (this._function.KindOf(value) != DirValueKind.Constant) {
+          this.Undecided = true;
+          return null;
+        }
+        arriving.Add((predecessor, this._function.ConstantBits(value)));
+      }
+
+      return predecessors.Count > 0 ? arriving : null;
+    }
+
+    /// <summary>A comparison of a local with a constant for equality or inequality: the local, the constant and whether it tests equality.</summary>
+    private static (IrLocal Local, long Constant, bool Equal)? Tested(IrExpr condition) => condition switch {
+      IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: IrLocalRef { Local: var local }, Right: IrConst constant } test => (local, constant.Value, test.Op == IrBinaryOp.Equal),
+      IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: IrConst constant, Right: IrLocalRef { Local: var local } } test => (local, constant.Value, test.Op == IrBinaryOp.Equal),
+      _ => null
+    };
+
+    /// <summary>Sends each edge into the current block to the target its constant decides; the block is left to no edge.</summary>
+    private void Thread(List<(DirPredecessor Edge, long Bits)> arriving, Func<long, DirBlock> target) {
+      foreach (var ((block, index), bits) in arriving) {
+        var terminator = this._function.TerminatorOf(block)!;
+        var edges = terminator.Edges.ToArray();
+        edges[index] = new DirEdge(target(bits), edges[index].Arguments);
+        this._function.SetTerminator(block, terminator.WithEdges(edges));
+      }
+
+      this._unreachable.Add(this._current);
+      this._function.SetTerminator(this._current, DirTrap.Instance);
+    }
+
+    /// <summary>Whether two numbers are one value of an integer or <c>bool</c> type: equal in the bits of its width.</summary>
+    private static bool Same(IrType type, long left, long right) {
+      var width = type == IrType.Bool ? 1 : type.Bits;
+      var mask = width >= 64 ? -1L : (1L << width) - 1;
+      return ((left ^ right) & mask) == 0;
+    }
+
     /// <summary>Continues in a block whose predecessors are all known.</summary>
     private void Enter(DirBlock block) {
       this.Seal(block);
       this._current = block;
+      // A block whose predecessors are all known and none: the join of two arms that both left, the
+      // test of a loop whose body always leaves, the code a constant condition skips.
+      if (this._function.Predecessors(block).Count == 0)
+        this._unreachable.Add(block);
     }
 
     private void While(IrWhile loop) {
       var header = this.Block("loop");
-      var body = this.Block("body");
+      this._loops[header] = loop;
       var exit = this.Block("exit");
       this.Jump(header);
       this._current = header;
-      this.Terminate(new DirBranch(this.Expression(loop.Condition), new DirEdge(body, []), new DirEdge(exit, [])));
-      this.Enter(body);
+      // An endless loop is its body: the header holds it, and only a break reaches the exit.
+      if (loop.Condition is not IrConst { Value: not 0 }) {
+        var body = this.Block("body");
+        this.Terminate(new DirBranch(this.Expression(loop.Condition), new DirEdge(body, []), new DirEdge(exit, [])));
+        this.Enter(body);
+      }
+
       this._targets.Push((exit, header));
       this.Statements(loop.Body);
       this._targets.Pop();
@@ -423,19 +613,32 @@ public static class TreeToDir {
       var test = this.Block("test");
       var exit = this.Block("exit");
       this.Jump(body);
+      // A loop whose condition is the constant false runs its body once: no edge comes back, and the body is
+      // a block like any other, whose predecessor is known now.
+      var once = loop.Condition is IrConst { Value: 0 };
+      if (once)
+        this.Seal(body);
+      else
+        this._loops[body] = loop;
       this._current = body;
       this._targets.Push((exit, test));
       this.Statements(loop.Body);
       this._targets.Pop();
       this.Jump(test);
       this.Enter(test);
-      this.Terminate(new DirBranch(this.Expression(loop.Condition), new DirEdge(body, []), new DirEdge(exit, [])));
-      this.Seal(body);
+      if (once) {
+        this.Jump(exit);
+      } else {
+        this.Terminate(new DirBranch(this.Expression(loop.Condition), new DirEdge(body, []), new DirEdge(exit, [])));
+        this.Seal(body);
+      }
+
       this.Enter(exit);
     }
 
     private void For(IrFor loop) {
       var header = this.Block("loop");
+      this._loops[header] = loop;
       var body = this.Block("body");
       var step = this.Block("step");
       var exit = this.Block("exit");
@@ -455,7 +658,6 @@ public static class TreeToDir {
     }
 
     private void Switch(IrSwitch selection) {
-      var value = this.Expression(selection.Value);
       var sections = selection.Sections.Select(_ => this.Block("case")).ToArray();
       var exit = this.Block("exit");
       var cases = new List<DirSwitchCase>();
@@ -466,7 +668,10 @@ public static class TreeToDir {
           fallback = sections[index];
       }
 
-      this.Terminate(new DirSwitch(value, cases, new DirEdge(fallback, [])));
+      if (selection.Value is IrLocalRef { Local: var local } && this.Arriving(local) is { } arriving)
+        this.Thread(arriving, bits => cases.FirstOrDefault(@case => Same(local.Type, bits, @case.Label))?.Edge.Target ?? fallback);
+      else
+        this.Terminate(new DirSwitch(this.Expression(selection.Value), cases, new DirEdge(fallback, [])));
       this._targets.Push((exit, null));
       for (var index = 0; index < sections.Length; ++index) {
         this.Enter(sections[index]);
@@ -494,14 +699,22 @@ public static class TreeToDir {
         case IrBinary binary: {
           var left = this.Expression(binary.Left);
           var right = this.Expression(binary.Right);
-          return this.Append(new DirBinary(binary.Op), binary.Type, [left, right], origins);
+          return this.Folded(binary, [left, right]) ?? this.Append(new DirBinary(binary.Op), binary.Type, [left, right], origins);
         }
-        case IrUnary unary:
-          return this.Append(new DirUnary(unary.Op), unary.Type, [this.Expression(unary.Operand)], origins);
-        case IrConvert conversion:
-          return this.Append(new DirConvert(conversion.Contract), conversion.Type, [this.Expression(conversion.Operand)], origins);
+        case IrUnary unary: {
+          var operand = this.Expression(unary.Operand);
+          return this.Folded(unary, [operand]) ?? this.Append(new DirUnary(unary.Op), unary.Type, [operand], origins);
+        }
+        case IrConvert conversion: {
+          var operand = this.Expression(conversion.Operand);
+          return this.Folded(conversion, [operand]) ?? this.Append(new DirConvert(conversion.Contract), conversion.Type, [operand], origins);
+        }
         case IrConditional choice:
           return this.Conditional(choice);
+        case IrArrayLoad { Array: IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Arguments: var elements }, Index: IrConst { Value: var at } } load
+          when at >= 0 && at < elements.Count && elements.All(element => element is IrConst) && IsConstant(load.Type):
+          // An element of a fresh array of constants, which nothing else reads or writes, is that constant.
+          return this.Constant(load.Type, ((IrConst)elements[(int)at]).Value);
         case IrArrayLoad load: {
           var array = this.Expression(load.Array);
           var index = this.Expression(load.Index);
@@ -513,6 +726,11 @@ public static class TreeToDir {
           return this.Append(DirNewArray.Instance, creation.Type, [this.Expression(creation.Length)], origins);
         case IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [IrLocalRef target] } address:
           return this.Append(new DirIntrinsic(IrIntrinsicOp.Pin), address.Type, [this.Read(target.Local, this._current)], origins);
+        case IrIntrinsic { Op: IrIntrinsicOp.Pin }:
+          // A pin holds its region until the end of the block that declares it, an end DIR has no operation for.
+          throw new NoDirFormException("a pin");
+        case IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Type.IsPointer: true }:
+          throw new NoDirFormException("a stackalloc into a pointer");
         case IrIntrinsic intrinsic:
           return this.Append(new DirIntrinsic(intrinsic.Op), intrinsic.Type, [.. intrinsic.Arguments.Select(this.Expression)], origins);
         case IrCall call when this._callable.Contains(call.Function):
@@ -542,6 +760,37 @@ public static class TreeToDir {
           throw new NoDirFormException(Describe(expression));
       }
     }
+
+    /// <summary>
+    /// An operation on integer or <c>bool</c> constants with an integer or <c>bool</c> result, which the
+    /// shared semantics evaluate here, as the interpreter would; <see langword="null"/> for any other, and
+    /// for one that traps, which stays an instruction and traps where it runs.
+    /// </summary>
+    private DirValue? Folded(IrExpr operation, DirValue[] operands) {
+      if (!IsWhole(operation.Type) || operands.Any(operand => this._function.KindOf(this._function.Resolve(operand)) != DirValueKind.Constant || !IsWhole(this._function.TypeOf(operand))))
+        return null;
+
+      var constants = operands.Select(operand => new IrConst(this._function.TypeOf(operand), this._function.ConstantBits(this._function.Resolve(operand)))).ToArray();
+      IrExpr constant = operation switch {
+        IrBinary binary => binary with { Left = constants[0], Right = constants[1] },
+        IrUnary unary => unary with { Operand = constants[0] },
+        _ => ((IrConvert)operation) with { Operand = constants[0] }
+      };
+      object? result;
+      try {
+        result = IrInterpreter.Semantics.Return(operation.Type, new IrInterpreter.Semantics().Evaluate(constant, [], []));
+      } catch (IrException) {
+        return null;
+      }
+
+      return this._function.Constant(operation.Type, result switch {
+        bool truth => truth ? 1 : 0,
+        ulong number => unchecked((long)number),
+        _ => System.Convert.ToInt64(result, System.Globalization.CultureInfo.InvariantCulture)
+      });
+    }
+
+    private static bool IsWhole(IrType type) => type == IrType.Bool || type.IsInteger;
 
     private DirValue Constant(IrType type, long bits)
       => IsConstant(type) ? this._function.Constant(type, bits) : throw new NoDirFormException($"a constant of type {type}");
@@ -573,6 +822,14 @@ public static class TreeToDir {
         throw new NoDirFormException($"a step of {type}");
 
       var trap = step.Trap && !type.IsFloat;
+      if (type.IsInteger && !type.IsWideInteger) {
+        // A step of a narrow integer is one in i32, which no step of a narrow value overflows, narrowed back
+        // by wrapping or trapping: arithmetic of the tree is on the wide types alone.
+        var wide = this.Append(new DirConvert(IrConversion.Wrap), IrType.I32, [before], origins);
+        var sum = this.Append(new DirBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract), IrType.I32, [wide, this.Constant(IrType.I32, 1)], origins);
+        return this.Append(new DirConvert(trap ? IrConversion.Trap : IrConversion.Wrap), type, [sum], origins);
+      }
+
       var op = (step.Increment, trap) switch {
         (true, false) => IrBinaryOp.Add,
         (true, true) => IrBinaryOp.AddChecked,
