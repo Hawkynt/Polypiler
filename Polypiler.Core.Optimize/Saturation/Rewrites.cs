@@ -109,22 +109,17 @@ public static class SaturationRewrites {
           (match, node) => ETerm.Binary(op, Of(match, "a", node.Type), ETerm.Binary(op, Of(match, "b", node.Type), Of(match, "c", node.Type)))));
       }
 
-    // The IR shifts only integers of 32 and 64 bits, by the low 5 or 6 bits of the count.
+    // The IR shifts and multiplies only integers of 32 and 64 bits, which is all a region holds
+    // (SaturationTerms.IsOperation); a shift takes the low 5 or 6 bits of its count.
     rewrites.Add(new PatternRewrite("O0125", "a shift left is a multiplication", B(IrBinaryOp.ShiftLeft, V("x"), C("k")), (match, node) => {
       var count = match.Constant("k").Value & (node.Type.Bits - 1);
       return ETerm.Binary(IrBinaryOp.Multiply, Of(match, "x", node.Type), ETerm.Constant(node.Type, unchecked((long)(1UL << (int)count))));
     }));
     rewrites.Add(new PatternRewrite("O0009", "a multiplication by a power of two is a shift", B(IrBinaryOp.Multiply, V("x"), C("p")), (match, node) => {
-      if (!node.Type.IsWideInteger)
-        return null;
-
       var factor = Bits(match.Constant("p"));
       return IsPowerOfTwo(factor) ? Shift(IrBinaryOp.ShiftLeft, Of(match, "x", node.Type), BitOperations.TrailingZeroCount(factor)) : null;
     }));
     rewrites.Add(new PatternRewrite("O0009", "a multiplication by 2^k - 1 is a shift less the value", B(IrBinaryOp.Multiply, V("x"), C("p")), (match, node) => {
-      if (!node.Type.IsWideInteger)
-        return null;
-
       var factor = Bits(match.Constant("p"));
       var above = factor + 1;
       return factor > 1 && IsPowerOfTwo(above) && BitOperations.TrailingZeroCount(above) < node.Type.Bits
@@ -132,9 +127,6 @@ public static class SaturationRewrites {
         : null;
     }));
     rewrites.Add(new PatternRewrite("O0009", "a multiplication by 2^k + 1 is a shift plus the value", B(IrBinaryOp.Multiply, V("x"), C("p")), (match, node) => {
-      if (!node.Type.IsWideInteger)
-        return null;
-
       var factor = Bits(match.Constant("p"));
       return factor > 2 && IsPowerOfTwo(factor - 1)
         ? ETerm.Binary(IrBinaryOp.Add, Shift(IrBinaryOp.ShiftLeft, Of(match, "x", node.Type), BitOperations.TrailingZeroCount(factor - 1)), Of(match, "x", node.Type))
