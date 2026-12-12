@@ -72,7 +72,8 @@ public sealed class ToolingTests {
     try {
       var (exitCode, output, error) = Invoke(Program.FloatImplementations, file);
       Assert.That((exitCode, output.Trim(), error), Is.EqualTo((Program.Success, file, "")));
-      Assert.That(IrGraph.Difference(IrModuleFormat.Read(File.ReadAllBytes(file)), FloatImplementations.Module), Is.Null);
+      // The file keeps no list of implementations; the executable reads it back as implementing every function it declares (#1358).
+      Assert.That(IrGraph.Difference(Polypiler.Cli.PrecomputedImplementations.Load(() => File.OpenRead(file)), FloatImplementations.Module), Is.Null);
     } finally {
       File.Delete(file);
     }
