@@ -60,11 +60,22 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
   /// Reads every project file below a directory. The <see cref="SkippedDirectories"/>, directories
   /// whose name starts with a dot, the fixture tree <c>tests/fixtures</c> and the harness sources of
   /// <c>tests/support</c> are not searched: what lies there is data, not a project of the repository. A directory that vanishes while the walk
-  /// runs is passed over, so the verdict depends only on the projects that stay (#2180).
+  /// runs is passed over, so the verdict depends only on the projects that stay (#2180): one that is
+  /// gone, and one whose listing is denied while it is being deleted - Windows answers "access denied"
+  /// for a directory whose delete is pending, and no longer reports it as existing (#2306). A directory
+  /// that is denied and still exists is genuinely unreadable, and the walk fails on it.
   /// </summary>
   /// <param name="root">The directory to search.</param>
   /// <param name="entering">Called with each directory just before the walk lists it; lets a test remove one in that window.</param>
-  public static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering = null) {
+  /// <exception cref="UnauthorizedAccessException">A directory that still exists cannot be listed.</exception>
+  public static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering = null)
+    => Discover(root, entering, directory => (Directory.GetFiles(directory, "*.csproj"), Directory.GetDirectories(directory)));
+
+  /// <summary>The walk of <see cref="Discover(string, Action{string}?)"/> over a listing a test can replace, to reproduce what one operating system answers on all of them.</summary>
+  /// <param name="root">The directory to search.</param>
+  /// <param name="entering">Called with each directory just before the walk lists it.</param>
+  /// <param name="list">The project files and the subdirectories of a directory.</param>
+  internal static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering, Func<string, (string[] Files, string[] Children)> list) {
     string[] outside = [Path.GetFullPath(Path.Combine(root, "tests", "fixtures")), Path.GetFullPath(Path.Combine(root, "tests", "support"))];
     var found = new List<ProjectFile>();
     var pending = new Stack<string>();
@@ -74,9 +85,8 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
       entering?.Invoke(directory);
       string[] files, children;
       try {
-        files = Directory.GetFiles(directory, "*.csproj");
-        children = Directory.GetDirectories(directory);
-      } catch (DirectoryNotFoundException) {
+        (files, children) = list(directory);
+      } catch (Exception exception) when (exception is DirectoryNotFoundException || (exception is UnauthorizedAccessException && !Directory.Exists(directory))) {
         continue;
       }
 
