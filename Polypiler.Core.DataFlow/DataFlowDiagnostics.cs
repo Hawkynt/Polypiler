@@ -9,6 +9,10 @@ namespace Polypiler.Core.DataFlow;
 /// </summary>
 public static class DataFlowDiagnostics {
 
+  /// <summary><c>PLY4103</c>: a function <see cref="DirToTree"/> structures through a dispatch loop. Arguments: the function, the reason.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor Dispatched = new("PLY4103", DiagnosticSeverity.Info, null, "'{0}': structured through a dispatch loop ({1})", "dataflow.dir.structuring");
+
   /// <summary><c>PLY4105</c>: a run of <see cref="DirInterpreter"/> that needs more steps than its budget. Arguments: the budget, the function.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor Budget = new("PLY4105", DiagnosticSeverity.Error, ExitCode.InternalError, "DIR interpreter step budget of {0} exhausted in '{1}'", "dataflow.dir.budget");
@@ -34,6 +38,13 @@ public static class DataFlowDiagnostics {
   /// <returns>The diagnostic.</returns>
   public static Diagnostic StaysTreeFor(string function, string construct)
     => StaysTree.At(string.Format(CultureInfo.InvariantCulture, StaysTree.MessageFormat, function, construct));
+
+  /// <summary>The diagnostic of a function structured through a dispatch loop.</summary>
+  /// <param name="function">The name of the function.</param>
+  /// <param name="reason">Why: an irreducible loop, or the size over the budget.</param>
+  /// <returns>The diagnostic.</returns>
+  public static Diagnostic DispatchedFor(string function, string reason)
+    => Dispatched.At(string.Format(CultureInfo.InvariantCulture, Dispatched.MessageFormat, function, reason));
 
   /// <summary>The diagnostic of a run that exhausted its budget.</summary>
   /// <param name="budget">The most steps the run could take.</param>
