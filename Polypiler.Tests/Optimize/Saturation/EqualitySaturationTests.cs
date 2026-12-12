@@ -128,14 +128,21 @@ public sealed class EqualitySaturationTests {
 
   /// <summary>
   /// Every region the identities change computes what it computed, for every value of the low 16 bits of
-  /// its variable and as many random values of 32 or 64 bits (the IR computes on integers of 32 and 64
-  /// bits only).
+  /// its variable and half as many random values of 32 or 64 bits (the IR computes on integers of 32 and
+  /// 64 bits only).
   /// </summary>
+  [Category("Slow"), Category("Exhaustive")]
   [TestCase(IrTypeKind.U32)]
   [TestCase(IrTypeKind.I32)]
   [TestCase(IrTypeKind.U64)]
   [TestCase(IrTypeKind.I64)]
-  public void EveryExtractedRegion_AgreesForEveryValueAt16Bits(IrTypeKind kind) {
+  public void EveryExtractedRegion_AgreesForEveryValueAt16Bits(IrTypeKind kind) => Regions(kind, 1 << 16);
+
+  /// <summary>The slice of the check above the fast tier runs: every value of the low 10 bits at 32 bits.</summary>
+  [Test]
+  public void EveryExtractedRegion_AgreesForEveryValueAt10Bits() => Regions(IrTypeKind.U32, 1 << 10);
+
+  private static void Regions(IrTypeKind kind, int values) {
     var type = kind switch { IrTypeKind.U32 => IrType.U32, IrTypeKind.I32 => IrType.I32, IrTypeKind.U64 => IrType.U64, _ => IrType.I64 };
     var x = new IrLocal("x", type);
     IrExpr K(long value) => new IrConst(type, IrOperators.Wrap(type, value));
@@ -164,8 +171,8 @@ public sealed class EqualitySaturationTests {
         var result = O0602EqualitySaturation.Run(new IrFunction("F", true, type, [x], [], new IrBlock([new IrReturn(region)])), Expensive(expensive, type), Objective.Balanced, 1_000_000);
         var extracted = IrAlternatives.Chosen(((IrReturn)result.Function.Body.Statements[0]).Value!);
         changed += result.Regions.Count;
-        SaturationOracle.Agrees(region, extracted, [x], 1 << 16);
-        SaturationOracle.Agrees(region, extracted, [x], 1 << 15);
+        SaturationOracle.Agrees(region, extracted, [x], values, enumerate: true);
+        SaturationOracle.Agrees(region, extracted, [x], values / 2);
       }
 
     Assert.That(changed, Is.GreaterThan(regions.Count / 2));
@@ -173,16 +180,18 @@ public sealed class EqualitySaturationTests {
 
 }
 
-/// <summary>Checks that two expressions over the same locals agree, by evaluating both for every value of the locals' low bits.</summary>
+/// <summary>Checks that two expressions over the same locals agree, by evaluating both independently of the optimizer.</summary>
 internal static class SaturationOracle {
 
-  public static void Agrees(IrExpr before, IrExpr after, IReadOnlyList<IrLocal> locals, int count) {
+  /// <summary>Both expressions give the same value at <paramref name="count"/> values of the locals: random ones, or with <paramref name="enumerate"/> the first local counting up from 0.</summary>
+  public static void Agrees(IrExpr before, IrExpr after, IReadOnlyList<IrLocal> locals, int count, bool enumerate = false) {
     var random = new Random(602);
     for (var at = 0; at < count; ++at) {
-      var values = locals.Select((local, index) => new IrConst(local.Type, IrOperators.Wrap(local.Type, index == 0 && count == 1 << 16 ? at : random.NextInt64()))).ToList();
+      var values = locals.Select((local, index) => new IrConst(local.Type, IrOperators.Wrap(local.Type, index == 0 && enumerate ? at : random.NextInt64()))).ToList();
       var expected = Evaluate(before, locals, values);
       var actual = Evaluate(after, locals, values);
-      Assert.That(actual, Is.EqualTo(expected), $"{SaturationForm.Of(before)} against {SaturationForm.Of(after)} at {string.Join(", ", values.Select(value => value.Value))}");
+      if (actual != expected)
+        Assert.Fail($"{SaturationForm.Of(before)} gives {expected}, {SaturationForm.Of(after)} gives {actual} at {string.Join(", ", values.Select(value => value.Value))}");
     }
   }
 
@@ -256,7 +265,7 @@ public static class SaturationForm {
 /// with the cost model of either test profile, on random inputs from the seed 602 - half of them small,
 /// so that loops bounded by an argument end - within a step budget of the interpreter.
 /// </summary>
-[TestFixture, Category("Slow")]
+[TestFixture, Category("Slow"), Category("Exhaustive")]
 public sealed class EqualitySaturationDifferentialTests {
 
   private static IEnumerable<string> Fixtures()
