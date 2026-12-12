@@ -83,6 +83,7 @@ public sealed class PassRegistry {
     new(PyIntSpecialization.Id, PyIntSpecialization.Name, PassStage.Specialize, PassKind.Required),
     new(PyProtocolResolution.Id, PyProtocolResolution.Name, PassStage.Specialize, PassKind.Required),
     .. RuleTable.Default.Rules.Select(rule => new PassEntry(rule.Id, rule.Name, PassStage.Rules, PassKind.Optional)),
+    new(Saturation.O0602EqualitySaturation.Id, Saturation.O0602EqualitySaturation.Name, PassStage.Rules, PassKind.Optional),
     .. IrPassPipeline.Default.Passes.Select(pass => new PassEntry(pass.Id, pass.Name, PassStage.ModulePasses, PassKind.Optional))
   ]);
 
