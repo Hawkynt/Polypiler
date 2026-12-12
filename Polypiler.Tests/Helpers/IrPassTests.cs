@@ -567,6 +567,21 @@ public sealed class IrPassTests {
     SameOutcomes(stepped, steps, _inputs);
   }
 
+  /// <summary>A byte counter is compared and stepped through conversions to a wider integer, as a frontend widens it (#2234).</summary>
+  [Test]
+  public void Unrolling_ReadsACounterThroughConversions() {
+    var b = new IrLocal("b", IrType.U8);
+    IrExpr Wide() => new IrConvert(IrType.I32, new IrLocalRef(b), IrConversion.Wrap);
+    var step = new IrAssign(b, new IrConvert(IrType.U8, Op(IrBinaryOp.Add, Wide(), Int(1)), IrConversion.Wrap));
+    var module = Module(Block(new IrDeclare(b, new IrConst(IrType.U8, 0)),
+      new IrWhile(Op(IrBinaryOp.Less, Wide(), Int(3)), Block(new IrAssign(_x, Op(IrBinaryOp.Add, X, Wide())), step)), new IrReturn(X)),
+      Block(new IrReturn(P)), [b]);
+    var (result, _) = Run(new O0023Unrolling(), module);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrWhile>().Any(), Is.False);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrBlock>().Count(), Is.EqualTo(3));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Unrolling_KeepsALoopThatBreaksOrHasNoConstantBound() {
     var breaks = Counted(0, IrBinaryOp.Less, 3, Up, breaks: true);

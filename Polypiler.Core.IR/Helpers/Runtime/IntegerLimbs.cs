@@ -12,7 +12,10 @@ namespace Polypiler.Core.IR;
 /// <see cref="IrIntrinsicOp.WithLimb"/>, and computes on <c>byte</c> and <c>bool</c> alone: every
 /// operation takes values within a byte, and a result that may leave it is cut back to a byte at once,
 /// so that a target computes each as one operation on its narrowest integer and the legalization of
-/// such a profile finds nothing in a helper to replace. Signed values are their unsigned patterns,
+/// such a profile finds nothing in a helper to replace. The operations are those of the nibble tables
+/// of DOS Batch (ADR 0303): sum, difference, the bitwise operations, shifts and comparisons; a
+/// product of two limbs is shifted in and added, and the width, which divides 8, takes the place of a
+/// division by it. Signed values are their unsigned patterns,
 /// the sign the top bit of the top limb. The algorithms are those of multiple-precision arithmetic
 /// (D. E. Knuth, The Art of Computer Programming, vol. 2, section 4.3.1): carries and borrows from the
 /// lowest limb up, the schoolbook product, and the division bit by bit, which restores. The traps are
@@ -52,6 +55,66 @@ public static partial class HelperOperations {
     }
 
     return high;
+  }
+
+  /// <summary>
+  /// The quotient or the remainder of two bytes, bit by bit as the division of the limbs restores: the
+  /// division of a profile whose narrowest integer has none.
+  /// </summary>
+  /// <param name="dividend">The dividend.</param>
+  /// <param name="divisor">The divisor.</param>
+  /// <param name="remainder">Whether the remainder is wanted rather than the quotient.</param>
+  /// <exception cref="DivideByZeroException">The divisor is 0.</exception>
+  public static byte DivisionOfBytes(byte dividend, byte divisor, bool remainder) {
+    if (divisor == 0)
+      throw new DivideByZeroException("divide by zero");
+
+    byte quotient = 0;
+    byte rest = 0;
+    byte bit = 8;
+    while (bit > 0) {
+      bit--;
+      // The rest stays below the divisor, so twice it plus one bit still fits a byte only below 128:
+      // a rest of 128 or more is greater than any divisor once doubled, and the divisor is subtracted.
+      var over = rest > 127;
+      rest = (byte)((byte)(rest << 1) | (byte)((byte)(dividend >> bit) & 1));
+      if (over || rest >= divisor) {
+        rest = (byte)(rest - divisor);
+        quotient = (byte)(quotient | (byte)(1 << bit));
+      }
+    }
+
+    return remainder ? rest : quotient;
+  }
+
+  /// <summary>The quotient of two bytes.</summary>
+  /// <param name="dividend">The dividend.</param>
+  /// <param name="divisor">The divisor.</param>
+  /// <exception cref="DivideByZeroException">The divisor is 0.</exception>
+  public static byte DivideBytes(byte dividend, byte divisor) => DivisionOfBytes(dividend, divisor, false);
+
+  /// <summary>The remainder of two bytes.</summary>
+  /// <param name="dividend">The dividend.</param>
+  /// <param name="divisor">The divisor.</param>
+  /// <exception cref="DivideByZeroException">The divisor is 0.</exception>
+  public static byte RemainderBytes(byte dividend, byte divisor) => DivisionOfBytes(dividend, divisor, true);
+
+  /// <summary>The low limb of the product of two limbs: shifted in bit by bit and added, the bits above the width dropped.</summary>
+  /// <param name="left">The first factor, a limb.</param>
+  /// <param name="right">The second factor, a limb.</param>
+  /// <param name="width">The limb width, 1 to 8.</param>
+  public static byte LimbProductLow(byte left, byte right, byte width) {
+    var mask = LimbMask(width);
+    byte low = 0;
+    var bit = width;
+    while (bit > 0) {
+      bit--;
+      low = (byte)((byte)(low << 1) & mask);
+      if (((right >> bit) & 1) != 0)
+        low = (byte)((byte)(low + left) & mask);
+    }
+
+    return low;
   }
 
 
@@ -149,29 +212,31 @@ public static partial class HelperOperations {
   }
 
   /// <summary>
-  /// The order of two integers of 32 bits, from the top limb down: 0 where the first is less, 1 where
-  /// they are equal, 2 where it is greater. Read as signed, the sign bits of the top limbs are flipped
-  /// first, which orders the negative values below the others.
+  /// The order of two integers of 32 bits: 0 where the first is less, 1 where they are equal, 2 where
+  /// it is greater. The limbs are compared from the lowest up, each that differs deciding over those
+  /// below it, so that the passes are counted and a profile unrolls them. Read as signed, the sign bits
+  /// of the top limbs are flipped first, which orders the negative values below the others.
   /// </summary>
   /// <param name="left">The first value.</param>
   /// <param name="right">The second value.</param>
   /// <param name="signed">Whether the values are read as signed.</param>
   /// <param name="width">The limb width.</param>
   public static byte CompareLimbs32(uint left, uint right, bool signed, byte width) {
-    var at = (byte)(32 - width);
     var sign = signed ? (byte)(1 << (byte)(width - 1)) : (byte)0;
-    var a = (byte)(IntrinsicLimb32(left, at, width) ^ sign);
-    var b = (byte)(IntrinsicLimb32(right, at, width) ^ sign);
-    while (a == b) {
-      if (at == 0)
-        return 1;
+    byte order = 1;
+    for (byte at = 0; at < 32; at = (byte)(at + width)) {
+      var a = IntrinsicLimb32(left, at, width);
+      var b = IntrinsicLimb32(right, at, width);
+      if (at == (byte)(32 - width)) {
+        a = (byte)(a ^ sign);
+        b = (byte)(b ^ sign);
+      }
 
-      at = (byte)(at - width);
-      a = IntrinsicLimb32(left, at, width);
-      b = IntrinsicLimb32(right, at, width);
+      if (a != b)
+        order = a < b ? (byte)0 : (byte)2;
     }
 
-    return a < b ? (byte)0 : (byte)2;
+    return order;
   }
 
   /// <summary>The order of two integers of 32 bits as a comparison gives it: -1, 0 or 1, chosen rather than computed.</summary>
@@ -197,11 +262,13 @@ public static partial class HelperOperations {
   public static uint ShiftLeftLimbs32(uint value, byte count, byte width) {
     count = (byte)(count & 31);
     var mask = LimbMask(width);
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    // The width divides 8, so the bits within a limb are the count's lowest bits and the rest whole limbs.
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     uint moved = 0;
-    for (var at = whole; at < 32; at = (byte)(at + width))
-      moved = IntrinsicWithLimb32(moved, at, width, IntrinsicLimb32(value, (byte)(at - whole), width));
+    for (byte at = 0; at < 32; at = (byte)(at + width))
+      if (at >= whole)
+        moved = IntrinsicWithLimb32(moved, at, width, IntrinsicLimb32(value, (byte)(at - whole), width));
     if (bits == 0)
       return moved;
 
@@ -227,9 +294,9 @@ public static partial class HelperOperations {
   public static uint ShiftRightLimbs32(uint value, byte count, bool arithmetic, byte width) {
     count = (byte)(count & 31);
     var mask = LimbMask(width);
-    var fill = arithmetic && IsNegativeLimbs32(value, width) ? mask : (byte)0;
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    var fill = arithmetic && (IntrinsicLimb32(value, 32 - 1, 1) != 0) ? mask : (byte)0;
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     var rest = (byte)(32 - whole);
     uint moved = 0;
     for (byte at = 0; at < 32; at = (byte)(at + width))
@@ -239,12 +306,10 @@ public static partial class HelperOperations {
 
     uint result = 0;
     var carry = (byte)((byte)(fill << (byte)(width - bits)) & mask);
-    var index = (byte)(32 / width);
-    while (index > 0) {
-      index--;
-      var at = (byte)(index * width);
-      var limb = IntrinsicLimb32(moved, at, width);
-      result = IntrinsicWithLimb32(result, at, width, (byte)((byte)(limb >> bits) | carry));
+    for (byte down = 0; down < 32; down = (byte)(down + width)) {
+      var top = (byte)((byte)(32 - width) - down);
+      var limb = IntrinsicLimb32(moved, top, width);
+      result = IntrinsicWithLimb32(result, top, width, (byte)((byte)(limb >> bits) | carry));
       carry = (byte)((byte)(limb << (byte)(width - bits)) & mask);
     }
 
@@ -284,7 +349,7 @@ public static partial class HelperOperations {
         var at = (byte)(i + j);
         var b = IntrinsicLimb32(right, j, width);
         var high = LimbProductHigh(a, b, width);
-        var low = (byte)((byte)(a * b) & mask);
+        var low = LimbProductLow(a, b, width);
         // low + the limb of the result + the carry, each sum's carry into the high limb, which cannot overflow.
         var limb = IntrinsicLimb32(product, at, width);
         if (low > (byte)(mask - limb))
@@ -316,12 +381,20 @@ public static partial class HelperOperations {
     if (CompareLimbs32(divisor, 0, false, width) == 1)
       throw new DivideByZeroException("divide by zero");
 
+    var mask = LimbMask(width);
     uint quotient = 0;
     uint rest = 0;
     byte bit = 32;
     while (bit > 0) {
       bit--;
-      rest = IntrinsicWithLimb32(ShiftLeftLimbs32(rest, 1, width), 0, 1, IntrinsicLimb32(dividend, bit, 1));
+      // The remainder shifted up by one, the bit of the dividend coming in.
+      var carry = IntrinsicLimb32(dividend, bit, 1);
+      for (byte at = 0; at < 32; at = (byte)(at + width)) {
+        var limb = IntrinsicLimb32(rest, at, width);
+        rest = IntrinsicWithLimb32(rest, at, width, (byte)((byte)((byte)(limb << 1) | carry) & mask));
+        carry = (byte)(limb >> (byte)(width - 1));
+      }
+
       if (CompareLimbs32(rest, divisor, false, width) != 0) {
         rest = SubtractLimbs32(rest, divisor, width);
         quotient = IntrinsicWithLimb32(quotient, bit, 1, 1);
@@ -348,7 +421,7 @@ public static partial class HelperOperations {
   /// <summary>The magnitude of a pattern of 32 bits read as signed, as an unsigned one: the smallest value is its own.</summary>
   /// <param name="value">The value.</param>
   /// <param name="width">The limb width.</param>
-  public static uint MagnitudeLimbs32(uint value, byte width) => IsNegativeLimbs32(value, width) ? NegateLimbs32(value, width) : value;
+  public static uint MagnitudeLimbs32(uint value, byte width) => (IntrinsicLimb32(value, 32 - 1, 1) != 0) ? SubtractLimbs32(0, value, width) : value;
 
   /// <summary>Traps where a signed quotient of 32 bits leaves the type: the smallest value divided by -1.</summary>
   /// <param name="dividend">The dividend.</param>
@@ -369,7 +442,7 @@ public static partial class HelperOperations {
   public static uint DivideSignedLimbs32(uint dividend, uint divisor, byte width) {
     var quotient = DivideLimbs32(MagnitudeLimbs32(dividend, width), MagnitudeLimbs32(divisor, width), false, width);
     CheckQuotientLimbs32(dividend, divisor, width);
-    return IsNegativeLimbs32(dividend, width) != IsNegativeLimbs32(divisor, width) ? NegateLimbs32(quotient, width) : quotient;
+    return (IntrinsicLimb32(dividend, 32 - 1, 1) != 0) != (IntrinsicLimb32(divisor, 32 - 1, 1) != 0) ? SubtractLimbs32(0, quotient, width) : quotient;
   }
 
   /// <summary>The remainder of two signed integers of 32 bits, which has the sign of the dividend.</summary>
@@ -381,7 +454,7 @@ public static partial class HelperOperations {
   public static uint RemainderSignedLimbs32(uint dividend, uint divisor, byte width) {
     var rest = DivideLimbs32(MagnitudeLimbs32(dividend, width), MagnitudeLimbs32(divisor, width), true, width);
     CheckQuotientLimbs32(dividend, divisor, width);
-    return IsNegativeLimbs32(dividend, width) ? NegateLimbs32(rest, width) : rest;
+    return (IntrinsicLimb32(dividend, 32 - 1, 1) != 0) ? SubtractLimbs32(0, rest, width) : rest;
   }
 
   /// <summary>The sum of two unsigned integers of 32 bits, which traps where it wraps: where it is less than a summand.</summary>
@@ -403,8 +476,8 @@ public static partial class HelperOperations {
   /// <exception cref="OverflowException">The sum leaves the type.</exception>
   public static uint AddCheckedSignedLimbs32(uint left, uint right, byte width) {
     var sum = AddLimbs32(left, right, width);
-    var negative = IsNegativeLimbs32(left, width);
-    if (negative == IsNegativeLimbs32(right, width) && negative != IsNegativeLimbs32(sum, width))
+    var negative = (IntrinsicLimb32(left, 32 - 1, 1) != 0);
+    if (negative == (IntrinsicLimb32(right, 32 - 1, 1) != 0) && negative != (IntrinsicLimb32(sum, 32 - 1, 1) != 0))
       throw new OverflowException("integer overflow");
     return sum;
   }
@@ -427,8 +500,8 @@ public static partial class HelperOperations {
   /// <exception cref="OverflowException">The difference leaves the type.</exception>
   public static uint SubtractCheckedSignedLimbs32(uint left, uint right, byte width) {
     var difference = SubtractLimbs32(left, right, width);
-    var negative = IsNegativeLimbs32(left, width);
-    if (negative != IsNegativeLimbs32(right, width) && negative != IsNegativeLimbs32(difference, width))
+    var negative = (IntrinsicLimb32(left, 32 - 1, 1) != 0);
+    if (negative != (IntrinsicLimb32(right, 32 - 1, 1) != 0) && negative != (IntrinsicLimb32(difference, 32 - 1, 1) != 0))
       throw new OverflowException("integer overflow");
     return difference;
   }
@@ -576,29 +649,31 @@ public static partial class HelperOperations {
   }
 
   /// <summary>
-  /// The order of two integers of 64 bits, from the top limb down: 0 where the first is less, 1 where
-  /// they are equal, 2 where it is greater. Read as signed, the sign bits of the top limbs are flipped
-  /// first, which orders the negative values below the others.
+  /// The order of two integers of 64 bits: 0 where the first is less, 1 where they are equal, 2 where
+  /// it is greater. The limbs are compared from the lowest up, each that differs deciding over those
+  /// below it, so that the passes are counted and a profile unrolls them. Read as signed, the sign bits
+  /// of the top limbs are flipped first, which orders the negative values below the others.
   /// </summary>
   /// <param name="left">The first value.</param>
   /// <param name="right">The second value.</param>
   /// <param name="signed">Whether the values are read as signed.</param>
   /// <param name="width">The limb width.</param>
   public static byte CompareLimbs64(ulong left, ulong right, bool signed, byte width) {
-    var at = (byte)(64 - width);
     var sign = signed ? (byte)(1 << (byte)(width - 1)) : (byte)0;
-    var a = (byte)(IntrinsicLimb64(left, at, width) ^ sign);
-    var b = (byte)(IntrinsicLimb64(right, at, width) ^ sign);
-    while (a == b) {
-      if (at == 0)
-        return 1;
+    byte order = 1;
+    for (byte at = 0; at < 64; at = (byte)(at + width)) {
+      var a = IntrinsicLimb64(left, at, width);
+      var b = IntrinsicLimb64(right, at, width);
+      if (at == (byte)(64 - width)) {
+        a = (byte)(a ^ sign);
+        b = (byte)(b ^ sign);
+      }
 
-      at = (byte)(at - width);
-      a = IntrinsicLimb64(left, at, width);
-      b = IntrinsicLimb64(right, at, width);
+      if (a != b)
+        order = a < b ? (byte)0 : (byte)2;
     }
 
-    return a < b ? (byte)0 : (byte)2;
+    return order;
   }
 
   /// <summary>The order of two integers of 64 bits as a comparison gives it: -1, 0 or 1, chosen rather than computed.</summary>
@@ -624,11 +699,13 @@ public static partial class HelperOperations {
   public static ulong ShiftLeftLimbs64(ulong value, byte count, byte width) {
     count = (byte)(count & 63);
     var mask = LimbMask(width);
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    // The width divides 8, so the bits within a limb are the count's lowest bits and the rest whole limbs.
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     ulong moved = 0;
-    for (var at = whole; at < 64; at = (byte)(at + width))
-      moved = IntrinsicWithLimb64(moved, at, width, IntrinsicLimb64(value, (byte)(at - whole), width));
+    for (byte at = 0; at < 64; at = (byte)(at + width))
+      if (at >= whole)
+        moved = IntrinsicWithLimb64(moved, at, width, IntrinsicLimb64(value, (byte)(at - whole), width));
     if (bits == 0)
       return moved;
 
@@ -654,9 +731,9 @@ public static partial class HelperOperations {
   public static ulong ShiftRightLimbs64(ulong value, byte count, bool arithmetic, byte width) {
     count = (byte)(count & 63);
     var mask = LimbMask(width);
-    var fill = arithmetic && IsNegativeLimbs64(value, width) ? mask : (byte)0;
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    var fill = arithmetic && (IntrinsicLimb64(value, 64 - 1, 1) != 0) ? mask : (byte)0;
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     var rest = (byte)(64 - whole);
     ulong moved = 0;
     for (byte at = 0; at < 64; at = (byte)(at + width))
@@ -666,12 +743,10 @@ public static partial class HelperOperations {
 
     ulong result = 0;
     var carry = (byte)((byte)(fill << (byte)(width - bits)) & mask);
-    var index = (byte)(64 / width);
-    while (index > 0) {
-      index--;
-      var at = (byte)(index * width);
-      var limb = IntrinsicLimb64(moved, at, width);
-      result = IntrinsicWithLimb64(result, at, width, (byte)((byte)(limb >> bits) | carry));
+    for (byte down = 0; down < 64; down = (byte)(down + width)) {
+      var top = (byte)((byte)(64 - width) - down);
+      var limb = IntrinsicLimb64(moved, top, width);
+      result = IntrinsicWithLimb64(result, top, width, (byte)((byte)(limb >> bits) | carry));
       carry = (byte)((byte)(limb << (byte)(width - bits)) & mask);
     }
 
@@ -711,7 +786,7 @@ public static partial class HelperOperations {
         var at = (byte)(i + j);
         var b = IntrinsicLimb64(right, j, width);
         var high = LimbProductHigh(a, b, width);
-        var low = (byte)((byte)(a * b) & mask);
+        var low = LimbProductLow(a, b, width);
         // low + the limb of the result + the carry, each sum's carry into the high limb, which cannot overflow.
         var limb = IntrinsicLimb64(product, at, width);
         if (low > (byte)(mask - limb))
@@ -743,12 +818,20 @@ public static partial class HelperOperations {
     if (CompareLimbs64(divisor, 0, false, width) == 1)
       throw new DivideByZeroException("divide by zero");
 
+    var mask = LimbMask(width);
     ulong quotient = 0;
     ulong rest = 0;
     byte bit = 64;
     while (bit > 0) {
       bit--;
-      rest = IntrinsicWithLimb64(ShiftLeftLimbs64(rest, 1, width), 0, 1, IntrinsicLimb64(dividend, bit, 1));
+      // The remainder shifted up by one, the bit of the dividend coming in.
+      var carry = IntrinsicLimb64(dividend, bit, 1);
+      for (byte at = 0; at < 64; at = (byte)(at + width)) {
+        var limb = IntrinsicLimb64(rest, at, width);
+        rest = IntrinsicWithLimb64(rest, at, width, (byte)((byte)((byte)(limb << 1) | carry) & mask));
+        carry = (byte)(limb >> (byte)(width - 1));
+      }
+
       if (CompareLimbs64(rest, divisor, false, width) != 0) {
         rest = SubtractLimbs64(rest, divisor, width);
         quotient = IntrinsicWithLimb64(quotient, bit, 1, 1);
@@ -775,7 +858,7 @@ public static partial class HelperOperations {
   /// <summary>The magnitude of a pattern of 64 bits read as signed, as an unsigned one: the smallest value is its own.</summary>
   /// <param name="value">The value.</param>
   /// <param name="width">The limb width.</param>
-  public static ulong MagnitudeLimbs64(ulong value, byte width) => IsNegativeLimbs64(value, width) ? NegateLimbs64(value, width) : value;
+  public static ulong MagnitudeLimbs64(ulong value, byte width) => (IntrinsicLimb64(value, 64 - 1, 1) != 0) ? SubtractLimbs64(0, value, width) : value;
 
   /// <summary>Traps where a signed quotient of 64 bits leaves the type: the smallest value divided by -1.</summary>
   /// <param name="dividend">The dividend.</param>
@@ -796,7 +879,7 @@ public static partial class HelperOperations {
   public static ulong DivideSignedLimbs64(ulong dividend, ulong divisor, byte width) {
     var quotient = DivideLimbs64(MagnitudeLimbs64(dividend, width), MagnitudeLimbs64(divisor, width), false, width);
     CheckQuotientLimbs64(dividend, divisor, width);
-    return IsNegativeLimbs64(dividend, width) != IsNegativeLimbs64(divisor, width) ? NegateLimbs64(quotient, width) : quotient;
+    return (IntrinsicLimb64(dividend, 64 - 1, 1) != 0) != (IntrinsicLimb64(divisor, 64 - 1, 1) != 0) ? SubtractLimbs64(0, quotient, width) : quotient;
   }
 
   /// <summary>The remainder of two signed integers of 64 bits, which has the sign of the dividend.</summary>
@@ -808,7 +891,7 @@ public static partial class HelperOperations {
   public static ulong RemainderSignedLimbs64(ulong dividend, ulong divisor, byte width) {
     var rest = DivideLimbs64(MagnitudeLimbs64(dividend, width), MagnitudeLimbs64(divisor, width), true, width);
     CheckQuotientLimbs64(dividend, divisor, width);
-    return IsNegativeLimbs64(dividend, width) ? NegateLimbs64(rest, width) : rest;
+    return (IntrinsicLimb64(dividend, 64 - 1, 1) != 0) ? SubtractLimbs64(0, rest, width) : rest;
   }
 
   /// <summary>The sum of two unsigned integers of 64 bits, which traps where it wraps: where it is less than a summand.</summary>
@@ -830,8 +913,8 @@ public static partial class HelperOperations {
   /// <exception cref="OverflowException">The sum leaves the type.</exception>
   public static ulong AddCheckedSignedLimbs64(ulong left, ulong right, byte width) {
     var sum = AddLimbs64(left, right, width);
-    var negative = IsNegativeLimbs64(left, width);
-    if (negative == IsNegativeLimbs64(right, width) && negative != IsNegativeLimbs64(sum, width))
+    var negative = (IntrinsicLimb64(left, 64 - 1, 1) != 0);
+    if (negative == (IntrinsicLimb64(right, 64 - 1, 1) != 0) && negative != (IntrinsicLimb64(sum, 64 - 1, 1) != 0))
       throw new OverflowException("integer overflow");
     return sum;
   }
@@ -854,8 +937,8 @@ public static partial class HelperOperations {
   /// <exception cref="OverflowException">The difference leaves the type.</exception>
   public static ulong SubtractCheckedSignedLimbs64(ulong left, ulong right, byte width) {
     var difference = SubtractLimbs64(left, right, width);
-    var negative = IsNegativeLimbs64(left, width);
-    if (negative != IsNegativeLimbs64(right, width) && negative != IsNegativeLimbs64(difference, width))
+    var negative = (IntrinsicLimb64(left, 64 - 1, 1) != 0);
+    if (negative != (IntrinsicLimb64(right, 64 - 1, 1) != 0) && negative != (IntrinsicLimb64(difference, 64 - 1, 1) != 0))
       throw new OverflowException("integer overflow");
     return difference;
   }

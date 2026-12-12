@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Tests.Helpers.Support;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Helpers;
 
@@ -131,6 +132,34 @@ public sealed class NarrowIntegerLegalizationTests {
     Agree(module, lists, 8);
   }
 
+  /// <summary>
+  /// A narrow signed value passed to a helper over a wider parameter is sign-extended by the library, as
+  /// any signed widening is, and legalizing the result again changes nothing.
+  /// </summary>
+  [Test]
+  public void ANarrowSignedArgumentOfAHelper_IsSignExtendedByTheLibrary() {
+    var x = new IrLocal("x", IrType.I16);
+    var module = Function(IrType.I16, [x], new IrIntrinsic(IrIntrinsicOp.Abs, IrType.I16, [new IrLocalRef(x)]));
+    Agree(module, new long[] { 0, 1, -1, -5, 300, -300, short.MaxValue, short.MinValue + 1 }.Select(value => new[] { HelperHarness.Host(IrType.I16, value) }), 4);
+    var once = Legalized(module, 4);
+    Assert.That(IrText.Of(Legalized(once, 4)), Is.EqualTo(IrText.Of(once)));
+  }
+
+  /// <summary>
+  /// The runtime library computes with the operations of the nibble tables of DOS Batch alone (ADR 0303):
+  /// no helper multiplies, divides or takes a remainder of bytes, which no table of that profile computes.
+  /// </summary>
+  [Test]
+  public void TheLibrary_NeitherMultipliesNorDividesBytes() {
+    var helpers = HelperHarness.Library.Functions.Where(function => function.Name.Contains("Limb", StringComparison.Ordinal)).ToList();
+    Assert.That(helpers, Has.Count.GreaterThan(20));
+    var found = helpers.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrBinary>()
+        .Where(binary => binary.Op is IrBinaryOp.Multiply or IrBinaryOp.Divide or IrBinaryOp.Remainder)
+        .Select(binary => $"{function.Name}: {binary.Op}"))
+      .ToList();
+    Assert.That(found, Is.Empty);
+  }
+
   /// <summary>An operation whose operands lie within a byte is one of the narrowest integer, which the profile keeps; one wider is a call.</summary>
   [Test]
   public void AnOperationOnBytes_IsKept() {
@@ -156,6 +185,33 @@ public sealed class NarrowIntegerLegalizationTests {
     var module = Function(IrType.I32, [a, b], new IrBinary(op, new IrConvert(IrType.I32, new IrLocalRef(a)), new IrConvert(IrType.I32, new IrLocalRef(b))));
     var bytes = new byte[] { 0, 1, 2, 7, 31, 127, 128, 200, 255 };
     Agree(module, from x in bytes from y in bytes select new object[] { x, y }, width);
+  }
+
+  /// <summary>
+  /// A product, quotient or remainder of two bytes, cut back to a byte or not, comes from the library's
+  /// operations on bytes, which multiply and divide bit by bit; a zero divisor traps as before.
+  /// </summary>
+  [Test]
+  public void AProductOrQuotientOfBytes_IsComputedBitByBit(
+    [Values(IrBinaryOp.Multiply, IrBinaryOp.MultiplyChecked, IrBinaryOp.Divide, IrBinaryOp.Remainder)] IrBinaryOp op, [Values] bool cut) {
+    var (a, b) = (new IrLocal("a", IrType.U8), new IrLocal("b", IrType.U8));
+    IrExpr value = new IrBinary(op, new IrConvert(IrType.I32, new IrLocalRef(a)), new IrConvert(IrType.I32, new IrLocalRef(b)));
+    var module = cut ? Function(IrType.U8, [a, b], new IrConvert(IrType.U8, value)) : Function(IrType.I32, [a, b], value);
+    var legalized = Legalized(module, 4);
+    Assert.That(IrTree.Nodes(legalized.Functions[0].Body).OfType<IrBinary>().Where(binary => binary.Op == op), Is.Empty);
+    var bytes = new byte[] { 0, 1, 2, 3, 7, 16, 127, 128, 200, 255 };
+    Agree(module, from x in bytes from y in bytes select new object[] { x, y }, 4);
+  }
+
+  /// <summary>A profile that declares the equality of two integers its own keeps it; one that does not compares their limbs.</summary>
+  [Test]
+  public void Equality_IsKeptWhereTheProfileDeclaresIt([ValueSource(nameof(_wide))] IrType type, [Values] bool native) {
+    var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
+    var module = Function(IrType.Bool, [a, b], new IrBinary(IrBinaryOp.Equal, new IrLocalRef(a), new IrLocalRef(b)));
+    var legalized = LibraryLegalization.Lower(module, () => HelperHarness.Library, NarrowIntegerLibrary.Rewrite(4, native ? NarrowPrimitives.Equality : NarrowPrimitives.None));
+    Assert.That(legalized.Functions.Any(function => function.Name.Contains("CompareLimbs", StringComparison.Ordinal)), Is.EqualTo(!native));
+    foreach (var pair in Pairs(type))
+      Assert.That(HelperHarness.Outcome(legalized, pair), Is.EqualTo(HelperHarness.Outcome(module, pair)));
   }
 
   /// <summary>A negation or complement of a byte leaves it; cut back to a byte it is one of the narrowest integer.</summary>
@@ -184,6 +240,33 @@ public sealed class NarrowIntegerLegalizationTests {
     Assert.That(IrVerifier.Verify(legalized), Is.Empty);
     Assert.That(NarrowIntegerLibrary.Wider(legalized), Is.Empty);
     Assert.That(legalized.Functions.Select(function => function.Name), Has.Some.Contains("DivideLimbs64"));
+  }
+
+  [Test]
+  public void Specialize_DropsTheWidthAndComputesTheSame([Values(IrBinaryOp.Multiply, IrBinaryOp.Divide, IrBinaryOp.ShiftLeft, IrBinaryOp.Less)] IrBinaryOp op, [Values(IrTypeKind.I32, IrTypeKind.U64)] IrTypeKind kind) {
+    var type = kind == IrTypeKind.I32 ? IrType.I32 : IrType.U64;
+    var (a, b) = (new IrLocal("a", type), new IrLocal("b", op == IrBinaryOp.ShiftLeft ? IrType.I32 : type));
+    var node = new IrBinary(op, new IrLocalRef(a), new IrLocalRef(b));
+    var module = Function(node.Type, [a, b], node);
+    var specialized = NarrowIntegerLibrary.Specialize(Legalized(module, 4), 4);
+    Assert.That(IrVerifier.Verify(specialized), Is.Empty);
+    Assert.That(NarrowIntegerLibrary.Wider(specialized), Is.Empty);
+    Assert.That(specialized.Functions.SelectMany(function => function.Parameters).Select(local => local.Name), Has.None.EqualTo("width"));
+    foreach (var list in from x in Values(type) from y in Values(b.Type) select new[] { x, y })
+      Assert.That(HelperHarness.Outcome(specialized, list), Is.EqualTo(HelperHarness.Outcome(module, list)), $"F({string.Join(", ", list)})");
+    Assert.That(NarrowIntegerLibrary.Specialize(module, 4), Is.SameAs(module));
+  }
+
+  [Test]
+  public void TheLambdasOfASequenceOperation_AreLegalized() {
+    var x = new IrLocal("x", IrType.I32);
+    var square = new IrLambda(IrType.Function(IrType.I32, IrType.I32), [], [x], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Multiply, new IrLocalRef(x), new IrLocalRef(x)))]));
+    var values = new IrLocal("values", IrType.Array(IrType.I32));
+    var source = new IrSequence(IrSequenceOp.FromArray, IrType.Sequence(IrType.I32, true), [new IrLocalRef(values)]);
+    var sum = new IrSequence(IrSequenceOp.Sum, IrType.I32, [new IrSequence(IrSequenceOp.Select, IrType.Sequence(IrType.I32, true), [source, square])]);
+    var legalized = Legalized(Function(IrType.I32, [values], sum), 4);
+    Assert.That(IrVerifier.Verify(legalized), Is.Empty);
+    Assert.That(NarrowIntegerLibrary.Wider(legalized), Is.Empty);
   }
 
   [Test]
