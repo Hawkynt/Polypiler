@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Tests.Helpers.Support;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Helpers;
 
@@ -129,6 +130,19 @@ public sealed class NarrowIntegerLegalizationTests {
     var module = Function(result, parameters, new IrIntrinsic(op, result, arguments));
     var lists = Values(IrType.U32).SelectMany(value => new long[] { 0, 3, 31, 0xFFFF_FFFF }.Select(other => parameters.Length == 1 ? new[] { value } : [value, HelperHarness.Host(b.Type, other)]));
     Agree(module, lists, 8);
+  }
+
+  /// <summary>
+  /// A narrow signed value passed to a helper over a wider parameter is sign-extended by the library, as
+  /// any signed widening is, and legalizing the result again changes nothing.
+  /// </summary>
+  [Test]
+  public void ANarrowSignedArgumentOfAHelper_IsSignExtendedByTheLibrary() {
+    var x = new IrLocal("x", IrType.I16);
+    var module = Function(IrType.I16, [x], new IrIntrinsic(IrIntrinsicOp.Abs, IrType.I16, [new IrLocalRef(x)]));
+    Agree(module, new long[] { 0, 1, -1, -5, 300, -300, short.MaxValue, short.MinValue + 1 }.Select(value => new[] { HelperHarness.Host(IrType.I16, value) }), 4);
+    var once = Legalized(module, 4);
+    Assert.That(IrText.Of(Legalized(once, 4)), Is.EqualTo(IrText.Of(once)));
   }
 
   /// <summary>

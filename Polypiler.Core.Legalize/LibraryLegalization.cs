@@ -26,12 +26,14 @@ public sealed class LibraryCalls : IIntrinsicLibrary {
   private readonly Func<string, IReadOnlyList<IrExpr>, IrCall> _call;
   private readonly Func<string, IrFunction> _signature;
   private readonly Func<IrExpr, IrExpr> _legalize;
+  private readonly Func<IrExpr, IrExpr> _replace;
   private readonly Func<IrExpr?> _parent;
 
-  internal LibraryCalls(Func<string, IReadOnlyList<IrExpr>, IrCall> call, Func<string, IrFunction> signature, Func<IrExpr, IrExpr> legalize, Func<IrExpr?> parent) {
+  internal LibraryCalls(Func<string, IReadOnlyList<IrExpr>, IrCall> call, Func<string, IrFunction> signature, Func<IrExpr, IrExpr> legalize, Func<IrExpr, IrExpr> replace, Func<IrExpr?> parent) {
     this._call = call;
     this._signature = signature;
     this._legalize = legalize;
+    this._replace = replace;
     this._parent = parent;
   }
 
@@ -68,19 +70,23 @@ public sealed class LibraryCalls : IIntrinsicLibrary {
     if (function.Parameters.Count != arguments.Count)
       throw new ArgumentException($"'{implementation}' takes {function.Parameters.Count} arguments, not {arguments.Count}.", nameof(arguments));
 
-    var adapted = arguments.Select((argument, index) => Adapt(argument, function.Parameters[index].Type)).ToList();
-    return Adapt(this._call(implementation, adapted), type);
+    var adapted = arguments.Select((argument, index) => this.Adapt(argument, function.Parameters[index].Type)).ToList();
+    return this.Adapt(this._call(implementation, adapted), type);
   }
 
-  /// <summary>A value converted to a type it differs from in width or kind of number only.</summary>
-  private static IrExpr Adapt(IrExpr value, IrType type) {
+  /// <summary>
+  /// A value converted to a type it differs from in width or kind of number only. The conversion is new
+  /// and replaced where the target lacks it, as a signed widening the target fills in itself; the value is
+  /// legalized already.
+  /// </summary>
+  private IrExpr Adapt(IrExpr value, IrType type) {
     if (value.Type == type)
       return value;
 
     if (!(value.Type.IsInteger || value.Type.IsFloat) || !(type.IsInteger || type.IsFloat) || (value.Type.IsFloat && type.IsInteger))
       throw new ArgumentException($"A value of the type {value.Type} cannot stand for one of the type {type}.", nameof(value));
 
-    return value is IrConst constant && type.IsInteger ? new IrConst(type, IrOperators.Wrap(type, constant.Value)) : new IrConvert(type, value);
+    return value is IrConst constant && type.IsInteger ? new IrConst(type, IrOperators.Wrap(type, constant.Value)) : this._replace(new IrConvert(type, value));
   }
 
 }
@@ -144,7 +150,7 @@ public static class LibraryLegalization {
     /// <summary>Whether a rewrite replaced an expression by one that calls no function of the libraries.</summary>
     public bool Changed { get; private set; }
 
-    private LibraryCalls Calls => this._calls ??= new(this.CallOf, this.Signature, this.Expression, () => this._parent);
+    private LibraryCalls Calls => this._calls ??= new(this.CallOf, this.Signature, this.Expression, this.Replaced, () => this._parent);
 
     /// <summary>The expression whose operands are being legalized, while they are.</summary>
     private IrExpr? _parent;
@@ -280,6 +286,21 @@ public static class LibraryLegalization {
       return step.Target is IrLocalRef local ? new IrAssign(local.Local, value) : new IrGlobalAssign(((IrGlobalRef)step.Target).Global, value);
     }
 
+    /// <summary>An expression whose operands are legalized already, replaced where a rewrite replaces it.</summary>
+    private IrExpr Replaced(IrExpr expression) {
+      try {
+        if (rewrite(expression, this.Calls) is { } replaced) {
+          this.Changed = true;
+          ++this._edits;
+          return replaced;
+        }
+      } catch (SelfReference) {
+        // The function of the libraries computes this expression itself: it keeps its own form.
+      }
+
+      return expression;
+    }
+
     private IrExpr Expression(IrExpr expression) {
       var parent = this._parent;
       this._parent = expression;
@@ -290,17 +311,7 @@ public static class LibraryLegalization {
         this._parent = parent;
       }
 
-      try {
-        if (rewrite(operands, this.Calls) is { } replaced) {
-          this.Changed = true;
-          ++this._edits;
-          return replaced;
-        }
-      } catch (SelfReference) {
-        // The function of the libraries computes this expression itself: it keeps its own form.
-      }
-
-      return operands;
+      return this.Replaced(operands);
     }
 
     private IrExpr Operands(IrExpr expression) {
