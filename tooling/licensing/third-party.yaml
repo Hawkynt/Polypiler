@@ -19,6 +19,7 @@ notices:
   - path: Polypiler.Core.Optimize/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76 (GlobalDce)', licence: LGPL-3.0-or-later }
+      - { name: 'egg 73975c9819efb4af2f3c6c1b44fa53f8c5742574 (EGraph)', licence: MIT }
   - path: Polypiler.Cli/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'System.CommandLine 2.0.15', licence: MIT }
