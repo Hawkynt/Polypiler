@@ -401,7 +401,8 @@ public static class LibraryLegalization {
         case IrIntrinsic intrinsic:
           return new IrIntrinsic(intrinsic.Op, intrinsic.Type, [.. intrinsic.Arguments.Select(this.Expression)]);
         default:
-          return expression;
+          // Every other node - a sequence operation, whose lambdas compute too - legalizes its operands.
+          return IrTree.Operands(expression) is { Count: > 0 } inner ? IrTree.With(expression, [.. inner.Select(this.Expression)]) : expression;
       }
     }
 

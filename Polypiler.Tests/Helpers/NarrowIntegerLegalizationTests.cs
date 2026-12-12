@@ -229,6 +229,33 @@ public sealed class NarrowIntegerLegalizationTests {
   }
 
   [Test]
+  public void Specialize_DropsTheWidthAndComputesTheSame([Values(IrBinaryOp.Multiply, IrBinaryOp.Divide, IrBinaryOp.ShiftLeft, IrBinaryOp.Less)] IrBinaryOp op, [Values(IrTypeKind.I32, IrTypeKind.U64)] IrTypeKind kind) {
+    var type = kind == IrTypeKind.I32 ? IrType.I32 : IrType.U64;
+    var (a, b) = (new IrLocal("a", type), new IrLocal("b", op == IrBinaryOp.ShiftLeft ? IrType.I32 : type));
+    var node = new IrBinary(op, new IrLocalRef(a), new IrLocalRef(b));
+    var module = Function(node.Type, [a, b], node);
+    var specialized = NarrowIntegerLibrary.Specialize(Legalized(module, 4), 4);
+    Assert.That(IrVerifier.Verify(specialized), Is.Empty);
+    Assert.That(NarrowIntegerLibrary.Wider(specialized), Is.Empty);
+    Assert.That(specialized.Functions.SelectMany(function => function.Parameters).Select(local => local.Name), Has.None.EqualTo("width"));
+    foreach (var list in from x in Values(type) from y in Values(b.Type) select new[] { x, y })
+      Assert.That(HelperHarness.Outcome(specialized, list), Is.EqualTo(HelperHarness.Outcome(module, list)), $"F({string.Join(", ", list)})");
+    Assert.That(NarrowIntegerLibrary.Specialize(module, 4), Is.SameAs(module));
+  }
+
+  [Test]
+  public void TheLambdasOfASequenceOperation_AreLegalized() {
+    var x = new IrLocal("x", IrType.I32);
+    var square = new IrLambda(IrType.Function(IrType.I32, IrType.I32), [], [x], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Multiply, new IrLocalRef(x), new IrLocalRef(x)))]));
+    var values = new IrLocal("values", IrType.Array(IrType.I32));
+    var source = new IrSequence(IrSequenceOp.FromArray, IrType.Sequence(IrType.I32, true), [new IrLocalRef(values)]);
+    var sum = new IrSequence(IrSequenceOp.Sum, IrType.I32, [new IrSequence(IrSequenceOp.Select, IrType.Sequence(IrType.I32, true), [source, square])]);
+    var legalized = Legalized(Function(IrType.I32, [values], sum), 4);
+    Assert.That(IrVerifier.Verify(legalized), Is.Empty);
+    Assert.That(NarrowIntegerLibrary.Wider(legalized), Is.Empty);
+  }
+
+  [Test]
   public void Bounds_FollowTheOperations() {
     var b = new IrConvert(IrType.I32, new IrLocalRef(new IrLocal("b", IrType.U8)));
     var s = new IrConvert(IrType.I32, new IrLocalRef(new IrLocal("s", IrType.I8)));

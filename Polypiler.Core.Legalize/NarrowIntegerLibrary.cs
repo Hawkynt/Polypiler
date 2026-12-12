@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Legalize;
@@ -30,6 +31,83 @@ public static class NarrowIntegerLibrary {
 
     return (expression, calls) => Kept(expression, primitives) ? null : Call(expression, calls, width);
   }
+
+  /// <summary>
+  /// The helpers of the limb library a legalized module carries, specialized to the limb width of its
+  /// profile: every one is called with that width, so its parameter <c>width</c> becomes the constant
+  /// and is dropped, with the argument of every call to the helper, and the mask of the width is that
+  /// constant's, the helper <c>LimbMask</c> then dropped. The limb loops then run a fixed number of times and the limb positions are constants,
+  /// which folding and unrolling (O0001, O0023) make plain limb accesses of the target's
+  /// representation; and a helper's frame holds no word for a width it never reads.
+  /// </summary>
+  /// <param name="module">A module legalized by <see cref="Rewrite"/> at <paramref name="width"/>.</param>
+  /// <param name="width">The limb width the module was legalized at.</param>
+  /// <returns>The module, its limb helpers specialized; the module itself where it carries none.</returns>
+  public static IrModule Specialize(IrModule module, int width) {
+    ArgumentNullException.ThrowIfNull(module);
+    if (width is not (1 or 2 or 4 or 8))
+      throw new ArgumentOutOfRangeException(nameof(width), width, "a limb width divides 8");
+
+    var helpers = new HashSet<string>(StringComparer.Ordinal);
+    string? mask = null;
+    foreach (var (function, implementation) in module.Implementations) {
+      if (implementation.StartsWith("Limb", StringComparison.Ordinal) || implementation.Contains("Limbs", StringComparison.Ordinal))
+        helpers.Add(function);
+      if (implementation == "LimbMask")
+        mask = function;
+    }
+
+    // The position of the width among the parameters of each helper that takes it.
+    var dropped = new Dictionary<string, int>(StringComparer.Ordinal);
+    foreach (var function in module.Functions)
+      if (helpers.Contains(function.Name) && function.Name != mask) {
+        var index = function.Parameters.ToList().FindIndex(local => local.Name == "width" && local.Type == IrType.U8);
+        if (index >= 0)
+          dropped[function.Name] = index;
+      }
+
+    if (dropped.Count == 0 && mask is null)
+      return module;
+
+    var constant = new IrConst(IrType.U8, width);
+    var ones = new IrConst(IrType.U8, (1 << width) - 1);
+    IrExpr Call(IrExpr node) => node switch {
+      IrCall call when call.Function == mask => ones,
+      IrCall call when dropped.TryGetValue(call.Function, out var index) => call with { Arguments = [.. call.Arguments.Where((_, at) => at != index)] },
+      _ => node
+    };
+
+    // LimbMask is folded at every call, so the module no longer carries it.
+    var functions = new List<IrFunction>(module.Functions.Count);
+    foreach (var function in module.Functions) {
+      if (function.Name == mask)
+        continue;
+
+      var parameter = dropped.TryGetValue(function.Name, out var index) ? function.Parameters[index] : null;
+      var body = (IrBlock)Substituted(function.Body, parameter, constant, Call);
+      functions.Add(parameter is null
+        ? function with { Body = body }
+        : function with { Body = body, Parameters = [.. function.Parameters.Where((_, at) => at != index)] });
+    }
+
+    return module with {
+      Functions = functions,
+      Implementations = [.. module.Implementations.Where(pair => pair.Function != mask)]
+    };
+  }
+
+  private static IrStmt Substituted(IrStmt statement, IrLocal? parameter, IrConst constant, Func<IrExpr, IrExpr> call)
+    => statement is IrBlock block
+      ? block with { Statements = [.. block.Statements.Select(inner => Substituted(inner, parameter, constant, call))] }
+      : IrTree.With(statement, [.. IrTree.Expressions(statement).Select(expression => Substituted(expression, parameter, constant, call))],
+      [.. IrTree.Blocks(statement).Select(block => (IrBlock)Substituted(block, parameter, constant, call))]);
+
+  private static IrExpr Substituted(IrExpr expression, IrLocal? parameter, IrConst constant, Func<IrExpr, IrExpr> call)
+    => expression is IrLocalRef reference && parameter is not null && ReferenceEquals(reference.Local, parameter)
+      ? constant
+      : expression is IrLambda lambda
+      ? lambda with { Body = (IrBlock)Substituted(lambda.Body, parameter, constant, call) }
+      : call(IrTree.With(expression, [.. IrTree.Operands(expression).Select(operand => Substituted(operand, parameter, constant, call))]));
 
   /// <summary>Whether a profile computes a node on integers of 32 or 64 bits itself, by a primitive it declares.</summary>
   private static bool Kept(IrExpr node, NarrowPrimitives primitives)
@@ -136,6 +214,49 @@ public static class NarrowIntegerLibrary {
     return null;
   }
 
+  /// <summary>
+  /// The operations on bytes in a body: each operation on integers whose operands lie within a byte and
+  /// whose result does, is a truth value, or is cut back to a byte by the conversion it is an operand of.
+  /// A profile computes them on the digits of a byte alone, as their result is exact there or cut back.
+  /// </summary>
+  /// <param name="body">The body, with the lambdas in it.</param>
+  /// <returns>The nodes, by reference.</returns>
+  public static IReadOnlySet<IrExpr> ByteOperations(IrBlock body) {
+    ArgumentNullException.ThrowIfNull(body);
+    var found = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+    Collect(body, found);
+    return found;
+  }
+
+  private static void Collect(IrBlock block, HashSet<IrExpr> found) {
+    foreach (var statement in block.Statements) {
+      foreach (var expression in IrTree.Expressions(statement))
+        Collect(expression, null, found);
+      foreach (var inner in IrTree.Blocks(statement))
+        Collect(inner, found);
+    }
+  }
+
+  private static void Collect(IrExpr node, IrExpr? parent, HashSet<IrExpr> found) {
+    var onBytes = node switch {
+      IrBinary binary when binary.Left.Type.IsInteger && binary.Op is not (IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr)
+        => OnBytes(binary, parent, binary.Left, binary.Right),
+      IrUnary unary when unary.Type.IsInteger && unary.Op != IrUnaryOp.LogicalNot => OnBytes(unary, parent, unary.Operand),
+      IrLambda lambda => Collected(lambda.Body, found),
+      _ => false
+    };
+    if (onBytes)
+      found.Add(node);
+
+    foreach (var operand in IrTree.Operands(node))
+      Collect(operand, node, found);
+  }
+
+  private static bool Collected(IrBlock body, HashSet<IrExpr> found) {
+    Collect(body, found);
+    return false;
+  }
+
   /// <summary>Why an operation computes beyond a byte, or <see langword="null"/>.</summary>
   private static string? Computed(IrExpr node, IrExpr? parent, params IrExpr[] operands) {
     var what = node is IrBinary binary ? binary.Op.ToString() : ((IrUnary)node).Op.ToString();
@@ -220,14 +341,18 @@ public static class NarrowIntegerLibrary {
       IrBinaryOp.And => Named("AndLimbs"),
       IrBinaryOp.Or => Named("OrLimbs"),
       IrBinaryOp.Xor => Named("XorLimbs"),
+      // The unsigned quotient and remainder, and the shifts to the right, call the helper that computes
+      // them directly rather than the one that names them, which would hold a frame of its own.
+      IrBinaryOp.Divide when !signed => calls.Call("DivideLimbs" + Suffix(type), binary.Type, left, right, Truth(false), Width(width)),
+      IrBinaryOp.Remainder when !signed => calls.Call("DivideLimbs" + Suffix(type), binary.Type, left, right, Truth(true), Width(width)),
       IrBinaryOp.Divide => Named("Divide" + sign + "Limbs"),
       IrBinaryOp.Remainder => Named("Remainder" + sign + "Limbs"),
       IrBinaryOp.AddChecked => Named("AddChecked" + sign + "Limbs"),
       IrBinaryOp.SubtractChecked => Named("SubtractChecked" + sign + "Limbs"),
       IrBinaryOp.MultiplyChecked => Named("MultiplyChecked" + sign + "Limbs"),
       IrBinaryOp.ShiftLeft => Shifted("ShiftLeftLimbs"),
-      IrBinaryOp.ShiftRight => Shifted(signed ? "ShiftRightArithmeticLimbs" : "ShiftRightLogicalLimbs"),
-      IrBinaryOp.ShiftRightLogical => Shifted("ShiftRightLogicalLimbs"),
+      IrBinaryOp.ShiftRight => calls.Call("ShiftRightLimbs" + Suffix(type), type, left, right, Truth(signed), Width(width)),
+      IrBinaryOp.ShiftRightLogical => calls.Call("ShiftRightLimbs" + Suffix(type), type, left, right, Truth(false), Width(width)),
       _ => Compared(binary.Op, left, right, signed, calls, width)
     };
   }
@@ -268,7 +393,7 @@ public static class NarrowIntegerLibrary {
     => calls.Call("OrderLimbs" + Suffix(order.Left.Type), IrType.I32, order.Left, order.Right, Truth(order.Left.Type.IsSigned), Width(width));
 
   private static IrExpr Unary(IrUnary unary, LibraryCalls calls, int width) => unary.Op switch {
-    IrUnaryOp.Negate => Helper(calls, "NegateLimbs", unary.Type, width, unary.Operand),
+    IrUnaryOp.Negate => Helper(calls, "SubtractLimbs", unary.Type, width, new IrConst(unary.Type, 0), unary.Operand),
     IrUnaryOp.NegateChecked => calls.Legalize(new IrBinary(IrBinaryOp.SubtractChecked, new IrConst(unary.Type, 0), unary.Operand)),
     _ => Helper(calls, "NotLimbs", unary.Type, width, unary.Operand)
   };
