@@ -144,6 +144,10 @@ and the equality of two words in one `IF`. Departures from the decision, each wi
 - **Specialized to the width.** Legalization drops the `width` parameter of every limb helper and
   folds `LimbMask`; with O0023 unrolling counted loops over a constant, the limb positions are
   constants and each limb access is one digit.
+- **The tables come first.** `GOTO` reads the script from its top to the label, in DOS as in
+  DOSBox-X, and the library's scripts are longer, so the tables and helpers - the targets of most
+  jumps - follow the dispatcher, before the program's code. For `uint` multiply that cuts the bytes
+  read in search of labels from 393 MB to 171 MB (3.9 MB before the library).
 - **The cost is not the measured option 1.** Result 1 measured the limb algorithm written by hand; the
   IR library through the general emitter copies whole words where a hand-written helper moves one
   digit. Commands executed (simulator): `int.MaxValue + 1` 4 391 (baseline 269), `uint` multiply

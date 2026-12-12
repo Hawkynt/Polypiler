@@ -111,8 +111,11 @@ public static class BatchRuntimeFromLibrary {
     var emulator = new ProcessSpec("dosbox-x", "-fastlaunch", "-nomenu", "-conf", "dosbox.conf") {
       Environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["SDL_VIDEODRIVER"] = "dummy", ["SDL_AUDIODRIVER"] = "dummy" }
     };
+    // The library's multiply runs some 65 000 commands and DOSBox-X reads every GOTO's label from the
+    // top of the script, which takes longer than the default minute on a CI runner (#2321).
+    var limits = new RunLimits(TimeSpan.FromMinutes(5), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
     var run = await new CrossLanguageRunner(RunnerTesting.Host, RunnerTesting.Toolchains)
-      .RunAsync(new(files, [], emulator, RunLimits.Default, TrustLevel.Trusted) { Collect = [_output] });
+      .RunAsync(new(files, [], emulator, limits, TrustLevel.Trusted) { Collect = [_output] });
     Assert.That(run.Outcome, Is.EqualTo(RunOutcome.Completed), Encoding.UTF8.GetString(run.Stderr.Span));
     Assert.That(run.Collected.ContainsKey(_output), Is.True, "DOSBox-X wrote no output");
     return Encoding.ASCII.GetString(run.Collected[_output].Span);

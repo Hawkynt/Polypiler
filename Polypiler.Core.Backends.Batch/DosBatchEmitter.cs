@@ -670,6 +670,7 @@ public static partial class DosBatchEmitter {
       }
 
       this.EmitCliDispatcher();
+      var afterDispatcher = this.Lines.Count;
       this.Lines.AddRange(this._emittedCode);
       this.Lines.AddRange(this._extraSubroutines);
       this.EmitDynamicTrampolines();
@@ -677,7 +678,15 @@ public static partial class DosBatchEmitter {
       this.EmitEnumHelpers();
       if (this._needsInit)
         this.EmitInitRoutine();
+
+      // GOTO searches its label from the top of the script, in DOS as in DOSBox-X, so the tables and
+      // helpers - the targets of most jumps - come right after the dispatcher, whose every path ends
+      // in a jump, and before the program's code.
+      var tablesStart = this.Lines.Count;
       this.EmitTablesAndHelpers();
+      var tables = this.Lines.GetRange(tablesStart, this.Lines.Count - tablesStart);
+      this.Lines.RemoveRange(tablesStart, tables.Count);
+      this.Lines.InsertRange(afterDispatcher, tables);
       if (this._needsExceptions) {
         this.Mark(_trapLabel);
         this.Line("ECHO PLYTRAP=%PLYTR%");

@@ -430,6 +430,18 @@ public sealed class DosBatchTranslationTests {
   }
 
   [Test]
+  public void TheTablesComeBeforeTheProgramsCode_AsGotoSearchesFromTheTop() {
+    var script = EmitCSharp("public static class K { public static uint M(uint a, uint b) => a * b; }");
+    var lines = script.Split("\r\n").ToList();
+    var table = lines.IndexOf(":PLMB");
+    Assert.That(table, Is.Positive);
+    Assert.That(table, Is.LessThan(lines.IndexOf(":F000")));
+    Assert.That(lines[table - 1], Does.StartWith("GOTO "), "nothing falls through into the tables");
+    Assert.That(lines[lines.IndexOf(":F000") - 1], Does.StartWith("GOTO "), "nothing falls through out of the tables");
+    Assert.That(Dos622Simulator.Run(script, $"M {HexArg(65537u)} {HexArg(65537u)}").ResultU32, Is.EqualTo(131073u));
+  }
+
+  [Test]
   public void AddsWrappingAndTrapsADivisionByZeroThroughTheLimbLibrary() {
     var script = EmitCSharp("public static class K { public static uint A(uint a, uint b) => a + b; public static int D(int a, int b) => a / b; }");
     Assert.That(Dos622Simulator.Run(script, $"A {HexArg(0xFFFFFFFFu)} {HexArg(1u)}").ResultU32, Is.Zero);
