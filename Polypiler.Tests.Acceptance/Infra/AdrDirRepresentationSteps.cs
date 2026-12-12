@@ -25,8 +25,8 @@ public sealed class AdrDirRepresentationSteps(ScenarioWorkspace workspace) {
   /// <summary>The record exists in the ir block with its area line.</summary>
   [Given("^docs/adr holds the record with " + StepText.Quoted + "$")]
   public void RecordWithArea(string area) {
-    var text = File.ReadAllText(Path.Combine(this._root, Record));
-    Assert.That(text.Split('\n').Take(3), Does.Contain(area));
+    // ReadAllLines ends a line at CR LF as at LF, so the area line compares the same in a Windows checkout.
+    Assert.That(File.ReadAllLines(Path.Combine(this._root, Record)).Take(3), Does.Contain(area));
     Assert.That(AdrNumbering.Blocks.Single(block => block.Areas.Contains("ir")).First, Is.EqualTo(100));
   }
 
@@ -50,12 +50,12 @@ public sealed class AdrDirRepresentationSteps(ScenarioWorkspace workspace) {
   /// <summary>The record's evidence folder holds the measurement table of both options.</summary>
   [Then("^docs/adr/evidence/ holds a folder named after the record's number with the measurement table$")]
   public void EvidenceFolder() {
-    var table = File.ReadAllText(Path.Combine(this._root, "docs/adr/evidence/0100/measurements.md"));
-    Assert.That(table, Does.Contain("Construction µs"));
+    var table = File.ReadAllLines(Path.Combine(this._root, "docs/adr/evidence/0100/measurements.md"));
+    Assert.That(table, Has.Some.Contains("Construction µs"));
     // Test design 3 and 4 of #2205: the largest and the smallest fixture, each with one row per option.
     foreach (var fixture in new[] { "wide/OperatorsWide.cs", "interop/Missing.cs" })
       foreach (var option in new[] { "arena", "records" })
-        Assert.That(table.Split('\n').Count(line => line.StartsWith($"| {fixture} |", System.StringComparison.Ordinal) && line.Contains($"| {option} |", System.StringComparison.Ordinal)), Is.EqualTo(1), $"{fixture} {option}");
+        Assert.That(table.Count(line => line.StartsWith($"| {fixture} |", System.StringComparison.Ordinal) && line.Contains($"| {option} |", System.StringComparison.Ordinal)), Is.EqualTo(1), $"{fixture} {option}");
   }
 
   /// <summary>Exactly the one finding, for the evidence folder.</summary>
