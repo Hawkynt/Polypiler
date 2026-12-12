@@ -1,0 +1,2 @@
+- tests/fixtures/php/runner/mod.vectors.json: added for the PHP runner (#727), f(-7, 3) = -1, f(7, -3) = 1 and f(1, 0) trapping divide-by-zero as two's-complement little-endian i64 images written by hand (source: PHP manual, Arithmetic Operators: the result of % takes the sign of the dividend, modulo by zero throws DivisionByZeroError)
+- tests/fixtures/php/runner/mismatch.vectors.json: added for the PHP runner (#727), f(-7, 3) expected as 2 on purpose so that a mismatch report names the vector, images written by hand (source: PHP manual, Arithmetic Operators)

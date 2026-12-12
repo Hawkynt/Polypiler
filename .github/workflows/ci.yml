@@ -998,13 +998,54 @@ jobs:
           mkdir -p "$RUNNER_TEMP/perl-dist"
           tar xzf "$RUNNER_TEMP/perl.tar.gz" -C "$RUNNER_TEMP/perl-dist" --strip-components=1
           echo "POLYPILER_PERL_DIST=$RUNNER_TEMP/perl-dist" >> "$GITHUB_ENV"
+      # The PHP runner (#727): php 8.5.12 built from the php.net tarball with every extension the
+      # runner, Composer and PHPUnit need compiled in (the runner starts php with -n, so no ini file and
+      # no shared extension is read), installed outside the home folder the sandbox hides; Composer
+      # next to it; and the Composer cache of tooling/ci/php/composer.lock (phpunit, php-parser), which
+      # PhpRunner.RunTests installs from read-only with the network disabled.
+      - name: php prefix
+        run: sudo install -d -o "$USER" /opt/polypiler-php
+      - name: php cache
+        id: php-cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/polypiler-php
+          key: php-8.5.12-composer-2.11.4-${{ hashFiles('tooling/ci/php/composer.lock') }}
+      - name: php
+        if: steps.php-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libxml2-dev libssl-dev zlib1g-dev
+          curl -sSfL -o "$RUNNER_TEMP/php.tar.xz" https://www.php.net/distributions/php-8.5.12.tar.xz
+          echo "08bc2eba2a588654ade1357174aa646b761556c862dda0678345ee29ed481209  $RUNNER_TEMP/php.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/php-src"
+          tar xJf "$RUNNER_TEMP/php.tar.xz" -C "$RUNNER_TEMP/php-src" --strip-components=1
+          cd "$RUNNER_TEMP/php-src"
+          ./configure --prefix=/opt/polypiler-php --disable-all --disable-cgi --disable-phpdbg --enable-cli \
+            --with-config-file-path=/nonexistent --enable-ctype --enable-dom --enable-filter --enable-mbstring \
+            --disable-mbregex --enable-phar --enable-tokenizer --enable-xml --enable-xmlwriter --enable-simplexml \
+            --with-libxml --with-openssl --with-zlib > configure.log
+          make -j"$(nproc)" > make.log
+          make install > install.log
+          curl -sSfL -o /opt/polypiler-php/bin/composer https://getcomposer.org/download/2.11.4/composer.phar
+          echo "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de  /opt/polypiler-php/bin/composer" | sha256sum -c -
+          chmod +x /opt/polypiler-php/bin/composer
+          mkdir -p /opt/polypiler-php/artifacts
+          cp -r "$GITHUB_WORKSPACE/tooling/ci/php" "$RUNNER_TEMP/php-artifacts"
+          cd "$RUNNER_TEMP/php-artifacts"
+          PATH=/opt/polypiler-php/bin:$PATH COMPOSER_CACHE_DIR=/opt/polypiler-php/artifacts composer install --no-interaction --no-progress --no-scripts
+          cp vendor/composer/installed.json /opt/polypiler-php/artifacts/installed.json
+      - name: php environment
+        run: |
+          echo /opt/polypiler-php/bin >> "$GITHUB_PATH"
+          echo "POLYPILER_PHP_ARTIFACTS=/opt/polypiler-php/artifacts" >> "$GITHUB_ENV"
       - name: py65
         run: |
           python -m venv "$RUNNER_TEMP/py65"
           "$RUNNER_TEMP/py65/bin/pip" install --quiet --disable-pip-version-check "py65==${{ steps.env.outputs.py65 }}"
           echo "PY65_HOME=$RUNNER_TEMP/py65" >> "$GITHUB_ENV"
       - name: toolchains
-        run: $TOOLING toolchains probe --only python,perl,py65,ruby,minitest
+        run: $TOOLING toolchains probe --only python,perl,py65,ruby,minitest,php,composer,phpunit,php-parser
       - name: build
         run: dotnet build Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj -c Release -warnaserror
       - name: test

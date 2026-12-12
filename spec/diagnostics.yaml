@@ -2882,6 +2882,69 @@ codes:
     area: go
     owner: "#690"
     surfaces: standard error of polypiler translate --to go --go-module <path>; stops emission, no file is written
+  - code: PLY2491
+    severity: error
+    exit: TargetBuildFailure
+    title: PHP syntax check failed
+    message: "PHP syntax check failed: <message> in <file>:<line>"
+    rule: php.runner.compile
+    area: php
+    owner: "#727"
+    surfaces: the diagnostics of PhpRunner.Compile, after PLY0030, when php -l rejects a file or writes anything to standard error about it (a parse error, a compile-time deprecation)
+  - code: PLY2492
+    severity: error
+    exit: OracleFailure
+    title: php driver crashed
+    message: "php exited with <code>: <stderr>"
+    rule: php.runner.crash
+    area: php
+    owner: "#727"
+    surfaces: the diagnostics of PhpRunner for a driver that exited non-zero outside a per-call trap, such as a fatal error while a file loads, and for a PHPUnit run that wrote no JUnit report
+  - code: PLY2494
+    severity: error
+    exit: SemanticMismatch
+    title: PHP call differs from its vector
+    message: "call <index>: expected <values>, actual <values>"
+    rule: php.runner.mismatch
+    area: php
+    owner: "#727"
+    surfaces: PhpRunner.Explain, after the PLY0051 or PLY0052 of each vector that failed
+  - code: PLY2495
+    severity: error
+    exit: OracleFailure
+    title: PHP driver protocol error
+    message: "'<export>': <reason>"
+    rule: php.runner.protocol
+    area: php
+    owner: "#727"
+    surfaces: "the diagnostics of PhpRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test or by a file while it loads, an input image that does not fit the signature, a signature with a type the driver cannot carry (u64, utf16, char16, bigint, record, tuple, enum), a stated signature whose parameter count or by-reference flags contradict the function's, declarations that are no JSON, an export that is no defined function or static method"
+  - code: PLY2496
+    severity: error
+    exit: EnvironmentError
+    title: php integers are not 64-bit
+    message: "the php build has <n>-byte integers; 8 are required"
+    rule: php.runner.platform
+    area: php
+    owner: "#727"
+    surfaces: the diagnostics of PhpRunner when the driver's first check finds PHP_INT_SIZE other than 8
+  - code: PLY2497
+    severity: error
+    exit: TargetBuildFailure
+    title: composer install failed
+    message: "composer: <message>"
+    rule: php.runner.composer
+    area: php
+    owner: "#727"
+    surfaces: the diagnostics of PhpRunner.RunTests, after PLY0030, when the package has no composer.lock, no Composer cache is named, or composer install fails, for example because the cache lacks a package and the network is disabled
+  - code: PLY2498
+    severity: error
+    exit: SemanticMismatch
+    title: PHPUnit tests failed
+    message: "phpunit: <failed> of <total> tests failed"
+    rule: php.runner.tests
+    area: php
+    owner: "#727"
+    surfaces: PhpRunner.Explain of the TestReport of a PHPUnit run with failures or errors
   - code: PLY2591
     severity: error
     exit: TargetBuildFailure

@@ -148,6 +148,14 @@ toolchains:
     platforms: [windows]
     licence: LicenseRef-Microsoft-Windows
     source: https://learn.microsoft.com/windows-server/get-started/windows-server-release-info
+  composer:
+    version: "2.11.4"
+    probe: [composer, --version]
+    versionPattern: '^Composer version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://getcomposer.org/download/2.11.4/composer.phar
+    roots: [POLYPILER_PHP_ARTIFACTS]
   # The single-header test framework of generated C++ packages, vendored verbatim under
   # Vendored/doctest (MIT); CppRunner.RunTests compiles against that copy. The probe preprocesses the
   # header with the host gcc and pastes its version macros into one line; it runs from the
@@ -373,13 +381,37 @@ toolchains:
     licence: GPL-2.0-or-later
     source: https://vice-emu.sourceforge.io/
     oracleOnly: true
+  # The PHP runner (#727) starts php with -n, so no ini file is read: every extension the runner,
+  # Composer and PHPUnit need (ctype, dom, filter, mbstring, phar, tokenizer, xml, xmlwriter, openssl,
+  # zlib) is compiled into the build the layer pyperl makes from the php.net tarball; a build with
+  # shared extensions lists them under 'extensions'. The packages below are installed by that layer's
+  # install step into the Composer cache named by POLYPILER_PHP_ARTIFACTS (tooling/ci/php/composer.lock),
+  # next to the installed.json of that install, whose version of the package the probe prints.
   php:
     version: "8.5.12"
     probe: [php, --version]
     versionPattern: '^PHP (?<version>\d+\.\d+\.\d+)'
     platforms: [linux, windows, macos]
     licence: PHP-3.01
-    source: https://www.php.net/downloads.php
+    source: https://www.php.net/distributions/php-8.5.12.tar.xz
+  php-parser:
+    version: "5.10.0"
+    kind: package
+    requires: php
+    probe: [php, -n, -r, 'foreach (json_decode((string) @file_get_contents(getenv("POLYPILER_PHP_ARTIFACTS") . "/installed.json"), true)["packages"] ?? [] as $p) if ($p["name"] === "nikic/php-parser") echo ltrim($p["version"], "v"), PHP_EOL;']
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://github.com/nikic/PHP-Parser/releases/tag/v5.10.0
+  phpunit:
+    version: "13.5.2"
+    kind: package
+    requires: php
+    probe: [php, -n, -r, 'foreach (json_decode((string) @file_get_contents(getenv("POLYPILER_PHP_ARTIFACTS") . "/installed.json"), true)["packages"] ?? [] as $p) if ($p["name"] === "phpunit/phpunit") echo ltrim($p["version"], "v"), PHP_EOL;']
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://github.com/sebastianbergmann/phpunit/releases/tag/13.5.2
   py65:
     version: "1.2.0"
     probe: [python3, -c, "import importlib.metadata as m, py65.devices.mpu6502; print('py65', m.version('py65'))"]
