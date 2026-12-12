@@ -28,7 +28,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The range does not lie in the array.</exception>
   public static string StringOfCodeUnits(ushort[] units, int start, int length) {
     if (start < 0 || length < 0 || start > units.Length - length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     var text = new char[length];
     for (var index = 0; index < length; ++index)
@@ -54,7 +54,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The range does not lie in the array.</exception>
   public static string StringOfChars(char[] units, int start, int length) {
     if (start < 0 || length < 0 || start > units.Length - length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     var text = "";
     for (var index = start; index < start + length; ++index)
@@ -132,7 +132,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The position lies outside the string.</exception>
   public static int StringLastIndexOf(string text, string needle, int from) {
     if (from < 0 || from > text.Length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     for (var start = Math.Min(from, text.Length - needle.Length); start >= 0; --start)
       if (StringMatchesAt(text, start, needle))
@@ -161,7 +161,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The position lies outside the string.</exception>
   public static int StringLastIndexOfUnit(string text, ushort unit, int from) {
     if (from < 0 || from > text.Length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     for (var index = Math.Min(from, text.Length - 1); index >= 0; --index)
       if (text[index] == unit)
@@ -271,7 +271,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The index lies outside the string.</exception>
   public static ushort StringUnitAt(string text, int index) {
     if (index < 0 || index >= text.Length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     return IntrinsicCodeUnitAt(text, index);
   }
@@ -283,7 +283,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The range does not lie in the string.</exception>
   public static string StringSubstring(string text, int start, int length) {
     if (start < 0 || length < 0 || start > text.Length - length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     return IntrinsicSubstring(text, start, length);
   }
@@ -294,7 +294,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The start lies outside <c>[0, length]</c>.</exception>
   public static string StringSubstringFrom(string text, int start) {
     if (start < 0 || start > text.Length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     return IntrinsicSubstring(text, start, text.Length - start);
   }
@@ -307,7 +307,7 @@ public static partial class HelperOperations {
   /// <exception cref="IndexOutOfRangeException">The position lies outside <c>[0, length]</c>.</exception>
   public static int StringIndexOfFrom(string text, string needle, int from) {
     if (from < 0 || from > text.Length)
-      throw new IndexOutOfRangeException();
+      throw new IndexOutOfRangeException("index out of range");
 
     return IntrinsicIndexOf(text, needle, from);
   }
