@@ -1,0 +1,39 @@
+id: INTRINSICS.Interleave
+title: Interleave of two halves in groups of g bits
+version: 1
+status: draft
+owner: Hawkynt
+issue: INT-PERMUTE-INTERLEAVE
+tests: []
+introducedIn: P1
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: Interleave
+  group: Shuffle
+  typeParameters: [{name: T, constraint: unsigned}, {name: W, constraint: unsigned}]
+  parameters: [{name: a, type: T}, {name: b, type: T}]
+  returns: [{name: result, type: W}]
+  attributes: [{name: g, type: TYPES.i32, low: 1, high: 32, divides: a}]
+  legality:
+    - {id: doubled, text: "W has twice the bits of T: T is TYPES.u8, TYPES.u16 or TYPES.u32 until the IR has integers of 128 bits", fact: none}
+    - {id: group, text: "g is 1, 2, 4, 8, 16 or 32 and divides the bits of T; any other g is PLY0255", fact: range}
+  effects: [pure]
+  exactness: {mode: exact}
+  lowersTo: [INTRINSICS.ParallelBitDeposit]
+  reference:
+    algorithm: "with w the bits of T and group j of a value its bits j*g to j*g+g-1, group 2j of the result is group j of a and group 2j+1 is group j of b, for j < w/g: a supplies the even, lower groups. g = 1 is the Morton code, g = w the concatenation b*2^w + a. With E the 2w-bit mask whose even groups are ones, Interleave = Or(ParallelBitDeposit(ZExt a, E), ParallelBitDeposit(ZExt b, Not E))"
+    source: "H. S. Warren, Hacker's Delight, 2nd ed., section 7-2 (shuffling bits); vectors from tooling/golden/interleave-vectors.py, a group-by-group loop on Python integers"
+  mustSurviveUntil: IR.stage.legalized-target
+  vectors:
+    - {types: {T: TYPES.u8, W: TYPES.u16}, inputs: ["0xFF", "0x00", 1], outputs: ["0x5555"]}
+    - {types: {T: TYPES.u8, W: TYPES.u16}, inputs: ["0x00", "0xFF", 1], outputs: ["0xAAAA"]}
+    - {types: {T: TYPES.u8, W: TYPES.u16}, inputs: ["0x0F", "0x33", 1], outputs: ["0x0A5F"]}
+    - {types: {T: TYPES.u8, W: TYPES.u16}, inputs: ["0x12", "0x34", 2], outputs: ["0x0D42"]}
+    - {types: {T: TYPES.u8, W: TYPES.u16}, inputs: ["0x12", "0x34", 8], outputs: ["0x3412"]}
+    - {types: {T: TYPES.u16, W: TYPES.u32}, inputs: ["0x1234", "0xABCD", 8], outputs: ["0xAB12CD34"]}
+    - {types: {T: TYPES.u16, W: TYPES.u32}, inputs: ["0x1234", "0xABCD", 4], outputs: ["0xA1B2C3D4"]}
+    - {types: {T: TYPES.u32, W: TYPES.u64}, inputs: ["0x12345678", "0x9ABCDEF0", 16], outputs: ["0x9ABC1234DEF05678"]}
+    - {types: {T: TYPES.u32, W: TYPES.u64}, inputs: ["0x12345678", "0x9ABCDEF0", 32], outputs: ["0x9ABCDEF012345678"]}
+    - {types: {T: TYPES.u32, W: TYPES.u64}, inputs: ["0xFFFFFFFF", "0x00000000", 1], outputs: ["0x5555555555555555"]}
