@@ -1,0 +1,28 @@
+# The demonstration family of catalog import (#600): Fletcher-16 from this repository, its value of
+# the published worked example and three values of an independent reference implementation.
+schema: 1
+family: demo
+repository: Hawkynt/Polypiler
+issue: CAT-IMPORT-TOOL
+take: [identity, vectors, source]
+entries:
+  - id: demo.checksum.fletcher16
+    title: Fletcher-16
+    aliases: [fletcher16]
+    tags: [checksum, demo]
+    summary: Fletcher-16 checksum, the two running sums modulo 255
+    path: tests/fixtures/catalog/import/src/fletcher16.cs
+    language: csharp
+    exports: [{name: Fletcher16, signature: "(bytes: u8[]) -> u16"}]
+    requires: [TYPES.u16]
+    determinism: deterministic
+    exactness: bit-exact
+    vectors:
+      - {extractor: published, export: Fletcher16, reference: "J. G. Fletcher, An Arithmetic Checksum for Serial Transmissions, IEEE Trans. Commun. 30(1), 1982; worked example",
+         values: [{input: "6162636465", output: "C8F0"}]}
+      - extractor: reference-run
+        export: Fletcher16
+        toolchain: python
+        command: ["{root}/tests/fixtures/catalog/import/fletcher16_ref.py", "{input}"]
+        inputs: ["6162636465", "", "61"]
+        implementation: independent
