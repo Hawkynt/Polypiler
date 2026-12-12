@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Polypiler.Core.Verification.Capabilities;
 using Polypiler.Core.Verification.Gates;
+using Polypiler.Core.Verification.Manifests;
 
 namespace Polypiler.Cli.Capabilities;
 
@@ -14,7 +15,9 @@ namespace Polypiler.Cli.Capabilities;
 /// <param name="TargetProfile">The target profile, or <c>-</c>.</param>
 /// <param name="State">The state as the report names it: <c>planned</c> or one of the ten states of PRD §23.6.</param>
 /// <param name="Evidence">The gate record the state rests on, or <see langword="null"/> for <c>planned</c>.</param>
-public sealed record CapabilityRow(string From, string SourceProfile, string To, string TargetProfile, string State, string? Evidence);
+/// <param name="FallbackRung">The weakest fallback rung of the record's manifests, or <see langword="null"/> without one.</param>
+/// <param name="EvidenceClass">The weakest evidence class of their verification chains, or <see langword="null"/> without one.</param>
+public sealed record CapabilityRow(string From, string SourceProfile, string To, string TargetProfile, string State, string? Evidence, string? FallbackRung = null, string? EvidenceClass = null);
 
 /// <summary>
 /// Selects the rows of a capability report: the pairs with evidence that match every filter, a
@@ -73,7 +76,8 @@ public sealed class CapabilityQuery {
     CapabilityRow Planned(string source, string target) => new(source, sourceProfile ?? None, target, targetProfile ?? None, GateStates.Name(GateState.Planned), null);
 
     var rows = report.Pairs.Where(pair => pair.Evidence is not null && Matches(pair))
-      .Select(pair => new CapabilityRow(pair.From, pair.SourceProfile, pair.To, pair.TargetProfile, GateStates.Name(pair.State), pair.Evidence)).ToList();
+      .Select(pair => new CapabilityRow(pair.From, pair.SourceProfile, pair.To, pair.TargetProfile, GateStates.Name(pair.State), pair.Evidence,
+        pair.FallbackRung is { } rung ? EvidenceNames.Name(rung) : null, pair.EvidenceClass is { } evidence ? EvidenceNames.Name(evidence) : null)).ToList();
     if (all) {
       var languages = Languages(report);
       foreach (var source in languages.Where(language => from is null || language == from))

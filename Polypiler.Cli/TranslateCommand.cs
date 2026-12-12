@@ -360,7 +360,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       return (int)ExitCode.EnvironmentError;
     if (options.TryGetValue(RemarksOption, out var path) && !WriteReport(path, RemarkReport.Json(remarks), context))
       return (int)ExitCode.EnvironmentError;
-    return Emit(optimized, options, context, backend, new Record(file, bytes, frontend.Name, caveats, applications, frontend.ImportBytes is not null));
+    return Emit(optimized, options, context, backend, new Record(file, bytes, frontend.Name, caveats, applications, frontend.ImportBytes is not null, frontend.Recovers));
   }
 
   /// <summary>
@@ -589,6 +589,9 @@ public sealed partial class TranslateCommand : ICliCommand {
       return InternalError;
     }
 
+    // The rungs are read before the passes inline the bound implementations away (#2241).
+    var rungs = FallbackRungs.Of(module, record?.Recovered ?? false);
+
     // A statement inside an expression that the target has no form for stays a block value (#1994).
     var unwritten = IrBlockValues.Refusals(module, backend.Name);
     if (unwritten.Count > 0) {
@@ -659,7 +662,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       }
 
       if (record is not null)
-        ManifestWriter.Write(TranslationManifest(module, options, context, backend, record, full, outputs, helpers), full);
+        ManifestWriter.Write(TranslationManifest(module, options, context, backend, record, full, outputs, helpers, rungs), full);
     } catch (LinkedElfFailure failure) {
       context.Report(failure.Problem);
       return (int)failure.Problem.ExitCode!.Value;
@@ -1340,7 +1343,9 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="Language">The source language.</param>
   /// <param name="Caveats">What the imported code is known to do differently from the source.</param>
   /// <param name="Applications">Every rule the optimizer applied.</param>
-  private sealed record Record(string File, byte[] Bytes, string Language, IReadOnlyList<ManifestMessage> Caveats, IReadOnlyList<RuleApplication> Applications, bool IsBinary = false);
+  /// <param name="IsBinary">Whether the input is a binary file, which has no licence header to read.</param>
+  /// <param name="Recovered">Whether the frontend lifted the module from machine code.</param>
+  private sealed record Record(string File, byte[] Bytes, string Language, IReadOnlyList<ManifestMessage> Caveats, IReadOnlyList<RuleApplication> Applications, bool IsBinary = false, bool Recovered = false);
 
   private static readonly UTF8Encoding _utf8 = new(false);
 
@@ -1357,7 +1362,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// The manifest of a translation, in the state <c>generated</c>. Every path in it is relative to the
   /// output directory, so the command line it records writes the same output again when run there.
   /// </summary>
-  private static Manifest TranslationManifest(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record record, string output, IReadOnlyList<ManifestOutput> outputs, IReadOnlyList<EmittedHelper> helpers) {
+  private static Manifest TranslationManifest(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record record, string output, IReadOnlyList<ManifestOutput> outputs, IReadOnlyList<EmittedHelper> helpers, IReadOnlyDictionary<string, FallbackRung> rungs) {
     var input = InputPath(output, context.Resolve(record.File));
     List<string> command = ["translate", input, From, options[From], To, options[To], Output, "."];
     // The report of the static typing is no part of the output, and its path no path of it.
@@ -1376,6 +1381,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Outputs = outputs,
       Api = [.. module.Functions.Where(function => function.IsPublic).Select(function => new ManifestApiSymbol(function.Name,
         $"{function.ReturnType} {function.Name}({string.Join(", ", function.Parameters.Select(parameter => $"{parameter.Type} {parameter.Name}"))})"))],
+      Functions = FallbackRungs.Functions(module, rungs, record.Recovered),
       Intrinsics = [.. FloatManifest.Operations(module).Select(op => $"INTRINSICS.{op}")],
       FloatingPoint = FloatManifest.HasFloat(module)
         ? new(mode == FloatMode.Strict ? "strict" : "accurate", [.. FloatManifest.Natives(module, mode, runtime).Select(native => new ManifestNativeFunction(
@@ -1390,6 +1396,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       Compatibility = CompatibilityRecord(ContractOf(options)),
       Warnings = ManifestMessage.WarningsOf(context.Diagnostics.Items),
       Toolchains = [],
+      Chain = VerificationChain.Crossed(record.Recovered, record.Applications.Count > 0),
       Commands = new(CliContext.Invocation(command), null)
     };
   }
@@ -1429,6 +1436,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<IReadOnlyDictionary<string, string>, string?> Misuse,
     Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? Import,
     Func<string, byte[], IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportBytes = null) {
+
+    /// <summary>Whether the frontend lifts machine code, whose structure it recovers: its functions stand on the rung <c>recovered</c> (#2241).</summary>
+    public bool Recovers { get; init; }
 
     /// <summary>What a translation from this language keeps unless <c>--compat</c> says otherwise (ADR 0014).</summary>
     public CompatibilityContract Contract { get; init; } = CompatibilityContract.Semantic;

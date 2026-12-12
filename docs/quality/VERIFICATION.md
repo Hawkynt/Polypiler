@@ -163,16 +163,28 @@ traps, termination, ordered I/O, synchronization, floating-point precision, flag
 contract keeps them, and timing only where it is promised. A boundary whose check does not compare a
 dimension the contract keeps gives no class for that dimension.
 
-**Field names for the manifest and the capability report** (PRD §10.2), implemented by #2241:
+**Fields of the manifest and the capability report** (PRD §10.2, #2241):
 
-- the manifest gains `verification.chain`, one entry per boundary crossed:
-  `{ "boundary": "imported-recovered", "check": "<the check>", "evidenceClass": "proved", "bound": null }`.
+- the manifest's `chain` lists the boundaries the translation crossed, in the order of the chain, each
+  with the check behind it and its class:
+  `{ "boundary": "recovered-optimized", "check": "RecognitionFixtureTests", "evidenceClass": "bounded-checked", "bound": "every input of 8 and 16 bits; …" }`.
   `boundary` is one of `input-imported`, `imported-recovered`, `recovered-optimized`,
   `optimized-legalized`, `legalized-artefact` and `end-to-end`. `evidenceClass` is one of `tested`,
   `bounded-checked` and `proved`. `bound` states the bound of a `bounded-checked` entry and is `null`
-  otherwise.
-- the capability report gains `evidenceClass` per source and target pair: the weakest class of the
-  chain, because a translation is only as strong as its weakest boundary.
+  otherwise. `VerificationChain` holds the table above in code, and a test keeps the two equal.
+  `imported-recovered` is crossed only by code lifted from machine code, `recovered-optimized` only
+  when the optimizer changed something; the other four always. An entry names the check that covers
+  the boundary for the pipeline, not a run of that check on this output: what this output was run
+  and compared on is its `state`.
+- the manifest's `functions` gives each function of the output its rung of the fallback ladder,
+  `fallbackRung`: `native`, `recovered` (lifted from machine code), `synthesized` (it reaches an
+  implementation legalization bound from the runtime library, [ADR 0301](../adr/0301-runtime-synthesis.md)),
+  `emulated` or `interpreted`. The rung is read from what the stages did, never from the backend's
+  name; no stage emulates or interprets yet.
+- the capability report gives each pair `evidenceClass`, the weakest class of the chains of its
+  evidence manifests, because a translation is only as strong as its weakest boundary, and
+  `fallbackRung`, the weakest rung of their functions, so an emulated function is never reported as
+  native. `polypiler capabilities` prints both ([cli/capabilities.md](../cli/capabilities.md)).
 
 ## CI and PR requirements
 

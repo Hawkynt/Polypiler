@@ -182,6 +182,388 @@
       "signature": "i32 raised_object(bigint n)"
     }
   ],
+  "functions": [
+    {
+      "name": "point",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "dataclass_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "plain_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "frozen",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "identity",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "grid",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "money",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_bump",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sharing",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "named_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_compare",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_iteration",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "int_enum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_truth",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_arithmetic",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "none_attribute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raises",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "catches",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "handlers",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "lookup",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "else_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "user_errors",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "reraise",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deeper",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deep",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_try",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "uncaught",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "loop_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bare_except",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raise_in_handler",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "not_implemented",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "instance_check",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raised_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.norm1",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.mean",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.twice",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__setitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__repr__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._as_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._make",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._asdict",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__iter__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__hash__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "MyError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "DeepError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Identity.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._fields",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "AttributeError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "LookupError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "NotImplementedError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloatOfInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf2_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumOf_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumName_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrLength",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumOf_Method",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTruthOptional_i64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_i64_InvalidCastException",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_Point_AttributeError",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf3_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf2_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyAbsInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyZeroBytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesGet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyByteArraySet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Tuple1.__init__",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
     "INTRINSICS.FormatEcma",
     "INTRINSICS.IsFinite",
@@ -242,6 +624,38 @@
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate types.py --from python --to csharp --output .",
     "run": null

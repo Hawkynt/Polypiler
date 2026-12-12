@@ -9,7 +9,7 @@ namespace Polypiler.Cli;
 
 public sealed partial class TranslateCommand {
 
-  private static Frontend ElfFrontend() => new("elf", [new(Export, "<symbol>")], ElfExportMisuse, null, ImportElf);
+  private static Frontend ElfFrontend() => new("elf", [new(Export, "<symbol>")], ElfExportMisuse, null, ImportElf) { Recovers = true };
 
   private static string? ElfExportMisuse(IReadOnlyDictionary<string, string> options)
     => !options.TryGetValue(Export, out var name) || string.IsNullOrWhiteSpace(name) || name.Contains(',')

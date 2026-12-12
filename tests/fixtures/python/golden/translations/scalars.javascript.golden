@@ -278,6 +278,304 @@
       "signature": "bigint precedence(bigint a)"
     }
   ],
+  "functions": [
+    {
+      "name": "add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sub",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mul",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "true_div",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "floor_div",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mod",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "power",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "power_negative",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "shift_left",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "shift_right",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "shift_right_by_3",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bit_and",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bit_or",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bit_xor",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "invert",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "negate",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "plus",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fadd",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fsub",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fmul",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fdiv",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "ffloor_div",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "fmod",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "fpow",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "fnegate",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mixed_add",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "mixed_floor_div",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "mixed_mod",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "bool_add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_and",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_or",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_xor",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_invert",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "less",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "less_equal",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "equal_int_float",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "less_int_float",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "greater_float_int",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "not_equal_float_int",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "chained",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "logical_not",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "float_truth",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "first_true",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "first_false",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "both",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "either",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "choose",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "to_int",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "to_float",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "to_bool",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "absolute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fabsolute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "rounded",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "pow_builtin",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "quotient_and_remainder",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "literals",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "hash_step",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "masked_sum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "precedence",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyModuloInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyPowerInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloatOfInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPowerFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyShiftLeft",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyShiftRight",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideFloat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloorDivideFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyModuloFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyCompareIntFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyCompareFloatInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyIntOfFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyAbsInt",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
     "INTRINSICS.Abs",
     "INTRINSICS.ArrayOf",
@@ -1136,6 +1434,38 @@
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate scalars.py --from python --to javascript --output .",
     "run": null

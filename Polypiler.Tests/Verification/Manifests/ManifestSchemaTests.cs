@@ -67,6 +67,8 @@ public sealed class ManifestSchemaTests {
   [TestCase("benchmarks when measured", "benchmarks")]
   [TestCase("build/run commands", "commands")]
   [TestCase("generated/built/executed/verified states", "state")]
+  [TestCase("the fallback rung of every function", "functions")]
+  [TestCase("the evidence class of every boundary of the verification chain crossed", "chain")]
   public void EveryItemOfPrd10_2_IsAProperty(string item, string property) {
     var schema = JsonNode.Parse(File.ReadAllText(_schemaFile))!;
     Assert.That(schema["properties"]!.AsObject().ContainsKey(property), Is.True, item);

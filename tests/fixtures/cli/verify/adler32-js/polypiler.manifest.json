@@ -45,6 +45,12 @@
       "signature": "u32 adler32(u8[] bytes)"
     }
   ],
+  "functions": [
+    {
+      "name": "adler32",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [],
   "helpers": [],
   "nativeDependencies": [],
@@ -61,6 +67,32 @@
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate adler32.cs --from csharp --to javascript --output .",
     "run": null
