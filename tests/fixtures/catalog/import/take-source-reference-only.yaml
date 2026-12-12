@@ -1,0 +1,17 @@
+# Asks for the source of a GPL-2.0-only file, which is reference-only: refused with PLY0904 (#600, scenario 3).
+schema: 1
+family: demo-reference
+repository: Hawkynt/Polypiler
+issue: CAT-IMPORT-TOOL
+take: [identity, vectors, source]
+entries:
+  - id: demo.reference.sample
+    title: Reference-only sample
+    summary: An 8-bit sum under a reference-only licence
+    path: tests/fixtures/catalog/import/src/reference_only.c
+    language: c
+    exports: [{name: sum8, signature: "(bytes: u8[]) -> u8"}]
+    determinism: deterministic
+    exactness: bit-exact
+    vectors:
+      - {extractor: published, export: sum8, reference: "the definition of an 8-bit sum", values: [{input: "0102", output: "03"}]}

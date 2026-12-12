@@ -1,0 +1,26 @@
+# Adler-32 with nothing but its upstream test cases, marked normative: refused with PLY0909 (#600,
+# scenario 4); the same entry as a draft is imported.
+schema: 1
+family: cipher-checksum
+repository: Hawkynt/Hawkynt.github.io
+issue: CAT-IMP-CIPHER-CHECKSUM
+take: [identity, vectors, source]
+entries:
+  - id: checksum.adler32
+    title: Adler-32
+    aliases: [adler]
+    tags: [checksum, zlib]
+    summary: Adler-32 checksum as used by zlib
+    path: Cipher/algorithms/checksum/adler.js
+    language: javascript
+    profile: node-es2022
+    exports: [{name: adler32, signature: "(bytes: u8[]) -> u32"}]
+    variants: []
+    requires: [TYPES.u32]
+    determinism: deterministic
+    exactness: bit-exact
+    obligations: []
+    merge: none
+    status: normative
+    vectors:
+      - {extractor: cipher-node, export: adler32, algorithm: "Adler-32"}

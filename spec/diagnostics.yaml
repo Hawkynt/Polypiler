@@ -283,7 +283,7 @@ codes:
     rule: corpus.path
     area: infrastructure
     owner: INFRA-CORPUS
-    surfaces: "standard error of polypiler-tooling corpus import and discover, git's stderr as the cause; also '<repository> at <commit> cannot be fetched from <url>: <cause>', 'the files of <repository> at <commit> cannot be listed: <cause>' and 'corpus path '<path>' cannot be written: <cause>' and, from polypiler-tooling licenses scan, 'licence report '<file>' cannot be written: <cause>'"
+    surfaces: "standard error of polypiler-tooling corpus import and discover, git's stderr as the cause; also '<repository> at <commit> cannot be fetched from <url>: <cause>', 'the files of <repository> at <commit> cannot be listed: <cause>' and 'corpus path '<path>' cannot be written: <cause>' and, from polypiler-tooling licenses scan, 'licence report '<file>' cannot be written: <cause>'; standard error of polypiler-tooling catalog import as ''<path>' does not exist in <repository> at <commit>: <it is not imported; run 'polypiler-tooling corpus import'|no such file in the tree>' and ''<path>' does not exist in <repository>: the repository is not listed in tooling/corpus/corpus.yaml'"
   - code: PLY0026
     severity: error
     exit: EnvironmentError
@@ -400,7 +400,7 @@ codes:
     rule: spec.schema
     area: infrastructure
     owner: SPEC-META
-    surfaces: "standard error of polypiler-tooling spec validate as '<file>(<line>,<column>): error PLY0040: <message>', or one JSON line with --diagnostics json; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json: <json pointer>: <message>' for a committed report that breaks spec/schemas/capabilities.schema.json; standard error of polypiler-tooling report capability-matrix as '<report>: <json pointer>: <message>' for a capability report the loader refuses for a reason other than a claim without evidence, or '<report>: not JSON: <reason>'; nothing is written; standard error of polypiler-tooling report dashboard as '<capabilities>: <json pointer>: <message>' for a capability report the loader refuses"
+    surfaces: "standard error of polypiler-tooling spec validate as '<file>(<line>,<column>): error PLY0040: <message>', or one JSON line with --diagnostics json; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json: <json pointer>: <message>' for a committed report that breaks spec/schemas/capabilities.schema.json; standard error of polypiler-tooling report capability-matrix as '<report>: <json pointer>: <message>' for a capability report the loader refuses for a reason other than a claim without evidence, or '<report>: not JSON: <reason>'; nothing is written; standard error of polypiler-tooling report dashboard as '<capabilities>: <json pointer>: <message>' for a capability report the loader refuses; standard error of polypiler-tooling catalog import as '<descriptor>#<json pointer>: <message>' for a family descriptor that breaks spec/schemas/catalog-family.schema.json, and as 'tooling/catalog/protocols.yaml: <message>' for a protocol registry that cannot be read"
   - code: PLY0041
     severity: error
     exit: EnvironmentError
@@ -753,7 +753,7 @@ codes:
     rule: docs.generated
     area: infrastructure
     owner: INFRA-DEVDOCS
-    surfaces: "standard error of polypiler-tooling report errors: 'generated document out of date: '<path>' <differs|is missing|has no registered code>' under --check, and for a note of docs/errors/notes 'note '<path>' belongs to no registered code', 'note '<path>' has an unknown section '<heading>'', 'note '<path>' has the section '<heading>' twice' and 'note '<path>' has text before its first section'; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json is stale: pair <pair> reached '<state>', committed '<state>'', 'docs/capabilities.json is stale: pair <pair> differs from the evidence in its fixtures, evidence or limitations', 'docs/capabilities.json: pair set differs from spec/ (<n> added, <m> removed)', 'docs/capabilities.md does not match docs/capabilities.json' or 'generated document out of date: '<path>' is missing'; standard error of polypiler-tooling report showcase --check as 'generated document out of date: '<path>' <differs|is missing>'; standard error of polypiler-tooling report capability-matrix --check as 'generated document out of date: '<path>' <differs|is missing>'"
+    surfaces: "standard error of polypiler-tooling report errors: 'generated document out of date: '<path>' <differs|is missing|has no registered code>' under --check, and for a note of docs/errors/notes 'note '<path>' belongs to no registered code', 'note '<path>' has an unknown section '<heading>'', 'note '<path>' has the section '<heading>' twice' and 'note '<path>' has text before its first section'; standard error of polypiler-tooling report capabilities --check as 'docs/capabilities.json is stale: pair <pair> reached '<state>', committed '<state>'', 'docs/capabilities.json is stale: pair <pair> differs from the evidence in its fixtures, evidence or limitations', 'docs/capabilities.json: pair set differs from spec/ (<n> added, <m> removed)', 'docs/capabilities.md does not match docs/capabilities.json' or 'generated document out of date: '<path>' is missing'; standard error of polypiler-tooling report showcase --check as 'generated document out of date: '<path>' <differs|is missing>'; standard error of polypiler-tooling report capability-matrix --check as 'generated document out of date: '<path>' <differs|is missing>'; standard error of polypiler-tooling catalog import --check as 'generated document out of date: '<path>' <differs|is missing>'"
   - code: PLY0100
     severity: error
     exit: InternalError
@@ -1399,6 +1399,42 @@ codes:
     area: catalog
     owner: CAT-STORE
     surfaces: "standard error of polypiler-tooling catalog build; the reasons are 'spec tree is invalid' (after the PLY0040-PLY0049 findings of spec validate --family catalog), 'entry '<id>': vector of <n> bytes must be a vector set', 'vector file '<path>' is referenced by no entry', 'vector file '<path>' does not exist', 'targets file 'targets.json' <is not JSON|has no 'targets' list|has a row without id, language, profile or a gate state>' and, with --check, 'entry '<id>' is missing from the index', 'entry '<id>' has no document', 'entry '<id>' differs from its document', 'index does not exist' or 'index is not in canonical form'; a built index that breaks a model rule is PLY0900"
+  - code: PLY0903
+    severity: error
+    exit: EnvironmentError
+    title: catalogue import extraction failed
+    message: "import of '<id>' failed: <reason>"
+    rule: catalog.import.extract
+    area: catalog
+    owner: CAT-IMPORT-TOOL
+    surfaces: "standard error of polypiler-tooling catalog import; the reasons are 'extractor '<name>' exited with <code>[: <last line of its stderr>]', 'extractor '<name>' could not run: <cause>', 'extractor '<name>' returned no vector', 'algorithm '<name>' is not registered by <path>', 'output is not hex', 'timed out after 60 s' and 'vector is malformed: <detail>' (an unregistered protocol, a line of the wrong shape, an empty output); nothing is written for the entry"
+  - code: PLY0904
+    severity: error
+    exit: LicenseBlocker
+    title: catalogue import takes more than the licence allows
+    message: "'<id>': '<path>' is <reference-only|denied|undetermined> under licence '<licence>'; taking '<identity|source|merge: source>' is not permitted"
+    rule: catalog.import.licence
+    area: catalog
+    owner: CAT-IMPORT-TOOL
+    surfaces: "standard error of polypiler-tooling catalog import, exit 8; a denied or undetermined file is refused for 'identity' and a reference-only file for 'source' and 'merge: source'; nothing is written for the entry"
+  - code: PLY0905
+    severity: error
+    exit: EnvironmentError
+    title: catalogue import identity collision or vector disagreement
+    message: "'<id>' is already defined by family '<family>' (<descriptor>) | '<id>': vector for input <hex> is <hex> here and <hex> in family '<family>'"
+    rule: catalog.import.identity
+    area: catalog
+    owner: CAT-IMPORT-TOOL
+    surfaces: "standard error of polypiler-tooling catalog import; the family of a document written by hand is 'hand-written' and its document is named in place of the descriptor; nothing is written for the entry"
+  - code: PLY0909
+    severity: error
+    exit: EnvironmentError
+    title: normative catalogue import without an independent vector
+    message: "'<id>' is normative but has no vector of origin 'published' or 'independent'"
+    rule: catalog.import.status
+    area: catalog
+    owner: CAT-IMPORT-TOOL
+    surfaces: "standard error of polypiler-tooling catalog import; nothing is written for the entry"
   - code: PLY0950
     severity: error
     exit: LicenseBlocker
