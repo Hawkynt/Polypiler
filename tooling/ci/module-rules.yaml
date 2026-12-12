@@ -19,6 +19,8 @@ projects:
   - { name: Polypiler.Core.Syntax, layer: 1 }
   - { name: Polypiler.Core.IR, layer: 2 }
   - { name: Polypiler.Core.Analysis, layer: 3 }
+  # The data-flow IR (DIR, ADR 0015 and 0100): blocks of SSA values with block parameters, over the operations of the tree.
+  - { name: Polypiler.Core.DataFlow, layer: 3 }
   - { name: Polypiler.Core.Recognize, layer: 4 }
   - { name: Polypiler.Core.Recovery, layer: 4 }
   - { name: Polypiler.Core.MachineSemantics, layer: 4 }
