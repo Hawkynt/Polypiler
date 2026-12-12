@@ -66,6 +66,7 @@ public static partial class JvmEmitter {
 
     /// <summary>Compiles the module into <c>.class</c> or deterministic <c>.jar</c> generated files.</summary>
     public IReadOnlyList<GeneratedFile> EmitFiles() {
+      this.EmitUnionClasses();
       // Emit companion classes for all declared structs, interfaces, and classes.
       foreach (var decl in this._module.Types) {
         if (decl is IrStructType st)
@@ -1204,6 +1205,9 @@ public static partial class JvmEmitter {
           case IrNew created:
             this.EmitNewObject(created);
             break;
+          case IrUnionOf or IrUnionTagOf or IrUnionValue:
+            this.EmitUnion(expr);
+            break;
           case IrMethodCall call:
             this.EmitMethodCall(call);
             break;
@@ -1482,6 +1486,11 @@ public static partial class JvmEmitter {
       private void EmitBinary(IrBinary binary) {
         if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) {
           this.EmitShortCircuit(binary);
+          return;
+        }
+
+        if (binary.Left.Type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
+          this.EmitUnionEquality(binary);
           return;
         }
 

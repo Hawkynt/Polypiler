@@ -35,6 +35,7 @@ internal sealed class ClassFileWriter {
 
   public const ushort AccPublic = 0x0001;
   public const ushort AccPrivate = 0x0002;
+  public const ushort AccProtected = 0x0004;
   public const ushort AccStatic = 0x0008;
   public const ushort AccFinal = 0x0010;
   public const ushort AccSuper = 0x0020;
@@ -52,6 +53,7 @@ internal sealed class ClassFileWriter {
   private readonly ushort _stackMapTableAttrNameIndex;
   private readonly List<JvmFieldDef> _fields = [];
   private readonly List<JvmMethodDef> _methods = [];
+  private readonly List<(ushort NameIndex, byte[] Body)> _attributes = [];
 
   /// <summary>Initializes a classfile writer with optional custom access flags, super class, and interfaces.</summary>
   public ClassFileWriter(
@@ -78,6 +80,32 @@ internal sealed class ClassFileWriter {
 
   /// <summary>Adds a method definition.</summary>
   public void AddMethod(JvmMethodDef method) => this._methods.Add(method);
+
+  /// <summary>
+  /// Adds the attribute <c>PermittedSubclasses</c> (JVMS §4.7.31, class file 61): the only classes
+  /// that may extend the class or implement the interface, which makes it sealed.
+  /// </summary>
+  public void AddPermittedSubclasses(IReadOnlyList<string> internalNames) {
+    using var body = new MemoryStream();
+    WriteU2(body, (ushort)internalNames.Count);
+    foreach (var name in internalNames)
+      WriteU2(body, this._pool.AddClass(name));
+
+    this._attributes.Add((this._pool.AddUtf8("PermittedSubclasses"), body.ToArray()));
+  }
+
+  /// <summary>Adds the attribute <c>Record</c> (JVMS §4.7.30, class file 60): the components of a record class, each a name and a descriptor.</summary>
+  public void AddRecordComponents(IReadOnlyList<(string Name, string Descriptor)> components) {
+    using var body = new MemoryStream();
+    WriteU2(body, (ushort)components.Count);
+    foreach (var (name, descriptor) in components) {
+      WriteU2(body, this._pool.AddUtf8(name));
+      WriteU2(body, this._pool.AddUtf8(descriptor));
+      WriteU2(body, 0);
+    }
+
+    this._attributes.Add((this._pool.AddUtf8("Record"), body.ToArray()));
+  }
 
   /// <summary>Serializes the entire classfile to a byte array.</summary>
   public byte[] ToBytes() {
@@ -123,7 +151,12 @@ internal sealed class ClassFileWriter {
       }
     }
 
-    WriteU2(stream, 0); // class attributes_count
+    WriteU2(stream, (ushort)this._attributes.Count);
+    foreach (var (nameIndex, body) in this._attributes) {
+      WriteU2(stream, nameIndex);
+      WriteU4(stream, (uint)body.Length);
+      stream.Write(body, 0, body.Length);
+    }
     return stream.ToArray();
   }
 

@@ -205,7 +205,7 @@ public static partial class JvmEmitter {
       var flags = (ushort)(ClassFileWriter.AccPublic | ClassFileWriter.AccSuper);
       if (cls.IsAbstract)
         flags |= ClassFileWriter.AccAbstract;
-      else if (cls.IsSealed)
+      else if (cls.IsSealed || cls.IsShape)
         flags |= ClassFileWriter.AccFinal;
 
       var pool = new ConstantPool();
