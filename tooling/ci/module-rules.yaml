@@ -53,6 +53,8 @@ sameLayerExceptions:
   - { from: Polypiler.Core.Languages.VisualBasic, to: Polypiler.Core.Optimize }
   # A binary image is a source of machine code and builds the address map of the machine layer.
   - { from: Polypiler.Core.BinaryFormats, to: Polypiler.Core.MachineSemantics }
+  # The analyses of DIR functions are keys of the analysis manager, cached and invalidated like those of the tree (#2211).
+  - { from: Polypiler.Core.DataFlow, to: Polypiler.Core.Analysis }
   # Build order only: the executable embeds the float implementations that polypiler-tooling precomputes.
   - { from: Polypiler.Cli, to: Polypiler.Tooling }
 
