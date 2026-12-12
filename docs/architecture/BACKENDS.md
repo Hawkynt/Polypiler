@@ -75,6 +75,13 @@ those from floating point - a check that throws the IR's exception class, then t
 numbers through `ToInt32` or `ToUint32`. Once inlined where an operand is a constant, folding removes
 the check it proves: `x / 3` is `(x / 3) | 0`.
 
+The string operations a framework has no member for are helpers of `Strings.cs` (`StringLibrary`,
+#1358): the strings of code units and back, the repetition of a string, the last index of a needle or
+a code unit at or before a position, the first and last code unit, the replacement of the first
+occurrence, ECMA-262's `split`, `padStart`, `padEnd` and `codePointAt`, and the trims of the two
+white-space sets. The C# rows take them where a profile lacks the member - `String.Trim()` before .NET
+Framework 4, `String.StartsWith(Char)` before .NET Standard 2.1 - and everywhere for what no framework has.
+
 The passes over the legalized module ([pipeline](PIPELINE.md)) make a helper cheap where its arguments
 say more than its signature: `ushort.RotateLeft(x, 3)` becomes the call of `RotateLeftNarrow(x, 3, 16)`,
 which inlining (O0006), propagation (O0003), folding (O0001) and dead-code removal (O0005) turn into
@@ -103,7 +110,6 @@ and why:
 | `Polypiler.Core.Backends.CSharp/Helpers/Views.cs` | Below .NET Standard 2.1 a view is an `ArraySegment<T>`; its helpers work on that representation, which the IR does not see. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Collections/CSharpCollectionClasses.cs` | The nested classes the keyed collections are where .NET's do not order or compare as the IR says: a representation of the target. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Host/CSharpHostFiles.cs` | The nested classes `HostFile` and `IoError`, `HostStreams`, and `HostClock` (the clock of #2067 on `DateTime`, `Stopwatch` and `Thread.Sleep`): the host files of ADR 0010 (#1760) on `FileStream`, the encodings and newline handlings as the IR states them, and the host-neutral error - the target's own runtime, which no IR function can express. |
-| `Polypiler.Core.Backends.CSharp/Helpers/String/CSharpStringHelpers.cs` | The string operations of ECMA-262 in C#: operations of the IR, not yet carried into the library (a follow-up of #1353). |
 | `Polypiler.Core.Backends.CSharp/Helpers/String/CSharpNumberTextHelpers.cs` | The numbers to text and back of ECMA-262 in C# (Ryu, V8): operations of the IR, not yet carried into the library (a follow-up of #1353). |
 | `Polypiler.Core.Backends.CSharp/Helpers/String/CSharpRegexHelpers.cs` | `RegexExec` of a pattern made at run time (#1895): the canonical pattern rewritten for .NET as `RegexRuntime.ToDotNet` rewrites it for the interpreter, then `Regex.Match`. The rewrite is the IR's own, not yet carried into the library. |
 | `Polypiler.Core.Backends.CSharp/Helpers/BigIntegers.cs` | `BigToDouble`: the IR's conversion of an arbitrary-precision integer to `f64` rounds to nearest, where .NET's own `(double)` of a `BigInteger` cuts the bits it does not keep - the conversion itself on the target's representation, which the library cannot write without a `BigInteger` of its own subset. |

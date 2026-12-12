@@ -66,16 +66,16 @@ internal sealed class CSharpStringEmissionTests {
   [TestCase("net2.0", "return a.IndexOf(b, i, global::System.StringComparison.Ordinal);")]
   [TestCase("net2.0", "return string.CompareOrdinal(a, b) < 0;")]
   [TestCase("net2.0", "return global::System.Math.Sign(string.CompareOrdinal(a, b));")]
-  [TestCase("net2.0", "return StartsWithUnit_(a, (char)c);")]
+  [TestCase("net2.0", "return StringStartsWithUnit(a, c);")]
   [TestCase("net2.0", "return (a.IndexOf((char)c) >= 0);")]
   [TestCase("net2.0", "return a.Split(new char[] { (char)c });")]
-  [TestCase("net2.0", "return TrimDotNet(a, true, true);")]
+  [TestCase("net2.0", "return StringTrimDotNet(a, true, true);")]
   [TestCase("net4.6", "TrimNet(string a) => a.Trim();")]
   [TestCase("net10.0", "a.StartsWith((char)c)")]
   [TestCase("net10.0", "a.Contains((char)c)")]
   [TestCase("net10.0", "a.Split((char)c)")]
-  [TestCase("net10.0", "Split_(a, char.ToString((char)c), i)")]
-  [TestCase("net10.0", "TrimEcma_(a, false, true)")]
+  [TestCase("net10.0", "StringSplit(a, char.ToString((char)c), i)")]
+  [TestCase("net10.0", "StringTrimEcma(a, false, true)")]
   [TestCase("net10.0", "private const string Greeting = \"h\\u00E9llo \\\"\\\\\\u0001\\uD800\";")]
   [TestCase("net10.0", "a.Replace(b, \"$&$$\")")]
   [TestCase("net10.0", "string.Concat(a, b, a.Substring(0, 0), \"!\")")]
@@ -90,7 +90,7 @@ internal sealed class CSharpStringEmissionTests {
   [TestCase("String.Trim()", "net4.6", "net3.5")]
   public void NativeRow_StartsAtItsFirstProfile(string name, string first, string before) {
     var row = CSharpCapabilities.Default.Rows.Single(candidate => candidate.Name == name);
-    Assert.That((row.IsIn(CSharpProfile.Parse(first)), row.IsIn(CSharpProfile.Parse(before)), row.Replacement is not null), Is.EqualTo((true, false, true)));
+    Assert.That((row.IsIn(CSharpProfile.Parse(first)), row.IsIn(CSharpProfile.Parse(before)), row.Replacement is not null || row.IsLibraryIn(CSharpProfile.Parse(before))), Is.EqualTo((true, false, true)));
   }
 
   [Test]

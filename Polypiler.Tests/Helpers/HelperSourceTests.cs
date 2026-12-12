@@ -25,6 +25,14 @@ public sealed class HelperSourceTests {
     double.NegativeInfinity, double.Epsilon, -double.Epsilon, 123.456789, -98765.4321, 2147483647.0, -2147483649.0, 127.5, -128.5, 255.5, 65535.5
   ];
 
+  /// <summary>The strings of the string helpers: empty, repeated needles, both white-space sets, a pair of surrogates and lone ones.</summary>
+  private static readonly string[] _texts = [
+    "", "a", "b", "ab", "abc", "abcabc", "a,b,,c", ",", "bc", "aaaa", " \t a b \u00A0", "\u0085x\u0085", "\uFEFFx\uFEFF",
+    "\uD83D\uDE00", "x\uD83D\uDE00y", "\uD800", "\uDC00a", "a\uD800"
+  ];
+
+  private static readonly ushort[] _units = [0, 0x20, 0x2C, 0x61, 0x62, 0x85, 0xA0, 0xD800, 0xDC00, 0xFEFF, 0xFFFF];
+
   private static IEnumerable<TestCaseData> Methods()
     => typeof(HelperOperations).GetMethods(BindingFlags.Public | BindingFlags.Static)
       .Where(method => !method.Name.StartsWith("Intrinsic", StringComparison.Ordinal))
@@ -68,6 +76,15 @@ public sealed class HelperSourceTests {
     if (type == typeof(ulong[]))
       return [.. new[] { 0, 1, 3 }.Select(length => (object)Enumerable.Range(0, length).Select(_ => (ulong)random.NextInt64(long.MinValue, long.MaxValue)).Append(ulong.MaxValue).Append(0UL).ToArray())];
 
+    if (type == typeof(string))
+      return [.. _texts];
+
+    if (type == typeof(ushort))
+      return [.. _units.Select(unit => (object)unit)];
+
+    if (type == typeof(ushort[]))
+      return [.. new[] { 0, 1, 3, 8 }.Select(length => (object)Enumerable.Range(0, length).Select(index => _units[(index + length) % _units.Length]).ToArray())];
+
     if (type == typeof(double))
       return [.. _numbers.Select(number => (object)number)];
 
@@ -80,7 +97,7 @@ public sealed class HelperSourceTests {
     if (type == typeof(int) && parameter.Name is "size")
       return [2, 4];
 
-    if (type == typeof(int) && parameter.Name is "count" or "position" or "start" or "length" or "index" or "shift")
+    if (type == typeof(int) && parameter.Name is "count" or "position" or "start" or "length" or "index" or "shift" or "from" or "limit")
       return [.. Enumerable.Range(-2, 70).Select(value => (object)value)];
 
     var values = new List<long> { 0, 1, -1, 2, 3, 7, 8, 0x55, 0x80, 0xFF, 0x7FFF, 0x8000, 0xFFFF, int.MaxValue, int.MinValue, uint.MaxValue, long.MaxValue, long.MinValue };
@@ -115,6 +132,8 @@ public sealed class HelperSourceTests {
     null => "void",
     double number => number.ToString("R", CultureInfo.InvariantCulture),
     float number => number.ToString("R", CultureInfo.InvariantCulture),
+    string text => "\"" + string.Join("", text.Select(unit => unit is >= ' ' and <= '~' ? unit.ToString() : $"\\u{(int)unit:X4}")) + "\"",
+    Array array => Show(array),
     _ => System.Convert.ToString(value, CultureInfo.InvariantCulture)!
   };
 
