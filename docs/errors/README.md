@@ -136,6 +136,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0254](PLY0254.md) | error | 70 (InternalError) | `intrinsic '<name>' has no fallback` | INT-REGISTRY |
 | [PLY0255](PLY0255.md) | error | 70 (InternalError) | `intrinsic '<name>': attribute '<attribute>' = <value> is outside [<low>, <high>]` | INT-REGISTRY |
 | [PLY0256](PLY0256.md) | error | 70 (InternalError) | `intrinsic '<name>' lowers to itself through <path>` | INT-REGISTRY |
+| [PLY0262](PLY0262.md) | error | 3 (UnsupportedConstruct) | `<op>.<format>: accuracy contract '<contract>' is not available (<reason>)` | INT-FLOATREF |
 
 ## PLY0300–PLY0399 · optimization
 

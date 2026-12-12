@@ -1122,6 +1122,15 @@ codes:
     area: types
     owner: INT-REGISTRY
     surfaces: "the IntrinsicRegistryException of IntrinsicRegistryBuilder.Build when the lowersTo lists of the registered contracts form a cycle; the path lists the intrinsics, 'A -> B -> A'"
+  - code: PLY0262
+    severity: error
+    exit: UnsupportedConstruct
+    title: accuracy contract not available
+    message: "<op>.<format>: accuracy contract '<contract>' is not available (<reason>)"
+    rule: intrinsics.floatmath.accuracy
+    area: types
+    owner: INT-FLOATREF
+    surfaces: "AccuracyContract.Check for the accuracy attribute of a floating-point operation: an unknown contract, cr without a correctly rounded implementation, ulp(n) under the profile strict or beyond the registered implementation, library(<name>) without an identical implementation, or any contract on an exact operation (docs/intrinsics-float-accuracy.md)"
   - code: PLY0300
     severity: error
     exit: InternalError
