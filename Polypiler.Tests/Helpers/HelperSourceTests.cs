@@ -91,6 +91,16 @@ public sealed class HelperSourceTests {
     if (type == typeof(float))
       return [.. _numbers.Select(number => (object)(float)number)];
 
+    // The limb library of the runtime (#2233): a limb width divides 8, a source width is a multiple of it.
+    if (type == typeof(byte) && parameter.Name is "width")
+      return [(byte)8, (byte)4, (byte)2, (byte)1];
+
+    if (type == typeof(byte) && parameter.Name is "from")
+      return [(byte)8, (byte)16, (byte)32];
+
+    if (type == typeof(byte))
+      return [.. new[] { 0, 1, 2, 3, 7, 8, 15, 16, 31, 32, 63, 64, 127, 128, 200, 255 }.Select(value => (object)(byte)value)];
+
     if (type == typeof(int) && parameter.Name is "bits" or "width")
       return [8, 16];
 

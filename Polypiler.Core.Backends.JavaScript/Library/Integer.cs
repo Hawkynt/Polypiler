@@ -30,7 +30,8 @@ internal static partial class JavaScriptLibrary {
       IrIntrinsicOp.BitSelect, IrIntrinsicOp.Majority, IrIntrinsicOp.TernaryLogic,
       IrIntrinsicOp.ExtractBitsSigned, IrIntrinsicOp.ReverseBitsInBytes, IrIntrinsicOp.ISqrt,
       IrIntrinsicOp.ParallelBitExtract, IrIntrinsicOp.ParallelBitDeposit, IrIntrinsicOp.ByteShuffle, IrIntrinsicOp.CrcUpdate,
-      IrIntrinsicOp.Interleave, IrIntrinsicOp.Deinterleave, IrIntrinsicOp.PairwiseInterleave, IrIntrinsicOp.PairwiseDeinterleave
+      IrIntrinsicOp.Interleave, IrIntrinsicOp.Deinterleave, IrIntrinsicOp.PairwiseInterleave, IrIntrinsicOp.PairwiseDeinterleave,
+      IrIntrinsicOp.Limb, IrIntrinsicOp.WithLimb
     }.Select(op => (op, Always)),
     (IrIntrinsicOp.LeadingZeroCount, new Row((node, context) => IsInteger(node) && (Bits(node) == 64 || context.Replaces("Math.clz32")), IntegerLibrary.Call)),
     (IrIntrinsicOp.Log2, new Row((node, context) => IsInteger(node) && (Bits(node) == 64 || context.Replaces("Math.clz32")), IntegerLibrary.Call)),

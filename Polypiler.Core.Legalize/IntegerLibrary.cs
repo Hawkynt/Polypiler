@@ -105,6 +105,10 @@ public static class IntegerLibrary {
         return Helper(name + (wide ? "64" : "32"), arguments);
       case IrIntrinsicOp.SignExtend or IrIntrinsicOp.ZeroExtend:
         return wide ? Helper(name + "64", arguments) : Helper(name + "32", [.. arguments, Int(bits)]);
+      case IrIntrinsicOp.Limb:
+        return Helper(wide ? "LimbOf64" : "LimbOf32", arguments);
+      case IrIntrinsicOp.WithLimb:
+        return Helper(wide ? "WithLimbOf64" : "WithLimbOf32", arguments);
       case IrIntrinsicOp.ISqrt:
         return Helper(wide ? "ISqrt64" : "ISqrt32", arguments);
       case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig when !arguments[0].Type.IsArray:
