@@ -176,6 +176,15 @@ internal static class DocumentationChecks {
     return match.Success ? match.Groups[1].Value : "";
   }
 
+  /// <summary>The levels of the recovery-levels guide, as its headings begin.</summary>
+  public static IReadOnlyList<string> RecoveryLevels { get; } = [.. Enumerable.Range(0, 6).Select(level => "Level " + level)];
+
+  /// <summary>The headings of <paramref name="expected"/> that no second-level heading of a Markdown text is or begins with (followed by a space), in order.</summary>
+  public static List<string> MissingLevelHeadings(string markdown, IEnumerable<string> expected) {
+    var headings = Regex.Matches(markdown, @"(?m)^## (.+)$").Select(match => match.Groups[1].Value).ToList();
+    return [.. expected.Where(heading => !headings.Any(found => found == heading || found.StartsWith(heading + " ", StringComparison.Ordinal)))];
+  }
+
   private static string RepositoryRoot([CallerFilePath] string source = "")
     => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", ".."));
 

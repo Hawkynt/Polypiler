@@ -81,6 +81,15 @@ flags become SSA values; MachineIR itself stays as it is. `MachineInterface.Of` 
 and flags it may read before writing them (inputs) and those it writes (outputs). A flag is an explicit
 tri-state value: set, cleared, or undefined after `FlagUndef`; nothing undefined is ever given a value.
 
+### Recovery levels
+
+MachineIR is level 1 of the six [recovery levels](RECOVERY-LEVELS.md): explicit state transitions over
+registers, flags and memory. Level 2 lifts it into the data-flow IR with registers and flags as SSA
+values ([#2222](https://github.com/Hawkynt/Polypiler/issues/2222)); `FlagUndef` becomes the DIR value `undef.bool`, never a chosen value, and a
+register or flag read before any write becomes a parameter of the routine. Each level states what it
+may assume and falls back to the level below; that guide also separates `undef`, `poison` and `freeze`
+from the immediate undefined behaviour of the `[undefined]` contract.
+
 ### Verifier
 
 `MachineVerifier.Verify` reports: storage the profile lacks (`PLY4000`), an access of the wrong width
