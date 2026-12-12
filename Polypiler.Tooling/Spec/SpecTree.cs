@@ -36,9 +36,10 @@ public sealed class SpecTree {
   /// <summary>
   /// The files, by path under the root, that are checked data rather than spec documents: the type
   /// registry's <c>types/builtin.yaml</c>, <c>types/aliases.yaml</c> and <c>types/families.yaml</c> (#133),
-  /// which <c>Polypiler.Core.Types.TypeSpec</c> reads and the registry tests check.
+  /// which <c>Polypiler.Core.Types.TypeSpec</c> reads and the registry tests check; and <c>catalog/reserved-words.yaml</c>,
+  /// the reserved words of the catalogue's name mapping (#601), which <c>Polypiler.Catalog</c> embeds and reads.
   /// </summary>
-  public static IReadOnlyList<string> DataPaths { get; } = ["types/aliases.yaml", "types/builtin.yaml", "types/families.yaml"];
+  public static IReadOnlyList<string> DataPaths { get; } = ["catalog/reserved-words.yaml", "types/aliases.yaml", "types/builtin.yaml", "types/families.yaml"];
 
   private SpecTree(string root, string repositoryRoot, IReadOnlyList<SpecDocument> documents, IReadOnlyList<Diagnostic> unreadable) {
     this.Root = root;
