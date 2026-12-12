@@ -35,6 +35,7 @@ Probe programs and recorded output a record measured live under `docs/adr/eviden
 | [0062](0062-z80-8080-routine-oracle.md) | The routine-level oracle of the Z80 and the Intel 8080: kosarev's `z80` package behind a driver process | accepted | [#1057](https://github.com/Hawkynt/Polypiler/issues/1057) |
 | [0100](0100-dir-representation.md) | DIR is block parameters in a mutable arena, one object model with BIR | accepted | [#2205](https://github.com/Hawkynt/Polypiler/issues/2205) |
 | [0200](0200-fact-confidence.md) | Fact confidence: Guarded and Observed, each scoped to where it holds | accepted | [#2219](https://github.com/Hawkynt/Polypiler/issues/2219) |
+| [0201](0201-dir-memory-dependencies.md) | Memory dependencies on DIR are MemorySSA over effect partitions, built on demand | accepted | [#2215](https://github.com/Hawkynt/Polypiler/issues/2215) |
 | [0300](0300-static-types-first.md) | Static types first, dynamic last: one inference framework, semantics tables per language, `object` plus helpers before `dynamic` | accepted | [#1577](https://github.com/Hawkynt/Polypiler/issues/1577) |
 | [0301](0301-runtime-synthesis.md) | Runtime synthesis in the middle end: backends declare primitives, representations, costs and conventions | accepted | [#2231](https://github.com/Hawkynt/Polypiler/issues/2231) |
 | [0302](0302-capability-levels.md) | Six capability levels: representable, native, legalizable, profitable, feasible, observable | accepted | [#2198](https://github.com/Hawkynt/Polypiler/issues/2198) |
