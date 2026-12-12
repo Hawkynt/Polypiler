@@ -1,0 +1,22 @@
+fn at(a: i32[], i: i32) -> i32 {
+entry:
+  r = load_element.i32 a, i
+  return r
+}
+
+fn put(a: i32[], i: i32) -> i32 {
+entry:
+  store_element a, i, 42:i32
+  r = load_element.i32 a, i
+  return r
+}
+
+fn swap_first(a: i32[], i: i32) -> i32 {
+entry:
+  x = load_element.i32 a, 0
+  y = load_element.i32 a, i
+  store_element a, 0, y
+  store_element a, i, x
+  z = load_element.i32 a, 0
+  return z
+}

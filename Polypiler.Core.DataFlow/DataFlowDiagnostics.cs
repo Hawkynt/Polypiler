@@ -9,6 +9,10 @@ namespace Polypiler.Core.DataFlow;
 /// </summary>
 public static class DataFlowDiagnostics {
 
+  /// <summary><c>PLY4105</c>: a run of <see cref="DirInterpreter"/> that needs more steps than its budget. Arguments: the budget, the function.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor Budget = new("PLY4105", DiagnosticSeverity.Error, ExitCode.InternalError, "DIR interpreter step budget of {0} exhausted in '{1}'", "dataflow.dir.budget");
+
   /// <summary><c>PLY4106</c>: DIR text that does not parse. Arguments: the line, the reason.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor Syntax = new("PLY4106", DiagnosticSeverity.Error, ExitCode.InvalidSource, "DIR text line {0}: {1}", "dataflow.dir.syntax");
@@ -19,6 +23,13 @@ public static class DataFlowDiagnostics {
   /// <returns>The diagnostic, at the line.</returns>
   public static Diagnostic SyntaxAt(int line, string reason)
     => Syntax.At(string.Format(CultureInfo.InvariantCulture, Syntax.MessageFormat, line, reason), line: line);
+
+  /// <summary>The diagnostic of a run that exhausted its budget.</summary>
+  /// <param name="budget">The most steps the run could take.</param>
+  /// <param name="function">The function running when the budget ran out.</param>
+  /// <returns>The diagnostic.</returns>
+  public static Diagnostic BudgetExhausted(long budget, string function)
+    => Budget.At(string.Format(CultureInfo.InvariantCulture, Budget.MessageFormat, budget, function));
 
 }
 

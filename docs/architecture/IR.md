@@ -87,6 +87,18 @@ parameter. Bytes of another version, or damaged bytes, are refused.
 qualified types, and `IrHostOp.Open` (whose result is a class of the library), arrive with the conversions
 of [#2208](https://github.com/Hawkynt/Polypiler/issues/2208), which bring the module's declarations.
 
+**Running DIR.** `DirInterpreter.Run(module, function, arguments, options)` runs a function of a
+`DirModule`, a named set of functions that calls resolve against. It has no arithmetic of its own: each
+instruction is evaluated as the tree node of the same name over its arguments by
+`IrInterpreter.Semantics`, so every operator, trap and host effect is the tree interpreter's. The DIR
+interpreter adds block parameters, terminators and a step budget: each instruction and each terminator is
+one step, and a run that needs more than `DirInterpreterOptions.MaxSteps` is refused with `PLY4105` ("DIR
+interpreter step budget of <n> exhausted in '<function>'"). A `trap` terminator raises
+`IrTrap.InvalidOperation`. An indirect jump is refused: a machine address means something only at the
+machine level. Values cross the boundary as they cross `IrInterpreter.Call`. The fixtures of
+`tests/fixtures/dataflow` each have a C# tree equivalent beside them, and every function agrees with
+`IrInterpreter` on it.
+
 ## Core data model
 
 - **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes; nothing converts to or from it yet (see [IR levels](#ir-levels)).
