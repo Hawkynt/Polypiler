@@ -12,7 +12,10 @@ namespace Polypiler.Core.IR;
 /// <see cref="IrIntrinsicOp.WithLimb"/>, and computes on <c>byte</c> and <c>bool</c> alone: every
 /// operation takes values within a byte, and a result that may leave it is cut back to a byte at once,
 /// so that a target computes each as one operation on its narrowest integer and the legalization of
-/// such a profile finds nothing in a helper to replace. Signed values are their unsigned patterns,
+/// such a profile finds nothing in a helper to replace. The operations are those of the nibble tables
+/// of DOS Batch (ADR 0303): sum, difference, the bitwise operations, shifts and comparisons; a
+/// product of two limbs is shifted in and added, and the width, which divides 8, takes the place of a
+/// division by it. Signed values are their unsigned patterns,
 /// the sign the top bit of the top limb. The algorithms are those of multiple-precision arithmetic
 /// (D. E. Knuth, The Art of Computer Programming, vol. 2, section 4.3.1): carries and borrows from the
 /// lowest limb up, the schoolbook product, and the division bit by bit, which restores. The traps are
@@ -52,6 +55,24 @@ public static partial class HelperOperations {
     }
 
     return high;
+  }
+
+  /// <summary>The low limb of the product of two limbs: shifted in bit by bit and added, the bits above the width dropped.</summary>
+  /// <param name="left">The first factor, a limb.</param>
+  /// <param name="right">The second factor, a limb.</param>
+  /// <param name="width">The limb width, 1 to 8.</param>
+  public static byte LimbProductLow(byte left, byte right, byte width) {
+    var mask = LimbMask(width);
+    byte low = 0;
+    var bit = width;
+    while (bit > 0) {
+      bit--;
+      low = (byte)((byte)(low << 1) & mask);
+      if (((right >> bit) & 1) != 0)
+        low = (byte)((byte)(low + left) & mask);
+    }
+
+    return low;
   }
 
 
@@ -197,8 +218,9 @@ public static partial class HelperOperations {
   public static uint ShiftLeftLimbs32(uint value, byte count, byte width) {
     count = (byte)(count & 31);
     var mask = LimbMask(width);
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    // The width divides 8, so the bits within a limb are the count's lowest bits and the rest whole limbs.
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     uint moved = 0;
     for (var at = whole; at < 32; at = (byte)(at + width))
       moved = IntrinsicWithLimb32(moved, at, width, IntrinsicLimb32(value, (byte)(at - whole), width));
@@ -228,8 +250,8 @@ public static partial class HelperOperations {
     count = (byte)(count & 31);
     var mask = LimbMask(width);
     var fill = arithmetic && IsNegativeLimbs32(value, width) ? mask : (byte)0;
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     var rest = (byte)(32 - whole);
     uint moved = 0;
     for (byte at = 0; at < 32; at = (byte)(at + width))
@@ -239,12 +261,11 @@ public static partial class HelperOperations {
 
     uint result = 0;
     var carry = (byte)((byte)(fill << (byte)(width - bits)) & mask);
-    var index = (byte)(32 / width);
-    while (index > 0) {
-      index--;
-      var at = (byte)(index * width);
-      var limb = IntrinsicLimb32(moved, at, width);
-      result = IntrinsicWithLimb32(result, at, width, (byte)((byte)(limb >> bits) | carry));
+    var top = (byte)32;
+    while (top > 0) {
+      top = (byte)(top - width);
+      var limb = IntrinsicLimb32(moved, top, width);
+      result = IntrinsicWithLimb32(result, top, width, (byte)((byte)(limb >> bits) | carry));
       carry = (byte)((byte)(limb << (byte)(width - bits)) & mask);
     }
 
@@ -284,7 +305,7 @@ public static partial class HelperOperations {
         var at = (byte)(i + j);
         var b = IntrinsicLimb32(right, j, width);
         var high = LimbProductHigh(a, b, width);
-        var low = (byte)((byte)(a * b) & mask);
+        var low = LimbProductLow(a, b, width);
         // low + the limb of the result + the carry, each sum's carry into the high limb, which cannot overflow.
         var limb = IntrinsicLimb32(product, at, width);
         if (low > (byte)(mask - limb))
@@ -624,8 +645,9 @@ public static partial class HelperOperations {
   public static ulong ShiftLeftLimbs64(ulong value, byte count, byte width) {
     count = (byte)(count & 63);
     var mask = LimbMask(width);
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    // The width divides 8, so the bits within a limb are the count's lowest bits and the rest whole limbs.
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     ulong moved = 0;
     for (var at = whole; at < 64; at = (byte)(at + width))
       moved = IntrinsicWithLimb64(moved, at, width, IntrinsicLimb64(value, (byte)(at - whole), width));
@@ -655,8 +677,8 @@ public static partial class HelperOperations {
     count = (byte)(count & 63);
     var mask = LimbMask(width);
     var fill = arithmetic && IsNegativeLimbs64(value, width) ? mask : (byte)0;
-    var whole = (byte)((byte)(count / width) * width);
-    var bits = (byte)(count % width);
+    var bits = (byte)(count & (byte)(width - 1));
+    var whole = (byte)(count - bits);
     var rest = (byte)(64 - whole);
     ulong moved = 0;
     for (byte at = 0; at < 64; at = (byte)(at + width))
@@ -666,12 +688,11 @@ public static partial class HelperOperations {
 
     ulong result = 0;
     var carry = (byte)((byte)(fill << (byte)(width - bits)) & mask);
-    var index = (byte)(64 / width);
-    while (index > 0) {
-      index--;
-      var at = (byte)(index * width);
-      var limb = IntrinsicLimb64(moved, at, width);
-      result = IntrinsicWithLimb64(result, at, width, (byte)((byte)(limb >> bits) | carry));
+    var top = (byte)64;
+    while (top > 0) {
+      top = (byte)(top - width);
+      var limb = IntrinsicLimb64(moved, top, width);
+      result = IntrinsicWithLimb64(result, top, width, (byte)((byte)(limb >> bits) | carry));
       carry = (byte)((byte)(limb << (byte)(width - bits)) & mask);
     }
 
@@ -711,7 +732,7 @@ public static partial class HelperOperations {
         var at = (byte)(i + j);
         var b = IntrinsicLimb64(right, j, width);
         var high = LimbProductHigh(a, b, width);
-        var low = (byte)((byte)(a * b) & mask);
+        var low = LimbProductLow(a, b, width);
         // low + the limb of the result + the carry, each sum's carry into the high limb, which cannot overflow.
         var limb = IntrinsicLimb64(product, at, width);
         if (low > (byte)(mask - limb))

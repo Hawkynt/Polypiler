@@ -131,6 +131,21 @@ public sealed class NarrowIntegerLegalizationTests {
     Agree(module, lists, 8);
   }
 
+  /// <summary>
+  /// The runtime library computes with the operations of the nibble tables of DOS Batch alone (ADR 0303):
+  /// no helper multiplies, divides or takes a remainder of bytes, which no table of that profile computes.
+  /// </summary>
+  [Test]
+  public void TheLibrary_NeitherMultipliesNorDividesBytes() {
+    var helpers = HelperHarness.Library.Functions.Where(function => function.Name.Contains("Limb", StringComparison.Ordinal)).ToList();
+    Assert.That(helpers, Has.Count.GreaterThan(20));
+    var found = helpers.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrBinary>()
+        .Where(binary => binary.Op is IrBinaryOp.Multiply or IrBinaryOp.Divide or IrBinaryOp.Remainder)
+        .Select(binary => $"{function.Name}: {binary.Op}"))
+      .ToList();
+    Assert.That(found, Is.Empty);
+  }
+
   /// <summary>An operation whose operands lie within a byte is one of the narrowest integer, which the profile keeps; one wider is a call.</summary>
   [Test]
   public void AnOperationOnBytes_IsKept() {
