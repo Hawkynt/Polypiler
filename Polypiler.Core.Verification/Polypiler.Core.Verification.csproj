@@ -29,6 +29,7 @@
     <EmbeddedResource Include="Runners\Node\images.mjs.txt" LogicalName="Polypiler.Core.Verification.Runners.Node.images.mjs.txt" />
     <EmbeddedResource Include="Runners\Perl\driver.txt" LogicalName="Polypiler.Core.Verification.Runners.Perl.driver.txt" />
     <EmbeddedResource Include="Runners\Ruby\driver.txt" LogicalName="Polypiler.Core.Verification.Runners.Ruby.driver.txt" />
+    <EmbeddedResource Include="Runners\Php\driver.php" LogicalName="Polypiler.Core.Verification.Runners.Php.driver.php" />
     <EmbeddedResource Include="..\tests\support\JvmHarness\JvmHarness.java" LogicalName="Polypiler.Core.Verification.Oracles.Jvm.Harness.JvmHarness.java" Link="Oracles\Jvm\Harness\JvmHarness.java" />
   </ItemGroup>
 

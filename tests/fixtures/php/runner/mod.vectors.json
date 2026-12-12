@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "fixture": "php/runner/mod",
+  "provenance": {
+    "kind": "published",
+    "source": "PHP manual, Arithmetic Operators: the result of % has the sign of the dividend; modulo by 0 throws DivisionByZeroError",
+    "detail": "images written by hand from the manual's rules, checked on the pinned php",
+    "generatedBy": "hand"
+  },
+  "export": "f",
+  "signature": {
+    "parameters": [ { "name": "a", "type": "i64" }, { "name": "b", "type": "i64" } ],
+    "result": "i64"
+  },
+  "vectors": [
+    { "name": "-7 % 3", "input": { "hex": "f9ffffffffffffff0300000000000000" }, "expected": { "hex": "ffffffffffffffff" } },
+    { "name": "7 % -3", "input": { "hex": "0700000000000000fdffffffffffffff" }, "expected": { "hex": "0100000000000000" } },
+    { "name": "1 % 0", "input": { "hex": "01000000000000000000000000000000" }, "expectedTrap": "divide-by-zero" }
+  ]
+}

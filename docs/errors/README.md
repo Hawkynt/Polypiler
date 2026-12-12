@@ -413,6 +413,18 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY2172](PLY2172.md) | error | 3 (UnsupportedConstruct) | `functions '<first>' and '<second>' collide as '<name>'` | #690 |
 | [PLY2173](PLY2173.md) | error | 3 (UnsupportedConstruct) | `profile setting '<setting>' is missing or invalid: <reason>` | #690 |
 
+## PLY2400–PLY2499 · php
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY2491](PLY2491.md) | error | 6 (TargetBuildFailure) | `PHP syntax check failed: <message> in <file>:<line>` | #727 |
+| [PLY2492](PLY2492.md) | error | 7 (OracleFailure) | `php exited with <code>: <stderr>` | #727 |
+| [PLY2494](PLY2494.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #727 |
+| [PLY2495](PLY2495.md) | error | 7 (OracleFailure) | `'<export>': <reason>` | #727 |
+| [PLY2496](PLY2496.md) | error | 1 (EnvironmentError) | `the php build has <n>-byte integers; 8 are required` | #727 |
+| [PLY2497](PLY2497.md) | error | 6 (TargetBuildFailure) | `composer: <message>` | #727 |
+| [PLY2498](PLY2498.md) | error | 5 (SemanticMismatch) | `phpunit: <failed> of <total> tests failed` | #727 |
+
 ## PLY2500–PLY2599 · ruby
 
 | Code | Severity | Exit code | Message | Owner |

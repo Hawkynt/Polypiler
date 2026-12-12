@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "fixture": "php/runner/mismatch",
+  "provenance": {
+    "kind": "published",
+    "source": "PHP manual, Arithmetic Operators: the result of % has the sign of the dividend; modulo by 0 throws DivisionByZeroError",
+    "detail": "one expectation is wrong on purpose: f(-7, 3) is -1, not 2",
+    "generatedBy": "hand"
+  },
+  "export": "f",
+  "signature": {
+    "parameters": [
+      {
+        "name": "a",
+        "type": "i64"
+      },
+      {
+        "name": "b",
+        "type": "i64"
+      }
+    ],
+    "result": "i64"
+  },
+  "vectors": [
+    {
+      "name": "-7 % 3, expected wrongly as 2",
+      "input": {
+        "hex": "f9ffffffffffffff0300000000000000"
+      },
+      "expected": {
+        "hex": "0200000000000000"
+      }
+    }
+  ]
+}
