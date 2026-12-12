@@ -89,6 +89,7 @@ public sealed class DirTextTests {
   [TestCase("x = convert_wrap.i64 a\n  y = convert_saturate.u8 x\n  z = convert_trap.f64 5:i32", TestName = "Conversion")]
   [TestCase("x = call.i32 @g(a, 2:i64, true)\n  call @h()", TestName = "Call")]
   [TestCase("x = load_element.i32 arr, a\n  store_element arr, 0, x", TestName = "Load and store")]
+  [TestCase("x = array_length.i32 arr\n  y = new_array.i64[] x\n  z = new_array.u8[] 4", TestName = "Length and new array")]
   [TestCase("x = host_arguments.str[]\n  host_writeoutput s", TestName = "Host")]
   public void EachOperationFamily_RoundTrips(string instructions)
     => AssertRoundTrip($"fn f(a: i32, arr: i32[], s: str) {{\nentry:\n  {instructions}\n  return\n}}");

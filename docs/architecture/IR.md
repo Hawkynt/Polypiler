@@ -35,8 +35,9 @@ dispatch loop; the round trip of [#2210](https://github.com/Hawkynt/Polypiler/is
   float, carried as `IrConst` carries it) is one value per type and value, usable in every block.
 - **Instructions (`DirInstruction`):** an operation of the tree with its arguments and the result type.
   The operations are `DirBinary` (`IrBinaryOp`), `DirUnary`, `DirConvert` (`IrConversion`), `DirIntrinsic`
-  (`IrIntrinsicOp`), `DirCall`, `DirLoadElement`/`DirStoreElement` (as `IrArrayLoad`/`IrStore`) and `DirHost`
-  (`IrHostOp`). Each means exactly the tree operation of the same name.
+  (`IrIntrinsicOp`), `DirCall`, `DirLoadElement`/`DirStoreElement` (as `IrArrayLoad`/`IrStore`), `DirArrayLength`/`DirNewArray` (as
+  `IrArrayLength`/`IrNewArray`) and `DirHost` (`IrHostOp`). Each means exactly the tree operation of the same
+  name. A value keeps its origins (`OriginsOf`): the tree node it was converted from, with its source location.
 - **Terminators:** `DirJump`, `DirBranch`, `DirSwitch`, `DirIndirectJump` (targets as edges, or unresolved),
   `DirReturn` and `DirTrap`. Every edge passes one argument per parameter of its target.
 - **Edits:** `ReplaceUses` records an alias that every read resolves. `RemoveParameter` also removes the
@@ -68,6 +69,7 @@ exit(r: i32): return r
   `shr_logical`, `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `neg`, `not`. Checked and logical forms carry a suffix,
   such as `add_checked` or `logical_and`.
 - Conversions are `convert_wrap`, `convert_trap` and `convert_saturate`.
+- Arrays are `load_element`, `store_element`, `array_length` and `new_array`.
 - Intrinsics are the lower-case `IrIntrinsicOp` name (`popcount`). Host operations are `host_` and the
   lower-case `IrHostOp` name (`host_writeoutput`).
 
@@ -86,6 +88,17 @@ parameter. Bytes of another version, or damaged bytes, are refused.
 `variant`, `str`, and pointers, arrays, spans, memories and optionals of those. Declared, tagged and
 qualified types, and `IrHostOp.Open` (whose result is a class of the library), arrive with the conversions
 of [#2208](https://github.com/Hawkynt/Polypiler/issues/2208), which bring the module's declarations.
+
+**From the tree.** `TreeToDir.Convert(module, function, diagnostics)` builds DIR by SSA construction
+(Braun et al., CC 2013): structured statements become blocks and terminators; a local the function changes
+becomes SSA values, with a block parameter where definitions meet and trivial parameters removed. A local
+whose address is taken stays memory: a region of one element (`arrayof`), read and written by element, its
+address `pin` of the region. Every instruction keeps the origins of its expression, or of its statement.
+`TreeToDir.Convert(module, diagnostics)` converts a module, leaving out a function whose calls reach one
+that stays a tree. A function with a construct DIR has no operation for (a lambda, `try`, `throw`, a
+reference, a global, a string, an object, a collection, a sequence, `await`) stays a tree with `PLY4107`
+("'<function>' stays a tree: <construct> has no DIR form yet"); it is never converted in part. Of the 1 829
+functions of the C# files of `tests/fixtures/prototype`, 1 416 (77.4 %) convert.
 
 **Running DIR.** `DirInterpreter.Run(module, function, arguments, options)` runs a function of a
 `DirModule`, a named set of functions that calls resolve against. It has no arithmetic of its own: each

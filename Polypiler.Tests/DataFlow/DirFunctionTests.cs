@@ -144,6 +144,23 @@ public sealed class DirFunctionTests {
   }
 
   /// <summary>A clone changes independently of the original, and numbers its values and blocks the same.</summary>
+  /// <summary>A value keeps the origins recorded for it, also in a clone; a value with none has none.</summary>
+  [Test]
+  public void Origins_AreKeptPerValue() {
+    var function = DirText.Parse(DirTextTests.Sum);
+    var value = function.InstructionsOf(function.Blocks[2])[0];
+    var origins = new Origin[] { new SourceSpan(0, 1, 2, 1, 9), new Synthetic("p") };
+    function.SetOrigins(value, origins);
+    var clone = function.Clone();
+    Assert.Multiple(() => {
+      Assert.That(function.OriginsOf(value), Is.EqualTo(origins));
+      Assert.That(clone.OriginsOf(value), Is.EqualTo(origins));
+      Assert.That(function.OriginsOf(function.Parameters[0]), Is.Empty);
+      Assert.That(() => function.SetOrigins(value, null!), Throws.ArgumentNullException);
+      Assert.That(() => function.SetOrigins(new DirValue(999), []), Throws.ArgumentException);
+    });
+  }
+
   [Test]
   public void Clone_IsIndependent() {
     var function = Sum();

@@ -22,14 +22,14 @@ namespace Polypiler.Core.DataFlow;
 public static class DirFormat {
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
-  public const int Version = 1;
+  public const int Version = 2;
 
   private static readonly byte[] _magic = "PLYDIRFN"u8.ToArray();
 
   private const int HashSize = 32;
 
   private enum OperationTag : byte {
-    Binary, Unary, Convert, Intrinsic, Call, LoadElement, StoreElement, Host
+    Binary, Unary, Convert, Intrinsic, Call, LoadElement, StoreElement, Host, ArrayLength, NewArray
   }
 
   private enum TerminatorTag : byte {
@@ -218,6 +218,12 @@ public static class DirFormat {
       case DirStoreElement:
         writer.Write((byte)OperationTag.StoreElement);
         break;
+      case DirArrayLength:
+        writer.Write((byte)OperationTag.ArrayLength);
+        break;
+      case DirNewArray:
+        writer.Write((byte)OperationTag.NewArray);
+        break;
       default:
         writer.Write((byte)OperationTag.Host);
         writer.Write((int)((DirHost)operation).Op);
@@ -234,6 +240,8 @@ public static class DirFormat {
     OperationTag.LoadElement => DirLoadElement.Instance,
     OperationTag.StoreElement => DirStoreElement.Instance,
     OperationTag.Host => new DirHost(Defined<IrHostOp>(reader.ReadInt32())),
+    OperationTag.ArrayLength => DirArrayLength.Instance,
+    OperationTag.NewArray => DirNewArray.Instance,
     var tag => throw new InvalidDataException($"The DIR function has an operation of unknown kind {(int)tag}.")
   };
 

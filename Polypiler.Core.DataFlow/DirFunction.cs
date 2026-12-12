@@ -34,6 +34,7 @@ public sealed class DirFunction {
     public DirValue[] Arguments = [];
     public long Bits;
     public int Alias = -1;
+    public IReadOnlyList<Origin> Origins = [];
 
     public ValueData Copy() => (ValueData)this.MemberwiseClone();
   }
@@ -242,6 +243,21 @@ public sealed class DirFunction {
     return data.Kind == DirValueKind.Instruction
       ? new DirInstruction(value, data.Operation!, data.Type, [.. data.Arguments.Select(this.Resolve)])
       : throw new ArgumentException($"{value} is not defined by an instruction.", nameof(value));
+  }
+
+  /// <summary>Where a value came from: the tree expression or statement it was converted from, with its source location (ADR 0100).</summary>
+  /// <param name="value">The value.</param>
+  /// <returns>The origins, in order; empty when nothing recorded any.</returns>
+  public IReadOnlyList<Origin> OriginsOf(DirValue value) => this.Value(value).Origins;
+
+  /// <summary>Records where a value came from, in place of what was recorded before.</summary>
+  /// <param name="value">The value.</param>
+  /// <param name="origins">The origins, in order.</param>
+  /// <exception cref="ArgumentException">The value is not one of the function.</exception>
+  public void SetOrigins(DirValue value, IReadOnlyList<Origin> origins) {
+    var data = this.Value(value);
+    ArgumentNullException.ThrowIfNull(origins);
+    data.Origins = [.. origins];
   }
 
   /// <summary>Makes every use of a value read another one instead, now and after: an alias every read resolves.</summary>
