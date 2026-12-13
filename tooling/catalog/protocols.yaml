@@ -1,0 +1,8 @@
+# The vector protocols of catalog import (#600): how the values of a vector block are applied. 'direct'
+# (one call, arguments in, result out) is always registered and is not listed. An import issue that
+# introduces another protocol (a seeded sequence, an image in and out, a round trip, an expected error)
+# adds it here with its description and one binding row {id, export, protocol} per export that uses it;
+# the catalogue schema of #50 is not extended. A block naming a protocol absent here is PLY0903.
+schema: 1
+protocols: []
+bindings: []

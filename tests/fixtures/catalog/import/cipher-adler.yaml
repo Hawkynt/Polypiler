@@ -1,0 +1,28 @@
+# Adler-32 of the Cipher corpus at its pin: the five embedded test cases, read by running the file
+# out of process, and one value of RFC 1950 (#600, scenario 1).
+schema: 1
+family: cipher-checksum
+repository: Hawkynt/Hawkynt.github.io
+issue: CAT-IMP-CIPHER-CHECKSUM
+take: [identity, vectors, source]
+entries:
+  - id: checksum.adler32
+    title: Adler-32
+    aliases: [adler]
+    tags: [checksum, zlib]
+    summary: Adler-32 checksum as used by zlib
+    path: Cipher/algorithms/checksum/adler.js
+    language: javascript
+    profile: node-es2022
+    exports: [{name: adler32, signature: "(bytes: u8[]) -> u32"}]
+    variants: []
+    requires: [TYPES.u32]
+    determinism: deterministic
+    exactness: bit-exact
+    obligations: []
+    merge: none
+    status: draft
+    vectors:
+      - {extractor: cipher-node, export: adler32, algorithm: "Adler-32"}
+      - {extractor: published, export: adler32, reference: "RFC 1950 §8.2; zlib adler32",
+         values: [{input: "616263", output: "024D0127"}]}

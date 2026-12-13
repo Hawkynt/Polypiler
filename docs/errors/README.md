@@ -192,6 +192,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | --- | --- | --- | --- | --- |
 | [PLY0900](PLY0900.md) | error | 1 (EnvironmentError) | `<subject> violates rule '<rule>': <detail>` | CAT-MODEL |
 | [PLY0902](PLY0902.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' is stale or inconsistent: <reason>` | CAT-STORE |
+| [PLY0903](PLY0903.md) | error | 1 (EnvironmentError) | `import of '<id>' failed: <reason>` | CAT-IMPORT-TOOL |
+| [PLY0904](PLY0904.md) | error | 8 (LicenseBlocker) | `'<id>': '<path>' is <reference-only\|denied\|undetermined> under licence '<licence>'; taking '<identity\|source\|merge: source>' is not permitted` | CAT-IMPORT-TOOL |
+| [PLY0905](PLY0905.md) | error | 1 (EnvironmentError) | `'<id>' is already defined by family '<family>' (<descriptor>) \| '<id>': vector for input <hex> is <hex> here and <hex> in family '<family>'` | CAT-IMPORT-TOOL |
+| [PLY0909](PLY0909.md) | error | 1 (EnvironmentError) | `'<id>' is normative but has no vector of origin 'published' or 'independent'` | CAT-IMPORT-TOOL |
 | [PLY0950](PLY0950.md) | error | 8 (LicenseBlocker) | `'<path>' has no licence audit record` | ADP-NCNN-LICENCE |
 
 ## PLY1000–PLY1099 · csharp
