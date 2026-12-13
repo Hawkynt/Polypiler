@@ -50,7 +50,8 @@ written:
 | `targets file 'targets.json' …` | the targets file is not JSON, has no `targets` list, or has a row without ID, language, profile or a gate state |
 
 The built index is then loaded through `CatalogLoader` with the licence policy; a model rule it breaks is reported as
-`PLY0900` and nothing is written. With `--check`, the reasons for an index on disk that is not the rebuild are, per
+`PLY0900` and nothing is written. Last it is held to the [naming rules](naming.md#naming-rules-of-a-catalogue): two
+entries with one target name, or an ID that is also a namespace, are `PLY0908`, and nothing is written. With `--check`, the reasons for an index on disk that is not the rebuild are, per
 entry in ID order, `entry '<id>' is missing from the index`, `entry '<id>' has no document` and
 `entry '<id>' differs from its document`; when the entries agree but the bytes do not, `index is not in canonical
 form`; without a file, `index does not exist`. A `--spec` folder that does not exist is `PLY0004`, an index that cannot

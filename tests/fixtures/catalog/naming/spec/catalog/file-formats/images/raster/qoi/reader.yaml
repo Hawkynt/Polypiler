@@ -1,0 +1,30 @@
+id: CATALOG.file-formats.images.raster.qoi.reader
+title: QOI image reader
+version: 1
+status: draft
+owner: Hawkynt
+issue: CAT-NAMING
+tests: []
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  algorithm: file-formats.images.raster.qoi.reader
+  summary: QOI image reader, a naming fixture whose source and vector stand in for the real ones
+  source:
+    repository: Hawkynt/Hawkynt.github.io
+    commit: b3a8a8e92cbca83475986391c3cac56f0b185d29
+    path: Cipher/algorithms/checksum/adler.js
+    language: LANGUAGES.javascript
+  exports: [{name: run, signature: "(bytes: u8[]) -> u32"}]
+  variants: []
+  requires: [TYPES.u32]
+  vectors:
+    - {export: run, input: "", output: "00000001", origin: independent, reference: "naming fixture"}
+  determinism: deterministic
+  exactness: exact
+  licence: LGPL-3.0-or-later
+  redistribution: notice-required
+  obligations: [{kind: notice, text: "keep the LGPL-3.0-or-later notice of the source", appliesTo: all}]
+  artifacts: [{kind: notice, path: LICENSE}]
