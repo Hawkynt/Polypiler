@@ -7,20 +7,19 @@ namespace Polypiler.Core.Frontends.Batch;
 public static partial class BatchFrontend {
 
   private static void CheckDecimalTextOperands(IReadOnlyList<Instruction> instructions, int[][] edges, int[] reachable,
-    IrSwitchSection[] sections, IrLocal[] storage, IrLocal pc) {
+    Dictionary<int, IrStmt[]> bodies, IrLocal[] storage) {
     var checks = reachable.Where(index => instructions[index] is Assignment { DecimalTextOperands: not null }).ToArray();
     if (checks.Length == 0)
       return;
 
     // A literal and any copy of a representable value are representable. This also discharges
     // unchanged operands in large loops and scope saves without traversing each iteration.
-    var possiblyMinimum = PossiblyMinimumLocals(sections, pc);
+    var possiblyMinimum = PossiblyMinimumLocals(bodies.Values);
     checks = checks.Where(index => ((Assignment)instructions[index]).DecimalTextOperands!.Any(possiblyMinimum.Contains)).ToArray();
     if (checks.Length == 0)
       return;
 
     var needed = PredecessorsOfChecks(edges, reachable, checks);
-    var bodies = sections.ToDictionary(section => (int)section.Labels[0], section => section.Body);
     var initial = storage.ToDictionary(local => local, _ => 0);
     var pending = new Stack<(int Index, Dictionary<IrLocal, int> Values)>([(0, initial)]);
     var remaining = _maxExpandedInstructions;
@@ -39,8 +38,8 @@ public static partial class BatchFrontend {
             if (!values.TryGetValue(operand, out var value) || value == int.MinValue)
               throw new Refusal(instruction.Line, "expanded operand can exceed the SET /A decimal magnitude limit");
 
-        foreach (var statement in bodies[index].Statements)
-          if (statement is IrAssign assignment && assignment.Local != pc) {
+        foreach (var statement in bodies[index])
+          if (statement is IrAssign assignment) {
             if (ConstantValue(assignment.Value, values) is { } value)
               values[assignment.Local] = value;
             else
@@ -60,12 +59,10 @@ public static partial class BatchFrontend {
     }
   }
 
-  private static HashSet<IrLocal> PossiblyMinimumLocals(IrSwitchSection[] sections, IrLocal pc) {
+  private static HashSet<IrLocal> PossiblyMinimumLocals(IEnumerable<IrStmt[]> bodies) {
     var unsafeLocals = new HashSet<IrLocal>();
     var copies = new Dictionary<IrLocal, List<IrLocal>>();
-    foreach (var assignment in sections.SelectMany(section => section.Body.Statements).OfType<IrAssign>()) {
-      if (assignment.Local == pc)
-        continue;
+    foreach (var assignment in bodies.SelectMany(body => body).OfType<IrAssign>()) {
       if (assignment.Value is IrLocalRef reference) {
         if (!copies.TryGetValue(reference.Local, out var destinations)) {
           destinations = [];
