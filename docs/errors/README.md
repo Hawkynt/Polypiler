@@ -551,6 +551,11 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3703](PLY3703.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-X86-DECODE-CORE |
 | [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
 | [PLY3705](PLY3705.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable` | ISA-X86-DECODE-EXT |
+| [PLY3780](PLY3780.md) | error | 4 (InvalidSource) | `assembler syntax: <reason>` | #1684 |
+| [PLY3781](PLY3781.md) | error | 3 (UnsupportedConstruct) | `assembler construct '<name>' is outside the accepted subset` | #1684 |
+| [PLY3782](PLY3782.md) | error | 4 (InvalidSource) | `'<mnemonic>' is not a known x86 mnemonic` | #1684 |
+| [PLY3783](PLY3783.md) | error | 4 (InvalidSource) | `symbol '<name>' is not defined \| symbol '<name>' is defined twice (first at line <line>)` | #1684 |
+| [PLY3784](PLY3784.md) | error | 3 (UnsupportedConstruct) | `'<file>' parsed as x86 assembler text (<n> line(s)); assembling it to machine code is not supported yet (#912)` | #1684 |
 
 ## PLY3800–PLY3899 · arm
 

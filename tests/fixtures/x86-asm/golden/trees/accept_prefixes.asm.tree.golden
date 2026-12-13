@@ -1,0 +1,11 @@
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:9, Statement: AsmInstruction(At: 2:9, Mnemonic: "stosd", Prefixes: ["rep"]))
+  AsmLine(At: 3:9, Statement: AsmInstruction(At: 3:9, Mnemonic: "cmpsb", Prefixes: ["repe"]))
+  AsmLine(At: 4:9, Statement: AsmInstruction(At: 4:9, Mnemonic: "scasw", Prefixes: ["repz"]))
+  AsmLine(At: 5:9, Statement: AsmInstruction(At: 5:9, Mnemonic: "scasb", Prefixes: ["repne"]))
+  AsmLine(At: 6:9, Statement: AsmInstruction(At: 6:9, Mnemonic: "lodsb", Prefixes: ["repnz"]))
+  AsmLine(At: 7:9, Statement: AsmInstruction(At: 7:9, Mnemonic: "add", Operands: [AsmMemory(At: 7:18, Base: "eax", Relative: false, Scale: 1), AsmRegisterOperand(At: 7:25, Name: "ebx", Width: 32)], Prefixes: ["lock"]))
+  AsmLine(At: 8:9, Statement: AsmInstruction(At: 8:9, Mnemonic: "xadd", Operands: [AsmMemory(At: 8:19, Base: "ecx", Relative: false, Scale: 1), AsmRegisterOperand(At: 8:26, Name: "edx", Width: 32)], Prefixes: ["lock"]))
+  AsmLine(At: 9:9, Statement: AsmInstruction(At: 9:9, Prefixes: ["rep"]))
+  AsmLine(At: 10:9, Statement: AsmInstruction(At: 10:9, Mnemonic: "stosb"))

@@ -1,0 +1,23 @@
+     1                                  ; Data directives, equ, times and the location counters.
+     2                                  bits 32
+     3                                  org 0x1000
+     4                                  section .text
+     5 00000000 EB46                    start:  jmp short past
+     6 00000002 48656C6C6F2C20776F-     message: db "Hello, world", 13, 10, 0
+     6 0000000B 726C640D0A00       
+     7                                  length  equ $ - message
+     8 00000011 736179202268692200      quote:  db 'say "hi"', 0
+     9 0000001A 0100FFFFFFFF6162        words:  dw 1, 0xffff, -1, 'ab'
+    10 00000022 0F000000[02000000]-     dwords: dd length, message, $$, start + 4
+    10 0000002A [00000000]-        
+    10 0000002E [04000000]         
+    11 00000032 F0DEBC9A7856341201-     quads:  dq 0x123456789abcdef0, 1,
+    11 0000003B 00000000000000     
+    12 00000042 90<rep 3h>                      times 3 db 0x90
+    13 00000045 90<rep 2h>                      times 2 nop
+    14 00000047 90                              align 4
+    15                                          align 8, db 0
+    16 00000048 C3                      past:   ret
+    17                                  section .bss
+    18 00000000 <res 40h>               buffer: resb 64
+    19 00000040 <res 40h>               table:  resd 16
