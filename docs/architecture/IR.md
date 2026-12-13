@@ -26,7 +26,7 @@ dispatch loop; the round trip of [#2210](https://github.com/Hawkynt/Polypiler/is
 
 ## DIR
 
-`Polypiler.Core.DataFlow` (layer 3, over `Polypiler.Core.IR` only) holds DIR as
+`Polypiler.Core.DataFlow` (layer 3, over `Polypiler.Core.IR` and, for its analyses, `Polypiler.Core.Analysis`) holds DIR as
 [ADR 0100](../adr/0100-dir-representation.md) decides it:
 
 - **`DirFunction`** owns a mutable arena of values, instructions and blocks. `DirValue` and `DirBlock` are
@@ -139,6 +139,27 @@ function of scalars at its boundary values, and every call list of a fixture, ha
 trap and output in `IrInterpreter`; every backend in every profile takes each module round-tripped that it
 takes as written; the C# build of each, in every C# profile, computes what the C# compiler's build of the
 original does; and a second round trip writes the same IR text.
+
+**Analyses.** `Polypiler.Core.DataFlow.Analysis` (#2211) holds the analyses every SSA pass needs, as keys of
+the analysis manager (`DirAnalyses`): a pass asks a `SubjectAnalysisManager<DirFunction>` for them and
+declares what it preserved, as for the tree. `DataFlow` references `Polypiler.Core.Analysis` for this, a
+same-layer exception of the module rules.
+
+- `DominatorTree`: Cooper, Harvey and Kennedy's iterative algorithm over the reverse postorder, with
+  dominance frontiers. A block the entry does not reach has no dominator and dominates nothing.
+- `PostDominatorTree`, converted from PB-Compiler's `IrPostDominators`: dominance on the reversed graph from
+  a virtual exit. The exits (a return, a trap, an indirect jump whose targets are unknown) and every block
+  that reaches no exit hang from it, so a path into an endless region is never the one future of a branch.
+- `LoopInfo`, converted from PB-Compiler's `IrLoopAnalysis`: a natural loop per header that a back edge
+  reaches, with its latches, entering, exiting and exit blocks, nested by containment. With the back edges
+  removed, each remaining cycle (a strongly connected component of more than one block) is an irreducible
+  region: marked, never a loop.
+- `Liveness`: the parameters and instruction results live into and out of each block. A block's parameters
+  are live into it when read; its predecessors pass them as edge arguments instead.
+
+The dominator trees and the loops read only the edges, so `PreserveCfg` keeps them; liveness reads the
+instructions. 500 random graphs of up to 8 blocks (seed 2162) agree with a brute-force search on every
+immediate dominator and on post-dominance.
 
 ## Core data model
 
