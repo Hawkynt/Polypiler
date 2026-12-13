@@ -308,7 +308,8 @@ jobs:
   # Acornima. What differs per OS shows in its representative slice, which the layer jobs run on each
   # OS and the coverage gate under the collector, so the full matrix runs once, on Linux and without
   # the collector. The unit and the acceptance sweep are two parts side by side, for the reason
-  # layer-core gives.
+  # layer-core gives. The round trip of every fixture through the data-flow IR in every profile of
+  # every backend (#2210, about ten minutes) is a third part, so that the unit sweep keeps its budget.
   target-sweep:
     name: target sweep ${{ matrix.part }}
     strategy:
@@ -319,6 +320,8 @@ jobs:
             project: Polypiler.Tests/Polypiler.Tests.csproj
           - part: acceptance
             project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
+          - part: round-trip
+            project: Polypiler.Tests/Polypiler.Tests.csproj
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -334,7 +337,16 @@ jobs:
       - name: build
         run: dotnet build ${{ matrix.project }} -c Release -warnaserror
       - name: test
-        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=Sweep" --logger "trx;LogFileName=tests.trx"
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = round-trip ]; then
+            dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=Sweep&TestCategory=DataFlowRoundTrip" --logger "trx;LogFileName=tests.trx"
+          elif [ "$PART" = unit ]; then
+            dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=Sweep&TestCategory!=DataFlowRoundTrip" --logger "trx;LogFileName=tests.trx"
+          else
+            dotnet test ${{ matrix.project }} -c Release --no-build --filter "TestCategory=Sweep" --logger "trx;LogFileName=tests.trx"
+          fi
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

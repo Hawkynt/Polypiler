@@ -192,6 +192,69 @@ public sealed class DirToTreeTests {
     return text.Append('}').ToString();
   }
 
+  /// <summary>A loop left by a break and by its condition needs no exit local: the block after it follows the loop, and a break of the loop reaches it.</summary>
+  [Test]
+  public void ALoopLeftByABreak_NeedsNoExitLocal() {
+    const string Text = "fn f(n: i32, stop: i32) -> i32 {\nentry: jump loop(0)\nloop(i: i32):\n  c = lt.i32 i, n\n  branch c, body(), done(i)\nbody():\n  e = eq.i32 i, stop\n  branch e, done(i), step()\nstep():\n  i1 = add.i32 i, 1\n  jump loop(i1)\ndone(r: i32): return r\n}";
+    var function = DirText.Parse(Text);
+    var tree = DirToTree.Structure(function);
+    Assert.Multiple(() => {
+      Assert.That(tree.Locals.Select(local => local.Name), Has.None.StartsWith("exit"));
+      Assert.That(Statements(tree.Body).OfType<IrBreak>(), Is.Not.Empty);
+      foreach (var (n, stop) in new[] { (5, 2), (5, 9), (0, 0) })
+        Assert.That(TreeOutcome(tree, [n, stop]), Is.EqualTo(DirOutcome(function, [n, stop])), $"n = {n}, stop = {stop}");
+    });
+  }
+
+  /// <summary>Values read once by the terminator after them are written there, a value nothing reads is a statement, and a parameter one edge reaches is its argument.</summary>
+  [Test]
+  public void WhatNeedsNoLocal_HasNone() {
+    const string Text = "fn f(a: i32, b: i32) -> i32 {\nentry:\n  u = mul.i32 a, b\n  s = add.i32 a, b\n  c = gt.i32 s, 0\n  branch c, l(a), r()\nl(x: i32):\n  y = neg.i32 x\n  return y\nr(): return b\n}";
+    var tree = DirToTree.Structure(DirText.Parse(Text));
+    Assert.Multiple(() => {
+      Assert.That(tree.Locals.Select(local => local.Name), Is.Empty);
+      Assert.That(tree.Body.Statements.OfType<IrExprStmt>().Single().Expression, Is.TypeOf<IrBinary>().With.Property(nameof(IrBinary.Op)).EqualTo(IrBinaryOp.Multiply));
+      Assert.That(Tree(tree, 2, 3), Is.EqualTo(-2));
+      Assert.That(Tree(tree, -2, -3), Is.EqualTo(-3));
+    });
+  }
+
+  /// <summary>
+  /// The last value of a block, passed alone to the parameter of a join, is written into the copy to that
+  /// parameter's local. Where the edge copies another value too, or a constant into a parameter the value
+  /// reads, it keeps a local of its own, so that the copies are ordered as before.
+  /// </summary>
+  [Test]
+  public void AValuePassedAloneToAJoin_IsWrittenIntoTheCopy() {
+    const string Alone = "fn f(c: bool, a: i32) -> i32 {\nentry: branch c, l(), r()\nl():\n  m = mul.i32 a, a\n  jump join(m)\nr(): jump join(a)\njoin(v: i32):\n  w = add.i32 v, 1\n  return w\n}";
+    const string Together = "fn f(c: bool, a: i32) -> i32 {\nentry: branch c, l(), r()\nl():\n  m = mul.i32 a, a\n  jump join(m, a)\nr(): jump join(a, 0)\njoin(v: i32, u: i32):\n  w = add.i32 v, u\n  return w\n}";
+    // The back edge copies the constant 5 into k, which the sum reads: the sum keeps its local and is read before k changes.
+    const string Overwritten = "fn f(n: i32) -> i32 {\nentry: jump loop(0, 1)\nloop(x: i32, k: i32):\n  c = lt.i32 x, n\n  branch c, body(), done()\nbody():\n  y = add.i32 x, k\n  jump loop(y, 5)\ndone(): return x\n}";
+    var (alone, together, overwritten) = (DirText.Parse(Alone), DirText.Parse(Together), DirText.Parse(Overwritten));
+    var (aloneTree, togetherTree, overwrittenTree) = (DirToTree.Structure(alone), DirToTree.Structure(together), DirToTree.Structure(overwritten));
+    Assert.Multiple(() => {
+      Assert.That(aloneTree.Locals.Select(local => local.Name), Is.EqualTo(new[] { "v" }));
+      Assert.That(togetherTree.Locals.Select(local => local.Name), Does.Contain("m"));
+      Assert.That(overwrittenTree.Locals.Select(local => local.Name), Does.Contain("y"));
+      Assert.That(Tree(overwrittenTree, 7), Is.EqualTo(11));
+      foreach (var arguments in new object[][] { [true, 7], [false, 7], [true, -3] }) {
+        Assert.That(TreeOutcome(aloneTree, arguments), Is.EqualTo(DirOutcome(alone, arguments)));
+        Assert.That(TreeOutcome(togetherTree, arguments), Is.EqualTo(DirOutcome(together, arguments)));
+      }
+    });
+  }
+
+  /// <summary>An instruction placed before another it is no operand of stays a local, so that the two run in their order.</summary>
+  [Test]
+  public void OperandsOutOfOrder_StayLocals() {
+    const string Text = "fn f(a: i32, b: i32) -> i32 {\nentry:\n  q = div.i32 a, b\n  p = rem.i32 b, a\n  s = add.i32 p, q\n  return s\n}";
+    var tree = DirToTree.Structure(DirText.Parse(Text));
+    Assert.Multiple(() => {
+      Assert.That(tree.Locals.Select(local => local.Name), Is.EqualTo(new[] { "p", "q" }));
+      Assert.That(Tree(tree, 7, 2), Is.EqualTo(3 + 2));
+    });
+  }
+
   /// <summary>Row 5: a single block that returns is no loop.</summary>
   [Test]
   public void ASingleBlock_IsNoLoop() {
@@ -349,6 +412,77 @@ public sealed class DirToTreeTests {
     Assert.Multiple(() => {
       Assert.That(diagnostics, Is.Empty);
       Assert.That(mismatches, Is.Empty);
+    });
+  }
+
+
+  /// <summary>A function of a snippet converted into DIR and structured back with the constants of its module.</summary>
+  private static (IrFunction Function, IrModule Module) RoundTripped(IrModule module, string name) {
+    var diagnostics = new List<Diagnostic>();
+    var structured = DirToTree.Structure(TreeToDir.Convert(module, module.Functions.Single(function => function.Name == name), diagnostics)!, diagnostics, module.Constants);
+    Assert.That(diagnostics, Is.Empty);
+    return (structured, module with { Functions = [.. module.Functions.Select(function => function.Name == name ? structured : function)] });
+  }
+
+  /// <summary>A local whose address is taken comes back a local, its pin the address of it (#2210).</summary>
+  [Test]
+  public void TheMemoryOfAnAddressTakenLocal_IsALocalAgain() {
+    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("static unsafe int A(int y) { int x = 1; int* p = &x; *p = y; return x + 1; }"));
+    var (tree, back) = RoundTripped(module, "A");
+    var nodes = IrTree.Nodes(tree.Body).ToList();
+    Assert.Multiple(() => {
+      Assert.That(IrVerifier.Verify(back), Is.Empty);
+      Assert.That(nodes.OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Does.Contain(IrIntrinsicOp.AddressOf).And.None.EqualTo(IrIntrinsicOp.Pin).And.None.EqualTo(IrIntrinsicOp.ArrayOf));
+      Assert.That(IrInterpreter.Call(back, "A", [5]), Is.EqualTo(6));
+    });
+  }
+
+  /// <summary>A region of one value only ever read at index 0 is that value: no array comes back.</summary>
+  [Test]
+  public void ARegionOfOneValueOnlyRead_IsTheValue() {
+    var a = new IrLocal("a", IrType.I32);
+    var region = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [new IrLocalRef(a)]);
+    var function = new IrFunction("f", true, IrType.I32, [a], [], new IrBlock([new IrReturn(new IrBinary(IrBinaryOp.Add, new IrArrayLoad(region, new IrConst(IrType.I32, 0)), new IrConst(IrType.I32, 1)))]));
+    var (tree, back) = RoundTripped(new IrModule("m", [function]), "f");
+    Assert.Multiple(() => {
+      Assert.That(IrTree.Nodes(tree.Body).OfType<IrIntrinsic>(), Is.Empty);
+      Assert.That(tree.Locals, Is.Empty);
+      Assert.That(IrInterpreter.Call(back, "f", [4]), Is.EqualTo(5));
+    });
+  }
+
+  /// <summary>A table of a module constant, only read, is read as the constant again; without the constants it is made in the function.</summary>
+  [Test]
+  public void ATableOnlyRead_IsTheModuleConstantAgain() {
+    var i = new IrLocal("i", IrType.I32);
+    var table = new IrModuleConst("Primes", IrType.Array(IrType.I32), [2, 3, 5, 7]);
+    var read = new IrBinary(IrBinaryOp.Add, new IrArrayLoad(new IrConstRef(table), new IrLocalRef(i)), new IrArrayLength(new IrConstRef(table)));
+    var function = new IrFunction("f", true, IrType.I32, [i], [], new IrBlock([new IrReturn(read)]));
+    var module = new IrModule("m", [function], [table]);
+    var (tree, back) = RoundTripped(module, "f");
+    var made = DirToTree.Structure(TreeToDir.Convert(module, function, [])!);
+    Assert.Multiple(() => {
+      Assert.That(IrTree.Nodes(tree.Body).OfType<IrConstRef>().Select(reference => reference.Constant).ToList(), Has.Count.EqualTo(2).And.All.SameAs(table));
+      Assert.That(IrTree.Nodes(tree.Body).OfType<IrIntrinsic>(), Is.Empty);
+      Assert.That(IrTree.Nodes(made.Body).OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Does.Contain(IrIntrinsicOp.ArrayOf));
+      Assert.That(IrInterpreter.Call(back, "f", [2]), Is.EqualTo(9));
+    });
+  }
+
+  /// <summary>Sections of a switch that end the block before a merge reach it by their end: no exit local, no break out of a section.</summary>
+  [TestCase(0)]
+  [TestCase(1)]
+  [TestCase(7)]
+  public void SectionsEndingBeforeAMerge_NeedNoExit(int n) {
+    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap(
+      "static int F(int n) { int s = 0; for (int i = 0; i < n; i++) { switch (i % 3) { case 0: s += 1; break; case 1: s += 2; break; default: s += 5; break; } s *= 2; } return s; }"));
+    var (tree, back) = RoundTripped(module, "F");
+    var sections = Statements(tree.Body).OfType<IrSwitch>().SelectMany(choice => choice.Sections).ToList();
+    Assert.Multiple(() => {
+      Assert.That(sections, Is.Not.Empty);
+      Assert.That(sections.SelectMany(section => Statements(section.Body)), Has.None.InstanceOf<IrBreak>());
+      Assert.That(tree.Locals.Select(local => local.Name), Has.None.StartWith("exit"));
+      Assert.That(IrInterpreter.Call(back, "F", [n]), Is.EqualTo(IrInterpreter.Call(module, "F", [n])));
     });
   }
 
