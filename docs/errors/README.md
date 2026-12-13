@@ -634,7 +634,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY4100](PLY4100.md) | error | 70 (InternalError) | `DIR '<function>' block <b> instruction <i>: operand <n> of '<operation>' has type <actual>, expected <expected>` | #130 |
+| [PLY4101](PLY4101.md) | error | 70 (InternalError) | `DIR '<function>': use of <value> in block <b> is not dominated by its definition` | #130 |
+| [PLY4102](PLY4102.md) | error | 70 (InternalError) | `DIR '<function>': edge <e> of block <b> to block <t> passes <k> arguments, the target has <m> parameters` | #130 |
 | [PLY4103](PLY4103.md) | info | — | `'<function>': structured through a dispatch loop (<reason>)` | #2209 |
+| [PLY4104](PLY4104.md) | error | 70 (InternalError) | `DIR '<function>' block <b>: <reason>` | #130 |
 | [PLY4105](PLY4105.md) | error | 70 (InternalError) | `DIR interpreter step budget of <n> exhausted in '<function>'` | #2207 |
 | [PLY4106](PLY4106.md) | error | 4 (InvalidSource) | `DIR text line <n>: <reason>` | #2206 |
 | [PLY4107](PLY4107.md) | warning | — | `'<function>' stays a tree: <construct> has no DIR form yet` | #2208 |
+| [PLY4108](PLY4108.md) | error | 70 (InternalError) | `DIR '<function>': call of '<callee>' with <k> arguments, it takes <m>` | #130 |

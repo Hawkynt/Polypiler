@@ -15,7 +15,7 @@ operation.
 | Level | Kind | Status on `main` |
 | --- | --- | --- |
 | SIR, the structured tree | stored form | implemented: every frontend, pass and backend |
-| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | the data structure, its text and its bytes are implemented in `Polypiler.Core.DataFlow` ([DIR](#dir)); block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); verifier, interpreter and conversions follow in the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) |
+| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | the data structure, its text and its bytes are implemented in `Polypiler.Core.DataFlow` ([DIR](#dir)); block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); verifier (#130), interpreter and conversions are implemented, the rest follows in the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) |
 | BIR, behaviour before recovery: indirect transfers, flags, undefined values | legality set over DIR, the same object model ([ADR 0100](../adr/0100-dir-representation.md)) | decided; [#2221](https://github.com/Hawkynt/Polypiler/issues/2221) |
 | AIR, algorithmic operations (the intrinsics and recognitions) | legality set over SIR and DIR | the intrinsics and recognition rules of today |
 | TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; the decisions and their order: [TARGET-EXECUTION.md](TARGET-EXECUTION.md) |
@@ -160,6 +160,30 @@ same-layer exception of the module rules.
 The dominator trees and the loops read only the edges, so `PreserveCfg` keeps them; liveness reads the
 instructions. 500 random graphs of up to 8 blocks (seed 2162) agree with a brute-force search on every
 immediate dominator and on post-dominance.
+
+**Verifier.** `DirVerifier.Verify(function, context)` (`Polypiler.Core.DataFlow.Verification`, #130) checks a
+DIR function and collects every violation as a diagnostic naming the function and the block, and the
+instruction where there is one; it never throws on bad DIR.
+
+- Types (`PLY4100`): an instruction is typed by the rules the tree verifier applies to the tree node of
+  the same name over its argument types (ADR 0015 §2). An operator's operands must have the type its name
+  carries, and the result must be the type the node computes. A branch takes a `bool`, a switch an
+  integer, and a return the function's type.
+- Dominance (`PLY4101`): a parameter is defined at the start of its block and an instruction at its
+  position. Constants are exempt. A block the entry does not reach is legal and checked for everything
+  but dominance.
+- Edges (`PLY4102`): as many arguments as the target has parameters, each of exactly the parameter's type.
+- Structure (`PLY4104`): a terminator in every block, no edge into the entry, entry parameters equal to the
+  signature the context gives, and distinct switch labels.
+- Calls (`PLY4108`): arity and argument types against the callee's signature, when the context
+  (`DirModuleContext`, of a DIR or a tree module) knows the callee.
+
+The arena makes the remaining invariants unrepresentable: one terminator slot per block, no edge to a
+block the function lacks, and every read resolving the aliases of `ReplaceUses`. Operation families add
+rules through `DirVerifierRuleRegistry`. A rule registered there runs on every instruction; a resolver
+names the rule for an operation. Every fixture under `tests/fixtures/dataflow/verifier` has an LLVM IR
+twin, with phis for the block parameters. `opt -passes=verify` accepts exactly the fixtures the verifier
+accepts, and `print<domtree>` prints the same dominator trees.
 
 ## Core data model
 

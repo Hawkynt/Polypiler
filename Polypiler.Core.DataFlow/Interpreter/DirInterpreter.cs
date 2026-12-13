@@ -48,14 +48,11 @@ public static class DirInterpreter {
     return target.ReturnType.Representation == IrType.Void ? null : IrInterpreter.Semantics.Return(target.ReturnType, result);
   }
 
-  /// <summary>An instruction as the tree node that means it, over one variable per argument.</summary>
-  private sealed record Template(IrExpr? Expression, IrStmt? Statement, IrLocal[] Operands);
-
   private sealed class Machine(DirModule module, DirInterpreterOptions options) {
 
     private readonly IrInterpreter.Semantics _semantics = new(options.Host);
 
-    private readonly Dictionary<DirFunction, Template?[]> _templates = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<DirFunction, DirTreeForm?[]> _templates = new(ReferenceEqualityComparer.Instance);
 
     private long _steps = options.MaxSteps;
 
@@ -107,7 +104,7 @@ public static class DirInterpreter {
       }
     }
 
-    private object? Execute(DirFunction function, DirInstruction instruction, Template?[] templates, object?[] values) {
+    private object? Execute(DirFunction function, DirInstruction instruction, DirTreeForm?[] templates, object?[] values) {
       var operands = new object[instruction.Arguments.Count];
       for (var index = 0; index < operands.Length; ++index)
         operands[index] = Read(function, values, instruction.Arguments[index])!;
@@ -118,7 +115,7 @@ public static class DirInterpreter {
         return this.Invoke(callee, operands);
       }
 
-      var template = templates[instruction.Result.Index] ??= Translate(instruction, function);
+      var template = templates[instruction.Result.Index] ??= DirTreeForm.Of(instruction, function);
       if (template.Statement is { } statement) {
         this._semantics.Execute(statement, template.Operands, operands);
         return null;
@@ -127,28 +124,9 @@ public static class DirInterpreter {
       return this._semantics.Evaluate(template.Expression!, template.Operands, operands);
     }
 
-    /// <summary>The tree node an instruction means, over one variable per argument.</summary>
-    private static Template Translate(DirInstruction instruction, DirFunction function) {
-      var operands = instruction.Arguments.Select((argument, index) => new IrLocal($"o{index}", function.TypeOf(argument))).ToArray();
-      var reads = operands.Select(IrExpr (operand) => new IrLocalRef(operand)).ToArray();
-      return instruction.Operation switch {
-        DirStoreElement => new Template(null, new IrStore(reads[0], reads[1], reads[2]), operands),
-        var operation => new Template(operation switch {
-          DirBinary binary => new IrBinary(binary.Op, reads[0], reads[1]),
-          DirUnary unary => new IrUnary(unary.Op, reads[0]),
-          DirConvert conversion => new IrConvert(instruction.Type, reads[0], conversion.Mode),
-          DirIntrinsic intrinsic => new IrIntrinsic(intrinsic.Op, instruction.Type, reads),
-          DirLoadElement => new IrArrayLoad(reads[0], reads[1]),
-          DirArrayLength => new IrArrayLength(reads[0]),
-          DirNewArray => new IrNewArray(instruction.Type, reads[0]),
-          _ => new IrHost(((DirHost)operation).Op, instruction.Type, reads)
-        }, null, operands)
-      };
-    }
-
-    private Template?[] TemplatesOf(DirFunction function) {
+    private DirTreeForm?[] TemplatesOf(DirFunction function) {
       if (!this._templates.TryGetValue(function, out var templates))
-        this._templates[function] = templates = new Template?[function.ValueCount];
+        this._templates[function] = templates = new DirTreeForm?[function.ValueCount];
 
       return templates;
     }
