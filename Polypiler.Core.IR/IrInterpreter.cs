@@ -774,6 +774,8 @@ public static partial class IrInterpreter {
             return Strings.StringEvaluators.Evaluate(intrinsic, arguments);
           if (StringOperations.IsString(intrinsic.Op))
             return StringOperations.Evaluate(intrinsic, arguments);
+          if (UncheckedStringOperations.IsUnchecked(intrinsic.Op))
+            return UncheckedStringOperations.Evaluate(intrinsic, arguments);
           if (NumberTextOperations.IsNumberText(intrinsic.Op))
             return NumberTextOperations.Evaluate(intrinsic, arguments);
           if (intrinsic.Op == IrIntrinsicOp.EnumValues)

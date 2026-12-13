@@ -85,6 +85,8 @@ public static class IrOperators {
       return encoded;
     if (StringOperations.Accepts(op, CodeUnits(result), [.. arguments.Select(CodeUnits)]) is { } text)
       return text;
+    if (UncheckedStringOperations.Accepts(op, CodeUnits(result), [.. arguments.Select(CodeUnits)]) is { } bare)
+      return bare;
     if (NumberTextOperations.Accepts(op, result, arguments) is { } number)
       return number;
     if (EnumOperations.Accepts(op, result, arguments) is { } named)
