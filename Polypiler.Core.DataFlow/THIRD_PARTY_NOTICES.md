@@ -18,3 +18,13 @@ Copyright Hawkynt. Licensed under GNU Lesser General Public License version 3 or
 see the repository's `LICENSE`. The conversion works on the block numbers of a DIR function. It treats
 an indirect jump whose targets are unknown as an exit, and it marks the cycles that no header dominates
 as irreducible regions.
+
+The structural rules of the DIR verifier (#130, `Verification/DirVerifier.cs`) are converted from
+`PowerBasic.Compiler/Ir/IrVerifier.cs` of the same repository at commit
+`0d73acbea185a2597357d53f7ce9acb44758ba76`: the entry block without predecessors, the terminator of every
+block, operands that dominate their uses (by position within a block), operands without a definition
+point, the condition of a conditional branch, the switch selector and its distinct labels, and the type
+of a return. The block parameters take the place of its phis, and the types of instructions are the tree
+verifier's.
+
+Source: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76

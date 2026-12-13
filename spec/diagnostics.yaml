@@ -4327,6 +4327,33 @@ codes:
     area: machine
     owner: "#1575"
     surfaces: ELF scalar recovery (x86-64 and i386 cdecl) for an unsupported image, symbol, call, instruction, stack frame or register dataflow
+  - code: PLY4100
+    severity: error
+    exit: InternalError
+    title: DIR value of the wrong type
+    message: "DIR '<function>' block <b> instruction <i>: operand <n> of '<operation>' has type <actual>, expected <expected>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for an instruction its tree form does not type: an operand of an operator other than the type its name carries ('operand 0 of 'add.i32' has type i64, expected i32'), a result other than the tree node's ('the result of 'lt.i32' has type i32, expected bool'), a wrong number of operands, a call result other than the callee's return type, or else the tree verifier's own reason ('is not well-typed: ...'); and, with 'terminator' in place of the instruction, a branch on a value other than a bool, a switch on a non-integer and a return of a value other than the function's type"
+  - code: PLY4101
+    severity: error
+    exit: InternalError
+    title: DIR use not dominated by its definition
+    message: "DIR '<function>': use of <value> in block <b> is not dominated by its definition"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a value read in a block the entry reaches where its definition does not dominate the read: an instruction defined later in the same block, in a block that does not dominate, in an unreachable block, or a parameter removed from its block; constants and the uses in unreachable blocks are exempt"
+  - code: PLY4102
+    severity: error
+    exit: InternalError
+    title: DIR edge arguments do not fit the target
+    message: "DIR '<function>': edge <e> of block <b> to block <t> passes <k> arguments, the target has <m> parameters"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for an edge of a jump, branch, switch or indirect jump with another number of arguments than its target has parameters, or, with the same number, 'argument <j> has type <actual>, parameter has <expected>'"
   - code: PLY4103
     severity: info
     title: structured through a dispatch loop
@@ -4335,6 +4362,15 @@ codes:
     area: dataflow
     owner: "#2209"
     surfaces: "DirToTree.Structure for a function whose graph has an irreducible loop ('an irreducible loop'), or whose structured form is larger than 64 units per instruction plus 10 000 ('<size> units over the size budget of <budget>'), or whose constructs nest deeper than 256 ('constructs nested deeper than 256'): the whole function becomes while (true) switch (label)"
+  - code: PLY4104
+    severity: error
+    exit: InternalError
+    title: DIR block malformed
+    message: "DIR '<function>' block <b>: <reason>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a block without a terminator ('no terminator'), an entry block that edges lead to ('the entry block has predecessors'), entry parameters other than those of the function's signature in the context ('entry parameters differ from the function's') and a switch with a label twice ('duplicate switch label <v>')"
   - code: PLY4105
     severity: error
     exit: InternalError
@@ -4361,3 +4397,13 @@ codes:
     area: dataflow
     owner: "#2208"
     surfaces: "TreeToDir.Convert for a function that uses a construct DIR has no operation for, which it leaves as a tree instead of converting part of it: a lambda, try, throw, a reference to a place, a global, a string, an object, a collection, a sequence, an await, a step of a place other than a local or an element, a call of a function the module does not define, and a value without a DIR constant"
+
+  - code: PLY4108
+    severity: error
+    exit: InternalError
+    title: DIR call does not fit its callee
+    message: "DIR '<function>': call of '<callee>' with <k> arguments, it takes <m>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a call of a function whose signature the context knows, with another number of arguments, or, with the same number, ': argument <j> has type <actual>, expected <expected>'"

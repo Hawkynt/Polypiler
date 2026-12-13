@@ -23,6 +23,7 @@ notices:
   - path: Polypiler.Core.DataFlow/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'PB-Compiler cbf08ef08ac1af2bd0664406ab1cd8afd7550480 (IrPostDominators, IrLoopAnalysis)', licence: LGPL-3.0-or-later }
+      - { name: 'PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76 (IrVerifier)', licence: LGPL-3.0-or-later }
   - path: Polypiler.Cli/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'System.CommandLine 2.0.15', licence: MIT }

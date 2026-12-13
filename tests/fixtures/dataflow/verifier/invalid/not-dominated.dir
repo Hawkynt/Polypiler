@@ -1,0 +1,7 @@
+fn f(c: bool) -> i32 {
+entry: branch c, a(), b()
+a():
+  x = add.i32 1, 2
+  jump b()
+b(): return x
+}
