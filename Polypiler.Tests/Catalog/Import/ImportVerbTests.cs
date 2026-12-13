@@ -116,8 +116,10 @@ public sealed class ImportVerbTests {
   [Test]
   public void Check_CountsEntriesAndFiles_InThePlural() {
     using var tree = Tree();
-    var entry = tree.Read($"{Fixtures}/take-source-reference-only.yaml").Split("entries:\n")[1];
-    tree.Write("two.yaml", tree.Read($"{Fixtures}/take-source-reference-only.yaml").Replace("take: [identity, vectors, source]", "take: [identity, vectors]", StringComparison.Ordinal) + entry.Replace("demo.reference.sample", "demo.reference.other", StringComparison.Ordinal));
+    // A checkout with CRLF line ends (Windows) is read with LF ones, as the splits below expect.
+    var family = tree.Read($"{Fixtures}/take-source-reference-only.yaml").ReplaceLineEndings("\n");
+    var entry = family.Split("entries:\n")[1];
+    tree.Write("two.yaml", family.Replace("take: [identity, vectors, source]", "take: [identity, vectors]", StringComparison.Ordinal) + entry.Replace("demo.reference.sample", "demo.reference.other", StringComparison.Ordinal));
     var (code, output, _) = Run(tree, "--family", "two.yaml", "--check");
     Assert.That((code, output.Trim()), Is.EqualTo((1, "family 'demo-reference': 2 of 2 entries imported, 2 files out of date")));
   }
@@ -297,7 +299,7 @@ public sealed class ImportVerbTests {
   [Test]
   public void ALicenceFileThatDisagreesWithTheDeclaredLicence_IsUndetermined() {
     using var tree = Tree();
-    var manifest = File.ReadAllText(Path.Combine(_root, "tooling", "corpus", "corpus.yaml"))
+    var manifest = File.ReadAllText(Path.Combine(_root, "tooling", "corpus", "corpus.yaml")).ReplaceLineEndings("\n")
       .Replace("commit: 0d73acbea185a2597357d53f7ce9acb44758ba76\n    licence: LGPL-3.0-or-later", "commit: 0d73acbea185a2597357d53f7ce9acb44758ba76\n    licence: MIT", StringComparison.Ordinal);
     tree.Write("corpus/upstream/Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76/LICENSE", File.ReadAllText(Path.Combine(_root, "LICENSE")));
     tree.Write("corpus/upstream/Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76/a.bas", "PRINT 1\n");
