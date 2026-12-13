@@ -15,7 +15,7 @@ operation.
 | Level | Kind | Status on `main` |
 | --- | --- | --- |
 | SIR, the structured tree | stored form | implemented: every frontend, pass and backend |
-| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | the data structure, its text and its bytes are implemented in `Polypiler.Core.DataFlow` ([DIR](#dir)); block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); verifier (#130), interpreter and conversions are implemented, the rest follows in the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) |
+| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | the data structure, its text and its bytes are implemented in `Polypiler.Core.DataFlow` ([DIR](#dir)); block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); verifier (#130), interpreter, conversions and the `DataFlow` stage of the optimizer (#2212) are implemented, the rest follows in the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) |
 | BIR, behaviour before recovery: indirect transfers, flags, undefined values | legality set over DIR, the same object model ([ADR 0100](../adr/0100-dir-representation.md)) | decided; [#2221](https://github.com/Hawkynt/Polypiler/issues/2221) |
 | AIR, algorithmic operations (the intrinsics and recognitions) | legality set over SIR and DIR | the intrinsics and recognition rules of today |
 | TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; the decisions and their order: [TARGET-EXECUTION.md](TARGET-EXECUTION.md) |
@@ -81,8 +81,8 @@ its type, as `5:i32`. A NaN is written as its bits in hexadecimal, so it reads b
 dataflow block `PLY4100`–`PLY4199` is registered for the diagnostics of DIR.
 
 `DirFormat` writes a function as bytes in the manner of `IrModuleFormat`: magic `PLYDIRFN`, a version
-(`DirFormat.Version`), the content and its SHA-256. It keeps every value number, name, alias and removed
-parameter. Bytes of another version, or damaged bytes, are refused.
+(`DirFormat.Version`), the content and its SHA-256. It keeps every value number, name, alias, removed
+parameter and removed instruction (version 3; version 2 had no removed instructions). Bytes of another version, or damaged bytes, are refused.
 
 **Coverage.** Text and bytes cover the types without declarations: `void`, `bool`, the numbers, `bigint`,
 `variant`, `str`, and pointers, arrays, spans, memories and optionals of those. Declared, tagged and
@@ -185,9 +185,15 @@ names the rule for an operation. Every fixture under `tests/fixtures/dataflow/ve
 twin, with phis for the block parameters. `opt -passes=verify` accepts exactly the fixtures the verifier
 accepts, and `print<domtree>` prints the same dominator trees.
 
+**In the pipeline.** The `DataFlow` stage of the optimizer (#2212, [pipeline](PIPELINE.md)) converts a function
+to DIR only when an enabled `IDirPass` wants it, runs the passes that want it, verifies the DIR a pass
+changed, and structures the function back only when a pass changed it; every other function keeps its tree
+exactly. `DirFunction.RemoveInstruction` detaches an instruction a pass no longer needs. Its first pass is
+[O0603](../optimizations/O0603-dead-block-parameter-removal.md), removal of dead block parameters.
+
 ## Core data model
 
-- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes, which `TreeToDir` and `DirToTree` convert to and from; no stage of the pipeline uses it yet (see [IR levels](#ir-levels)).
+- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes, which `TreeToDir` and `DirToTree` convert to and from; the `DataFlow` stage of the optimizer uses it for the functions a DIR pass wants (see [IR levels](#ir-levels)).
 - **Semantic types:** sized integers, arbitrary precision when required, floats with format and rounding, fixed point, encoded values, structures, variants, closed tagged unions ([unions](../reference/unions.md)), functions, ownership and dynamic shapes.
 - **Memory:** allocations, address spaces, provenance, alias classes, byte/bit offsets, alignment, lifetime and storage identity.
 - **Effects:** per-function summaries (`IrEffects`) of writes/reads, potential faults, exceptions, synchronization, device I/O, external calls, stack/register/flag state and dynamic control flow.

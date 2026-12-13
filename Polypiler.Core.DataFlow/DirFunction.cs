@@ -321,6 +321,19 @@ public sealed class DirFunction {
     }
   }
 
+  /// <summary>Removes an instruction from its block; the value stays a number of the function, defined nowhere.</summary>
+  /// <param name="value">The instruction, which nothing reads any more.</param>
+  /// <remarks>A read of it that remains has no definition, which <c>DirVerifier</c> refuses (<c>PLY4101</c>).</remarks>
+  /// <exception cref="ArgumentException">The value is not an instruction of a block of the function.</exception>
+  public void RemoveInstruction(DirValue value) {
+    var data = this.Value(value);
+    if (data.Kind != DirValueKind.Instruction || data.Block < 0)
+      throw new ArgumentException($"{value} is no instruction of a block of '{this.Name}'.", nameof(value));
+
+    this._blocks[data.Block].Instructions.Remove(value);
+    data.Block = -1;
+  }
+
   /// <summary>A copy of the function, which changes independently of this one.</summary>
   /// <returns>The copy, with the same numbers for the same values and blocks.</returns>
   public DirFunction Clone() => new(this);
@@ -363,6 +376,14 @@ public sealed class DirFunction {
   /// <returns>The value.</returns>
   internal DirValue AddDetachedParameter(IrType type, string? name)
     => this.NewValue(new ValueData { Kind = DirValueKind.Parameter, Type = type, Name = name });
+
+  /// <summary>Adds an instruction that is in no block any more (<see cref="RemoveInstruction"/>), as read from bytes.</summary>
+  /// <param name="operation">What it computes.</param>
+  /// <param name="type">The type of its result.</param>
+  /// <param name="name">The name.</param>
+  /// <returns>The value.</returns>
+  internal DirValue AddDetachedInstruction(DirOperation operation, IrType type, string? name)
+    => this.NewValue(new ValueData { Kind = DirValueKind.Instruction, Type = type, Name = name, Operation = operation });
 
   private DirValue NewValue(ValueData data) {
     this._values.Add(data);

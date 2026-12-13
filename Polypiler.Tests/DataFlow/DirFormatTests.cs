@@ -45,7 +45,7 @@ public sealed class DirFormatTests {
     });
   }
 
-  /// <summary>Aliases, removed parameters, blocks without a terminator and unnamed values survive as they were.</summary>
+  /// <summary>Aliases, removed parameters and instructions, blocks without a terminator and unnamed values survive as they were.</summary>
   [Test]
   public void TheStateOfTheArena_SurvivesTheBytes() {
     var function = DirText.Parse("fn f(a: i32) -> i32 {\nentry:\n  x = add.i32 a, 0\n  y = mul.i32 x, 2\n  jump b(y, x)\nb(p: i32, q: i32): return p\n}");
@@ -55,9 +55,16 @@ public sealed class DirFormatTests {
     function.RemoveParameter(function.Blocks[1], 1);
     var open = function.AddBlock();
     var unnamed = function.AddParameter(open, IrType.I64);
+    var y = function.InstructionsOf(function.Entry)[1];
+    var dropped = function.Append(function.Entry, new DirBinary(IrBinaryOp.Add), IrType.I32, [y, y], "z");
+    function.RemoveInstruction(dropped);
 
     var read = RoundTrip(function);
     Assert.Multiple(() => {
+      Assert.That(read.BlockOf(dropped), Is.Null);
+      Assert.That(read.InstructionOf(dropped).Arguments, Is.EqualTo(new[] { y, y }));
+      Assert.That(read.NameOf(dropped), Is.EqualTo("z"));
+      Assert.That(read.InstructionsOf(read.Entry), Is.EqualTo(new[] { x, y }));
       Assert.That(read.Resolve(x), Is.EqualTo(read.Parameters[0]));
       Assert.That(read.BlockOf(removed), Is.Null);
       Assert.That(read.KindOf(removed), Is.EqualTo(DirValueKind.Parameter));
@@ -80,7 +87,7 @@ public sealed class DirFormatTests {
     Assert.Multiple(() => {
       Assert.That(() => DirFormat.Read([]), Throws.InstanceOf<InvalidDataException>().With.Message.Contains("no DIR function"));
       Assert.That(() => DirFormat.Read(new byte[bytes.Length]), Throws.InstanceOf<InvalidDataException>().With.Message.Contains("no DIR function"));
-      Assert.That(() => DirFormat.Read(otherVersion), Throws.InstanceOf<InvalidDataException>().With.Message.EqualTo("The DIR function has version 1; this build reads version 2."));
+      Assert.That(() => DirFormat.Read(otherVersion), Throws.InstanceOf<InvalidDataException>().With.Message.EqualTo("The DIR function has version 1; this build reads version 3."));
       Assert.That(() => DirFormat.Read(damaged), Throws.InstanceOf<InvalidDataException>().With.Message.Contains("damaged"));
     });
   }

@@ -29,7 +29,7 @@ flowchart TB
   Verify --> Manifest["Manifest and precise support status"]
 ```
 
-These are **conceptual stages**, not necessarily separate serialized IR formats. Facts may flow back into earlier passes; iterative passes must converge or stop at a deterministic budget with conservative fallback. The [IR contracts](IR.md) define the representation boundaries [ADR 0009](../adr/0009-structured-tree-ir.md) the tree IR and its legality checks, and [ADR 0015](../adr/0015-ir-levels.md) the levels of the IR: the tree stays the form every frontend and backend uses, and a persistent data-flow IR (DIR, planned in [#2203](https://github.com/Hawkynt/Polypiler/issues/2203)) will be entered and left inside the pipeline for the functions a DIR pass asks for; [semantic recovery](SEMANTIC-RECOVERY.md) explains recognition and proof obligations.
+These are **conceptual stages**, not necessarily separate serialized IR formats. Facts may flow back into earlier passes; iterative passes must converge or stop at a deterministic budget with conservative fallback. The [IR contracts](IR.md) define the representation boundaries [ADR 0009](../adr/0009-structured-tree-ir.md) the tree IR and its legality checks, and [ADR 0015](../adr/0015-ir-levels.md) the levels of the IR: the tree stays the form every frontend and backend uses, and a persistent data-flow IR (DIR, [#2203](https://github.com/Hawkynt/Polypiler/issues/2203)) is entered and left inside the pipeline, in the `DataFlow` stage, for the functions a DIR pass asks for; [semantic recovery](SEMANTIC-RECOVERY.md) explains recognition and proof obligations.
 
 Two passes run on every translation before the optional ones, at every optimization level: the
 specialization of Python's arbitrary-precision integer (O0062) and the de-dynamicization of
@@ -43,10 +43,13 @@ Every optimization number is registered once in a `PassRegistry` ([#157](https:/
 
 1. `Specialize`: the required passes;
 2. `Rules`: the rule fixpoint;
-3. `ModulePasses`: the passes over the legalized module;
-4. `Target`: the passes over a backend's syntax tree.
+3. `DataFlow`: the passes over DIR;
+4. `ModulePasses`: the passes over the legalized module;
+5. `Target`: the passes over a backend's syntax tree.
 
 A **required** pass, such as O0062, runs at every level. An **optional** one runs from `--opt default` on. Either kind stops running when `--disable-opt` names it. The registry is also the namespace `--disable-opt` checks: an unknown number is refused, and the message lists the numbers the registry has. The target passes of several backends share a number, as O0501 does for each backend's removal of unused declarations, and count as one entry. A number registered again in another stage or of another kind is refused when the registry is built.
+
+The `DataFlow` stage ([#2212](https://github.com/Hawkynt/Polypiler/issues/2212)) runs after the rules and before legalization. A DIR pass (`IDirPass`) has an id and a name, says which functions it wants (`Wants`) and rewrites the DIR of one function (`Run`) through a `DirPassContext` that counts its work units and records what it applied. Only a function some enabled pass wants is converted to DIR, and only a function a pass changed is structured back; every other function keeps its tree exactly. A function that holds an alternative (ADR 0400) or a block value stays a tree. Each pass is charged at least one unit per value and block of the function against the function's budget; a pass that would go over it does not run, the function keeps its tree and PLY0352 names the stage `dataflow`. With verification on, the DIR a pass changed is checked by the DIR verifier and the structured tree by the IR verifier, and a failure is [PLY0353](../errors/PLY0353.md). The stage's first pass is [O0603](../optimizations/O0603-dead-block-parameter-removal.md), removal of dead block parameters.
 
 ## Detailed phases
 
@@ -56,7 +59,7 @@ A **required** pass, such as O0062, runs at every level. An **optional** one run
 | 1. Parse/lift | Language syntax, bytecode, instructions, metadata | Structured source semantics and CFG | Dialect quirks, overflow, exception and order rules |
 | 2. Bind/normalize | Modules, names, types, calls, external symbols | Typed references and explicit semantic operations | Dynamic dispatch, overload choices, API identities |
 | 3. Construct IR | Bound code and memory model | Typed tree of structured statements and expressions, effect summaries, provenance | All observable state, control flow, traps |
-| 4. Analyze | The tree (an SSA view derived where an analysis needs one; DIR once [#2212](https://github.com/Hawkynt/Polypiler/issues/2212) lands), interprocedural summaries, target facts | Ranges, known bits, shape, ownership, alias and effects | Soundness at each program point |
+| 4. Analyze | The tree (an SSA view derived where an analysis needs one; DIR for the functions a pass of the `DataFlow` stage wants, [#2212](https://github.com/Hawkynt/Polypiler/issues/2212)), interprocedural summaries, target facts | Ranges, known bits, shape, ownership, alias and effects | Soundness at each program point |
 | 5. Recognize | Expressions, loops, library calls, mixed ASM | Canonical operations and proof obligations | Exact bit, floating-point and memory semantics |
 | 6. Optimize | Semantic operations and proven facts | Optimized IR, proof/decision log | Behavioral equivalence under selected contract |
 | 7. Legalize | Optimized IR and target capabilities | Target IR, type layouts, runtime closure, ABI adapters | Target instruction, runtime and FFI legality |

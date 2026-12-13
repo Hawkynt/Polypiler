@@ -45,6 +45,9 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
   /// <summary>With <see cref="OptimizerOptions.ValidateRewrites"/>: the verdict on every changed region, in the order the changes happened (#2240).</summary>
   public IReadOnlyList<RewriteValidation> Validations { get; init; } = [];
 
+  /// <summary>The functions the DataFlow stage converted to DIR (#2212), in module order: those some enabled pass wanted.</summary>
+  public IReadOnlyList<string> Converted { get; init; } = [];
+
 }
 
 /// <summary>
@@ -125,7 +128,9 @@ public static class Optimizer {
     if (!options.KeepAlternatives)
       functions = [.. functions.Select(IrAlternatives.Chosen)];
 
-    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations };
+    var converted = new List<string>();
+    DataFlow.DataFlowStage.Run(module, functions, options, applications, remarks.Add, stops, converted);
+    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations, Converted = converted };
   }
 
   /// <summary>

@@ -22,7 +22,7 @@ namespace Polypiler.Core.DataFlow;
 public static class DirFormat {
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
-  public const int Version = 2;
+  public const int Version = 3;
 
   private static readonly byte[] _magic = "PLYDIRFN"u8.ToArray();
 
@@ -110,7 +110,7 @@ public static class DirFormat {
           break;
         default:
           WriteName(writer, function.NameOf(value));
-          writer.Write(function.BlockOf(value)!.Value.Index);
+          writer.Write(function.BlockOf(value)?.Index ?? -1);
           WriteOperation(writer, function.InstructionOf(value).Operation);
           WriteValues(writer, function.RawArguments(value));
           break;
@@ -152,8 +152,9 @@ public static class DirFormat {
         }
         case DirValueKind.Instruction: {
           var instructionName = ReadName(reader);
-          var block = new DirBlock(reader.ReadInt32());
-          value = function.Append(block, ReadOperation(reader), type, [], instructionName);
+          var block = reader.ReadInt32();
+          var operation = ReadOperation(reader);
+          value = block >= 0 ? function.Append(new DirBlock(block), operation, type, [], instructionName) : function.AddDetachedInstruction(operation, type, instructionName);
           arguments.Add((value, ReadValues(reader)));
           break;
         }
