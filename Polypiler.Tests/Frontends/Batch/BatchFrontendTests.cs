@@ -46,6 +46,57 @@ public sealed class BatchFrontendTests {
     Assert.That(LiftAndRunCSharp(path), Is.EqualTo(expected));
   }
 
+  /// <summary>#2226 rows 1 and 2: one loop entered at :A and at :B comes back as a dispatch loop with PLY4103 and runs in the order cmd runs it.</summary>
+  [Test]
+  public void IrreducibleGotoFixtureLiftsThroughADispatchLoopAndRunsAsCSharp() {
+    var path = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "batch", "irreducible-goto.bat");
+    var lifted = BatchFrontend.Import(path, File.ReadAllText(path));
+    Assert.That(lifted.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity, diagnostic.Message, diagnostic.File)), Is.EqualTo(new[] {
+      ("PLY4103", DiagnosticSeverity.Info, "'Run': structured through a dispatch loop (an irreducible loop)", path)
+    }));
+    Assert.That(IrInterpreter.Call(lifted.Module!, "Run", []), Is.EqualTo(123023));
+    Assert.That(LiftAndRunCSharp(path), Is.EqualTo(123023));
+  }
+
+  private const string _twoEntries = "set /a \"entry={0}\"\ncall :count\nexit /b %errorlevel%\n:count\nset /a \"trace=0\"\nset /a \"n=1\"\nif %entry% EQU 2 goto B\n"
+    + ":A\nset /a \"trace=trace*10+n\"\n:B\nset /a \"n=n+1\"\nif %n% LEQ 3 goto A\nexit /b %trace%";
+
+  /// <summary>#2226 rows 1, 2 and 5: each entry of a two-entry loop, and labels on the first and the last line, keep cmd's order of statements.</summary>
+  [TestCase(_twoEntries, 1, 123)]
+  [TestCase(_twoEntries, 2, 23)]
+  [TestCase(":top\nset /a \"n=n+1\"\nif %n% LSS 3 goto top\nif %n% EQU 3 goto last\n:middle\nset /a \"n=n+10\"\n:last\nif %n% LSS 20 goto middle\nexit /b %n%", 0, 23)]
+  [TestCase("set /a \"x=0\"\nif %x% EQU 0 goto a\ngoto b\n:a\ngoto b\n:b\nif %x% NEQ 0 goto a\nexit /b 0", 0, 0)]
+  public void LiftsIrreducibleGotoFlowThroughADispatchLoop(string body, int entry, int expected) {
+    var lifted = BatchFrontend.Import("irreducible.bat", _prologue + "set /a \"n=0\"\n" + body.Replace("{0}", entry.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    Assert.That(lifted.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY4103" }));
+    Assert.That(IrInterpreter.Call(lifted.Module!, "Run", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>#2226 rows 3 and 5: a reducible graph - a forward GOTO, a loop back to a label on the first line, a label on the last line - has no dispatch loop.</summary>
+  [TestCase("set /a \"x=1\"\ngoto end\nset /a \"x=2\"\n:end\nexit /b %x%", 1)]
+  [TestCase(":top\nset /a \"n=n+1\"\nif %n% LSS 5 goto top\nexit /b %n%", 5)]
+  [TestCase("set /a \"x=4\"\ncall :last\nexit /b %x%\n:last", 4)]
+  public void KeepsTheStructureOfAReducibleGraph(string body, int expected) {
+    var lifted = BatchFrontend.Import("structured.bat", _prologue + "set /a \"n=0\"\n" + body);
+    Assert.That(lifted.Diagnostics, Is.Empty);
+    Assert.That(IrTree.Nodes(lifted.Module!.Functions.Single().Body).OfType<IrLocalRef>().Select(reference => reference.Local.Name), Does.Not.Contain("label"));
+    Assert.That(Statements(lifted.Module.Functions.Single().Body).OfType<IrSwitch>(), Is.Empty);
+    Assert.That(IrInterpreter.Call(lifted.Module, "Run", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>#2226 row 4: a GOTO to a label the script lacks keeps its diagnostic.</summary>
+  [Test]
+  public void RefusesAGotoToAMissingLabelAsBefore() {
+    var lifted = BatchFrontend.Import("missing.bat", _prologue + "goto nowhere\nexit /b 0");
+    Assert.That(lifted.Module, Is.Null);
+    Assert.That(lifted.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Line, diagnostic.Message)), Is.EqualTo(new[] {
+      ("PLY2800", 2, "invalid Batch script: unknown label nowhere")
+    }));
+  }
+
+  private static System.Collections.Generic.IEnumerable<IrStmt> Statements(IrStmt statement)
+    => [statement, .. (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement)).SelectMany(Statements)];
+
   private static int LiftAndRunCSharp(string path) {
     using var errors = new StringWriter();
     var output = Directory.CreateTempSubdirectory();
@@ -69,6 +120,7 @@ public sealed class BatchFrontendTests {
   [TestCase("set /a \"x=-2147483647-1\"\nexit /b %x%", int.MinValue)]
   [TestCase("exit /b -2147483648", int.MinValue)]
   [TestCase("exit /b 0", 0)]
+  [TestCase("set /a \"x=0\"\nif %x% EQU 0 goto assign\ngoto join\n:assign\nset /a \"y=1\"\n:join\nexit /b %x%", 0)]
   [TestCase("set /a \"number=-2147483647-1\"\nset /a \"sign=(number>>31)&1\"\nexit /b %sign%", 1)]
   [TestCase("set /a \"x=1+7>>2&1\"\nexit /b %x%", 0)]
   [TestCase("set /a \"x=-2147483647-1\"\nset /a \"y=(x>>(1+30))&1\"\nexit /b %y%", 1)]
@@ -314,7 +366,6 @@ public sealed class BatchFrontendTests {
   [TestCase("exit /b !x!", "PLY2802", 2)]
   [TestCase("exit /b 0 & echo unexpected", "PLY2802", 2)]
   [TestCase("exit /b 0 é", "PLY2800", 2)]
-  [TestCase("set /a \"x=0\"\nif %x% EQU 0 goto a\ngoto b\n:a\ngoto b\n:b\nif %x% NEQ 0 goto a\nexit /b 0", "PLY2802", 6)]
   [TestCase("(\n)\nexit /b 0", "PLY2800", 2)]
   [TestCase("(\n  set /a \"x=1\"", "PLY2800", 2)]
   [TestCase("set /a \"x=1, \"", "PLY2802", 2)]
