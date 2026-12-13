@@ -556,6 +556,12 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY3800](PLY3800.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not a defined <set> instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3801](PLY3801.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of <length> byte(s))` | ISA-ARM32-DECODE-A32 |
+| [PLY3802](PLY3802.md) | warning | — | `'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3803](PLY3803.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is UNPREDICTABLE (<reason>)` | ISA-ARM32-DECODE-A32 |
+| [PLY3804](PLY3804.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' or byte order '<order>' is not supported for ISA 'arm32'` | ISA-ARM32-DECODE-A32 |
+| [PLY3805](PLY3805.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>'` | ISA-ARM32-DECODE-A32 |
 | [PLY3850](PLY3850.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not an allocated A64 instruction` | ISA-A64-DECODE |
 | [PLY3851](PLY3851.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of 4 byte(s))` | ISA-A64-DECODE |
 | [PLY3852](PLY3852.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-A64-DECODE |
