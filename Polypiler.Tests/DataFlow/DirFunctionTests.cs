@@ -101,6 +101,22 @@ public sealed class DirFunctionTests {
     });
   }
 
+  /// <summary>Removing an instruction takes it out of its block; the value stays, defined nowhere, and only an instruction of a block can go.</summary>
+  [Test]
+  public void RemoveInstruction_TakesItOutOfItsBlock() {
+    var function = DirText.Parse("fn f(a: i32) -> i32 {\nentry:\n  x = add.i32 a, 1\n  y = mul.i32 a, 2\n  return y\n}");
+    var x = function.InstructionsOf(function.Entry)[0];
+    function.RemoveInstruction(x);
+    Assert.Multiple(() => {
+      Assert.That(function.BlockOf(x), Is.Null);
+      Assert.That(function.KindOf(x), Is.EqualTo(DirValueKind.Instruction));
+      Assert.That(DirText.Print(function), Is.EqualTo("fn f(a: i32) -> i32 {\nentry:\n  y = mul.i32 a, 2\n  return y\n}"));
+      Assert.That(() => function.RemoveInstruction(x), Throws.ArgumentException.With.Message.Contains("no instruction of a block"));
+      Assert.That(() => function.RemoveInstruction(function.Parameters[0]), Throws.ArgumentException);
+      Assert.That(() => function.RemoveInstruction(new DirValue(99)), Throws.ArgumentException);
+    });
+  }
+
   /// <summary>Removing a parameter removes its argument from every edge into the block, of every kind of terminator.</summary>
   [Test]
   public void RemoveParameter_RemovesTheArgumentOfEveryEdge() {

@@ -79,6 +79,9 @@ public sealed record OptimizerOptions {
   /// <summary>The rules.</summary>
   public RuleTable Rules { get; init; } = RuleTable.Default;
 
+  /// <summary>The passes of the DataFlow stage (#2212), in the order they run; <c>O0603</c> by default.</summary>
+  public IReadOnlyList<DataFlow.IDirPass> DirPasses { get; init; } = DataFlow.DataFlowStage.DefaultPasses;
+
   /// <summary>
   /// The cost model of the target profile: with one, equality saturation (O0602) extracts the cheapest
   /// form of every pure expression region after the rule fixpoint; without one it does not run, as no

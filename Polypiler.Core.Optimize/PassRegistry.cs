@@ -16,6 +16,9 @@ public enum PassStage {
   /// <summary>The rule fixpoint over the module as the frontend made it, recognition among the rules.</summary>
   Rules,
 
+  /// <summary>The passes over DIR (#2212): the functions some pass wants are converted, optimized and structured back, before legalization.</summary>
+  DataFlow,
+
   /// <summary>The passes over the module after the backend legalized it.</summary>
   ModulePasses,
 
@@ -76,7 +79,7 @@ public sealed class PassRegistry {
   /// <summary>
   /// The numbers of <c>Polypiler.Core.Optimize</c>: the specialisation of the Python integer and the
   /// resolution of the Python protocols, which the frontend does (both required),
-  /// the rules of <see cref="RuleTable.Default"/> and the passes of <see cref="IrPassPipeline.Default"/>.
+  /// the rules of <see cref="RuleTable.Default"/>, the DIR passes of the DataFlow stage and the passes of <see cref="IrPassPipeline.Default"/>.
   /// The backends add their target passes with <see cref="With"/>.
   /// </summary>
   public static PassRegistry Core { get; } = new([
@@ -84,6 +87,7 @@ public sealed class PassRegistry {
     new(PyProtocolResolution.Id, PyProtocolResolution.Name, PassStage.Specialize, PassKind.Required),
     .. RuleTable.Default.Rules.Select(rule => new PassEntry(rule.Id, rule.Name, PassStage.Rules, PassKind.Optional)),
     new(Saturation.O0602EqualitySaturation.Id, Saturation.O0602EqualitySaturation.Name, PassStage.Rules, PassKind.Optional),
+    .. DataFlow.DataFlowStage.DefaultPasses.Select(pass => new PassEntry(pass.Id, pass.Name, PassStage.DataFlow, PassKind.Optional)),
     .. IrPassPipeline.Default.Passes.Select(pass => new PassEntry(pass.Id, pass.Name, PassStage.ModulePasses, PassKind.Optional))
   ]);
 

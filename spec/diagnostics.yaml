@@ -1193,7 +1193,7 @@ codes:
     rule: optimize.fixed-point
     area: optimization
     owner: "#157"
-    surfaces: "standard error of polypiler translate, when the rule fixpoint (stage 'rules', cap OptimizerOptions.PassLimit) or the passes over the legalized module (stage 'module passes', cap IrPassPipeline.RoundLimit) still changed the module in their last iteration, or when a function spent its work-unit budget (OptimizationBudget: 64 units per statement and expression node plus 10 000) and was left as it is for the rest of the stage, or when a region of equality saturation (O0602, stage 'saturation') stopped at its node, round or work limit and kept the cheapest form found by then; the output is valid and written"
+    surfaces: "standard error of polypiler translate, when the rule fixpoint (stage 'rules', cap OptimizerOptions.PassLimit) or the passes over the legalized module (stage 'module passes', cap IrPassPipeline.RoundLimit) still changed the module in their last iteration, or when a function spent its work-unit budget (OptimizationBudget: 64 units per statement and expression node plus 10 000) and was left as it is for the rest of the stage, or when a region of equality saturation (O0602, stage 'saturation') stopped at its node, round or work limit and kept the cheapest form found by then, or when a pass of the DataFlow stage (stage 'dataflow') would have taken a function over its budget and the function kept its tree; the output is valid and written"
   - code: PLY0353
     severity: error
     exit: InternalError
@@ -1202,7 +1202,7 @@ codes:
     rule: optimize.pass-verification
     area: optimization
     owner: "#157"
-    surfaces: "standard error of polypiler translate, when a rule of the rule fixpoint or a pass over the legalized module leaves a function the IR verifier rejects; only the functions the rule or pass changed or made are verified again, the verifier's own messages follow the colon, and no output is written; the PassVerificationException of Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.Verify"
+    surfaces: "standard error of polypiler translate, when a rule of the rule fixpoint or a pass over the legalized module leaves a function the IR verifier rejects, or a pass of the DataFlow stage leaves DIR the DIR verifier rejects or a tree the IR verifier rejects; only the functions the rule or pass changed or made are verified again, the verifier's own messages follow the colon, and no output is written; the PassVerificationException of Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.Verify"
   - code: PLY0354
     severity: error
     exit: InternalError

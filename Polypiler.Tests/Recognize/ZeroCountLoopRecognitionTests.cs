@@ -7,6 +7,7 @@ using System.Numerics;
 using NUnit.Framework;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.DataFlow;
 using Polypiler.Core.Recognize;
 using Polypiler.Core.Verification.Proofs;
 using Polypiler.Prototype.Testing;
@@ -50,7 +51,8 @@ public sealed class ZeroCountLoopRecognitionTests {
 
   private static OptimizerOptions Options(IRecognitionProver? prover) => RecognitionFixtures.Options with {
     Prover = prover,
-    Disabled = RuleTable.Default.Ids.Where(id => id != "O0103").ToHashSet()
+    // The DIR pass O0603 removes the dead y of two counterexamples; only O0103 is under test.
+    Disabled = RuleTable.Default.Ids.Where(id => id != "O0103").Append(O0603DeadBlockParameterRemoval.Id).ToHashSet()
   };
 
   private static IrModule Fixture(string function) {
