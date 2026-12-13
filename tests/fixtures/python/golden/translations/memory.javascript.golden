@@ -619,7 +619,7 @@ export function string_iteration(n) {
     let start = at;
     let length = width;
     if (((start < 0) || (length < 0)) || (start > ((held.length - length) | 0))) {
-      throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+      throw new IndexOutOfRangeError("index out of range");
     }
     let stringSubstring = held.substring(start, start + length);
     c = stringSubstring;
@@ -1678,7 +1678,7 @@ function PySlice_str(sequence, hasStart, start, hasStop, stop, hasStep, step) {
     let start2 = $get(offsets, Number(BigInt.asIntN(32, at)));
     let length2 = ($get(offsets, (Number(BigInt.asIntN(32, at)) + 1) | 0) - $get(offsets, Number(BigInt.asIntN(32, at)))) | 0;
     if (((start2 < 0) || (length2 < 0)) || (start2 > ((sequence.length - length2) | 0))) {
-      throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+      throw new IndexOutOfRangeError("index out of range");
     }
     let stringSubstring = sequence.substring(start2, start2 + length2);
     result = result + stringSubstring;
@@ -1703,7 +1703,7 @@ function PyStrGet(text, index) {
   let start = at;
   let length = StringNextCodePoint(text, at);
   if (((start < 0) || (length < 0)) || (start > ((text.length - length) | 0))) {
-    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+    throw new IndexOutOfRangeError("index out of range");
   }
   let stringSubstring = text.substring(start, start + length);
   return stringSubstring;
@@ -1942,7 +1942,7 @@ function PySorted_bigint_By_bigint_seq_bigint__single_pass$ToList(source) {
 // StringNextCodePoint(text: string, index: number): number
 function StringNextCodePoint(text, index) {
   if ((index < 0) || (index >= text.length)) {
-    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+    throw new IndexOutOfRangeError("index out of range");
   }
   let stringUnitAt = text.charCodeAt(index);
   let high = stringUnitAt;
@@ -1951,7 +1951,7 @@ function StringNextCodePoint(text, index) {
   }
   let index3 = (index + 1) | 0;
   if ((index3 < 0) || (index3 >= text.length)) {
-    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+    throw new IndexOutOfRangeError("index out of range");
   }
   let stringUnitAt2 = text.charCodeAt(index3);
   let low = stringUnitAt2;
@@ -2042,7 +2042,7 @@ function StringRepeat(text, count) {
 // StringCodePointAt(text: string, index: number): number
 function StringCodePointAt(text, index) {
   if ((index < 0) || (index >= text.length)) {
-    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+    throw new IndexOutOfRangeError("index out of range");
   }
   let stringUnitAt = text.charCodeAt(index);
   let high = stringUnitAt;
@@ -2051,7 +2051,7 @@ function StringCodePointAt(text, index) {
   }
   let index3 = (index + 1) | 0;
   if ((index3 < 0) || (index3 >= text.length)) {
-    throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+    throw new IndexOutOfRangeError("index out of range");
   }
   let stringUnitAt2 = text.charCodeAt(index3);
   let low = stringUnitAt2;
@@ -2201,7 +2201,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "a26a7c911d322bbc6a8494e232d5aed198ce6d21df818a208e42410a4fe697c4",
+      "sha256": "3b698256b9c0517751cb3dcb613a2e661998032c6591baacd1f380b8fb6143b6",
       "role": "source"
     }
   ],
@@ -3251,7 +3251,7 @@ function generator_any$All_Bound(source) {
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
       "callSites": 3,
-      "size": 720,
+      "size": 672,
       "dependsOn": [
         "IndexOutOfRangeError"
       ]
@@ -3261,7 +3261,7 @@ function generator_any$All_Bound(source) {
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
       "callSites": 7,
-      "size": 643,
+      "size": 595,
       "dependsOn": [
         "IndexOutOfRangeError"
       ]

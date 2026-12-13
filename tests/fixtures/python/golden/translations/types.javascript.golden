@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "635e7b6056ce83a9035d338fbfe78c393f5b234e21b51768734bcdbb184512ba",
+      "sha256": "cc26706331752c97ed317f3ebb53ec3c6bd0173dd75734b0d471c14c6ce5b968",
       "role": "source"
     }
   ],
@@ -1747,7 +1747,7 @@ function PyStrLength(text) {
     let stringNextCodePoint;
     let index = at;
     if ((index < 0) || (index >= text.length)) {
-      throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+      throw new IndexOutOfRangeError("index out of range");
     }
     let stringUnitAt = text.charCodeAt(index);
     let high = stringUnitAt;
@@ -1756,7 +1756,7 @@ function PyStrLength(text) {
     } else {
       let index3 = (index + 1) | 0;
       if ((index3 < 0) || (index3 >= text.length)) {
-        throw new IndexOutOfRangeError("Index was outside the bounds of the array.");
+        throw new IndexOutOfRangeError("index out of range");
       }
       let stringUnitAt2 = text.charCodeAt(index3);
       let low = stringUnitAt2;
