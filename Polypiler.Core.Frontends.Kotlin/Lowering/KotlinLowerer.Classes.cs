@@ -54,6 +54,12 @@ internal sealed partial class KotlinLowerer {
 
     public List<IrGlobal> StaticFields { get; } = [];
 
+    /// <summary>The enum of the IR of an enum class, whose values are the ordinals of its entries.</summary>
+    public IrEnumType? Enum { get; set; }
+
+    /// <summary>The properties of the primary constructor of an enum class: each entry's constant value, by name.</summary>
+    public Dictionary<string, (IrType Type, IrExpr[] Values)> EnumProperties { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Whether the fields of the class were refused, so that its members are not declared.</summary>
     public bool Failed { get; set; }
 
@@ -77,8 +83,8 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private sealed record InstanceProperty(string Name, IrType Type, IrField? Field, IrMethod? Getter, bool Mutable, bool PrivateSetter, bool Private, Container Owner);
 
-  /// <summary>What a signature is: a function of the module, a method, a getter or a constructor of a class.</summary>
-  private enum Callable { Function, Method, Getter, Constructor }
+  /// <summary>What a signature is: a function of the module, a method, a getter or a constructor of a class, a member function of an enum class (a function of the module whose first parameter is the receiver).</summary>
+  private enum Callable { Function, Method, Getter, Constructor, EnumMethod }
 
   /// <summary>The annotations without an effect on what a program computes.</summary>
   private static readonly HashSet<string> _inertAnnotations = new(StringComparer.Ordinal) {
@@ -86,7 +92,7 @@ internal sealed partial class KotlinLowerer {
   };
 
   /// <summary>The modifiers of a class or object the subset reads; any other is refused.</summary>
-  private static readonly HashSet<string> _classModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "companion" };
+  private static readonly HashSet<string> _classModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "companion", "enum", "data" };
 
   /// <summary>The modifiers of a member the subset reads; any other is refused.</summary>
   private static readonly HashSet<string> _memberModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "const", "inline", "operator", "infix", "tailrec" };
@@ -94,6 +100,7 @@ internal sealed partial class KotlinLowerer {
   private readonly Container _file = new("", null);
   private readonly List<IrTypeDeclaration> _types = [];
   private readonly Dictionary<IrClassType, Container> _byType = new(ReferenceEqualityComparer.Instance);
+  private readonly Dictionary<IrEnumType, Container> _byEnum = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The container whose members the body being lowered sees first.</summary>
   private Container _container = null!;
@@ -161,8 +168,15 @@ internal sealed partial class KotlinLowerer {
             var container = this.Nest(owner, type.Name, type);
             container.Class = type;
             container.IsPrivate = type.Modifiers.Contains("private");
-            container.Type = new IrClassType(this.TypeName(container)) { IsSealed = true, Visibility = container.IsPrivate ? IrVisibility.Private : IrVisibility.Public };
-            this.Register(container);
+            if (type.Modifiers.Contains("enum")) {
+              container.Enum = new IrEnumType(this.TypeName(container), IrType.I32, [.. type.Entries.Select((entry, ordinal) => new IrEnumMember(entry.Name, ordinal))]) { IsPublic = !container.IsPrivate };
+              this._types.Add(container.Enum);
+              this._byEnum[container.Enum] = container;
+            } else {
+              container.Type = new IrClassType(this.TypeName(container)) { IsSealed = true, Visibility = container.IsPrivate ? IrVisibility.Private : IrVisibility.Public };
+              this.Register(container);
+            }
+
             foreach (var member in type.Members.Where(member => member is KObject { Companion: false } or KClass))
               this.DeclareTypes([member], container);
 
@@ -200,9 +214,19 @@ internal sealed partial class KotlinLowerer {
 
   private void CheckClass(KClass declaration) {
     CheckAnnotations(declaration.Annotations.Concat(declaration.ConstructorAnnotations), declaration);
-    var kind = declaration.Modifiers.Contains("data") ? "data class" : declaration.Modifiers.Contains("enum") ? "enum class" : "class";
-    if (kind != "class")
-      throw Refuse(KotlinFrontend.Type, declaration, $"the {kind} '{declaration.Name}' is outside the imported subset");
+    if (declaration.Modifiers.Contains("data")) {
+      if (declaration.Constructor is not [_, ..] parameters)
+        throw Refuse(KotlinFrontend.Type, declaration, $"the data class '{declaration.Name}' needs a parameter of its primary constructor");
+
+      if (parameters.FirstOrDefault(parameter => parameter.Binding is null) is { } plain)
+        throw Refuse(KotlinFrontend.Type, plain, $"the parameter '{plain.Name}' of the data class '{declaration.Name}' is no val or var");
+    }
+
+    if (declaration.Entries.FirstOrDefault(entry => entry.HasBody) is { } bodied)
+      throw Refuse(KotlinFrontend.Type, bodied, $"the entry '{bodied.Name}' of the enum class '{declaration.Name}' with a body of its own is outside the imported subset");
+
+    if (declaration.Modifiers.Contains("enum") && declaration.Entries.Count == 0)
+      throw Refuse(KotlinFrontend.Type, declaration, $"the enum class '{declaration.Name}' without entries is outside the imported subset");
 
     CheckModifiers(declaration, _classModifiers, $"the class '{declaration.Name}'");
     if (declaration.TypeParameters.Count > 0)
@@ -216,6 +240,20 @@ internal sealed partial class KotlinLowerer {
   private void DeclareFields(Container container) {
     foreach (var nested in container.Nested.Values)
       this.DeclareFields(nested);
+
+    if (container.Enum is not null && container.Class is { } enumClass) {
+      this.Guard(enumClass, () => {
+        try {
+          this.EnumFields(container, enumClass);
+        } catch {
+          container.Failed = true;
+          throw;
+        } finally {
+          this._container = this._file;
+        }
+      });
+      return;
+    }
 
     if (container.Type is not { IsDefined: false } declared)
       return;
@@ -291,6 +329,53 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
+  /// The properties of an enum class: each <c>val</c> of its primary constructor, whose value for every
+  /// entry is a constant - the entry's argument, by position or by name, or the default. A property of
+  /// the body is refused.
+  /// </summary>
+  private void EnumFields(Container container, KClass type) {
+    this._container = container;
+    if (type.Members.OfType<KProperty>().FirstOrDefault() is { } property)
+      throw Refuse(KotlinFrontend.Type, property, $"the property '{property.Name}' of the body of the enum class '{type.Name}' is outside the imported subset");
+
+    var parameters = type.Constructor ?? [];
+    foreach (var parameter in parameters) {
+      CheckAnnotations(parameter.Annotations, parameter);
+      if (parameter.Binding == "var")
+        throw Refuse(KotlinFrontend.Type, parameter, $"the var '{parameter.Name}' of the enum class '{type.Name}' is outside the imported subset");
+    }
+
+    var types = parameters.Select(parameter => this.TypeOf(parameter.Type)).ToList();
+    var values = parameters.Select(_ => new IrExpr[type.Entries.Count]).ToList();
+    for (var ordinal = 0; ordinal < type.Entries.Count; ++ordinal) {
+      var entry = type.Entries[ordinal];
+      var given = new KExpression?[parameters.Count];
+      for (var position = 0; position < entry.Arguments.Count; ++position) {
+        var argument = entry.Arguments[position];
+        var index = argument is KNamedArgument named ? Enumerable.Range(0, parameters.Count).FirstOrDefault(candidate => parameters[candidate].Name == named.Name, -1) : position;
+        if (index < 0 || index >= parameters.Count || given[index] is not null)
+          throw Refuse(KotlinFrontend.Function, argument, $"the arguments of the entry '{entry.Name}' do not fit the constructor of '{type.Name}'");
+
+        given[index] = argument is KNamedArgument { Value: var value } ? value : argument;
+      }
+
+      for (var index = 0; index < parameters.Count; ++index) {
+        var argument = given[index] ?? parameters[index].Default
+          ?? throw Refuse(KotlinFrontend.Function, entry, $"the entry '{entry.Name}' gives no value for '{parameters[index].Name}'");
+        this.BeginFunction(null);
+        this._container = container;
+        var lowered = this.Coerce(this.Expression(argument, types[index]), types[index], argument);
+        values[index][ordinal] = lowered is IrConst or IrStrConst or IrConstRef ? lowered
+          : throw Refuse(KotlinFrontend.Function, argument, $"the value of '{parameters[index].Name}' of the entry '{entry.Name}' is no constant, which the imported subset needs");
+      }
+    }
+
+    for (var index = 0; index < parameters.Count; ++index)
+      if (parameters[index].Binding is not null)
+        container.EnumProperties[parameters[index].Name] = (types[index], values[index]);
+  }
+
+  /// <summary>
   /// The type of a property of a class without a declared type: that of its initializer, which is
   /// lowered for its type alone in the scope of the constructor, where the plain parameters are visible.
   /// </summary>
@@ -348,7 +433,13 @@ internal sealed partial class KotlinLowerer {
       foreach (var function in type.Members.OfType<KFunction>())
         this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
 
-      this.Guard(type, () => this.DeclareConstructor(container, type));
+      if (container.Enum is null)
+        this.Guard(type, () => this.DeclareConstructor(container, type));
+
+      if (type.Modifiers.Contains("data"))
+        foreach (var function in DataFunctions(type).Where(function => !container.Methods.ContainsKey(function.Name)))
+          this.Guard(type, () => this.DeclareFunction(function, container, instance: true));
+
       foreach (var unsupported in type.Members.OfType<KUnsupportedDeclaration>())
         this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} of the class '{type.Name}' is outside the imported subset"));
     }
@@ -377,7 +468,7 @@ internal sealed partial class KotlinLowerer {
       if (overloads.Any(other => other.Parameters.SequenceEqual(parameters)))
         throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' is declared twice with the same parameters");
 
-      var stem = container.Type is { } owner ? $"{owner.Name}.{function.Name}" : function.Name;
+      var stem = container.Type is { } owner ? $"{owner.Name}.{function.Name}" : container.Enum is { } enumeration ? $"{enumeration.Name}.{function.Name}" : function.Name;
       var irName = this.TakeName(overloads.Count == 0 ? stem : stem + "_" + string.Join("_", parameters.Select(type => type.ToString())));
       var isPublic = !function.Modifiers.Contains("private");
       IrMethod? method = null;
@@ -387,12 +478,67 @@ internal sealed partial class KotlinLowerer {
       }
 
       overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result, isPublic, function) {
-        Owner = container, Kind = method is null ? Callable.Function : Callable.Method, Method = method
+        Owner = container, Kind = method is not null ? Callable.Method : instance && container.Enum is not null ? Callable.EnumMethod : Callable.Function, Method = method
       });
     } finally {
       this._container = this._file;
     }
   }
+
+  /// <summary>
+  /// The functions Kotlin gives a data class, written as its own: <c>componentN()</c>, the N-th
+  /// property of the primary constructor, and <c>copy(…)</c>, a new instance whose every parameter
+  /// defaults to the receiver's property.
+  /// </summary>
+  private static IEnumerable<KFunction> DataFunctions(KClass type) {
+    var parameters = type.Constructor!;
+    KExpression Own(KClassParameter parameter) => new KMember(new KName("this") { At = type.At }, parameter.Name, false) { At = type.At };
+    for (var index = 0; index < parameters.Count; ++index)
+      yield return new KFunction($"component{index + 1}", [], parameters[index].Type, null, Own(parameters[index])) { At = type.At };
+
+    var copied = parameters.Select(parameter => new KParameter(parameter.Name, parameter.Type, Own(parameter)) { At = parameter.At }).ToList();
+    var made = new KCall(new KName(type.Name) { At = type.At }, [.. parameters.Select(parameter => (KExpression)new KName(parameter.Name) { At = type.At })], null) { At = type.At };
+    yield return new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
+  }
+
+  /// <summary>
+  /// Whether two instances of a data class are equal as Kotlin's generated <c>equals</c> says: every
+  /// property of the primary constructor equal - a floating-point one as <c>Double.equals</c> compares,
+  /// NaN equal to NaN and -0.0 not to 0.0; another data class by its own equality; any other object and
+  /// an array by identity.
+  /// </summary>
+  private string DataEquals(Container container) {
+    var key = container.Type!.Name + ".equals";
+    if (this._enumHelpers.TryGetValue(key, out var name))
+      return name;
+
+    name = this.TakeName(key);
+    this._enumHelpers[key] = name;
+    var type = IrType.Object(container.Type);
+    var (left, right) = (new IrLocal("a", type), new IrLocal("b", type));
+    IrExpr all = new IrConst(IrType.Bool, 1);
+    foreach (var parameter in container.Class!.Constructor!.Reverse()) {
+      var field = container.Members[parameter.Name].Field!;
+      IrExpr a = new IrFieldLoad(new IrLocalRef(left), field), b = new IrFieldLoad(new IrLocalRef(right), field);
+      IrExpr same = field.Type switch {
+        { IsFloat: true } => new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [a]), new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [b]),
+          new IrBinary(IrBinaryOp.Equal, Bits(a), Bits(b))),
+        { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
+        { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
+        { IsObject: true } when this.ContainerOf(field.Type) is { Class: { } other } nested && other.Modifiers.Contains("data") => new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]),
+        { IsObject: true } or { IsArray: true } => new IrReferenceEquals(a, b),
+        _ => new IrBinary(IrBinaryOp.Equal, a, b)
+      };
+      all = all is IrConst ? same : new IrBinary(IrBinaryOp.LogicalAnd, same, all);
+    }
+
+    this._helpers[name] = new IrFunction(name, false, IrType.Bool, [left, right], [], new IrBlock([new IrReturn(all)]));
+    return name;
+  }
+
+  /// <summary>The bits of a floating-point value, as an integer of its width.</summary>
+  private static IrExpr Bits(IrExpr value)
+    => new IrIntrinsic(IrIntrinsicOp.FloatBits, value.Type == IrType.F32 ? IrType.I32 : IrType.I64, [value]);
 
   /// <summary>The primary constructor of a class: its parameters, then the properties and <c>init</c> blocks of the body in declaration order.</summary>
   private void DeclareConstructor(Container container, KClass type) {
@@ -493,10 +639,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The receiver through which the body being lowered reaches the instance members of a class: <c>this</c> where the body is a member of it.</summary>
   private IrExpr? ThisOf(Container container)
-    => this._this is { } self && self.Type.ClassType is { } type && ReferenceEquals(type, container.Type) ? new IrLocalRef(self) : null;
+    => this._this is { } self && (self.Type.ClassType is { } type && ReferenceEquals(type, container.Type) || self.Type.EnumType is { } enumeration && ReferenceEquals(enumeration, container.Enum)) ? new IrLocalRef(self) : null;
 
   /// <summary>The container of a class of the IR.</summary>
-  private Container? ContainerOf(IrType type) => type.ClassType is { } declared && this._byType.TryGetValue(declared, out var container) ? container : null;
+  private Container? ContainerOf(IrType type)
+    => type.ClassType is { } declared && this._byType.TryGetValue(declared, out var container) ? container
+      : type.EnumType is { } enumeration && this._byEnum.TryGetValue(enumeration, out var enumClass) ? enumClass : null;
 
   /// <summary>The object or class a name or a qualified name stands for, where no variable or property of that name hides it.</summary>
   private Container? StaticContainer(KExpression expression) {
@@ -566,6 +714,14 @@ internal sealed partial class KotlinLowerer {
       if (container.Members.TryGetValue(name.Name, out var member) && this.ThisOf(container) is { } self)
         return this.Read(member, self, name);
 
+      if (container.Enum is { } enumeration) {
+        if (EntryOf(enumeration, name.Name) is { } entry)
+          return entry;
+
+        if (this.ThisOf(container) is { } receiver && this.EnumMember(container, receiver, name.Name) is { } value)
+          return value;
+      }
+
       if (container.Properties.TryGetValue(name.Name, out var property))
         return this.ReadStatic(property, container, name.Name, name);
     }
@@ -591,6 +747,14 @@ internal sealed partial class KotlinLowerer {
     if (this.StaticContainer(member.Receiver) is not { } owner)
       return null;
 
+    if (owner.Enum is { } enumeration) {
+      if (EntryOf(enumeration, member.Name) is { } entry)
+        return entry;
+
+      if (member.Name == "entries")
+        return Entries(enumeration);
+    }
+
     return owner.Properties.TryGetValue(member.Name, out var property)
       ? this.ReadStatic(property, owner, member.Name, member)
       : throw Refuse(KotlinFrontend.Function, member, $"'{owner.Name}' has no property '{member.Name}'");
@@ -600,6 +764,10 @@ internal sealed partial class KotlinLowerer {
   private IrExpr? InstanceMemberRead(IrExpr receiver, KMember member) {
     if (this.ContainerOf(receiver.Type) is not { } container)
       return null;
+
+    if (container.Enum is not null)
+      return this.EnumMember(container, receiver, member.Name)
+        ?? throw Refuse(KotlinFrontend.Function, member, $"the enum class '{container.Name}' has no property '{member.Name}'");
 
     return container.Members.TryGetValue(member.Name, out var found)
       ? this.Read(found, receiver, member)
@@ -650,7 +818,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of the constructor of a class.</summary>
   private IrExpr Construct(Container type, KCall call) {
     if (type.Constructor is not { } constructor)
-      throw Refuse(KotlinFrontend.Type, call, type.Failed ? $"the class '{type.Name}' is outside the imported subset" : $"the object '{type.Name}' is no class and has no constructor");
+      throw Refuse(KotlinFrontend.Type, call, type.Failed ? $"the class '{type.Name}' is outside the imported subset"
+        : type.Enum is not null ? $"the enum class '{type.Name}' has no constructor to call" : $"the object '{type.Name}' is no class and has no constructor");
 
     this.CheckAccess(type.IsPrivate, type.Outer!, type.Name, call);
     return this.UserCall(type.Name, [constructor], call, null);
@@ -660,6 +829,9 @@ internal sealed partial class KotlinLowerer {
   private IrExpr? StaticMemberCall(KMember member, KCall call) {
     if (this.StaticContainer(member.Receiver) is not { } owner)
       return null;
+
+    if (owner.Enum is { } enumeration && member.Name is "values" or "valueOf" && !owner.Functions.ContainsKey(member.Name))
+      return this.EnumFunction(enumeration, member.Name, call);
 
     if (owner.Functions.TryGetValue(member.Name, out var functions))
       return this.UserCall(member.Name, functions, call, null);
@@ -680,12 +852,90 @@ internal sealed partial class KotlinLowerer {
       : throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
   }
 
+  /// <summary>The entry of an enum of a name, as a constant of the enum, or <see langword="null"/>.</summary>
+  private static IrConst? EntryOf(IrEnumType enumeration, string name)
+    => enumeration.Members.FirstOrDefault(member => member.Name == name) is { } entry ? new IrConst(IrType.Enum(enumeration), entry.Value) : null;
+
+  /// <summary><c>E.entries</c> and <c>E.values()</c>: the entries in declaration order, in an array.</summary>
+  private static IrExpr Entries(IrEnumType enumeration)
+    => new IrIntrinsic(IrIntrinsicOp.EnumValues, IrType.Array(IrType.Enum(enumeration)), [new IrConst(IrType.Enum(enumeration), 0)]);
+
+  /// <summary>The ordinal of a value of an enum.</summary>
+  private static IrExpr Ordinal(IrExpr value)
+    => value is IrConst constant ? new IrConst(IrType.I32, constant.Value) : new IrConvert(IrType.I32, value);
+
+  /// <summary><c>e.name</c>, <c>e.ordinal</c> and the properties of an enum class's constructor, or <see langword="null"/>.</summary>
+  private IrExpr? EnumMember(Container container, IrExpr receiver, string name) {
+    switch (name) {
+      case "name":
+        return new IrIntrinsic(IrIntrinsicOp.EnumToString, IrType.String, [receiver]);
+      case "ordinal":
+        return Ordinal(receiver);
+    }
+
+    if (!container.EnumProperties.TryGetValue(name, out var property))
+      return null;
+
+    if (receiver is IrConst constant)
+      return property.Values[constant.Value];
+
+    var type = IrType.Enum(container.Enum!);
+    return new IrCall(this.EnumHelper(container.Enum!, name, property.Type, type, self => {
+      // The value of the entry: one return per entry but the last, whose value is the one that is left.
+      var body = new List<IrStmt>();
+      for (var index = 0; index < property.Values.Length - 1; ++index)
+        body.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, Ordinal(self), new IrConst(IrType.I32, index)), new IrBlock([new IrReturn(property.Values[index])]), null));
+
+      body.Add(new IrReturn(property.Values[^1]));
+      return body;
+    }), property.Type, [receiver]);
+  }
+
+  /// <summary>
+  /// A function of the module for an enum - the getter of a property of its entries, <c>valueOf</c> -
+  /// made once: a call of it evaluates its argument where it stands, as Kotlin does.
+  /// </summary>
+  private string EnumHelper(IrEnumType enumeration, string member, IrType result, IrType parameter, Func<IrExpr, List<IrStmt>> body) {
+    var key = $"{enumeration.Name}.{member}";
+    if (this._enumHelpers.TryGetValue(key, out var name))
+      return name;
+
+    name = this.TakeName(key);
+    this._enumHelpers[key] = name;
+    var argument = new IrLocal(parameter.IsString ? "name" : "entry", parameter);
+    this._helpers[name] = new IrFunction(name, false, result, [argument], [], new IrBlock(body(new IrLocalRef(argument))));
+    return name;
+  }
+
+  private readonly Dictionary<string, string> _enumHelpers = new(StringComparer.Ordinal);
+
+  /// <summary><c>E.values()</c>, and <c>E.valueOf(name)</c>, which throws <c>IllegalArgumentException</c> for a name of no entry.</summary>
+  private IrExpr EnumFunction(IrEnumType enumeration, string name, KCall call) {
+    if (name == "values")
+      return call.Arguments.Count == 0 ? Entries(enumeration) : throw Refuse(KotlinFrontend.Function, call, "values() takes no arguments");
+
+    if (call.Arguments is not [var argument] || argument is KNamedArgument)
+      throw Refuse(KotlinFrontend.Function, call, "valueOf takes one argument");
+
+    var type = IrType.Enum(enumeration);
+    var text = this.Coerce(this.Expression(argument, IrType.String), IrType.String, argument);
+    return new IrCall(this.EnumHelper(enumeration, "valueOf", type, IrType.String, given => {
+      var body = new List<IrStmt>();
+      foreach (var member in enumeration.Members)
+        body.Add(new IrIf(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [given, new IrStrConst(member.Name)]), new IrBlock([new IrReturn(new IrConst(type, member.Value))]), null));
+
+      body.Add(new IrThrow(this.NewException(IrExceptionClass.ArgumentException, $"No enum constant {enumeration.Name}")));
+      return body;
+    }), type, [text]);
+  }
+
   /// <summary>A call of a signature: of a function of the module, a method on its receiver, or a constructor.</summary>
   private IrExpr Invoke(Signature signature, IrExpr? receiver, List<IrExpr> arguments, KNode at) {
     this.CheckAccess(!signature.IsPublic, signature.Owner, signature.Name, at);
     return signature.Kind switch {
       Callable.Constructor => new IrNew(IrType.Object(signature.Owner.Type!), signature.Creator!, arguments),
       Callable.Method => new IrMethodCall(signature.Result, signature.Method!, signature.Method!.IsStatic ? null : receiver, arguments),
+      Callable.EnumMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
       _ => new IrCall(signature.IrName, signature.Result, arguments)
     };
   }

@@ -4,8 +4,8 @@
 [#421](https://github.com/Hawkynt/Polypiler/issues/421), [#423](https://github.com/Hawkynt/Polypiler/issues/423),
 part of [#422](https://github.com/Hawkynt/Polypiler/issues/422)), objects and the `kotlin.math` functions
 ([#2337](https://github.com/Hawkynt/Polypiler/issues/2337)) and final classes with companions
-([#2338](https://github.com/Hawkynt/Polypiler/issues/2338)); data and enum classes, interfaces, nullable types,
-lambdas and exceptions ([#425](https://github.com/Hawkynt/Polypiler/issues/425)) are refused. Related: [Kotlin backend](KOTLIN-BACKEND.md) ·
+([#2338](https://github.com/Hawkynt/Polypiler/issues/2338)), enum classes, data classes and destructuring
+([#2347](https://github.com/Hawkynt/Polypiler/issues/2347)); interfaces, nullable types, lambdas and exceptions ([#425](https://github.com/Hawkynt/Polypiler/issues/425)) are refused. Related: [Kotlin backend](KOTLIN-BACKEND.md) ·
 [IR](IR.md) · [exceptions](../reference/exceptions.md#kotlin).
 
 `polypiler translate <file>.kt --from kotlin --to <language> --output <directory>` imports one Kotlin file for the
@@ -74,6 +74,11 @@ properties and the bodies - with Kotlin's meaning:
 | member functions, `this`, `C(…)`, `x.f()`, `x.p`, `x.p = …`, `x.p++` | instance methods with overloads, the receiver, `new`, method calls, field loads and stores |
 | `companion object { … }` | the static members of its class, reached as `C.x`, `C.f()` or by their names inside the class |
 | `===`, `!==`, and `==`, `!=` of a class without `equals` | reference equality |
+| `enum class E(val k: Int = 0) { A(1), B(k = 2), C; fun f() … ; companion object { … } }` | an IR enum of `i32` whose values are the ordinals; a constructor `val` a function of the entry that answers the constant each entry gives it (by position, by name or by default), member functions functions with the entry as their first parameter (#2347) |
+| `E.A`, `E.entries`, `E.values()`, `E.valueOf(s)`, `.name`, `.ordinal`, `"$e"` | the enum value, an array of every entry, a lookup by name that throws `IllegalArgumentException` for an unknown one, the entry's name, its ordinal, its name in text |
+| `==`, `<`, `>=` of entries, `when (e) { E.A -> … }` | ordinals compared; a `when` that names every entry needs no `else` |
+| `data class P(val x: Int, var y: Double) { … }` | a class as above with `componentN()`, `copy(…)` (named arguments, each defaulting to the property) and `==`/`!=` over the constructor's properties: `Double`/`Float` as `equals` compares them (NaN equals NaN, -0.0 differs from 0.0), strings by their characters, entries by ordinal, data classes by their own equality, other classes and arrays by identity |
+| `val (a, b) = p`, `var (_, b) = p` | a temporary and `component1()`, `component2()` … of a data class; `_` skips its component |
 | `kotlin.math`: `PI`, `E`, `pow`, `exp`, `expm1`, `ln`, `ln1p`, `log10`, `log2`, `sin` … `tanh`, `asin`, `acos`, `atan`, `cbrt`, `hypot`, `atan2`, `min`, `max`, `roundToInt`, `roundToLong` | the IR's operations in `f64`, a `Float` widened and narrowed back; `min`/`max` order -0 before +0 and keep NaN as the JVM does; `roundToInt`/`roundToLong` round half up and saturate, and a NaN throws `IllegalArgumentException` |
 | `coerceIn` of integers with bounds out of order | throws `IllegalArgumentException`, as Kotlin does; bounds that are constants in order need no test |
 | annotations | `@JvmStatic`, `@JvmField`, `@JvmOverloads`, `@JvmName`, `@Suppress`, `@Deprecated` pass, as they change nothing a program computes; any other is refused |
@@ -83,12 +88,12 @@ properties and the bodies - with Kotlin's meaning:
 
 | Code | Family |
 | --- | --- |
-| [PLY1600](../errors/PLY1600.md) | a syntax error, and syntax outside the subset: generic and extension functions, `vararg`, spread arguments, destructuring, `object` expressions, `super`, `try`, a `when` subject that declares a variable, a type test in `when`, function types |
+| [PLY1600](../errors/PLY1600.md) | a syntax error, and syntax outside the subset: generic and extension functions, `vararg`, spread arguments, `object` expressions, destructuring in a `for` loop or a lambda, `super`, `try`, a `when` subject that declares a variable, a type test in `when`, function types |
 | [PLY1601](../errors/PLY1601.md) | an operator or conversion Kotlin does not have (signed with unsigned, a narrowing compound assignment), `as`, `is`, `!!` |
 | [PLY1610](../errors/PLY1610.md) | control flow outside the subset: a missing `else` of a value, a function that can reach its end without a return, a jump without its loop, a loop over anything but a range, an array or a string |
 | [PLY1620](../errors/PLY1620.md) | arrays and strings: unsigned and Boolean arrays, the members not listed above, the text of a floating-point number |
 | [PLY1630](../errors/PLY1630.md) | functions and names: undeclared names and functions, a named argument of no parameter, given twice, before a positional one out of its place or of a function of the library, local functions, lambdas outside `IntArray(n) { … }` and `repeat`, a `val` reassigned |
-| [PLY1640](../errors/PLY1640.md) | declared types: data classes, enums, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Synchronized`, `@Volatile`), nullable types, `null`, safe calls and the elvis operator |
+| [PLY1640](../errors/PLY1640.md) | declared types: enum entries with a body, an enum without entries, a `var` or a body property of an enum, a data class without a constructor property or with a plain parameter, destructuring of anything but a data class, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Synchronized`, `@Volatile`), nullable types, `null`, safe calls and the elvis operator |
 
 ## Verification
 

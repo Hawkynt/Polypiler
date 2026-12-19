@@ -186,12 +186,14 @@ LoopBody[KNode]: &';' { new KBlock([]) { At = this.Peek().At } } | b=Body { b }
 Statement[KStatement]: an=Annotations at=HERE lb=[LoopLabel] s=&&(StatementRest) { this.TakeStatement(s, lb) with { At = at.At } }
 LoopLabel[string]: ?loop_label_ahead n=&&(NAME) '@' { n.Text }
 StatementRest[KStatement]:
+    | at=('val' | 'var') '(' n=&&(DestructuredName) ns=(',' !')' x=&&(DestructuredName) { x })* tc=[','] &&')' &&'=' e=&&(Expression) { new KDestructuring(at.Text == "var", Gathered(n, ns), e) { At = at.At } }
     | p=LocalProperty { new KVariable(p.Mutable, p.Name, p.Type, p.Initializer) { At = p.At } }
     | &'fun' f=&&(Function) { new KLocalFunction(f) }
     | 'while' c=&&(Parenthesized) b=&&(LoopBody) { new KWhile(null, c, b) }
     | 'do' b=&&(Body) 'while' c=&&(Parenthesized) { new KDoWhile(null, b, c) }
     | 'for' &&'(' [RefuseDestructuring] v=&&(NAME) t=[':' x=&&(Type) { x }] &&'in' r=&&(Expression) &&')' b=&&(LoopBody) { new KFor(null, v.Text, r, b) }
     | e=Expression a=[AssignTail] { a is null ? this.StatementOf(e) : new KAssignment(e, a.Operator, a.Value) { At = e.At } }
+DestructuredName[string]: n=NAME t=[':' x=&&(Type) { x }] { n.Text }
 RefuseDestructuring: ?at_paren { throw new KotlinSyntaxException("a destructuring for loop is outside the imported subset", this.Peek().At) }
 AssignTail[AssignTail]: ?same_line o=('=' | '+=' | '-=' | '*=' | '/=' | '%=') v=&&(Expression) { new AssignTail(o.Text, v) }
 Parenthesized[KExpression]: &&'(' e=&&(Expression) &&')' { e }

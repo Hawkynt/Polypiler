@@ -17,7 +17,7 @@ namespace Polypiler.Kotlin.Testing;
 internal static class KotlinFixture {
 
   /// <summary>The fixtures, by the name of their file without the extension.</summary>
-  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes", "Calls"];
+  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes", "Calls", "Enums", "DataClasses"];
 
   /// <summary>The folder of the fixtures.</summary>
   public static string Directory { get; } = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "kotlin");
@@ -52,14 +52,15 @@ internal static class KotlinFixture {
 
   private static string Qualified(string module, string name) => _objectFunctions.TryGetValue(module, out var names) && names.Contains(name) ? module + "." + name : name;
 
-  /// <summary>The public functions of a module the calls are made of: those of the module itself, not the members of its classes.</summary>
+  /// <summary>The public functions of a module the calls are made of: those of the module itself, not the members of its classes, whose values are all ones a call can write and read - no enum and no object.</summary>
   public static IEnumerable<IrFunction> Callable(IrModule module) {
     var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
-    return module.Functions.Where(function => function.IsPublic && !members.Contains(function.Name));
+    return module.Functions.Where(function => function.IsPublic && !members.Contains(function.Name)
+      && !function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType).Any(type => type.IsEnum || type.IsObject));
   }
 
-  /// <summary>Whether a module has classes, which the Kotlin backend does not emit yet.</summary>
-  public static bool HasClasses(IrModule module) => module.Types.OfType<IrClassType>().Any();
+  /// <summary>Whether a module has classes or enums, which the Kotlin backend does not emit yet.</summary>
+  public static bool HasClasses(IrModule module) => module.Types.Any(type => type is IrClassType or IrEnumType);
 
   /// <summary>The arguments of the functions whose loops or recursion would run too long on the general values, by function.</summary>
   private static readonly Dictionary<string, object[][]> _arguments = new(StringComparer.Ordinal) {

@@ -151,7 +151,7 @@ internal sealed partial class KotlinLowerer {
       if (type.Arguments.Count > 0)
         throw Refuse(KotlinFrontend.Type, type, $"the type arguments of '{type.Name}' are outside the imported subset");
 
-      return IrType.Object(container.Type!);
+      return container.Enum is { } enumeration ? IrType.Enum(enumeration) : IrType.Object(container.Type!);
     }
 
     throw Refuse(KotlinFrontend.Type, type, $"the type '{type.Name}' is outside the imported subset");

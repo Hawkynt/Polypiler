@@ -236,6 +236,9 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
     if (signature.Kind is Callable.Constructor or Callable.Getter || signature.Method is { IsStatic: false }) {
       this._this = this.NewLocal("this", IrType.Object(signature.Owner.Type!), declare: false);
       parameters.Add(this._this);
+    } else if (signature.Kind == Callable.EnumMethod) {
+      this._this = this.NewLocal("this", IrType.Enum(signature.Owner.Enum!), declare: false);
+      parameters.Add(this._this);
     }
 
     var own = new List<IrLocal>();
