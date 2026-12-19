@@ -28,6 +28,7 @@ using Polypiler.Core.Frontends.Msil;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Go;
 using Polypiler.Core.Frontends.Kotlin;
+using Polypiler.Core.Frontends.PowerBasic;
 using Polypiler.Core.Frontends.Python;
 using Polypiler.Core.Frontends.Rust;
 using Polypiler.Core.Frontends.Rust.Cargo;
@@ -125,6 +126,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string GoModuleOption = "--go-module";
   private const string VbLocaleOption = "--vb-locale";
   private const string VbDialectOption = "--vb-dialect";
+  private const string PbDialectOption = "--pb-dialect";
   private const string VbLanguageVersionOption = "--vb-langversion";
   private const string VbRemoveIntegerChecksOption = "--vb-removeintchecks";
   private const string VbIntegerChecksOption = "--vb-integer-checks";
@@ -178,6 +180,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [VBScriptContractOption] = "VBScript: file or inline contract line specifying parameter, return or field types",
     [GoModuleOption] = "Go: the module path go.mod declares, whose last element names the package",
     [VbLocaleOption] = "classic Visual Basic source: the regional settings it runs under, whose separators CStr writes and CDbl reads (default en-US)",
+    [PbDialectOption] = "PowerBASIC source: the dialect it is read in, pb35 (PowerBASIC 3.5 for DOS, the default) or pb36",
     [VbDialectOption] = "classic Visual Basic source: the dialect it is read in, vb6, vba6, vba7 or vba7-64 (the default, which alone has LongLong)",
     [VbLanguageVersionOption] = "Visual Basic .NET source (.vb): the language version it is compiled as, 9 to 16.9 (the default)",
     [VbIntegerChecksOption] = "Visual Basic .NET target (vbnet/...): a project with integer checks on, its wrapping arithmetic written out, instead of RemoveIntegerChecks",
@@ -217,6 +220,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("vbscript", [new(VBScriptContractOption, "<file-or-line>")], _ => null, ImportVBScript),
     new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
+    new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
     new("kotlin", [], _ => null, ImportKotlin)
   ];
 
@@ -880,6 +884,33 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
     return (imported.Module, failure, []);
+  }
+
+  /// <summary>Imports a PowerBASIC 3.5 program; a <c>$INCLUDE</c> names a file beside it, as PowerBASIC finds it in the current directory.</summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportPowerBasic(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var directory = Path.GetDirectoryName(context.Resolve(file)) ?? ".";
+    var dialect = options.GetValueOrDefault(PbDialectOption, PowerBasicFrontend.Dialects[0]);
+    var imported = PowerBasicFrontend.Import(file, source, new PowerBasicImportOptions { Include = name => IncludeOf(directory, name), Dialect = dialect });
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static string? PbDialectMisuse(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(PbDialectOption, out var dialect) && !PowerBasicFrontend.Dialects.Contains(dialect)
+      ? $"unknown PowerBASIC dialect '{dialect}'; expected {string.Join(", ", PowerBasicFrontend.Dialects)}" : null;
+
+  /// <summary>The text of a file a <c>$INCLUDE</c> names, beside the program, in any letter case as DOS finds it; <see langword="null"/> when there is none.</summary>
+  private static string? IncludeOf(string directory, string name) {
+    var path = Path.Combine(directory, name.Replace('\\', Path.DirectorySeparatorChar));
+    if (File.Exists(path))
+      return File.ReadAllText(path);
+    var folder = Path.GetDirectoryName(path)!;
+    var match = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).FirstOrDefault(candidate => string.Equals(Path.GetFileName(candidate), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) : null;
+    return match is null ? null : File.ReadAllText(match);
   }
 
   /// <summary>Imports a classic Visual Basic (VB6 / VBA) standard module, or a Visual Basic .NET source file, which a <c>.vb</c> file is.</summary>
