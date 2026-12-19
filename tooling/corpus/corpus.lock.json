@@ -6808,9 +6808,23 @@
     {
       "repository": "Hawkynt/MediaDroid",
       "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PicturePlacement.kt",
+      "sha256": "0cf69cbc46096a7ef8394836f801282d989ada615b01fb4826b095b3416a257f",
+      "bytes": 2652
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
       "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt",
       "sha256": "0e2dea684f811ddc0e23d14b677ba8591c662bd675bf5389d72641f903756455",
       "bytes": 1290
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/SubtitleLook.kt",
+      "sha256": "057cee20d25e0bccd6f813e4896d9cca19f05c0c9bb34bb971644c119c490938",
+      "bytes": 1623
     },
     {
       "repository": "Hawkynt/MediaDroid",
