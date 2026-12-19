@@ -187,6 +187,17 @@ public static partial class JavaScriptFrontend {
   /// </summary>
   public const string StatedFraction = "js-stated-fraction";
 
+  /// <summary>
+  /// The caveat of an Array handed to <c>Object.freeze</c>, which the translation takes as the array
+  /// itself: a write to it afterwards is made, where JavaScript ignores it or throws a TypeError.
+  /// </summary>
+  public const string Frozen = "js-frozen";
+
+  private static readonly ImportCaveat _frozen = new(
+    Frozen,
+    "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
+    + "elements is made, where JavaScript leaves the frozen Array as it is and throws a TypeError in strict code");
+
   private static readonly ImportCaveat _statedFraction = new(
     StatedFraction,
     "a number that may have a fraction, such as a quotient, is stored or passed where JSDoc states an integer type: JavaScript "
@@ -398,6 +409,9 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.TrapsFraction)
       caveats.Add(_statedFraction);
+
+    if (lowering.Freezes)
+      caveats.Add(_frozen);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);
