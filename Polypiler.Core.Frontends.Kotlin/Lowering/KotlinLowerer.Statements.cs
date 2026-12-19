@@ -148,12 +148,19 @@ internal sealed partial class KotlinLowerer {
       KWhen choice => [.. choice.Entries.Select(entry => entry.Body)],
       _ => []
     };
+    var nullable = false;
     foreach (var branch in branches) {
       if (Last(branch) is not { } last || last is KThrowExpression or KJumpExpression)
         continue;
 
+      // A branch of null makes the value nullable; its type is that of another branch.
+      if (last is KNull) {
+        nullable = true;
+        continue;
+      }
+
       if (Branching(last))
-        return this.BranchType(last);
+        return this.BranchType(last) is { } inner && nullable ? Nullable(inner, value) : this.BranchType(last);
 
       // Typing the last expression must leave nothing behind: no local, no statement.
       var type = this.Probe(() => this.Scoped(() => {
@@ -164,7 +171,7 @@ internal sealed partial class KotlinLowerer {
 
         return this.Expression(last, null).Type;
       }));
-      return type;
+      return nullable ? Nullable(type, value) : type;
     }
 
     return null;
@@ -355,7 +362,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A condition, which must be a truth value.</summary>
   private IrExpr Condition(KExpression condition) {
-    var lowered = this.Expression(condition, IrType.Bool);
+    var lowered = this.Value(this.Expression(condition, IrType.Bool));
     return lowered.Type == IrType.Bool ? lowered : throw Refuse(KotlinFrontend.Control, condition, $"a condition of the type {lowered.Type}, where Kotlin takes a Boolean");
   }
 

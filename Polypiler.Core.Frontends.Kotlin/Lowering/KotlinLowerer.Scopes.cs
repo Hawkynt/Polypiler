@@ -124,7 +124,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The IR type of a Kotlin type the subset has.</summary>
   private IrType TypeOf(KTypeRef type) {
     if (type.Nullable)
-      throw Refuse(KotlinFrontend.Type, type, $"the nullable type '{type.Name}?' is outside the imported subset");
+      return Nullable(this.TypeOf(type with { Nullable = false }), type);
 
     var name = type.Name.StartsWith("kotlin.", StringComparison.Ordinal) ? type.Name[7..] : type.Name;
     if (Scalar(name) is { } scalar)

@@ -36,6 +36,14 @@ internal sealed partial class KotlinLowerer {
     if (value.Type == type)
       return value;
 
+    // A value where a nullable one goes holds it; a nullable one where a value goes is the value it
+    // holds, which kotlinc proved it has (a smart cast).
+    if (type.IsOptional && !value.Type.IsOptional)
+      return new IrSome(this.Coerce(value, type.Underlying!, at));
+
+    if (value.Type.IsOptional && !type.IsOptional)
+      return this.Coerce(this.Value(value), type, at);
+
     if (value is IrConst constant && constant.Type.IsInteger && type.IsInteger && Fits(IrOperators.Number(constant.Type, constant.Value), type))
       return new IrConst(type, IrOperators.Wrap(type, (long)IrOperators.Number(constant.Type, constant.Value)));
 
@@ -72,6 +80,8 @@ internal sealed partial class KotlinLowerer {
         return this.Prefix(prefix, expected);
       case KPostfix { Operator: "++" or "--" } postfix:
         return this.Step(postfix.Operand, postfix.Operator == "++", true);
+      case KPostfix { Operator: "!!" } assertion:
+        return this.NotNull(assertion, expected);
       case KBinary binary:
         return this.Binary(binary, expected);
       case KIf conditional:
@@ -80,8 +90,8 @@ internal sealed partial class KotlinLowerer {
         return this.WhenValue(choice, expected);
       case KThrowExpression raise when expected is not null && expected != IrType.Void:
         return new IrThrowExpression(expected, this.Expression(raise.Value, null));
-      case KNull:
-        throw Refuse(KotlinFrontend.Type, expression, "null is outside the imported subset: it has no nullable types");
+      case KNull literal:
+        return Null(literal, expected);
       case KLambda:
         throw Refuse(KotlinFrontend.Function, expression, "a lambda is outside the imported subset where it is no argument of IntArray(n) or repeat");
       case KNamedArgument named:
@@ -139,7 +149,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr Member(KMember member) {
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Type, member, "a safe call is outside the imported subset: it has no nullable types");
+      return this.Safe(member.Receiver, receiver => member with { Receiver = receiver, Safe = false }, null);
 
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
@@ -147,7 +157,7 @@ internal sealed partial class KotlinLowerer {
     if (this.StaticMemberRead(member) is { } staticRead)
       return staticRead;
 
-    var receiver = this.Expression(member.Receiver, null);
+    var receiver = this.Value(this.Expression(member.Receiver, null));
     if (this.InstanceMemberRead(receiver, member) is { } read)
       return read;
 
@@ -213,7 +223,7 @@ internal sealed partial class KotlinLowerer {
         return this.Step(prefix.Operand, prefix.Operator == "++", false);
     }
 
-    var operand = this.Expression(prefix.Operand, expected);
+    var operand = this.Value(this.Expression(prefix.Operand, expected));
     if (!operand.Type.IsNumeric || operand.Type.IsInteger && !operand.Type.IsSigned)
       throw Refuse(KotlinFrontend.Scalar, prefix, $"the operator '{prefix.Operator}' of a {operand.Type}, which Kotlin does not have");
 
@@ -277,11 +287,23 @@ internal sealed partial class KotlinLowerer {
       case ".." or "..<" or "until" or "downTo" or "step":
         throw Refuse(KotlinFrontend.Control, binary, $"a range '{binary.Operator}' outside a for loop or an in test is outside the imported subset");
       case "?:":
-        throw Refuse(KotlinFrontend.Type, binary, "the elvis operator is outside the imported subset: it has no nullable types");
+        return this.Elvis(binary, expected);
     }
 
+    var equality = binary.Operator is "==" or "!=" or "===" or "!==";
+    if (equality && binary.Left is KNull && binary.Right is not KNull)
+      return this.Binary(binary with { Left = binary.Right, Right = binary.Left }, expected);
+
     var left = this.Expression(binary.Left, expected is { IsNumeric: true } ? expected : null);
-    var right = this.Expression(binary.Right, binary.Operator is "shl" or "shr" or "ushr" ? IrType.I32 : left.Type.IsNumeric ? left.Type : null);
+    if (!equality)
+      left = this.Value(left);
+
+    var operand = left.Type.IsOptional ? left.Type.Underlying! : left.Type;
+    var right = binary.Right is KNull
+      ? left.Type.IsOptional ? new IrNone(left.Type) : new IrNone(IrType.Optional(IrType.Bool))
+      : this.Expression(binary.Right, binary.Operator is "shl" or "shr" or "ushr" ? IrType.I32 : operand.IsNumeric ? operand : null);
+    if (!equality && !(left.Type.IsString && binary.Operator == "+"))
+      right = this.Value(right);
     // A literal on the left takes the type of the operand on the right.
     if (binary.Left is KInteger && left is IrConst && right.Type.IsInteger && left.Type != right.Type && !this.IsChar(right))
       left = this.Expression(binary.Left, right.Type);
@@ -297,6 +319,9 @@ internal sealed partial class KotlinLowerer {
   /// smallest value divided by -1.
   /// </summary>
   private IrExpr Operator(IrExpr left, string op, IrExpr right, KNode at) {
+    if (op is "==" or "!=" or "===" or "!==" && (left.Type.IsOptional || right.Type.IsOptional))
+      return this.NullableEquality(left, op, right, at);
+
     if (left.Type.IsString && op == "+")
       return Concat(left, this.Text(right, at));
 
@@ -454,6 +479,9 @@ internal sealed partial class KotlinLowerer {
   /// IR writes.
   /// </summary>
   private IrExpr Text(IrExpr value, KNode at) {
+    if (value.Type.IsOptional)
+      return this.NullableText(value, at);
+
     if (value.Type.IsString)
       return value;
 
@@ -492,10 +520,22 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Two branch values of one type: a literal of one takes the other's type.</summary>
   private (IrExpr First, IrExpr Second) Branches(KExpression first, KExpression second, IrType? expected, KNode at) {
+    if (first is KNull && expected is null) {
+      var value = this.Expression(second, null);
+      var type = Nullable(value.Type, at);
+      return (new IrNone(type), AsNullable(value, type));
+    }
+
     var a = this.Expression(first, expected);
-    var b = this.Expression(second, expected ?? a.Type);
+    var b = this.Expression(second, expected ?? (second is KNull ? Nullable(a.Type, at) : a.Type));
     if (a.Type != b.Type && first is KInteger)
       a = this.Expression(first, b.Type);
+
+    // A value and a nullable value of its type have the nullable type in common.
+    if (a.Type.IsOptional && a.Type.Underlying == b.Type)
+      b = new IrSome(b);
+    else if (b.Type.IsOptional && b.Type.Underlying == a.Type)
+      a = new IrSome(a);
 
     if (a.Type != b.Type)
       throw Refuse(KotlinFrontend.Scalar, at, $"branches of a {a.Type} and a {b.Type}, whose common type the imported subset does not have");

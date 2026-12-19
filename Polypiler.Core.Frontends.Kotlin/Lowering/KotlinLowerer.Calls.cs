@@ -69,7 +69,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if ((_transcendental2.TryGetValue(name, out op) || name is "min" or "max") && arguments.Count == 2) {
-      var first = this.Expression(arguments[0], null);
+      var first = this.Value(this.Expression(arguments[0], null));
       var second = this.Expression(arguments[1], first.Type);
       if (arguments[0] is KInteger)
         first = this.Coerce(first, second.Type, arguments[0]);
@@ -90,7 +90,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   private IrExpr FloatArgument(string name, KExpression argument, IrType? expected) {
-    var value = this.Expression(argument, expected);
+    var value = this.Value(this.Expression(argument, expected));
     return value.Type.IsFloat ? value : throw Refuse(KotlinFrontend.Scalar, argument, $"{name} of a {value.Type}: kotlin.math takes Float and Double");
   }
 
@@ -104,7 +104,7 @@ internal sealed partial class KotlinLowerer {
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
       case KMember member:
-        return this.Method(member, call);
+        return this.Method(member, call, expected);
       default:
         throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function or a member is outside the imported subset");
     }
@@ -117,7 +117,7 @@ internal sealed partial class KotlinLowerer {
       return called;
 
     if (_math.TryGetValue(name, out var op) && arguments.Count == 1) {
-      var value = this.Expression(arguments[0], null);
+      var value = this.Value(this.Expression(arguments[0], null));
       if (!value.Type.IsFloat)
         throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {value.Type}: kotlin.math takes Float and Double");
 
@@ -125,7 +125,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (name == "abs" && arguments.Count == 1)
-      return Absolute(this.Expression(arguments[0], null), call);
+      return Absolute(this.Value(this.Expression(arguments[0], null)), call);
 
     if (this.MathFunction(name, call) is { } math)
       return math;
@@ -342,9 +342,9 @@ internal sealed partial class KotlinLowerer {
   };
 
   /// <summary>A call of a member: a conversion, a bit function, a function of a string or an array.</summary>
-  private IrExpr Method(KMember member, KCall call) {
+  private IrExpr Method(KMember member, KCall call, IrType? expected) {
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Type, member, "a safe call is outside the imported subset: it has no nullable types");
+      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
     var arguments = call.Arguments;
     if (member.Receiver is KName { Name: "Double" or "Float" } owner && this.Scope.Find(owner.Name) is null && member.Name == "fromBits" && arguments.Count == 1) {
@@ -356,7 +356,7 @@ internal sealed partial class KotlinLowerer {
     if (this.StaticMemberCall(member, call) is { } staticCall)
       return staticCall;
 
-    var receiver = this.Expression(member.Receiver, null);
+    var receiver = this.Value(this.Expression(member.Receiver, null));
     if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
       return methodCall;
 
@@ -526,7 +526,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>array[index]</c>, or the <c>Char</c> of a string at an index.</summary>
   private IrExpr Index(KIndex index) {
-    var receiver = this.Expression(index.Receiver, null);
+    var receiver = this.Value(this.Expression(index.Receiver, null));
     var position = this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index);
     if (receiver.Type.IsString)
       return this.Char(new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [receiver, position]));
