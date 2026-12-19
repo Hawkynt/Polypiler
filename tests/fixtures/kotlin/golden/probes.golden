@@ -20,7 +20,8 @@ KFile(At: 0:0, Imports: [
 @Suppress("x") fun f() { }
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KFunction(At: 1:16, Body: KBlock(At: 1:24), Name: "f")])
+  KFunction(Annotations: [
+    "Suppress"], At: 1:16, Body: KBlock(At: 1:24), Name: "f")])
 @@@ source
 fun f() { }
 ;
