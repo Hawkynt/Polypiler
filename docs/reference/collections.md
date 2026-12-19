@@ -88,11 +88,12 @@ in one place are `PLY1105`.
 | --- | --- | --- |
 | `a[i]`, `a[i] = v`, `a[i] op= v`, `a[i]++`, `a.length` | `Get`, `Set`, `Count`; a read or write outside traps (caveat `js-oob-read`) | supported |
 | `push`, `pop`, `splice(i, 1)`, `splice(i, 0, x)`, `a.length = 0`, `a[a.length] = x` | `Add`, `RemoveLast`, `RemoveAt`, `Insert`, `Clear`, `Add` | supported |
+| `push(...a)`, `push(x, ...a, ...b)`, `a.push.apply(a, b)` (#2342) | the arguments into one array, left to right, as an array literal spreads them; then `Add` of each element | supported |
 | `indexOf`, `includes`, `[]`, `new Array()`, `[...a]`, `for…of` | `IndexOfStrict`, `IncludesSameValueZero`, a new list, a copy, `Live` | supported |
 | `new Map()`, `new Map([[k, v], …])`, `get` (an optional value), `set`, `has`, `delete`, `clear`, `size` | `Map(Insertion)` | supported |
 | `new Set()`, `new Set([…])`, `new Set(array)`, `add`, `delete`, `has`, `clear`, `size` | `Set(Insertion)` | supported |
 | `for (const [k, v] of m)`, `m.entries()`, `m.keys()`, `m.values()`, `for (const x of s)` | `Live` | supported |
-| another length or splice, the value of `push`, `set`, `add` or `splice`, `pop` or `get` of strings as a value, `indexOf` of records, a `Map` keyed by object literals, `WeakMap`, callbacks (`map`, `filter`, `sort`, `forEach`) | - | `PLY1102` naming it |
+| a spread argument of another method or call, `apply` on another receiver, another length or splice, the value of `push`, `set`, `add` or `splice`, `pop` or `get` of strings as a value, `indexOf` of records, a `Map` keyed by object literals, `WeakMap`, callbacks (`map`, `filter`, `sort`, `forEach`) | - | `PLY1102` naming it |
 
 ## C# backend
 
