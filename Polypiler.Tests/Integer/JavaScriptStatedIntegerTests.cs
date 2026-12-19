@@ -420,6 +420,22 @@ public sealed class JavaScriptStatedIntegerTests {
     """;
 
   /// <summary>
+  /// Boundary of #2340: an integer of the other signedness - the int32 of <c>a &amp; b</c> passed where JSDoc states
+  /// uint32 - is no narrower value of the stated type but another reading of its bits, which a callee such as
+  /// <c>PopCount</c> of <c>OpCodes.js</c> computes with: it stays refused rather than trapping where JavaScript computes.
+  /// </summary>
+  [Test]
+  public void IntegerOfTheOtherSignedness_StaysRefused() {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      /** @param {uint32} v @returns {number} */
+      function half(v) { return v / 2; }
+      /** @param {uint32} a @param {uint32} b @returns {number} */
+      export function f(a, b) { return half(a & b); }
+      """);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("int32 where uint32 is expected"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>
   /// An integer of a wider type stored where JSDoc states narrower integers (#2340), as <c>rijndael.js</c>
   /// pushes <c>OpCodes.And32(b, 0xff)</c> onto a stated <c>uint8[]</c>: the place stays the stated one, the
   /// value converts where it fits - a push, an element, a parameter, a field - and traps with 'integer

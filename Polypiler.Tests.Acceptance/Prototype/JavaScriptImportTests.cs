@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Acceptance.Prototype;
@@ -119,7 +120,8 @@ public sealed class JavaScriptImportTests {
     var module = JavaScriptFixture.Import("OpCodes.js", File.ReadAllText(JavaScriptFixture.OpCodesPath), imported);
     // A function that grows a list (#1328) - GetPooledArray(size) - is no scalar function: a drawn size allocates without bound.
     // Nor is one that takes a list - ConcatArrays(arrays), a list of byte arrays (#1416) - for which no number is drawn.
-    var scalar = module.Functions.Where(function => function.Parameters.Count > 0 && function.Parameters.All(parameter => !parameter.Type.IsArray && !parameter.Type.IsCollection)
+    // The helpers of the JavaScript semantics - PlyJsInteger - are no function of the original.
+    var scalar = module.Functions.Where(function => !function.Name.StartsWith(JsHelpers.Prefix, StringComparison.Ordinal) && function.Parameters.Count > 0 && function.Parameters.All(parameter => !parameter.Type.IsArray && !parameter.Type.IsCollection)
       && !Core.IR.IrTree.Nodes(function.Body).Any(node => node is Core.IR.IrCollection { Op: Core.IR.IrCollectionOp.ListAdd })).ToList();
     // A function that allocates an array of a length it is given - CreateArray(length, value) - makes
     // the original exhaust node's heap at the boundary of its parameter (new Array(4294967295) filled
