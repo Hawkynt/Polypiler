@@ -6766,6 +6766,13 @@
     {
       "repository": "Hawkynt/MediaDroyd",
       "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/library/src/main/kotlin/com/hawkynt/mediadroyd/library/WallMode.kt",
+      "sha256": "90fef47784ac8ac45fef7885539962256dbb117138bcbe8eb9acb30b3e9995ae",
+      "bytes": 236
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
       "path": "core/player/THIRD_PARTY_NOTICES.md",
       "sha256": "342a6ab4d5b0c01bbf58a1126606fe5dabcbdc2f613e9d76e6b993ace96552ca",
       "bytes": 22158
@@ -6815,6 +6822,13 @@
     {
       "repository": "Hawkynt/MediaDroyd",
       "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/ReadBackDemand.kt",
+      "sha256": "d17f4978a2bd94032127f3998210b82f165f2240c9dd591de25d4594e060f727",
+      "bytes": 1506
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
       "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt",
       "sha256": "0e2dea684f811ddc0e23d14b677ba8591c662bd675bf5389d72641f903756455",
       "bytes": 1290
@@ -6825,6 +6839,34 @@
       "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/SubtitleLook.kt",
       "sha256": "057cee20d25e0bccd6f813e4896d9cca19f05c0c9bb34bb971644c119c490938",
       "bytes": 1623
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/YuvMatrix.kt",
+      "sha256": "b0d6781ad05818f48bcf6d54a9c5be7b86204480b8a21dbf340a694a4199864c",
+      "bytes": 2373
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/PlaybackState.kt",
+      "sha256": "49e10ae07d677c902cfa61fd8fe57175444dd9c96aa7a9691fe9beff3400dc0e",
+      "bytes": 503
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/VideoFormat.kt",
+      "sha256": "721dd917b761ff1b173853513f55d8d5c1d4103bf329ec301cdefd658cbceac7",
+      "bytes": 708
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/PresentQueue.kt",
+      "sha256": "d91434e03a951fed21a27033a97e1f9920579161ea30a92402305d9337e47a63",
+      "bytes": 1587
     },
     {
       "repository": "Hawkynt/MediaDroyd",
