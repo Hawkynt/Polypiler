@@ -6773,6 +6773,48 @@
     {
       "repository": "Hawkynt/MediaDroid",
       "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Ewa.kt",
+      "sha256": "558f5fe4c1e97871e6873bf873e4809145d349c75cdfea4d6983f7a9e035ceee",
+      "bytes": 2680
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FramePacer.kt",
+      "sha256": "70ba2282172a1dc59c837e5faa34138f277bb2ee4f83951f960e474fc00fe130",
+      "bytes": 1929
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FrameStep.kt",
+      "sha256": "6915eb6cee629db230e3dd22781b14c518764e613470416cfde33fd9efe77a98",
+      "bytes": 1641
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoadBudget.kt",
+      "sha256": "cf5fab9e44c72b0fbfc4cd95f20449bbfd06899ceedba48de522f89ff1907ac5",
+      "bytes": 784
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoudnessCurve.kt",
+      "sha256": "8fc257772a4fb7fc851cc63c714e0c4d7a783a9d9d750da27742ba1783785caf",
+      "bytes": 970
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt",
+      "sha256": "0e2dea684f811ddc0e23d14b677ba8591c662bd675bf5389d72641f903756455",
+      "bytes": 1290
+    },
+    {
+      "repository": "Hawkynt/MediaDroid",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
       "path": "native/CMakeLists.txt",
       "sha256": "b820bfe9366bbc7272f179e8088eb09d94d28d2b0aa8d218a28b92843a9d5fe9",
       "bytes": 4719
