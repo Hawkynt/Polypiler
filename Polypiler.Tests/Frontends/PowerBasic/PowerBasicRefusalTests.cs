@@ -1,0 +1,148 @@
+using System.Linq;
+using NUnit.Framework;
+
+namespace Polypiler.Tests.Frontends.PowerBasic;
+
+/// <summary>
+/// What the PowerBASIC frontend refuses (#2348), and with which diagnostic: PLY1200 for source
+/// PowerBASIC does not compile, PLY1201 for a construct the frontend does not import yet, PLY1202 for a
+/// name or a type that does not resolve, PLY1203 for a missing <c>$INCLUDE</c> file.
+/// </summary>
+[TestFixture]
+public sealed class PowerBasicRefusalTests {
+
+  private static readonly object[] _programs = [
+    // Lexing and metastatements.
+    new object[] { "PRINT 1 ~ 2\n", "PLY1200", "unexpected character '~'" },
+    new object[] { "$IF 1\nPRINT 1\n", "PLY1200", "$IF has no $ENDIF" },
+    new object[] { "$ENDIF\n", "PLY1200", "$ENDIF without $IF" },
+    new object[] { "$ELSE\n", "PLY1200", "$ELSE without $IF" },
+    new object[] { "$ELSEIF 1\n", "PLY1200", "$ELSEIF without $IF" },
+    new object[] { "$IF x\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
+    new object[] { "$IF %UNSET\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
+    new object[] { "$INCLUDE \"NONE.BI\"\n", "PLY1203", "NONE.BI" },
+    // Parsing.
+    new object[] { "PRINT 1 +\n", "PLY1200", "expected an expression" },
+    new object[] { "DEFINT 1\n", "PLY1200", "expected" },
+    new object[] { "DEFINT AB\n", "PLY1200", "expected a letter or a range of letters" },
+    new object[] { "DEFINT A-BC\n", "PLY1200", "expected a letter or a range of letters" },
+    new object[] { "DEF Twice (x) = x * 2\n", "PLY1200", "the name of DEF FN starts with FN" },
+    new object[] { "TYPE T\nx AS INTEGER\n", "PLY1200", "TYPE has no END TYPE" },
+    new object[] { "SUB S\nPRINT 1\n", "PLY1200", "the block has no closing END SUB" },
+    new object[] { "IF 1 THEN\nPRINT 1\n", "PLY1200", "the block has no closing END IF" },
+    new object[] { "IF 1 THEN\nELSE\nPRINT 1\n", "PLY1200", "the block has no closing END IF" },
+    new object[] { "IF 1 THEN\nELSEIF 0 THEN\nPRINT 1\n", "PLY1200", "the block has no closing END IF" },
+    new object[] { "SELECT CASE 1\nCASE 1\nPRINT 1\n", "PLY1200", "the block has no closing END SELECT" },
+    new object[] { "DO WHILE 1\nLOOP UNTIL 1\n", "PLY1200", "a DO loop has a test at both ends" },
+    new object[] { "1 + 2\n", "PLY1200", "" },
+    new object[] { "a.b(1) 2\n", "PLY1200", "" },
+    new object[] { "IF 1 PRINT 1\n", "PLY1200", "expected 'THEN'" },
+    new object[] { "ON 1 PRINT a\n", "PLY1201", "ON 1" },
+    new object[] { "SHIFT UP x, 1\n", "PLY1200", "expected 'LEFT' or 'RIGHT'" },
+    new object[] { "DIM x AS\n", "PLY1200", "expected a type" },
+    new object[] { "PRINT 1 THEN\n", "PLY1200", "found 'THEN'" },
+    new object[] { "x = (1\n", "PLY1200", "expected ')'" },
+    // Constructs the frontend does not import.
+    new object[] { "OPEN \"F\" FOR INPUT AS #1\n", "PLY1201", "OPEN" },
+    new object[] { "CLS\n", "PLY1201", "CLS" },
+    new object[] { "x = RND\n", "PLY1201", "RND" },
+    new object[] { "x = TIMER\n", "PLY1201", "TIMER" },
+    new object[] { "! mov ax, 1\n", "PLY1201", "inline assembler" },
+    new object[] { "PRINT USING \"#\"; 1\n", "PLY1201", "PRINT USING" },
+    new object[] { "ON ERROR GOTO 0\n", "PLY1201", "ON ERROR" },
+    new object[] { "SUB S (a())\nEND SUB\n", "PLY1201", "the array parameter 'a()'" },
+    new object[] { "TYPE T\nv(3) AS INTEGER\nEND TYPE\n", "PLY1201", "an array field of a TYPE" },
+    new object[] { "SUB S\nSTATIC a()\nEND SUB\n", "PLY1201", "a STATIC array" },
+    new object[] { "DIM SHARED a()\nREDIM a(3)\n", "PLY1201", "a SHARED dynamic array" },
+    new object[] { "OPTION BASE 1\nSUB S\nOPTION BASE 0\nEND SUB\n", "PLY1201", "OPTION BASE of different values" },
+    new object[] { "n = 2 : PRINT HEX$(1, n)\n", "PLY1201", "HEX$ with a number of digits that is no constant" },
+    new object[] { "EXIT FAR\n", "PLY1201", "EXIT FAR" },
+    new object[] { "SUB S (n%)\nFOR n% = 1 TO 2\nIF n% = 1 THEN ITERATE\nNEXT\nEND SUB\n", "PLY1201", "ITERATE in a FOR loop whose counter is a parameter" },
+    // Names and types that do not resolve.
+    new object[] { "PRINT LEN(1, 2)\n", "PLY1202", "LEN takes 1 argument(s), not 2" },
+    new object[] { "PRINT LEFT$(1, 2)\n", "PLY1202", "LEFT$ takes a string, not a INTEGER" },
+    new object[] { "PRINT SQR(\"a\")\n", "PLY1202", "SQR takes a number, not a STRING" },
+    new object[] { "PRINT UBOUND(x)\n", "PLY1202", "UBOUND takes an array" },
+    new object[] { "DIM a(2)\nPRINT UBOUND(a, 2)\n", "PLY1202", "UBOUND names no dimension of the array" },
+    new object[] { "x = 1\n%E = x\n", "PLY1202", "the equate %E is not a constant" },
+    new object[] { "PRINT %NONE\n", "PLY1202", "the equate %NONE is not defined" },
+    new object[] { "SUB S\nEND SUB\nSUB S\nEND SUB\n", "PLY1202", "the procedure 'S' is declared twice" },
+    new object[] { "OPTION BASE 2\n", "PLY1202", "OPTION BASE takes 0 or 1" },
+    new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nTYPE T\nx AS INTEGER\nEND TYPE\n", "PLY1202", "the TYPE 'T' is declared twice" },
+    new object[] { "TYPE T\nx AS INTEGER\nx AS LONG\nEND TYPE\n", "PLY1202", "has the field 'x' twice" },
+    new object[] { "DIM x AS LONG * 3\n", "PLY1202", "only STRING has a length" },
+    new object[] { "DIM x AS STRING * 0\n", "PLY1202", "a fixed-length string of 0 characters" },
+    new object[] { "DIM x AS STRING * 32768\n", "PLY1202", "a fixed-length string of 32768 characters" },
+    new object[] { "DIM x AS Nothing\n", "PLY1202", "the type 'NOTHING' is not declared" },
+    new object[] { "n = 3 : DIM x AS STRING * n\n", "PLY1202", "expected a constant integer" },
+    new object[] { "PRINT -\"a\"\n", "PLY1202", "type mismatch" },
+    new object[] { "PRINT NOT \"a\"\n", "PLY1202", "type mismatch" },
+    new object[] { "PRINT 1 + \"a\"\n", "PLY1202", "type mismatch: '+' of a INTEGER and a STRING" },
+    new object[] { "PRINT \"a\" - \"b\"\n", "PLY1202", "type mismatch" },
+    new object[] { "PRINT \"a\" & 1\n", "PLY1202", "type mismatch" },
+    new object[] { "PRINT 1 & \"a\"\n", "PLY1202", "type mismatch" },
+    new object[] { "PRINT \"a\" AND 1\n", "PLY1202", "type mismatch" },
+    new object[] { "IF \"a\" THEN PRINT 1\n", "PLY1202", "type mismatch" },
+    new object[] { "x = \"a\"\n", "PLY1202", "type mismatch: a STRING is assigned to a SINGLE" },
+    new object[] { "x$ = 1\n", "PLY1202", "type mismatch: a INTEGER is assigned to a string" },
+    new object[] { "DIM f AS STRING * 2\nf = 1\n", "PLY1202", "type mismatch" },
+    new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nDIM a AS T\nPRINT a\n", "PLY1202", "the record 'a' is no value here" },
+    new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nDIM a(2) AS T\nPRINT a(1)\n", "PLY1202", "is no value here" },
+    new object[] { "TYPE I\nn AS INTEGER\nEND TYPE\nTYPE T\ni AS I\nEND TYPE\nDIM a AS T\nPRINT a.i\n", "PLY1202", "a record is no value here" },
+    new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nDIM a AS T\nPRINT a.y\n", "PLY1202", "the TYPE T has no field 'y'" },
+    new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nDIM a AS T, b AS T\na = 1\n", "PLY1202", "type mismatch" },
+    new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nSUB S (p AS T)\nEND SUB\nS 1\n", "PLY1202", "'S' takes a T as its argument 1" },
+    new object[] { "SUB S\nEND SUB\nPRINT S(1)\n", "PLY1202", "the SUB 'S' gives no value" },
+    new object[] { "PRINT nothing(1)\n", "PLY1202", "'nothing' is neither an array nor a function" },
+    new object[] { "DIM a(2)\nPRINT a(1, 2)\n", "PLY1202", "the array has 1 dimension(s), not 2" },
+    new object[] { "FUNCTION F (a)\nEND FUNCTION\nPRINT F(1, 2)\n", "PLY1202", "'F' takes 1 argument(s), not 2" },
+    new object[] { "SUB S (a, a)\nEND SUB\n", "PLY1202", "the parameter 'a' is declared twice" },
+    new object[] { "SUB S\nSHARED a()\nEND SUB\n", "PLY1202", "SHARED names the array 'a()'" },
+    new object[] { "DIM a(100000, 100000)\n", "PLY1202", "more elements than an array holds" },
+    new object[] { "a: PRINT 1\na: PRINT 2\nGOTO a\n", "PLY1202", "the label 'a' is defined twice" },
+    new object[] { "GOTO nowhere\n", "PLY1202", "the label 'nowhere' is not defined" },
+    new object[] { "x = 1 : y$ = \"a\" : SWAP x, y$\n", "PLY1202", "SWAP of a SINGLE and a STRING" },
+    new object[] { "x = 1 : MID$(x, 1) = \"a\"\n", "PLY1202", "MID$ assigns into a string" },
+    new object[] { "RESTORE nowhere\nDATA 1\n", "PLY1202", "the label 'nowhere' is not defined" },
+    new object[] { "Nothing 1\n", "PLY1202", "the SUB 'Nothing' is not defined" },
+    new object[] { "FOR s$ = 1 TO 2 : NEXT\n", "PLY1202", "the counter of a FOR loop is no number" },
+    new object[] { "EXIT SUB\n", "PLY1202", "EXIT SUB outside a procedure" },
+    new object[] { "EXIT FOR\n", "PLY1202", "EXIT FOR outside a FOR block" },
+    new object[] { "ITERATE\n", "PLY1202", "ITERATE  outside a loop" },
+    new object[] { "x! = 1 : SHIFT LEFT x!, 1\n", "PLY1202", "SHIFT takes an integer variable" },
+    new object[] { "x! = 1 : ROTATE LEFT x!, 1\n", "PLY1202", "ROTATE takes an integer variable" },
+    new object[] { "DIM a(2)\nREDIM a(1, 2)\n", "PLY1202", "the array 'a' has 2 dimension(s), not 1" },
+    new object[] { "x = 1\nERASE x\n", "PLY1202", "ERASE names 'x', which is no array" },
+    new object[] { "READ x\n", "PLY1202", "READ without DATA" },
+    new object[] { "PRINT LEFT$(\"a\")\n", "PLY1202", "LEFT$ takes 2 argument(s), not 1" },
+    new object[] { "x$ = \"a\" : y$ = x$ + 1\n", "PLY1202", "type mismatch" },
+    new object[] { "DIM f AS STRING * 2\nx = f\n", "PLY1202", "a STRING * 2 is assigned to a SINGLE" },
+    new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nDIM p AS T\nPRINT p.x(1)\n", "PLY1201", "a call of something that is no name" },
+    new object[] { "x = 1\nPRINT x.y\n", "PLY1202", "" },
+    new object[] { "IF 1 \"x\" THEN\n", "PLY1200", "found '\"x\"'" },
+    new object[] { "IF 1\n", "PLY1200", "found 'the end of the line'" },
+    new object[] { "DIM 5\n", "PLY1200", "expected" },
+    new object[] { "PRINT 1 &\n", "PLY1200", "" },
+    new object[] { "PRINT &HZ\n", "PLY1200", "" },
+    new object[] { "$IF 1 \\ 0\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
+    new object[] { "$IF (1\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
+    new object[] { "$IF 1 2\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
+    new object[] { "$IF\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
+    new object[] { "PRINT LEN()\n", "PLY1202", "LEN takes 1 argument(s), not 0" },
+    new object[] { "PRINT RND\n", "PLY1201", "RND" },
+    new object[] { "PRINT MAX(1)\n", "PLY1202", "MAX takes 2 or more arguments, not 1" },
+    new object[] { "PRINT MAX$(1, 2)\n", "PLY1202", "MAX$ takes a string" },
+    new object[] { "PRINT MIN(\"a\", 2)\n", "PLY1202", "MIN takes a number" },
+    new object[] { "PRINT BIT(1.5, 1)\n", "PLY1202", "BIT takes an integer" },
+    new object[] { "FOR i = 1\nNEXT\n", "PLY1200", "expected 'TO'" },
+    new object[] { "CALL Nope\n", "PLY1202", "the SUB 'Nope' is not defined" },
+  ];
+
+  [TestCaseSource(nameof(_programs))]
+  public void Program_IsRefused(string program, string code, string message) {
+    var diagnostics = PowerBasicRun.Refused(program);
+    Assert.That(diagnostics.Select(diagnostic => diagnostic.Code), Has.Member(code), () => string.Join("\n", diagnostics));
+    Assert.That(diagnostics.Any(diagnostic => diagnostic.Message.Contains(message, System.StringComparison.Ordinal)), () => string.Join("\n", diagnostics));
+  }
+
+}

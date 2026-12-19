@@ -1,0 +1,622 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Frontends.PowerBasic.Parsing;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
+
+/// <summary>
+/// What an assignment, <c>INCR</c>, <c>SWAP</c>, <c>READ</c> or a parameter passed by reference reaches:
+/// a variable, an element of an array or a field of either.
+/// </summary>
+internal abstract class PbPlace(PbType type) {
+
+  public PbType Type { get; } = type;
+
+  /// <summary>The place as an IR expression that is a place: what a field of it is read through and a reference binds.</summary>
+  public abstract IrExpr Expression { get; }
+
+  public IrExpr Load() => this.Expression;
+
+  public abstract IrStmt Store(IrExpr value);
+
+  public IrExpr Reference() => new IrRef(this.Expression);
+
+  /// <summary>The places of the fields of a record, <see langword="null"/> for a scalar.</summary>
+  public virtual IReadOnlyDictionary<string, PbPlace>? Fields => null;
+
+}
+
+/// <summary>A record: the places of its fields.</summary>
+internal sealed class PbRecordPlace(PbType type, IReadOnlyDictionary<string, PbPlace> fields) : PbPlace(type) {
+
+  public override IReadOnlyDictionary<string, PbPlace> Fields { get; } = fields;
+
+  public override IrExpr Expression => throw new InvalidOperationException("a record is no value");
+
+  public override IrStmt Store(IrExpr value) => throw new InvalidOperationException("a record is no value");
+
+}
+
+internal sealed class PbSlotPlace(PbSlot slot) : PbPlace(slot.Type) {
+
+  public PbSlot Slot { get; } = slot;
+
+  public override IrExpr Expression => this.Slot.Load();
+
+  public override IrStmt Store(IrExpr value) => this.Slot.Store(value);
+
+}
+
+internal sealed class PbElementPlace(PbArray array, IrExpr index) : PbPlace(array.Element) {
+
+  public override IrExpr Expression => new IrArrayLoad(array.Storage.Load(), index);
+
+  public override IrStmt Store(IrExpr value) => new IrStore(array.Storage.Load(), index, value);
+
+}
+
+internal sealed partial class PbLowerer {
+
+  /// <summary>The statements an expression needs before it, which the statement that holds it emits first: the temporaries of arguments passed by reference.</summary>
+  private List<IrStmt> _pending = [];
+
+  private List<IrStmt> TakePending() {
+    var pending = this._pending;
+    this._pending = [];
+    return pending;
+  }
+
+  #region Constants
+
+  private static IrConst Int32(long value) => new(IrType.I32, value);
+
+  private static IrConst Truth(bool value) => new(IrType.Bool, value ? 1 : 0);
+
+  private static IrExpr Double(double value) => new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, value));
+
+  private static IrIntrinsic Intrinsic(IrIntrinsicOp op, IrType type, params IrExpr[] arguments) => new(op, type, arguments);
+
+  /// <summary>Whether an expression is a constant the lowering folds: literals, equates and operators on them.</summary>
+  private static bool IsConstant(PbExpr expression) => expression switch {
+    PbInteger or PbFloat or PbString => true,
+    PbName name => name.Name.StartsWith('%'),
+    PbParenthesized parenthesized => IsConstant(parenthesized.Inner),
+    PbUnary unary => IsConstant(unary.Operand),
+    PbBinary binary => IsConstant(binary.Left) && IsConstant(binary.Right),
+    _ => false
+  };
+
+  #endregion
+
+  #region Values
+
+  /// <summary>The value of an expression.</summary>
+  private PbValue Expression(PbExpr expression) => expression switch {
+    PbInteger literal => IntegerLiteral(literal),
+    PbFloat literal => FloatLiteral(literal),
+    PbString literal => new(new IrStrConst(literal.Value), PbType.String),
+    PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
+    PbName name => this.NameValue(name),
+    PbCall call => this.CallValue(call),
+    PbMember member => this.PlaceOf(member) is { Fields: null } place ? new(place.Load(), place.Type) : throw this.Unresolved(member.At, "a record is no value here"),
+    PbUnary unary => this.Unary(unary),
+    PbBinary binary => this.Binary(binary),
+    _ => throw this.Unsupported(expression.At, expression.GetType().Name)
+  };
+
+  private static PbValue IntegerLiteral(PbInteger literal) {
+    if (PbType.OfSuffix(literal.Suffix) is { } typed) {
+      if (typed.IsFloat)
+        return new(Double(literal.Value), typed.Kind == PbKind.Single ? PbType.WideSingle : PbType.Double);
+      return new(new IrConst(typed.Ir, IrOperators.Wrap(typed.Ir, literal.Value)), typed);
+    }
+
+    // A literal written in a radix is the bit pattern of the narrowest type its digits fit: &HFFFF is the INTEGER -1.
+    if (literal.Radix) {
+      var type = literal.Bits <= 16 ? PbType.Integer : literal.Bits <= 32 ? PbType.Long : PbType.Quad;
+      return new(new IrConst(type.Ir, IrOperators.Wrap(type.Ir, literal.Value)), type);
+    }
+
+    var fitting = literal.Value is >= short.MinValue and <= short.MaxValue ? PbType.Integer
+      : literal.Value is >= int.MinValue and <= int.MaxValue ? PbType.Long : PbType.Quad;
+    return new(new IrConst(fitting.Ir, literal.Value), fitting);
+  }
+
+  private static PbValue FloatLiteral(PbFloat literal) {
+    // A literal without a suffix is a SINGLE when its digits fit one, as the compiler types it.
+    var single = literal.Suffix == "!" || (literal.Suffix.Length == 0 && literal.Digits <= 7);
+    return single ? new(Double((float)literal.Value), PbType.WideSingle) : new(Double(literal.Value), literal.Suffix == "##" ? PbType.Ext : PbType.Double);
+  }
+
+  /// <summary>A number as a floating-point value of an <c>f64</c>, tagged with the precision PowerBASIC gives it.</summary>
+  private static PbValue AsFloat(PbValue value) {
+    if (value.Type.IsFloat)
+      return value.Expr.Type == IrType.F64 ? value : new(new IrConvert(IrType.F64, value.Expr), value.Type.Kind == PbKind.Single ? PbType.WideSingle : value.Type);
+    var tag = IsNarrow(value.Type) ? PbType.WideSingle : PbType.Double;
+    return new(value.Expr is IrConst constant ? Double(constant.Type.IsSigned || constant.Value >= 0 ? constant.Value : (ulong)constant.Value) : new IrConvert(IrType.F64, value.Expr), tag);
+  }
+
+  /// <summary>The integer types an <c>i32</c> holds every value of.</summary>
+  private static bool IsNarrow(PbType type) => type.Kind is PbKind.Integer or PbKind.Byte or PbKind.Word;
+
+  /// <summary>A number as an integer: a real rounded to the nearest, a tie to the even one.</summary>
+  private static PbValue AsInteger(PbValue value) {
+    if (value.Type.IsInteger)
+      return value;
+    var wide = AsFloat(value).Expr;
+    return new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.RoundEven, IrType.F64, wide), IrConversion.Saturate), PbType.Quad);
+  }
+
+  /// <summary>An integer widened to an <c>i32</c> or an <c>i64</c>.</summary>
+  private static IrExpr Widen(PbValue value, IrType wide) {
+    if (value.Expr.Type == wide)
+      return value.Expr;
+    return value.Expr is IrConst constant ? new IrConst(wide, IrOperators.Wrap(wide, constant.Value)) : new IrConvert(wide, value.Expr);
+  }
+
+  private static PbType WideOf(PbValue left, PbValue right) => IsNarrow(left.Type) && IsNarrow(right.Type) ? PbType.Long : PbType.Quad;
+
+  /// <summary>The precision of a real computed from two numbers: <c>DOUBLE</c> when either is a <c>DOUBLE</c>, an <c>EXT</c> or a wide integer.</summary>
+  private static PbType RealOf(PbValue left, PbValue right)
+    => IsDoubleLike(left.Type) || IsDoubleLike(right.Type) ? PbType.Double : PbType.WideSingle;
+
+  private static bool IsDoubleLike(PbType type) => type.Kind is PbKind.Double or PbKind.Ext || (type.IsInteger && !IsNarrow(type));
+
+  private PbValue Unary(PbUnary unary) {
+    var operand = this.Expression(unary.Operand);
+    if (!operand.Type.IsNumeric)
+      throw this.Mismatch(unary.At, unary.Operator, operand.Type);
+    if (unary.Operator == "NOT") {
+      var integer = AsInteger(operand);
+      var wide = IsNarrow(integer.Type) ? PbType.Long : PbType.Quad;
+      return new(new IrUnary(IrUnaryOp.BitNot, Widen(integer, wide.Ir)), wide);
+    }
+
+    if (operand.Type.IsFloat) {
+      var real = AsFloat(operand);
+      return new(new IrUnary(IrUnaryOp.Negate, real.Expr), real.Type);
+    }
+
+    if (operand.Expr is IrConst constant)
+      return Folded(-constant.Value, operand.Type);
+    var type = operand.Type.Kind is PbKind.Integer or PbKind.Byte or PbKind.Word or PbKind.Long ? PbType.Long : PbType.Quad;
+    return new(new IrUnary(IrUnaryOp.Negate, Widen(operand, type.Ir)), type);
+  }
+
+  /// <summary>
+  /// A folded integer constant: of the type of its operands when it fits that type - <c>-1&amp;</c> is
+  /// the <c>LONG</c> -1 - else of the next wider of <c>INTEGER</c>, <c>LONG</c> and <c>QUAD</c>.
+  /// </summary>
+  private static PbValue Folded(long value, PbType least) {
+    var type = least.Kind is PbKind.Integer && value is >= short.MinValue and <= short.MaxValue ? PbType.Integer
+      : least.Kind is PbKind.Integer or PbKind.Long && value is >= int.MinValue and <= int.MaxValue ? PbType.Long
+      : PbType.Quad;
+    return new(new IrConst(type.Ir, value), type);
+  }
+
+  /// <summary>The type two folded integers are folded into at least: <c>INTEGER</c> of two narrow ones, <c>LONG</c> of two that a <c>LONG</c> holds.</summary>
+  private static PbType Least(PbType left, PbType right)
+    => IsNarrow(left) && IsNarrow(right) ? PbType.Integer : left.Kind is not (PbKind.Quad or PbKind.Dword) && right.Kind is not (PbKind.Quad or PbKind.Dword) ? PbType.Long : PbType.Quad;
+
+  private PbRefusal Mismatch(PbAt at, string operation, PbType type) => this.Unresolved(at, $"type mismatch: '{operation}' does not take a {type}");
+
+  private PbValue Binary(PbBinary binary) => this.Operate(binary.Operator, this.Expression(binary.Left), this.Expression(binary.Right), binary.At);
+
+  /// <summary>A binary operator applied to two values.</summary>
+  private PbValue Operate(string written, PbValue left, PbValue right, PbAt at) {
+    var op = written.ToUpperInvariant();
+    var binary = (Operator: written, At: at);
+    if (left.Type.IsString || right.Type.IsString) {
+      if (!left.Type.IsString || !right.Type.IsString)
+        throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type} and a {right.Type}");
+      if (op == "+")
+        return new(Concat(left.Expr, right.Expr), PbType.String);
+      if (Relation(op) is { } relation)
+        return Comparison(new IrBinary(relation, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, left.Expr, right.Expr), Int32(0)));
+      throw this.Mismatch(binary.At, binary.Operator, PbType.String);
+    }
+
+    switch (op) {
+      case "+" or "-" or "*": {
+        var arithmetic = op switch { "+" => IrBinaryOp.Add, "-" => IrBinaryOp.Subtract, _ => IrBinaryOp.Multiply };
+        if (left.Type.IsFloat || right.Type.IsFloat)
+          return new(new IrBinary(arithmetic, AsFloat(left).Expr, AsFloat(right).Expr), RealOf(left, right));
+        var wide = WideOf(left, right);
+        var (a, b) = (Widen(left, wide.Ir), Widen(right, wide.Ir));
+        if (a is IrConst x && b is IrConst y) {
+          var folded = op switch { "+" => x.Value + y.Value, "-" => x.Value - y.Value, _ => x.Value * y.Value };
+          return Folded(folded, Least(left.Type, right.Type));
+        }
+
+        return new(new IrBinary(arithmetic, a, b), wide);
+      }
+
+      case "/":
+        return new(new IrBinary(IrBinaryOp.Divide, AsFloat(left).Expr, AsFloat(right).Expr), RealOf(left, right));
+      case "^":
+        return new(Intrinsic(IrIntrinsicOp.Pow, IrType.F64, AsFloat(left).Expr, AsFloat(right).Expr), RealOf(left, right));
+      case "\\" or "MOD": {
+        var (a, b) = (AsInteger(left), AsInteger(right));
+        var wide = WideOf(a, b);
+        return new(new IrBinary(op == "MOD" ? IrBinaryOp.Remainder : IrBinaryOp.Divide, Widen(a, wide.Ir), Widen(b, wide.Ir)), wide);
+      }
+
+      case "AND" or "OR" or "XOR" or "EQV" or "IMP": {
+        var (a, b) = (AsInteger(left), AsInteger(right));
+        var wide = WideOf(a, b);
+        var (x, y) = (Widen(a, wide.Ir), Widen(b, wide.Ir));
+        IrExpr result = op switch {
+          "AND" => new IrBinary(IrBinaryOp.And, x, y),
+          "OR" => new IrBinary(IrBinaryOp.Or, x, y),
+          "XOR" => new IrBinary(IrBinaryOp.Xor, x, y),
+          "EQV" => new IrUnary(IrUnaryOp.BitNot, new IrBinary(IrBinaryOp.Xor, x, y)),
+          _ => new IrBinary(IrBinaryOp.Or, new IrUnary(IrUnaryOp.BitNot, x), y)
+        };
+        return new(result, wide);
+      }
+    }
+
+    var compared = Relation(op)!.Value;
+    if (left.Type.IsFloat || right.Type.IsFloat)
+      return Comparison(new IrBinary(compared, AsFloat(left).Expr, AsFloat(right).Expr));
+    var common = WideOf(left, right);
+    return Comparison(new IrBinary(compared, Widen(left, common.Ir), Widen(right, common.Ir)));
+  }
+
+  private static IrBinaryOp? Relation(string op) => op switch {
+    "=" => IrBinaryOp.Equal,
+    "<>" or "><" => IrBinaryOp.NotEqual,
+    "<" => IrBinaryOp.Less,
+    "<=" or "=<" => IrBinaryOp.LessOrEqual,
+    ">" => IrBinaryOp.Greater,
+    ">=" or "=>" => IrBinaryOp.GreaterOrEqual,
+    _ => null
+  };
+
+  /// <summary>A truth value as PowerBASIC gives it, the <c>INTEGER</c> -1 or 0.</summary>
+  private static PbValue Comparison(IrExpr condition)
+    => new(new IrConditional(condition, new IrConst(IrType.I16, -1), new IrConst(IrType.I16, 0)), PbType.Integer);
+
+  /// <summary>Two strings one after the other: one concatenation of all the parts, adjacent constants joined.</summary>
+  private static IrExpr Concat(IrExpr left, IrExpr right) {
+    static IEnumerable<IrExpr> Parts(IrExpr text) => text is IrIntrinsic { Op: IrIntrinsicOp.StrConcat } concat ? concat.Arguments : [text];
+    var parts = new List<IrExpr>();
+    foreach (var part in Parts(left).Concat(Parts(right))) {
+      if (part is IrStrConst { Value: "" })
+        continue;
+      if (part is IrStrConst next && parts.Count > 0 && parts[^1] is IrStrConst previous)
+        parts[^1] = new IrStrConst(previous.Value + next.Value);
+      else
+        parts.Add(part);
+    }
+
+    return parts.Count switch {
+      0 => new IrStrConst(""),
+      1 => parts[0],
+      _ => Intrinsic(IrIntrinsicOp.StrConcat, IrType.String, [.. parts])
+    };
+  }
+
+  /// <summary>The truth of a condition: a number that is not zero.</summary>
+  private IrExpr Condition(PbExpr expression) {
+    // AND and OR of relations whose right side calls nothing are the logical operators: both give the same truth, and short-circuiting skips nothing observable.
+    if (expression is PbBinary { Operator: var op } binary && op.ToUpperInvariant() is "AND" or "OR" && IsRelation(binary.Left) && IsRelation(binary.Right) && !Calls(binary.Right))
+      return new IrBinary(op.ToUpperInvariant() == "AND" ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, this.Condition(binary.Left), this.Condition(binary.Right));
+    if (expression is PbParenthesized parenthesized)
+      return this.Condition(parenthesized.Inner);
+    if (expression is PbUnary { Operator: "NOT" } not && IsRelation(not.Operand))
+      return new IrUnary(IrUnaryOp.LogicalNot, this.Condition(not.Operand));
+    return Truth(this.Expression(expression), this);
+  }
+
+  private static bool IsRelation(PbExpr expression) => expression switch {
+    PbParenthesized parenthesized => IsRelation(parenthesized.Inner),
+    PbBinary binary => Relation(binary.Operator) is not null || (binary.Operator.ToUpperInvariant() is "AND" or "OR" && IsRelation(binary.Left) && IsRelation(binary.Right)),
+    PbUnary { Operator: "NOT" } not => IsRelation(not.Operand),
+    _ => false
+  };
+
+  private static bool Calls(PbExpr expression) => expression switch {
+    PbCall => true,
+    PbName => true,
+    PbParenthesized parenthesized => Calls(parenthesized.Inner),
+    PbUnary unary => Calls(unary.Operand),
+    PbBinary binary => Calls(binary.Left) || Calls(binary.Right),
+    PbMember member => Calls(member.Target),
+    _ => false
+  };
+
+  private static IrExpr Truth(PbValue value, PbLowerer owner) {
+    if (value.Expr is IrConditional { WhenTrue: IrConst { Value: 0 }, WhenFalse: IrConst { Value: -1 } } inverse)
+      return new IrUnary(IrUnaryOp.LogicalNot, inverse.Condition);
+    if (value.Expr is IrConditional { WhenTrue: IrConst { Value: -1 }, WhenFalse: IrConst { Value: 0 } } relation)
+      return relation.Condition;
+    if (!value.Type.IsNumeric)
+      throw owner.Mismatch(default, "a condition", value.Type);
+    var tested = IsNarrow(value.Type) ? Widen(value, IrType.I32) : value.Expr;
+    var zero = tested.Type.IsFloat ? (IrExpr)new IrConst(tested.Type, IrOperators.Bits(tested.Type, 0)) : new IrConst(tested.Type, 0);
+    return new IrBinary(IrBinaryOp.NotEqual, tested, zero);
+  }
+
+  #endregion
+
+  #region Conversions
+
+  /// <summary>A value converted to the type of a variable it is stored into: a real rounded into an integer, a string padded into a fixed one.</summary>
+  private IrExpr Converted(PbValue value, PbType target, PbAt at) {
+    target = target.Stored;
+    if (target.Kind == PbKind.Record || value.Type.Kind == PbKind.Record)
+      throw this.Unresolved(at, $"type mismatch: a {value.Type} is assigned to a {target}");
+
+    if (target.IsString) {
+      if (!value.Type.IsString)
+        throw this.Unresolved(at, $"type mismatch: a {value.Type} is assigned to a string");
+      if (target.Kind == PbKind.Fixed && !(value.Type.Kind == PbKind.Fixed && value.Type.Length == target.Length))
+        return value.Expr is IrStrConst constant
+          ? new IrStrConst(constant.Value.Length >= target.Length ? constant.Value[..target.Length] : constant.Value.PadRight(target.Length))
+          : this.CallHelper("PlyFix", new PbValue(value.Expr, PbType.String), new PbValue(Int32(target.Length), PbType.Long)).Expr;
+      return value.Expr;
+    }
+
+    if (!value.Type.IsNumeric)
+      throw this.Unresolved(at, $"type mismatch: a {value.Type} is assigned to a {target}");
+
+    if (target.IsFloat) {
+      if (value.Expr is IrConst constant && !value.Type.IsFloat)
+        return new IrConst(target.Ir, IrOperators.Bits(target.Ir, constant.Value));
+      if (value.Expr is IrConst real && real.Type == IrType.F64 && target.Ir == IrType.F32)
+        return new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, (float)BitConverter.Int64BitsToDouble(real.Value)));
+      return value.Expr.Type == target.Ir ? value.Expr : new IrConvert(target.Ir, value.Expr);
+    }
+
+    var integer = AsInteger(value).Expr;
+    if (integer.Type == target.Ir)
+      return integer;
+    return integer is IrConst folded ? new IrConst(target.Ir, IrOperators.Wrap(target.Ir, folded.Value)) : new IrConvert(target.Ir, integer);
+  }
+
+  /// <summary>An integer argument as an <c>i32</c>: an index, a count, a position.</summary>
+  private IrExpr Index(PbExpr expression) => this.Converted(this.Expression(expression), PbType.Long, expression.At);
+
+  #endregion
+
+  #region Names
+
+  /// <summary>The key a name with a suffix reaches in a scope: its own, or the name declared with <c>AS</c>.</summary>
+  private string KeyOf(PbScope scope, string name, string suffix) {
+    if (suffix.Length == 0 && scope.Declared.TryGetValue(name, out var declared))
+      return declared;
+    var type = PbType.OfSuffix(suffix) ?? this.Default(name);
+    return PbScope.Key(name, type);
+  }
+
+  /// <summary>A variable by name: of the scope, a shared one of the main program, or a new one of the scope.</summary>
+  private PbSlot Variable(string name, string suffix, PbAt at) {
+    var scope = this._scope;
+    if (this._helper && name.Equals("PLYCOL", StringComparison.OrdinalIgnoreCase))
+      return this.Column;
+
+    var key = this.KeyOf(scope, name, suffix);
+    if (scope.Variables.TryGetValue(key, out var variable))
+      return variable;
+
+    if (suffix.Length > 0 && PbType.OfSuffix(suffix) is null)
+      throw this.Unresolved(at, $"the suffix '{suffix}' names no type");
+    if (scope.IsMain)
+      return this.MainVariable(name, suffix, key, at);
+
+    // A procedure sees the main program's variables declared SHARED; a DEF FN sees all of them.
+    var mainKey = this.KeyOf(this._main, name, suffix);
+    if (this._main.Variables.TryGetValue(mainKey, out var shared) && (this._main.Shared.Contains(mainKey) || scope.Signature!.IsDefFn))
+      return shared;
+    if (scope.Signature!.IsDefFn)
+      return this.MainVariable(name, suffix, mainKey, at);
+
+    var type = PbType.OfSuffix(suffix) ?? this.Default(name);
+    var created = scope.NewVariable(name, type, false, at);
+    scope.Variables[key] = created;
+    return created;
+  }
+
+  /// <summary>A variable of the main program that a statement names first.</summary>
+  private PbSlot MainVariable(string name, string suffix, string key, PbAt at) {
+    var type = PbType.OfSuffix(suffix) ?? this.Default(name);
+    var created = this._main.NewVariable(name, type, false, at);
+    this._main.Variables[key] = created;
+    return created;
+  }
+
+  /// <summary>An array by name: of the scope, or a shared one of the main program; <see langword="null"/> for a name that is no array.</summary>
+  private PbArray? ArrayOf(string name, string suffix) {
+    var scope = this._scope;
+    var key = suffix.Length == 0 && scope.DeclaredArrays.TryGetValue(name, out var declared) ? declared : PbScope.Key(name, PbType.OfSuffix(suffix) ?? this.Default(name));
+    if (scope.Arrays.TryGetValue(key, out var array))
+      return array;
+    if (scope.IsMain)
+      return null;
+    var mainKey = suffix.Length == 0 && this._main.DeclaredArrays.TryGetValue(name, out var mainDeclared) ? mainDeclared : key;
+    return this._main.Arrays.TryGetValue(mainKey, out var shared) && (this._main.Shared.Contains("()" + mainKey) || scope.Signature!.IsDefFn) ? shared : null;
+  }
+
+  /// <summary>The procedure a name calls, or <see langword="null"/>.</summary>
+  private PbSignature? ProcedureOf(string name)
+    => this._procedures.TryGetValue(name, out var signature) ? signature : this._helper && HelperProcedures.ContainsKey(name) ? this.Helper(name) : null;
+
+  private PbValue NameValue(PbName name) {
+    if (name.Name.StartsWith('%'))
+      return this._equates.TryGetValue(name.Name, out var equate) ? equate : throw this.Unresolved(name.At, $"the equate {name.Name} is not defined");
+
+    // Inside a FUNCTION its name without arguments is its result.
+    if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
+      return new(result.Load(), result.Type);
+
+    if (this.ProcedureOf(name.Name) is { IsFunction: true } called && !this.IsVariable(name))
+      return this.Call(called, [], name.At);
+
+    if (!this.IsVariable(name) && IsBuiltinName(name.Name.ToUpperInvariant() + name.Suffix))
+      return this.Builtin(name.Name, name.Suffix, [], name.At)!.Value;
+
+    var variable = this.Variable(name.Name, name.Suffix, name.At);
+    return variable.Fields is null ? new(variable.Load(), variable.Type) : throw this.Unresolved(name.At, $"the record '{name.Name}' is no value here");
+  }
+
+  private bool SuffixMatches(PbSignature function, string suffix) => suffix.Length == 0 || PbType.OfSuffix(suffix) is { } type && type.Stored == function.Returns;
+
+  /// <summary>Whether a name is a variable the scope already has, which a procedure of the same name does not hide.</summary>
+  private bool IsVariable(PbName name) => this._scope.Variables.ContainsKey(this.KeyOf(this._scope, name.Name, name.Suffix));
+
+  private PbValue CallValue(PbCall call) {
+    if (call.Target is not PbName name)
+      throw this.Unsupported(call.At, "a call of something that is no name");
+
+    if (this.ArrayOf(name.Name, name.Suffix) is { } array) {
+      var place = this.Element(array, call.Arguments, call.At);
+      return place.Fields is null ? new(place.Load(), place.Type) : throw this.Unresolved(call.At, $"the record '{name.Name}(…)' is no value here");
+    }
+
+    if (this.ProcedureOf(name.Name) is { } procedure) {
+      if (!procedure.IsFunction)
+        throw this.Unresolved(call.At, $"the SUB '{name.Name}' gives no value");
+      return this.Call(procedure, call.Arguments, call.At);
+    }
+
+    return this.Builtin(name.Name, name.Suffix, call.Arguments, call.At)
+      ?? throw this.Unresolved(call.At, $"'{name.Name}{name.Suffix}' is neither an array nor a function");
+  }
+
+  /// <summary>An element of an array: the flat index of its subscripts, row by row.</summary>
+  private PbPlace Element(PbArray array, IReadOnlyList<PbExpr> subscripts, PbAt at) {
+    if (subscripts.Count != array.Rank)
+      throw this.Unresolved(at, $"the array has {array.Rank} dimension(s), not {subscripts.Count}");
+
+    IrExpr? flat = null;
+    for (var dimension = 0; dimension < array.Rank; ++dimension) {
+      var (lower, upper) = array.Bounds[dimension];
+      var offset = Subtract(this.Index(subscripts[dimension]), lower);
+      flat = flat is null ? offset : Add(Multiply(flat, Length(lower, upper)), offset);
+    }
+
+    if (array.Fields is null)
+      return new PbElementPlace(array, flat!);
+    // The index of an element of a record is used by every field: computed once unless it is a variable or a constant.
+    if (flat is not (IrConst or IrLocalRef or IrGlobalRef)) {
+      var temporary = this._scope.Temporary(IrType.I32);
+      this._pending.Add(new IrAssign(temporary, flat!));
+      flat = new IrLocalRef(temporary);
+    }
+
+    return this.ElementOf(array, flat);
+  }
+
+  private PbPlace ElementOf(PbArray array, IrExpr index)
+    => array.Fields is { } fields ? new PbRecordPlace(array.Element, fields.ToDictionary(field => field.Key, field => this.ElementOf(field.Value, index), StringComparer.OrdinalIgnoreCase)) : new PbElementPlace(array, index);
+
+  private static PbPlace SlotPlace(PbSlot slot)
+    => slot.Fields is { } fields ? new PbRecordPlace(slot.Type, fields.ToDictionary(field => field.Key, field => SlotPlace(field.Value), StringComparer.OrdinalIgnoreCase)) : new PbSlotPlace(slot);
+
+  private static IrExpr Length(IrExpr lower, IrExpr upper) => Add(Subtract(upper, lower), Int32(1));
+
+  private static IrExpr Add(IrExpr left, IrExpr right) => (left, right) switch {
+    (IrConst a, IrConst b) => Int32(a.Value + b.Value),
+    _ => new IrBinary(IrBinaryOp.Add, left, right)
+  };
+
+  private static IrExpr Subtract(IrExpr left, IrExpr right) => (left, right) switch {
+    (IrConst a, IrConst b) => Int32(a.Value - b.Value),
+    (_, IrConst { Value: 0 }) => left,
+    _ => new IrBinary(IrBinaryOp.Subtract, left, right)
+  };
+
+  private static IrExpr Multiply(IrExpr left, IrExpr right) => (left, right) switch {
+    (IrConst a, IrConst b) => Int32(a.Value * b.Value),
+    _ => new IrBinary(IrBinaryOp.Multiply, left, right)
+  };
+
+  /// <summary>The place an expression names, or <see langword="null"/> for one that is no variable, element or field.</summary>
+  private PbPlace? PlaceOf(PbExpr expression) {
+    switch (expression) {
+      case PbName { Name: var name } when name.StartsWith('%'):
+        return null;
+      case PbName name:
+        if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
+          return new PbSlotPlace(result);
+        if (this.ProcedureOf(name.Name) is not null && !this.IsVariable(name))
+          return null;
+        return SlotPlace(this.Variable(name.Name, name.Suffix, name.At));
+      case PbCall { Target: PbName name } call when this.ArrayOf(name.Name, name.Suffix) is { } array:
+        return this.Element(array, call.Arguments, call.At);
+      case PbMember member: {
+        var parent = this.PlaceOf(member.Target);
+        if (parent?.Fields is not { } fields)
+          return null;
+        return fields.TryGetValue(member.Name, out var field) ? field : throw this.Unresolved(member.At, $"the TYPE {parent.Type.Record!.Name} has no field '{member.Name}'");
+      }
+
+      case PbParenthesized:
+        return null;
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>The place a statement writes, which must be one.</summary>
+  private PbPlace Target(PbExpr expression) => this.PlaceOf(expression) ?? throw this.Unresolved(expression.At, "the target is no variable, array element or field");
+
+  #endregion
+
+  #region Calls
+
+  /// <summary>A call of a procedure: an argument for a parameter it writes is passed by reference, a variable itself or a temporary of the value.</summary>
+  private PbValue Call(PbSignature procedure, IReadOnlyList<PbExpr> arguments, PbAt at) {
+    if (arguments.Count != procedure.Parameters.Count)
+      throw this.Unresolved(at, $"'{procedure.Name}' takes {procedure.Parameters.Count} argument(s), not {arguments.Count}");
+    this.Request(procedure);
+
+    var lowered = new List<IrExpr>();
+    for (var index = 0; index < arguments.Count; ++index) {
+      var (_, type, byVal) = procedure.Parameters[index];
+      var argument = arguments[index];
+      if (type.Record is { } record) {
+        var whole = this.PlaceOf(argument);
+        if (whole?.Type.Record != record)
+          throw this.Unresolved(argument.At, $"'{procedure.Name}' takes a {record.Name} as its argument {index + 1}");
+        lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf.Reference()));
+        continue;
+      }
+
+      if (byVal) {
+        lowered.Add(this.Converted(this.Expression(argument), type, argument.At));
+        continue;
+      }
+
+      if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && place.Type.Kind != PbKind.Fixed) {
+        lowered.Add(place.Reference());
+        continue;
+      }
+
+      var temporary = this._scope.Temporary(type.Stored.Ir);
+      this._pending.Add(new IrAssign(temporary, this.Converted(this.Expression(argument), type, argument.At)));
+      lowered.Add(new IrRef(new IrLocalRef(temporary)));
+    }
+
+    var returns = procedure.Returns ?? PbType.Integer;
+    return new(new IrCall(procedure.IrName, procedure.Returns?.Ir ?? IrType.Void, lowered), returns);
+  }
+
+  /// <summary>The places of the scalars of a record, field by field, or the place itself.</summary>
+  private static IEnumerable<PbPlace> Leaves(PbPlace place)
+    => place.Fields is { } fields ? place.Type.Record!.Ordered.SelectMany(field => Leaves(fields[field.Name])) : [place];
+
+  /// <summary>A call of one of the frontend's helpers, whose parameters are all passed by value.</summary>
+  private PbValue CallHelper(string name, params PbValue[] arguments) {
+    var helper = this.Helper(name);
+    this.Request(helper);
+    var lowered = arguments.Select((argument, index) => this.Converted(argument, helper.Parameters[index].Type, default)).ToList();
+    return new(new IrCall(helper.IrName, helper.Returns?.Ir ?? IrType.Void, lowered), helper.Returns ?? PbType.Integer);
+  }
+
+  #endregion
+
+}

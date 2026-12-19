@@ -69,6 +69,9 @@ notices:
   - path: Polypiler.Core.Frontends.Elf/THIRD_PARTY_NOTICES.md
     components:
       - { name: 'Iced 1.21.0', licence: MIT }
+  - path: Polypiler.Core.Frontends.PowerBasic/THIRD_PARTY_NOTICES.md
+    components:
+      - { name: 'PB-Compiler 0d73acbea185a2597357d53f7ce9acb44758ba76 (portable runtime, syntax, golden programs)', licence: LGPL-3.0-or-later }
   - path: Polypiler.Core.Frontends.Go/THIRD-PARTY-NOTICE.Go.txt
     components:
       - { name: 'Go specification grammar, go/scanner, go/parser, go/constant, go/build/constraint and math constants (golang/go go1.27.4)', licence: BSD-3-Clause }
