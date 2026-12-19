@@ -68,7 +68,12 @@ internal static class PowerBasicRun {
     return result.Diagnostics;
   }
 
-  /// <summary>Text with LF line ends and no blanks at their ends, as a DOS screen shows it.</summary>
+  /// <summary>
+  /// Text with LF line ends and no blanks at the ends of its lines. PowerBASIC prints a space after every
+  /// number, so a line that ends with a number ends with a blank; PB-Compiler's test script captures the
+  /// DOS output with its CR LF line ends and strips the blanks at the end of each line before it writes
+  /// the <c>.expected</c> files. Both sides are compared in that same form.
+  /// </summary>
   public static string Normalized(string text)
     => string.Join("\n", text.Replace("\r", "").Split('\n').Select(line => line.TrimEnd())).TrimEnd('\n');
 
