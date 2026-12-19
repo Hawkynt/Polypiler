@@ -208,7 +208,9 @@ fun f() { for ((a, b) in x) { } }
 @@@ source
 fun f() = g(x = 1)
 @@@ outcome
-1:13: the named argument 'x' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(Arguments: [
+    KNamedArgument(At: 1:13, Name: "x", Value: KInteger(At: 1:17, Value: 1))], At: 1:12, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
 @@@ source
 fun f() = g(*xs)
 @@@ outcome
