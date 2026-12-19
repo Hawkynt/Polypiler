@@ -33,7 +33,7 @@ bits their digits span, which picks their type: `&HFFFF` is the `INTEGER` -1.
 
 The parser is generated from `Parsing/powerbasic.pgram` ([ADR 1000](../adr/1000-grammar-described-frontends.md),
 [grammars](GRAMMARS.md)); `Parsing/PbParser.cs` holds its hooks, its nodes and its messages. A
-statement of a family the frontend does not import yet - files, devices, the screen, error trapping -
+statement of a family the frontend does not import yet - devices, the screen, error trapping -
 is parsed to a marker the lowering refuses with PLY1201, so a program reports every such statement.
 
 ## Types and values
@@ -86,9 +86,29 @@ from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this - `LEFT$`, `
 the number layout, the zones - are written in PowerBASIC in `Lowering/PbHelpers.cs`, after
 PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it calls them.
 
+## Files
+
+`OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with its `LEN`, `BINARY`, and the older
+`OPEN "O", #1, path`), `CLOSE`, `RESET`, `PRINT #`, `WRITE [#]`, `INPUT #`, `LINE INPUT #`, `GET` and
+`PUT` of a variable, an element or a whole record, `GET$`, `PUT$`, `SEEK`, `KILL` and `NAME`, and the
+functions `EOF`, `LOF`, `LOC`, `SEEK`, `FREEFILE`, `INPUT$(n, #f)` and `MKI$` to `CVD`, are calls of
+the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. They keep a
+table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
+is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
+with nothing translated - and written back whole when it is closed if the program wrote to it; one
+written in sequence is appended to the host's file in pieces. `END`, the end of the main program and
+an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
+little-endian, reals in IEEE 754, `STRING * n` as its characters. A line ends with a line feed;
+`LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
+
+An error the program does not handle writes `Error n` with PowerBASIC's number (52 bad file number,
+53 file not found, 55 already open, 57 any other failure, 62 input past end, 67 too many files, 75
+access denied, 76 path not found) and ends the program with the exit code 3, as PB-Compiler's
+runtime does.
+
 ## Not imported yet
 
-File and device I/O (`OPEN`, `PRINT #`, `INPUT #`, `CLOSE`, …), keyboard `INPUT`, the screen (`CLS`,
+`FIELD`, devices, keyboard `INPUT`, the screen (`CLS`,
 `COLOR`, `LOCATE`), `ON ERROR`/`RESUME`, `PRINT USING`, `RND`/`TIMER`, inline assembler, `$LINK`
 units, `REG`, array parameters, array fields of a `TYPE`, `STATIC` arrays and shared dynamic arrays.
 Each is refused with PLY1201 naming the construct.

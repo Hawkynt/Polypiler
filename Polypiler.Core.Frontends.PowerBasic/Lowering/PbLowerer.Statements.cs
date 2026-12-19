@@ -136,8 +136,11 @@ internal sealed partial class PbLowerer {
       foreach (var statement in statements)
         this.Flat(statement);
       // The last section returns, unless it ends with a return already or no section is left open.
-      if (machine.Current is { } last && last is not [.., IrReturn])
+      if (machine.Current is { } last && last is not [.., IrReturn]) {
+        if (this._scope.IsMain)
+          last.AddRange(this.CloseAll());
         last.Add(this.Leave(signature));
+      }
     } finally {
       this._machine = saved;
     }
@@ -185,6 +188,7 @@ internal sealed partial class PbLowerer {
         into.AddRange(this.Iterate(iterate));
         break;
       case PbEnd:
+        into.AddRange(this.CloseAll());
         into.Add(this._scope.IsMain ? new IrReturn(null) : new IrExprStmt(IrHost.Of(IrHostOp.Exit, Int32(0))));
         break;
       case PbPrint print:
@@ -242,6 +246,9 @@ internal sealed partial class PbLowerer {
         break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
+      case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbKill or PbRename:
+        this.FileStatement(statement, into);
+        break;
       case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
         break;
       default:
@@ -284,6 +291,9 @@ internal sealed partial class PbLowerer {
       into.Add(new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, text.Expr)));
       return;
     }
+
+    if (this._helper && this.HostStatement(call, into))
+      return;
 
     if (this.ProcedureOf(call.Name) is not { } procedure)
       throw _unimportedStatements.Contains(call.Name) ? this.Unsupported(call.At, call.Name.ToUpperInvariant()) : this.Unresolved(call.At, $"the SUB '{call.Name}' is not defined");

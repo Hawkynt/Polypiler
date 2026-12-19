@@ -11,8 +11,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The built-in functions the frontend does not import yet: a call of one is refused by name rather than taken for an array.</summary>
   private static readonly HashSet<string> _unimportedFunctions = new(StringComparer.OrdinalIgnoreCase) {
     "RND", "TIMER", "DATE$", "TIME$", "INKEY$", "INPUT$", "COMMAND$", "ENVIRON$", "PEEK", "INP", "FRE", "CSRLIN", "POS", "ERR", "ERL",
-    "ERDEV", "ERDEV$", "EOF", "LOF", "LOC", "FREEFILE", "VARPTR", "VARSEG", "STRPTR", "STRSEG", "CODEPTR", "CODESEG", "MKI$", "MKL$",
-    "MKS$", "MKD$", "MKQ$", "MKE$", "CVI", "CVL", "CVS", "CVD", "CVQ", "CVE", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
+    "ERDEV", "ERDEV$", "VARPTR", "VARSEG", "STRPTR", "STRSEG", "CODEPTR", "CODESEG", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
     "STICK", "STRIG", "TAB", "SPC", "USING$", "EXTRACT$", "REMOVE$", "REPLACE$", "TALLY", "VERIFY", "INSTAT", "BITS%",
     "LEN.", "ATTRIB", "DIR$", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
   };
@@ -34,7 +33,7 @@ internal sealed partial class PbLowerer {
   };
 
   /// <summary>Whether a name with its suffix is a built-in function, which never writes its arguments.</summary>
-  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || _unimportedFunctions.Contains(name);
+  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || _fileFunctions.Contains(name) || _unimportedFunctions.Contains(name);
 
   /// <summary>A call of a built-in function, or <see langword="null"/> for a name that is none.</summary>
   private PbValue? Builtin(string name, string suffix, IReadOnlyList<PbExpr> arguments, PbAt at) {
@@ -247,6 +246,8 @@ internal sealed partial class PbLowerer {
       }
     }
 
+    if (this.FileFunction(full, arguments, at) is { } file)
+      return file;
     if (_unimportedFunctions.Contains(full) || _unimportedFunctions.Contains(name))
       throw this.Unsupported(at, $"the function {full}");
     return null;
@@ -277,7 +278,7 @@ internal sealed partial class PbLowerer {
       "PLYPARSE#" => new(Intrinsic(IrIntrinsicOp.ParseDotNet, IrType.F64, Argument(0)), PbType.Double),
       "PLYVBTEXT$" => new(Intrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, Argument(0), Int32('.')), PbType.String),
       "PLYINTTEXT$" => new(Intrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, this.Converted(this.Expression(arguments[0]), PbType.Quad, at)), PbType.String),
-      _ => null
+      _ => this.FilePrimitive(name, arguments)
     };
   }
 
@@ -288,7 +289,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }

@@ -137,6 +137,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     if (this._newStrings is { } newStrings)
       functions.Add(this.NewStringsFunction(newStrings));
+    functions.AddRange(this._hostFunctions.Values);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
     return new IrModule(name, functions, constants) {
       Globals = [.. this._globals]
@@ -198,6 +199,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       foreach (var variable in dim.Variables.Where(variable => variable.Type is not null))
         this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
     this.FindGlobals(main, procedures);
+    this._usesFiles = OpensFiles(statements);
     this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn);
     this._main.Declare(main);
     this.CollectData(statements);
@@ -415,6 +417,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (body is [.., PbEnd] && !NeedsMachine(body))
       body.RemoveAt(body.Count - 1);
     var lowered = this.Body(body, null);
+    // A state machine closes the files where its last section returns.
+    if (!NeedsMachine(body))
+      lowered.AddRange(this.CloseAll());
     this._main.Prologue.AddRange(this._mainPrologue);
     return this._main.Function(name, true, IrType.Void, [], lowered);
   }

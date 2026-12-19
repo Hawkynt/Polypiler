@@ -1,0 +1,378 @@
+namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
+
+/// <summary>
+/// The helpers of the files and of the runtime's errors, written in PowerBASIC as <see cref="PbHelpers"/>
+/// are. A program numbers its files 1 to 15; the helpers keep a table indexed by that number in the
+/// arrays <c>PLYTMODE&amp;</c> (0 for a number that is not open, else the <see cref="Parsing.PbFileMode"/>),
+/// <c>PLYTPATH$</c>, <c>PLYTDATA$</c>, <c>PLYTPOS&amp;</c>, <c>PLYTREC&amp;</c>, <c>PLYTCOL&amp;</c>,
+/// <c>PLYTBASE&amp;</c> and <c>PLYTDIRTY&amp;</c>. A file read, or one of <c>RANDOM</c> or <c>BINARY</c>
+/// access, is read whole into <c>PLYTDATA$</c> when it is opened, one character per byte, and written
+/// back whole when it is closed if the program wrote to it; one written in sequence keeps only what it
+/// has not yet appended to the host's file there, and <c>PLYTBASE&amp;</c> counts what it has. Besides
+/// the IR's operations of <see cref="PbHelpers"/> they name the host's files: <c>PLYEXISTS(path)</c>,
+/// <c>PLYLOAD$(path)</c>, the statements <c>PLYSAVE path, text</c>, <c>PLYAPPEND path, text</c> and
+/// <c>PLYREMOVE path</c>, which set <c>PLYIOSTATUS</c> to the error a failure is, and
+/// <c>PLYREPLACE$(s, old, new)</c>, <c>PLYLAST(s, needle)</c> and <c>PLYEXIT code</c>. The behaviour is
+/// that of PB-Compiler's portable runtime (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+/// Runtime/Portable/PortableRuntime.Files.cs, PortableRuntime.Fields.cs and PortableRuntime.Text.cs;
+/// LGPL-3.0-or-later): a line ends with a line feed, a position counts bytes from 0, an error the
+/// program does not handle writes <c>Error n</c> and ends it with the exit code 3, and the error
+/// numbers are PowerBASIC's.
+/// </summary>
+internal static class PbFileHelpers {
+
+  public const string Source = """
+    ' An error the program does not handle: the files closed, its number written, the program over
+    SUB PlyError(BYVAL n AS LONG)
+      PlyCloseAll
+      PLYWRITE "Error" + PlyStrInt$(n) + " " + PLYCHAR$(10)
+      PLYEXIT 3
+    END SUB
+
+    ' The error of a host operation that failed: 53 for a file that is not there is 76 when its
+    ' directory is not there either
+    SUB PlyIoFailed(BYVAL p AS STRING)
+      DIM code AS LONG, slash AS LONG
+      code = PLYIOSTATUS
+      PLYIOSTATUS = 0
+      IF code = 53 THEN
+        slash = PLYLAST(p, "/")
+        IF slash > 0 THEN
+          IF PLYEXISTS(PLYSUB$(p, 0, slash)) = 0 THEN code = 76
+        END IF
+      END IF
+      PlyError code
+    END SUB
+
+    ' A DOS path as the host's: a backslash is a slash
+    FUNCTION PlyPath$(BYVAL p AS STRING)
+      PlyPath$ = PLYREPLACE$(p, "\", "/")
+    END FUNCTION
+
+    ' The number of a file that is open, else error 52
+    FUNCTION PlyFile&(BYVAL n AS LONG)
+      IF n < 1 OR n > 15 THEN
+        PlyError 52
+      ELSEIF PLYTMODE&(n) = 0 THEN
+        PlyError 52
+      END IF
+      PlyFile& = n
+    END FUNCTION
+
+    ' Whether a mode writes in sequence: OUTPUT or APPEND
+    FUNCTION PlySequential&(BYVAL m AS LONG)
+      IF m = 2 OR m = 3 THEN PlySequential& = -1
+    END FUNCTION
+
+    SUB PlyOpen(BYVAL n AS LONG, BYVAL p AS STRING, BYVAL m AS LONG, BYVAL size AS LONG)
+      DIM d AS STRING
+      IF n < 1 OR n > 15 THEN PlyError 52
+      IF PLYTMODE&(n) <> 0 THEN PlyError 55
+      p = PlyPath$(p)
+      PLYTBASE&(n) = 0
+      IF m = 1 THEN
+        d = PLYLOAD$(p)
+      ELSEIF m = 2 THEN
+        PLYSAVE p, ""
+      ELSEIF PLYEXISTS(p) THEN
+        d = PLYLOAD$(p)
+        IF m = 3 THEN
+          PLYTBASE&(n) = LEN(d)
+          d = ""
+        END IF
+      ELSE
+        PLYSAVE p, ""
+      END IF
+      IF PLYIOSTATUS THEN PlyIoFailed p
+      IF m = 4 AND size <= 0 THEN size = 128
+      PLYTMODE&(n) = m
+      PLYTPATH$(n) = p
+      PLYTDATA$(n) = d
+      PLYTPOS&(n) = 0
+      PLYTREC&(n) = size
+      PLYTCOL&(n) = 0
+      PLYTDIRTY&(n) = 0
+    END SUB
+
+    ' What a file of a mode has not yet given the host, given it
+    SUB PlyStore(BYVAL n AS LONG, BYVAL m AS LONG)
+      IF PlySequential&(m) THEN
+        IF LEN(PLYTDATA$(n)) > 0 THEN
+          PLYAPPEND PLYTPATH$(n), PLYTDATA$(n)
+          PLYTBASE&(n) = PLYTBASE&(n) + LEN(PLYTDATA$(n))
+          PLYTDATA$(n) = ""
+        END IF
+      ELSEIF PLYTDIRTY&(n) THEN
+        PLYSAVE PLYTPATH$(n), PLYTDATA$(n)
+        PLYTDIRTY&(n) = 0
+      END IF
+      IF PLYIOSTATUS THEN PlyIoFailed PLYTPATH$(n)
+    END SUB
+
+    ' CLOSE of a number that is not open does nothing
+    SUB PlyClose(BYVAL n AS LONG)
+      DIM m AS LONG
+      IF n < 1 OR n > 15 THEN EXIT SUB
+      m = PLYTMODE&(n)
+      IF m = 0 THEN EXIT SUB
+      PLYTMODE&(n) = 0
+      PlyStore n, m
+      PLYTDATA$(n) = ""
+    END SUB
+
+    SUB PlyCloseAll
+      DIM n AS LONG
+      FOR n = 1 TO 15
+        PlyClose n
+      NEXT n
+    END SUB
+
+    FUNCTION PlyFreeFile%
+      DIM n AS LONG
+      FOR n = 1 TO 15
+        IF PLYTMODE&(n) = 0 THEN
+          PlyFreeFile% = n
+          EXIT FUNCTION
+        END IF
+      NEXT n
+      PlyError 67
+    END FUNCTION
+
+    ' Bytes written where the file is: appended to a file written in sequence, else over what is
+    ' there; a file opened for INPUT takes none, as a write the host refuses writes nothing
+    SUB PlyFPut(BYVAL n AS LONG, BYVAL s AS STRING)
+      DIM d AS STRING, p AS LONG, m AS LONG
+      m = PLYTMODE&(n)
+      IF m = 1 THEN EXIT SUB
+      IF PlySequential&(m) THEN
+        PLYTDATA$(n) = PLYTDATA$(n) + s
+        IF LEN(PLYTDATA$(n)) >= 8192 THEN PlyStore n, m
+        EXIT SUB
+      END IF
+      d = PLYTDATA$(n)
+      p = PLYTPOS&(n)
+      IF p > LEN(d) THEN d = d + STRING$(p - LEN(d), 0)
+      IF p + LEN(s) >= LEN(d) THEN
+        d = PLYSUB$(d, 0, p) + s
+      ELSE
+        d = PLYSUB$(d, 0, p) + s + PLYSUB$(d, p + LEN(s), LEN(d) - p - LEN(s))
+      END IF
+      PLYTDATA$(n) = d
+      PLYTPOS&(n) = p + LEN(s)
+      PLYTDIRTY&(n) = -1
+    END SUB
+
+    ' PRINT # and WRITE #: text, and the column a comma and TAB move to
+    SUB PlyFOut(BYVAL n AS LONG, BYVAL s AS STRING)
+      DIM p AS LONG
+      n = PlyFile&(n)
+      PlyFPut n, s
+      p = PLYLAST(s, PLYCHAR$(10))
+      IF p >= 0 THEN PLYTCOL&(n) = LEN(s) - p - 1 ELSE PLYTCOL&(n) = PLYTCOL&(n) + LEN(s)
+    END SUB
+
+    SUB PlyFLine(BYVAL n AS LONG)
+      PlyFOut n, PLYCHAR$(10)
+    END SUB
+
+    SUB PlyFZone(BYVAL n AS LONG)
+      n = PlyFile&(n)
+      PlyFOut n, SPACE$(14 - PLYTCOL&(n) MOD 14)
+    END SUB
+
+    SUB PlyFTab(BYVAL n AS LONG, BYVAL c AS LONG)
+      n = PlyFile&(n)
+      IF c < 1 THEN c = 1
+      IF PLYTCOL&(n) > c - 1 THEN PlyFLine n
+      PlyFOut n, SPACE$(c - 1 - PLYTCOL&(n))
+    END SUB
+
+    ' INPUT #'s field, or LINE INPUT #'s line: up to the end of the line - or a comma for a field - with
+    ' carriage returns dropped. A field that opens with a quote runs to the closing one, and what
+    ' follows that up to the separator is dropped; one without quotes is trimmed of blanks and tabs.
+    ' A file at its end is error 62, and one written in sequence is always at its end for reading.
+    FUNCTION PlyFField$(BYVAL n AS LONG, BYVAL whole AS LONG)
+      DIM d AS STRING, t AS STRING, p AS LONG, size AS LONG, c AS LONG, a AS LONG, b AS LONG
+      DIM quoted AS LONG, wasQuoted AS LONG, closed AS LONG, started AS LONG
+      n = PlyFile&(n)
+      IF PlySequential&(PLYTMODE&(n)) THEN PlyError 62
+      d = PLYTDATA$(n)
+      p = PLYTPOS&(n)
+      size = LEN(d)
+      IF p >= size THEN PlyError 62
+      DO WHILE p < size
+        c = PLYCODE(d, p)
+        INCR p
+        IF quoted THEN
+          IF c = 10 THEN EXIT DO
+          IF c = 34 THEN
+            quoted = 0
+            closed = -1
+          ELSEIF LEN(t) < 1024 THEN
+            t = t + PLYCHAR$(c)
+          END IF
+        ELSE
+          IF c = 10 THEN EXIT DO
+          IF whole = 0 AND c = 44 THEN EXIT DO
+          IF whole = 0 AND started = 0 AND c = 34 THEN
+            quoted = -1
+            wasQuoted = -1
+            started = -1
+          ELSEIF closed = 0 AND c <> 13 AND LEN(t) < 1024 THEN
+            t = t + PLYCHAR$(c)
+            IF c <> 32 AND c <> 9 THEN started = -1
+          END IF
+        END IF
+      LOOP
+      PLYTPOS&(n) = p
+      IF whole = 0 AND wasQuoted = 0 THEN
+        b = LEN(t)
+        DO WHILE a < b
+          c = PLYCODE(t, a)
+          IF c <> 32 AND c <> 9 THEN EXIT DO
+          INCR a
+        LOOP
+        DO WHILE b > a
+          c = PLYCODE(t, b - 1)
+          IF c <> 32 AND c <> 9 THEN EXIT DO
+          DECR b
+        LOOP
+        t = PLYSUB$(t, a, b - a)
+      END IF
+      PlyFField$ = t
+    END FUNCTION
+
+    ' A number of INPUT #: its field read as VAL reads it
+    FUNCTION PlyFNumber#(BYVAL n AS LONG)
+      PlyFNumber# = PlyVal#(PlyFField$(n, 0))
+    END FUNCTION
+
+    ' EOF: true once every byte has been read, and always of a file written in sequence
+    FUNCTION PlyEof%(BYVAL n AS LONG)
+      n = PlyFile&(n)
+      IF PlySequential&(PLYTMODE&(n)) THEN
+        PlyEof% = -1
+      ELSEIF PLYTPOS&(n) >= LEN(PLYTDATA$(n)) THEN
+        PlyEof% = -1
+      END IF
+    END FUNCTION
+
+    FUNCTION PlyLof&(BYVAL n AS LONG)
+      n = PlyFile&(n)
+      PlyLof& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
+    END FUNCTION
+
+    ' SEEK(n) and LOC(n): where the file is, in bytes from 0
+    FUNCTION PlyLoc&(BYVAL n AS LONG)
+      n = PlyFile&(n)
+      IF PlySequential&(PLYTMODE&(n)) THEN
+        PlyLoc& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
+      ELSE
+        PlyLoc& = PLYTPOS&(n)
+      END IF
+    END FUNCTION
+
+    ' SEEK #n, position: a position below 0 is 0; a file written in sequence stays at its end
+    SUB PlySeek(BYVAL n AS LONG, BYVAL p AS LONG)
+      n = PlyFile&(n)
+      IF p < 0 THEN p = 0
+      IF PlySequential&(PLYTMODE&(n)) = 0 THEN PLYTPOS&(n) = p
+    END SUB
+
+    ' GET and PUT at a record: a BINARY file's record is a byte, a RANDOM file's its record length,
+    ' any other's the size of the value; a record below 1 leaves the file where it is
+    SUB PlyRecord(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL size AS LONG)
+      DIM m AS LONG
+      IF record < 1 THEN EXIT SUB
+      m = PLYTMODE&(n)
+      IF m = 5 THEN
+        PLYTPOS&(n) = record - 1
+      ELSEIF m = 4 THEN
+        PLYTPOS&(n) = (record - 1) * PLYTREC&(n)
+      ELSE
+        PLYTPOS&(n) = (record - 1) * size
+      END IF
+    END SUB
+
+    SUB PlyPut(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL s AS STRING)
+      n = PlyFile&(n)
+      PlyRecord n, record, LEN(s)
+      PlyFPut n, s
+    END SUB
+
+    ' GET$ and INPUT$: up to that many bytes, fewer at the end of the file
+    FUNCTION PlyBytes$(BYVAL n AS LONG, BYVAL count AS LONG)
+      DIM d AS STRING, p AS LONG
+      n = PlyFile&(n)
+      IF PlySequential&(PLYTMODE&(n)) THEN EXIT FUNCTION
+      d = PLYTDATA$(n)
+      p = PLYTPOS&(n)
+      IF count < 0 OR p >= LEN(d) THEN EXIT FUNCTION
+      IF count > LEN(d) - p THEN count = LEN(d) - p
+      PlyBytes$ = PLYSUB$(d, p, count)
+      PLYTPOS&(n) = p + count
+    END FUNCTION
+
+    ' GET: the bytes of a value of a size, zeros past the end of the file
+    FUNCTION PlyGet$(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL size AS LONG)
+      DIM t AS STRING
+      n = PlyFile&(n)
+      PlyRecord n, record, size
+      t = PlyBytes$(n, size)
+      IF LEN(t) < size THEN t = t + STRING$(size - LEN(t), 0)
+      PlyGet$ = t
+    END FUNCTION
+
+    SUB PlyKill(BYVAL p AS STRING)
+      p = PlyPath$(p)
+      PLYREMOVE p
+      IF PLYIOSTATUS THEN PlyIoFailed p
+    END SUB
+
+    ' NAME: the file under its new name, as a rename replaces a file the name is taken by
+    SUB PlyName(BYVAL a AS STRING, BYVAL b AS STRING)
+      DIM d AS STRING
+      a = PlyPath$(a)
+      b = PlyPath$(b)
+      d = PLYLOAD$(a)
+      IF PLYIOSTATUS THEN PlyIoFailed a
+      IF a = b THEN EXIT SUB
+      PLYSAVE b, d
+      IF PLYIOSTATUS THEN PlyIoFailed b
+      PLYREMOVE a
+      IF PLYIOSTATUS THEN PlyIoFailed a
+    END SUB
+
+    ' MKI$ and the like: the bytes of an integer, the lowest first
+    FUNCTION PlyMk$(BYVAL v AS QUAD, BYVAL size AS LONG)
+      DIM r AS STRING, i AS LONG, low AS QUAD
+      FOR i = 1 TO size
+        low = v AND 255
+        r = r + PLYCHAR$(low)
+        v = (v - low) \ 256
+      NEXT i
+      PlyMk$ = r
+    END FUNCTION
+
+    ' CVI and the like: the integer of up to four bytes from a position, the lowest first, zeros
+    ' for those past the end; a signed one reads the top bit as the sign
+    FUNCTION PlyCv&&(BYVAL s AS STRING, BYVAL at AS LONG, BYVAL size AS LONG, BYVAL signed AS LONG)
+      DIM r AS QUAD, i AS LONG
+      FOR i = at + size - 1 TO at STEP -1
+        r = r * 256
+        IF i < LEN(s) THEN r = r + PLYCODE(s, i)
+      NEXT i
+      IF signed THEN
+        IF size = 1 AND r >= 128 THEN r = r - 256
+        IF size = 2 AND r >= 32768 THEN r = r - 65536
+        IF size = 4 AND r >= 2147483648 THEN r = r - 4294967296
+      END IF
+      PlyCv&& = r
+    END FUNCTION
+
+    FUNCTION PlyCvq&&(BYVAL s AS STRING, BYVAL at AS LONG)
+      PlyCvq&& = PlyCv&&(s, at + 4, 4, -1) * 4294967296 + PlyCv&&(s, at, 4, 0)
+    END FUNCTION
+    """;
+
+}

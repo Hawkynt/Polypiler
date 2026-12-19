@@ -397,6 +397,8 @@ internal sealed partial class PbLowerer {
     var scope = this._scope;
     if (this._helper && name.Equals("PLYCOL", StringComparison.OrdinalIgnoreCase))
       return this.Column;
+    if (this._helper && name.Equals("PLYIOSTATUS", StringComparison.OrdinalIgnoreCase))
+      return this.IoStatus;
 
     var key = this.KeyOf(scope, name, suffix);
     if (scope.Variables.TryGetValue(key, out var variable))
@@ -430,6 +432,9 @@ internal sealed partial class PbLowerer {
 
   /// <summary>An array by name: of the scope, or a shared one of the main program; <see langword="null"/> for a name that is no array.</summary>
   private PbArray? ArrayOf(string name, string suffix) {
+    // The arrays of the file table: PLYTMODE&, PLYTDATA$ and the like.
+    if (this._helper && name.StartsWith("PLYT", StringComparison.Ordinal))
+      return this.FileTable(name, suffix);
     var scope = this._scope;
     var key = suffix.Length == 0 && scope.DeclaredArrays.TryGetValue(name, out var declared) ? declared : PbScope.Key(name, PbType.OfSuffix(suffix) ?? this.Default(name));
     if (scope.Arrays.TryGetValue(key, out var array))

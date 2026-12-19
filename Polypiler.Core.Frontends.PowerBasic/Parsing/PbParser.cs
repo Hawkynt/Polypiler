@@ -191,8 +191,40 @@ internal sealed partial class PbParser {
     return false;
   }
 
+  /// <summary>Whether <c>GET$</c> starts the statement.</summary>
+  private bool bytes_get() => this.Peek() is { Kind: PbTokenKind.Name, Suffix: "$" } token && token.Text.Equals("GET", StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>Whether <c>PUT$</c> starts the statement.</summary>
+  private bool bytes_put() => this.Peek() is { Kind: PbTokenKind.Name, Suffix: "$" } token && token.Text.Equals("PUT", StringComparison.OrdinalIgnoreCase);
+
   // ---------------------------------------------------------------------------------------------
   // Nodes
+
+  private static PbOpen Open(PbToken keyword, PbExpr path, PbToken mode, PbExpr number, PbExpr? length) {
+    var named = mode.Text.ToUpperInvariant() switch {
+      "INPUT" => PbFileMode.Input,
+      "OUTPUT" => PbFileMode.Output,
+      "APPEND" => PbFileMode.Append,
+      "RANDOM" => PbFileMode.Random,
+      "BINARY" => PbFileMode.Binary,
+      _ => throw new PbSyntaxException(mode.File, mode.Line, $"unknown file mode '{mode.Text}'")
+    };
+    return new(path, named, number, length, At(keyword));
+  }
+
+  /// <summary><c>OPEN mode$, #n, path[, length]</c>: the mode is a string constant whose first letter names it.</summary>
+  private static PbOpen LegacyOpen(PbToken keyword, PbExpr mode, PbExpr number, PbExpr path, PbExpr? length) {
+    var letter = mode is PbString { Value: var text } && text.Trim().Length > 0 ? char.ToUpperInvariant(text.Trim()[0]) : ' ';
+    var named = letter switch {
+      'I' => PbFileMode.Input,
+      'O' => PbFileMode.Output,
+      'A' => PbFileMode.Append,
+      'R' => PbFileMode.Random,
+      'B' => PbFileMode.Binary,
+      _ => throw new PbSyntaxException(keyword.File, keyword.Line, "the mode of OPEN is a string constant of I, O, A, R or B")
+    };
+    return new(path, named, number, length, At(keyword));
+  }
 
   private static PbProgram Program(List<List<PbStatement>> lines) => new(Flatten(lines));
 

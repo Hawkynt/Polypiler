@@ -91,7 +91,51 @@ internal sealed record PbPrintValue(PbExpr Value) : PbPrintItem;
 /// <summary><c>;</c>, which writes nothing, or <c>,</c>, which advances to the next print zone.</summary>
 internal sealed record PbPrintSeparator(bool Zone) : PbPrintItem;
 
-internal sealed record PbPrint(IReadOnlyList<PbPrintItem> Items, PbAt At) : PbStatement(At);
+/// <summary><c>PRINT</c> to the screen, or with <see cref="File"/> to the file of that number (<c>PRINT #n, …</c>).</summary>
+internal sealed record PbPrint(IReadOnlyList<PbPrintItem> Items, PbAt At) : PbStatement(At) {
+
+  public PbExpr? File { get; init; }
+
+}
+
+/// <summary>The modes of <c>OPEN</c>, numbered as the file table keeps them: 0 is a number that is not open.</summary>
+internal enum PbFileMode {
+  Input = 1,
+  Output,
+  Append,
+  Random,
+  Binary
+}
+
+/// <summary><c>OPEN path FOR mode AS #n [LEN = length]</c>, or the older <c>OPEN mode$, #n, path[, length]</c>.</summary>
+internal sealed record PbOpen(PbExpr Path, PbFileMode Mode, PbExpr Number, PbExpr? Length, PbAt At) : PbStatement(At);
+
+/// <summary><c>CLOSE</c> or <c>RESET</c> of the files of the numbers, all of them for none.</summary>
+internal sealed record PbClose(IReadOnlyList<PbExpr> Numbers, PbAt At) : PbStatement(At);
+
+/// <summary><c>WRITE [#n,] items</c>: strings quoted, numbers without blanks, separated by commas.</summary>
+internal sealed record PbWrite(PbExpr? File, IReadOnlyList<PbExpr> Items, PbAt At) : PbStatement(At);
+
+/// <summary><c>INPUT #n, targets</c>, or <c>LINE INPUT #n, target</c> with <see cref="Line"/>.</summary>
+internal sealed record PbInputFile(PbExpr File, bool Line, IReadOnlyList<PbExpr> Targets, PbAt At) : PbStatement(At);
+
+/// <summary><c>GET #n[, record][, variable]</c> or <c>PUT</c>.</summary>
+internal sealed record PbRecordIo(bool Put, PbExpr File, PbExpr? Record, PbExpr? Variable, PbAt At) : PbStatement(At);
+
+/// <summary><c>GET$ #n, count, target</c>.</summary>
+internal sealed record PbGetBytes(PbExpr File, PbExpr Count, PbExpr Target, PbAt At) : PbStatement(At);
+
+/// <summary><c>PUT$ #n, value</c>.</summary>
+internal sealed record PbPutBytes(PbExpr File, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary><c>SEEK #n, position</c>.</summary>
+internal sealed record PbSeek(PbExpr File, PbExpr Position, PbAt At) : PbStatement(At);
+
+/// <summary><c>KILL path</c>.</summary>
+internal sealed record PbKill(PbExpr Path, PbAt At) : PbStatement(At);
+
+/// <summary><c>NAME old AS new</c>.</summary>
+internal sealed record PbRename(PbExpr From, PbExpr To, PbAt At) : PbStatement(At);
 
 /// <summary><c>INCR target[, amount]</c> or <c>DECR</c>.</summary>
 internal sealed record PbIncrement(PbExpr Target, PbExpr? Amount, bool Decrement, PbAt At) : PbStatement(At);

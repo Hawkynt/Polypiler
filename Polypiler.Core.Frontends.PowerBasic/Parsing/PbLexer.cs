@@ -238,7 +238,8 @@ internal sealed class PbLexer {
           break;
         }
 
-        var suffix = Suffix(line, ref at);
+        // PRINT#1 is PRINT #1: after the statements of the files a '#' is the file number's, not a suffix.
+        var suffix = at < line.Length && line[at] == '#' && _fileStatements.Contains(word) ? "" : Suffix(line, ref at);
         tokens.Add(Make(PbTokenKind.Name, word, start) with { Suffix = suffix });
         continue;
       }
@@ -304,6 +305,11 @@ internal sealed class PbLexer {
 
   /// <summary>The items of <c>DATA</c> as written: up to the end of the line; a <c>'</c> outside quotes is part of an item, as the compiler reads it.</summary>
   private static string DataText(string text) => text.Trim();
+
+  /// <summary>The statements a file number with its '#' follows directly.</summary>
+  private static readonly HashSet<string> _fileStatements = new(StringComparer.OrdinalIgnoreCase) {
+    "PRINT", "WRITE", "INPUT", "GET", "PUT", "CLOSE", "SEEK", "FIELD", "LOCK", "UNLOCK"
+  };
 
   /// <summary>The type suffix at a position, the longest one: <c>&amp;&amp;</c> before <c>&amp;</c>, <c>???</c> before <c>??</c>.</summary>
   private static string Suffix(string line, ref int at) {

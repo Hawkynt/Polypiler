@@ -91,7 +91,8 @@ Statement[PbStatement]:
     | k='ON' ?on_jump s=&&(Expression) g=&&(JumpWord) f=&&(LabelRef) r=(',' l=&&(LabelRef) { l })* { OnJump(k, s, g, Gathered(f, r)) }
     | k='ON' t=&&(ANY) (?more ANY)* { new PbUnsupported("ON " + t.Text.ToUpperInvariant(), At(k)) }
     | k=('END' | 'STOP' | 'SYSTEM') ?at_end { new PbEnd(At(k)) }
-    | k='PRINT' '#' (?more ANY)* { new PbUnsupported("PRINT #", At(k)) }
+    | k='PRINT' '#' &&(Expression) ',' 'USING' (?more ANY)* { new PbUnsupported("PRINT USING", At(k)) }
+    | k='PRINT' '#' n=&&(Expression) i=(',' x=PrintItem* { x })? { new PbPrint(i ?? [], At(k)) { File = n } }
     | k='PRINT' 'USING' (?more ANY)* { new PbUnsupported("PRINT USING", At(k)) }
     | k='PRINT' i=PrintItem* { new PbPrint(i, At(k)) }
     | k=('INCR' | 'DECR') t=&&(Target) a=(',' e=&&(Expression) { e })? { new PbIncrement(t, a, k.Is("DECR"), At(k)) }
@@ -110,6 +111,19 @@ Statement[PbStatement]:
     | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
+    | k='OPEN' p=&&(Expression) 'FOR' m=&&(NAME) OpenOption* &&'AS' n=&&(FileNumber) l=OpenLength? { Open(k, p, m, n, l) }
+    | k='OPEN' p=&&(Expression) 'AS' n=&&(FileNumber) l=OpenLength? { new PbOpen(p, PbFileMode.Random, n, l, At(k)) }
+    | k='OPEN' m=&&(Expression) &&',' n=&&(FileNumber) &&',' p=&&(Expression) l=(',' e=&&(Expression) { e })? { LegacyOpen(k, m, n, p, l) }
+    | k=('CLOSE' | 'RESET') n=FileNumbers? { new PbClose(n ?? [], At(k)) }
+    | k='WRITE' f=('#' n=&&(Expression) &&',' { n })? i=WriteItems? { new PbWrite(f, i ?? [], At(k)) }
+    | k='INPUT' '#' n=&&(Expression) &&',' f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(n, false, Gathered(f, r), At(k)) }
+    | k='LINE' 'INPUT' '#' n=&&(Expression) &&',' t=&&(Target) { new PbInputFile(n, true, [t], At(k)) }
+    | k=('GET' | 'PUT') !'(' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
+    | ?bytes_get k=ANY n=&&(FileNumber) &&',' c=&&(Expression) &&',' t=&&(Target) { new PbGetBytes(n, c, t, At(k)) }
+    | ?bytes_put k=ANY n=&&(FileNumber) &&',' v=&&(Expression) { new PbPutBytes(n, v, At(k)) }
+    | k='SEEK' n=&&(FileNumber) &&',' p=&&(Expression) { new PbSeek(n, p, At(k)) }
+    | k='KILL' p=&&(Expression) { new PbKill(p, At(k)) }
+    | k='NAME' a=&&(Expression) &&'AS' b=&&(Expression) { new PbRename(a, b, At(k)) }
     | k=UNIMPORTED (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=('INTERRUPT' | 'ABSOLUTE') (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
@@ -119,6 +133,14 @@ JumpWord[PbToken]: 'GOTO' | 'GOSUB'
 Direction[PbToken]: 'LEFT' | 'RIGHT'
 Modifier[PbToken]: 'STATIC' | 'PUBLIC' | 'PRIVATE'
 LetterRange[PbLetters]: a=&&(NAME) b=('-' z=&&(NAME) { z })? { Letters(a, b) }
+
+# The files: a number with an optional '#' in front, OPEN's sharing and locking, which a single program ignores, and its record length.
+FileNumber[PbExpr]: '#'? e=&&(Expression) { e }
+FileNumbers[List<PbExpr>]: ?more f=&&(FileNumber) r=(',' x=&&(FileNumber) { x })* { Gathered(f, r) }
+OpenOption[PbToken]: 'ACCESS' | 'LOCK' | 'SHARED' | 'READ' | 'WRITE'
+RecordNumber[PbExpr]: ?more !',' e=&&(Expression) { e }
+OpenLength[PbExpr]: 'LEN' &&'=' e=&&(Expression) { e }
+WriteItems[List<PbExpr>]: ?more f=&&(Expression) r=(',' e=&&(Expression) { e })* { Gathered(f, r) }
 
 # PRINT's output list: expressions separated by ';', ',' or nothing, which acts as ';'.
 PrintItem[PbPrintItem]:
@@ -134,7 +156,8 @@ CallArguments[List<PbExpr>]:
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { Gathered(f, r) }
 
 # An argument; BYVAL in front passes a variable by value, which the lowering does anyway for an expression.
-Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At) } | &&(Expression)
+# A file number of INPUT$(n, #f) has its '#'.
+Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At) } | '#' e=&&(Expression) { e } | &&(Expression)
 
 # A variable, an element or a field, as INCR, SWAP, READ and FOR name it.
 Target[PbExpr]: &&(Postfix)
