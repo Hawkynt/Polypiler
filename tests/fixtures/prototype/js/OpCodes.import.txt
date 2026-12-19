@@ -64,7 +64,7 @@ AsciiToBytes	imported
 BytesToChars	OpCodes.js(2297,52): error PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet
 DoubleToBytes	imported
 BytesToDouble	imported
-Hex4ToBytes	OpCodes.js(2354,52): error PLY1102: 'float64 where int32 is expected' is not supported yet
+Hex4ToBytes	imported
 HexCharCodeToValue	imported
 Hex8ToBytes	imported
 Hex16ToWords	imported
@@ -83,7 +83,7 @@ GF256Mul	imported
 SBoxLookup	imported
 MatrixMultiply4x4	imported
 FeistelRound	OpCodes.js(2667,51): error PLY1101: parameter 'fFunction' of 'FeistelRound' has no supported JSDoc type
-LFSRStep	OpCodes.js(2684,41): error PLY1102: 'int32 where uint32 is expected' is not supported yet
+LFSRStep	imported
 PopCount	imported
 GF2PolyMul	imported
 GFMul	imported
@@ -116,12 +116,12 @@ GetBit	imported
 SetBit	imported
 ConstantTimeCompare	imported
 BitMask	imported
-LFSRStepGeneric	OpCodes.js(3170,36): error PLY1102: 'uint32 where int32 is expected' is not supported yet
+LFSRStepGeneric	imported
 XorArrayWithByte	imported
 GFMulGeneric	imported
 CreateUint32ArrayFromHex	imported
 CreateByteArrayFromHex	imported
-CreateUint64ArrayFromHex	OpCodes.js(3278,22): error PLY1102: 'float64[] where uint32[] list is expected' is not supported yet
+CreateUint64ArrayFromHex	imported
 Mul32	imported
 MulHi32	imported
 Add32	imported

@@ -498,7 +498,7 @@ public sealed class JavaScriptStatedElementTests {
     => Assert.That(JavaScriptFrontend.Import("m.mjs", Narrowing.Replace("VALUE", value)).Diagnostics.Select(diagnostic => diagnostic.Message),
       Is.EquivalentTo(new[] { refusal, Refused }));
 
-  /// <summary>Boundary: a new Array of elements past the stated ones keeps them, which the stated place refuses.</summary>
+  /// <summary>Boundary: an element of a literal past the stated ones, of which no value fits them, is refused where the stated place takes it.</summary>
   [Test]
   public void FreshArrayPastTheElements_IsRefused() {
     var refusal = Refusal("""
@@ -515,7 +515,7 @@ public sealed class JavaScriptStatedElementTests {
       function count(b) { return b.length; }
       export function f() { return count(new K().k); }
       """);
-    Assert.That(refusal.Message, Is.EqualTo("'int32[] where uint8[] is expected' is not supported yet"));
+    Assert.That(refusal.Message, Is.EqualTo("'int32 where uint8 is expected' is not supported yet"));
   }
 
   private const string Places = """

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -54,16 +55,29 @@ public sealed class JavaScriptCoercedParameterTests {
     Assert.That(module.Functions.Single().Parameters.Single().Type, Is.EqualTo(IrType.U16));
   }
 
-  /// <summary>Error path: a parameter read without a coercion keeps its contract, which a wider argument breaks.</summary>
-  [Test]
-  public void ParameterReadAsItIs_RefusesAWiderArgument() {
+  /// <summary>
+  /// Boundary: a parameter read without a coercion keeps its contract, which an argument of a wider range is
+  /// checked against (#2340): 2147483647 passes, 2147483648 traps with 'integer overflow' where node computes
+  /// 2147483649.
+  /// </summary>
+  [TestCase(2147483647u, 2147483648.0)]
+  [TestCase(2147483648u, "integer overflow")]
+  public void ParameterReadAsItIs_ChecksAWiderArgument(uint x, object expected) {
     var result = JavaScriptFrontend.Import("m.mjs", """
-      /** @param {int32} a @returns {int32} */
-      function plus(a) { return a + 1 | 0; }
+      /** @param {int32} a @returns {number} */
+      function plus(a) { return a + 1; }
       /** @param {uint32} x */
       export function f(x) { return plus(x); }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo("'uint32 where int32 is expected' is not supported yet"));
+    Assert.That(result.Caveats.Select(caveat => caveat.Id), Has.Member(JavaScriptFrontend.StatedInteger));
+    object outcome;
+    try {
+      outcome = Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [x]));
+    } catch (IrTrapException trap) {
+      outcome = trap.Message.Contains("integer overflow", StringComparison.Ordinal) ? "integer overflow" : trap.Message;
+    }
+
+    Assert.That(outcome, Is.EqualTo(expected));
   }
 
 }
