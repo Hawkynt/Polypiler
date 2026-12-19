@@ -88,8 +88,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The annotations without an effect on what a program computes.</summary>
   private static readonly HashSet<string> _inertAnnotations = new(StringComparer.Ordinal) {
-    "JvmStatic", "JvmField", "JvmOverloads", "JvmName", "Suppress", "SuppressWarnings", "Deprecated", "file", "kotlin.jvm.JvmStatic", "kotlin.Suppress"
+    "JvmStatic", "JvmField", "JvmOverloads", "JvmName", "Suppress", "SuppressWarnings", "Deprecated", "file", "kotlin.jvm.JvmStatic", "kotlin.Suppress",
+    "Volatile", "kotlin.jvm.Volatile"
   };
+
+  /// <summary>The annotations whose guarantee the single-threaded IR drops, with a warning: the lock of a synchronized function.</summary>
+  private static readonly HashSet<string> _droppedAnnotations = new(StringComparer.Ordinal) { "Synchronized", "kotlin.jvm.Synchronized" };
 
   /// <summary>The modifiers of a class or object the subset reads; any other is refused.</summary>
   private static readonly HashSet<string> _classModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "companion", "enum", "data" };
@@ -116,10 +120,15 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
-  /// <summary>Refuses an annotation that changes what a program computes.</summary>
-  private static void CheckAnnotations(IEnumerable<string> annotations, KNode at) {
+  /// <summary>
+  /// Refuses an annotation that changes what a program computes. <c>@Volatile</c> changes nothing in
+  /// the single-threaded IR; <c>@Synchronized</c> is kept with a warning that its lock is dropped.
+  /// </summary>
+  private void CheckAnnotations(IEnumerable<string> annotations, KNode at) {
     foreach (var annotation in annotations)
-      if (!_inertAnnotations.Contains(annotation))
+      if (_droppedAnnotations.Contains(annotation))
+        this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the lock of '@{annotation}' is dropped: the translated code does not synchronize");
+      else if (!_inertAnnotations.Contains(annotation))
         throw Refuse(KotlinFrontend.Type, at, $"the annotation '@{annotation}' is outside the imported subset");
   }
 

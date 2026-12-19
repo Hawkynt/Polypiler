@@ -53,7 +53,7 @@ HERE ~ Here KToken
 
 # ---------------------------------------------------------------- The file (spec: kotlinFile)
 
-File[KFile]: an=Annotations p=['package' q=&&(QualifiedDotName) { q }] sc=SemiList imports=ImportSeq* decls=TopDeclaration* &&(END) { new KFile(p, imports, decls) }
+File[KFile]: an=FileAnnotation* p=['package' q=&&(QualifiedDotName) { q }] sc=SemiList imports=ImportSeq* decls=TopDeclaration* &&(END) { new KFile(p, imports, decls) }
 SemiList: ';' *
 ImportSeq[string]: 'import' n=&&(QualifiedDotName) s=[ImportStar] a=[ImportAlias] sc=SemiList { n + (s ?? "") + (a ?? "") }
 ImportStar[string]: '.' &&'*' { ".*" }
@@ -65,6 +65,7 @@ TopDeclaration[KDeclaration]: !END d=&&(Declaration) sc=SemiList { d }
 # An annotation is read for its name - the use-site target's annotation where one is given - which the
 # lowering checks: the ones without an effect on what the program computes pass, any other is refused.
 Annotations[List<string>]: a=Annotation* { a }
+FileAnnotation[string]: ?file_annotation a=Annotation { a }
 Annotation[string]: '@' n=&&(NAME) u=[AnnotationUseSite] ds=('.' m=&&(NAME) { m })* args=[AnnotationArgs] { u ?? this.Dotted(n, ds) }
 AnnotationUseSite[string]: ':' q=&&(QualifiedDotName) { q }
 AnnotationArgs: ?no_newline_before ParenTree

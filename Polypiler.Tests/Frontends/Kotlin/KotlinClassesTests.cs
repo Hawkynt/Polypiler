@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Core;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -115,8 +116,6 @@ public sealed class KotlinClassesTests {
   [TestCase("open class C", "PLY1640")]
   [TestCase("abstract class C", "PLY1640")]
   [TestCase("sealed class C", "PLY1640")]
-  [TestCase("@Synchronized fun f() {}\nobject O { @Synchronized fun g() {} }", "PLY1640")]
-  [TestCase("class C { @Volatile var x = 0 }", "PLY1640")]
   [TestCase("class C(lateinit var x: Int)", "PLY1640")]
   [TestCase("class C(val x: Int) { constructor() : this(1) }", "PLY1640")]
   [TestCase("class C { var x = 0\n set(value) { field = value } }", "PLY1640")]
@@ -173,6 +172,27 @@ public sealed class KotlinClassesTests {
       Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Member(code), string.Join("\n", result.Diagnostics));
       Assert.That(result.Diagnostics[0].Line, Is.GreaterThan(0));
     });
+  }
+
+  [TestCase("class C { @Volatile var x = 0 }\nfun f(a: Int): Int { val c = C(); c.x = a; return c.x }", 0)]
+  [TestCase("@file:JvmName(\"Snippets\")\nobject O { @kotlin.jvm.Volatile var x = 1 }\nfun f(a: Int): Int = O.x + a - 1", 0)]
+  [TestCase("object O { @Synchronized fun g(x: Int): Int = x }\nfun f(a: Int): Int = O.g(a)", 1)]
+  [TestCase("@Synchronized fun g(x: Int): Int = x\nclass C { var n = 0\n  @Synchronized fun inc(): Int { n++; return n } }\nfun f(a: Int): Int = g(a) + C().inc() - 1", 2)]
+  [TestCase("object O { @Volatile var n = 0\n  @JvmStatic @Synchronized fun inc(): Int { n++; return n } }\nfun f(a: Int): Int = O.inc() + a - 1", 1)]
+  public void ThreadingAnnotations_AreAccepted_TheLockDroppedWithAWarning(string source, int warnings) {
+    var result = KotlinFrontend.Import("Snippet.kt", source);
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Not.Null, string.Join("\n", result.Diagnostics));
+      Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity)), Is.EqualTo(Enumerable.Repeat(("PLY1641", DiagnosticSeverity.Warning), warnings)));
+      Assert.That(result.Diagnostics.All(diagnostic => diagnostic.Line > 0), Is.True);
+      Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2])), Is.EqualTo("2"));
+    });
+  }
+
+  [Test]
+  public void ASynchronizedFunction_ThatIsRefused_KeepsBothDiagnostics() {
+    var result = KotlinFrontend.Import("Snippet.kt", "@Synchronized fun g(): Int = 1\n@Inject fun h() {}");
+    Assert.That((result.Module, result.Diagnostics.Select(diagnostic => diagnostic.Code)), Is.EqualTo(((IrModule?)null, new[] { "PLY1641", "PLY1640" })));
   }
 
   [TestCase("val x = 1\nfun f(): Double = PI", "PLY1630")]

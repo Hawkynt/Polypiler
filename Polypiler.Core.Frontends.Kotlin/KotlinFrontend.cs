@@ -48,6 +48,9 @@ public static class KotlinFrontend {
   /// <summary>The code of a declared type outside the subset: a class, an interface, an object, a nullable type.</summary>
   public const string TypeCode = "PLY1640";
 
+  /// <summary>The code of the warning that a guarantee of the source is dropped: the lock of <c>@Synchronized</c>.</summary>
+  public const string DroppedGuaranteeCode = "PLY1641";
+
   /// <summary>The registered diagnostic of <see cref="SyntaxErrorCode"/>.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor SyntaxError = new(SyntaxErrorCode, DiagnosticSeverity.Error, ExitCode.InvalidSource, "Kotlin syntax error: {0}", "kotlin.frontend.syntax");
@@ -72,10 +75,14 @@ public static class KotlinFrontend {
   [Diagnostic]
   public static readonly DiagnosticDescriptor Type = new(TypeCode, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "kotlin.frontend.type");
 
+  /// <summary>The registered diagnostic of <see cref="DroppedGuaranteeCode"/>: a warning, the import goes on.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor DroppedGuarantee = new(DroppedGuaranteeCode, DiagnosticSeverity.Warning, null, "{0}", "kotlin.frontend.dropped");
+
   /// <summary>Imports a Kotlin file.</summary>
   /// <param name="fileName">The file's name, which names the module.</param>
   /// <param name="source">Its text.</param>
-  /// <returns>The module, or the diagnostics of why there is none.</returns>
+  /// <returns>The module with the warnings of its import, or the diagnostics of why there is none.</returns>
   public static KotlinImportResult Import(string fileName, string source) {
     ArgumentNullException.ThrowIfNull(fileName);
     ArgumentNullException.ThrowIfNull(source);
@@ -88,11 +95,11 @@ public static class KotlinFrontend {
 
     var lowerer = new KotlinLowerer(fileName, ModuleName(fileName));
     var module = lowerer.Lower(file);
-    if (lowerer.Diagnostics.Count > 0)
+    if (lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
       return new(null, lowerer.Diagnostics);
 
     var problems = IrVerifier.Verify(module);
-    return problems.Count > 0 ? new(null, problems) : new(module, []);
+    return problems.Count > 0 ? new(null, [.. lowerer.Diagnostics, .. problems]) : new(module, lowerer.Diagnostics);
   }
 
   /// <summary>The name of the module of a file: its name without extension, every character that cannot be in an identifier replaced by <c>_</c>, the first letter in upper case.</summary>
