@@ -831,7 +831,7 @@ internal sealed partial class Lowering {
 
     // An integer outside the range JSDoc states is that integer where it fits and traps where it does not, as an exact whole double is (#2340);
     // one of which no value fits, a literal past the range, is refused.
-    if (value.Type is { IsInteger: true, IsAbsent: false, Enum: null } integer && !integer.Within(type) && type.IsInteger && !type.IsEnum && from.IsInteger && from.IsLong == type.IsLong
+    if (value.Type is { IsInteger: true, IsAbsent: false, Enum: null } integer && !integer.Within(type) && type.IsInteger && !type.IsEnum && from.IsInteger && from.IsLong == type.IsLong && from.IsSigned == type.IsSigned
         && integer.High >= IrOperators.Minimum(type) && integer.Low <= IrOperators.Maximum(type)) {
       this.TrapsRange = true;
       return new IrConvert(type, value.Expr, IrConversion.Trap);
