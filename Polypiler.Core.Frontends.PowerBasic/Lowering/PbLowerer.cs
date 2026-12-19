@@ -1,0 +1,459 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Frontends.PowerBasic.Parsing;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
+
+/// <summary>Raised inside the lowering of a construct the frontend does not import or of a name it cannot resolve; reported where it stands.</summary>
+internal sealed class PbRefusal(DiagnosticDescriptor descriptor, PbAt at, string argument) : Exception(argument) {
+
+  public DiagnosticDescriptor Descriptor { get; } = descriptor;
+
+  public PbAt At { get; } = at;
+
+}
+
+/// <summary>The diagnostics the lowering reports with: of a construct it does not import, and of a name or a type it cannot resolve.</summary>
+internal sealed record PbReporting(DiagnosticDescriptor Unsupported, DiagnosticDescriptor Unresolved);
+
+/// <summary>A value of an expression: the IR that computes it and its PowerBASIC type.</summary>
+internal readonly record struct PbValue(IrExpr Expr, PbType Type);
+
+/// <summary>A variable: a local, a parameter (passed by reference or not) or a global, and its type; of a record, one such variable per field.</summary>
+internal sealed class PbSlot(PbType type, IrLocal? local, IrGlobal? global) {
+
+  public PbType Type { get; } = type;
+
+  public IrLocal? Local { get; } = local;
+
+  public IrGlobal? Global { get; } = global;
+
+  /// <summary>The variables of the fields of a record, <see langword="null"/> for a scalar.</summary>
+  public IReadOnlyDictionary<string, PbSlot>? Fields { get; init; }
+
+  public IrExpr Load() => this.Local is { IsReference: true } reference ? new IrRefLoad(reference) : this.Local is { } local ? new IrLocalRef(local) : new IrGlobalRef(this.Global!);
+
+  public IrStmt Store(IrExpr value) => this.Local is { IsReference: true } reference ? new IrRefStore(reference, value) : this.Local is { } local ? new IrAssign(local, value) : new IrGlobalAssign(this.Global!, value);
+
+}
+
+/// <summary>
+/// An array: the variable that holds its elements in one IR array, row by row, its element type, and the
+/// bounds of each dimension - constants for an array declared with constant bounds and never resized,
+/// variables otherwise.
+/// </summary>
+internal sealed class PbArray(PbSlot? storage, PbType element, int rank, IReadOnlyList<(IrExpr Lower, IrExpr Upper)> bounds, IReadOnlyList<(PbSlot Lower, PbSlot Upper)>? variables) {
+
+  /// <summary>The arrays of the fields of an array of records, which share its bounds; <see langword="null"/> for an array of scalars.</summary>
+  public IReadOnlyDictionary<string, PbArray>? Fields { get; init; }
+
+  /// <summary>The arrays of scalars that hold the elements: the array itself, or those of its fields.</summary>
+  public IEnumerable<PbArray> Leaves => this.Fields is { } fields ? fields.Values.SelectMany(member => member.Leaves) : [this];
+
+  public PbSlot Storage => storage ?? throw new InvalidOperationException("an array of records is held by the arrays of its fields");
+
+  public PbType Element { get; } = element;
+
+  public int Rank { get; } = rank;
+
+  public IReadOnlyList<(IrExpr Lower, IrExpr Upper)> Bounds { get; } = bounds;
+
+  /// <summary>The variables of the bounds of a dynamic array, <see langword="null"/> for one of constant bounds.</summary>
+  public IReadOnlyList<(PbSlot Lower, PbSlot Upper)>? Variables { get; } = variables;
+
+}
+
+/// <summary>A procedure's signature, which calls are checked against.</summary>
+internal sealed record PbSignature(string Name, string IrName, bool IsFunction, bool IsDefFn, PbType? Returns, IReadOnlyList<(PbParameter Source, PbType Type, bool ByVal)> Parameters, PbProcedure Source);
+
+/// <summary>
+/// Lowers a parsed PowerBASIC program into the IR: the <c>TYPE</c>s and equates first, then every
+/// procedure, then the main program as <c>Main</c>, then the helpers the lowering called. Integer
+/// <c>+</c>, <c>-</c> and <c>*</c> are computed wide and wrapped at the store, as the compiler's x87 code
+/// computes them; a real stored into an integer rounds half to even; <c>AND</c>, <c>OR</c> and the
+/// comparisons give -1 and 0 and evaluate both operands.
+/// </summary>
+internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostics, PbReporting reporting) {
+
+  private readonly Dictionary<string, PbRecord> _records = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<string, PbValue> _equates = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<string, PbSignature> _procedures = new(StringComparer.OrdinalIgnoreCase);
+  private readonly List<IrGlobal> _globals = [];
+  private readonly HashSet<string> _moduleNames = new(StringComparer.OrdinalIgnoreCase);
+  private readonly PbType[] _defaults = Enumerable.Repeat(PbType.Single, 26).ToArray();
+
+  /// <summary>The scope of the main program, whose variables are globals; the procedures see those declared <c>SHARED</c>, and <c>DEF FN</c> all of them.</summary>
+  private PbScope _main = null!;
+
+  /// <summary>The scope being lowered.</summary>
+  private PbScope _scope = null!;
+
+  /// <summary>Whether the procedures lowered are the frontend's own helpers, which may name the IR's operations (<c>PLY_…</c>).</summary>
+  private bool _helper;
+
+  /// <summary>Where the statement being lowered starts, which a refusal without a place of its own is reported at.</summary>
+  private PbAt _current = new(file, 1);
+
+  private PbRefusal Unsupported(PbAt at, string construct) => new(reporting.Unsupported, at.File is null ? this._current : at, construct);
+
+  private PbRefusal Unresolved(PbAt at, string message) => new(reporting.Unresolved, at.File is null ? this._current : at, message);
+
+  private void Report(PbRefusal refusal)
+    => diagnostics.Add(Diagnostic.Create(refusal.Descriptor, new SourceRange(refusal.At.File, refusal.At.Line, 1, refusal.At.Line, 1), refusal.Message));
+
+  /// <summary>Lowers a program into a module of the given name.</summary>
+  public IrModule? Lower(PbProgram program, string name) {
+    var statements = program.Statements;
+    this._main = new PbScope(this, null, isMain: true);
+    var main = this.ModuleName("Main");
+    try {
+      this.Collect(statements);
+    } catch (PbRefusal refusal) {
+      this.Report(refusal);
+      return null;
+    }
+
+    var functions = new List<IrFunction>();
+    foreach (var procedure in statements.OfType<PbProcedure>()) {
+      try {
+        functions.Add(this.LowerProcedure(this._procedures[procedure.Name]));
+      } catch (PbRefusal refusal) {
+        this.Report(refusal);
+      }
+    }
+
+    try {
+      functions.Insert(0, this.LowerMain(statements, main));
+    } catch (PbRefusal refusal) {
+      this.Report(refusal);
+    }
+
+    if (diagnostics.Count > 0)
+      return null;
+
+    functions.AddRange(this.Helpers());
+
+    if (this._newStrings is { } newStrings)
+      functions.Add(this.NewStringsFunction(newStrings));
+    List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
+    return new IrModule(name, functions, constants) {
+      Globals = [.. this._globals]
+    };
+  }
+
+  #region Declarations
+
+  /// <summary>The keys of the main program's variables (<c>KEY</c>) and arrays (<c>()KEY</c>) that are globals: those a procedure shares or a <c>DEF FN</c> names.</summary>
+  private readonly HashSet<string> _globalKeys = new(StringComparer.Ordinal);
+
+  /// <summary>The lower bound of a dimension that gives none, which <c>OPTION BASE</c> sets.</summary>
+  private int _optionBase;
+
+  /// <summary>The key of each variable the main program declares with <c>AS</c>, by its name.</summary>
+  private readonly Dictionary<string, string> _mainDeclared = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The statements of the main program: all but the procedures and the declarations.</summary>
+  private static List<PbStatement> MainBody(IReadOnlyList<PbStatement> statements)
+    => [.. statements.Where(statement => statement is not (PbProcedure or PbTypeDeclaration or PbDefType or PbEquate or PbDeclare))];
+
+  /// <summary>The declarations of the program before any statement is lowered: <c>DEFtype</c>s, <c>TYPE</c>s, equates, procedures, the main program's variables and the <c>DATA</c> of the whole program.</summary>
+  private void Collect(IReadOnlyList<PbStatement> statements) {
+    foreach (var def in statements.OfType<PbDefType>())
+      foreach (var (from, to) in def.Ranges)
+        for (var letter = char.ToUpperInvariant(from); letter <= char.ToUpperInvariant(to); ++letter)
+          this._defaults[letter - 'A'] = PbType.OfDefType(def.Type);
+
+    foreach (var type in statements.OfType<PbTypeDeclaration>())
+      this.DeclareRecord(type);
+
+    this._scope = this._main;
+    foreach (var equate in statements.OfType<PbEquate>()) {
+      var value = this.Expression(equate.Value);
+      if (value.Expr is not (IrConst or IrStrConst))
+        throw this.Unresolved(equate.At, $"the equate {equate.Name} is not a constant");
+      this._equates[equate.Name] = value;
+    }
+
+    var procedures = statements.OfType<PbProcedure>().ToList();
+    foreach (var procedure in procedures) {
+      if (this._procedures.ContainsKey(procedure.Name))
+        throw this.Unresolved(procedure.At, $"the procedure '{procedure.Name}' is declared twice");
+      this._procedures[procedure.Name] = this.Signature(procedure);
+    }
+
+    var bases = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbOptionBase>()
+      .Select(option => (option.At, Base: this.ConstantInteger(option.Base, option.At))).ToList();
+    if (bases.Count > 0) {
+      if (bases.Any(option => option.Base != bases[0].Base))
+        throw this.Unsupported(bases[0].At, "OPTION BASE of different values in one program");
+      if (bases[0].Base is not (0 or 1))
+        throw this.Unresolved(bases[0].At, "OPTION BASE takes 0 or 1");
+      this._optionBase = (int)bases[0].Base;
+    }
+
+    var main = MainBody(statements);
+    foreach (var dim in Walk(main).OfType<PbDim>())
+      foreach (var variable in dim.Variables.Where(variable => variable.Type is not null))
+        this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
+    this.FindGlobals(main, procedures);
+    this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn);
+    this._main.Declare(main);
+    this.CollectData(statements);
+  }
+
+  /// <summary>The key of a name of the main program: its own type, else the type the main program declares it with, else its default.</summary>
+  private string MainKey(string name, string suffix, PbTypeRef? type, PbAt at)
+    => type is null && suffix.Length == 0 && this._mainDeclared.TryGetValue(name, out var key) ? key : PbScope.Key(name, this.TypeOf(name, suffix, type, at));
+
+  /// <summary>The main program's variables and arrays that live in globals: declared <c>SHARED</c>, named by a procedure's <c>SHARED</c>, or named in a <c>DEF FN</c>.</summary>
+  private void FindGlobals(List<PbStatement> main, List<PbProcedure> procedures) {
+    void Add(Parsing.PbVariable variable, bool array) => this._globalKeys.Add((array ? "()" : "") + this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At));
+    foreach (var dim in Walk(main).OfType<PbDim>())
+      foreach (var variable in dim.Variables.Where(variable => dim.Shared || variable.Shared))
+        Add(variable, variable.IsArray || dim.Kind == PbDeclareKind.ReDim);
+    foreach (var procedure in procedures) {
+      foreach (var dim in Walk(procedure.Body).OfType<PbDim>().Where(dim => dim.Kind == PbDeclareKind.Shared))
+        foreach (var variable in dim.Variables)
+          Add(variable, variable.IsArray);
+      if (!procedure.IsDefFn)
+        continue;
+      var parameters = procedure.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+      foreach (var expression in Walk(procedure.Body).SelectMany(Expressions).SelectMany(Descendants)) {
+        if (expression is PbName { Name: var name } named && !name.StartsWith('%') && !parameters.Contains(name) && !this._procedures.ContainsKey(name)) {
+          var key = this.MainKey(name, named.Suffix, null, named.At);
+          this._globalKeys.Add(key);
+          this._globalKeys.Add("()" + key);
+        }
+      }
+    }
+  }
+
+  private void DeclareRecord(PbTypeDeclaration declaration) {
+    if (this._records.ContainsKey(declaration.Name))
+      throw this.Unresolved(declaration.At, $"the TYPE '{declaration.Name}' is declared twice");
+    var record = new PbRecord(declaration.Name);
+    foreach (var variable in declaration.Fields) {
+      if (variable.IsArray)
+        throw this.Unsupported(variable.At, "an array field of a TYPE");
+      var type = this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At).Stored;
+      if (!record.Fields.TryAdd(variable.Name, type))
+        throw this.Unresolved(variable.At, $"the TYPE '{declaration.Name}' has the field '{variable.Name}' twice");
+      record.Ordered.Add((variable.Name, type));
+    }
+
+    this._records[declaration.Name] = record;
+  }
+
+  /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
+  private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    if (declared is not null) {
+      if (declared.Length is { } length) {
+        if (!string.Equals(declared.Name, "STRING", StringComparison.OrdinalIgnoreCase))
+          throw this.Unresolved(declared.At, $"'{declared.Name} * n' names no type; only STRING has a length");
+        var size = this.ConstantInteger(length, declared.At);
+        return size is >= 1 and <= 32767 ? PbType.Fixed((int)size) : throw this.Unresolved(declared.At, $"a fixed-length string of {size} characters");
+      }
+
+      if (PbType.OfKeyword(declared.Name) is { } keyword)
+        return keyword;
+      if (this._records.TryGetValue(declared.Name, out var record))
+        return PbType.Of(record);
+      throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
+    }
+
+    if (suffix.Length > 0)
+      return PbType.OfSuffix(suffix) ?? throw this.Unresolved(at, $"the suffix '{suffix}' names no type");
+    return this.Default(name);
+  }
+
+  private PbType Default(string name) => char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : PbType.Single;
+
+  private long ConstantInteger(PbExpr expression, PbAt at) {
+    var saved = this._scope;
+    this._scope ??= this._main;
+    try {
+      var value = this.Expression(expression);
+      return value.Expr is IrConst constant && value.Type.IsInteger ? constant.Value : throw this.Unresolved(at, "expected a constant integer");
+    } finally {
+      this._scope = saved;
+    }
+  }
+
+  /// <summary>
+  /// The signature of a procedure. A parameter is passed by reference only when the procedure may write
+  /// it: assigns it, steps it, reads into it or passes it on to a procedure; one it only reads is passed
+  /// by value, which is the same for every caller and needs no temporary for an argument that is no variable.
+  /// </summary>
+  private PbSignature Signature(PbProcedure procedure) {
+    PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
+    var written = Written(procedure.Body);
+    var parameters = new List<(PbParameter, PbType, bool)>();
+    foreach (var parameter in procedure.Parameters) {
+      if (parameter.IsArray)
+        throw this.Unsupported(parameter.At, $"the array parameter '{parameter.Name}()'");
+      var type = this.TypeOf(parameter.Name, parameter.Suffix, parameter.Type, parameter.At);
+      // A DEF FN takes its arguments by value.
+      parameters.Add((parameter, type, parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name)));
+    }
+
+    return new(procedure.Name, this.ModuleName(procedure.Name), procedure.IsFunction, procedure.IsDefFn, returns, parameters, procedure);
+  }
+
+  /// <summary>The names a body may write: the variables it assigns, steps or reads into, and every name it passes to a procedure or a function that is no built-in.</summary>
+  private static HashSet<string> Written(IReadOnlyList<PbStatement> body) {
+    var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    void Mark(PbExpr target) {
+      switch (target) {
+        case PbName name:
+          written.Add(name.Name);
+          break;
+        case PbCall { Target: PbName name }:
+          written.Add(name.Name);
+          break;
+        case PbMember member:
+          Mark(member.Target);
+          break;
+      }
+    }
+
+    foreach (var statement in Walk(body)) {
+      switch (statement) {
+        case PbAssign assign:
+          Mark(assign.Target);
+          break;
+        case PbIncrement increment:
+          Mark(increment.Target);
+          break;
+        case PbSwap swap:
+          Mark(swap.Left);
+          Mark(swap.Right);
+          break;
+        case PbRead read:
+          read.Targets.ToList().ForEach(Mark);
+          break;
+        case PbMidAssign mid:
+          Mark(mid.Target);
+          break;
+        case PbFor loop:
+          Mark(loop.Counter);
+          break;
+        case PbShift shift:
+          Mark(shift.Target);
+          break;
+        case PbCallStatement call:
+          call.Arguments.ToList().ForEach(Mark);
+          break;
+      }
+
+      foreach (var expression in Expressions(statement).SelectMany(Descendants))
+        if (expression is PbCall { Target: PbName callee } call && !IsBuiltinName(callee.Name + callee.Suffix))
+          call.Arguments.ToList().ForEach(Mark);
+    }
+
+    return written;
+  }
+
+  /// <summary>The expressions a statement holds directly, not those of the statements inside it.</summary>
+  private static IEnumerable<PbExpr> Expressions(PbStatement statement) => statement switch {
+    PbAssign assign => [assign.Target, assign.Value],
+    PbCallStatement call => call.Arguments,
+    PbIf conditional => conditional.Branches.Select(branch => branch.Condition),
+    PbSelect select => [select.Subject, .. select.Cases.SelectMany(arm => arm.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],
+    PbFor loop => loop.Step is { } step ? [loop.Counter, loop.Start, loop.End, step] : [loop.Counter, loop.Start, loop.End],
+    PbDo loop => loop.Condition is { } condition ? [condition] : [],
+    PbOnJump jump => [jump.Selector],
+    PbPrint print => print.Items.OfType<PbPrintValue>().Select(item => item.Value),
+    PbIncrement increment => increment.Amount is { } amount ? [increment.Target, amount] : [increment.Target],
+    PbSwap swap => [swap.Left, swap.Right],
+    PbShift shift => [shift.Target, shift.Count],
+    PbMidAssign mid => mid.Length is { } length ? [mid.Target, mid.Start, length, mid.Value] : [mid.Target, mid.Start, mid.Value],
+    PbRead read => read.Targets,
+    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
+    _ => []
+  };
+
+  /// <summary>An expression and every expression inside it.</summary>
+  private static IEnumerable<PbExpr> Descendants(PbExpr expression) {
+    yield return expression;
+    IEnumerable<PbExpr> children = expression switch {
+      PbCall call => [call.Target, .. call.Arguments],
+      PbMember member => [member.Target],
+      PbUnary unary => [unary.Operand],
+      PbBinary binary => [binary.Left, binary.Right],
+      PbParenthesized parenthesized => [parenthesized.Inner],
+      _ => []
+    };
+    foreach (var child in children)
+      foreach (var descendant in Descendants(child))
+        yield return descendant;
+  }
+
+  /// <summary>A name of the module - a function, a global or a type - unique among them, of letters, digits and <c>_</c>.</summary>
+  private string ModuleName(string wanted) {
+    var name = Sanitized(wanted);
+    var unique = name;
+    for (var counter = 2; !this._moduleNames.Add(unique); ++counter)
+      unique = name + "_" + counter;
+    return unique;
+  }
+
+  private static string Sanitized(string name) {
+    var clean = new string([.. name.Where(c => char.IsAsciiLetterOrDigit(c) || c == '_')]);
+    return clean.Length == 0 || char.IsAsciiDigit(clean[0]) ? "_" + clean : clean;
+  }
+
+  #endregion
+
+  #region Procedures
+
+  private IrFunction LowerMain(IReadOnlyList<PbStatement> statements, string name) {
+    this._scope = this._main;
+    var body = MainBody(statements);
+    // The END that closes the program is where Main ends anyway.
+    if (body is [.., PbEnd] && !NeedsMachine(body))
+      body.RemoveAt(body.Count - 1);
+    var lowered = this.Body(body, null);
+    this._main.Prologue.AddRange(this._mainPrologue);
+    return this._main.Function(name, true, IrType.Void, [], lowered);
+  }
+
+  private IrFunction LowerProcedure(PbSignature signature) {
+    var scope = new PbScope(this, signature, isMain: false);
+    this._scope = scope;
+    var parameters = new List<IrLocal>();
+    foreach (var (source, type, byVal) in signature.Parameters)
+      scope.AddParameter(source, type.Stored, this.ParameterSlot(scope, source.Name, type.Stored, byVal, parameters));
+
+    scope.Declare(signature.Source.Body);
+    this._loops.Clear();
+    var body = this.Body(signature.Source.Body, signature);
+    var returnType = signature.Returns?.Ir ?? IrType.Void;
+    return scope.Function(signature.IrName, !this._helper, returnType, parameters, body);
+  }
+
+  /// <summary>The variable of a parameter: one IR parameter, or one per field of a record.</summary>
+  private PbSlot ParameterSlot(PbScope scope, string name, PbType type, bool byVal, List<IrLocal> parameters) {
+    if (type.Record is { } record)
+      return new PbSlot(type, null, null) {
+        Fields = record.Ordered.ToDictionary(field => field.Name, field => this.ParameterSlot(scope, name + "_" + field.Name, field.Type, byVal, parameters), StringComparer.OrdinalIgnoreCase)
+      };
+    var local = new IrLocal(scope.LocalName(name), type.Ir) { Mode = byVal ? IrLocalMode.Value : IrLocalMode.Ref };
+    parameters.Add(local);
+    return new PbSlot(type, local, null);
+  }
+
+  /// <summary>The statements of a body, with the return of a function's result at its end.</summary>
+  private List<IrStmt> Body(IReadOnlyList<PbStatement> statements, PbSignature? signature) {
+    if (NeedsMachine(statements))
+      return this.Machine(statements, signature);
+    var body = this.Block(statements);
+    if (signature?.IsFunction == true)
+      body.Add(new IrReturn(this._scope.Result!.Load()));
+    return body;
+  }
+
+  #endregion
+
+}

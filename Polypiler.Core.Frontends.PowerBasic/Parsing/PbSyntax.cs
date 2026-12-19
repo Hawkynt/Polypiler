@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+
+namespace Polypiler.Core.Frontends.PowerBasic.Parsing;
+
+// The syntax of a PowerBASIC 3.5 program for what the parser reads. Every node carries the file and the
+// line it starts on; a statement the parser recognizes but the frontend does not import yet is kept as
+// PbUnsupported with its name, which the lowering reports.
+
+/// <summary>Where a node starts: the file and the 1-based line.</summary>
+internal readonly record struct PbAt(string File, int Line);
+
+internal abstract record PbNode(PbAt At);
+
+/// <summary>A type as written after <c>AS</c>: a keyword or the name of a <c>TYPE</c>, with the length of a fixed-length <c>STRING * n</c>.</summary>
+internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(At);
+
+/// <summary>The bounds of one dimension of an array: <c>upper</c> or <c>lower TO upper</c>.</summary>
+internal sealed record PbBound(PbExpr? Lower, PbExpr Upper);
+
+/// <summary>A variable of a <c>DIM</c>, <c>STATIC</c>, <c>LOCAL</c>, <c>SHARED</c> or <c>REDIM</c>, or a field of a <c>TYPE</c>.</summary>
+/// <param name="Name">The name without its suffix.</param>
+/// <param name="Suffix">The type suffix it was written with, or empty.</param>
+/// <param name="Bounds">The bounds of an array, empty for <c>()</c> and for a scalar.</param>
+/// <param name="IsArray">Whether the name is followed by parentheses.</param>
+/// <param name="Type">The <c>AS</c> type, or <see langword="null"/>.</param>
+/// <param name="Shared">Whether the <c>AS</c> clause says <c>SHARED</c> (<c>DIM x AS SHARED INTEGER</c>).</param>
+internal sealed record PbVariable(string Name, string Suffix, IReadOnlyList<PbBound> Bounds, bool IsArray, PbTypeRef? Type, bool Shared, PbAt At) : PbNode(At);
+
+/// <summary>A parameter of a procedure.</summary>
+internal sealed record PbParameter(string Name, string Suffix, bool ByVal, bool IsArray, PbTypeRef? Type, PbAt At) : PbNode(At);
+
+#region Statements
+
+internal abstract record PbStatement(PbAt At) : PbNode(At);
+
+/// <summary>What declares variables: <c>DIM</c>, <c>STATIC</c>, <c>LOCAL</c>, <c>SHARED</c> with types, <c>REDIM</c>.</summary>
+internal enum PbDeclareKind { Dim, Static, Local, Shared, ReDim }
+
+/// <summary>A declaration of variables; <see cref="Shared"/> is <c>DIM SHARED</c>, <see cref="Preserve"/> <c>REDIM PRESERVE</c>.</summary>
+internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IReadOnlyList<PbVariable> Variables, PbAt At) : PbStatement(At);
+
+/// <summary>An equate, <c>%NAME = value</c>.</summary>
+internal sealed record PbEquate(string Name, PbExpr Value, PbAt At) : PbStatement(At);
+
+internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary>A call of a <c>SUB</c>: <c>CALL name(args)</c>, <c>name args</c> or <c>name</c>.</summary>
+internal sealed record PbCallStatement(string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);
+
+internal sealed record PbIfBranch(PbExpr Condition, IReadOnlyList<PbStatement> Body);
+
+internal sealed record PbIf(IReadOnlyList<PbIfBranch> Branches, IReadOnlyList<PbStatement>? Else, PbAt At) : PbStatement(At);
+
+/// <summary>A clause of a <c>CASE</c>: a value, <c>lower TO upper</c>, or a relation <c>&gt; value</c>.</summary>
+internal sealed record PbCaseClause(PbExpr Value, PbExpr? Upper, string? Relation);
+
+internal sealed record PbCase(IReadOnlyList<PbCaseClause> Clauses, IReadOnlyList<PbStatement> Body);
+
+internal sealed record PbSelect(PbExpr Subject, IReadOnlyList<PbCase> Cases, IReadOnlyList<PbStatement>? Else, PbAt At) : PbStatement(At);
+
+internal sealed record PbFor(PbExpr Counter, PbExpr Start, PbExpr End, PbExpr? Step, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
+
+/// <summary>A <c>DO</c> loop, or <c>WHILE … WEND</c> (a pretest while).</summary>
+internal sealed record PbDo(bool PreTest, bool Until, PbExpr? Condition, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
+
+/// <summary><c>EXIT FOR</c>, <c>DO</c>, <c>SUB</c>, <c>FUNCTION</c>, <c>DEF</c>, <c>SELECT</c>, <c>IF</c> (<see cref="Kind"/> in upper case).</summary>
+internal sealed record PbExit(string Kind, PbAt At) : PbStatement(At);
+
+/// <summary><c>ITERATE FOR</c> or <c>ITERATE DO</c>.</summary>
+internal sealed record PbIterate(string Kind, PbAt At) : PbStatement(At);
+
+internal sealed record PbLabel(string Name, PbAt At) : PbStatement(At);
+
+internal sealed record PbGoTo(string Label, PbAt At) : PbStatement(At);
+
+internal sealed record PbGoSub(string Label, PbAt At) : PbStatement(At);
+
+internal sealed record PbReturn(PbAt At) : PbStatement(At);
+
+/// <summary><c>ON n GOTO l1, l2, …</c> or <c>ON n GOSUB …</c>.</summary>
+internal sealed record PbOnJump(PbExpr Selector, IReadOnlyList<string> Labels, bool GoSub, PbAt At) : PbStatement(At);
+
+/// <summary><c>END</c>, <c>STOP</c> or <c>SYSTEM</c>: the end of the program.</summary>
+internal sealed record PbEnd(PbAt At) : PbStatement(At);
+
+/// <summary>An item of <c>PRINT</c>: an expression, or a separator.</summary>
+internal abstract record PbPrintItem;
+
+internal sealed record PbPrintValue(PbExpr Value) : PbPrintItem;
+
+/// <summary><c>;</c>, which writes nothing, or <c>,</c>, which advances to the next print zone.</summary>
+internal sealed record PbPrintSeparator(bool Zone) : PbPrintItem;
+
+internal sealed record PbPrint(IReadOnlyList<PbPrintItem> Items, PbAt At) : PbStatement(At);
+
+/// <summary><c>INCR target[, amount]</c> or <c>DECR</c>.</summary>
+internal sealed record PbIncrement(PbExpr Target, PbExpr? Amount, bool Decrement, PbAt At) : PbStatement(At);
+
+internal sealed record PbSwap(PbExpr Left, PbExpr Right, PbAt At) : PbStatement(At);
+
+/// <summary><c>SHIFT LEFT|RIGHT target, count</c> or <c>ROTATE LEFT|RIGHT</c>.</summary>
+internal sealed record PbShift(bool Left, bool Rotate, PbExpr Target, PbExpr Count, PbAt At) : PbStatement(At);
+
+/// <summary><c>MID$(target, start[, length]) = value</c>.</summary>
+internal sealed record PbMidAssign(PbExpr Target, PbExpr Start, PbExpr? Length, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary><c>DATA</c>: its items, each the text and whether it was quoted.</summary>
+internal sealed record PbData(IReadOnlyList<(string Text, bool Quoted)> Items, PbAt At) : PbStatement(At);
+
+internal sealed record PbRead(IReadOnlyList<PbExpr> Targets, PbAt At) : PbStatement(At);
+
+/// <summary><c>RESTORE [label]</c>.</summary>
+internal sealed record PbRestore(string? Label, PbAt At) : PbStatement(At);
+
+/// <summary><c>ERASE</c> of arrays.</summary>
+/// <summary>A name with its type suffix, as a statement lists array names.</summary>
+internal sealed record PbArrayName(string Name, string Suffix);
+
+/// <summary><c>OPTION BASE</c>: the lower bound of the arrays whose dimensions give none.</summary>
+internal sealed record PbOptionBase(PbExpr Base, PbAt At) : PbStatement(At);
+
+internal sealed record PbErase(IReadOnlyList<PbArrayName> Names, PbAt At) : PbStatement(At);
+
+/// <summary>A metastatement the frontend reads and needs nothing from (<c>$DYNAMIC</c>, <c>$COMPILE</c>, …).</summary>
+internal sealed record PbMeta(string Name, PbAt At) : PbStatement(At);
+
+/// <summary>A statement the frontend recognizes but does not import yet, by its name.</summary>
+internal sealed record PbUnsupported(string Construct, PbAt At) : PbStatement(At);
+
+/// <summary><c>SUB</c>, <c>FUNCTION</c> or <c>DEF FN</c>; it stands where it is written among the statements of the main program.</summary>
+internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, string Suffix, IReadOnlyList<PbParameter> Parameters, PbTypeRef? Returns, bool IsStatic, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
+
+/// <summary><c>TYPE name … END TYPE</c>.</summary>
+internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At);
+
+/// <summary><c>DECLARE SUB|FUNCTION …</c>: nothing the lowering needs, the procedure itself is in the source.</summary>
+internal sealed record PbDeclare(string Name, PbAt At) : PbStatement(At);
+
+/// <summary><c>DEFINT</c>, <c>DEFLNG</c>, …: the default type of names by their first letter.</summary>
+internal sealed record PbDefType(string Type, IReadOnlyList<(char From, char To)> Ranges, PbAt At) : PbStatement(At);
+
+#endregion
+
+#region Expressions
+
+internal abstract record PbExpr(PbAt At) : PbNode(At);
+
+/// <summary>An integer literal with its suffix, and whether it was written with a radix (<c>&amp;H</c>, <c>&amp;O</c>, <c>&amp;B</c>) with how many bits its digits span.</summary>
+internal sealed record PbInteger(long Value, string Suffix, bool Radix, int Bits, PbAt At) : PbExpr(At);
+
+/// <summary>A floating-point literal with its suffix and the significant digits written.</summary>
+internal sealed record PbFloat(double Value, string Suffix, int Digits, PbAt At) : PbExpr(At);
+
+internal sealed record PbString(string Value, PbAt At) : PbExpr(At);
+
+/// <summary>A name with the suffix it was written with; an equate keeps its <c>%</c>.</summary>
+internal sealed record PbName(string Name, string Suffix, PbAt At) : PbExpr(At);
+
+/// <summary><c>name(arguments)</c>: an element of an array or the call of a function, which the lowering tells apart.</summary>
+internal sealed record PbCall(PbExpr Target, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbExpr(At);
+
+/// <summary><c>record.field</c>.</summary>
+internal sealed record PbMember(PbExpr Target, string Name, PbAt At) : PbExpr(At);
+
+internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExpr(At);
+
+internal sealed record PbBinary(PbExpr Left, string Operator, PbExpr Right, PbAt At) : PbExpr(At);
+
+internal sealed record PbParenthesized(PbExpr Inner, PbAt At) : PbExpr(At);
+
+#endregion
+
+/// <summary>A parsed program: its statements in the order written, procedures and types among them.</summary>
+internal sealed record PbProgram(IReadOnlyList<PbStatement> Statements);

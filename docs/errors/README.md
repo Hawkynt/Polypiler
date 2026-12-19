@@ -230,6 +230,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY1200](PLY1200.md) | error | 4 (InvalidSource) | `PowerBASIC syntax error: <detail>` | #2348 |
+| [PLY1201](PLY1201.md) | error | 3 (UnsupportedConstruct) | `PowerBASIC construct '<construct>' is not supported` | #2348 |
+| [PLY1202](PLY1202.md) | error | 4 (InvalidSource) | `unresolved PowerBASIC symbol: <detail>` | #2348 |
+| [PLY1203](PLY1203.md) | error | 4 (InvalidSource) | `the $INCLUDE file '<file>' is not found` | #2348 |
 | [PLY1291](PLY1291.md) | error | 6 (TargetBuildFailure) | `PB-Compiler rejected the input: <file>(<line>,<column>): <message>` | #248 |
 | [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |

@@ -1607,6 +1607,42 @@ codes:
     area: javascript
     owner: "#234"
     surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
+  - code: PLY1200
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC syntax error
+    message: "PowerBASIC syntax error: <detail>"
+    rule: powerbasic.frontend.syntax
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for source PowerBASIC 3.5 does not compile, an unbalanced $IF and an $INCLUDE nested deeper than 16 files; stops import
+  - code: PLY1201
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported PowerBASIC construct
+    message: "PowerBASIC construct '<construct>' is not supported"
+    rule: powerbasic.frontend.construct
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a statement or function the frontend does not import yet (file and device I/O, the screen, ON ERROR, PRINT USING, inline assembler, array parameters and fields); stops import
+  - code: PLY1202
+    severity: error
+    exit: InvalidSource
+    title: unresolved PowerBASIC symbol
+    message: "unresolved PowerBASIC symbol: <detail>"
+    rule: powerbasic.frontend.symbol
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a name, label, type or field that is not declared, a wrong number of arguments and a type mismatch; stops import
+  - code: PLY1203
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC include file not found
+    message: "the $INCLUDE file '<file>' is not found"
+    rule: powerbasic.frontend.include
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for an $INCLUDE file that is neither beside the source nor found without regard to case; stops import
   - code: PLY1291
     severity: error
     exit: TargetBuildFailure

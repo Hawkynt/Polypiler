@@ -1,0 +1,111 @@
+# PowerBASIC frontend
+
+**Status:** implemented for the subset below ([#2348](https://github.com/Hawkynt/Polypiler/issues/2348), the slice of epic [#236](https://github.com/Hawkynt/Polypiler/issues/236)); stage 1 of the [pipeline](PIPELINE.md). The [PowerBASIC runner](../../tests/fixtures/powerbasic/runner/README.md) (#248) is the oracle of the backend to come.
+
+`Polypiler.Core.Frontends.PowerBasic` imports one PowerBASIC 3.5 DOS program, with the files it
+includes, into the IR. The main program becomes the function `Main`; every `SUB`, `FUNCTION` and
+`DEF FN` a function of the module.
+
+```mermaid
+flowchart LR
+  Source["PowerBASIC source"] --> Lexer["PbLexer<br/>$INCLUDE, $IF, continuation lines,<br/>equates, raw DATA"]
+  Grammar["powerbasic.pgram<br/>(generated: PbParser.g.cs)"] -.-> Parser
+  Lexer --> Parser["PbParser<br/>statements, expressions"]
+  Parser --> Lowerer["PbLowerer<br/>types, scopes, control flow"]
+  Lowerer --> Verify["IrVerifier"] --> Module["IR module"]
+```
+
+```text
+polypiler translate PROGRAM.BAS --from powerbasic --to csharp --output out
+```
+
+`$INCLUDE` files are looked up beside the source, by their name and then without regard to case, as
+DOS finds them.
+
+## Parsing
+
+`Parsing/PbLexer.cs` reads the source line by line: it joins the lines a ` _` continues, drops a
+Ctrl+Z at the end, evaluates `$IF`/`$ELSEIF`/`$ELSE`/`$ENDIF` over the equates defined so far (`%NAME =
+constant`), reads `$INCLUDE` files up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
+items of `DATA` and the text of inline assembler raw. Names carry their type suffix (`%`, `&`, `&&`,
+`?`, `??`, `???`, `!`, `#`, `##`, `@`, `@@`, `$`); `&H`, `&O`, `&B` and `&` literals carry the number of
+bits their digits span, which picks their type: `&HFFFF` is the `INTEGER` -1.
+
+The parser is generated from `Parsing/powerbasic.pgram` ([ADR 1000](../adr/1000-grammar-described-frontends.md),
+[grammars](GRAMMARS.md)); `Parsing/PbParser.cs` holds its hooks, its nodes and its messages. A
+statement of a family the frontend does not import yet - files, devices, the screen, error trapping -
+is parsed to a marker the lowering refuses with PLY1201, so a program reports every such statement.
+
+## Types and values
+
+Every numeric type is an IR type of its width: `BYTE` u8, `WORD` u16, `DWORD` u32, `INTEGER` i16,
+`LONG` i32, `QUAD` i64, `SINGLE` f32, `DOUBLE` and `EXT` f64 (`FIX` and `BCD` as `DOUBLE`). Integer
+`+`, `-` and `*` compute on 32 bits when both operands are of 16 bits or fewer, else on 64, and wrap
+when stored; a real stored into an integer rounds half to even, saturates at 64 bits and then wraps.
+`/` and `^` compute in double precision and keep whether the result is a `SINGLE` or a `DOUBLE`
+value, which `PRINT` shows with 7 or 15 digits. `\` and `MOD` round their operands first. Relations
+are -1 and 0; `AND` and `OR` of relations whose right side calls nothing are the logical operators of
+the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length.
+
+The IR's structs hold no strings, so a `TYPE` record is one variable per field, an array of records
+one array per field, and a record parameter one parameter per field; assignment and `SWAP` copy field
+by field.
+
+## Scopes and procedures
+
+Variables of the main program are locals of `Main` unless a procedure shares them (`DIM SHARED`,
+`SHARED` in a procedure) or a `DEF FN` names them: those become globals. `STATIC` variables of a
+procedure are globals of their own. A parameter is passed by reference where the procedure writes it
+- assigns it, passes it on to a procedure, reads into it, counts a `FOR` with it - and by value
+otherwise; an argument in parentheses, or one that is no variable, element or field, is passed as a
+copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does.
+
+## Control flow
+
+A body without jumps lowers to the structured statements of the IR. A body with labels, `GOTO`,
+`GOSUB`/`RETURN`, `ON … GOTO`/`GOSUB`, `EXIT IF`, `EXIT SELECT` or an `EXIT`/`ITERATE` that leaves
+more than the innermost loop becomes a state machine: a loop over a `switch` on the state, one case
+per section between labels, with a stack of return states for `GOSUB`. Only the statements that hold
+a jump are taken apart; the others stay structured inside their section.
+
+## Arrays
+
+Arrays are one flat IR array in row-major order of any rank. Arrays of constant bounds are allocated
+where `Main` or the procedure starts; dynamic ones (`REDIM`, bounds that are no constants) keep their
+bounds in variables, allocated by `DIM`/`REDIM`, copied by `REDIM PRESERVE`. `ERASE` frees a dynamic
+array and gives a static one its first values. `OPTION BASE` sets the lower bound a dimension does
+not give. `DATA` of the whole program, procedures included, is one table of strings with a read
+position; `READ` converts as `VAL` does, `RESTORE label` moves to the first item after the label.
+
+## Output
+
+`PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`
+are honoured, and a program that uses zones, `TAB` or `SPC` tracks its output column. The text of a
+real follows PB-Compiler's runtime: a sign slot, no leading zero, the exponent form below 1E-7 and
+from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this - `LEFT$`, `MID$`, `INSTR`, `VAL`,
+the number layout, the zones - are written in PowerBASIC in `Lowering/PbHelpers.cs`, after
+PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it calls them.
+
+## Not imported yet
+
+File and device I/O (`OPEN`, `PRINT #`, `INPUT #`, `CLOSE`, …), keyboard `INPUT`, the screen (`CLS`,
+`COLOR`, `LOCATE`), `ON ERROR`/`RESUME`, `PRINT USING`, `RND`/`TIMER`, inline assembler, `$LINK`
+units, `REG`, array parameters, array fields of a `TYPE`, `STATIC` arrays and shared dynamic arrays.
+Each is refused with PLY1201 naming the construct.
+
+## Diagnostics
+
+| Code | Meaning |
+| --- | --- |
+| [PLY1200](../errors/PLY1200.md) | syntax error, unbalanced `$IF`, `$INCLUDE` nested too deep |
+| [PLY1201](../errors/PLY1201.md) | a construct not imported yet |
+| [PLY1202](../errors/PLY1202.md) | an undeclared name, label, type or field, a wrong argument count, a type mismatch |
+| [PLY1203](../errors/PLY1203.md) | an `$INCLUDE` file that is not found |
+
+## Tests
+
+`Polypiler.Tests/Frontends/PowerBasic` runs the programs of `tests/fixtures/powerbasic/programs` (the
+golden programs of PB-Compiler with the output its runtime prints, LGPL-3.0, at the pin of
+`tests/fixtures/powerbasic/programs/README.md`) and of `tests/fixtures/powerbasic/frontend` on the IR
+interpreter, every construct above as a small program, and every refusal. The acceptance test
+translates the programs to C#, compiles and runs them, and compares the output.

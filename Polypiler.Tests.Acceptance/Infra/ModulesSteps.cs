@@ -59,6 +59,7 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Frontends.Kotlin",
     "Polypiler.Core.Frontends.Msil",
     "Polypiler.Core.Frontends.Perl",
+    "Polypiler.Core.Frontends.PowerBasic",
     "Polypiler.Core.Frontends.Python",
     "Polypiler.Core.Frontends.Rust",
     "Polypiler.Core.Frontends.VBScript",
