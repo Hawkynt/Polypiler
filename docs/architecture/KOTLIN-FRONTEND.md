@@ -81,7 +81,7 @@ properties and the bodies - with Kotlin's meaning:
 | `val (a, b) = p`, `var (_, b) = p` | a temporary and `component1()`, `component2()` … of a data class; `_` skips its component |
 | `kotlin.math`: `PI`, `E`, `pow`, `exp`, `expm1`, `ln`, `ln1p`, `log10`, `log2`, `sin` … `tanh`, `asin`, `acos`, `atan`, `cbrt`, `hypot`, `atan2`, `min`, `max`, `roundToInt`, `roundToLong` | the IR's operations in `f64`, a `Float` widened and narrowed back; `min`/`max` order -0 before +0 and keep NaN as the JVM does; `roundToInt`/`roundToLong` round half up and saturate, and a NaN throws `IllegalArgumentException` |
 | `coerceIn` of integers with bounds out of order | throws `IllegalArgumentException`, as Kotlin does; bounds that are constants in order need no test |
-| annotations | `@JvmStatic`, `@JvmField`, `@JvmOverloads`, `@JvmName`, `@Suppress`, `@Deprecated` pass, as they change nothing a program computes; any other is refused |
+| annotations | `@JvmStatic`, `@JvmField`, `@JvmOverloads`, `@JvmName`, `@Suppress`, `@Deprecated` and `@Volatile` pass, as they change nothing a program computes in the single-threaded IR; `@Synchronized` passes with the warning [PLY1641](../errors/PLY1641.md) that its lock is dropped (#2361; the IR monitor of #2362 will carry it); `@file:` annotations belong to the file, any other annotation to the declaration after it; any other is refused |
 | string templates, `+` with a string, `println` | concatenation of the text of each value: integers in decimal, truth values `true`/`false`, characters their code unit; a floating-point number's text is the JVM's, which the IR has no operation of, and is refused |
 
 ## Refusals
@@ -93,7 +93,8 @@ properties and the bodies - with Kotlin's meaning:
 | [PLY1610](../errors/PLY1610.md) | control flow outside the subset: a missing `else` of a value, a function that can reach its end without a return, a jump without its loop, a loop over anything but a range, an array or a string |
 | [PLY1620](../errors/PLY1620.md) | arrays and strings: unsigned and Boolean arrays, the members not listed above, the text of a floating-point number |
 | [PLY1630](../errors/PLY1630.md) | functions and names: undeclared names and functions, a named argument of no parameter, given twice, before a positional one out of its place or of a function of the library, local functions, lambdas outside `IntArray(n) { … }` and `repeat`, a `val` reassigned |
-| [PLY1640](../errors/PLY1640.md) | declared types: enum entries with a body, an enum without entries, a `var` or a body property of an enum, a data class without a constructor property or with a plain parameter, destructuring of anything but a data class, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Synchronized`, `@Volatile`), nullable types, `null`, safe calls and the elvis operator |
+| [PLY1640](../errors/PLY1640.md) | declared types: enum entries with a body, an enum without entries, a `var` or a body property of an enum, a data class without a constructor property or with a plain parameter, destructuring of anything but a data class, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Inject`, `@Throws` …), nullable types, `null`, safe calls and the elvis operator |
+| [PLY1641](../errors/PLY1641.md) | a warning, the import goes on: the lock of `@Synchronized` is dropped, as the IR has no monitor yet |
 
 ## Verification
 
