@@ -473,8 +473,8 @@ internal sealed record JsType {
         // An integer element JSDoc states holds a whole double or an integer of its range as it is (#1413).
         if (first.AdmitsWhole || second.AdmitsWhole) {
           var (admitting, other) = first.AdmitsWhole ? (first, second) : (second, first);
-          // An exact integer of a wider range as well: the store checks it (#1416).
-          return (other.IsWhole || other.IsInteger) && other.Enum is null && (other.Within(admitting.Ir!) || (other.IsWhole && other.IsExactInteger))
+          // An exact integer of a wider range as well, a whole double or an integer: the store checks it (#1416).
+          return (other.IsWhole || other.IsInteger) && other.Enum is null && (other.Within(admitting.Ir!) || other.IsExactInteger)
             ? admitting : Join(admitting with { AdmitsWhole = false }, other with { AdmitsWhole = false });
         }
 

@@ -98,6 +98,23 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// Pushes the values of arguments with spread elements onto a list: the receiver first, then every
+  /// argument into one array, left to right, whose elements are then appended in order. A spread of the
+  /// list itself sees its elements from before the push, as the arguments are complete before it starts.
+  /// </summary>
+  private void PushAll(Node receiver, IrType list, IReadOnlyList<Node?> items, List<IrStmt> into) {
+    var target = this.Once(this.Expression(receiver), into);
+    var values = this.Once(this.Spread(items, list.Element!, false), into);
+    var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+    this._locals.Add(at);
+    into.Add(new IrDeclare(at, I32(0)));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(values)), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, new IrArrayLoad(values, new IrLocalRef(at)))),
+      new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+    ])));
+  }
+
+  /// <summary>
   /// A statement that changes a list: <c>push</c> of each value, <c>pop</c>, <c>splice(i, 1)</c>,
   /// <c>splice(i, 0, x)</c>, <c>a.length = 0</c>, <c>a[a.length] = x</c> and a write of an element.
   /// <see langword="false"/> for any other statement.
@@ -107,6 +124,10 @@ internal sealed partial class Lowering {
       return true;
 
     switch (expression) {
+      // a.push.apply(a, b), the push of every element of b before spread arguments existed.
+      case CallExpression call when Binder.PushApply(call) is { } apply && this.ListOf(apply.Receiver) is { } pushed:
+        this.PushAll(apply.Receiver, pushed, [apply.Spread], into);
+        return true;
       // A method with a callback stands as a statement as any call does (#1329).
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } member } call when this.ListOf(member.Object) is { } list
           && !TypeInference.IsCallbackMethod(method):
@@ -138,6 +159,12 @@ internal sealed partial class Lowering {
 
   private void ListChange(CallExpression call, string method, MemberExpression member, IrType list, List<IrStmt> into) {
     var arguments = call.Arguments;
+    // push(...a, x): every value the arguments spread, in order, then each pushed (ECMA-262 §13.3.8.1, ArgumentListEvaluation).
+    if (method == "push" && arguments.Any(argument => argument is SpreadElement)) {
+      this.PushAll(member.Object, list, [.. arguments], into);
+      return;
+    }
+
     if (arguments.Any(argument => argument is SpreadElement))
       throw this.Unsupported(call, "a spread argument");
 

@@ -562,9 +562,7 @@ internal sealed partial class Lowering {
       if (arguments.Count == 0)
         return new IrNewArray(type, new IrConst(IrType.I32, 0));
 
-      // new Array(1.5) throws where new Uint8Array(1.5) has one element: only a proven integer is a length here.
-      var count = this.Evaluate(arguments[0]);
-      return count.Type.IsWord ? new IrNewArray(type, this.Length(count, arguments[0])) : throw this.Unsupported(creation, $"new Array of a length that is no proven integer, which is {count.Type.Describe()}");
+      return new IrNewArray(type, this.ArrayLength(arguments[0]));
     }
 
     if (name is null || !TypeInference.TypedArrays.TryGetValue(name, out var element))
@@ -579,6 +577,22 @@ internal sealed partial class Lowering {
       throw this.Unsupported(creation, $"new {name} with anything but one length or a list of elements");
 
     return new IrNewArray(type, this.Length(this.Evaluate(arguments[0]), arguments[0]));
+  }
+
+  /// <summary>
+  /// The length of <c>new Array(n)</c>. new Array(1.5) throws a RangeError where new Uint8Array(1.5) has one
+  /// element: a length that is no proven integer is checked, as ECMA-262 §23.1.1.1 does - a fraction or a NaN
+  /// raises a RangeError, a number outside 0 to 2^32 - 1 its 'integer overflow'.
+  /// </summary>
+  private IrExpr ArrayLength(Node node) {
+    var count = this.Present(this.Evaluate(node), node);
+    if (count.Type.IsWord)
+      return this.Length(count, node);
+
+    if (count.Type.Kind != JsKind.Number)
+      throw this.Unsupported(node, $"new Array of a length that is no number, which is {count.Type.Describe()}");
+
+    return new IrConvert(IrType.U32, count.Type.IsExactInteger ? this.Float(count, node) : this.Integral(count, node), IrConversion.Trap);
   }
 
   /// <summary>An array literal as an array of the given element type.</summary>
@@ -685,6 +699,9 @@ internal sealed partial class Lowering {
 
   private IrExpr Float(Node node) => this.Float(this.Element(node, Coercion.None) ?? this.Evaluate(node), node);
 
+  /// <summary>A Number where an integer is required, as a double: itself where it has no fraction, else a <c>RangeError</c>.</summary>
+  private IrExpr Integral(Typed value, Node node) => this.Helper(JsHelpers.Integer, IrType.F64, this.Float(value, node));
+
   /// <summary><c>ToInt32</c> of a number: of a proven integer its value modulo 2^32, of a double the operation ECMA-262 defines.</summary>
   private IrExpr Int32(Typed value, Node node) {
     value = this.Present(value, node);
@@ -723,6 +740,10 @@ internal sealed partial class Lowering {
     if (parameter.IsCoercedOnly && type.IsWord && types.Of(argument) is { IsWord: true, Enum: null } given && !given.Within(type))
       return new IrConvert(type, this.Expression(argument), IrConversion.Wrap);
 
+    // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it.
+    if (parameter.IsCoercedOnly && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0, IsWhole: false })
+      return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
+
     return this.Value(argument, type);
   }
 
@@ -752,6 +773,14 @@ internal sealed partial class Lowering {
 
       if (node is NewExpression { Callee: Identifier { Name: "Array" } constructor, Arguments.Count: 0 } && !this._model.Bindings.ContainsKey(constructor))
         return ListOp(IrCollectionOp.ListNew, type);
+
+      // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
+      // for elements no array holds - arrays, objects, collections - the null reference (#2341).
+      if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
+        return type.Element!.IsNumeric || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
+          ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
+          : type.Element.IsNullable ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
+          : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");
     }
 
     if (type.IsArray && !this._substitutes.ContainsKey(node)) {
@@ -798,6 +827,21 @@ internal sealed partial class Lowering {
       this.TrapsNaN |= whole.MayBeNaN;
       this.TrapsRange |= !whole.Within(type);
       return new IrConvert(type, value.Expr, IrConversion.Trap);
+    }
+
+    // An integer outside the range JSDoc states is that integer where it fits and traps where it does not, as an exact whole double is (#2340);
+    // one of which no value fits, a literal past the range, is refused.
+    if (value.Type is { IsInteger: true, IsAbsent: false, Enum: null } integer && !integer.Within(type) && type.IsInteger && !type.IsEnum && from.IsInteger && from.IsLong == type.IsLong
+        && integer.High >= IrOperators.Minimum(type) && integer.Low <= IrOperators.Maximum(type)) {
+      this.TrapsRange = true;
+      return new IrConvert(type, value.Expr, IrConversion.Trap);
+    }
+
+    // A Number that may have a fraction where JSDoc states an integer is checked where it enters, a stated contract (ADR 0300, #2339):
+    // the integer where it is one of the type, a RangeError for a fraction or a NaN, 'integer overflow' outside the type.
+    if (value.Type is { Kind: JsKind.Number, IsAbsent: false, Float: not 0 } && type.IsInteger && !type.IsLong && !type.IsEnum) {
+      this.TrapsFraction = true;
+      return new IrConvert(type, this.Integral(value, node), IrConversion.Trap);
     }
 
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger

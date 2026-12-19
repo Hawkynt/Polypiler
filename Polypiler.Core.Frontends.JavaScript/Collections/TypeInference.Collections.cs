@@ -28,12 +28,16 @@ internal sealed partial class TypeInference {
     if (flow.Target!.Type is not { Kind: JsKind.Array, IsPlain: true } held || flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "set" or "add" } } })
       return false;
 
-    var added = flow.Node switch {
+    IEnumerable<Node> added = flow.Node switch {
+      CallExpression apply when Binder.PushApply(apply) is { Spread: var spread } => [spread],
       CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push => push.Arguments,
       CallExpression { Callee: MemberExpression { Property: Identifier { Name: "splice" } } } splice => splice.Arguments.Skip(2),
       _ => []
     };
-    var element = added.Aggregate(held.Element!, (type, argument) => JsType.Join(type, this.Of(argument)));
+    // A spread argument adds the elements of its array.
+    var element = added.Aggregate(held.Element!, (type, argument) => JsType.Join(type, argument is SpreadElement spread
+      ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
+      : this.Of(argument)));
     return this.Reach(flow.Target, JsType.ListOf(element), flow.Node);
   }
 

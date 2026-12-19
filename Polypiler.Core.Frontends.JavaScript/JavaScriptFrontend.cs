@@ -181,6 +181,17 @@ public static partial class JavaScriptFrontend {
     "an integer computed with +, -, * or Math.min/max is stored or passed where JSDoc states an integer type: JavaScript "
     + "keeps a value outside that type as it is, the imported code traps with 'integer overflow'");
 
+  /// <summary>
+  /// The caveat of a module that stores a Number that may have a fraction - a quotient, a square root -
+  /// where JSDoc states an integer type: JavaScript keeps the number as it is, the translation checks it.
+  /// </summary>
+  public const string StatedFraction = "js-stated-fraction";
+
+  private static readonly ImportCaveat _statedFraction = new(
+    StatedFraction,
+    "a number that may have a fraction, such as a quotient, is stored or passed where JSDoc states an integer type: JavaScript "
+    + "keeps a fraction or a NaN as it is, the imported code raises a RangeError there and traps with 'integer overflow' outside the type");
+
   private static readonly ImportCaveat _sortOrder = new(
     SortOrder,
     "a sort comparator returns a double: for inputs that make it inconsistent, such as a NaN, ECMA-262 leaves the order to the engine, the translation fixes the one of its stable merge sort");
@@ -384,6 +395,9 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.TrapsRange)
       caveats.Add(_statedInteger);
+
+    if (lowering.TrapsFraction)
+      caveats.Add(_statedFraction);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);

@@ -53,6 +53,24 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => null
   };
 
+  /// <summary>
+  /// For <c>a.push.apply(a, b)</c>, whose receiver and first argument are one reference - a name, or a
+  /// field of <c>this</c> or of a name - the array pushed onto and the spread element-wise equivalent of
+  /// <c>b</c>; <see langword="null"/> for any other call.
+  /// </summary>
+  public static (Node Receiver, SpreadElement Spread)? PushApply(CallExpression call)
+    => call is { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "apply" }, Object: MemberExpression { Computed: false, Property: Identifier { Name: "push" }, Object: var receiver } }, Arguments: [var self, Expression values] }
+      && SameReference(receiver, self)
+      ? (receiver, new SpreadElement(values) { Range = values.Range, Location = values.Location }) : null;
+
+  /// <summary>Whether two expressions name one place: the same name, <c>this</c>, or the same key of the same place.</summary>
+  private static bool SameReference(Node first, Node second) => (first, second) switch {
+    (Identifier a, Identifier b) => a.Name == b.Name,
+    (ThisExpression, ThisExpression) => true,
+    (MemberExpression a, MemberExpression b) => KeyOf(a) is { } key && key == KeyOf(b) && SameReference(a.Object, b.Object),
+    _ => false
+  };
+
   /// <summary>The static field a member expression names, <c>Class.key</c>, or <see langword="null"/>.</summary>
   private Variable? StaticField(Node node)
     => node is MemberExpression member && this.ClassNamed(member.Object) is { } owner && KeyOf(member) is { } key && owner.Statics.TryGetValue(key, out var field) ? field : null;
@@ -705,6 +723,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression field, Property: Identifier { Name: "push" or "pop" or "splice" or "indexOf" or "includes" or "set" or "add" } }
         && KeyOf(field) is not null)
       model.Flows.Add(new Flow(FlowKind.FieldGrow, call, Source: field));
+
+    // a.push.apply(a, b) pushes the elements of b, as a.push(...b) does.
+    if (PushApply(call) is { Receiver: var pushedOnto }) {
+      if (pushedOnto is Identifier applied && model.Bindings.GetValueOrDefault(applied) is Variable appliedList)
+        model.Flows.Add(new Flow(FlowKind.Grow, call, appliedList));
+      else if (pushedOnto is MemberExpression appliedField && KeyOf(appliedField) is not null)
+        model.Flows.Add(new Flow(FlowKind.FieldGrow, call, Source: appliedField));
+    }
 
     var builtin = this.Builtin(call);
     for (var index = 0; index < call.Arguments.Count; ++index) {
