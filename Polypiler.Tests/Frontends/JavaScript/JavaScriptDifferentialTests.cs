@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
@@ -188,10 +189,11 @@ public sealed class JavaScriptDifferentialTests {
       Is.SupersetOf(expected.Select(line => line.Status).Where(status => status != JavaScriptFixture.Imported).Select(status => _decidedByTheirCallers.GetValueOrDefault(status, status)).Distinct()));
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Line, diagnostic.Column)), Is.Ordered.And.Unique);
 
-    // The functions that import one by one also import together, and are all there is beside the refused ones and the functions the lowering adds ($fill0).
+    // The functions that import one by one also import together, and are all there is beside the refused ones, the functions the
+    // lowering adds ($fill0) and the helpers of the JavaScript semantics (PlyJsInteger).
     var imported = expected.Where(line => line.Status == JavaScriptFixture.Imported).Select(line => line.Function).ToList();
     var together = JavaScriptFrontend.Import("OpCodes.js", _opCodes, imported);
-    Assert.That(together.Module!.Functions.Select(function => function.Name).Where(name => !name.StartsWith('$')), Is.EquivalentTo(imported));
+    Assert.That(together.Module!.Functions.Select(function => function.Name).Where(name => !name.StartsWith('$') && !name.StartsWith(JsHelpers.Prefix, StringComparison.Ordinal)), Is.EquivalentTo(imported));
     Assert.That(IrVerifier.Verify(together.Module), Is.Empty);
   }
 
