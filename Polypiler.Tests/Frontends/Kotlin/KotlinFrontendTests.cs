@@ -209,7 +209,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun <T> f(a: T): T = a", "PLY1600")]
   [TestCase("fun Int.f(): Int = this", "PLY1600")]
   [TestCase("fun f(vararg a: Int) {}", "PLY1600")]
-  [TestCase("fun f() { g(a = 1) }", "PLY1600")]
+  [TestCase("fun f() { g(a = 1) }", "PLY1630")]
   [TestCase("fun f() { g(*a) }", "PLY1600")]
   [TestCase("fun f() { for ((a, b) in m) {} }", "PLY1600")]
   [TestCase("fun f() { val x = object {} }", "PLY1600")]
