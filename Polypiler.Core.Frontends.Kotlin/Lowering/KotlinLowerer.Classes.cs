@@ -533,20 +533,25 @@ internal sealed partial class KotlinLowerer {
     foreach (var parameter in container.Class!.Constructor!.Reverse()) {
       var field = container.Members[parameter.Name].Field!;
       IrExpr a = new IrFieldLoad(new IrLocalRef(left), field), b = new IrFieldLoad(new IrLocalRef(right), field);
-      IrExpr same = field.Type switch {
-        { IsFloat: true } => new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [a]), new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [b]),
-          new IrBinary(IrBinaryOp.Equal, Bits(a), Bits(b))),
-        { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
-        { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
-        { IsObject: true } => this.DataClassOf(field.Type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
-        { IsArray: true } => new IrReferenceEquals(a, b),
-        _ => new IrBinary(IrBinaryOp.Equal, a, b)
-      };
+      var same = Same(a, b, field.Type);
       all = all is IrConst ? same : new IrBinary(IrBinaryOp.LogicalAnd, same, all);
     }
 
     this._helpers[name] = new IrFunction(name, false, IrType.Bool, [left, right], [], new IrBlock([new IrReturn(all)]));
     return name;
+
+    // Two values of a property as equals compares them; a and b are loads, which may be read twice.
+    IrExpr Same(IrExpr a, IrExpr b, IrType type) => type switch {
+      { IsOptional: true } => new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Equal, new IrIsNone(a), new IrIsNone(b)),
+        new IrBinary(IrBinaryOp.LogicalOr, new IrIsNone(a), Same(new IrUnwrap(a) { IsTested = true }, new IrUnwrap(b) { IsTested = true }, type.Underlying!))),
+      { IsFloat: true } => new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [a]), new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [b]),
+        new IrBinary(IrBinaryOp.Equal, Bits(a), Bits(b))),
+      { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
+      { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
+      { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
+      { IsArray: true } => new IrReferenceEquals(a, b),
+      _ => new IrBinary(IrBinaryOp.Equal, a, b)
+    };
   }
 
   /// <summary>The bits of a floating-point value, as an integer of its width.</summary>
@@ -800,7 +805,7 @@ internal sealed partial class KotlinLowerer {
       return (type, store, () => this.ReadStatic(property, owner, member.Name, member));
     }
 
-    var receiver = this.Expression(member.Receiver, null);
+    var receiver = this.Value(this.Expression(member.Receiver, null));
     if (this.ContainerOf(receiver.Type) is not { } container)
       return null;
 

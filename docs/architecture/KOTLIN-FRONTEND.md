@@ -5,7 +5,7 @@
 part of [#422](https://github.com/Hawkynt/Polypiler/issues/422)), objects and the `kotlin.math` functions
 ([#2337](https://github.com/Hawkynt/Polypiler/issues/2337)) and final classes with companions
 ([#2338](https://github.com/Hawkynt/Polypiler/issues/2338)), enum classes, data classes and destructuring
-([#2347](https://github.com/Hawkynt/Polypiler/issues/2347)); interfaces, nullable types, lambdas and exceptions ([#425](https://github.com/Hawkynt/Polypiler/issues/425)) are refused. Related: [Kotlin backend](KOTLIN-BACKEND.md) ·
+([#2347](https://github.com/Hawkynt/Polypiler/issues/2347)) and nullable types ([#2363](https://github.com/Hawkynt/Polypiler/issues/2363)); interfaces, lambdas and exceptions ([#425](https://github.com/Hawkynt/Polypiler/issues/425)) are refused. Related: [Kotlin backend](KOTLIN-BACKEND.md) ·
 [IR](IR.md) · [exceptions](../reference/exceptions.md#kotlin).
 
 `polypiler translate <file>.kt --from kotlin --to <language> --output <directory>` imports one Kotlin file for the
@@ -78,6 +78,13 @@ properties and the bodies - with Kotlin's meaning:
 | `E.A`, `E.entries`, `E.values()`, `E.valueOf(s)`, `.name`, `.ordinal`, `"$e"` | the enum value, an array of every entry, a lookup by name that throws `IllegalArgumentException` for an unknown one, the entry's name, its ordinal, its name in text |
 | `==`, `<`, `>=` of entries, `when (e) { E.A -> … }` | ordinals compared; a `when` that names every entry needs no `else` |
 | `data class P(val x: Int, var y: Double) { … }` | a class as above with `componentN()`, `copy(…)` (named arguments, each defaulting to the property) and `==`/`!=` over the constructor's properties: `Double`/`Float` as `equals` compares them (NaN equals NaN, -0.0 differs from 0.0), strings by their characters, entries by ordinal, data classes by their own equality, other classes and arrays by identity |
+| `T?` of a number, `Boolean`, `Char`, `String`, an array, a class or an enum; `null` | the IR's optional type of `T` (#2363), `IrNone` |
+| a nullable value where its value is needed: an operand, a receiver, an argument of a parameter that is not nullable, a condition | the value it holds (`IrUnwrap`): kotlinc compiled the source, so a smart cast proved it holds one there |
+| `x == null`, `x != null`, `==` of nullable values | a test for none; two nones are equal, a none differs from a value, two values compare as their type does; both operands are evaluated, left first |
+| `x?.p`, `x?.f(…)`, chains | the receiver bound once; none where it holds none, else the access as a nullable value; the arguments evaluated only where it holds one |
+| `a ?: b`, `?: throw`, `?: return`, `?: break`, `?: continue` | `IrCoalesce` (the fallback evaluated only for none); a jump tests the value before the statement and jumps |
+| `x!!` | the value, or the throw of a `NullPointerException` |
+| `"$x"` of a nullable value | `null` for none, else the value's text |
 | `val (a, b) = p`, `var (_, b) = p` | a temporary and `component1()`, `component2()` … of a data class; `_` skips its component |
 | `kotlin.math`: `PI`, `E`, `pow`, `exp`, `expm1`, `ln`, `ln1p`, `log10`, `log2`, `sin` … `tanh`, `asin`, `acos`, `atan`, `cbrt`, `hypot`, `atan2`, `min`, `max`, `roundToInt`, `roundToLong` | the IR's operations in `f64`, a `Float` widened and narrowed back; `min`/`max` order -0 before +0 and keep NaN as the JVM does; `roundToInt`/`roundToLong` round half up and saturate, and a NaN throws `IllegalArgumentException` |
 | `coerceIn` of integers with bounds out of order | throws `IllegalArgumentException`, as Kotlin does; bounds that are constants in order need no test |
@@ -93,7 +100,7 @@ properties and the bodies - with Kotlin's meaning:
 | [PLY1610](../errors/PLY1610.md) | control flow outside the subset: a missing `else` of a value, a function that can reach its end without a return, a jump without its loop, a loop over anything but a range, an array or a string |
 | [PLY1620](../errors/PLY1620.md) | arrays and strings: unsigned and Boolean arrays, the members not listed above, the text of a floating-point number |
 | [PLY1630](../errors/PLY1630.md) | functions and names: undeclared names and functions, a named argument of no parameter, given twice, before a positional one out of its place or of a function of the library, local functions, lambdas outside `IntArray(n) { … }` and `repeat`, a `val` reassigned |
-| [PLY1640](../errors/PLY1640.md) | declared types: enum entries with a body, an enum without entries, a `var` or a body property of an enum, a data class without a constructor property or with a plain parameter, destructuring of anything but a data class, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Inject`, `@Throws` …), nullable types, `null`, safe calls and the elvis operator |
+| [PLY1640](../errors/PLY1640.md) | declared types: enum entries with a body, an enum without entries, a `var` or a body property of an enum, a data class without a constructor property or with a plain parameter, destructuring of anything but a data class, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Inject`, `@Throws` …), `null` where its type is not known or not nullable, the elvis operator of two different nullable types |
 | [PLY1641](../errors/PLY1641.md) | a warning, the import goes on: the lock of `@Synchronized` is dropped, as the IR has no monitor yet |
 
 ## Verification
@@ -107,8 +114,10 @@ backend writes from the imported IR and the C# the C# backend writes from it aga
 (`KotlinFrontendDifferentialTests`); the fixtures with classes skip the Kotlin backend, which does not
 emit classes yet.
 
-Real code is held the same way: the files of MediaDroid's player the frontend translates (`LoadBudget`,
-`LoudnessCurve`, `FrameStep`, `RefreshPeriod`, `Ewa`, `FramePacer`; the corpus fixture
+Real code is held the same way: the files of MediaDroyd the frontend translates (`LoadBudget`,
+`LoudnessCurve`, `FrameStep`, `RefreshPeriod`, `Ewa`, `FramePacer`, `PicturePlacement`, `SubtitleLook`,
+`ReadBackDemand`, `YuvMatrix` of the player, `PresentQueue`, `PlaybackState`, `VideoFormat` of the engine,
+`WallMode` of the library; the corpus fixture
 `mediadroid.kotlin.player`) are each compiled by `kotlinc` together with a driver of
 `tests/fixtures/kotlin/corpus`, and the outcomes recorded in `tests/fixtures/kotlin/corpus/golden`. The
 corpus layer holds the interpreter and the C# backend against the recordings (`KotlinCorpusTests`); the

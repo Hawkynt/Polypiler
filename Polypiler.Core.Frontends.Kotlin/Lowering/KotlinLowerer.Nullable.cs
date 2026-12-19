@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using Polypiler.Core.Frontends.Kotlin.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.Kotlin.Lowering;
+
+/// <summary>
+/// Kotlin's nullable types (#2363): <c>T?</c> is the IR's optional type of <c>T</c>, <c>null</c> its
+/// none. A nullable value used where Kotlin needs its value - an operand, a receiver, an argument of
+/// a parameter that is not nullable - is the value it holds: <c>kotlinc</c> compiled the source, so
+/// there a smart cast proved it holds one, or the source wrote <c>!!</c>, which throws
+/// <c>NullPointerException</c> itself.
+/// </summary>
+internal sealed partial class KotlinLowerer {
+
+  /// <summary>The number of the next name of a receiver a safe call binds.</summary>
+  private int _safeReceivers;
+
+  /// <summary>The value a nullable value holds where Kotlin uses it as its value; any other value as itself.</summary>
+  private IrExpr Value(IrExpr value) {
+    if (!value.Type.IsOptional)
+      return value;
+
+    var unwrapped = new IrUnwrap(value);
+    return this.IsChar(value) ? this.Char(unwrapped) : unwrapped;
+  }
+
+  /// <summary>
+  /// A value evaluated once where it stands: a local the statement declares, assigned by the node
+  /// that is the value. Unlike <see cref="Once"/>, nothing is evaluated before the statement.
+  /// </summary>
+  private (IrExpr Bind, IrLocal Local) BoundHere(IrExpr value, string name) {
+    var local = this.NewLocal(name, value.Type);
+    this._pending.Add(new IrDeclare(local, null));
+    if (this.IsChar(value))
+      this._charLocals.Add(local);
+
+    return (new IrBind(local, value), local);
+  }
+
+  /// <summary><c>null</c> as a value of the nullable type expected.</summary>
+  private static IrExpr Null(KNull literal, IrType? expected)
+    => expected is { IsOptional: true } ? new IrNone(expected)
+      : throw Refuse(KotlinFrontend.Type, literal, expected is null ? "null where its nullable type is not known: give the variable a type" : $"null where a {expected} is expected, which is not nullable");
+
+  /// <summary>The nullable type of a value's type: itself where it is one already.</summary>
+  private static IrType Nullable(IrType type, KNode at)
+    => type.IsOptional ? type
+      : type.IsOptionalUnderlying ? IrType.Optional(type)
+      : throw Refuse(KotlinFrontend.Type, at, $"a nullable {type} is outside the imported subset");
+
+  /// <summary>A value as a value of a nullable type: none where it holds none, the value as one that holds it.</summary>
+  private static IrExpr AsNullable(IrExpr value, IrType type) => value.Type == type ? value : new IrSome(value);
+
+  /// <summary>
+  /// <c>receiver?.member</c> and <c>receiver?.f(…)</c>: none where the receiver holds none, else the
+  /// access of the value it holds as a nullable value. The receiver is evaluated once; the arguments
+  /// only where it holds a value.
+  /// </summary>
+  private IrExpr Safe(KExpression receiver, System.Func<KExpression, KExpression> access, IrType? expected) {
+    var lowered = this.Expression(receiver, null);
+    if (!lowered.Type.IsOptional)
+      return this.Expression(access(receiver), expected);
+
+    var name = $"$safe{this._safeReceivers++}";
+    var (bind, local) = this.BoundHere(lowered, "receiver");
+    this.Scope.Add(name, new Variable(local, false));
+    var value = this.Expression(access(new KName(name) { At = receiver.At }), expected is { IsOptional: true } ? expected.Underlying : expected);
+    if (value.Type == IrType.Void) {
+      // A call of no value is a statement: it runs where the receiver holds a value.
+      this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([new IrExprStmt(value)]), null));
+      return new IrConst(IrType.Bool, 0);
+    }
+
+    var type = Nullable(value.Type, receiver);
+    return new IrConditional(new IrIsNone(bind), new IrNone(type), AsNullable(value, type));
+  }
+
+  /// <summary>
+  /// <c>a ?: b</c>: the value <c>a</c> holds, or <c>b</c> where it holds none, evaluated only then; a
+  /// <c>return</c>, <c>break</c> or <c>continue</c> in the place of <c>b</c> jumps.
+  /// </summary>
+  private IrExpr Elvis(KBinary binary, IrType? expected) {
+    var left = this.Expression(binary.Left, expected is { IsOptional: false } and not null && expected.IsOptionalUnderlying ? IrType.Optional(expected) : expected);
+    if (!left.Type.IsOptional)
+      return left;
+
+    var underlying = left.Type.Underlying!;
+    if (binary.Right is KJumpExpression jump) {
+      var (bind, local) = this.BoundHere(left, "value");
+      // The jump's own statements go to its branch, not before the statement.
+      var saved = new List<IrStmt>(this._pending);
+      this._pending.Clear();
+      var jumps = new List<IrStmt>();
+      this.Statement(jump.Jump, jumps);
+      this.Flush(jumps);
+      this._pending.AddRange(saved);
+      this._pending.Add(new IrIf(new IrIsNone(bind), new IrBlock(jumps), null));
+      IrExpr held = new IrUnwrap(new IrLocalRef(local)) { IsTested = true };
+      return this.IsChar(left) ? this.Char(held) : held;
+    }
+
+    var fallback = binary.Right is KThrowExpression raise
+      ? new IrThrowExpression(underlying, this.Expression(raise.Value, null))
+      : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying);
+    if (fallback.Type.IsOptional && fallback.Type != left.Type)
+      throw Refuse(KotlinFrontend.Type, binary, $"the elvis operator of a {left.Type} and a {fallback.Type}, whose common type the imported subset does not have");
+
+    if (!fallback.Type.IsOptional)
+      fallback = this.Coerce(fallback, underlying, binary.Right);
+
+    var result = new IrCoalesce(left, fallback);
+    return this.IsChar(left) ? this.Char(result) : result;
+  }
+
+  /// <summary><c>x!!</c>: the value <c>x</c> holds; where it holds none, the throw of a <c>NullPointerException</c>.</summary>
+  private IrExpr NotNull(KPostfix postfix, IrType? expected) {
+    var value = this.Expression(postfix.Operand, expected is { IsOptional: false } and not null && expected.IsOptionalUnderlying ? IrType.Optional(expected) : expected);
+    if (!value.Type.IsOptional)
+      return value;
+
+    var result = new IrCoalesce(value, new IrThrowExpression(value.Type.Underlying!, this.NewException(IrExceptionClass.NullReferenceException, new IrStrConst("null"))));
+    return this.IsChar(value) ? this.Char(result) : result;
+  }
+
+  /// <summary>
+  /// <c>==</c>, <c>!=</c>, <c>===</c> and <c>!==</c> where an operand is nullable: two that hold none
+  /// are equal, one that holds none differs from one that holds a value, and two values compare as
+  /// their type does. Both operands are evaluated, left first.
+  /// </summary>
+  private IrExpr NullableEquality(IrExpr left, string op, IrExpr right, KNode at) {
+    IrExpr equal;
+    if (left is IrNone || right is IrNone) {
+      var other = left is IrNone ? right : left;
+      equal = other is IrNone ? new IrConst(IrType.Bool, 1) : other.Type.IsOptional ? new IrIsNone(other) : new IrConst(IrType.Bool, 0);
+    } else if (left.Type.IsOptional && right.Type.IsOptional) {
+      var (a, first) = this.BoundHere(left, "left");
+      var (b, second) = this.BoundHere(right, "right");
+      var same = this.Operator(Held(first), op is "===" or "!==" ? "===" : "==", Held(second), at);
+      equal = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Equal, new IrIsNone(a), new IrIsNone(b)),
+        new IrBinary(IrBinaryOp.LogicalOr, new IrIsNone(new IrLocalRef(first)), same));
+    } else {
+      // The plain operand is evaluated before the nullable one where it stands first.
+      var optional = left.Type.IsOptional;
+      var plain = optional ? right : left;
+      if (!optional)
+        plain = this.Once(plain, "left");
+
+      var (bind, local) = this.BoundHere(optional ? left : right, optional ? "left" : "right");
+      var same = optional
+        ? this.Operator(Held(local), op is "===" or "!==" ? "===" : "==", plain, at)
+        : this.Operator(plain, op is "===" or "!==" ? "===" : "==", Held(local), at);
+      equal = new IrBinary(IrBinaryOp.LogicalAnd, new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), same);
+    }
+
+    return op is "==" or "===" ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
+
+    IrExpr Held(IrLocal local) {
+      IrExpr held = new IrUnwrap(new IrLocalRef(local)) { IsTested = true };
+      return this._charLocals.Contains(local) ? this.Char(held) : held;
+    }
+  }
+
+  /// <summary>The text of a nullable value: <c>null</c> where it holds none, else the text of its value.</summary>
+  private IrExpr NullableText(IrExpr value, KNode at) {
+    var (bind, local) = this.BoundHere(value, "text");
+    IrExpr held = new IrUnwrap(new IrLocalRef(local)) { IsTested = true };
+    if (this._charLocals.Contains(local))
+      held = this.Char(held);
+
+    return new IrConditional(new IrIsNone(bind), new IrStrConst("null"), this.Text(held, at));
+  }
+
+}
