@@ -52,6 +52,7 @@ internal sealed partial class KotlinLowerer {
 
   private void BeginFunction(Signature? function) {
     this._function = function;
+    this._this = null;
     this._scope = new Names(null);
     this._locals.Clear();
     this._localNames.Clear();
@@ -143,7 +144,39 @@ internal sealed partial class KotlinLowerer {
     if (name == "Array" && type.Arguments is [{ } argument])
       return IrType.Array(this.TypeOf(argument));
 
+    if (this.TypeNamed(type.Name) is { } container) {
+      if (container.Class is null)
+        throw Refuse(KotlinFrontend.Type, type, $"the object '{type.Name}' is no type");
+
+      if (type.Arguments.Count > 0)
+        throw Refuse(KotlinFrontend.Type, type, $"the type arguments of '{type.Name}' are outside the imported subset");
+
+      return IrType.Object(container.Type!);
+    }
+
     throw Refuse(KotlinFrontend.Type, type, $"the type '{type.Name}' is outside the imported subset");
+  }
+
+  /// <summary>The class or object a name of a type stands for: the first part found from the container being lowered outwards, the rest nested in it.</summary>
+  private Container? TypeNamed(string name) {
+    var parts = name.Split('.');
+    Container? found = null;
+    foreach (var container in this.Containers) {
+      if (container.Nested.TryGetValue(parts[0], out var nested)) {
+        found = nested;
+        break;
+      }
+
+      if (container.SimpleName == parts[0] && container.Outer is not null) {
+        found = container;
+        break;
+      }
+    }
+
+    for (var index = 1; found is not null && index < parts.Length; ++index)
+      found = found.Nested.GetValueOrDefault(parts[index]);
+
+    return found;
   }
 
   /// <summary>The IR type of a Kotlin scalar type, <c>Char</c> as the <c>u16</c> of its code unit and <c>String</c> as <c>str</c>.</summary>

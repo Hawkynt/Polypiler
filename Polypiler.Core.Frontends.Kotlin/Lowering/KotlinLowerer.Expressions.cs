@@ -114,8 +114,17 @@ internal sealed partial class KotlinLowerer {
     if (this.Scope.Find(name.Name) is { } variable)
       return new IrLocalRef(variable.Local);
 
-    if (this._properties.TryGetValue(name.Name, out var property))
-      return property.Constant is { } constant ? new IrConstRef(constant) : new IrGlobalRef(property.Global!);
+    if (name.Name == "this" && this._this is { } self)
+      return new IrLocalRef(self);
+
+    if (this.PropertyName(name) is { } property)
+      return property;
+
+    if (name.Name is "PI" or "E" && this._imports.Any(import => import == "kotlin.math." + name.Name || import == "kotlin.math.*"))
+      return new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, name.Name == "PI" ? Math.PI : Math.E));
+
+    if (this.StaticContainer(name) is { } owner)
+      throw Refuse(KotlinFrontend.Type, name, $"the {(owner.Class is null ? "object" : "class")} '{owner.Name}' used as a value is outside the imported subset");
 
     throw Refuse(KotlinFrontend.Function, name, $"the name '{name.Name}' is not declared");
   }
@@ -133,7 +142,13 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
+    if (this.StaticMemberRead(member) is { } staticRead)
+      return staticRead;
+
     var receiver = this.Expression(member.Receiver, null);
+    if (this.InstanceMemberRead(receiver, member) is { } read)
+      return read;
+
     switch (member.Name) {
       case "size" when receiver.Type.IsArray:
         return new IrArrayLength(receiver);
@@ -294,6 +309,14 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsChar(left))
       return this.CharOperator(left, op, right, at);
+
+    if (left.Type.IsObject && right.Type.IsObject && op is "==" or "!=" or "===" or "!==") {
+      if (left.Type != right.Type)
+        throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
+
+      var same = new IrReferenceEquals(left, right);
+      return op is "==" or "===" ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
+    }
 
     if (left.Type == IrType.Bool && right.Type == IrType.Bool) {
       // Kotlin's and, or and xor of Booleans evaluate both operands, which the IR's bit operations of

@@ -227,6 +227,12 @@ internal sealed partial class KotlinLowerer {
       case KPrefix { Operator: "++" or "--", Operand: KName global } when this.Scope.Find(global.Name) is null:
         this.Assignment(new KAssignment(global, ((KPrefix)expression).Operator[0] + "=", new KInteger(1, false, false) { At = expression.At }) { At = expression.At }, into);
         return;
+      case KPostfix { Operator: "++" or "--", Operand: KMember property }:
+        this.Assignment(new KAssignment(property, ((KPostfix)expression).Operator[0] + "=", new KInteger(1, false, false) { At = expression.At }) { At = expression.At }, into);
+        return;
+      case KPrefix { Operator: "++" or "--", Operand: KMember property }:
+        this.Assignment(new KAssignment(property, ((KPrefix)expression).Operator[0] + "=", new KInteger(1, false, false) { At = expression.At }) { At = expression.At }, into);
+        return;
       case KPostfix { Operator: "++" or "--" } or KPrefix { Operator: "++" or "--" }:
         var step = this.Expression(expression, null);
         this.Flush(into);
@@ -371,8 +377,16 @@ internal sealed partial class KotlinLowerer {
         into.Add(new IrStore(array, position, value));
         return;
       }
+      case KMember member when this.MemberPlace(member, once: op is not null) is var (type, store, load): {
+        var value = op is null
+          ? this.Coerce(this.Expression(assignment.Value, type), type, assignment.Value)
+          : this.Compound(op, load(), assignment.Value, type, assignment);
+        this.Flush(into);
+        into.Add(store(value));
+        return;
+      }
       default:
-        throw Refuse(KotlinFrontend.Control, assignment, "the assignment to anything but a variable or an array element is outside the imported subset");
+        throw Refuse(KotlinFrontend.Control, assignment, "the assignment to anything but a variable, a property or an array element is outside the imported subset");
     }
   }
 
@@ -385,13 +399,8 @@ internal sealed partial class KotlinLowerer {
       return (variable.Local.Type, value => new IrAssign(variable.Local, value));
     }
 
-    if (this._properties.TryGetValue(name.Name, out var property)) {
-      if (!property.Mutable)
-        throw Refuse(KotlinFrontend.Function, name, $"'{name.Name}' is a val and cannot be reassigned");
-
-      var global = property.Global!;
-      return (global.Type, value => new IrGlobalAssign(global, value));
-    }
+    if (this.PropertyPlace(name) is { } place)
+      return place;
 
     throw Refuse(KotlinFrontend.Function, name, $"the variable '{name.Name}' is not declared");
   }

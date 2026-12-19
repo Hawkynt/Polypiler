@@ -17,7 +17,7 @@ namespace Polypiler.Kotlin.Testing;
 internal static class KotlinFixture {
 
   /// <summary>The fixtures, by the name of their file without the extension.</summary>
-  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions"];
+  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes"];
 
   /// <summary>The folder of the fixtures.</summary>
   public static string Directory { get; } = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "kotlin");
@@ -41,9 +41,25 @@ internal static class KotlinFixture {
   public static IReadOnlyDictionary<string, string> NamesOf(IrModule module) {
     var names = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     return module.Functions.ToDictionary(function => function.Name,
-      function => function.Name.IndexOf('_', StringComparison.Ordinal) is var cut and > 0 && names.Contains(function.Name[..cut]) ? function.Name[..cut] : function.Name,
+      function => Qualified(module.Name, function.Name.IndexOf('_', StringComparison.Ordinal) is var cut and > 0 && names.Contains(function.Name[..cut]) ? function.Name[..cut] : function.Name),
       StringComparer.Ordinal);
   }
+
+  /// <summary>The functions of the object named as its file, by fixture: the module's own in IR, which Kotlin calls through the object.</summary>
+  private static readonly Dictionary<string, string[]> _objectFunctions = new(StringComparer.Ordinal) {
+    ["Objects"] = ["scaled"]
+  };
+
+  private static string Qualified(string module, string name) => _objectFunctions.TryGetValue(module, out var names) && names.Contains(name) ? module + "." + name : name;
+
+  /// <summary>The public functions of a module the calls are made of: those of the module itself, not the members of its classes.</summary>
+  public static IEnumerable<IrFunction> Callable(IrModule module) {
+    var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
+    return module.Functions.Where(function => function.IsPublic && !members.Contains(function.Name));
+  }
+
+  /// <summary>Whether a module has classes, which the Kotlin backend does not emit yet.</summary>
+  public static bool HasClasses(IrModule module) => module.Types.OfType<IrClassType>().Any();
 
   /// <summary>The arguments of the functions whose loops or recursion would run too long on the general values, by function.</summary>
   private static readonly Dictionary<string, object[][]> _arguments = new(StringComparer.Ordinal) {
@@ -96,7 +112,7 @@ internal static class KotlinFixture {
   /// </summary>
   public static IReadOnlyList<PrototypeCall> Cases(IrModule module) {
     var calls = new List<PrototypeCall>();
-    foreach (var function in module.Functions.Where(function => function.IsPublic)) {
+    foreach (var function in Callable(module)) {
       var name = NamesOf(module)[function.Name];
       if (_arguments.TryGetValue(name, out var fixedArguments) && (function.Parameters.Count == 0 || fixedArguments[0].Length == function.Parameters.Count)) {
         calls.AddRange(fixedArguments.Select(arguments => new PrototypeCall(function.Name, [.. arguments.Select((argument, index) => Typed(argument, function.Parameters[index].Type))])));

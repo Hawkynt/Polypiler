@@ -2,12 +2,15 @@
 
 **Status:** implemented for the first verified subset ([#424](https://github.com/Hawkynt/Polypiler/issues/424),
 [#421](https://github.com/Hawkynt/Polypiler/issues/421), [#423](https://github.com/Hawkynt/Polypiler/issues/423),
-part of [#422](https://github.com/Hawkynt/Polypiler/issues/422)); classes, nullable types, lambdas and exceptions
-([#425](https://github.com/Hawkynt/Polypiler/issues/425)) are refused. Related: [Kotlin backend](KOTLIN-BACKEND.md) ·
+part of [#422](https://github.com/Hawkynt/Polypiler/issues/422)), objects and the `kotlin.math` functions
+([#2337](https://github.com/Hawkynt/Polypiler/issues/2337)) and final classes with companions
+([#2338](https://github.com/Hawkynt/Polypiler/issues/2338)); data and enum classes, interfaces, nullable types,
+lambdas and exceptions ([#425](https://github.com/Hawkynt/Polypiler/issues/425)) are refused. Related: [Kotlin backend](KOTLIN-BACKEND.md) ·
 [IR](IR.md) · [exceptions](../reference/exceptions.md#kotlin).
 
 `polypiler translate <file>.kt --from kotlin --to <language> --output <directory>` imports one Kotlin file for the
-JVM into one module named after the file (`deinterlacer.kt` is `Deinterlacer`).
+JVM into one module named after the file (`deinterlacer.kt` is `Deinterlacer`). Where a class of the file has the
+file's name, the module takes the name of Kotlin's file facade (`RefreshPeriod.kt` is `RefreshPeriodKt`).
 
 ```mermaid
 flowchart LR
@@ -40,8 +43,9 @@ before the migration are the specification the generated one reads against.
 
 ## Lowering
 
-`KotlinLowerer` lowers in two passes - the signatures of the file's functions first, so that a function
-may call one declared after it, then the properties and the bodies - with Kotlin's meaning:
+`KotlinLowerer` lowers in passes - the objects and classes first, then their fields, then the signatures
+of every function, method and constructor, so that a function may call one declared after it, then the
+properties and the bodies - with Kotlin's meaning:
 
 | Kotlin | IR |
 | --- | --- |
@@ -62,6 +66,16 @@ may call one declared after it, then the properties and the bodies - with Kotlin
 | `const val`, `val` of constants or of an array of constants nothing writes or passes on | a constant of the module, a table |
 | any other top-level `val`, `var` | a global |
 | `IntArray(n) { i -> … }` | a new array and a loop before the statement |
+| `object O { … }`, a nested object | a sealed class of the IR (`Outer_Inner` for a nested one) whose properties are static fields and whose functions static methods; `O.x`, `O.f()`, `O.x = …` and `O.x += …` reach them, a private member only from inside |
+| the object named as the file (`object LoadBudget` in `LoadBudget.kt`) | the module itself: its constants, globals and functions are the module's |
+| `class C(val a: Int, var b: Int = 1, c: Int) { … }` | a sealed class of the IR: a `val`/`var` parameter and a property with an initializer a field (read-only for `val`, private for `private`) with its property, a plain parameter only seen by the initializers; one constructor that stores the parameters, then runs the initializers and `init` blocks in the order they stand in |
+| `val p: T get() = …`, `var p … private set` | a getter method with its property; a setter only the class may call, reached from outside the class it is refused |
+| member functions, `this`, `C(…)`, `x.f()`, `x.p`, `x.p = …`, `x.p++` | instance methods with overloads, the receiver, `new`, method calls, field loads and stores |
+| `companion object { … }` | the static members of its class, reached as `C.x`, `C.f()` or by their names inside the class |
+| `===`, `!==`, and `==`, `!=` of a class without `equals` | reference equality |
+| `kotlin.math`: `PI`, `E`, `pow`, `exp`, `expm1`, `ln`, `ln1p`, `log10`, `log2`, `sin` … `tanh`, `asin`, `acos`, `atan`, `cbrt`, `hypot`, `atan2`, `min`, `max`, `roundToInt`, `roundToLong` | the IR's operations in `f64`, a `Float` widened and narrowed back; `min`/`max` order -0 before +0 and keep NaN as the JVM does; `roundToInt`/`roundToLong` round half up and saturate, and a NaN throws `IllegalArgumentException` |
+| `coerceIn` of integers with bounds out of order | throws `IllegalArgumentException`, as Kotlin does; bounds that are constants in order need no test |
+| annotations | `@JvmStatic`, `@JvmField`, `@JvmOverloads`, `@JvmName`, `@Suppress`, `@Deprecated` pass, as they change nothing a program computes; any other is refused |
 | string templates, `+` with a string, `println` | concatenation of the text of each value: integers in decimal, truth values `true`/`false`, characters their code unit; a floating-point number's text is the JVM's, which the IR has no operation of, and is refused |
 
 ## Refusals
@@ -73,7 +87,7 @@ may call one declared after it, then the properties and the bodies - with Kotlin
 | [PLY1610](../errors/PLY1610.md) | control flow outside the subset: a missing `else` of a value, a function that can reach its end without a return, a jump without its loop, a loop over anything but a range, an array or a string |
 | [PLY1620](../errors/PLY1620.md) | arrays and strings: unsigned and Boolean arrays, the members not listed above, the text of a floating-point number |
 | [PLY1630](../errors/PLY1630.md) | functions and names: undeclared names and functions, local functions, lambdas outside `IntArray(n) { … }` and `repeat`, a `val` reassigned |
-| [PLY1640](../errors/PLY1640.md) | declared types: classes, data classes, enums, objects, interfaces, type aliases, nullable types, `null`, safe calls and the elvis operator |
+| [PLY1640](../errors/PLY1640.md) | declared types: data classes, enums, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Synchronized`, `@Volatile`), nullable types, `null`, safe calls and the elvis operator |
 
 ## Verification
 
@@ -83,4 +97,12 @@ FNV-1a, Adler-32, xorshift, an integer square root, a deinterlacing kernel) are 
 `*.recorded.txt` (`POLYPILER_RECORD=1`). The unit tests hold the interpreter against the recording
 (`KotlinFrontendTests`), the acceptance tests of the Kotlin/Java layer hold `kotlinc`, the Kotlin the
 backend writes from the imported IR and the C# the C# backend writes from it against it
-(`KotlinFrontendDifferentialTests`).
+(`KotlinFrontendDifferentialTests`); the fixtures with classes skip the Kotlin backend, which does not
+emit classes yet.
+
+Real code is held the same way: the files of MediaDroid's player the frontend translates (`LoadBudget`,
+`LoudnessCurve`, `FrameStep`, `RefreshPeriod`, `Ewa`, `FramePacer`; the corpus fixture
+`mediadroid.kotlin.player`) are each compiled by `kotlinc` together with a driver of
+`tests/fixtures/kotlin/corpus`, and the outcomes recorded in `tests/fixtures/kotlin/corpus/golden`. The
+corpus layer holds the interpreter and the C# backend against the recordings (`KotlinCorpusTests`); the
+recorder, which needs the corpus and `kotlinc` both, runs by hand.

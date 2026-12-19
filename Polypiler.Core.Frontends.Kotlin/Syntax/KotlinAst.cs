@@ -187,11 +187,14 @@ public sealed record KLocalFunction(KFunction Function) : KStatement;
 
 #region Declarations
 
-/// <summary>A declaration of a file.</summary>
+/// <summary>A declaration of a file, an object or a class.</summary>
 public abstract record KDeclaration : KNode {
 
   /// <summary>The modifiers.</summary>
   public IReadOnlyList<string> Modifiers { get; init; } = [];
+
+  /// <summary>The names of the annotations, a use-site target's annotation by its own name.</summary>
+  public IReadOnlyList<string> Annotations { get; init; } = [];
 
 }
 
@@ -206,10 +209,84 @@ public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Defaul
 /// <param name="Expression">The expression body, or <see langword="null"/>.</param>
 public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters, KTypeRef? Result, KBlock? Body, KExpression? Expression) : KDeclaration;
 
-/// <summary>A property of the file: <c>val</c>, <c>var</c> or <c>const val</c>.</summary>
-public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KDeclaration;
+/// <summary>A property of a file, an object or a class: <c>val</c>, <c>var</c> or <c>const val</c>, with its accessors.</summary>
+public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KDeclaration {
 
-/// <summary>A declaration the frontend parses only to refuse it: a class, an interface, an object, a type alias.</summary>
+  /// <summary>The getter, or <see langword="null"/>.</summary>
+  public KAccessor? Getter { get; init; }
+
+  /// <summary>The setter, or <see langword="null"/>.</summary>
+  public KAccessor? Setter { get; init; }
+
+}
+
+/// <summary>A getter or setter of a property: <c>get() = …</c>, <c>private set</c>, <c>set(value) { … }</c>.</summary>
+/// <param name="Kind"><c>get</c> or <c>set</c>.</param>
+/// <param name="Modifiers">The modifiers, such as <c>private</c>.</param>
+/// <param name="Parameter">The name of a setter's parameter, or <see langword="null"/>.</param>
+/// <param name="Body">The block body, or <see langword="null"/>.</param>
+/// <param name="Expression">The expression body, or <see langword="null"/>; both are <see langword="null"/> for an accessor without a body.</param>
+public sealed record KAccessor(string Kind, IReadOnlyList<string> Modifiers, string? Parameter, KBlock? Body, KExpression? Expression) : KNode {
+
+  /// <summary>The names of its annotations.</summary>
+  public IReadOnlyList<string> Annotations { get; init; } = [];
+
+}
+
+/// <summary>A parameter of a primary constructor: a property where it is <c>val</c> or <c>var</c>.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Binding"><c>val</c>, <c>var</c>, or <see langword="null"/> for a plain parameter.</param>
+/// <param name="Type">The type.</param>
+/// <param name="Default">The default value, or <see langword="null"/>.</param>
+public sealed record KClassParameter(string Name, string? Binding, KTypeRef Type, KExpression? Default) : KNode {
+
+  /// <summary>The modifiers, such as <c>private</c>.</summary>
+  public IReadOnlyList<string> Modifiers { get; init; } = [];
+
+  /// <summary>The names of the annotations.</summary>
+  public IReadOnlyList<string> Annotations { get; init; } = [];
+
+}
+
+/// <summary>A supertype of a class or object: the type, the arguments of a superclass constructor, a delegation with <c>by</c>.</summary>
+/// <param name="Type">The type.</param>
+/// <param name="Arguments">The arguments of the constructor call, or <see langword="null"/> for none.</param>
+/// <param name="Delegated">Whether it is implemented <c>by</c> an expression.</param>
+public sealed record KSupertype(KTypeRef Type, IReadOnlyList<KExpression>? Arguments, bool Delegated) : KNode;
+
+/// <summary>An entry of an enum class: its name, the arguments of its constructor, whether it has a body.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Arguments">The arguments.</param>
+/// <param name="HasBody">Whether a class body follows it.</param>
+public sealed record KEnumEntry(string Name, IReadOnlyList<KExpression> Arguments, bool HasBody) : KNode;
+
+/// <summary>A class: <c>class</c>, <c>data class</c>, <c>enum class</c> by its modifiers.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="TypeParameters">The names of the type parameters.</param>
+/// <param name="Constructor">The parameters of the primary constructor, or <see langword="null"/> where it declares none.</param>
+/// <param name="Supertypes">The supertypes.</param>
+/// <param name="Members">The members, in source order.</param>
+/// <param name="Entries">The entries of an enum class.</param>
+public sealed record KClass(string Name, IReadOnlyList<string> TypeParameters, IReadOnlyList<KClassParameter>? Constructor, IReadOnlyList<KSupertype> Supertypes,
+  IReadOnlyList<KDeclaration> Members, IReadOnlyList<KEnumEntry> Entries) : KDeclaration {
+
+  /// <summary>The names of the annotations of the primary constructor, before its keyword.</summary>
+  public IReadOnlyList<string> ConstructorAnnotations { get; init; } = [];
+
+}
+
+/// <summary>An object declaration, or a companion object.</summary>
+/// <param name="Name">The name; <see langword="null"/> for a companion without one.</param>
+/// <param name="Companion">Whether it is the companion of its class.</param>
+/// <param name="Supertypes">The supertypes.</param>
+/// <param name="Members">The members, in source order.</param>
+public sealed record KObject(string? Name, bool Companion, IReadOnlyList<KSupertype> Supertypes, IReadOnlyList<KDeclaration> Members) : KDeclaration;
+
+/// <summary>An initializer block of a class, <c>init { … }</c>.</summary>
+/// <param name="Body">The block.</param>
+public sealed record KInit(KBlock Body) : KDeclaration;
+
+/// <summary>A declaration the frontend parses only to refuse it: an interface, a type alias, a secondary constructor.</summary>
 /// <param name="Kind">The keyword.</param>
 /// <param name="Name">The name.</param>
 public sealed record KUnsupportedDeclaration(string Kind, string Name) : KDeclaration;
