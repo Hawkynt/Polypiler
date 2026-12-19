@@ -40,6 +40,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Whether a lowered function stores an exact integer where JSDoc states an integer type that may not hold it, which traps there (#1416).</summary>
   public bool TrapsRange { get; private set; }
 
+  /// <summary>Whether a lowered function stores a Number that may have a fraction where JSDoc states an integer type, which is checked there.</summary>
+  public bool TrapsFraction { get; private set; }
+
   /// <summary>Whether a lowered function throws a string out to its caller, which receives an Error of that message instead (#1365).</summary>
   public bool ThrowsText { get; private set; }
 

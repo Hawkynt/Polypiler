@@ -160,6 +160,16 @@ never stored reads 0 where JavaScript reads undefined, which the `js-oob-read` c
 the program stores values of two kinds into is refused with `PLY1105` ('the elements of 'a' hold both
 string and number').
 
+Its length may be any Number (#2341): a proven 32-bit integer is the length as it is, any other is
+checked as ECMA-262 §23.1.1.1 checks it - a whole double that is never a NaN converts with the overflow
+check, any other Number passes `PlyJsInteger` first. A fraction or a NaN raises the `RangeError` node
+raises (the IR's `ArithmeticException`), a negative length or one of 2^32 or more traps with 'integer
+overflow', an `ArithmeticException` too. Where a list is expected, `new Array(n)` is a list of `n`
+elements: of the value a new array of the element type holds, or for elements no array holds - arrays,
+objects, lists - of the null reference, which one function of the module per list type makes. A
+length that is no Number is refused as 'new Array of a length that is no number', a list of other
+elements as 'new Array of a length where a list of T is expected'.
+
 An Array the program fills with computed numbers is an array of the integers JSDoc states `T[]` of
 where every value it stores is proven one of them (#1413): `x & 0xFF`, a value of a narrower stated
 type, and `parseInt(t, r)` of a text `t` of at most `n` digits of the literal radix `r`, which is a NaN

@@ -64,7 +64,7 @@ AsciiToBytes	imported
 BytesToChars	OpCodes.js(2297,52): error PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet
 DoubleToBytes	imported
 BytesToDouble	imported
-Hex4ToBytes	OpCodes.js(2354,52): error PLY1102: 'float64 where int32 is expected' is not supported yet
+Hex4ToBytes	imported
 HexCharCodeToValue	imported
 Hex8ToBytes	imported
 Hex16ToWords	imported
@@ -121,7 +121,7 @@ XorArrayWithByte	imported
 GFMulGeneric	imported
 CreateUint32ArrayFromHex	imported
 CreateByteArrayFromHex	imported
-CreateUint64ArrayFromHex	OpCodes.js(3278,22): error PLY1102: 'float64[] where uint32[] list is expected' is not supported yet
+CreateUint64ArrayFromHex	imported
 Mul32	imported
 MulHi32	imported
 Add32	imported
