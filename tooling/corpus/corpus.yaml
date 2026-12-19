@@ -233,13 +233,13 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: []
-  # The Kotlin frontend (#2337, #2338, #2347): the files of MediaDroid's player it translates, each compiled by
+  # The Kotlin frontend (#2337, #2338, #2347, #2363): the files of MediaDroyd's player, engine and library it translates, each compiled by
   # kotlinc together with its driver of tests/fixtures/kotlin/corpus, whose outcomes the recordings hold.
   - id: mediadroid.kotlin.player
     repository: Hawkynt/MediaDroyd
     path: core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoadBudget.kt
     export: LoadBudget
-    dependencies: [core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoudnessCurve.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FrameStep.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Ewa.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FramePacer.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PicturePlacement.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/SubtitleLook.kt]
+    dependencies: [core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoudnessCurve.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FrameStep.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Ewa.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FramePacer.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PicturePlacement.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/SubtitleLook.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/ReadBackDemand.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/YuvMatrix.kt, engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/PresentQueue.kt, engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/PlaybackState.kt, engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/VideoFormat.kt, core/library/src/main/kotlin/com/hawkynt/mediadroyd/library/WallMode.kt]
     run: [kotlinc, '{file}']
     vectors: { kind: embedded, source: "the kotlinc recordings tests/fixtures/kotlin/corpus/golden/*.recorded.txt of the drivers beside them" }
     licence: LGPL-3.0-or-later

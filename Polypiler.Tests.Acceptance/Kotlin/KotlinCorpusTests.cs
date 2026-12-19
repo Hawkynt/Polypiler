@@ -30,7 +30,8 @@ namespace Polypiler.Tests.Acceptance.Kotlin;
 public sealed class KotlinCorpusTests {
 
   /// <summary>The files, by the name of the Kotlin file without the extension.</summary>
-  public static readonly string[] Files = ["LoadBudget", "LoudnessCurve", "FrameStep", "RefreshPeriod", "Ewa", "FramePacer", "PicturePlacement", "SubtitleLook"];
+  public static readonly string[] Files = ["LoadBudget", "LoudnessCurve", "FrameStep", "RefreshPeriod", "Ewa", "FramePacer", "PicturePlacement", "SubtitleLook",
+    "ReadBackDemand", "YuvMatrix", "PresentQueue", "PlaybackState", "VideoFormat", "WallMode"];
 
   private const string Fixture = "mediadroid.kotlin.player";
 
@@ -43,13 +44,22 @@ public sealed class KotlinCorpusTests {
   /// declarations of the file, then those of the driver.
   /// </summary>
   public static string Combined(string file) {
-    var original = File.ReadAllText(Path.Combine(Path.GetDirectoryName(CorpusFixture.Open(Fixture))!, file + ".kt")).ReplaceLineEndings("\n");
+    var original = File.ReadAllText(Source(file)).ReplaceLineEndings("\n");
     var driver = File.ReadAllText(Path.Combine(Directory, file + "Driver.kt")).ReplaceLineEndings("\n").Split('\n');
     var imports = driver.Where(line => line.StartsWith("import ", StringComparison.Ordinal));
     var body = driver.Where(line => !line.StartsWith("import ", StringComparison.Ordinal) && !line.StartsWith("package ", StringComparison.Ordinal));
     var package = Regex.Match(original, @"^package [^\n]*\n", RegexOptions.Multiline);
     var at = package.Index + package.Length;
     return original[..at] + string.Concat(imports.Select(line => line + "\n")) + original[at..] + "\n" + string.Join("\n", body);
+  }
+
+  /// <summary>The pinned file of a name: the one file of the fixture's repository at its pin with the name.</summary>
+  private static string Source(string file) {
+    var root = Path.GetDirectoryName(CorpusFixture.Open(Fixture))!;
+    while (!Path.GetFileName(root).Contains('@', StringComparison.Ordinal))
+      root = Path.GetDirectoryName(root)!;
+
+    return System.IO.Directory.EnumerateFiles(root, file + ".kt", SearchOption.AllDirectories).Single();
   }
 
   /// <summary>The names of the functions the driver declares, which are the ones called.</summary>
