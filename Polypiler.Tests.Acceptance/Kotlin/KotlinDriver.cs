@@ -166,6 +166,7 @@ internal static class KotlinDriver {
     { IsArray: true, Element: { } element } => $"\"[\" + {value}.joinToString(\",\") {{ {Show(element, Element(element, "it"))} }} + \"]\"",
     { Kind: IrTypeKind.F64 } => $"showDouble({value})",
     { Kind: IrTypeKind.F32 } => $"showDouble({value}.toDouble())",
+    { IsString: true } => value,
     { IsStruct: true, Declaration: IrStructType structure } => "\"{\" + " + string.Join(" + \",\" + ", structure.Fields.Select(field => Show(field.Type, $"{value}.{Polypiler.Core.Backends.Kotlin.KotlinNaming.Camel(field.Name)}"))) + " + \"}\"",
     _ => $"{value}.toString()"
   };

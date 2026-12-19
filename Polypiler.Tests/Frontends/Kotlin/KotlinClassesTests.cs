@@ -114,7 +114,7 @@ public sealed class KotlinClassesTests {
   [TestCase("class C<T>(val x: T)", "PLY1640")]
   [TestCase("open class C", "PLY1640")]
   [TestCase("abstract class C", "PLY1640")]
-  [TestCase("data object D", "PLY1640")]
+  [TestCase("sealed class C", "PLY1640")]
   [TestCase("@Synchronized fun f() {}\nobject O { @Synchronized fun g() {} }", "PLY1640")]
   [TestCase("class C { @Volatile var x = 0 }", "PLY1640")]
   [TestCase("class C(lateinit var x: Int)", "PLY1640")]

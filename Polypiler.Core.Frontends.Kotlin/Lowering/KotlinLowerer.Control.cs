@@ -236,6 +236,12 @@ internal sealed partial class KotlinLowerer {
     }
 
     var defaults = choice.Entries.Where(entry => entry.Conditions.Count == 0).ToList();
+    if (value && defaults.Count == 0 && subject?.Type.EnumType is { } enumeration && this.Covers(choice, subject, enumeration)) {
+      // A when over every entry of an enum needs no else: its last branch is the one that is left.
+      choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), choice.Entries[^1] with { Conditions = [] }] };
+      defaults = [choice.Entries[^1]];
+    }
+
     if (value && defaults.Count == 0)
       throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
 
@@ -245,6 +251,16 @@ internal sealed partial class KotlinLowerer {
     }
 
     into.AddRange(this.Chain(choice.Entries, 0, subject, branch));
+  }
+
+  /// <summary>Whether the conditions of a <c>when</c> name every entry of an enum.</summary>
+  private bool Covers(KWhen choice, IrExpr subject, IrEnumType enumeration) {
+    var named = new HashSet<long>();
+    foreach (var condition in choice.Entries.SelectMany(entry => entry.Conditions))
+      if (condition is not KWhenRange && this.Probe(() => this.Expression(condition, subject.Type)) is IrConst constant && constant.Type == subject.Type)
+        named.Add(constant.Value);
+
+    return named.Count == enumeration.Members.Count;
   }
 
   /// <summary>Whether a branch has a <c>break</c> or a <c>continue</c>, which an IR switch would take as its own.</summary>
