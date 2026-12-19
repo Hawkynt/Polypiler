@@ -135,7 +135,7 @@ code is therefore rung 1 like the rest of that repository.
 | --- | --- | --- |
 | `Hawkynt/PB-Compiler` | `0d73acbea185a2597357d53f7ce9acb44758ba76` | `../PB-Compiler.Hawkynt` |
 | `Hawkynt/Hawkynt.github.io` (Cipher, BitPerm, BitBench) | `b3a8a8e92cbca83475986391c3cac56f0b185d29` | `../Hawkynt.github.io` |
-| `Hawkynt/MediaDroid` (MediaDroyd) | `7f8b6b995cbe54a6afb290a900748393bf01e272` | `../MediaDroyd.Hawkynt` |
+| `Hawkynt/MediaDroyd` | `7f8b6b995cbe54a6afb290a900748393bf01e272` | `../MediaDroyd.Hawkynt` |
 | `Hawkynt/CompressionWorkbench` | `21e609396e8fceb80e49185cc34cab7bce7f6483` | `../CompressionWorkbench.Hawkynt` |
 | `Hawkynt/PNGCrushCS` | `9d8117695e12457bf0c1158d1fc6ebccc53acc45` | `../PNGCrushCS.Hawkynt` (`git show <pin>:<path>`) |
 | `Hawkynt/Randomizer` | `656a1560350f1551de65c1e4bab179e3b048e282` | — |
