@@ -117,6 +117,8 @@ internal static class PrototypeFixture {
       return Outcome(IrInterpreter.Call(module, call.Method, arguments), arguments);
     } catch (IrTrapException exception) {
       return Trap(exception.Trap);
+    } catch (IrException exception) when (ReferenceEquals(exception.Class, IrExceptionClass.ArgumentException)) {
+      return Trap(IrTrap.ArgumentOutOfRange);
     }
   }
 
@@ -203,7 +205,8 @@ internal static class PrototypeFixture {
   /// <summary>
   /// The trap a .NET exception corresponds to, or <see langword="null"/> for any other exception.
   /// <c>Array.Copy</c> reports a range outside an array as an <see cref="ArgumentException"/>; the
-  /// fixtures have no other source of one, and in the IR it is the bounds trap. <c>Math.Sign</c> of a
+  /// library has no other source of one, and in the IR it is the bounds trap; one the generated code
+  /// throws itself is the argument a program refuses. <c>Math.Sign</c> of a
   /// NaN throws the <see cref="ArithmeticException"/> itself, not one of its two subclasses.
   /// </summary>
   private static IrTrap? TrapOf(Exception? exception) => exception switch {
@@ -217,6 +220,8 @@ internal static class PrototypeFixture {
     ArgumentException when exception.Message.StartsWith("An item with the same key", StringComparison.Ordinal) => IrTrap.DuplicateKey,
     ArgumentException when exception.StackTrace?.Contains("System.Enum.", StringComparison.Ordinal) == true => IrTrap.UnknownName,
     InvalidOperationException when exception.Message.StartsWith("Collection was modified", StringComparison.Ordinal) => IrTrap.CollectionModified,
+    // An argument a program refuses itself, as Kotlin's require and coerceIn do, is thrown by the generated code, not the library.
+    ArgumentException when exception.GetType() == typeof(ArgumentException) && exception.TargetSite?.DeclaringType?.Namespace?.StartsWith("System", StringComparison.Ordinal) != true => IrTrap.ArgumentOutOfRange,
     IndexOutOfRangeException or ArgumentException => IrTrap.IndexOutOfRange,
     OverflowException => IrTrap.IntegerOverflow,
     ArithmeticException => IrTrap.InvalidOperation,
