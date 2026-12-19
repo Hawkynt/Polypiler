@@ -117,8 +117,24 @@ internal static class PrototypeFixture {
       return Outcome(IrInterpreter.Call(module, call.Method, arguments), arguments);
     } catch (IrTrapException exception) {
       return Trap(exception.Trap);
-    } catch (IrException exception) when (ReferenceEquals(exception.Class, IrExceptionClass.ArgumentException)) {
-      return Trap(IrTrap.ArgumentOutOfRange);
+    } catch (IrException exception) when (TrapOf(exception.Class) is { } trap) {
+      return Trap(trap);
+    }
+  }
+
+  /// <summary>
+  /// The trap a library exception the generated code throws itself stands for: an <c>ArgumentException</c>
+  /// the argument out of range, any other class the first trap that throws it.
+  /// </summary>
+  private static IrTrap? TrapOf(IrClassType type)
+    => ReferenceEquals(type, IrExceptionClass.ArgumentException) ? IrTrap.ArgumentOutOfRange
+      : Enum.GetValues<IrTrap>().Select(trap => (IrTrap?)trap).FirstOrDefault(trap => Throws(trap!.Value, type));
+
+  private static bool Throws(IrTrap trap, IrClassType type) {
+    try {
+      return ReferenceEquals(IrExceptionClass.Of(trap), type);
+    } catch (ArgumentOutOfRangeException) {
+      return false;
     }
   }
 
