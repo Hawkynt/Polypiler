@@ -1643,6 +1643,51 @@ codes:
     area: powerbasic
     owner: "#2348"
     surfaces: standard error of polypiler translate --from powerbasic, for an $INCLUDE file that is neither beside the source nor found without regard to case; stops import
+  - code: PLY1250
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no PowerBASIC representation
+    message: "<reason>"
+    rule: powerbasic.backend.type
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1251
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in PowerBASIC
+    message: "<reason>"
+    rule: powerbasic.backend.operation
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1255
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no PowerBASIC form
+    message: "<reason>"
+    rule: powerbasic.backend.control
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1265
+    severity: error
+    exit: UnsupportedConstruct
+    title: PowerBASIC names collide
+    message: "<reason>"
+    rule: powerbasic.backend.names
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1267
+    severity: error
+    exit: UnsupportedConstruct
+    title: signature has no PowerBASIC procedure form
+    message: "<reason>"
+    rule: powerbasic.backend.signature
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
   - code: PLY1291
     severity: error
     exit: TargetBuildFailure

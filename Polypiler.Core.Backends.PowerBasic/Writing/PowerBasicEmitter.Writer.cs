@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Polypiler.Core.Backends.PowerBasic.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.PowerBasic;
+
+public static partial class PowerBasicEmitter {
+
+  /// <summary>Builds the syntax tree of one module; what PowerBASIC cannot carry is collected in <see cref="Problems"/>.</summary>
+  private sealed partial class Writer(PowerBasicProfile profile) {
+
+    private readonly List<Diagnostic> _problems = [];
+    private readonly HashSet<string> _refused = new(StringComparer.Ordinal);
+
+    /// <summary>Every name at the level of the module, compared without case as PowerBASIC compares names.</summary>
+    private readonly HashSet<string> _moduleNames = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly Dictionary<string, string> _functions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IrFunction> _functionsByName = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _constants = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _globals = new(StringComparer.Ordinal);
+
+    /// <summary>The helpers the module names.</summary>
+    private readonly HashSet<string> _helpers = new(StringComparer.Ordinal);
+
+    private string _function = "";
+
+    /// <summary>What the profile cannot express of the module written; empty when it can express all of it.</summary>
+    public IReadOnlyList<Diagnostic> Problems => this._problems;
+
+    /// <summary>The helpers and library functions the module carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
+    public IReadOnlyList<HelperText> Helpers { get; private set; } = [];
+
+    /// <summary>Reports a construct the profile cannot express, once per construct and function.</summary>
+    private void Refuse(DiagnosticDescriptor descriptor, string message) {
+      var located = this._function.Length == 0 ? message : $"{message} (function '{this._function}')";
+      if (this._refused.Add(descriptor.Code + located))
+        this._problems.Add(descriptor.At(located));
+    }
+
+    /// <summary>Reports an operation the profile cannot express and stands in a placeholder for it.</summary>
+    private PbExpression Inexpressible(string what) {
+      this.Refuse(InexpressibleDescriptor, $"'{what}' cannot be expressed in PowerBASIC profile '{profile.Name}'");
+      return new PbInteger(0);
+    }
+
+    /// <summary>Reports a control construct PowerBASIC has no form of.</summary>
+    private void ControlRefused(string what) => this.Refuse(ControlUnsupportedDescriptor, $"'{what}' has no form in PowerBASIC profile '{profile.Name}'");
+
+    /// <summary>A name at the level of the module that no other name there has.</summary>
+    private string Take(string wanted) {
+      var name = PowerBasicNaming.Free(wanted, this._moduleNames.Contains);
+      this._moduleNames.Add(name);
+      return name;
+    }
+
+    /// <summary>Takes the helpers' names and the built-in names, which nothing of the module may have.</summary>
+    private void Reserve() {
+      this._moduleNames.UnionWith(PowerBasicNaming.Reserved);
+      this._moduleNames.UnionWith(PowerBasicHelpers.Names);
+      this._moduleNames.Add(InitName);
+      this._moduleNames.Add(ReadyName);
+    }
+
+    private const string InitName = "PlyInit";
+    private const string ReadyName = "PlyReady";
+
+    public PbModule Module(IrModule module) {
+      this.Reserve();
+      var moduleName = PowerBasicNaming.Module(module.Name);
+      foreach (var foreign in module.ForeignFunctions)
+        this.Refuse(InexpressibleDescriptor, $"the foreign function '{foreign.Name}' cannot be called from PowerBASIC profile '{profile.Name}'");
+      foreach (var declaration in module.Types)
+        this.Refuse(TypeUnsupportedDescriptor, $"the type '{declaration.Name}' ({declaration.GetType().Name[2..]}) has no PowerBASIC representation in profile '{profile.Name}'");
+
+      this.NameFunctions(module);
+      foreach (var constant in module.Constants.Where(constant => constant.Type.IsArray))
+        this._constants[constant.Name] = this.Take(PowerBasicNaming.Valid(constant.Name, "Table"));
+      foreach (var global in module.Globals)
+        this._globals[global.Name] = this.Take(PowerBasicNaming.Valid(global.Name, "Global"));
+
+      var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
+      var procedures = new List<PbProcedure>();
+      var needsInit = module.Globals.Count > 0 || module.Constants.Any(constant => constant.Type.IsArray);
+      foreach (var function in module.Functions) {
+        var written = this.Function(function, needsInit && function.IsPublic);
+        procedures.Add(copied.Contains(function.Name) ? written with { IsHelper = true } : written);
+      }
+
+      this._function = "";
+      var declarations = new List<PbDeclaration> { new PbMeta("$ERROR BOUNDS ON") { Leading = PbTrivia.Blank } };
+      var shared = new List<PbDeclaration>();
+      var init = new List<PbStatement>();
+      foreach (var constant in module.Constants.Where(constant => constant.Type.IsArray))
+        shared.Add(this.Table(constant, init));
+      foreach (var global in module.Globals)
+        shared.Add(this.Global(global, init));
+      if (needsInit)
+        shared.Add(new PbShared(new(ReadyName, new("INTEGER"))));
+      declarations.AddRange(shared.Select((declaration, index) => declaration with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
+      declarations.AddRange(procedures.Select(procedure => procedure with { Leading = PbTrivia.Blank }));
+      if (needsInit) {
+        init.Add(new PbAssign(new PbName(ReadyName), new PbInteger(-1)));
+        var locals = this._initLocals.Count > 0 ? new List<PbStatement> { new PbLocal(this._initLocals) } : [];
+        declarations.Add(new PbProcedure(InitName, [], null, [.. locals, .. init]) { Leading = PbTrivia.Blank, IsHelper = true });
+        declarations.AddRange(this._data.Select((data, index) => data with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
+      }
+
+      // A helper declares what it calls: other helpers.
+      var pending = new Stack<string>(this._helpers);
+      while (pending.TryPop(out var helper))
+        foreach (var needed in PowerBasicHelpers.Needs(helper))
+          if (this._helpers.Add(needed))
+            pending.Push(needed);
+
+      var helpers = new List<HelperText>();
+      foreach (var name in PowerBasicHelpers.Order.Where(this._helpers.Contains)) {
+        declarations.Add(PowerBasicHelpers.Declaration(name) with { Leading = PbTrivia.Blank });
+        var (licence, origin) = HelperOrigins[name];
+        helpers.Add(new(name, name, licence, origin, ""));
+      }
+
+      helpers.AddRange(module.Implementations.Select(pair => ImplementationSources.Helper(this._functions[pair.Function], pair.Implementation, "")));
+      this.Helpers = helpers;
+      var header = new List<string> {
+        $"{module.Name}: generated by polypiler. Change the source, not this file.",
+        $"PowerBASIC profile: {profile.Name} ({profile.Title})."
+      };
+      if (EmittedHelper.HeaderLine(helpers.Select(helper => helper.Licence)) is { } licences)
+        header.Add(licences);
+
+      header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
+      return new PbModule(moduleName, header, declarations);
+    }
+
+    /// <summary>The PowerBASIC name of every function, with the suffix of its result type, by its name in the IR.</summary>
+    public IReadOnlyDictionary<string, string> Names(IrModule module) {
+      this.Reserve();
+      this.NameFunctions(module);
+      return this._functions;
+    }
+
+    /// <summary>
+    /// The name of every function: a public one keeps its valid name, which two public ones may not share
+    /// without regard to case (<see cref="NameCollision"/>); a private one takes the next free name. A
+    /// function's name carries the suffix of its result type.
+    /// </summary>
+    private void NameFunctions(IrModule module) {
+      foreach (var function in module.Functions)
+        this._functionsByName[function.Name] = function;
+
+      foreach (var group in module.Functions.Where(function => function.IsPublic).GroupBy(function => PowerBasicNaming.Valid(function.Name, "Function"), StringComparer.OrdinalIgnoreCase)) {
+        var first = group.First();
+        if (group.Skip(1).FirstOrDefault() is { } second)
+          this.Refuse(NameCollisionDescriptor, $"exports '{first.Name}' and '{second.Name}' both map to the PowerBASIC name '{group.Key}'");
+
+        var name = this._moduleNames.Contains(group.Key) ? this.Take(group.Key) : group.Key;
+        this._moduleNames.Add(name);
+        foreach (var function in group)
+          this._functions[function.Name] = name + Suffix(function.ReturnType);
+      }
+
+      foreach (var function in module.Functions.Where(function => !function.IsPublic))
+        this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function")) + Suffix(function.ReturnType);
+    }
+
+    /// <summary>The type suffix of a function's result: none for <c>void</c>.</summary>
+    private static string Suffix(IrType type) => type.Representation == IrType.Void ? "" : SuffixOf(StorageOf(type));
+
+    /// <summary>The PowerBASIC type a value of an IR type is kept in, or <see langword="null"/> for one it has no type of.</summary>
+    private static string? StorageOf(IrType type) => type switch {
+      { Kind: IrTypeKind.Bool } => "INTEGER",
+      { Kind: IrTypeKind.U8 } => "BYTE",
+      { Kind: IrTypeKind.I8 or IrTypeKind.I16 } => "INTEGER",
+      { Kind: IrTypeKind.U16 } => "WORD",
+      { Kind: IrTypeKind.I32 } => "LONG",
+      { Kind: IrTypeKind.U32 } => "DWORD",
+      { Kind: IrTypeKind.F32 } => "SINGLE",
+      { Kind: IrTypeKind.F64 } => "DOUBLE",
+      { IsString: true } => "STRING",
+      _ => null
+    };
+
+    /// <summary>The suffix of a PowerBASIC type, empty for one that has none.</summary>
+    private static string SuffixOf(string? storage) => storage switch {
+      "BYTE" => "?",
+      "WORD" => "??",
+      "INTEGER" => "%",
+      "DWORD" => "???",
+      "LONG" => "&",
+      "SINGLE" => "!",
+      "DOUBLE" => "#",
+      "STRING" => "$",
+      _ => ""
+    };
+
+    /// <summary>The PowerBASIC type of an IR type, the element type of an array; <c>LONG</c> after reporting a type PowerBASIC cannot carry.</summary>
+    private PbTypeName TypeName(IrType type) {
+      if (type is { IsArray: true, Element: { } element })
+        return this.TypeName(element);
+
+      if (StorageOf(type) is { } storage)
+        return new(storage);
+
+      this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no PowerBASIC representation in profile '{profile.Name}'");
+      return new("LONG");
+    }
+
+    /// <summary>A variable of a type: a dynamic array for an array type.</summary>
+    private PbVariable Variable(string name, IrType type) => new(name, this.TypeName(type)) { IsArray = type.IsArray };
+
+    /// <summary>Names a helper, which the module then declares.</summary>
+    private string Helper(string name) {
+      this._helpers.Add(name);
+      return name;
+    }
+
+    private PbCall CallHelper(string name, params PbExpression[] arguments) => new(new PbName(this.Helper(name)), arguments);
+
+    private readonly List<PbVariable> _initLocals = [];
+
+    /// <summary>The <c>DATA</c> lines of the tables, in the order the initializer reads them.</summary>
+    private readonly List<PbData> _data = [];
+
+    /// <summary>The items of a <c>DATA</c> line.</summary>
+    private const int DataPerLine = 8;
+
+    /// <summary>
+    /// A table: a shared array the initializer fills. A table of numbers is read from <c>DATA</c> lines in
+    /// a loop, because PB-Compiler's build time grows faster than the number of statements of a procedure;
+    /// a table of strings, or of floats with a value no decimal number spells, is set element by element.
+    /// </summary>
+    private PbDeclaration Table(IrModuleConst constant, List<PbStatement> init) {
+      var name = this._constants[constant.Name];
+      var element = constant.Type.Element!;
+      var count = element.IsString ? constant.Strings.Count : constant.Values.Count;
+      init.Add(new PbReDim(new PbName(name), new(new PbInteger(0), new PbInteger(count - 1))));
+      var items = element.IsString ? null : constant.Values.Select(value => DataItem(element, value)).ToList();
+      if (items is not null && items.All(item => item is not null)) {
+        if (this._data.Count == 0)
+          init.Insert(0, new PbRestore());
+        this._indexName ??= this.Take("PlyIndex");
+        if (!this._initLocals.Any(local => local.Name == this._indexName))
+          this._initLocals.Add(new(this._indexName, new("LONG")));
+        var index = new PbName(this._indexName);
+        init.Add(new PbAssign(index, new PbInteger(0)));
+        init.Add(new PbDoLoop(new(false, new PbBinary(index, "<", new PbInteger(count))), null, [
+          new PbRead(new PbCall(new PbName(name), [index])),
+          new PbAssign(index, new PbBinary(index, "+", new PbInteger(1)))
+        ]));
+        this._data.AddRange(items.Chunk(DataPerLine).Select(chunk => new PbData([.. chunk.Select(item => item!)])));
+      } else {
+        for (var index = 0; index < count; ++index) {
+          var value = element.IsString ? this.Text(constant.Strings[index]) : this.Literal(element, constant.Values[index]);
+          init.Add(new PbAssign(new PbCall(new PbName(name), [new PbInteger(index)]), value));
+        }
+      }
+
+      return new PbShared(this.Variable(name, constant.Type));
+    }
+
+    private string? _indexName;
+
+    /// <summary>An element of a table as a <c>DATA</c> item, or <see langword="null"/> for a float no decimal number spells: not finite, or a negative zero.</summary>
+    private static string? DataItem(IrType element, long value) => element.Kind switch {
+      IrTypeKind.I32 => ((int)value).ToString(CultureInfo.InvariantCulture),
+      IrTypeKind.U32 => ((uint)value).ToString(CultureInfo.InvariantCulture),
+      IrTypeKind.F32 => Decimal(BitConverter.Int32BitsToSingle((int)value), BitConverter.Int32BitsToSingle((int)value).ToString("R", CultureInfo.InvariantCulture)),
+      IrTypeKind.F64 => Decimal(BitConverter.Int64BitsToDouble(value), BitConverter.Int64BitsToDouble(value).ToString("R", CultureInfo.InvariantCulture)),
+      _ => value.ToString(CultureInfo.InvariantCulture)
+    };
+
+    private static string? Decimal(double number, string text) => double.IsFinite(number) && !(number == 0 && double.IsNegative(number)) ? text : null;
+
+    /// <summary>A global: a shared variable the initializer sets.</summary>
+    private PbDeclaration Global(IrGlobal global, List<PbStatement> init) {
+      var name = this._globals[global.Name];
+      if (global.Initializer is { } initializer) {
+        this.BeginFunction("the module", this._initLocals.Select(local => local.Name));
+        var statements = new List<PbStatement>();
+        this.Into(statements, () => this.Store(new PbName(name), global.Type, initializer));
+        this._initLocals.AddRange(this._temps);
+        init.AddRange(statements);
+      }
+
+      return new PbShared(this.Variable(name, global.Type));
+    }
+
+  }
+
+}
