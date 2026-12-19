@@ -152,6 +152,19 @@ source of other elements is widened by a function of the module per pair of elem
 generator or a number as 'a spread of X', a spread into the elements of a typed array, a `Map` or a
 `Set`, and into a literal of a list of objects, arrays or collections, by name.
 
+`Array.from(a)` of an Array, a list or a typed array (#2343) is the copy `[...a]` makes, in the type of
+the place it goes to; of a list in its own type it is the slice of the whole list. With a mapping
+function, of an array-like object (`{ length: n }`) or of anything but an array it is refused ('Array.from
+with 2 arguments', 'Array.from of number'). `Object.freeze(a)` of an Array is `a`, and as a statement
+nothing: a later write to the frozen Array is made, where JavaScript ignores it or throws a `TypeError`,
+which the `js-frozen` caveat states. Of a typed array (JavaScript throws unless it is empty), of an
+object or with another number of arguments it is refused ('Object.freeze of uint8[]').
+
+A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
+`Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
+of values its elements hold are the same for both, and a store of a value they do not hold widens the
+Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap.
+
 `new Array(n)` is an Array of elements no value has reached yet, which take the element type of the
 place it is stored into (#1406): a field JSDoc states `T[]` of (`/** @type {uint32[]} */ this.state =
 new Array(16)`) is an array of `T` - a list where it grows - and a local the join of what the program

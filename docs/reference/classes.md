@@ -102,6 +102,7 @@ holds an object.
 | `get k()` / `set k(v)` of a derived class over the accessors of `k` of its base class (#1368) | getter and setter methods that override, a `virtual` / `override` property | supported |
 | `this.k = v` where `k` is a setter of the class or of a base class and no field (#1368) | a call of the setter, no field | supported |
 | `get k()` and `set k(v)` of a derived class over a field `k` its base class assigns (`this.k = …`) (#1402) | the field a private one of the base class (`k$`) behind a virtual property `k` that the accessors override; every read and store of `k`, the base constructor's among them, a virtual call | supported |
+| `this.f = …` in a method the constructor calls as `this.m(…)`, at any depth and transitively, each method once (#2345) | a field of the class, as one the constructor assigns itself; a method it does not call, or a function inside a called method, still adds no field | supported |
 | `class D extends B { … }` without a constructor (#1369) | a constructor of the parameters of the nearest one up the lineage, calling it with them | supported |
 | `const C = Object.freeze({ K: { name: '…', level: 1 }, … })` of members of one shape of strings, numbers and truth values (#1371) | a class `C` of read-only fields, `C.K` a new object of its values | supported |
 | `Object.keys(o)` of an object of a class or a record, `Object.keys(o).forEach(key => …)`, `for (const key of Object.keys(o))` with `o[key]` and `r[key] = v` (#1373) | the Array of its keys; the body once per key, `o[key]` the field | supported |
