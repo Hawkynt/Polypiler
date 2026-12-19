@@ -447,6 +447,11 @@ internal sealed partial class Lowering {
     if (call.Arguments.FirstOrDefault(argument => argument is Identifier && this._model.Bindings.GetValueOrDefault(argument) is EnumObject) is Identifier handed)
       return this.Name(handed);
 
+    // Of a value that is an Array or a typed array, a method that tells them apart - slice, map, sort, concat - is refused (#2344).
+    if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked && types.Of(invoked.Object).IsMixed
+        && method is not ("indexOf" or "lastIndexOf" or "includes" or "join" or "at" or "forEach" or "every" or "some" or "reduce" or "find" or "findIndex" or "fill"))
+      throw this.Unsupported(call, $"{method} of a value that is an Array or a typed array");
+
     var arguments = call.Arguments;
     var builtin = types.Names.Builtin(call);
     void Takes(int count) {
@@ -469,6 +474,10 @@ internal sealed partial class Lowering {
       case "Array.isArray":
         Takes(1);
         return this.IsArray(arguments[0]);
+      case "Object.freeze":
+        return this.Expression(this.Frozen(call));
+      case "Array.from":
+        return this.ArrayFrom(call);
       case "Math.imul":
         Takes(2);
         return new IrBinary(IrBinaryOp.Multiply, this.Int32(arguments[0]), this.Int32(arguments[1]));
@@ -507,6 +516,46 @@ internal sealed partial class Lowering {
       default:
         return JavaScriptFloatApi.Find(builtin) is { } member ? this.Library(call, member) : throw this.Unsupported(call, builtin);
     }
+  }
+
+  /// <summary>
+  /// The array a call of <c>Object.freeze</c> hands over, which the translation takes as the value of
+  /// the call: an Array, whose elements nothing the translation keeps writes afterwards - a write to a
+  /// frozen Array is the deviation the caveat <c>js-frozen</c> names. A typed array, which JavaScript
+  /// refuses to freeze unless it is empty, an object and anything else are refused.
+  /// </summary>
+  private Node Frozen(CallExpression call) {
+    if (call.Arguments is not [not SpreadElement and var frozen])
+      throw this.Unsupported(call, $"Object.freeze with {call.Arguments.Count} arguments");
+
+    if (types.Of(frozen) is not { Kind: JsKind.Array, IsPlain: true })
+      throw this.Unsupported(call, $"Object.freeze of {types.Of(frozen).Describe()}");
+
+    this.Freezes = true;
+    return frozen;
+  }
+
+  /// <summary>
+  /// <c>Array.from(a)</c> of an Array, a list or a typed array: a new Array of its elements, in the
+  /// type of the elements (ECMA-262 §23.1.2.1, of an iterable and no mapping function). Of a list it is
+  /// a copy of the list.
+  /// </summary>
+  private IrExpr ArrayFrom(CallExpression call, IrType? expected = null) {
+    if (call.Arguments is not [not SpreadElement and var source])
+      throw this.Unsupported(call, $"Array.from with {call.Arguments.Count} arguments");
+
+    if (types.Of(source) is not { Kind: JsKind.Array } from)
+      throw this.Unsupported(call, $"Array.from of {types.Of(source).Describe()}");
+
+    // The copy of a list in its own type is its slice; any other is the array [...a] makes, in the type of the place it goes to.
+    var type = expected ?? types.Of(call).Ir!;
+    if (from.IsGrowable && type == from.Ir) {
+      var list = this.Expression(source);
+      return new IrCall(this.ListSlice(list.Type), list.Type, [list, I32(0), I32(int.MaxValue)]);
+    }
+
+    var array = this.Spread([new SpreadElement(source) { Range = source.Range, Location = source.Location }], type.Element!, true);
+    return type.IsList ? ListOp(IrCollectionOp.ListFromArray, type, array) : array;
   }
 
   /// <summary>
@@ -671,6 +720,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr IsArray(Node node) {
     var value = this.Evaluate(node);
+    // A typed array is no Array, but JSDoc's uint8[] that nothing decided may have meant one (#1374); a place both reach may hold either (#2344).
+    if (value.Type.IsMixed)
+      throw this.Unsupported(node, value.Type.IsStated ? $"Array.isArray of {value.Type.Describe()}, which JSDoc may have meant as an Array" : "Array.isArray of a value that is an Array or a typed array");
+
     if (value.Type.Kind == JsKind.Array && value.Type.IsPlain && value.Expr.Type.IsNullable && !(value.Expr.Type.IsList && !value.Type.IsAbsent))
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
 
@@ -750,6 +803,14 @@ internal sealed partial class Lowering {
   private IrExpr Value(Node node, IrType type) {
     if (this.Diverges(node))
       throw this.NoValue(node);
+
+    // Object.freeze(a) is the array it is handed, a literal in the type of the place it goes to (#2343).
+    if (node is CallExpression freeze && types.Names.Builtin(freeze) == "Object.freeze")
+      return this.Value(this.Frozen(freeze), type);
+
+    // Array.from(a) is a new array of the type of the place it goes to, as [...a] is (#2343).
+    if (node is CallExpression from && types.Names.Builtin(from) == "Array.from" && type.Kind is IrTypeKind.Array or IrTypeKind.List)
+      return this.ArrayFrom(from, type);
 
     // new Array(n).fill(v) where an array of a type is expected is an array of that type (#1385).
     if (type.IsArray && node is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "fill" }, Object: var filled } } fill

@@ -166,7 +166,28 @@ internal sealed partial class FunctionCollector {
     }
 
     if (owner.Constructor is { } constructor)
-      this.Assigned(owner, constructor.Function.Body);
+      this.Initialized(owner, constructor.Function.Body, []);
+  }
+
+  /// <summary>
+  /// The fields a constructor assigns, and those the methods of the class it calls through <c>this</c>
+  /// assign while it runs - <c>this._initializeTables()</c> - in the order of the calls, each method once (#2345).
+  /// </summary>
+  private void Initialized(ClassModel owner, Node body, HashSet<Candidate> visited) {
+    this.Assigned(owner, body);
+    foreach (var called in Calls(body))
+      if (owner.OwnMember(MemberKind.Method, called) is { } method && visited.Add(method) && method.Function.Body is { } run)
+        this.Initialized(owner, run, visited);
+  }
+
+  /// <summary>The keys of the methods a body calls through <c>this</c>, <c>this.m(…)</c>, outside any function inside it, in source order.</summary>
+  private static IEnumerable<string> Calls(Node node) {
+    if (node is CallExpression { Callee: MemberExpression { Object: ThisExpression, Computed: false } callee } && KeyOf(callee.Property) is { } key)
+      yield return key;
+
+    foreach (var child in node.ChildNodes.Where(child => child is not (FunctionExpression or FunctionDeclaration or ArrowFunctionExpression)))
+      foreach (var inner in Calls(child))
+        yield return inner;
   }
 
   /// <summary>A constructor function of ECMAScript 5; its methods follow at the top level of the file.</summary>

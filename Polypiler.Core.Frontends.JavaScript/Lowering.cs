@@ -43,6 +43,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Whether a lowered function stores a Number that may have a fraction where JSDoc states an integer type, which is checked there.</summary>
   public bool TrapsFraction { get; private set; }
 
+  /// <summary>Whether an array is handed to <c>Object.freeze</c>, which the translation takes as the array itself (#2343).</summary>
+  public bool Freezes { get; private set; }
+
   /// <summary>Whether a lowered function throws a string out to its caller, which receives an Error of that message instead (#1365).</summary>
   public bool ThrowsText { get; private set; }
 
@@ -591,6 +594,12 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       case CallExpression call when this.ByteStore(call) is { } store:
         into.Add(store);
+        break;
+      // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
+      case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
+        if (this.Frozen(freeze) is not Identifier)
+          into.Add(new IrExprStmt(this.Expression(freeze.Arguments[0])));
+
         break;
       case CallExpression or AwaitExpression:
         this._statement = expression;
