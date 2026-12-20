@@ -109,6 +109,8 @@ internal static class PbFileHelpers {
       PLYTREC&(n) = size
       PLYTCOL&(n) = 0
       PLYTDIRTY&(n) = 0
+      PLYTFIELD$(n) = ""
+      PLYTFEND&(n) = 0
     END SUB
 
     ' What a file of a mode has not yet given the host, given it
@@ -324,6 +326,18 @@ internal static class PbFileHelpers {
       IF PlySequential&(PLYTMODE&(n)) = 0 THEN PLYTPOS&(n) = p
     END SUB
 
+    ' SETEOF: a file of RANDOM or BINARY access ends where the program is in it, cut or padded with zeros
+    SUB PlySetEof(BYVAL n AS LONG)
+      n = PlyFile&(n)
+      IF PlySequential&(PLYTMODE&(n)) THEN EXIT SUB
+      IF PLYTPOS&(n) < LEN(PLYTDATA$(n)) THEN
+        PLYTDATA$(n) = LEFT$(PLYTDATA$(n), PLYTPOS&(n))
+      ELSE
+        PLYTDATA$(n) = PLYTDATA$(n) + STRING$(PLYTPOS&(n) - LEN(PLYTDATA$(n)), 0)
+      END IF
+      PLYTDIRTY&(n) = 1
+    END SUB
+
     ' GET and PUT at a record: a BINARY file's record is a byte, a RANDOM file's its record length,
     ' any other's the size of the value; a record below 1 leaves the file where it is
     SUB PlyRecord(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL size AS LONG)
@@ -366,6 +380,69 @@ internal static class PbFileHelpers {
       t = PlyBytes$(n, size)
       IF LEN(t) < size THEN t = t + STRING$(size - LEN(t), 0)
       PlyGet$ = t
+    END FUNCTION
+
+    ' FIELD: a window of a width on the record of a file, after the windows before it in the statement;
+    ' PLYTFIELD$ keeps each window as the number of its variable, its offset and its width; the variable
+    ' is a blank string of the width
+    FUNCTION PlyFieldAdd$(BYVAL n AS LONG, BYVAL size AS LONG, BYVAL id AS LONG, BYVAL first AS LONG)
+      n = PlyFile&(n)
+      IF size < 0 OR size > 32767 THEN PlyError 5
+      IF first THEN PLYTFEND&(n) = 0
+      PLYTFIELD$(n) = PLYTFIELD$(n) + MKL$(id) + MKL$(PLYTFEND&(n)) + MKL$(size)
+      PLYTFEND&(n) = PLYTFEND&(n) + size
+      PlyFieldAdd$ = SPACE$(size)
+    END FUNCTION
+
+    ' The window of a FIELD variable: its offset times 65536 plus its width cut at the end of the
+    ' record, the last FIELD of the variable counting; -1 for none
+    FUNCTION PlyFieldAt&(BYVAL n AS LONG, BYVAL id AS LONG)
+      DIM t AS STRING, i AS LONG, o AS LONG, w AS LONG
+      t = PLYTFIELD$(n)
+      PlyFieldAt& = -1
+      FOR i = LEN(t) - 11 TO 1 STEP -12
+        IF CVL(t, i) = id THEN
+          o = CVL(t, i + 4)
+          w = CVL(t, i + 8)
+          IF w > PLYTREC&(n) - o THEN w = PLYTREC&(n) - o
+          IF w > 0 THEN PlyFieldAt& = o * 65536 + w
+          EXIT FUNCTION
+        END IF
+      NEXT
+    END FUNCTION
+
+    ' A bare GET: one record of the file's length, zeros past the end of the file
+    FUNCTION PlyFieldRead$(BYVAL n AS LONG, BYVAL record AS LONG)
+      n = PlyFile&(n)
+      PlyFieldRead$ = PlyGet$(n, record, PLYTREC&(n))
+    END FUNCTION
+
+    ' A bare PUT starts from a blank record of the file's length
+    FUNCTION PlyFieldBlank$(BYVAL n AS LONG)
+      PlyFieldBlank$ = SPACE$(PLYTREC&(PlyFile&(n)))
+    END FUNCTION
+
+    ' A bare GET: a FIELD variable's window out of the record, or the variable as it was
+    FUNCTION PlyFieldGet$(BYVAL n AS LONG, BYVAL id AS LONG, BYVAL record AS STRING, BYVAL old AS STRING)
+      DIM win AS LONG
+      win = PlyFieldAt&(PlyFile&(n), id)
+      IF win < 0 THEN
+        PlyFieldGet$ = old
+      ELSE
+        PlyFieldGet$ = MID$(record, win \ 65536 + 1, win AND 65535)
+      END IF
+    END FUNCTION
+
+    ' A bare PUT: a FIELD variable into its window of the record, cut at the window
+    FUNCTION PlyFieldPut$(BYVAL n AS LONG, BYVAL id AS LONG, BYVAL record AS STRING, BYVAL v AS STRING)
+      DIM win AS LONG, w AS LONG
+      win = PlyFieldAt&(PlyFile&(n), id)
+      IF win >= 0 THEN
+        w = win AND 65535
+        IF LEN(v) < w THEN w = LEN(v)
+        IF w > 0 THEN MID$(record, win \ 65536 + 1, w) = v
+      END IF
+      PlyFieldPut$ = record
     END FUNCTION
 
     SUB PlyKill(BYVAL p AS STRING)

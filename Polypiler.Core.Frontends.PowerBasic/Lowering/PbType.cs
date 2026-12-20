@@ -17,6 +17,7 @@ internal enum PbKind {
   Ext,
   String,
   Fixed,
+  Asciiz,
   Record
 }
 
@@ -36,9 +37,15 @@ internal sealed class PbRecord(string name) {
   /// <summary>The array fields by name: each element of one is a field of its own, named like <c>v(1)</c>, among the others in order.</summary>
   public Dictionary<string, PbArrayField> Arrays { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+  /// <summary>The type of a <c>UNION</c>: a fixed-length string of its bytes that knows its fields, <see langword="null"/> for a <c>TYPE</c>.</summary>
+  public PbType? Union { get; set; }
+
+  /// <summary>The byte each field starts at: 0 for a field of a <c>UNION</c>, its place among the elements for an element of an array field.</summary>
+  public Dictionary<string, int> Offsets { get; } = new(StringComparer.OrdinalIgnoreCase);
+
 }
 
-/// <summary>An array field of a record: its element type, its constant bounds, and the names of the fields of its elements, row by row.</summary>
+/// <summary>An array field of a record: its element type, its constant bounds, and the names of the fields of its elements, the first subscript fastest.</summary>
 internal sealed record PbArrayField(PbType Element, IReadOnlyList<(long Lower, long Upper)> Bounds, IReadOnlyList<string> Elements);
 
 /// <summary>
@@ -66,14 +73,20 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   /// <summary>A fixed-length string of <paramref name="length"/> characters.</summary>
   public static PbType Fixed(int length) => new(PbKind.Fixed, IrType.String) { Length = length };
 
+  /// <summary>An <c>ASCIIZ * n</c> string: the characters before its first NUL, at most <paramref name="length"/> - 1 of them, in <paramref name="length"/> bytes of a record.</summary>
+  public static PbType Asciiz(int length) => new(PbKind.Asciiz, IrType.String) { Length = length };
+
   /// <summary>A record of a <c>TYPE</c>.</summary>
   public static PbType Of(PbRecord record) => new(PbKind.Record, IrType.Void) { Record = record };
 
-  /// <summary>The length of a fixed-length string.</summary>
+  /// <summary>The length of a fixed-length string, or the bytes of an <c>ASCIIZ</c> one.</summary>
   public int Length { get; init; }
 
   /// <summary>The record of a <c>TYPE</c>.</summary>
   public PbRecord? Record { get; init; }
+
+  /// <summary>The <c>UNION</c> whose bytes a fixed-length string of this type holds, <see langword="null"/> for any other type.</summary>
+  public PbRecord? Overlaid { get; init; }
 
   public bool IsInteger => this.Kind <= PbKind.Dword;
 
@@ -81,7 +94,10 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
 
   public bool IsNumeric => this.IsInteger || this.IsFloat;
 
-  public bool IsString => this.Kind is PbKind.String or PbKind.Fixed;
+  public bool IsString => this.Kind is PbKind.String or PbKind.Fixed or PbKind.Asciiz;
+
+  /// <summary>Whether the string has a size of its own, which a variable passed by reference does not take on: <c>STRING * n</c> and <c>ASCIIZ * n</c>.</summary>
+  public bool IsSized => this.Kind is PbKind.Fixed or PbKind.Asciiz;
 
   /// <summary>The type as a variable holds it: a wide intermediate in the IR type of its kind.</summary>
   public PbType Stored => this.Kind switch {
@@ -108,7 +124,7 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
     PbKind.Single => "!",
     PbKind.Double => "#",
     PbKind.Ext => "##",
-    PbKind.String or PbKind.Fixed => "$",
+    PbKind.String or PbKind.Fixed or PbKind.Asciiz => "$",
     _ => "." + this.Record!.Name
   };
 
@@ -160,7 +176,8 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   };
 
   public override string ToString() => this.Kind switch {
-    PbKind.Fixed => $"STRING * {this.Length}",
+    PbKind.Fixed => this.Overlaid is { } union ? union.Name : $"STRING * {this.Length}",
+    PbKind.Asciiz => $"ASCIIZ * {this.Length}",
     PbKind.Record => this.Record!.Name,
     _ => this.Kind.ToString().ToUpperInvariant()
   };

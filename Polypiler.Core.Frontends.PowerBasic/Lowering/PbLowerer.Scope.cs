@@ -86,6 +86,8 @@ internal sealed partial class PbLowerer {
     }
 
     private PbSlot NewVariable(string name, PbType type, bool global, PbAt at, bool isStatic) {
+      if (this.IsMain && owner.AddressedVariable(name, type, at) is { } addressed)
+        return addressed;
       if (type.Record is { } record)
         return new PbSlot(type, null, null) {
           Fields = record.Ordered.ToDictionary(field => field.Name, field => this.NewVariable(name + "_" + field.Name, field.Type, global, at, isStatic), StringComparer.OrdinalIgnoreCase)
@@ -113,6 +115,7 @@ internal sealed partial class PbLowerer {
       if (this.Variables.TryGetValue(key, out var existing))
         return existing;
       var created = this.NewVariable(variable.Source.Name, variable.Type, isStatic, variable.Source.At);
+      owner.NotePointer(created, variable.Source.Name, variable.Source.Type, variable.Source.At);
       this.Variables[key] = created;
       if (variable.Source.Type is not null)
         this.Declared[variable.Source.Name] = key;
@@ -137,6 +140,12 @@ internal sealed partial class PbLowerer {
             continue;
           }
 
+          if (dim.Kind == PbDeclareKind.ReDim && this.SharedFromMain(source, body) is { } shared) {
+            this.Arrays.TryAdd(shared, owner._main.Arrays[shared]);
+            this.DeclaredArrays.TryAdd(source.Name, shared);
+            continue;
+          }
+
           var isArray = source.IsArray || dim.Kind == PbDeclareKind.ReDim;
           // REDIM name(...) without a type is the array another DIM or REDIM gave a type.
           var typed = isArray && source.Type is null && source.Suffix.Length == 0
@@ -154,11 +163,29 @@ internal sealed partial class PbLowerer {
       }
     }
 
+    /// <summary>
+    /// The key of the main program's shared array that a <c>REDIM</c> of a procedure resizes: one the
+    /// procedure declares no array of its own by, <see langword="null"/> otherwise.
+    /// </summary>
+    private string? SharedFromMain(Parsing.PbVariable source, IReadOnlyList<PbStatement> body) {
+      if (this.IsMain || Walk(body).OfType<PbDim>().Any(other => other.Kind is not (PbDeclareKind.ReDim or PbDeclareKind.Shared)
+        && other.Variables.Any(variable => string.Equals(variable.Name, source.Name, StringComparison.OrdinalIgnoreCase))))
+        return null;
+      var mainKey = this.MainArrayKey(source);
+      return owner._main.Arrays.ContainsKey(mainKey) && owner._main.Shared.Contains("()" + mainKey) ? mainKey : null;
+    }
+
+    /// <summary>The key of the main program's array a name of a procedure names: the type the main program declares it with where the name gives none.</summary>
+    private string MainArrayKey(Parsing.PbVariable source)
+      => source.Type is null && source.Suffix.Length == 0 && owner._main.DeclaredArrays.TryGetValue(source.Name, out var declared)
+        ? declared
+        : owner.MainKey(source.Name, source.Suffix, source.Type, source.At);
+
     /// <summary><c>SHARED name</c> in a procedure: the name is the main program's variable or array.</summary>
     private void LinkShared(Parsing.PbVariable source) {
       var key = owner.MainKey(source.Name, source.Suffix, source.Type, source.At);
       if (source.IsArray) {
-        var mainKey = source.Type is null && source.Suffix.Length == 0 && owner._main.DeclaredArrays.TryGetValue(source.Name, out var declared) ? declared : key;
+        var mainKey = this.MainArrayKey(source);
         this.Arrays[mainKey] = owner._main.Arrays.TryGetValue(mainKey, out var array) ? array : throw owner.Unresolved(source.At, $"SHARED names the array '{source.Name}()', which the main program does not declare");
         this.DeclaredArrays[source.Name] = mainKey;
         return;
@@ -180,24 +207,31 @@ internal sealed partial class PbLowerer {
         return;
 
       var element = variable.Type.Stored;
+      // an array laid over memory with DIM AT, or one of the main program an element of which the program takes the address of
+      if (dim.Segment is not null || this.IsMain && owner._addressedArrays.Contains(source.Name) && element.IsNumeric && element.Kind != PbKind.Ext) {
+        this.Arrays[key] = this.LaidOverMemory(source, element, this.IsMain && owner._globalKeys.Contains("()" + key), dim.Segment is null);
+        if (source.Type is not null)
+          this.DeclaredArrays[source.Name] = key;
+        return;
+      }
+
       var rank = Math.Max(Walk(body).OfType<PbDim>().SelectMany(other => other.Variables)
         .Where(other => string.Equals(other.Name, source.Name, StringComparison.OrdinalIgnoreCase)).Max(other => other.Bounds.Count), 1);
+      // a STATIC array of a procedure and a shared one of the main program live in globals, a dynamic one with globals of its bounds
+      var global = dim.Kind == PbDeclareKind.Static && !this.IsMain || this.IsMain && owner._globalKeys.Contains("()" + key);
       var dynamic = dim.Kind == PbDeclareKind.ReDim || source.Bounds.Count == 0
         || Walk(body).OfType<PbDim>().Any(other => other.Kind == PbDeclareKind.ReDim && other.Variables.Any(redim => string.Equals(redim.Name, source.Name, StringComparison.OrdinalIgnoreCase)))
         || source.Bounds.Any(bound => !IsConstant(bound.Upper) || bound.Lower is { } lower && !IsConstant(lower))
-        || owner.PassesToResizer(body, source.Name);
-      // a STATIC array of a procedure and a shared one of the main program live in globals, which the IR never resizes
-      var global = dim.Kind == PbDeclareKind.Static && !this.IsMain || this.IsMain && owner._globalKeys.Contains("()" + key);
-      if (global && dynamic)
-        throw owner.Unsupported(source.At, dim.Kind == PbDeclareKind.Static ? "a STATIC dynamic array" : "a SHARED dynamic array");
+        || owner.PassesToResizer(body, source.Name)
+        || global && this.IsMain && owner.ResizedByAProcedure(source.Name);
       var name = global && !this.IsMain ? this.Signature!.IrName + "_" + source.Name : source.Name;
 
       PbArray array;
       if (dynamic) {
         var variables = new List<(PbSlot, PbSlot)>();
         for (var dimension = 1; dimension <= rank; ++dimension)
-          variables.Add((this.NewBound(source.Name + "_lb" + dimension, 0), this.NewBound(source.Name + "_ub" + dimension, -1)));
-        array = this.NewArray(source.Name, element, rank, [.. variables.Select(pair => ((IrExpr)pair.Item1.Load(), (IrExpr)pair.Item2.Load()))], variables, false, 0);
+          variables.Add((this.NewBound(name + "_lb" + dimension, 0, global), this.NewBound(name + "_ub" + dimension, -1, global)));
+        array = this.NewArray(name, element, rank, [.. variables.Select(pair => ((IrExpr)pair.Item1.Load(), (IrExpr)pair.Item2.Load()))], variables, global, 0, held: global);
       } else {
         var bounds = source.Bounds.Select(bound => (
           (IrExpr)Int32(bound.Lower is { } lower ? owner.ConstantInteger(lower, source.At) : owner._optionBase),
@@ -213,19 +247,37 @@ internal sealed partial class PbLowerer {
         this.DeclaredArrays[source.Name] = key;
     }
 
+    /// <summary>An array laid over memory with <c>DIM ... AT</c>: variables of its bounds and of its segment, which the <c>DIM</c> sets; globals for a shared one.</summary>
+    private PbArray LaidOverMemory(Parsing.PbVariable source, PbType element, bool global, bool allocated) {
+      if (!element.IsNumeric || element.Kind == PbKind.Ext)
+        throw owner.Unsupported(source.At, $"an array of {element} laid over memory with DIM AT");
+      if (source.Bounds.Count == 0)
+        throw owner.Unresolved(source.At, $"DIM AT lays the array '{source.Name}' over memory without its bounds");
+      var name = source.Name;
+      var variables = new List<(PbSlot, PbSlot)>();
+      for (var dimension = 1; dimension <= source.Bounds.Count; ++dimension)
+        variables.Add((this.NewBound(name + "_lb" + dimension, 0, global), this.NewBound(name + "_ub" + dimension, -1, global)));
+      return new PbArray(null, element, variables.Count, [.. variables.Select(pair => ((IrExpr)pair.Item1.Load(), (IrExpr)pair.Item2.Load()))], variables) {
+        Segment = this.NewBound(name + "_seg", 0, global),
+        Allocated = allocated
+      };
+    }
+
     /// <summary>The arrays that hold the elements: one of scalars, or one per field of a record, of a length.</summary>
-    private PbArray NewArray(string name, PbType element, int rank, IReadOnlyList<(IrExpr, IrExpr)> bounds, IReadOnlyList<(PbSlot, PbSlot)>? variables, bool global, int length) {
+    private PbArray NewArray(string name, PbType element, int rank, IReadOnlyList<(IrExpr, IrExpr)> bounds, IReadOnlyList<(PbSlot, PbSlot)>? variables, bool global, int length, bool held = false) {
       if (element.Record is { } record)
         return new PbArray(null, element, rank, bounds, variables) {
-          Fields = record.Ordered.ToDictionary(field => field.Name, field => this.NewArray(name + "_" + field.Name, field.Type, rank, bounds, variables, global, length), StringComparer.OrdinalIgnoreCase)
+          Fields = record.Ordered.ToDictionary(field => field.Name, field => this.NewArray(name + "_" + field.Name, field.Type, rank, bounds, variables, global, length, held), StringComparer.OrdinalIgnoreCase)
         };
       var storageType = IrType.Array(element.Ir);
       var initial = owner.NewStorage(element, Int32(length));
       PbSlot storage;
-      if (global) {
-        var held = new IrGlobal(owner.ModuleName(name), storageType, initial);
-        owner._globals.Add(held);
-        storage = new PbSlot(element, null, held);
+      if (held) {
+        storage = owner.HeldArray(name, element, storageType, initial);
+      } else if (global) {
+        var array = new IrGlobal(owner.ModuleName(name), storageType, initial);
+        owner._globals.Add(array);
+        storage = new PbSlot(element, null, array);
       } else {
         storage = new PbSlot(element, this.NewLocal(name, storageType, initial), null);
       }
@@ -233,7 +285,13 @@ internal sealed partial class PbLowerer {
       return new PbArray(storage, element, rank, bounds, variables);
     }
 
-    private PbSlot NewBound(string name, int value) => new(PbType.Long, this.NewLocal(name, IrType.I32, Int32(value)), null);
+    private PbSlot NewBound(string name, int value, bool global) {
+      if (!global)
+        return new PbSlot(PbType.Long, this.NewLocal(name, IrType.I32, Int32(value)), null);
+      var held = new IrGlobal(owner.ModuleName(name), IrType.I32, Int32(value));
+      owner._globals.Add(held);
+      return new PbSlot(PbType.Long, null, held);
+    }
 
     public IrFunction Function(string name, bool isPublic, IrType returnType, IReadOnlyList<IrLocal> parameters, List<IrStmt> body)
       => new(name, isPublic, returnType, parameters, [.. this._locals], new IrBlock([.. this.Prologue, .. body]));
@@ -270,7 +328,8 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The value a variable of a type starts with: zero, an empty string, a fixed string of spaces, a record of such fields.</summary>
   private IrExpr DefaultValue(PbType type, PbAt at) => type.Kind switch {
-    PbKind.Fixed => new IrStrConst(new string(' ', type.Length)),
+    PbKind.Fixed => new IrStrConst(new string('\0', type.Length)),
+    PbKind.Asciiz => new IrStrConst(""),
     PbKind.String => new IrStrConst(""),
     _ => new IrConst(type.Ir, 0)
   };

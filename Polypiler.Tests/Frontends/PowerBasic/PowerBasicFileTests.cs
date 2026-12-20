@@ -101,6 +101,12 @@ public sealed class PowerBasicFileTests {
   }
 
   [Test]
+  public void Put_OfAnArrayFieldOfTwoDimensions_WritesTheFirstSubscriptFastest() {
+    var (_, _, host) = Run("TYPE T\nm(1, 1) AS BYTE\nEND TYPE\nDIM t AS T\nt.m(1, 0) = 1\nt.m(0, 1) = 2\nr% = 1\nt.m(r%, r%) = 3\nOPEN \"X\" FOR BINARY AS #1\nPUT #1, , t\nCLOSE\n");
+    Assert.That(host.Files["X"], Is.EqualTo(new byte[] { 0, 1, 2, 3 }));
+  }
+
+  [Test]
   public void Path_BackslashesAreTheHostsSlashes() {
     var (output, _, host) = Run("OPEN \"D\\X.TXT\" FOR OUTPUT AS #1\nPRINT #1, 1\nCLOSE\nOPEN \"D\\X.TXT\" FOR INPUT AS #1\nINPUT #1, a\nPRINT a\nKILL \"D\\Y\"\n", host => {
       host.AddDirectory("D");

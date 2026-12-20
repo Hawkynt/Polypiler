@@ -27,7 +27,10 @@ internal sealed partial class PbLowerer {
   private bool _traps;
 
   /// <summary>The variables of the state machine of a body that handles errors.</summary>
-  private sealed record PbTrapState(IrLocal Handler, IrLocal At, IrLocal Next, IrLocal FaultAt, IrLocal FaultNext);
+  private sealed record PbTrapState(IrLocal Handler, IrLocal At, IrLocal Next, IrLocal FaultAt, IrLocal FaultNext, IrLocal Far);
+
+  /// <summary>The <c>ERR</c> an <c>EXIT FAR</c> throws with, which no error of PowerBASIC has.</summary>
+  private static IrConst FarCode => new(IrType.I16, -32768);
 
   /// <summary>The trap state of the body being lowered, <see langword="null"/> for one without <c>ON ERROR</c> or <c>RESUME</c>.</summary>
   private PbTrapState? _trap;
@@ -43,7 +46,7 @@ internal sealed partial class PbLowerer {
   private PbSlot? _errorLine;
 
   /// <summary>Whether a statement is one of error handling, which needs a state machine.</summary>
-  private static bool IsTrapStatement(PbStatement statement) => statement is PbOnError or PbResume;
+  private static bool IsTrapStatement(PbStatement statement) => statement is PbOnError or PbResume or PbExitFar { Label: not null };
 
   /// <summary>Whether a program handles errors.</summary>
   private static bool HandlesErrors(IReadOnlyList<PbStatement> statements)
@@ -54,16 +57,23 @@ internal sealed partial class PbLowerer {
     if (!Walk(statements).Any(IsTrapStatement))
       return null;
     IrLocal Local(string name) => this._scope.NewLocal(name, IrType.I32, Int32(0));
-    return new(Local("PlyHandler"), Local("PlyAt"), Local("PlyNext"), Local("PlyFaultAt"), Local("PlyFaultNext"));
+    return new(Local("PlyHandler"), Local("PlyAt"), Local("PlyNext"), Local("PlyFaultAt"), Local("PlyFaultNext"), Local("PlyFar"));
   }
 
   /// <summary>The loop of a state machine that handles errors: the switch in a try whose catch goes on at the handler.</summary>
   private IrStmt TrapLoop(PbTrapState trap, IrLocal state, IrStmt sections) {
+    // EXIT FAR goes on where this body's EXIT FAR AT set, else it passes every handler by
     List<IrStmt> Handle() => [
-      new IrIf(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(trap.Handler), Int32(0)), new IrBlock([new IrRethrow()]), null),
-      new IrAssign(trap.FaultAt, new IrLocalRef(trap.At)),
-      new IrAssign(trap.FaultNext, new IrLocalRef(trap.Next)),
-      new IrAssign(state, new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(trap.Handler), Int32(-1)), new IrLocalRef(trap.Next), new IrLocalRef(trap.Handler)))
+      new IrIf(new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, this.ErrorCode.Load()), Int32(FarCode.Value)), new IrBlock([
+        new IrIf(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(trap.Far), Int32(0)), new IrBlock([new IrRethrow()]), null),
+        this.ErrorCode.Store(new IrConst(IrType.I16, 0)),
+        new IrAssign(state, new IrLocalRef(trap.Far))
+      ]), new IrBlock([
+        new IrIf(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(trap.Handler), Int32(0)), new IrBlock([new IrRethrow()]), null),
+        new IrAssign(trap.FaultAt, new IrLocalRef(trap.At)),
+        new IrAssign(trap.FaultNext, new IrLocalRef(trap.Next)),
+        new IrAssign(state, new IrConditional(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(trap.Handler), Int32(-1)), new IrLocalRef(trap.Next), new IrLocalRef(trap.Handler)))
+      ]))
     ];
     return new IrWhile(Truth(true), new IrBlock([new IrTry(new IrBlock([sections]), this.ErrorClauses(Handle), null)]));
   }
@@ -110,6 +120,9 @@ internal sealed partial class PbLowerer {
         machine.Here.Add(new IrAssign(trap.Handler, Int32(onError.ResumeNext ? -1 : onError.Label is { } label ? this.LabelId(label, onError.At) : 0)));
         machine.Here.Add(this.ErrorCode.Store(new IrConst(IrType.I16, 0)));
         break;
+      case PbExitFar far:
+        machine.Here.Add(new IrAssign(trap.Far, Int32(this.LabelId(far.Label!, far.At))));
+        break;
       default: {
         var resume = (PbResume)statement;
         var here = machine.Here;
@@ -131,8 +144,14 @@ internal sealed partial class PbLowerer {
     }
   }
 
-  /// <summary><c>ERROR n</c> and <c>ERRCLEAR</c>, which need no state machine.</summary>
+  /// <summary><c>ERROR n</c>, <c>ERRCLEAR</c> and <c>EXIT FAR</c>, which need no state machine.</summary>
   private void ErrorStatement(PbStatement statement, List<IrStmt> into) {
+    if (statement is PbExitFar) {
+      into.Add(this.ErrorCode.Store(FarCode));
+      into.Add(new IrThrow(new IrNew(IrExceptionClass.Reference, IrExceptionClass.Constructor(IrExceptionClass.Exception, 0), [])));
+      return;
+    }
+
     if (statement is PbRaise raise) {
       var code = this.Converted(this.Expression(raise.Code), PbType.Long, raise.At);
       into.AddRange(this.TakePending());

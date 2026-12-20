@@ -90,7 +90,7 @@ internal sealed partial class PbLowerer {
   private static bool Jumps(IReadOnlyList<PbStatement> statements, List<string> loops) {
     foreach (var statement in statements) {
       switch (statement) {
-        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump or PbOnError or PbResume:
+        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump or PbJumpTo or PbOnError or PbResume or PbExitFar { Label: not null }:
           return true;
         case PbExit { Kind: "FOR" or "DO" } exit when loops.Count == 0 || loops[^1] != exit.Kind:
           return true;
@@ -256,6 +256,9 @@ internal sealed partial class PbLowerer {
       case PbBitStatement bit:
         this.BitStatement(bit, into);
         break;
+      case PbField field:
+        this.Field(field, into);
+        break;
       case PbArrayStatement array:
         this.ArrayStatement(array, into);
         break;
@@ -265,12 +268,15 @@ internal sealed partial class PbLowerer {
       case PbRuntimeStatement runtime:
         this.RuntimeStatement(runtime, into);
         break;
+      case PbDefSeg defSeg:
+        this.DefSeg(defSeg, into);
+        break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
-      case PbRaise or PbErrClear:
+      case PbRaise or PbErrClear or PbExitFar:
         this.ErrorStatement(statement, into);
         break;
-      case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbKill or PbRename:
+      case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbSetEof or PbKill or PbRename:
         this.FileStatement(statement, into);
         break;
       case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
@@ -324,17 +330,22 @@ internal sealed partial class PbLowerer {
       return;
     }
 
+    if (this.Poke(call, into))
+      return;
+
     if (this.ProcedureOf(call.Name) is not { } procedure)
       throw _unimportedStatements.Contains(call.Name) ? this.Unsupported(call.At, call.Name.ToUpperInvariant()) : this.Unresolved(call.At, $"the SUB '{call.Name}' is not defined");
-    var value = this.Call(procedure, call.Arguments, call.At);
+    var after = new List<IrStmt>();
+    var value = this.Call(procedure, call.Arguments, call.At, after);
     into.AddRange(this.TakePending());
     into.Add(new IrExprStmt(value.Expr));
+    into.AddRange(after);
   }
 
   /// <summary>Statements of PowerBASIC's screen, sound and machine that the frontend does not import yet.</summary>
   private static readonly HashSet<string> _unimportedStatements = new(StringComparer.OrdinalIgnoreCase) {
     "CLS", "COLOR", "LOCATE", "BEEP", "SOUND", "PLAY", "SCREEN", "WIDTH", "VIEW", "WINDOW", "PALETTE", "PSET", "PRESET", "CIRCLE",
-    "DRAW", "PAINT", "KEY", "DELAY", "SLEEP", "POKE", "OUT", "WAIT", "SHELL", "CHDIR", "MKDIR", "RMDIR", "NAME", "FILES", "RANDOMIZE",
+    "DRAW", "PAINT", "KEY", "DELAY", "SLEEP", "OUT", "WAIT", "SHELL", "CHDIR", "MKDIR", "RMDIR", "NAME", "FILES", "RANDOMIZE",
     "MTIMER", "PCOPY", "BLOAD", "BSAVE", "CHAIN", "RUN", "LPRINT", "TRON", "TROFF", "ARRAY", "STRIG", "PEN", "COM", "TIMER"
   };
 
@@ -575,7 +586,7 @@ internal sealed partial class PbLowerer {
         machine.Place(this.LabelId(label.Name, at));
         machine.Here.AddRange(this.LineLabel(label.Name));
         break;
-      case PbOnError or PbResume:
+      case PbOnError or PbResume or PbExitFar { Label: not null }:
         this.FlatTrap(statement);
         break;
       case PbGoTo jump:
@@ -599,6 +610,10 @@ internal sealed partial class PbLowerer {
         ]);
         break;
       }
+
+      case PbJumpTo jump:
+        this.JumpTo(jump, machine);
+        break;
 
       case PbOnJump jump: {
         var here = machine.Here;
@@ -763,7 +778,7 @@ internal sealed partial class PbLowerer {
     if (length is IrConst { Value: <= 0 })
       return Intrinsic(IrIntrinsicOp.ArrayOf, type);
     this._newStrings ??= this.ModuleName("PlyNewStrings");
-    return new IrCall(this._newStrings, type, [length, new IrStrConst(element.Kind == PbKind.Fixed ? new string(' ', element.Length) : "")]);
+    return new IrCall(this._newStrings, type, [length, new IrStrConst(element.Kind == PbKind.Fixed ? new string('\0', element.Length) : "")]);
   }
 
   private string? _newStrings;
@@ -813,6 +828,10 @@ internal sealed partial class PbLowerer {
       var array = (variable.Type is null ? this.ArrayOf(variable.Name, variable.Suffix) : this._scope.Arrays.GetValueOrDefault(PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)))) ?? throw this.Unresolved(variable.At, $"the array '{variable.Name}' is not declared");
       if (array.Variables is not { } bounds)
         continue;
+      if (array is { Segment: not null, Allocated: false } && dim.Segment is null)
+        throw this.Unsupported(variable.At, "REDIM of an array laid over memory with DIM AT");
+      if (array.Allocated && dim.Preserve)
+        throw this.Unsupported(variable.At, "REDIM PRESERVE of an array an element of which the program takes the address of");
       if (variable.Bounds.Count != array.Rank)
         throw this.Unresolved(variable.At, $"the array '{variable.Name}' has {array.Rank} dimension(s), not {variable.Bounds.Count}");
 
@@ -828,6 +847,13 @@ internal sealed partial class PbLowerer {
       }
 
       var length = array.Bounds.Select(pair => Length(pair.Lower, pair.Upper)).Aggregate(Multiply);
+      if (array.Segment is { } segment) {
+        var at = dim.Segment is { } laid ? this.Converted(this.Expression(laid), PbType.Long, dim.At) : this.Allocation(array, length);
+        into.AddRange(this.TakePending());
+        into.Add(segment.Store(at));
+        continue;
+      }
+
       foreach (var leaf in array.Leaves)
         this.Allocate(leaf, length, dim.Preserve, variable.At, into);
     }
@@ -874,6 +900,12 @@ internal sealed partial class PbLowerer {
   private void Erase(PbErase erase, List<IrStmt> into) {
     foreach (var name in erase.Names) {
       var array = this.ArrayOf(name.Name, name.Suffix) ?? throw this.Unresolved(erase.At, $"ERASE names '{name.Name}{name.Suffix}', which is no array");
+      // ERASE of an array laid over memory unmaps it: the memory is not the program's to free or to zero;
+      // one that lies in memory for its address gets zeroed bytes of its own
+      if (array.Segment is { } segment) {
+        into.Add(segment.Store(array.Allocated ? this.Allocation(array, array.Bounds.Select(pair => Length(pair.Lower, pair.Upper)).Aggregate(Multiply)) : Int32(0)));
+        continue;
+      }
       if (array.Variables is { } bounds) {
         foreach (var leaf in array.Leaves)
           into.Add(leaf.Storage.Store(this.NewStorage(leaf.Element, Int32(0))));

@@ -11,8 +11,13 @@ internal readonly record struct PbAt(string File, int Line);
 
 internal abstract record PbNode(PbAt At);
 
-/// <summary>A type as written after <c>AS</c>: a keyword or the name of a <c>TYPE</c>, with the length of a fixed-length <c>STRING * n</c>.</summary>
-internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(At);
+/// <summary>A type as written after <c>AS</c>: a keyword or the name of a <c>TYPE</c>, with the length of a fixed-length <c>STRING * n</c>, and <c>PTR</c> after it for a pointer to it.</summary>
+internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(At) {
+
+  /// <summary>Whether the type is a pointer to the type named: <c>AS INTEGER PTR</c>.</summary>
+  public bool IsPointer { get; init; }
+
+}
 
 /// <summary>The bounds of one dimension of an array: <c>upper</c> or <c>lower TO upper</c>.</summary>
 internal sealed record PbBound(PbExpr? Lower, PbExpr Upper);
@@ -37,7 +42,15 @@ internal abstract record PbStatement(PbAt At) : PbNode(At);
 internal enum PbDeclareKind { Dim, Static, Local, Shared, ReDim }
 
 /// <summary>A declaration of variables; <see cref="Shared"/> is <c>DIM SHARED</c>, <see cref="Preserve"/> <c>REDIM PRESERVE</c>.</summary>
-internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IReadOnlyList<PbVariable> Variables, PbAt At) : PbStatement(At);
+internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IReadOnlyList<PbVariable> Variables, PbAt At) : PbStatement(At) {
+
+  /// <summary>The segment of memory <c>DIM ... AT</c> lays the array over, <see langword="null"/> for an array of its own.</summary>
+  public PbExpr? Segment { get; init; }
+
+}
+
+/// <summary><c>DEF SEG [= segment]</c>: the segment <c>PEEK</c> and <c>POKE</c> reach, 0 without one.</summary>
+internal sealed record PbDefSeg(PbExpr? Segment, PbAt At) : PbStatement(At);
 
 /// <summary>An equate, <c>%NAME = value</c>.</summary>
 internal sealed record PbEquate(string Name, PbExpr Value, PbAt At) : PbStatement(At);
@@ -78,10 +91,16 @@ internal sealed record PbGoSub(string Label, PbAt At) : PbStatement(At);
 internal sealed record PbReturn(PbAt At) : PbStatement(At);
 
 /// <summary><c>ON n GOTO l1, l2, …</c> or <c>ON n GOSUB …</c>.</summary>
+/// <summary><c>GOTO DWORD address</c> and <c>GOSUB DWORD address</c>: a jump to the label whose <c>CODEPTR32</c> the address is.</summary>
+internal sealed record PbJumpTo(PbExpr Address, bool GoSub, PbAt At) : PbStatement(At);
+
 internal sealed record PbOnJump(PbExpr Selector, IReadOnlyList<string> Labels, bool GoSub, PbAt At) : PbStatement(At);
 
 /// <summary><c>ON ERROR GOTO label</c>, <c>ON ERROR GOTO 0</c> (<see cref="Label"/> <see langword="null"/>) or <c>ON ERROR RESUME NEXT</c>.</summary>
 internal sealed record PbOnError(string? Label, bool ResumeNext, PbAt At) : PbStatement(At);
+
+/// <summary><c>EXIT FAR AT label</c>, which sets where a later <c>EXIT FAR</c> goes on, and <c>EXIT FAR</c>, which goes there out of every procedure called since (no label).</summary>
+internal sealed record PbExitFar(string? Label, PbAt At) : PbStatement(At);
 
 /// <summary>Where <c>RESUME</c> goes on: the statement that failed, the one after it, or a label.</summary>
 internal enum PbResumeKind { Same, Next, Label }
@@ -170,6 +189,17 @@ internal sealed record PbArrayStatement(bool Scan, PbName Array, PbExpr? Start, 
 /// <summary>A clause of <c>ARRAY SORT</c> or <c>ARRAY SCAN</c>: <c>FROM a TO b</c>, <c>DESCEND</c>, <c>TAGARRAY t(s)</c>, <c>TO v</c> or a relation and its match.</summary>
 internal sealed record PbArrayOption(string Kind, PbExpr? Value, PbExpr? Other);
 
+/// <summary><c>FIELD #n, width AS name$, ...</c>: windows on the record of a file that a bare <c>GET</c> and <c>PUT</c> move.</summary>
+internal sealed record PbField(PbExpr File, IReadOnlyList<PbFieldItem> Items, PbAt At) : PbStatement(At);
+
+/// <summary>A window of <c>FIELD</c>: its width and the string variable it is.</summary>
+internal sealed class PbFieldItem(PbExpr width, PbExpr target) {
+
+  public PbExpr Width { get; } = width;
+
+  public PbExpr Target { get; } = target;
+}
+
 /// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c> of one bit of an integer.</summary>
 internal sealed record PbBitStatement(string Operation, PbExpr Target, PbExpr Bit, PbAt At) : PbStatement(At);
 
@@ -196,6 +226,9 @@ internal sealed record PbSeek(PbExpr File, PbExpr Position, PbAt At) : PbStateme
 
 /// <summary><c>KILL path</c>.</summary>
 internal sealed record PbKill(PbExpr Path, PbAt At) : PbStatement(At);
+
+/// <summary><c>SETEOF #n</c>: the file ends where the program is in it.</summary>
+internal sealed record PbSetEof(PbExpr File, PbAt At) : PbStatement(At);
 
 /// <summary><c>NAME old AS new</c>.</summary>
 internal sealed record PbRename(PbExpr From, PbExpr To, PbAt At) : PbStatement(At);
@@ -238,7 +271,12 @@ internal sealed record PbUnsupported(string Construct, PbAt At) : PbStatement(At
 internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, string Suffix, IReadOnlyList<PbParameter> Parameters, PbTypeRef? Returns, bool IsStatic, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
 
 /// <summary><c>TYPE name … END TYPE</c>.</summary>
-internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At);
+internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At) {
+
+  /// <summary>Whether it is a <c>UNION</c>, whose fields all start at its first byte.</summary>
+  public bool IsUnion { get; init; }
+
+}
 
 /// <summary><c>DECLARE SUB|FUNCTION …</c>: nothing the lowering needs, the procedure itself is in the source.</summary>
 internal sealed record PbDeclare(string Name, PbAt At) : PbStatement(At);
@@ -273,7 +311,11 @@ internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExp
 
 internal sealed record PbBinary(PbExpr Left, string Operator, PbExpr Right, PbAt At) : PbExpr(At);
 
-internal sealed record PbParenthesized(PbExpr Inner, PbAt At) : PbExpr(At);
+/// <summary>An expression in parentheses, or an argument written <c>BYVAL</c>, which is passed as a value however the parameter is declared.</summary>
+internal sealed record PbParenthesized(PbExpr Inner, PbAt At, bool ByVal = false) : PbExpr(At);
+
+/// <summary><c>@p</c> and <c>@p[index]</c>: what a pointer points at, or the element <c>index</c> targets after it.</summary>
+internal sealed record PbDeref(PbName Pointer, PbExpr? Index, PbAt At) : PbExpr(At);
 
 #endregion
 

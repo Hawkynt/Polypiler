@@ -286,7 +286,7 @@ internal sealed class PbLexer {
         }
       }
 
-      if ("()=<>+-*/\\^&,.:;#[]".Contains(c, StringComparison.Ordinal)) {
+      if ("()=<>+-*/\\^&,.:;#[]@".Contains(c, StringComparison.Ordinal)) {
         tokens.Add(Make(PbTokenKind.Symbol, c.ToString(), at));
         statementStart = c == ':';
         ++at;

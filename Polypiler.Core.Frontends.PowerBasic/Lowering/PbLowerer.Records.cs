@@ -37,7 +37,7 @@ internal sealed partial class PbLowerer {
     if (target is not PbName { Suffix: "" } root || root.Name.StartsWith('%'))
       return null;
     var declared = this.IsVariable(root) || !this._scope.IsMain && this._main.Variables.ContainsKey(this.KeyOf(this._main, root.Name, root.Suffix));
-    return declared && this.PlaceOf(root) is { Fields: not null } ? null : new PbName(root.Name + "." + name, member.Suffix, root.At);
+    return declared && this.PlaceOf(root) is { Fields: not null } or { Type.Overlaid: not null } ? null : new PbName(root.Name + "." + name, member.Suffix, root.At);
   }
 
   /// <summary><c>a = b</c> or <c>a &lt;&gt; b</c> of two records of one <c>TYPE</c>: whether their bytes are the same.</summary>
@@ -45,7 +45,7 @@ internal sealed partial class PbLowerer {
     var right = this.RecordPlace(binary.Right) ?? throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a record and a value");
     if (!ReferenceEquals(left.Type.Record, right.Type.Record))
       throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type.Record!.Name} and a {right.Type.Record!.Name}");
-    IrExpr Image(PbPlace record) => Leaves(record).Select(this.Bytes).Aggregate(Concat);
+    IrExpr Image(PbPlace record) => Leaves(record).Select(leaf => this.Bytes(leaf)).Aggregate(Concat);
     var same = new IrBinary(IrBinaryOp.Equal, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Image(left), Image(right)), Int32(0));
     return Comparison(binary.Operator == "=" ? same : new IrUnary(IrUnaryOp.LogicalNot, same));
   }
@@ -61,7 +61,9 @@ internal sealed partial class PbLowerer {
   }
 
   private static int SizeOfRecord(PbRecord record)
-    => record.Ordered.Sum(field => field.Type.Record is { } inner ? SizeOfRecord(inner) : SizeOfStored(field.Type));
+    => record.Union?.Length ?? record.Ordered.Sum(field => SizeOfField(field.Type));
+
+  private static int SizeOfField(PbType type) => type.Record is { } inner ? SizeOfRecord(inner) : SizeOfStored(type);
 
   /// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c>: one bit of an integer; a bit outside its width changes nothing.</summary>
   private void BitStatement(PbBitStatement bit, List<IrStmt> into) {

@@ -110,6 +110,9 @@ internal sealed partial class PbLowerer {
       case PbSeek seek:
         this.Helper(into, "PlySeek", this.FileNumber(seek.File), new(this.Index(seek.Position), PbType.Long));
         return;
+      case PbSetEof end:
+        this.Helper(into, "PlySetEof", this.FileNumber(end.File));
+        return;
       case PbKill kill:
         this.Helper(into, "PlyKill", this.String(kill.Path));
         return;
@@ -168,15 +171,18 @@ internal sealed partial class PbLowerer {
   private void RecordIo(PbRecordIo io, List<IrStmt> into) {
     var file = this.FileNumber(io.File);
     var record = io.Record is { } number ? new PbValue(this.Index(number), PbType.Long) : new PbValue(Int32(0), PbType.Long);
-    if (io.Variable is null)
-      throw this.Unsupported(io.At, io.Put ? "PUT without a variable (FIELD)" : "GET without a variable (FIELD)");
+    if (io.Variable is null) {
+      this.FieldIo(io, file, record, into);
+      return;
+    }
+
     var place = this.Target(io.Variable);
     var leaves = Leaves(place).ToList();
     // An EXT is ten bytes of the 8087's format, which no type of the IR holds.
     if (leaves.Any(leaf => leaf.Type.Kind == PbKind.Ext))
       throw this.Unsupported(io.At, "GET or PUT of an EXT");
     if (io.Put) {
-      var bytes = leaves.Select(this.Bytes).Aggregate(Concat);
+      var bytes = leaves.Select(leaf => this.Bytes(leaf)).Aggregate(Concat);
       this.Helper(into, "PlyPut", file, record, new(bytes, PbType.String));
       return;
     }
@@ -198,16 +204,19 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>The bytes a value of a type takes in a record.</summary>
-  private static int SizeOfStored(PbType type) => type.Kind == PbKind.Fixed ? type.Length : SizeOf(type);
+  private static int SizeOfStored(PbType type) => type.IsSized ? type.Length : SizeOf(type);
 
   /// <summary>The bytes of a value as a record holds them, as a string of one character per byte.</summary>
-  private IrExpr Bytes(PbPlace leaf) {
-    var value = new PbValue(leaf.Load(), leaf.Type);
-    return leaf.Type.Kind switch {
+  private IrExpr Bytes(PbPlace leaf) => this.Bytes(new PbValue(leaf.Load(), leaf.Type));
+
+  /// <summary>The bytes of a value of its type as a record holds them.</summary>
+  private IrExpr Bytes(PbValue value) {
+    return value.Type.Kind switch {
       PbKind.String or PbKind.Fixed => value.Expr,
+      PbKind.Asciiz => this.CallHelper("PlyFixNul", value, new(Int32(value.Type.Length), PbType.Long)).Expr,
       PbKind.Single => this.CallHelper("PlyMk", new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I32, value.Expr)), PbType.Quad), new(Int32(4), PbType.Long)).Expr,
       PbKind.Double => this.CallHelper("PlyMk", new(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, value.Expr), PbType.Quad), new(Int32(8), PbType.Long)).Expr,
-      _ => this.CallHelper("PlyMk", value, new(Int32(SizeOf(leaf.Type)), PbType.Long)).Expr
+      _ => this.CallHelper("PlyMk", value, new(Int32(SizeOf(value.Type)), PbType.Long)).Expr
     };
   }
 
@@ -218,6 +227,8 @@ internal sealed partial class PbLowerer {
     return type.Kind switch {
       PbKind.String => text,
       PbKind.Fixed => new(Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, bytes, Int32(offset), Int32(type.Length)), type),
+      // PB-Compiler's build reads all n bytes of a field that holds no NUL
+      PbKind.Asciiz => new(this.CallHelper("PlyAsciiz", new(Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, bytes, Int32(offset), Int32(type.Length)), PbType.String), new(Int32(type.Length + 1), PbType.Long)).Expr, type),
       PbKind.Byte => Integer(1, false),
       PbKind.Integer => Integer(2, true),
       PbKind.Word => Integer(2, false),

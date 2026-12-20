@@ -16,11 +16,12 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.PowerBasic;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/pb/fe-pb-programs.feature</c> (#2348) and <c>fe-pb-input.feature</c>
-/// (#2353): a fixture program translated by the executable, its C# compiled and started - with a file as its
-/// standard input - and a line of PowerBASIC imported and run on the IR interpreter or refused.
+/// The steps of <c>tests/features/lang/pb/fe-pb-programs.feature</c> (#2348), <c>fe-pb-input.feature</c>
+/// (#2353) and the other PowerBASIC features of the frontend: a fixture program translated by the
+/// executable, its C# compiled and started - with a file as its standard input - and a line of
+/// PowerBASIC imported and run on the IR interpreter or refused.
 /// </summary>
-[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#"), Scope(Feature = "PowerBASIC keyboard input"), Scope(Feature = "PowerBASIC run-time functions"), Scope(Feature = "PowerBASIC string and environment functions"), Scope(Feature = "PowerBASIC statements and operators of the differential battery")]
+[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#"), Scope(Feature = "PowerBASIC keyboard input"), Scope(Feature = "PowerBASIC run-time functions"), Scope(Feature = "PowerBASIC string and environment functions"), Scope(Feature = "PowerBASIC statements and operators of the differential battery"), Scope(Feature = "PowerBASIC low-level constructs")]
 public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
 
   private string _program = "";

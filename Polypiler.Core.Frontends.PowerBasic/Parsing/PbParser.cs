@@ -71,9 +71,9 @@ internal sealed partial class PbParser {
   private static readonly HashSet<string> _unimported = new(StringComparer.OrdinalIgnoreCase) {
     "OPEN", "CLOSE", "KILL", "INPUT", "LINE", "WRITE", "GET", "PUT", "GET$", "PUT$", "SEEK", "LOCK", "UNLOCK", "FIELD", "LSET", "RSET", "RESET",
     "NAME", "CHDIR", "MKDIR", "RMDIR", "CHDRIVE", "FILES", "LOCATE", "COLOR", "CLS", "BEEP", "SOUND", "PLAY", "SCREEN", "PSET",
-    "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKE", "POKEI", "POKEL",
-    "POKE$", "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
-    "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "REG", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL", "UNION",
+    "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKEI", "POKEL",
+    "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
+    "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "REG", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL",
     "CLEAR", "TRON", "TROFF", "MOUSE"
   };
 
@@ -236,6 +236,8 @@ internal sealed partial class PbParser {
 
   private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables) => new(kind, shared, preserve, variables, At(keyword));
 
+  private static PbDim DimAt(PbToken keyword, bool shared, PbVariable variable, PbExpr segment) => new(PbDeclareKind.Dim, shared, false, [variable], At(keyword)) { Segment = segment };
+
   private static PbVariable Variable(PbToken name, PbDimensions? dimensions, PbAsClause? type)
     => new(name.Text, name.Suffix, dimensions?.Bounds ?? [], dimensions is not null, type?.Type, type?.Shared == true, At(name));
 
@@ -295,6 +297,9 @@ internal sealed partial class PbParser {
 
   private PbTypeDeclaration TypeDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "TYPE has no END TYPE") : new(name.Text, fields, At(start));
+
+  private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
+    => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
 
   /// <summary>The statements of a block, which ends at its closing words or, where they are missing, at the end of the source with an error at the line it starts on.</summary>
   private static List<PbStatement> Block(PbToken start, List<List<PbStatement>> lines, PbToken end, string closer)

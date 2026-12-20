@@ -33,14 +33,28 @@ internal sealed class PbSlot(PbType type, IrLocal? local, IrGlobal? global) {
   /// <summary>The variables of the fields of a record, <see langword="null"/> for a scalar.</summary>
   public IReadOnlyDictionary<string, PbSlot>? Fields { get; init; }
 
-  public IrExpr Load() => this.Local is { IsReference: true } reference ? new IrRefLoad(reference) : this.Local is { } local ? new IrLocalRef(local) : new IrGlobalRef(this.Global!);
+  /// <summary>The field of the module's object that holds the value in <see cref="Global"/>: the elements of a dynamic array that lives in a global.</summary>
+  public IrField? Held { get; init; }
 
-  public IrStmt Store(IrExpr value) => this.Local is { IsReference: true } reference ? new IrRefStore(reference, value) : this.Local is { } local ? new IrAssign(local, value) : new IrGlobalAssign(this.Global!, value);
+  /// <summary>The bytes in memory that hold the value of a variable whose address the program takes.</summary>
+  public PbPlace? Memory { get; init; }
+
+  public IrExpr Load() => this.Memory is { } memory ? memory.Load()
+    : this.Local is { IsReference: true } reference ? new IrRefLoad(reference)
+    : this.Local is { } local ? new IrLocalRef(local)
+    : this.Held is { } field ? new IrFieldLoad(new IrGlobalRef(this.Global!), field)
+    : new IrGlobalRef(this.Global!);
+
+  /// <summary>Writes the variable; one in memory is written through its place, which <see cref="Memory"/> is.</summary>
+  public IrStmt Store(IrExpr value) => this.Local is { IsReference: true } reference ? new IrRefStore(reference, value)
+    : this.Local is { } local ? new IrAssign(local, value)
+    : this.Held is { } field ? new IrFieldStore(new IrGlobalRef(this.Global!), field, value)
+    : new IrGlobalAssign(this.Global!, value);
 
 }
 
 /// <summary>
-/// An array: the variable that holds its elements in one IR array, row by row, its element type, and the
+/// An array: the variable that holds its elements in one IR array, the first subscript fastest, its element type, and the
 /// bounds of each dimension - constants for an array declared with constant bounds and never resized,
 /// variables otherwise.
 /// </summary>
@@ -62,6 +76,12 @@ internal sealed class PbArray(PbSlot? storage, PbType element, int rank, IReadOn
 
   /// <summary>The variables of the bounds of a dynamic array, <see langword="null"/> for one of constant bounds.</summary>
   public IReadOnlyList<(PbSlot Lower, PbSlot Upper)>? Variables { get; } = variables;
+
+  /// <summary>The variable of the segment of an array laid over memory with <c>DIM ... AT</c>, <see langword="null"/> for one with elements of its own.</summary>
+  public PbSlot? Segment { get; init; }
+
+  /// <summary>Whether the array lies in memory because the program takes the address of an element: its <c>DIM</c> allocates its bytes.</summary>
+  public bool Allocated { get; init; }
 
 }
 
@@ -138,9 +158,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (this._newStrings is { } newStrings)
       functions.Add(this.NewStringsFunction(newStrings));
     functions.AddRange(this._hostFunctions.Values);
+    var types = this.HoldArrays(functions);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
     return new IrModule(name, functions, constants) {
-      Globals = [.. this._globals]
+      Globals = [.. this._globals],
+      Types = types
     };
   }
 
@@ -166,6 +188,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         for (var letter = char.ToUpperInvariant(from); letter <= char.ToUpperInvariant(to); ++letter)
           this._defaults[letter - 'A'] = PbType.OfDefType(def.Type);
 
+    this.CollectFields(statements);
     this._scope = this._main;
     foreach (var equate in statements.OfType<PbEquate>()) {
       var value = this.Expression(equate.Value);
@@ -200,8 +223,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       foreach (var variable in dim.Variables.Where(variable => variable.Type is not null))
         this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
     this.FindGlobals(main, procedures);
+    this.FindAddressed(statements);
     this._usesFiles = OpensFiles(statements);
-    this._traps = HandlesErrors(statements);
+    this._traps = HandlesErrors(statements) || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);
     this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn) || UsesCursor(statements);
     this._main.Declare(main);
     this.CollectData(statements);
@@ -210,6 +234,16 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The key of a name of the main program: its own type, else the type the main program declares it with, else its default.</summary>
   private string MainKey(string name, string suffix, PbTypeRef? type, PbAt at)
     => type is null && suffix.Length == 0 && this._mainDeclared.TryGetValue(name, out var key) ? key : PbScope.Key(name, this.TypeOf(name, suffix, type, at));
+
+  /// <summary>The names a <c>REDIM</c> of a procedure resizes: a shared array of the main program of such a name is a dynamic one.</summary>
+  private readonly HashSet<string> _resizedByProcedures = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The bodies of the procedures, whose calls may pass a shared array of the main program to a procedure that resizes it.</summary>
+  private readonly List<IReadOnlyList<PbStatement>> _passedToResizers = [];
+
+  /// <summary>Whether a procedure resizes a shared array of the main program, by a <c>REDIM</c> or by passing it to a procedure that resizes it.</summary>
+  private bool ResizedByAProcedure(string name)
+    => this._resizedByProcedures.Contains(name) || this._passedToResizers.Any(body => this.PassesToResizer(body, name));
 
   /// <summary>The main program's variables and arrays that live in globals: declared <c>SHARED</c>, named by a procedure's <c>SHARED</c>, or named in a <c>DEF FN</c>.</summary>
   private void FindGlobals(List<PbStatement> main, List<PbProcedure> procedures) {
@@ -221,6 +255,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       foreach (var dim in Walk(procedure.Body).OfType<PbDim>().Where(dim => dim.Kind == PbDeclareKind.Shared))
         foreach (var variable in dim.Variables)
           Add(variable, variable.IsArray);
+      foreach (var redim in Walk(procedure.Body).OfType<PbDim>().Where(dim => dim.Kind == PbDeclareKind.ReDim))
+        this._resizedByProcedures.UnionWith(redim.Variables.Select(variable => variable.Name));
+      this._passedToResizers.Add(procedure.Body);
       if (!procedure.IsDefFn)
         continue;
       var parameters = procedure.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -251,7 +288,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         continue;
       }
 
-      // an array field: one field per element, row by row
+      // an array field: one field per element, the first subscript fastest, as PowerBASIC lays them out
       if (variable.Bounds.Count == 0)
         throw this.Unresolved(variable.At, $"the array field '{variable.Name}' of the TYPE '{declaration.Name}' has no bounds");
       var bounds = variable.Bounds.Select(bound => (Lower: bound.Lower is { } lower ? this.ConstantInteger(lower, variable.At) : this._optionBase, Upper: this.ConstantInteger(bound.Upper, variable.At))).ToList();
@@ -259,17 +296,17 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       if (count is < 1 or > MaxArrayField)
         throw this.Unsupported(variable.At, $"an array field of {count} elements (a TYPE holds 1 to {MaxArrayField} here)");
       var names = new List<string>();
-      void Elements(int dimension, string prefix) {
-        if (dimension == bounds.Count) {
-          names.Add(variable.Name + "(" + prefix + ")");
+      void Elements(int dimension, string suffix) {
+        if (dimension < 0) {
+          names.Add(variable.Name + "(" + suffix + ")");
           return;
         }
 
         for (var index = bounds[dimension].Lower; index <= bounds[dimension].Upper; ++index)
-          Elements(dimension + 1, prefix.Length == 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : prefix + "," + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+          Elements(dimension - 1, suffix.Length == 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + suffix);
       }
 
-      Elements(0, "");
+      Elements(bounds.Count - 1, "");
       foreach (var name in names) {
         record.Fields[name] = type;
         record.Ordered.Add((name, type));
@@ -278,23 +315,34 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       record.Arrays[variable.Name] = new PbArrayField(type, [.. bounds.Select(bound => ((long)bound.Lower, (long)bound.Upper))], names);
     }
 
+    if (declaration.IsUnion)
+      this.Overlay(record);
     this._records[declaration.Name] = record;
   }
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    // a pointer is the DWORD of a segment and an offset; what it points at must be a type
+    if (declared is { IsPointer: true }) {
+      _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
+      return PbType.Dword;
+    }
+
     if (declared is not null) {
       if (declared.Length is { } length) {
-        if (!string.Equals(declared.Name, "STRING", StringComparison.OrdinalIgnoreCase))
-          throw this.Unresolved(declared.At, $"'{declared.Name} * n' names no type; only STRING has a length");
+        var asciiz = string.Equals(declared.Name, "ASCIIZ", StringComparison.OrdinalIgnoreCase);
+        if (!asciiz && !string.Equals(declared.Name, "STRING", StringComparison.OrdinalIgnoreCase))
+          throw this.Unresolved(declared.At, $"'{declared.Name} * n' names no type; only STRING and ASCIIZ have a length");
         var size = this.ConstantInteger(length, declared.At);
-        return size is >= 1 and <= 32767 ? PbType.Fixed((int)size) : throw this.Unresolved(declared.At, $"a fixed-length string of {size} characters");
+        if (size is < 1 or > 32767)
+          throw this.Unresolved(declared.At, asciiz ? $"an ASCIIZ string of {size} bytes" : $"a fixed-length string of {size} characters");
+        return asciiz ? PbType.Asciiz((int)size) : PbType.Fixed((int)size);
       }
 
       if (PbType.OfKeyword(declared.Name) is { } keyword)
         return keyword;
       if (this._records.TryGetValue(declared.Name, out var record))
-        return PbType.Of(record);
+        return record.Union ?? PbType.Of(record);
       throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
     }
 
@@ -370,6 +418,10 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbBitStatement bit:
           Mark(bit.Target);
           break;
+        case PbField field:
+          foreach (var item in field.Items)
+            Mark(item.Target);
+          break;
         case PbArrayStatement array:
           foreach (var option in array.Options.Where(option => option.Kind == "TO"))
             Mark(option.Value!);
@@ -418,6 +470,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbFor loop => loop.Step is { } step ? [loop.Counter, loop.Start, loop.End, step] : [loop.Counter, loop.Start, loop.End],
     PbDo loop => loop.Condition is { } condition ? [condition] : [],
     PbOnJump jump => [jump.Selector],
+    PbJumpTo jump => [jump.Address],
     PbPrint print => print.Items.OfType<PbPrintValue>().Select(item => item.Value),
     PbIncrement increment => increment.Amount is { } amount ? [increment.Target, amount] : [increment.Target],
     PbSwap swap => [swap.Left, swap.Right],
@@ -430,8 +483,10 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbAscAssign asc => [asc.Target, asc.Position, asc.Value],
     PbDirectory directory => [directory.Path],
     PbBitStatement bit => [bit.Target, bit.Bit],
+    PbField field => field.Items.SelectMany(item => new[] { item.Width, item.Target }).Prepend(field.File),
     PbArrayStatement array => new PbExpr?[] { array.Start, array.Count }.Concat(array.Options.SelectMany(option => option.Kind == "TAGARRAY" ? [option.Other] : new[] { option.Value, option.Other })).OfType<PbExpr>(),
-    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
+    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }).Concat(dim.Segment is { } segment ? [segment] : []),
+    PbDefSeg { Segment: { } segment } => [segment],
     _ => []
   };
 
@@ -445,6 +500,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       PbBinary binary => [binary.Left, binary.Right],
       PbParenthesized parenthesized => [parenthesized.Inner],
       PbAny any => [any.Value],
+      PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],
       _ => []
     };
     foreach (var child in children)
@@ -490,10 +546,13 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     var parameters = new List<IrLocal>();
     for (var index = 0; index < signature.Parameters.Count; ++index) {
       var (source, type, byVal) = signature.Parameters[index];
-      if (source.IsArray)
+      if (source.IsArray) {
         scope.AddArrayParameter(source, type.Stored, this.ArrayParameter(scope, source.Name, type.Stored, this._arrayRanks[source], this.Resizes(signature, index), parameters));
-      else
-        scope.AddParameter(source, type.Stored, this.ParameterSlot(scope, source.Name, type.Stored, byVal, parameters));
+      } else {
+        var slot = this.ParameterSlot(scope, source.Name, type.Stored, byVal, parameters);
+        scope.AddParameter(source, type.Stored, slot);
+        this.NotePointer(slot, source.Name, source.Type, source.At);
+      }
     }
 
     scope.Declare(signature.Source.Body);

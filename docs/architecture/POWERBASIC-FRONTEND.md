@@ -45,7 +45,9 @@ when stored; a real stored into an integer rounds half to even, saturates at 64 
 `/` and `^` compute in double precision and keep whether the result is a `SINGLE` or a `DOUBLE`
 value, which `PRINT` shows with 7 or 15 digits. `\` and `MOD` round their operands first. Relations
 are -1 and 0; `AND` and `OR` of relations whose right side calls nothing are the logical operators of
-the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length.
+the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length. `ASCIIZ * n` holds the
+characters before the first NUL of what is stored into it, at most n - 1 of them; `LEN` is that
+length and `SIZEOF` is n.
 
 The IR's structs hold no strings, so a `TYPE` record is one variable per field, an array of records
 one array per field, and a record parameter one parameter per field; assignment and `SWAP` copy field
@@ -98,8 +100,22 @@ is read whole when it is opened - one character per byte, through the host's fil
 with nothing translated - and written back whole when it is closed if the program wrote to it; one
 written in sequence is appended to the host's file in pieces. `END`, the end of the main program and
 an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
-little-endian, reals in IEEE 754, `STRING * n` as its characters. A line ends with a line feed;
+little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
+followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
+hold none, as PB-Compiler's build reads it. A line ends with a line feed;
 `LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
+
+`FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
+on the file's record, the first window of the statement at the start of the record and each next one
+after it; a window reaching past the record's length is cut there. A bare `GET #n, r` reads one record of
+the file's length, zeros past the end of the file, and puts each window into its variable; a bare `PUT`
+gathers the variables, each cut at its window, into a blank record and writes it. Every window of the
+program has a number the frontend gives it, and a bare `GET` or `PUT` reaches the windows of its own
+procedure and those of a variable the main program shares; a variable whose file has no window for it
+stays as it is. Opening a file number again drops its windows. The variables are copies, not views of one
+buffer: windows that overlap are gathered in the order of their `FIELD` statements, and a variable
+assigned with `=` stays a window. `SETEOF #n` ends a `RANDOM` or `BINARY` file where the program is in it,
+cutting it or lengthening it with zeros.
 
 An error the program does not handle writes `Error n` with PowerBASIC's number (52 bad file number,
 53 file not found, 55 already open, 57 any other failure, 62 input past end, 67 too many files, 75
@@ -124,6 +140,14 @@ past the last `DATA` item is error 4, and `REDIM PRESERVE` that changes a dimens
 last of an array that has elements is error 9. `$ERROR` metastatements are read and ignored: integer
 arithmetic wraps as without `$ERROR OVERFLOW`.
 
+`EXIT FAR AT label` (#2358) takes the same way, as PB-Compiler's lowering takes it: the body that runs
+it is a state machine that notes the label, and a later `EXIT FAR`, at any depth of calls, sets `ERR` to
+a value no error has (-32768) and throws. Every machine on the way passes it on unhandled, also one
+with a handler armed, until the one that noted a label: there `ERR` is cleared and the program goes on
+at the label, the procedures called since abandoned. A later `EXIT FAR AT` notes another label. An
+`EXIT FAR` with no label noted ends the program as an unhandled error does, `Error-32768`; PB-Compiler's
+build crashes there.
+
 ## PRINT USING
 
 `PRINT USING`, `PRINT #n, USING` and `USING$` hand the format to the helpers of `PbUsingHelpers`,
@@ -145,12 +169,23 @@ or one per field of an array of records. Its rank is the most subscripts the pro
 dimension `LBOUND`, `UBOUND`, `DIM` or `REDIM` names. A procedure that resizes the array - `REDIM`,
 `ERASE`, or a procedure it passes the array on to that resizes it - takes them by reference, so the
 caller sees the new array and its bounds; one that does not takes them by value, which shares the
-elements all the same. A shared array passed to a procedure that resizes it is refused: the IR never
-replaces the array of a global. An array of another element type or rank is a type mismatch. A
-`STATIC` array of a procedure with constant bounds is a global of the module.
+elements all the same. An array of another element type or rank is a type mismatch. A `STATIC`
+array of a procedure with constant bounds is a global of the module.
+
+A `STATIC` dynamic array of a procedure and a shared dynamic array of the main program live in
+globals too (`tests/fixtures/powerbasic/arrays/SHARRAY.BAS`). A shared array of the main program is
+dynamic when the main program resizes it, when it has no constant bounds, or when a procedure
+`REDIM`s it or passes it to a procedure that resizes it. A `REDIM` in a procedure that declares no
+array of that name itself resizes the shared one; one in a `DEF FN` makes the function's own array,
+as PB-Compiler's build does. The bounds are globals of `LONG`. The IR never assigns an array global
+anew nor passes one by reference, so the elements are a field of one object of the module's own
+(`Lowering/PbLowerer.HeldArrays.cs`), a class `PlyArrays` that `Main` makes first: `REDIM` stores a
+new array into the field, and a procedure that resizes the array takes the field by reference. A
+`STATIC` dynamic array starts without elements, `UBOUND` -1, and keeps its elements and bounds from
+one call to the next.
 
 An array field of a `TYPE` (`v(1 TO 3) AS INTEGER`, also of two dimensions or of records) is one
-field per element, named like `v(1)`, in its place among the other fields and row by row, so that a
+field per element, named like `v(1)`, in its place among the other fields and the first subscript fastest, so that a
 copy, `LEN`, `GET`, `PUT` and a record passed to a procedure treat it as the record lays it out. A
 constant subscript names the element's field; one that is no constant selects among them, reading by a
 chain of conditionals and writing by a switch, and is error 9 outside the bounds of its dimension. An
@@ -228,17 +263,67 @@ record against a value or a record of another `TYPE` is a type mismatch (PLY1202
 variable, a record or a `TYPE` takes, a dynamic string's handle being 2. `CVI`, `CVL` and the other `CV`
 functions take an optional position, 1 being the first byte and 0 read as 1. Bounds may be written
 `lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC`, `DIM HUGE` and `DIM VIRTUAL` declare the
-array as `DIM` does, while `DIM ... AT` is refused. The comparison operators may have blanks between their
+array as `DIM` does (`DIM ... AT` lays one over memory, below). The comparison operators may have blanks between their
 two characters (`> =`, `< =`, `< >`). A name with a period whose part before the first period is no record
 is one variable, `Max.X` being a name like `MaxX`.
 
+## Memory by segment and offset
+
+A translated program reaches no absolute memory, so it gets a megabyte of its own standing in for DOS's,
+as PB-Compiler's hosted builds do (`Lowering/PbLowerer.Memory.cs`, `PbMemoryHelpers.cs`): the byte at
+segment * 16 + offset, both taken as unsigned words, wrapped to twenty address lines. It starts zeroed
+and is made only by a program that uses it. `DEF SEG = segment` sets the segment `PEEK`, `PEEKI`,
+`PEEKL`, `PEEK$`, `POKE` and `POKE$` reach, `DEF SEG` alone segment 0, the segment before the first
+`DEF SEG` too. `POKE` keeps the low byte of its value; `PEEKI` and `PEEKL` read two and four bytes
+little-endian with a sign. `DIM a(bounds) AT segment` lays an array of numbers over memory at offset 0
+of the segment it evaluates at the `DIM`, its elements first subscript fastest, as PowerBASIC lays them
+out, so that `PEEK` and a second array laid over the same segment see what it stores. `ERASE` unmaps
+it: the segment becomes 0. Refused with PLY1201: an array of strings, records or `EXT` laid over memory,
+`REDIM` of one, one passed to a procedure, an element of one passed by reference, `POKEI` and `POKEL`
+(which PB-Compiler does not bind either).
+
+## Unions
+
+A `UNION` (`Lowering/PbLowerer.Unions.cs`) is held as a fixed-length string of its bytes, as many as its
+largest field takes and NULs at first, so that a copy, `LEN`, `SIZEOF`, `GET`, `PUT` and a field of a
+`TYPE` see it as PowerBASIC lays it out. Every field starts at offset 0, an element of an array field at
+its place in the array, the first subscript fastest. A field is read from the bytes at its offset as a
+record field is read, and written by replacing those bytes; a record or a union inside a union is reached
+the same way, field by field. A union passed to a procedure is passed by reference, a field of one that
+is a union or a record by value.
+
+## Pointers
+
+`VARPTR`, `VARSEG` and `VARPTR32` (`Lowering/PbLowerer.Pointers.cs`) need a place in memory, so a variable
+or an array of numbers of the main program whose address the program takes anywhere lies in the megabyte
+of the section above, each at offset 0 of segments of its own: the variables, records and fixed-length
+strings from segment `&H1000` (192 KB of them), the arrays from `&H4000`, allocated where their `DIM` or
+`REDIM` runs; past `&H8000` that is error 7. Such a variable is read and written through the bytes
+there, so `PEEK` with `DEF SEG = VARSEG(x)`, a pointer and the name all see the same value. `VARPTR` is
+the offset as a `WORD`, `VARSEG` the segment as an `INTEGER`, `VARPTR32` both as a `DWORD`, segment in the
+high word. A variable declared `AS type PTR` holds such a `DWORD`; `@p` is the value of the type at it,
+`@p[i]` the element `i` values of the type after it, `@p.field` a field of a record it points at, and
+`p + n` moves its offset by `n` bytes. A pointer passed `BYVAL` for a parameter passed by reference passes
+what it points at, as PowerBASIC passes its address; a number passed `BYVAL` stays a copy. A place in
+memory passed by reference is copied into a temporary that is written back after the call: a function's
+value is taken first, so an item of the same statement before the call that reads the place already sees
+what the call wrote. Arrays hold their elements with the first subscript fastest, as PowerBASIC does,
+which is also what keeps the elements in their places when `REDIM PRESERVE` changes the last dimension. A
+fixed-length string starts as NUL bytes, as PB-Compiler's build starts one. Refused with PLY1201: the
+address of a dynamic string, of a variable of a procedure or a parameter, of an `EXT`, of a field of a
+union, a pointer to a dynamic string, `STRPTR`, and `REDIM PRESERVE` of an array that lies in memory for
+its address.
+
+Code has no address in memory here. `CODEPTR` and `CODEPTR32` of a label give the number of the label's
+section in the state machine of its body, and `GOTO DWORD` and `GOSUB DWORD` go to the label of the body
+whose number they are given, a `GOSUB` returning after it; any other number is error 5. `CODEPTR` of a
+procedure, or of a label of another procedure, is refused with PLY1201.
+
 ## Not imported yet
 
-`FIELD`, devices, event traps, `DIM AT`, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
-units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
-that resizes it, and an element of an array field with a subscript that is no constant passed to a
-procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet
-and is a syntax error (PLY1200).
+Devices, event traps, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
+units, `REG`, and an element of an array field with a subscript that is no constant passed to a
+procedure that writes it. Each is refused with PLY1201 naming the construct.
 
 ## Diagnostics
 
