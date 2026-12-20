@@ -56,6 +56,8 @@ internal sealed partial class KotlinLowerer {
   private void BeginFunction(Signature? function) {
     this._function = function;
     this._this = null;
+    this._extending = false;
+    this._extended = null;
     this._scope = new Names(null);
     this._locals.Clear();
     this._localNames.Clear();
@@ -129,6 +131,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The IR type of a Kotlin type the subset has.</summary>
   private IrType TypeOf(KTypeRef type) {
+    if (this._preset.TryGetValue(type, out var preset))
+      return preset;
+
     if (type.Nullable)
       return Nullable(this.TypeOf(type with { Nullable = false }), type);
 

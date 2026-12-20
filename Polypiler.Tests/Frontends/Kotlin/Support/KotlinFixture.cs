@@ -17,7 +17,7 @@ namespace Polypiler.Kotlin.Testing;
 internal static class KotlinFixture {
 
   /// <summary>The fixtures, by the name of their file without the extension.</summary>
-  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes", "Calls", "Enums", "DataClasses", "Nullable", "Collections", "Lambdas", "References", "Inheritance"];
+  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes", "Calls", "Enums", "DataClasses", "Nullable", "Collections", "Lambdas", "References", "Inheritance", "Exceptions", "Extensions", "ObjectExpressions"];
 
   /// <summary>The folder of the fixtures.</summary>
   public static string Directory { get; } = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "kotlin");

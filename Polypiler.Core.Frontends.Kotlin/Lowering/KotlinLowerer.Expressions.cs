@@ -78,6 +78,8 @@ internal sealed partial class KotlinLowerer {
         return template.Parts.Select(part => this.Text(this.Expression(part, null), part)).Aggregate((left, right) => Concat(left, right));
       case KName name:
         return this.Name(name);
+      case KCall or KMember when Caught(expression) is { } caught:
+        return this.TryValue(caught, expected);
       case KMember member:
         return this.Member(member);
       case KCall call:
@@ -96,6 +98,10 @@ internal sealed partial class KotlinLowerer {
         return this.Conditional(conditional, expected);
       case KWhen choice:
         return this.WhenValue(choice, expected);
+      case KTry attempt:
+        return this.TryValue(attempt, expected);
+      case KObjectExpression value:
+        return this.ObjectValue(value, expected);
       case KThrowExpression raise when expected is not null && expected != IrType.Void:
         return new IrThrowExpression(expected, this.Expression(raise.Value, null));
       case KNull literal:
@@ -154,6 +160,9 @@ internal sealed partial class KotlinLowerer {
     if (this.StaticContainer(name) is { } owner)
       throw Refuse(KotlinFrontend.Type, name, $"the {(owner.Class is null ? "object" : "class")} '{owner.Name}' used as a value is outside the imported subset");
 
+    if (this.Implicit(name.Name, name) is { } through)
+      return this.Member(through);
+
     throw Refuse(KotlinFrontend.Function, name, $"the name '{name.Name}' is not declared");
   }
 
@@ -179,9 +188,16 @@ internal sealed partial class KotlinLowerer {
     if (this.StaticMemberRead(member) is { } staticRead)
       return staticRead;
 
-    var receiver = this.Narrow(member.Receiver, this.Value(this.Expression(member.Receiver, null)), member.Name);
+    var raw = this.Expression(member.Receiver, null);
+    if (raw.Type.IsOptional && this.ExtensionRead(raw, member) is { } nullableRead)
+      return nullableRead;
+
+    var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (this.InstanceMemberRead(receiver, member) is { } read)
       return read;
+
+    if (this.ExtensionRead(receiver, member) is { } extensionRead)
+      return extensionRead;
 
     if (receiver.Type.IsCollection && this.CollectionProperty(receiver, member) is { } property)
       return property;
@@ -197,6 +213,8 @@ internal sealed partial class KotlinLowerer {
         return new IrConvert(IrType.I32, receiver);
       case "absoluteValue" when receiver.Type.IsNumeric:
         return Absolute(receiver, member);
+      case "message" when ExceptionMember(receiver, member) is { } message:
+        return message;
       default:
         throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of a {receiver.Type} is outside the imported subset");
     }
@@ -592,6 +610,12 @@ internal sealed partial class KotlinLowerer {
       var value = Second(null);
       var type = Nullable(value.Type, at);
       return (new IrNone(type), AsNullable(value, type));
+    }
+
+    // A branch that throws has the type of the other: if (c) throw e else value.
+    if (Throws(first) && expected is null) {
+      var value = Second(null);
+      return (First(value.Type), value);
     }
 
     var a = First(expected);

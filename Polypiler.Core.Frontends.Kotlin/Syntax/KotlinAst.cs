@@ -155,6 +155,23 @@ public sealed record KWhenRange(KExpression Range, bool Negated) : KExpression;
 /// <param name="Negated">Whether it is <c>!is</c>.</param>
 public sealed record KWhenIs(KTypeRef Type, bool Negated) : KExpression;
 
+/// <summary>An object expression, <c>object : I { … }</c>: an instance of a class without a name, made where it stands.</summary>
+/// <param name="Supertypes">The class it derives from and the interfaces it implements.</param>
+/// <param name="Members">The members of its body.</param>
+public sealed record KObjectExpression(IReadOnlyList<KSupertype> Supertypes, IReadOnlyList<KDeclaration> Members) : KExpression;
+
+/// <summary><c>try { … } catch (e: T) { … } finally { … }</c>, as a statement or a value: a catch clause or a finally block, or both.</summary>
+/// <param name="Body">The block that runs first; its last expression is the value where nothing is thrown.</param>
+/// <param name="Catches">The catch clauses, in the order they are tested.</param>
+/// <param name="Finally">The block that runs on every way out, or <see langword="null"/>; it does not change the value.</param>
+public sealed record KTry(KBlock Body, IReadOnlyList<KCatch> Catches, KBlock? Finally) : KExpression;
+
+/// <summary>A catch clause of a <see cref="KTry"/>: the name the exception caught has, its class and the block.</summary>
+/// <param name="Name">The name of the exception in <paramref name="Body"/>.</param>
+/// <param name="Type">The class it catches.</param>
+/// <param name="Body">The block that runs; its last expression is the value.</param>
+public sealed record KCatch(string Name, KTypeRef Type, KBlock Body) : KNode;
+
 /// <summary><c>super</c>, or <c>super&lt;T&gt;</c>, as the receiver of a member of a supertype.</summary>
 /// <param name="Qualifier">The supertype named, or <see langword="null"/>.</param>
 public sealed record KSuper(KTypeRef? Qualifier) : KExpression;
@@ -258,7 +275,12 @@ public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Defaul
 /// <param name="Result">The declared result type, or <see langword="null"/>.</param>
 /// <param name="Body">The block body, or <see langword="null"/> where <see cref="Expression"/> is the body.</param>
 /// <param name="Expression">The expression body, or <see langword="null"/>.</param>
-public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters, KTypeRef? Result, KBlock? Body, KExpression? Expression) : KDeclaration;
+public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters, KTypeRef? Result, KBlock? Body, KExpression? Expression) : KDeclaration {
+
+  /// <summary>The type an extension function extends, <c>fun String.f()</c>; <see langword="null"/> for any other function.</summary>
+  public KTypeRef? Receiver { get; init; }
+
+}
 
 /// <summary>A property of a file, an object or a class: <c>val</c>, <c>var</c> or <c>const val</c>, with its accessors.</summary>
 public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KDeclaration {
@@ -268,6 +290,9 @@ public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpre
 
   /// <summary>The setter, or <see langword="null"/>.</summary>
   public KAccessor? Setter { get; init; }
+
+  /// <summary>The type an extension property extends, <c>val String.p</c>; <see langword="null"/> for any other property.</summary>
+  public KTypeRef? Receiver { get; init; }
 
 }
 

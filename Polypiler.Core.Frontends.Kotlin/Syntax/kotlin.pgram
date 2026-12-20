@@ -94,10 +94,16 @@ DeclRest[KDeclaration]:
 
 Function[KFunction]:
     | 'fun' ?at_angle { throw new KotlinSyntaxException("a generic function is outside the imported subset", this.Peek().At) }
-    | 'fun' n=&&(NAME) ?at_dot { throw new KotlinSyntaxException($"the extension function '{n.Text}.{this.TokenAt(this.Mark + 1).Text}' is outside the imported subset", this.Peek().At) }
+    | at='fun' r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, rt, null, e) { At = at.At, Receiver = r } }
+    | at='fun' r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, rt, b, null) { At = at.At, Receiver = r } }
     | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At } }
     | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At } }
     | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At } }
+
+# The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.
+ExtensionReceiver[KTypeRef]:
+    | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n.Text, a ?? [], q is not null) { At = at.At } }
+    | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(n.Text, a ?? [], true) { At = at.At } }
 
 Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { ps }
 ParamSeq[List<KParameter>]: p=&&(Param) ps=(',' !')' q=&&(Param) { q })* { Gathered(p, ps) }
@@ -108,6 +114,7 @@ Param[KParameter]:
 # A property of a file, an object or a class (spec: propertyDeclaration) with its getter and setter
 # (spec: getter, setter); a local variable is the same without accessors (LocalProperty).
 Property[KProperty]:
+    | at=('val' | 'var') r=ExtensionReceiver n=&&(NAME) t=[':' x=&&(Type) { x }] g=Accessors { this.WithAccessors(new KProperty(at.Text == "var", n.Text, t, null) { At = at.At, Receiver = r }, g) }
     | p=LocalProperty g=Accessors { this.WithAccessors(p, g) }
 LocalProperty[KProperty]:
     | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, i) { At = at.At } }
@@ -276,7 +283,8 @@ Primary[KExpression]:
     | ReturnExpression
     | JumpExpression
     | at='super' q=[?same_line '<' x=&&(Type) &&'>' { x }] { new KSuper(q) { At = at.At } }
-    | t=('object' | 'try') { throw new KotlinSyntaxException($"'{t.Text}' is outside the imported subset", t.At) }
+    | TryExpression
+    | at='object' st=[Supertypes] b=&&(ClassBody) { new KObjectExpression(st ?? [], b.Members) { At = at.At } }
     | t=NAME { new KName(t.Text) { At = t.At } }
     | t='::' n=&&(NAME) { new KReference(null, n.Text) { At = t.At } }
     | h=HERE { throw this.Error("an expression expected, found " + this.Found()) }
@@ -284,6 +292,12 @@ Primary[KExpression]:
 IfExpression[KIf]:
     | at='if' c=&&(Parenthesized) th=&&(Body) es=[IfElse] { new KIf(c, th, es) { At = at.At } }
 IfElse[KNode]: &((';' *) 'else' !'->') (';' *) &&'else' b=&&(Body) { b }
+
+# try { } catch (e: T) { } finally { } (spec: tryExpression); each clause may start on a line of its own.
+TryExpression[KTry]:
+    | at='try' b=&&(Block) cs=CatchClause* f=[FinallyClause] { Try(b, cs, f, at.At) }
+CatchClause[KCatch]: &((';' *) 'catch') (';' *) at='catch' &&'(' an=Annotations n=&&(NAME) &&':' t=&&(Type) [','] &&')' b=&&(Block) { new KCatch(n.Text, t, b) { At = at.At } }
+FinallyClause[KBlock]: &((';' *) 'finally') (';' *) 'finally' b=&&(Block) { b }
 
 When[KWhen]:
     | at='when' sub=[WhenSubject] &&'{' sc=SemiList es=WhenEntryList &&'}' { this.ExitWhen(sub, new KWhen(sub, es) { At = at.At }) }

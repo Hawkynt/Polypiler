@@ -19,7 +19,7 @@ internal sealed partial class KotlinLowerer {
     ["Exception"] = IrExceptionClass.Exception, ["RuntimeException"] = IrExceptionClass.Exception, ["Throwable"] = IrExceptionClass.Exception,
     ["ArithmeticException"] = IrExceptionClass.ArithmeticException,
     ["IllegalArgumentException"] = IrExceptionClass.ArgumentException, ["IllegalStateException"] = IrExceptionClass.InvalidOperationException,
-    ["UnsupportedOperationException"] = IrExceptionClass.InvalidOperationException,
+    ["UnsupportedOperationException"] = IrExceptionClass.NotSupportedException,
     ["IndexOutOfBoundsException"] = IrExceptionClass.IndexOutOfRangeException, ["ArrayIndexOutOfBoundsException"] = IrExceptionClass.IndexOutOfRangeException,
     ["NullPointerException"] = IrExceptionClass.NullReferenceException, ["ClassCastException"] = IrExceptionClass.InvalidCastException,
     ["NoSuchElementException"] = IrExceptionClass.KeyNotFoundException, ["NumberFormatException"] = IrExceptionClass.FormatException
@@ -182,6 +182,9 @@ internal sealed partial class KotlinLowerer {
       var length = this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0]);
       return call.Trailing is { } initializer ? this.Filled(arrayType, length, initializer) : new IrNewArray(arrayType, length);
     }
+
+    if (this.Implicit(name, call) is { } through)
+      return this.Method(through, call with { Callee = through }, expected);
 
     throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' is not declared");
   }
@@ -375,12 +378,20 @@ internal sealed partial class KotlinLowerer {
     if (this.StaticMemberCall(member, call) is { } staticCall)
       return staticCall;
 
-    var receiver = this.Narrow(member.Receiver, this.Value(this.Expression(member.Receiver, null)), member.Name);
+    var raw = this.Expression(member.Receiver, null);
+    // An extension of a nullable type takes the value as it is: fun String?.orBlank().
+    if (raw.Type.IsOptional && this.ExtensionCall(raw, member, call) is { } nullableCall)
+      return nullableCall;
+
+    var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
 
     if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
       return methodCall;
+
+    if (this.ExtensionCall(receiver, member, call) is { } extensionCall)
+      return extensionCall;
 
     var type = receiver.Type;
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)

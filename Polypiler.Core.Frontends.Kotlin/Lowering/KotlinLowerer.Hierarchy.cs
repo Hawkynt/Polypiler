@@ -150,6 +150,9 @@ internal sealed partial class KotlinLowerer {
   private void InterfaceProperties(Container container, KClass type) {
     this._container = container;
     foreach (var property in type.Members.OfType<KProperty>()) {
+      if (property.Receiver is not null)
+        throw Refuse(KotlinFrontend.Type, property, $"the extension property '{property.Receiver.Name}.{property.Name}' of an interface is outside the imported subset");
+
       CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
       if (property.Mutable)
         throw Refuse(KotlinFrontend.Type, property, $"the var '{property.Name}' of an interface is outside the imported subset");

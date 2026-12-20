@@ -143,11 +143,11 @@ internal sealed partial class KotlinLowerer {
       this._charLocals.Add(local);
   }
 
-  /// <summary>Whether a value is an <c>if</c> or a <c>when</c> whose branches hold more than one expression, which lowers to statements.</summary>
-  private static bool Branching(KExpression value) => value switch {
+  /// <summary>Whether a value is an <c>if</c> or a <c>when</c> whose branches hold more than one expression, or a <c>try</c>, which lowers to statements.</summary>
+  private static bool Branching(KExpression value) => (Caught(value) ?? value) switch {
     KIf { Else: not null } conditional => IsStatements(conditional.Then) || IsStatements(conditional.Else)
       || conditional.Else is KExpressionStatement { Expression: var inner } && inner is KIf or KWhen && Branching(inner),
-    KWhen choice => true,
+    KWhen or KTry => true,
     _ => false
   };
 
@@ -156,15 +156,17 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The type of the value of a branching <c>if</c> or <c>when</c>: that of its first branch that has one.</summary>
   private IrType? BranchType(KExpression value) {
+    value = Caught(value) ?? value;
     var branches = value switch {
       KIf conditional => new[] { conditional.Then, conditional.Else! },
       KWhen choice => [.. choice.Entries.Select(entry => entry.Body)],
+      KTry attempt => [attempt.Body, .. attempt.Catches],
       _ => []
     };
     // A branch of null anywhere makes the value nullable: if (c) x else null.
     var nullable = branches.Any(branch => Last(branch) is KNull);
     foreach (var branch in branches) {
-      if (Last(branch) is not { } last || last is KThrowExpression or KJumpExpression)
+      if (Last(branch) is not { } last || Throws(last) || last is KJumpExpression)
         continue;
 
       // A branch of null makes the value nullable; its type is that of another branch.
@@ -178,7 +180,11 @@ internal sealed partial class KotlinLowerer {
 
       // Typing the last expression must leave nothing behind: no local, no statement.
       var type = this.Probe(() => this.Scoped(() => {
-        if (branch is KBlock block)
+        // A catch clause's block sees the exception, of the class every exception derives from.
+        if (branch is KCatch { Name.Length: > 0 } clause)
+          this.Scope.Add(clause.Name, new Variable(this.NewLocal(clause.Name, IrExceptionClass.Reference), false));
+
+        if ((branch is KCatch caught ? caught.Body : branch) is KBlock block)
           foreach (var statement in block.Statements.Take(block.Statements.Count - 1))
             if (statement is KVariable variable)
               this.Declare(variable, []);
@@ -191,8 +197,12 @@ internal sealed partial class KotlinLowerer {
     return null;
   }
 
+  /// <summary>Whether an expression always throws: <c>throw e</c>, <c>error(message)</c>.</summary>
+  private static bool Throws(KExpression value) => value is KThrowExpression or KCall { Callee: KName { Name: "error" }, Arguments.Count: 1 };
+
   /// <summary>The expression a branch ends with, or <see langword="null"/>.</summary>
   private static KExpression? Last(KNode branch) => branch switch {
+    KCatch clause => Last(clause.Body),
     KBlock { Statements: [.., KExpressionStatement { Expression: var last }] } => last,
     KBlock { Statements: [.., KReturn or KBreak or KContinue] } => new KJumpExpression(new KBreak(null)),
     KExpressionStatement { Expression: var single } => single,
@@ -205,6 +215,7 @@ internal sealed partial class KotlinLowerer {
   /// assignment of its last expression; a branch that ends in a jump or a throw assigns nothing.
   /// </summary>
   private void Assigned(KExpression value, IrLocal target, List<IrStmt> into) {
+    value = Caught(value) ?? value;
     void Branch(KNode branch, List<IrStmt> statements) => this.Scoped(() => {
       var block = branch as KBlock ?? new KBlock([(KStatement)branch]);
       foreach (var statement in block.Statements.Take(block.Statements.Count - 1))
@@ -214,8 +225,8 @@ internal sealed partial class KotlinLowerer {
         case KExpressionStatement { Expression: var last } when Branching(last):
           this.Assigned(last, target, statements);
           break;
-        case KExpressionStatement { Expression: KThrowExpression } raise:
-          this.Statement(raise, statements);
+        case KExpressionStatement { Expression: var raise } when Throws(raise):
+          this.ExpressionStatement(raise, statements);
           break;
         case KExpressionStatement { Expression: var last }:
           var lowered = this.Coerce(this.Expression(last, target.Type), target.Type, last);
@@ -246,6 +257,9 @@ internal sealed partial class KotlinLowerer {
       case KWhen choice:
         this.When(choice, into, (body, statements) => Branch(body, statements), value: true);
         break;
+      case KTry attempt:
+        into.Add(this.Try(attempt, Branch));
+        break;
     }
   }
 
@@ -267,10 +281,21 @@ internal sealed partial class KotlinLowerer {
       case KWhen choice:
         this.When(choice, into, (body, statements) => statements.AddRange(this.Body(body).Statements), value: false);
         return;
+      case KTry attempt:
+        into.Add(this.Try(attempt, (body, statements) => statements.AddRange(this.Body(body).Statements)));
+        return;
+      case KCall or KMember when (Ignored(expression) ?? Caught(expression)) is { } attempt:
+        this.ExpressionStatement(attempt, into);
+        return;
       case KThrowExpression raise:
         var exception = this.Expression(raise.Value, null);
         this.Flush(into);
         into.Add(new IrThrow(exception));
+        return;
+      case KCall { Callee: KName { Name: "error" }, Arguments: [_] } when this.Probe(() => this.Expression(expression, null)) is IrThrowExpression:
+        var thrown = (IrThrowExpression)this.Expression(expression, null);
+        this.Flush(into);
+        into.Add(new IrThrow(thrown.Exception));
         return;
       case KPostfix { Operator: "++" or "--", Operand: KName global } when this.Scope.Find(global.Name) is null:
         this.Assignment(new KAssignment(global, ((KPostfix)expression).Operator[0] + "=", new KInteger(1, false, false) { At = expression.At }) { At = expression.At }, into);

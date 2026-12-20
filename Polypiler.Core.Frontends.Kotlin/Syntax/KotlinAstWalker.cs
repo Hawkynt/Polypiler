@@ -29,6 +29,9 @@ public static class KotlinAstWalker {
       KWhenRange range => [range.Range],
       KWhen choice => [.. Optional(choice.Subject), .. choice.Entries],
       KLambda lambda => lambda.Body,
+      KObjectExpression value => [.. value.Supertypes.SelectMany(super => super.Arguments ?? []), .. value.Members],
+      KTry attempt => [attempt.Body, .. attempt.Catches, .. Optional(attempt.Finally)],
+      KCatch clause => [clause.Body],
       KThrowExpression raise => [raise.Value],
       KJumpExpression jump => [jump.Jump],
       KBlock block => block.Statements,
@@ -42,7 +45,9 @@ public static class KotlinAstWalker {
       KReturn result => Optional(result.Value),
       KLocalFunction local => [local.Function],
       KFunction function => [.. function.Parameters.Select(parameter => parameter.Default).OfType<KNode>(), .. Optional(function.Body), .. Optional(function.Expression)],
-      KProperty property => Optional(property.Initializer),
+      KProperty property => [.. Optional(property.Initializer), .. Optional(property.Getter), .. Optional(property.Setter)],
+      KAccessor accessor => [.. Optional(accessor.Body), .. Optional(accessor.Expression)],
+      KInit init => [init.Body],
       KFile file => file.Declarations,
       _ => []
     };

@@ -300,6 +300,7 @@ internal sealed partial class KotlinLowerer {
     KExpressionStatement statement => Jumps(statement.Expression),
     KIf conditional => Jumps(conditional.Then) || conditional.Else is { } otherwise && Jumps(otherwise),
     KWhen choice => choice.Entries.Any(entry => Jumps(entry.Body)),
+    KTry attempt => Jumps(attempt.Body) || attempt.Catches.Any(clause => Jumps(clause.Body)) || attempt.Finally is { } last && Jumps(last),
     KWhile or KDoWhile or KFor => false,
     _ => false
   };

@@ -66,6 +66,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     /// <summary>The constructor of a class it is the body of.</summary>
     public IrConstructor? Creator { get; init; }
 
+    /// <summary>The type of the receiver of an extension.</summary>
+    public IrType? Receiver { get; init; }
+
   }
 
   /// <summary>A static property: of the file and the module object a constant of the module or a global, of another object or a companion a static field.</summary>
@@ -94,7 +97,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this._moduleName += "Kt";
 
     this.TakeName(this._moduleName);
-    foreach (var property in kotlin.Declarations.OfType<KProperty>())
+    foreach (var property in kotlin.Declarations.OfType<KProperty>().Where(property => property.Receiver is null))
       this._reserved.TryAdd(property, this.TakeName(property.Name));
 
     this.DeclareTypes(kotlin.Declarations, this._file);
@@ -110,7 +113,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     this.FindWritten(kotlin);
     foreach (var declaration in kotlin.Declarations) {
-      if (declaration is KProperty property)
+      if (declaration is KProperty { Receiver: null } property)
         this.Guard(declaration, () => this.LowerProperty(property, this._file));
       else if (declaration is KClass or KObject && this._file.Nested.GetValueOrDefault(declaration is KClass type ? type.Name : ((KObject)declaration).Name ?? "") is { } container)
         this.LowerStatics(container);
@@ -118,7 +121,10 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     this.DefineMembers(this._file);
     var signatures = this.AllContainers(this._file).SelectMany(container => container.Functions.Values.Concat(container.Methods.Values).SelectMany(overloads => overloads)
-      .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies);
+      .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies)
+      .Concat(this._extensions.Values.SelectMany(overloads => overloads)).Concat(this._extensionProperties.Values.SelectMany(overloads => overloads))
+      // An object expression declares its class while a function is lowered, and lowers its members then.
+      .ToList();
     foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
 
@@ -149,6 +155,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
         throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset");
       case KFunction function:
         this.DeclareFunction(function, this._file, instance: false);
+        break;
+      case KProperty { Receiver: not null } property:
+        this.DeclareExtensionProperty(property, this._file);
         break;
     }
   }
@@ -208,7 +217,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// </summary>
   private void FindWritten(KFile kotlin) {
     var properties = kotlin.Declarations.OfType<KProperty>().Concat(this.AllContainers(this._file).Where(container => container.Type is null).SelectMany(container => container.Statics.OfType<KProperty>()))
-      .Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+      .Where(property => property.Receiver is null).Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
     foreach (var (node, parent) in KotlinAstWalker.Descendants(kotlin)) {
       switch (node) {
         case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node)
@@ -244,6 +253,11 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     } else if (signature.Kind == Callable.EnumMethod) {
       this._this = this.NewLocal("this", IrType.Enum(signature.Owner.Enum!), declare: false);
       parameters.Add(this._this);
+    } else if (signature.Kind == Callable.Extension) {
+      this._this = this.NewLocal("this", signature.Receiver!, declare: false);
+      parameters.Add(this._this);
+      this._extending = true;
+      this._extended = this.ContainerOf(signature.Receiver!);
     }
 
     var own = new List<IrLocal>();
@@ -282,8 +296,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// without a break, or an <c>if</c> whose both branches never complete.
   /// </summary>
   private static bool Terminates(IReadOnlyList<IrStmt> statements) => statements.Count > 0 && statements[^1] switch {
-    IrReturn or IrThrow => true,
+    IrReturn or IrThrow or IrRethrow => true,
     IrIf { Else: { } otherwise } conditional => Terminates(conditional.Then.Statements) && Terminates(otherwise.Statements),
+    IrTry attempt => Terminates(attempt.Body.Statements) && attempt.Catches.All(clause => Terminates(clause.Body.Statements)),
     IrWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrDoWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrSwitch choice => choice.Sections.Any(section => section.IsDefault) && choice.Sections.All(section => Terminates(section.Body.Statements)),

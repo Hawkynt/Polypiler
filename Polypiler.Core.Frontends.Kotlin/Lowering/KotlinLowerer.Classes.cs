@@ -127,7 +127,7 @@ internal sealed partial class KotlinLowerer {
   private sealed record InstanceProperty(string Name, IrType Type, IrField? Field, IrMethod? Getter, bool Mutable, bool PrivateSetter, bool Private, Container Owner);
 
   /// <summary>What a signature is: a function of the module, a method, a getter or a constructor of a class, a member function of an enum class (a function of the module whose first parameter is the receiver).</summary>
-  private enum Callable { Function, Method, Getter, Constructor, EnumMethod, DefaultMethod }
+  private enum Callable { Function, Method, Getter, Constructor, EnumMethod, DefaultMethod, Extension }
 
   /// <summary>The annotations without an effect on what a program computes.</summary>
   private static readonly HashSet<string> _inertAnnotations = new(StringComparer.Ordinal) {
@@ -159,8 +159,13 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The containers the body being lowered sees, innermost first.</summary>
   private IEnumerable<Container> Containers {
     get {
+      // The body of an extension of a class sees the class's members first, through its receiver.
+      if (this._extended is { } extended)
+        yield return extended;
+
       for (var container = this._container; container is not null; container = container.Outer)
-        yield return container;
+        if (!ReferenceEquals(container, this._extended))
+          yield return container;
     }
   }
 
@@ -253,7 +258,25 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Who may name a class: a private one of the file is the file's, which is the module's in a target without files of their own.</summary>
   private IrVisibility VisibilityOf(Container container)
-    => !container.IsPrivate ? IrVisibility.Public : ReferenceEquals(container.Outer, this._file) ? IrVisibility.Internal : IrVisibility.Private;
+    => !container.IsPrivate ? IrVisibility.Public
+      : ReferenceEquals(container.Outer, this._file) || container.Class is { } declared && this._objectTypes.Contains(declared) ? IrVisibility.Internal : IrVisibility.Private;
+
+  /// <summary>
+  /// Who may use a private member of a class or an object: the class alone, or the module where an
+  /// object expression inside it, which is a class of its own, may read it as Kotlin lets it.
+  /// </summary>
+  private IrVisibility Hidden(Container container) {
+    if (!this._opened.TryGetValue(container, out var opened)) {
+      opened = (container.Class is { } declared ? [declared] : container.Statics.Cast<KNode>())
+        .Any(node => KotlinAstWalker.Descendants(node).Any(pair => pair.Node is KObjectExpression));
+      this._opened[container] = opened;
+    }
+
+    return opened ? IrVisibility.Internal : IrVisibility.Private;
+  }
+
+  /// <summary>Whether a class or an object holds an object expression, by the container.</summary>
+  private readonly Dictionary<Container, bool> _opened = [];
 
   private Container Nest(Container owner, string name, KDeclaration declaration) {
     if (owner.Nested.ContainsKey(name))
@@ -386,6 +409,9 @@ internal sealed partial class KotlinLowerer {
     }
 
     foreach (var property in type.Members.OfType<KProperty>()) {
+      if (property.Receiver is not null)
+        throw Refuse(KotlinFrontend.Type, property, $"the extension property '{property.Receiver.Name}.{property.Name}' of a class, which has two receivers, is outside the imported subset");
+
       CheckAnnotations(property.Annotations.Concat(property.Getter?.Annotations ?? []).Concat(property.Setter?.Annotations ?? []), property);
       CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
       if (property.Modifiers.Contains("const"))
@@ -495,7 +521,7 @@ internal sealed partial class KotlinLowerer {
 
     // A property that overrides one of an interface keeps its value in a field of its own name and
     // is read through the getter that implements the interface's.
-    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? IrVisibility.Private : IrVisibility.Public };
+    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public };
     container.Fields.Add(field);
     if (implemented.Count > 0) {
       var irName = this.TakeName($"{container.Type!.Name}.get_{name}");
@@ -531,7 +557,7 @@ internal sealed partial class KotlinLowerer {
     var isPrivate = property.Modifiers.Contains("private");
     var irName = this.TakeName($"{container.Type!.Name}.get_{property.Name}");
     var getter = new IrMethod(property.Name, irName, false) {
-      Kind = IrMethodKind.Getter, Visibility = isPrivate ? IrVisibility.Private : IrVisibility.Public, Implements = implemented,
+      Kind = IrMethodKind.Getter, Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, Implements = implemented,
       Dispatch = implemented.Count > 0 && container.IsOpen ? IrDispatch.Virtual : IrDispatch.Instance
     };
     container.IrMethods.Add(getter);
@@ -561,6 +587,9 @@ internal sealed partial class KotlinLowerer {
 
     foreach (var function in container.Statics.OfType<KFunction>())
       this.Guard(function, () => this.DeclareFunction(function, container, instance: false));
+
+    foreach (var property in container.Statics.OfType<KProperty>().Where(property => property.Receiver is not null))
+      this.Guard(property, () => this.DeclareExtensionProperty(property, container));
 
     if (container.Class is { } type && !container.Failed) {
       foreach (var function in type.Members.OfType<KFunction>())
@@ -592,8 +621,15 @@ internal sealed partial class KotlinLowerer {
     this._container = container;
     try {
       var parameters = function.Parameters.Select(parameter => this.TypeOf(parameter.Type!)).ToList();
-      var result = function.Result is { } declared ? this.TypeOf(declared) : function.Expression is null ? IrType.Void
-        : throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has an expression body without a declared result type, which the frontend does not infer");
+      var result = this.ResultOf(function);
+      if (function.Receiver is not null) {
+        if (instance)
+          throw Refuse(KotlinFrontend.Type, function, $"the extension function '{function.Receiver.Name}.{function.Name}' of a class, which has two receivers, is outside the imported subset");
+
+        this.DeclareExtension(function, container, this._extensions, parameters, result);
+        return;
+      }
+
       var table = instance ? container.Methods : container.Functions;
       if (!table.TryGetValue(function.Name, out var overloads))
         table[function.Name] = overloads = [];
@@ -629,7 +665,7 @@ internal sealed partial class KotlinLowerer {
   /// override it, and the implementation of the interfaces' methods it overrides.
   /// </summary>
   private IrMethod MethodOf(KFunction function, Container container, bool instance, string irName, IReadOnlyList<IrType> parameters, bool isPublic) {
-    var visibility = isPublic ? IrVisibility.Public : IrVisibility.Private;
+    var visibility = isPublic ? IrVisibility.Public : this.Hidden(container);
     if (!instance)
       return function.Modifiers.FirstOrDefault(modifier => modifier is "open" or "abstract" or "override") is { } modifier
         ? throw Refuse(KotlinFrontend.Type, function, $"the {modifier} function '{function.Name}' of an object")
@@ -767,7 +803,7 @@ internal sealed partial class KotlinLowerer {
   /// object or companion static fields of its class.
   /// </summary>
   private void LowerStatics(Container container) {
-    foreach (var property in container.Statics.OfType<KProperty>())
+    foreach (var property in container.Statics.OfType<KProperty>().Where(property => property.Receiver is null))
       this.Guard(property, () => {
         CheckAnnotations(property.Annotations, property);
         CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
@@ -961,12 +997,12 @@ internal sealed partial class KotlinLowerer {
       return null;
 
     if (container.Enum is not null)
-      return this.EnumMember(container, receiver, member.Name)
+      return this.EnumMember(container, receiver, member.Name) ?? this.ExtensionRead(receiver, member)
         ?? throw Refuse(KotlinFrontend.Function, member, $"the enum class '{container.Name}' has no property '{member.Name}'");
 
     return MemberOf(container, member.Name) is { } found
       ? this.Read(found, receiver, member)
-      : throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
+      : this.ExtensionRead(receiver, member) ?? throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
   }
 
   /// <summary>The place <c>receiver.name</c> is - its type, the store into it and the read of it - or <see langword="null"/> where the receiver is no object, class or instance.</summary>
@@ -1047,7 +1083,7 @@ internal sealed partial class KotlinLowerer {
 
     return this.MethodsOf(container, member.Name) is { } methods
       ? this.UserCall(member.Name, methods, call, receiver)
-      : throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
+      : this.ExtensionCall(receiver, member, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
   }
 
   /// <summary>The entry of an enum of a name, as a constant of the enum, or <see langword="null"/>.</summary>
@@ -1135,6 +1171,7 @@ internal sealed partial class KotlinLowerer {
       Callable.Method => new IrMethodCall(signature.Result, signature.Method!, signature.Method!.IsStatic ? null : receiver, arguments) { Kind = this.CallKind(signature.Method) },
       Callable.DefaultMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
       Callable.EnumMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
+      Callable.Extension => new IrCall(signature.IrName, signature.Result, [this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
       _ => new IrCall(signature.IrName, signature.Result, arguments)
     };
   }

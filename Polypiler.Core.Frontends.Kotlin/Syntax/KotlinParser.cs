@@ -234,7 +234,6 @@ public sealed partial class KotlinParser {
 
   private bool at_angle() => this.Is("<");
 
-  private bool at_dot() => this.Is(".");
 
   private bool at_paren() => this.Is("(");
 
@@ -459,6 +458,12 @@ public sealed partial class KotlinParser {
     => new KClass(name, typeParameters ?? [], constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
       At = at, ConstructorAnnotations = constructor?.Annotations ?? []
     };
+
+  /// <summary>A try, which Kotlin requires to have a catch clause or a finally block.</summary>
+  private static KTry Try(KBlock body, List<KCatch> catches, KBlock? @finally, KPosition at)
+    => catches.Count > 0 || @finally is not null
+      ? new KTry(body, catches, @finally) { At = at }
+      : throw new KotlinSyntaxException("a try needs a catch clause or a finally block", at);
 
   private string Dotted(KToken head, List<KToken> tail) {
     var name = new StringBuilder(head.Text);
