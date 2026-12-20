@@ -55,6 +55,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>The function of the statements the module runs when it is loaded, or <see langword="null"/>.</summary>
   public Candidate? ModuleInitializer { get; init; }
 
+  /// <summary>The methods that hide an inherited method of the same key with another number of parameters (#2371).</summary>
+  public IReadOnlyList<Candidate> Hiders { get; init; } = [];
+
   /// <summary>Every statement of the body of <see cref="ModuleInitializer"/> as lowered, with the statement of the source it comes from.</summary>
   public Dictionary<IrStmt, Node> ModuleSites { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -84,6 +87,9 @@ internal sealed partial class Lowering(TypeInference types) {
       var entry = new List<IrStmt>();
       foreach (var parameter in model.Parameters) {
         parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(parameter.Entry, parameter.Declaration));
+        if (Initializes(parameter))
+          continue;
+
         var type = this.Storable(parameter.Type, parameter.Declaration);
         if (type == parameter.Parameter.Type)
           continue;
@@ -95,6 +101,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
       this._returnType = model.ReturnType;
       var (receiver, prologue) = this.Member(model);
+      entry.AddRange(this.Initialized(model));
       this._bound.Clear();
       var statements = this.Block(((FunctionBody)model.Candidate.Function.Body).Body).Statements;
       var inherited = model.Candidate is { Member: MemberKind.Constructor, Class.Base: { } @base } ? @base : null;
@@ -126,7 +133,7 @@ internal sealed partial class Lowering(TypeInference types) {
   }
 
   /// <summary>
-  /// Refuses a place that values of two kinds reach, and a <c>BigInt</c> that nothing bounds; for a
+  /// Refuses a place that values of two kinds reach; for a
   /// variable also an Array the program stores values of two kinds into.
   /// </summary>
   private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
@@ -137,9 +144,6 @@ internal sealed partial class Lowering(TypeInference types) {
     // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
     if (variable && type is { Kind: JsKind.Array, Element.Kind: JsKind.Conflict })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
-
-    if (type.Kind == JsKind.BigInt && type.Ir is null)
-      throw this.Unbounded(evidence);
 
     // An object literal that may be absent has no type of the IR: a struct is never null. Undefined alone, which pop,
     // get and a missing argument give a string, is no value the IR has for one.
@@ -232,6 +236,8 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       case ExpressionStatement { Expression: AssignmentExpression named } when this.NamesError(named):
         break;
+      case ExpressionStatement { Expression: CallExpression written } when this.Console(written, into):
+        break;
       case ExpressionStatement { Expression: YieldExpression produced }:
         into.Add(this.Yield(produced));
         break;
@@ -299,7 +305,9 @@ internal sealed partial class Lowering(TypeInference types) {
   private IrStmt If(IfStatement conditional) {
     var condition = this.Condition(conditional.Test);
     // A test of the key of a key loop is decided as the loop is written out (#1373): only the branch taken is lowered.
-    if (this._keys.Count > 0 && Decided(condition) is { } taken)
+    // So is a test of what typeof says of a value whose type decides it (#2373): the branch for a kind the value never is
+    // cannot run, and is not lowered, as the string branch of a key setter whose key is always an array.
+    if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && Decided(condition) is { } taken)
       return (taken ? conditional.Consequent : conditional.Alternate) is { } branch ? this.Body(branch) : new IrBlock([]);
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
@@ -318,6 +326,18 @@ internal sealed partial class Lowering(TypeInference types) {
       : afterThen.Intersect(afterElse).ToHashSet();
     return new IrIf(condition, then, otherwise);
   }
+
+  /// <summary>The name of a variable's local: its own, and of one that hides another of its name in an inner block a number as well (#2374).</summary>
+  private static string LocalName(Variable variable) => variable.Shadow == 0 ? variable.Name : $"{variable.Name}${variable.Shadow}";
+
+  /// <summary>Whether a test is a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
+  private static bool TestsKind(Node test) => test switch {
+    BinaryExpression { Left: UnaryExpression { Operator: Operator.TypeOf } } or BinaryExpression { Right: UnaryExpression { Operator: Operator.TypeOf } } => true,
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" }, Property: Identifier { Name: "isArray" or "isView" } } } => true,
+    UnaryExpression { Operator: Operator.LogicalNot } not => TestsKind(not.Argument),
+    LogicalExpression both => TestsKind(both.Left) && TestsKind(both.Right),
+    _ => false
+  };
 
   /// <summary>
   /// A conditional expression whose value is dropped (#1699): ECMA-262 evaluates the test and then the
@@ -566,7 +586,7 @@ internal sealed partial class Lowering(TypeInference types) {
       if (this.View(declarator, variable, into))
         continue;
 
-      var local = new IrLocal(name, this.Storable(variable.Type, declarator.Init ?? id));
+      var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, declarator.Init ?? id));
       if (this.KeyedDeclaration(declarator.Init, local, into)) {
         variable.Local = local;
         this._locals.Add(local);
@@ -582,6 +602,11 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {
+    if (expression is AssignmentExpression { Operator: Operator.Assignment, Right: AssignmentExpression { Operator: Operator.Assignment } } chain) {
+      this.Chain(chain, into);
+      return;
+    }
+
     if (this.ListEffect(expression, into))
       return;
 
@@ -617,6 +642,73 @@ internal sealed partial class Lowering(TypeInference types) {
         throw this.Unsupported(expression, Describe(expression) ?? $"{types.Text(expression)} as a statement");
     }
   }
+
+  /// <summary>
+  /// A chain of assignments as a statement, <c>x[i] = y[i] = v</c> (#2424), in the order of ECMA-262 §13.15.2:
+  /// the object and the key of every place, outermost first, then the value once, then the stores, innermost
+  /// first, each of the value itself - not of what the place before it stored. An object or a key that the
+  /// value cannot change is read where the store reads it; any other is held from its place in that order.
+  /// </summary>
+  private void Chain(AssignmentExpression chain, List<IrStmt> into) {
+    var links = new List<AssignmentExpression> { chain };
+    while (links[^1].Right is AssignmentExpression { Operator: Operator.Assignment } inner)
+      links.Add(inner);
+
+    var substituted = new List<Node>();
+    void Hold(Node part, IrExpr value) {
+      this._substitutes[part] = value;
+      substituted.Add(part);
+    }
+
+    try {
+      // A variable a nested function writes is copied as well: the value may call that function.
+      foreach (var part in links.SelectMany(link => Parts(link.Left)).Where(part => !this.Settled(part))) {
+        var read = this.Expression(part);
+        var copy = new IrLocal($"$t{this._locals.Count}", read.Type);
+        this._locals.Add(copy);
+        into.Add(new IrDeclare(copy, read));
+        Hold(part, new IrLocalRef(copy));
+      }
+
+      var value = links[^1].Right;
+      var held = this.Once(this.Expression(value), into);
+      Hold(value, held);
+      for (var at = links.Count - 1; at >= 0; --at) {
+        if (!this.ListEffect(links[at], into))
+          this.Assignment(links[at], into);
+
+        Hold(links[at], held);
+      }
+    } finally {
+      foreach (var part in substituted)
+        this._substitutes.Remove(part);
+    }
+  }
+
+  /// <summary>What a place evaluates before the value it takes: the object of a member, and the key of a computed one.</summary>
+  private static IEnumerable<Node> Parts(Node place) => place switch {
+    MemberExpression { Computed: true } element => [element.Object, element.Property],
+    MemberExpression field => [field.Object],
+    _ => []
+  };
+
+  /// <summary>
+  /// Whether an expression reads only what nothing evaluated after it can change (#2424): a variable no nested
+  /// function writes, <c>this</c>, a literal, and arithmetic of them.
+  /// </summary>
+  private bool Settled(Node node) => node switch {
+    Identifier name => this._model.Bindings.GetValueOrDefault(name) is Variable variable && !this.WrittenInside(variable),
+    ThisExpression or Acornima.Ast.Literal => true,
+    BinaryExpression binary => this.Settled(binary.Left) && this.Settled(binary.Right),
+    // ++ and -- are unary expressions of the parser too, and they write.
+    UpdateExpression => false,
+    UnaryExpression unary => this.Settled(unary.Argument),
+    _ => false
+  };
+
+  /// <summary>Whether a nested function of the one being lowered assigns or steps a variable.</summary>
+  private bool WrittenInside(Variable variable)
+    => this._model.Nested.Values.Any(nested => types.ModelOf(nested).Flows.Exists(flow => flow.Target == variable && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step));
 
   private void Assignment(AssignmentExpression assignment, List<IrStmt> into) {
     if (this.CoalescingAssignment(assignment, into) || this.KeyedStore(assignment, into))
@@ -729,12 +821,34 @@ internal sealed partial class Lowering(TypeInference types) {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
+    // The counter of a for loop steps inside its 32 bits, which the test proves (#2398).
+    if (read.Type == IrType.I32 && types.Counts(this._model, step)) {
+      into.Add(Write(variable, new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, read, new IrConst(IrType.I32, 1))));
+      return;
+    }
+
+    // A local JSDoc states an integer takes the step checked, as it takes x += 1 (#2394).
+    if (read.Type.IsInteger) {
+      into.Add(Write(variable, this.StatedStep(step, read)));
+      return;
+    }
+
     var op = step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract;
-    var one = new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
+    IrExpr one = read.Type.IsBigInt ? new IrBigConst(1) : new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
     // A variant is stepped as the number ToNumber makes of it, which it then holds (#1593).
     into.Add(Write(variable, read.Type == IrType.Variant
       ? new IrVariantOf(IrVariantTag.F64, new IrBinary(op, this.Unboxed(read, IrType.F64, step), one))
       : new IrBinary(op, read, one)));
+  }
+
+  /// <summary>
+  /// The value <c>++</c> or <c>--</c> leaves in a local JSDoc states an integer (#2394): the sum in doubles,
+  /// an exact integer, converted back into the local with a check, as <c>x += 1</c> is.
+  /// </summary>
+  private IrExpr StatedStep(UpdateExpression step, IrExpr read) {
+    var type = types.Of(step.Argument);
+    var sum = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, Convert(read, IrType.F64), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)));
+    return this.To(new Typed(sum, JsType.Whole(type.Low - 1, type.High + 1, false)), read.Type, step);
   }
 
   /// <summary>A step of an array element: the IR's step, which reads and writes the element once and yields the value from before.</summary>
@@ -770,9 +884,6 @@ internal sealed partial class Lowering(TypeInference types) {
 
   private Refusal Unsupported(Node node, string what)
     => this.Refuse(node, JavaScriptFrontend.UnsupportedDescriptor, $"'{what}' is not supported yet");
-
-  private Refusal Unbounded(Node node)
-    => this.Refuse(node, JavaScriptFrontend.NotBoundedDescriptor, $"the result of '{types.Text(node)}' has no bounded type");
 
   private Refusal Refuse(Node node, DiagnosticDescriptor descriptor, string message) => new(types.Diagnose(node, descriptor, message));
 

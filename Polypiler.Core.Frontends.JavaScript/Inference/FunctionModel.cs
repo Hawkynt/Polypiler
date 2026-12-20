@@ -51,6 +51,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>Whether the variable is declared without a value, so that an assignment must precede every read.</summary>
   public bool IsUninitialized { get; init; }
 
+  /// <summary>
+  /// The number of a <c>let</c> or <c>const</c> of an inner block that hides a variable of the same name
+  /// (#2374), which its local carries to be one of its own; 0 for any other variable.
+  /// </summary>
+  public int Shadow { get; init; }
+
   /// <summary>The spelling of the type a <c>@type</c> tag states before the declaration of a local, or <see langword="null"/> (#1416).</summary>
   public string? Spelling { get; set; }
 
@@ -62,6 +68,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
 
   /// <summary>The literal a parameter takes when a call leaves it out, <c>f(a = 1)</c>, or <see langword="null"/> (#1365).</summary>
   public Expression? Default { get; init; }
+
+  /// <summary>
+  /// The default of a parameter that is no literal, <c>f(a, n = a.length)</c>, which the function evaluates
+  /// where the argument is <c>undefined</c>, or <see langword="null"/> (#2422).
+  /// </summary>
+  public Expression? Computed { get; init; }
 
   /// <summary>The type of every value that reaches the variable.</summary>
   public JsType Type { get; set; } = JsType.Unknown;
@@ -101,11 +113,24 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   public bool IsIntegerByUse { get; set; }
 
   /// <summary>
+  /// Whether a parameter JSDoc states an integer is never assigned and read only as the argument of
+  /// <c>BigInt(…)</c>, which makes the same <c>BigInt</c> of a Number and of a <c>BigInt</c>: it takes a
+  /// <c>BigInt</c> argument as the integer it states, where that holds it (#2383).
+  /// </summary>
+  public bool IsBigIntOnly { get; set; }
+
+  /// <summary>
   /// Whether a parameter JSDoc states an integer of up to 32 bits is read only under <c>ToInt32</c> or
   /// <c>ToUint32</c>, which see the low 32 bits of whatever integer a call passes: it is the 32-bit
   /// integer of its signedness, and takes any integer of up to 32 bits wrapped into it.
   /// </summary>
   public bool IsCoercedOnly { get; set; }
+
+  /// <summary>
+  /// Whether a parameter <see cref="IsCoercedOnly"/> also stands alone as a test, which sees whether it is
+  /// zero: an integer wrapped into 32 bits is zero where it was, a fraction cut to an integer may not be.
+  /// </summary>
+  public bool IsTested { get; set; }
 
   /// <summary>For a <c>const</c> declared with <c>new C(…)</c>, that expression: the one object the variable holds (#1388); <see langword="null"/> for any other variable.</summary>
   public NewExpression? Creation { get; set; }
@@ -270,6 +295,15 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
 
+  /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
+  public HashSet<Identifier> Tests { get; } = [];
+
+  /// <summary>
+  /// The counters of the <c>for</c> loops of the body, by their update (#2398): <c>for (let i = s; i &lt; b; i++)</c>
+  /// and the forms that count down, whose variable nothing but the update writes.
+  /// </summary>
+  public Dictionary<UpdateExpression, LoopCounter> Counters { get; } = [];
+
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
 
@@ -301,6 +335,11 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The type of the result in the IR.</summary>
   public IrType ReturnType {
     get {
+      // A function that only ever returns null - a getter of a seed that cannot be read back - returns the
+      // reference type JSDoc states, of which null is a value (#1365).
+      if (this.Result is { Kind: JsKind.Null } && (this.StatedResult?.Ir ?? this.DeclaredResult) is { IsNullable: true } reference)
+        return reference;
+
       var inferred = this.Result.Ir ?? IrType.Void;
       // A result keeps its own type whatever @returns states: an uncoerced sum is the double node returns (#1416).
       return this.DeclaredResult is { } declared && Holds(declared, inferred) ? declared : inferred;
@@ -314,3 +353,13 @@ internal sealed class FunctionModel(Candidate candidate) {
       || (inferred.IsInteger && !inferred.IsLong && (declared == IrType.F64 || (declared.IsInteger && !declared.IsLong && IrOperators.Contains(declared, inferred))));
 
 }
+
+/// <summary>
+/// The counter of a <c>for</c> loop (#2398): the variable its declaration starts at <paramref name="Start"/>,
+/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by one.
+/// </summary>
+/// <param name="Start">The value the declaration gives the counter.</param>
+/// <param name="Bound">The other operand of the test.</param>
+/// <param name="Up">Whether the update increments; the test is then <c>&lt;</c> or <c>&lt;=</c>, otherwise <c>&gt;</c> or <c>&gt;=</c>.</param>
+/// <param name="Inclusive">Whether the test admits the bound itself: <c>&lt;=</c> or <c>&gt;=</c>.</param>
+internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive);

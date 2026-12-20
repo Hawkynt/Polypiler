@@ -43,6 +43,9 @@ internal sealed partial class Lowering {
       var entry = new List<IrStmt>();
       foreach (var parameter in model.Parameters) {
         parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(parameter.Entry, parameter.Declaration));
+        if (Initializes(parameter))
+          continue;
+
         var type = this.Storable(parameter.Type, parameter.Declaration);
         if (type == parameter.Parameter.Type)
           continue;
@@ -54,6 +57,7 @@ internal sealed partial class Lowering {
 
       this._returnType = model.ReturnType;
       var statements = new List<IrStmt>(entry);
+      statements.AddRange(this.Initialized(model));
       if (candidate.Function.Body is Expression concise) {
         if (this._returnType == IrType.Void) {
           this.Effect(concise, statements);
@@ -172,5 +176,34 @@ internal sealed partial class Lowering {
     var captured = IrClosures.Captured(new IrBlock([new IrExprStmt(condition), body, .. step]));
     return [.. declared.Where(captured.Contains)];
   }
+
+  /// <summary>
+  /// The start of each parameter with a computed default that a call may leave out (#2422): a variable of its
+  /// own that holds the argument, or the default where the argument is undefined, evaluated in parameter order
+  /// after the variables of the parameters before it, as ECMA-262 §10.2.11 evaluates it.
+  /// </summary>
+  private List<IrStmt> Initialized(FunctionModel model) {
+    var statements = new List<IrStmt>();
+    foreach (var parameter in model.Parameters.Where(Initializes)) {
+      // The absent value of the translation is one for null and undefined, and only undefined takes the default.
+      if (parameter.Entry.MayBeNull)
+        throw this.Unsupported(parameter.Declaration, $"a default value of the parameter {parameter.Name}, which a call may pass null");
+
+      var type = this.Storable(parameter.Type, parameter.Declaration);
+      var given = new IrLocalRef(parameter.Parameter!);
+      var initial = this.Value(parameter.Computed!, type);
+      var optional = given.Type.IsOptional;
+      var start = new IrConditional(optional ? new IrIsNone(given) : new IrIsNull(given), initial,
+        this.To(new Typed(optional ? new IrUnwrap(given) : given, parameter.Entry.Present), type, parameter.Declaration));
+      parameter.Local = new IrLocal(parameter.Name + "$0", type);
+      this._locals.Add(parameter.Local);
+      statements.Add(new IrDeclare(parameter.Local, start));
+    }
+
+    return statements;
+  }
+
+  /// <summary>Whether a parameter has a computed default that a call may leave out (#2422).</summary>
+  private static bool Initializes(Variable parameter) => parameter.Computed is not null && parameter.Entry.MayBeUndefined;
 
 }

@@ -420,19 +420,25 @@ public sealed class JavaScriptStatedIntegerTests {
     """;
 
   /// <summary>
-  /// Boundary of #2340: an integer of the other signedness - the int32 of <c>a &amp; b</c> passed where JSDoc states
-  /// uint32 - is no narrower value of the stated type but another reading of its bits, which a callee such as
-  /// <c>PopCount</c> of <c>OpCodes.js</c> computes with: it stays refused rather than trapping where JavaScript computes.
+  /// Boundary of #2340 and #2384: an integer of the other signedness - the int32 of <c>a &amp; b</c> passed where JSDoc
+  /// states uint32 - is checked into the stated type as a wider one is: a value it holds is the number node computes
+  /// with, a negative one traps with 'integer overflow' where JavaScript goes on with it, the deviation js-stated-integer names.
   /// </summary>
-  [Test]
-  public void IntegerOfTheOtherSignedness_StaysRefused() {
+  [TestCase(6u, 3u, 1.0)]
+  [TestCase(0x7FFFFFFFu, 0xFFFFFFFFu, 1073741823.5)]
+  [TestCase(0xFFFFFFFFu, 0xFFFFFFFFu, null)]
+  public void IntegerOfTheOtherSignedness_IsChecked(uint a, uint b, double? expected) {
     var result = JavaScriptFrontend.Import("m.mjs", """
       /** @param {uint32} v @returns {number} */
       function half(v) { return v / 2; }
       /** @param {uint32} a @param {uint32} b @returns {number} */
       export function f(a, b) { return half(a & b); }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("int32 where uint32 is expected"), string.Join("; ", result.Diagnostics));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    if (expected is { } value)
+      Assert.That(IrInterpreter.Call(result.Module!, "f", [a, b]), Is.EqualTo(value));
+    else
+      Assert.That(() => IrInterpreter.Call(result.Module!, "f", [a, b]), Throws.InstanceOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.IntegerOverflow));
   }
 
   /// <summary>

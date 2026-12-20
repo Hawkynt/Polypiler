@@ -26,6 +26,12 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// <summary>The variables of the functions around that a declaration of the body hides, by name, until its block ends.</summary>
   private readonly Dictionary<string, Variable> _hidden = [];
 
+  /// <summary>The declarations of the function that hid another so far.</summary>
+  private int _shadowCount;
+
+  /// <summary>The variables of the function each inner block's declarations hide, by the list of names the block declares (#2374).</summary>
+  private readonly Dictionary<List<string>, List<(string Name, Variable Hidden)>> _shadows = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The callee of the call being read, which is no use of a function as a value.</summary>
   private Node? _callee;
 
@@ -101,9 +107,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   public void Bind() {
     // The fields a class declares with a value get it when its constructor starts, before its parameters are seen.
     if (model.Candidate is { Member: MemberKind.Constructor, Class: { } owner })
-      foreach (var field in owner.Fields.Where(field => field.Initializer is not null)) {
-        this.Expression(field.Initializer!);
-        model.Flows.Add(new Flow(FlowKind.Assign, field.Initializer!, field.Variable));
+      foreach (var field in owner.Fields.Where(field => field.Start is not null)) {
+        this.Expression(field.Start!);
+        model.Flows.Add(new Flow(FlowKind.Assign, field.Start!, field.Variable));
       }
 
     // A nested function sees the variables of the functions around it, which its own may hide.
@@ -115,6 +121,12 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     foreach (var parameter in model.Parameters) {
       this._scope[parameter.Name] = parameter;
       this._inherited.Remove(parameter.Name);
+    }
+
+    // A computed default is a value the parameter takes, in the scope of the parameters (#2422).
+    foreach (var parameter in model.Parameters.Where(parameter => parameter.Computed is not null)) {
+      this.Expression(parameter.Computed!);
+      model.Flows.Add(new Flow(FlowKind.Assign, parameter.Computed!, parameter));
     }
 
     // The concise body of an arrow is the value it returns.
@@ -174,17 +186,27 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   /// <summary>
   /// Whether a statement at the start of the body re-assigns a parameter to itself coerced,
-  /// <c>x = x | 0</c> or <c>x = x &gt;&gt;&gt; 0</c>: from there on the parameter is that integer.
+  /// <c>x = x | 0</c> or <c>x = x &gt;&gt;&gt; 0</c>, or computes it with a literal under <c>ToInt32</c>,
+  /// <c>x &amp;= 31</c> (#2384): from there on the parameter is that integer, and only <c>ToInt32</c> or
+  /// <c>ToUint32</c> of the value it was called with matters.
   /// </summary>
   private bool IsPrologue(Statement statement) {
-    if (statement is not ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: Identifier { Name: var name }, Right: var right } }
-        || right is not BinaryExpression { Operator: Operator.BitwiseOr or Operator.UnsignedRightShift, Left: Identifier { Name: var read }, Right: NumericLiteral { Value: 0 } } coercion
-        || name != read
-        || !this._scope.TryGetValue(name, out var parameter)
-        || parameter.Prologue is not null)
+    var (name, coercion) = statement switch {
+      ExpressionStatement {
+        Expression: AssignmentExpression {
+          Operator: Operator.Assignment, Left: Identifier { Name: var target },
+          Right: BinaryExpression { Operator: Operator.BitwiseOr or Operator.UnsignedRightShift, Left: Identifier { Name: var read }, Right: NumericLiteral { Value: 0 } } coerced
+        }
+      }
+        when target == read => (target, (Node)coerced),
+      ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.BitwiseAndAssignment or Operator.BitwiseOrAssignment or Operator.BitwiseXorAssignment, Left: Identifier { Name: var target }, Right: NumericLiteral } compound }
+        => (target, compound),
+      _ => (null, null)
+    };
+    if (name is null || !this._scope.TryGetValue(name, out var parameter) || parameter.Prologue is not null)
       return false;
 
-    parameter.Prologue = (coercion.Operator == Operator.BitwiseOr ? Coercion.Int32 : Coercion.Uint32, coercion);
+    parameter.Prologue = (coercion is BinaryExpression { Operator: Operator.UnsignedRightShift } ? Coercion.Uint32 : Coercion.Int32, coercion!);
     return true;
   }
 
@@ -208,6 +230,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         this._inherited.Add(name);
       }
     }
+
+    // A variable of the function that a declaration of an inner block hid is visible again after the block (#2374).
+    if (this._shadows.Remove(this._declared, out var shadowed))
+      foreach (var (name, visible) in shadowed)
+        this._scope[name] = visible;
 
     this._declared = outer;
   }
@@ -236,19 +263,19 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         this.Expression(expression.Expression);
         break;
       case IfStatement conditional:
-        this.Expression(conditional.Test);
+        this.Test(conditional.Test);
         this.Body(conditional.Consequent);
         if (conditional.Alternate is not null)
           this.Body(conditional.Alternate);
 
         break;
       case WhileStatement loop:
-        this.Expression(loop.Test);
+        this.Test(loop.Test);
         this.Body(loop.Body);
         break;
       case DoWhileStatement loop:
         this.Body(loop.Body);
-        this.Expression(loop.Test);
+        this.Test(loop.Test);
         break;
       case ForStatement loop:
         var outer = this._declared;
@@ -259,11 +286,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           this.Expression(loop.Init);
 
         if (loop.Test is not null)
-          this.Expression(loop.Test);
+          this.Test(loop.Test);
 
         this.Body(loop.Body);
         if (loop.Update is not null)
           this.Expression(loop.Update);
+
+        if (this.Counter(loop) is var (update, counter))
+          model.Counters[update] = counter;
 
         this.Leave(outer);
         break;
@@ -360,7 +390,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   /// <summary>Declares a local, or records that the scoping rules refuse a second declaration of its name.</summary>
   private Variable? Declare(Identifier id, VariableDeclaration declaration, Node? initializer) {
-    var variable = this.Declare(id, declaration.Kind == VariableDeclarationKind.Const, initializer is null);
+    var variable = this.Declare(id, declaration.Kind == VariableDeclarationKind.Const, initializer is null, declaration.Kind != VariableDeclarationKind.Var);
     // The type a /** @type {T} */ before a declaration of one name states (#1416).
     if (variable is not null && declaration.Declarations.Count == 1 && this.Documentation(declaration) is { } comment)
       variable.Spelling = JsDoc.TypeSpelling(comment);
@@ -380,25 +410,42 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// Declares a local, or records that the scoping rules refuse a second declaration of its name. A
   /// variable of a function around a nested one is hidden until the block of the declaration ends.
   /// </summary>
-  private Variable? Declare(Identifier id, bool constant, bool uninitialized) {
+  private Variable? Declare(Identifier id, bool constant, bool uninitialized, bool blockScoped = false) {
+    var shadow = 0;
     if (this._scope.TryGetValue(id.Name, out var visible)) {
-      if (!this._inherited.Remove(id.Name)) {
+      if (this._inherited.Remove(id.Name)) {
+        this._hidden[id.Name] = visible;
+      } else if (this._declared.Contains(id.Name) || !blockScoped) {
         model.Refused[id] = $"a second declaration of {id.Name}";
         return null;
-      }
+      } else {
+        // A let or const of an inner block hides a variable or a parameter of the function until the block ends (#2374).
+        if (!this._shadows.TryGetValue(this._declared, out var shadowed))
+          this._shadows[this._declared] = shadowed = [];
 
-      this._hidden[id.Name] = visible;
+        shadowed.Add((id.Name, visible));
+        shadow = ++this._shadowCount;
+      }
     }
 
     var variable = new Variable(id.Name, id, false) {
       IsConstant = constant,
-      IsUninitialized = uninitialized
+      IsUninitialized = uninitialized,
+      Shadow = shadow
     };
     model.Locals.Add(variable);
     model.Bindings[id] = variable;
     this._scope[id.Name] = variable;
     this._declared.Add(id.Name);
     return variable;
+  }
+
+  /// <summary>Reads the test of a statement, noting a variable that stands alone there.</summary>
+  private void Test(Expression test) {
+    if (test is Identifier tested)
+      model.Tests.Add(tested);
+
+    this.Expression(test);
   }
 
   /// <summary>Reads an expression. <paramref name="coercion"/> is what the place it stands in applies to its value.</summary>
@@ -491,7 +538,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         }
         break;
       case BinaryExpression binary:
-        var (left, right) = Operands(binary.Operator);
+        // The operands of a sum or a difference under ToInt32 or ToUint32 matter only modulo 2^32 (#2384).
+        var (left, right) = binary.Operator is Operator.Addition or Operator.Subtraction && coercion is Coercion.Int32 or Coercion.Uint32 or Coercion.Modulo32 or Coercion.ModuloU32
+          ? (TypeInference.Modulo(coercion), TypeInference.Modulo(coercion))
+          : Operands(binary.Operator);
         this.Expression(binary.Left, left, binary);
         this.Expression(binary.Right, right, binary);
         break;
@@ -752,6 +802,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       for (var index = 0; index < call.Arguments.Count; ++index)
         model.Flows.Add(new Flow(FlowKind.MethodArgument, call.Arguments[index], null, null, index, call));
 
+    // The callback of Array.from({ length: n }, f) takes the element and the index, which only the types say (#2392).
+    if (builtin == "Array.from" && call.Arguments.Count == 2)
+      model.Flows.Add(new Flow(FlowKind.MethodArgument, call.Arguments[1], null, null, 1, call));
+
     // A call of anything else that is no method is a call of a function value, whose functions the types say;
     // so is a call of a field that holds one, this._f(x), which only the types tell from a method (#1408).
     if (builtin is null && this.Callee(call.Callee) is null)
@@ -766,10 +820,45 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     for (var index = 0; index < call.Arguments.Count; ++index)
       model.Flows.Add(new Flow(FlowKind.Argument, call.Arguments[index], null, callee, index, call));
 
-    // A parameter no argument is given for is undefined, unless it has a default.
+    // A parameter no argument is given for is undefined, unless it has a literal default; a computed one replaces undefined in the function (#2422).
     for (var index = call.Arguments.Count; index < callee.Function.Params.Count; ++index)
-      if (callee.Function.Params[index] is not AssignmentPattern)
+      if (callee.Function.Params[index] is not AssignmentPattern { Right: var given } || !TypeInference.IsLiteral(given))
         model.Flows.Add(new Flow(FlowKind.Argument, call, null, callee, index, call) { Missing = true });
+  }
+
+  /// <summary>
+  /// The counter of a <c>for (let i = s; i &lt; b; i++)</c> - also <c>&lt;=</c>, <c>++i</c>, and <c>&gt;</c> or
+  /// <c>&gt;=</c> with <c>i--</c> or <c>--i</c> - whose variable nothing in the function writes but its
+  /// declaration and the update, nested functions included (#2398); <see langword="null"/> for any other loop.
+  /// </summary>
+  private (UpdateExpression Update, LoopCounter Counter)? Counter(ForStatement loop) {
+    if (loop is not {
+      Init: VariableDeclaration { Declarations: [{ Id: Identifier declared, Init: { } start } declaration] },
+      Test: BinaryExpression { Operator: Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual, Left: Identifier tested, Right: var bound } test,
+      Update: UpdateExpression { Argument: Identifier stepped } update
+    })
+      return null;
+
+    var up = update.Operator == Operator.Increment;
+    if (up != test.Operator is Operator.LessThan or Operator.LessThanOrEqual)
+      return null;
+
+    var bindings = model.Bindings;
+    if (bindings.GetValueOrDefault(declared) is not Variable counter || bindings.GetValueOrDefault(tested) != counter || bindings.GetValueOrDefault(stepped) != counter)
+      return null;
+
+    // A pattern counts as a write of every name in it, and a nested function as part of the body.
+    bool Writes(Node target) => target is Identifier { Name: var name } ? name == declared.Name
+      : target is not MemberExpression && target.ChildNodes.Any(Writes);
+    bool Written(Node node) => (node != update && node switch {
+      AssignmentExpression assignment => Writes(assignment.Left),
+      UpdateExpression step => Writes(step.Argument),
+      ForInStatement each => Writes(each.Left),
+      ForOfStatement each => Writes(each.Left),
+      VariableDeclarator other => other != declaration && other.Init is not null && Writes(other.Id),
+      _ => false
+    }) || node.ChildNodes.Any(Written);
+    return Written(model.Candidate.Function.Body) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual));
   }
 
   /// <summary>
@@ -794,6 +883,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       => $"{library.Name}.{property.Name}",
     { Computed: false, Object: Identifier { Name: "Array" } array, Property: Identifier { Name: "isArray" or "from" } name } when !model.Bindings.ContainsKey(array) => $"Array.{name.Name}",
     { Computed: false, Object: Identifier { Name: "Object" } holder, Property: Identifier { Name: "freeze" } } when !model.Bindings.ContainsKey(holder) => "Object.freeze",
+    { Computed: false, Object: Identifier { Name: "ArrayBuffer" } buffer, Property: Identifier { Name: "isView" } } when !model.Bindings.ContainsKey(buffer) => "ArrayBuffer.isView",
     _ => null
   };
 

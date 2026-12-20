@@ -10,7 +10,8 @@ namespace Polypiler.Core.IR;
 /// <para>
 /// The initializer is static: constants, operators on them and on globals declared earlier, a new
 /// array of such a length, an array of listed values, and calls of functions of the module that are
-/// pure - that read and write no global, directly or through the functions they call. So it observes
+/// pure - that read and write no global, directly or through the functions they call - and the
+/// element and the count of a list a global declared earlier holds (#2377). So it observes
 /// no global that is not initialised yet, and the order in which a target language runs the
 /// initializers of its module cannot be observed.
 /// </para>

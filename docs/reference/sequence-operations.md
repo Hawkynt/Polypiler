@@ -153,9 +153,16 @@ generator or a number as 'a spread of X', a spread into the elements of a typed 
 `Set`, and into a literal of a list of objects, arrays or collections, by name.
 
 `Array.from(a)` of an Array, a list or a typed array (#2343) is the copy `[...a]` makes, in the type of
-the place it goes to; of a list in its own type it is the slice of the whole list. With a mapping
-function, of an array-like object (`{ length: n }`) or of anything but an array it is refused ('Array.from
-with 2 arguments', 'Array.from of number'). `Object.freeze(a)` of an Array is `a`, and as a statement
+the place it goes to; of a list in its own type it is the slice of the whole list.
+`Array.from({ length: n }, f)` (#2392) is a new array of `n` elements - none for a negative `n`, as
+`ToLength` makes it - whose element at `i` is `f(undefined, i)`, called in index order before anything
+after it, by a function of the module; the index is a `uint8` below a length of at most 256, a `uint16`
+below one of at most 65536 and an `int32` otherwise, a callback of literals only gives elements of the
+place's type, and where a list is expected it is a list. A length that is no 32-bit integer, a callback
+that reads its first parameter (the `undefined` element), one of more than two parameters, one that is no
+function and a result the place does not hold are refused by name. With a mapping function over an
+array, of any other array-like object or of anything but an array it is refused ('Array.from with 2
+arguments', 'Array.from of number'). `Object.freeze(a)` of an Array is `a`, and as a statement
 nothing: a later write to the frozen Array is made, where JavaScript ignores it or throws a `TypeError`,
 which the `js-frozen` caveat states. Of a typed array (JavaScript throws unless it is empty), of an
 object or with another number of arguments it is refused ('Object.freeze of uint8[]').

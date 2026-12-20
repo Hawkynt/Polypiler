@@ -133,8 +133,12 @@ internal static class JsDoc {
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal) && !spelling[..^2].EndsWith("[]", System.StringComparison.Ordinal) && TypeOf(spelling) is { } array)
       return array.Element!.IsNumeric ? JsType.Of(array).AsStated().AdmittingWhole() : JsType.Of(array);
 
+    // A BigInt JSDoc states without a range is one of any magnitude, and an array of them an Array (#2383).
+    if (spelling is "BigInt" or "bigint")
+      return JsType.UnboundedBigInt;
+
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal))
-      return Declared(spelling[..^2], classes) is { } element && element.Kind is JsKind.Object or JsKind.Array ? JsType.ArrayOf(element, true) : null;
+      return Declared(spelling[..^2], classes) is { } element && element.Kind is JsKind.Object or JsKind.Array or JsKind.BigInt && !element.IsAbsent ? JsType.ArrayOf(element, true) : null;
 
     // int64 and uint64 state a range, which Numbers or BigInts fill as the values decide (#1401).
     return TypeOf(spelling) is { } scalar ? (scalar.IsLong ? JsType.Of(scalar).AsStated() : JsType.Of(scalar)) : classes(spelling) is { } owner ? JsType.Object(owner) : null;

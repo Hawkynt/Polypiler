@@ -13,6 +13,52 @@ internal sealed partial class TypeInference {
   /// method's parameters what is passed. A view stored into a field escapes, and so does the view in the
   /// variable it is read or cut from: both are memories. Says whether a type changed.
   /// </summary>
+  /// <summary>
+  /// The field a store adds to the objects of a class outside its constructor, <c>tests[i].key = k</c> (#2378): a
+  /// field that holds undefined from the constructor on, as the objects that never get the property read it.
+  /// The field belongs to the nearest class of the lineage with a constructor, which starts it. <see langword="null"/>
+  /// for a compound store, where the key is a member, private, of a frozen object or a typedef, or no class of the
+  /// lineage has a constructor.
+  /// </summary>
+  private ClassField? Added(ClassModel owner, string key, AssignmentExpression store) {
+    // __proto__ is no property of its own: a store into it changes the prototype.
+    if (Binder.Compound(store.Operator) is not null || key.StartsWith('#') || key == "__proto__" || owner.HasInstanceMember(key) || owner.Frozen is not null || owner.IsTypedef)
+      return null;
+
+    if (owner.Lineage.FirstOrDefault(type => type.Constructor is not null) is not { } starting)
+      return null;
+
+    // The name an error gives itself, this.name = '…', is dropped, as every backend names the class it writes.
+    if (key == "name" && store.Right is StringLiteral && owner.Lineage.Any(type => type.IsLibrary))
+      return null;
+
+    var field = new ClassField(key, new Variable(ClassModel.IrName(key), store.Left, false), null) {
+      Undefined = new Identifier("undefined") { Range = store.Range, Location = store.Location }
+    };
+    starting.Fields.Add(field);
+    this.Reach(field.Variable, JsType.UndefinedValue, store);
+    // A derived class whose getter and setter of the key no base class has makes the field a virtual property, as at
+    // a field its constructor starts (#1402): the store runs the setter of the object's class (#2412).
+    foreach (var derived in this.Classes.Values.Distinct().Where(type => type.Base?.Lineage.Contains(starting) == true)) {
+      var accessors = derived.Members.Where(member => member.Key == key && !member.IsStatic && member.Member is MemberKind.Getter or MemberKind.Setter && member.Overrides is null).ToList();
+      if (accessors.Count == 0)
+        continue;
+
+      if (accessors.Count != 2 || accessors[0].Member == accessors[1].Member) {
+        derived.Problem ??= accessors[0].Member == MemberKind.Getter ? $"a getter of {key} without a setter over a field of its base class" : $"a setter of {key} without a getter over a field of its base class";
+        continue;
+      }
+
+      foreach (var accessor in accessors) {
+        accessor.OverridesField = field;
+        field.Accessors.Add(accessor);
+      }
+    }
+
+    this._known.Clear();
+    return field;
+  }
+
   private bool ApplyMember(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.FieldStore:
@@ -22,16 +68,19 @@ internal sealed partial class TypeInference {
           return false;
 
         var value = Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store);
-        if (owner.Field(key) is { } field) {
+        if ((owner.Field(key) ?? Added(owner, key, store)) is { } field) {
           value = Fresh(field.Variable.Type, store.Right, value);
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source
             && this.Reach(source, value.Stored(), store.Right);
-          return this.Reach(field.Variable, value.Stored(), store.Right) | origin | this.Fit(model, store.Right, field.Variable.Type);
+          // An array stored into a field that is a list is that list where it comes from as well (#2372).
+          return this.Reach(field.Variable, value.Stored(), store.Right) | origin | this.Fit(model, store.Right, field.Variable.Type)
+            | this.Alias(model, store.Right, field.Variable.Type);
         }
 
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
-          && (parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right));
+          && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
+            | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
         var stepped = (MemberExpression)step.Argument;
@@ -39,12 +88,13 @@ internal sealed partial class TypeInference {
       default:
         var call = (CallExpression)flow.Source!;
         var callee = (MemberExpression)call.Callee;
-        if (this.CallbackCall(call) is not null)
+        if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 
         return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && type.Member(MemberKind.Method, name) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
-          && (argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node));
+          && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
+            | this.Alias(model, flow.Node, argument.Type));
     }
   }
 

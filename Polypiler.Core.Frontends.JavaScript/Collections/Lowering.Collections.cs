@@ -72,6 +72,8 @@ internal sealed partial class Lowering {
           return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
         }
         return new IrCall(this.ListSlice(list), list, [this.Expression(member.Object), Position(0, 0), Position(1, int.MaxValue)]);
+      case "concat":
+        return this.Concatenated(call)!;
       default:
         throw this.Unsupported(call, method is "push" or "pop" or "splice" ? $"the value of {types.Text(call)}" : $"{types.Text(call.Callee)} of a list");
     }
@@ -194,6 +196,18 @@ internal sealed partial class Lowering {
         var at = this.ListIndex(arguments[0]);
         into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, inserted, at, this.Value(arguments[2], list.Element!))));
         break;
+      // fill(v) stores v at every index below the length (ECMA-262 §23.1.3.7): the receiver, then the value, each once (#2423).
+      case "fill" when arguments.Count == 1:
+        var filled = this.Once(this.Expression(member.Object), into);
+        var stored = this.Once(this.Value(arguments[0], list.Element!), into);
+        var position = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+        this._locals.Add(position);
+        into.Add(new IrDeclare(position, I32(0)));
+        into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(position), ListOp(IrCollectionOp.ListCount, list, filled)), new IrBlock([
+          new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, filled, new IrLocalRef(position), stored)),
+          new IrAssign(position, new IrBinary(IrBinaryOp.Add, new IrLocalRef(position), I32(1)))
+        ])));
+        break;
       default:
         throw this.Unsupported(call, $"{types.Text(call)} on a list");
     }
@@ -252,7 +266,7 @@ internal sealed partial class Lowering {
     var statements = new List<IrStmt>();
     var collection = this.Once(this.Expression(loop.Right), statements);
     var element = collection.Type.Element!;
-    var local = new IrLocal(name, this.Storable(variable.Type, id));
+    var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, id));
     variable.Local = local;
     this._locals.Add(local);
     var item = local.Type == element ? local : new IrLocal($"$t{this._locals.Count}", element);

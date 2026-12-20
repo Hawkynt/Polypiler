@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
 
@@ -274,6 +275,7 @@ internal sealed record JsType {
     IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString),
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan => ViewOf(Of(type.Element!)),
     IrTypeKind.Sequence => SequenceOf(Of(type.Element!)),
+    IrTypeKind.BigInt => UnboundedBigInt,
     _ => new(type.IsLong ? JsKind.BigInt : JsKind.Number) { Low = IrOperators.Minimum(type), High = IrOperators.Maximum(type) }
   };
 
@@ -375,11 +377,12 @@ internal sealed record JsType {
       JsKind.Number when this.Float == 64 => IrType.F64,
       JsKind.Number when this.Enum is { } named => named.Type,
       JsKind.Number => (this.IsLiteral ? _words.Skip(4) : _words).First(this.Within),
-      JsKind.BigInt when !this.IsUnbounded => _longs.FirstOrDefault(this.Within),
+      JsKind.BigInt when !this.IsUnbounded => _longs.FirstOrDefault(this.Within) ?? IrType.BigInt,
+      JsKind.BigInt => IrType.BigInt,
       JsKind.String => IrType.String,
       JsKind.Array when this.IsView => this.IsMemory ? IrType.Memory(this.ViewedElement) : IrType.Span(this.ViewedElement),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
-      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
+      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
       JsKind.Map => IrType.Map(Held(this.Key!), Held(this.Element!), MapOrder.Insertion),
@@ -431,6 +434,7 @@ internal sealed record JsType {
     IrTypeKind.U64 => "uint64",
     IrTypeKind.F32 => "float32",
     IrTypeKind.F64 => "float64",
+    IrTypeKind.BigInt => "bigint",
     IrTypeKind.Struct => type.Declaration!.Name,
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory => Spell(type.Element!) + " view",
     IrTypeKind.String => "string",
@@ -442,6 +446,8 @@ internal sealed record JsType {
     // A stated int|null is an optional value (#1377): its spelling, which a JSDoc reason names, is the one JSDoc writes.
     IrTypeKind.Optional => Spell(type.Underlying!) + "|null",
     IrTypeKind.Function => type.Signature!.ToString(),
+    // A value of any kind (ADR 0300), which a field values of two kinds reach holds.
+    IrTypeKind.Variant => "any value",
     _ => Spell(type.Element!) + "[]"
   };
 
@@ -528,13 +534,32 @@ internal sealed record JsType {
 
         return Conflict(first, second);
       case JsKind.Record:
-        // Two shapes are one record only with the same keys in the same order, each value of one kind.
+        // Two shapes are one record with the keys of both, each value of one kind: the keys of the first, then those only the
+        // second has; a key one of them lacks reads undefined on its values (#2385).
         var (a, b) = (first.Shape!, second.Shape!);
-        if (!a.Keys.SequenceEqual(b.Keys))
+        var keys = a.Keys.Concat(b.Keys.Where(key => !a.Keys.Contains(key))).ToList();
+        var joined = keys.Select(key => (a.TypeOf(key), b.TypeOf(key)) switch {
+          (JsType both, JsType other) => Join(both, other),
+          (JsType only, null) => Join(only, UndefinedValue),
+          (null, JsType only) => Join(only, UndefinedValue),
+          _ => Unknown
+        }).ToList();
+        var partial = a.IsPartial || b.IsPartial || !a.Keys.SequenceEqual(b.Keys);
+        if (joined.Exists(type => type.Kind == JsKind.Conflict))
           return Conflict(first, second);
 
-        var joined = a.Types.Zip(b.Types, Join).ToList();
-        return joined.Exists(type => type.Kind == JsKind.Conflict) ? Conflict(first, second) : Record(new RecordShape(a.Registry, a.Keys, joined));
+        if (!partial)
+          return Record(new RecordShape(a.Registry, keys, joined));
+
+        // A partial shape keeps the shapes it joins, those of the same keys joined into one (#2406).
+        var parts = new List<RecordShape>();
+        foreach (var part in a.Parts.Concat(b.Parts))
+          if (parts.FindIndex(known => known.Keys.SequenceEqual(part.Keys)) is var index and >= 0)
+            parts[index] = Join(Record(parts[index]), Record(part)).Shape!;
+          else
+            parts.Add(part);
+
+        return Record(new RecordShape(a.Registry, keys, joined, true, parts));
       case JsKind.Map:
         return MapOf(Join(first.Key!, second.Key!), Join(first.Element!, second.Element!));
       case JsKind.Set:

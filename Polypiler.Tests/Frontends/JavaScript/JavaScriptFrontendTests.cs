@@ -290,7 +290,6 @@ public sealed class JavaScriptFrontendTests {
     => Assert.That(Import(source).Functions[0].ReturnType.ToString(), Is.EqualTo(type));
 
   /// <summary>Test design 12: a parameter whose JSDoc states a type the IR does not have is PLY1101, at the parameter.</summary>
-  [TestCase("/** @param {BigInt} a */ function f(a) { }")]
   [TestCase("/** @param {symbol} a */ function f(a) { }")]
   [TestCase("/** @param {Int32} a */ function f(a) { }")]
   [TestCase("/** @param {{x: int32}} a */ function f(a) { }")]
@@ -539,7 +538,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return d + 1;", "+ on uint8[] and number")]
   [TestCase("return a in d;", "in on number and uint8[]")]
   [TestCase("return a instanceof d;", "instanceof on number and uint8[]")]
-  [TestCase("return d === d;", "=== on uint8[] and uint8[]")]
+  [TestCase("return d < d;", "< on uint8[] and uint8[]")]
   [TestCase("return t ? d : a;", "?: on uint8[] and number")]
   [TestCase("return f(...d);", "a spread argument")]
   [TestCase("return f(a);", "a call of f with 1 arguments for 5 parameters")]
@@ -561,18 +560,12 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return BigInt.asIntN(a, 1n);", "BigInt.asIntN with a width other than a literal from 1 to 64")]
   [TestCase("return BigInt.asUintN(64);", "BigInt.asUintN with 1 arguments")]
   [TestCase("return BigInt.asUintN(64, a);", "number as a bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << 64n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << -1n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n >> BigInt(a));", ">> on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n >>> 1n);", ">>> on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n ** 2n);", "** on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n + a);", "+ on bigint and number")]
   [TestCase("return BigInt.asUintN(64, a + 1n);", "+ on number and bigint")]
-  [TestCase("return BigInt.asUintN(64, 18446744073709551615n / -1n);", "/ on bigint and bigint")]
-  [TestCase("return 18446744073709551615n < -1n;", "< on bigint and bigint")]
   [TestCase("return 1n < a;", "< on bigint and number")]
-  [TestCase("return BigInt(a / 2);", "BigInt of number that is no proven integer")]
-  [TestCase("return BigInt(1n);", "BigInt of bigint that is no proven integer")]
+  [TestCase("return BigInt(t);", "BigInt of boolean")]
   [TestCase("return BigInt();", "BigInt with 0 arguments")]
   [TestCase("return BigInt.parse(a);", "BigInt.parse")]
   [TestCase("return new Uint8Array(t).length;", "an array of the length boolean")]
@@ -593,7 +586,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return [1, true].length;", "boolean where float64 is expected")]
   [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
   [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
-  [TestCase("let x = 1; { let x = 2; } return x;", "a second declaration of x")]
+  [TestCase("var x = 1; { var x = 2; } return x;", "a second declaration of x")]
   [TestCase("let x$ = 1; return x$;", "the name x$")]
   [TestCase("const x = 1; x = 2; return x;", "an assignment to the constant x")]
   [TestCase("const x = 1; x += 2; return x;", "an assignment to the constant x")]
@@ -729,18 +722,27 @@ public sealed class JavaScriptFrontendTests {
       new IrReturn(new IrLocalRef(x))
     });
 
-    var loop = new IrBlock([
+    // The counter of a loop its test bounds by an int32 is one (#2398).
+    var counter = new IrLocal("i", IrType.I32);
+    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] {
+      new IrBlock([
+        new IrDeclare(counter, Int(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(counter), A), new IrBlock([
+          new IrStore(D, new IrLocalRef(counter), new IrConst(IrType.U8, 1)),
+          new IrAssign(counter, new IrBinary(IrBinaryOp.Add, new IrLocalRef(counter), Int(1)))
+        ]))
+      ]),
+      new IrReturn(A)
+    });
+
+    // A step against the test proves nothing: the counter is a double.
+    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], new IrBlock([
       new IrDeclare(i, Double(0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), AsDouble(A)), new IrBlock([
         new IrStore(D, new IrConvert(IrType.I32, new IrLocalRef(i), IrConversion.Trap), new IrConst(IrType.U8, 1)),
-        new IrAssign(i, new IrBinary(IrBinaryOp.Add, new IrLocalRef(i), Double(1)))
+        new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))
       ]))
-    ]);
-    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] { loop, new IrReturn(A) });
-    var decrementing = ((IrWhile)loop.Statements[1]) with {
-      Body = new IrBlock([((IrWhile)loop.Statements[1]).Body.Statements[0], new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))])
-    };
-    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], loop with { Statements = [loop.Statements[0], decrementing] });
+    ]));
   }
 
   /// <summary>Test design 6: the loops and jumps the IR has of its own.</summary>

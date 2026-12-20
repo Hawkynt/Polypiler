@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -102,6 +103,48 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(module.Name, Is.EqualTo("a"));
     Assert.That(module.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "Add", "Twice", "square", "f" }));
     Assert.That(IrInterpreter.Call(module, "f", [3]), Is.EqualTo(22));
+  }
+
+  /// <summary>
+  /// A file the wrapper requires as a statement of its own, for what it does when it is loaded (#2380), as
+  /// <c>mac/f9.js</c> requires <c>block/kasumi.js</c> to register the cipher it looks up by name: it is linked
+  /// before the module, and what it does at its top level is kept.
+  /// </summary>
+  [Test]
+  public void FileRequiredForItsEffects_IsLinkedBeforeTheModule() {
+    var module = Imported("a.js",
+      ("a.js", Factory("Reg", "require('./reg')", "  function f() { return Reg.count(); }\n  return { f };").Replace("module.exports = factory(", "require('./plugin');\n        module.exports = factory(", StringComparison.Ordinal)),
+      ("plugin.js", Factory("Reg", "require('./reg')", "  Reg.add(5);\n  Reg.add(6);\n  return {};")),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(2.0));
+  }
+
+  /// <summary>
+  /// A file the factory requires for its effect from a guarded block (#2409), as <c>crypto/aeswrap.js</c>
+  /// loads <c>block/rijndael.js</c> where the cipher it looks up is not registered yet: the file is linked
+  /// before the module, the call is gone and <c>typeof require</c> is <c>"function"</c>. Happy path and
+  /// equivalence classes: <c>!==</c> 'undefined' in a <c>try</c>, <c>===</c> 'function' bare in a
+  /// function, two of them; node gives 2, 2 and 3.
+  /// </summary>
+  [TestCase("  if (Reg.count() === 0 && typeof require !== 'undefined') {\n    try { require('./plugin'); } catch (e) { }\n  }\n  function f() { return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { if (Reg.count() === 0 && typeof require === 'function') require('./plugin'); return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  if (typeof require !== 'undefined') {\n    require('./plugin');\n    require('./other');\n  }\n  function f() { return Reg.count(); }\n  return { f };", 3.0)]
+  public void FileRequiredForItsEffectsInsideTheFactory_IsLinkedBeforeTheModule(string body, double expected) {
+    var module = Imported("a.js",
+      ("a.js", Factory("Reg", "require('./reg')", body)),
+      ("plugin.js", Factory("Reg", "require('./reg')", "  Reg.add(5);\n  Reg.add(6);\n  return {};")),
+      ("other.js", Factory("Reg", "require('./reg')", "  Reg.add(7);\n  return {};")),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>Error path: a value a function of the factory requires stays refused (#2409 loads files for their effect only).</summary>
+  [Test]
+  public void ValueRequiredInsideTheFactory_IsRefused() {
+    var refusal = Refusal("a.js",
+      ("a.js", Factory("", "", "  function f() { const R = require('./reg'); return R.count(); }\n  return { f };")),
+      ("reg.js", Factory("", "", "  function count() { return 0; }\n  return { count };")));
+    Assert.That(refusal.Message, Does.Contain("require"));
   }
 
   [Test]

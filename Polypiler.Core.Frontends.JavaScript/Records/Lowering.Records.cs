@@ -33,8 +33,11 @@ internal sealed partial class Lowering {
       values.Add(entry);
     }
 
+    // The record may be one of more keys, of literals that reach the same place: a key this literal lacks is undefined (#2385).
     var fields = type.StructType!.Fields;
-    return new IrStructNew(type, [.. fields.Select((field, index) => this.Value(values[index].Value, field.Type))]);
+    return new IrStructNew(type, [.. fields.Select(field => values.FindIndex(value => value.Key == field.Name) is var index and >= 0
+      ? this.Value(values[index].Value, field.Type)
+      : this.To(new Typed(AbsentValue, JsType.UndefinedValue), field.Type, literal))]);
   }
 
   /// <summary>
@@ -149,7 +152,7 @@ internal sealed partial class Lowering {
 
       var field = source.Type.StructType!.Field(key) ?? throw this.Unsupported(name, $"the property {key}, which {shape} does not have");
       var variable = (Variable)this._model.Bindings[name];
-      var local = new IrLocal(name.Name, this.Storable(variable.Type, name));
+      var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, name));
       variable.Local = local;
       this._locals.Add(local);
       into.Add(new IrDeclare(local, this.To(new Typed(new IrFieldLoad(source, field), shape.TypeOf(key)!), local.Type, name)));
@@ -163,7 +166,8 @@ internal sealed partial class Lowering {
   /// or a variable.
   /// </summary>
   private IrExpr? Reshaped(Typed value, IrType type, Node node) {
-    if (value.Type.Shape is not { } shape || type.StructType is not { } target || !target.Fields.Select(field => field.Name).SequenceEqual(shape.Keys))
+    // A value of a shape whose keys the struct has, each, takes them; a key it lacks is undefined (#2385).
+    if (value.Type.Shape is not { } shape || type.StructType is not { } target || !shape.Keys.All(key => target.Fields.Any(field => field.Name == key)))
       return null;
 
     var from = value.Expr.Type.StructType!;
@@ -171,7 +175,9 @@ internal sealed partial class Lowering {
     if (value.Expr is not (IrStructNew or IrLocalRef))
       return null;
 
-    return new IrStructNew(type, [.. target.Fields.Select((field, index) => this.To(new Typed(Read(index), shape.Types[index]), field.Type, node))]);
+    return new IrStructNew(type, [.. target.Fields.Select(field => shape.Keys.ToList().IndexOf(field.Name) is var index and >= 0
+      ? this.To(new Typed(Read(index), shape.Types[index]), field.Type, node)
+      : this.To(new Typed(AbsentValue, JsType.UndefinedValue), field.Type, node))]);
   }
 
   /// <summary>The structs the functions of a module use, in the order they were made: every type of a variable, a result or a node, and the fields of those.</summary>

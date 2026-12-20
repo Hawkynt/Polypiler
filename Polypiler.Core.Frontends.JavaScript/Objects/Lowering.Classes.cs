@@ -25,8 +25,8 @@ internal sealed partial class Lowering {
 
     var receiver = new IrLocal("this", IrType.Object(owner.Ir));
     this._receiver = receiver;
-    var prologue = candidate.Member != MemberKind.Constructor ? [] : owner.Fields.Where(field => field.Initializer is not null)
-      .Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Ir!, this.Value(field.Initializer!, field.Ir!.Type))).ToList();
+    var prologue = candidate.Member != MemberKind.Constructor ? [] : owner.Fields.Where(field => field.Start is not null)
+      .Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Ir!, this.Value(field.Start!, field.Ir!.Type))).ToList();
     return (receiver, prologue);
   }
 
@@ -102,6 +102,7 @@ internal sealed partial class Lowering {
         if (Binder.KeyOf(callee) is not { } key || owner.Member(MemberKind.Method, key) is not { } invoked)
           throw this.Unsupported(callee, $"the method {types.Text(callee.Property)} of {owner.Name}, which it does not have");
 
+        this.Hidden(call, callee, owner, invoked);
         var target = this.Expression(callee.Object);
         var reached = ClassModel.MethodOf(invoked);
         return this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, this.Arguments(call, call.Arguments, invoked)) { Kind = Dispatch(reached) }, call);
@@ -113,6 +114,40 @@ internal sealed partial class Lowering {
         return null;
     }
   }
+
+  /// <summary>
+  /// Refuses a call of a method through a class whose objects may be of a class below it that hides the method
+  /// with another number of parameters (#2371): JavaScript calls the hiding method with the arguments the call
+  /// passes, the translation the method the call names. A call through <c>this</c> in a method that every such
+  /// class replaces, and that none of them calls through <c>super</c>, never runs on their objects; it stays.
+  /// </summary>
+  private void Hidden(CallExpression call, MemberExpression callee, ClassModel owner, Candidate invoked) {
+    foreach (var hider in this.Hiders) {
+      var below = hider.Class!;
+      if (below == owner || !below.Lineage.Contains(owner) || hider.Key != invoked.Key || hider.Member != invoked.Member)
+        continue;
+
+      if (callee.Object is ThisExpression && this._model.Candidate is { Class: { } running, IsStatic: false, Member: not MemberKind.Constructor } method
+          && running == owner && Replaced(below, running, method))
+        continue;
+
+      throw this.Unsupported(call, $"a call of {invoked.Key} through {owner.Name}, whose objects may be {below.Name}, which takes {hider.Function.Params.Count} parameters for its {invoked.Function.Params.Count}");
+    }
+  }
+
+  /// <summary>
+  /// Whether the objects of a class never run a method of a base class: a class between them, or the class itself,
+  /// declares the method again, and none of them calls it through <c>super</c>.
+  /// </summary>
+  private static bool Replaced(ClassModel below, ClassModel declaring, Candidate method) {
+    var between = below.Lineage.TakeWhile(type => type != declaring).ToList();
+    return between.Any(type => type.OwnMember(method.Member, method.Key) is not null)
+      && !between.SelectMany(type => type.Members).Any(member => CallsSuper((Node)member.Function, method.Key));
+  }
+
+  /// <summary>Whether a function reads <c>super.key</c> anywhere in its body.</summary>
+  private static bool CallsSuper(Node node, string key)
+    => node is MemberExpression { Object: Super } reference && Binder.KeyOf(reference) == key || node.ChildNodes.Any(child => CallsSuper(child, key));
 
   /// <summary>
   /// A <c>new C(…)</c> that the keys of an object are copied into (#1388): an object of the class made
@@ -147,7 +182,7 @@ internal sealed partial class Lowering {
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
     // A parameter left out that has a default takes it (#1365).
-    if (arguments.Count > parameters.Count || parameters.Skip(arguments.Count).Any(parameter => parameter.Default is null))
+    if (arguments.Count > parameters.Count || parameters.Skip(arguments.Count).Any(parameter => parameter.Default is null && parameter.Computed is null))
       throw this.Unsupported(call, $"a call with {arguments.Count} arguments for {parameters.Count} parameters");
 
     return [.. arguments.Select((argument, index) => this.Argument(argument, parameters[index])),
@@ -285,7 +320,7 @@ internal sealed partial class Lowering {
     var type = first is IrNull { Type.Kind: IrTypeKind.Void } ? second.Type : first.Type;
     IrExpr Typed(IrExpr value) => value is IrNull { Type.Kind: IrTypeKind.Void } ? new IrNull(type) : value;
     var same = new IrReferenceEquals(Typed(first), Typed(second));
-    return op == Operator.StrictEquality ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
+    return op is Operator.StrictEquality or Operator.Equality ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
   }
 
 }

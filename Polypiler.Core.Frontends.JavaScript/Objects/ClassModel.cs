@@ -34,6 +34,15 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// <summary>The type the JSDoc <c>@type</c> in front of the statement that first assigns the field states, as it is spelled; <see langword="null"/> for none.</summary>
   public string? Stated { get; init; }
 
+  /// <summary>
+  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375),
+  /// or <see langword="null"/> for a field with a value or none declared.
+  /// </summary>
+  public Node? Undefined { get; set; }
+
+  /// <summary>What the constructor stores into the field first: its value, <c>undefined</c> where it has none, or <see langword="null"/>.</summary>
+  public Node? Start => this.Initializer ?? this.Undefined;
+
   /// <summary>Whether the field is private, <c>#name</c>.</summary>
   public bool IsPrivate => this.Key.StartsWith('#');
 
@@ -80,6 +89,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
 
   /// <summary>Whether the file makes the class visible to others.</summary>
   public bool IsPublic { get; set; }
+
+  /// <summary>
+  /// Whether a file the entry file requires declares the class (#2379): nothing outside the translation
+  /// makes its objects or stores into their fields, so what reaches a field is what the module stores.
+  /// </summary>
+  public bool IsHelper { get; set; }
 
   /// <summary>The class in the IR, declared before any type is known so that a type can name it.</summary>
   public IrClassType Ir { get; } = library ?? new(name);

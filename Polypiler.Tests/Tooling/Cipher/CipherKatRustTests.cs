@@ -294,6 +294,38 @@ public sealed class CipherKatRustTests {
     Assert.That(Body(api, Vector(steps: """[{"set":"label","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'label' to set\""), "an accessor of no cell is no property");
   }
 
+  /// <summary>
+  /// Happy path and equivalence classes (#2381): a method no class overrides and the setter of a property are
+  /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements;
+  /// a shared list a result gives is read as a copy of its elements.
+  /// </summary>
+  [Test]
+  public void Test_CallsFunctionsOfTheModule_AndReadsASharedList() {
+    var api = Api(Framework.Replace("Rc<dyn Instance>", "Rc<Concrete>", StringComparison.Ordinal) + """
+      pub trait Instance {
+          fn result(&self) -> Rc<RefCell<Vec<u8>>>;
+      }
+
+      pub struct Concrete;
+
+      impl Instance for Concrete {}
+
+      pub fn instance_feed<T: Instance + ?Sized>(this: &T, data: Option<&[u8]>) {}
+
+      pub fn concrete_set_shift(this: &Concrete, shift_amount: i32) {}
+
+      pub fn concrete_unrelated(n: i32) {}
+
+      """);
+    var text = Body(api, Vector(steps: """[{"set":"shift","value":{"t":"number","v":3}}]"""));
+    Assert.That(text, Does.Contain("concrete_set_shift(&*instance, 3);"));
+    Assert.That(text, Does.Contain("instance_feed(&*instance, Some(&[1, 2]));"));
+    Assert.That(text, Does.Contain("instance.result().borrow().clone()"));
+    Assert.That(api.Function("Concrete", "feed", 1)?.Name, Is.EqualTo("instance_feed"));
+    Assert.That(api.Function("Concrete", "feed", 2), Is.Null, "a function of another number of parameters is another");
+    Assert.That(api.Function("Concrete", "unrelated", 0), Is.Null, "a function without the object is no method");
+  }
+
   /// <summary>Test design 4: a result that is no sequence of numbers fails its test, which says what it is.</summary>
   [TestCase("fn result(&self) -> i32;", "\"Result gives i32, not a sequence of bytes\"")]
   [TestCase("fn result(&self) -> Vec<Vec<u8>>;", "\"Result gives Vec<Vec<u8>>, not a sequence of bytes\"")]
@@ -368,6 +400,8 @@ public sealed class CipherKatRustTests {
   [TestCase("""{"t":"string","v":"x"}""", "&[u8]", "a recorded value of the kind 'string' cannot be given as [u8]")]
   [TestCase("""{"t":"string","v":"x"}""", "i32", "a recorded value of the kind 'string' cannot be given as i32")]
   [TestCase("""{"t":"null","v":null}""", "i32", "a recorded value of the kind 'null' cannot be given as i32")]
+  [TestCase("""{"t":"undefined"}""", "i32", "a recorded value of the kind 'undefined' cannot be given as i32")]
+  [TestCase("""{"t":"undefined"}""", "&[u8]", "a recorded value of the kind 'undefined' cannot be given as [u8]")]
   [TestCase("""{"t":"bytes","v":"01"}""", "Rc<dyn Key>", "a recorded value of the kind 'bytes' cannot be given as Rc<dyn Key>")]
   [TestCase("""{"t":"object","v":"X"}""", "i32", "a recorded value of the kind 'object' cannot be given as i32")]
   public void Value_ThatCannotBeOfTheType_IsRefused(string json, string type, string reason)

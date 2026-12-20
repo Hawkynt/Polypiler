@@ -181,6 +181,10 @@ The rows are capability rows: `=>` (2015, replacement `function`), `let per-iter
 
 - A method bound to a `null` receiver traps in the IR when the value is made; the JavaScript closure
   over the receiver throws only when it is called.
+- A `let` or `const` of an inner block of JavaScript - a loop body, a plain block - may hide a variable
+  or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
+  renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
+  ("a second declaration of x").
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

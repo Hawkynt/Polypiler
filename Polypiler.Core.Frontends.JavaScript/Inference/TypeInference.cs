@@ -105,8 +105,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     foreach (var declared in function.Params) {
       // A default that is a literal is what a call that leaves the parameter out passes (#1365).
       var (parameter, defaultValue) = declared is AssignmentPattern { Left: Identifier left, Right: var right } && IsLiteral(right) ? ((Node)left, (Expression?)right) : (declared, null);
+      // Any other default the function evaluates where the argument is undefined (#2422).
+      var initializer = declared is AssignmentPattern { Left: Identifier computed, Right: var start } && !IsLiteral(start) ? start : null;
+      if (initializer is not null)
+        parameter = ((AssignmentPattern)declared).Left;
       if (parameter is not Identifier { Name: var name })
-        return Unsupported(declared, declared is RestElement ? "a rest parameter" : declared is AssignmentPattern ? "a default parameter value that is no literal" : "a destructured parameter");
+        return Unsupported(declared, declared is RestElement ? "a rest parameter" : "a destructured parameter");
 
       if (name.Contains('$'))
         return Unsupported(parameter, $"the name {name}");
@@ -119,7 +123,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (stated && type is null && !isFunction)
         return this.Diagnose(parameter, JavaScriptFrontend.MissingTypeDescriptor, $"parameter '{name}' of '{candidate.Name}' has no supported JSDoc type");
 
-      var variable = new Variable(name, parameter, true) { Declared = type, Default = defaultValue, StatesFunction = isFunction };
+      var variable = new Variable(name, parameter, true) { Declared = type, Default = defaultValue, Computed = initializer, StatesFunction = isFunction };
       model.Parameters.Add(variable);
       model.Bindings[parameter] = variable;
     }
@@ -130,7 +134,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   /// <summary>Whether an expression is a literal: a number, a string, a truth value or <c>null</c>, negated or not.</summary>
-  private static bool IsLiteral(Expression expression)
+  internal static bool IsLiteral(Expression expression)
     => expression is NumericLiteral or StringLiteral or BooleanLiteral or NullLiteral or UnaryExpression { Operator: Acornima.Operator.UnaryNegation, Argument: NumericLiteral };
 
   /// <summary>
@@ -174,9 +178,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
     // A nested function is called through its values only: its parameters take what those calls pass.
     foreach (var model in models)
-      foreach (var parameter in model.Parameters)
-        this.Seed(model, parameter, !model.Candidate.IsNested && (model.IsPublic || !called.Contains(model.Candidate)),
+      foreach (var parameter in model.Parameters) {
+        var external = !model.Candidate.IsNested && (model.IsPublic || !called.Contains(model.Candidate));
+        this.Seed(model, parameter, external,
           model.Candidate.IsNested || model.Candidate.Class is not null || called.Contains(model.Candidate) || values.Contains(model.Candidate));
+        // A caller from outside may leave out a parameter with a computed default (#2422).
+        if (external && parameter.Computed is not null)
+          this.Omitted(parameter);
+      }
 
     do {
       for (var changed = true; changed;) {
@@ -191,6 +200,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         changed |= this.RecordFields();
       }
     } while (this.Promote([.. this.Flowing(models)]));
+
+    // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
+    foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
+      parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
 
     // Nothing in the file says what array a parameter is that no call passes one to; calls that pass arrays of two kinds say two.
     foreach (var model in models)
@@ -246,14 +259,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return;
       }
 
+      parameter.IsBigIntOnly = declared is { IsInteger: true, IsAbsent: false, Enum: null } && parameter.Prologue is null && parameter.Uses.Count > 0
+        && parameter.Uses.TrueForAll(use => use.Use is CallExpression { Arguments: [Identifier] } converted && this._binders[model].Builtin(converted) == "BigInt")
+        && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
       // A stated T[] that the function tests with Array.isArray is an Array, unless a call of the file passes another (#1374).
       parameter.Type = parameter.Entry = declared is { IsStated: true } && parameter.TestedAsArray is not null ? declared.ShapedAs(JsType.ArrayOf(declared.Element!, true))! : declared;
-      // An integer the function only coerces to 32 bits sees the low 32 bits of any integer. A 32-bit one takes the other
+      // An integer the function only coerces to 32 bits - or adds or subtracts under such a coercion, or tests whether it is zero (#2384) - sees the low 32 bits of any integer. A 32-bit one takes the other
       // 32-bit integer wrapped; a narrower one of a function only the file calls is widened to the 32 bits the coercion sees,
       // while one called from outside keeps the contract it states.
       if (declared is { IsInteger: true, IsAbsent: false, Enum: null } && declared.Ir is { IsInteger: true, IsLong: false } stated
-          && (parameter.Prologue is { Coercion: Coercion.Int32 or Coercion.Uint32 } || parameter.Prologue is null && parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is Coercion.Int32 or Coercion.Uint32))) {
+          && (parameter.Prologue is { Coercion: Coercion.Int32 or Coercion.Uint32 } || parameter.Prologue is null && parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is Coercion.Int32 or Coercion.Uint32 or Coercion.Modulo32 or Coercion.ModuloU32 || use.Use is Identifier tested && model.Tests.Contains(tested)))) {
         parameter.IsCoercedOnly = true;
+        parameter.IsTested = parameter.Uses.Exists(use => use.Use is Identifier tested && model.Tests.Contains(tested));
         if (!external)
           parameter.Type = parameter.Entry = stated.IsSigned ? JsType.I32 : JsType.U32;
       }
@@ -277,7 +294,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (!external || parameter.IsArrayByCall)
       return;
 
-    var coerced = parameter.Prologue ?? (parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion != Coercion.None)
+    var coerced = parameter.Prologue ?? (parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is not (Coercion.None or Coercion.Modulo32 or Coercion.ModuloU32))
       ? (parameter.Uses.TrueForAll(use => use.Coercion == Coercion.Uint32) ? Coercion.Uint32 : Coercion.Int32, parameter.Uses[0].Use)
       : null);
     if (coerced is { } integer) {
@@ -311,6 +328,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.Entry(flow);
       case FlowKind.Compound:
         return this.Reach(flow.Target!, this.Combined((AssignmentExpression)flow.Node), flow.Node);
+      // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
+      case FlowKind.Step when flow.Target!.Stated is { IsInteger: true } && flow.Target.Type is { IsExactInteger: true, Low: var low, High: var high }:
+        return this.Reach(flow.Target, JsType.Whole(low - 1, high + 1, false), flow.Node);
+      // The counter of a for loop whose start and bound are 32-bit integers is one: the test holds before every step (#2398).
+      case FlowKind.Step when this.Counts(model, (UpdateExpression)flow.Node):
+        return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Step:
         return this.Reach(flow.Target!, Stepped(flow.Target!.Type), flow.Node);
       case FlowKind.Store:
@@ -347,10 +370,42 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.KeyedStore(flow);
       default:
         var called = this.ModelOf(flow.Callee!).Parameters.ElementAtOrDefault(flow.Index);
+        if (called is { Computed: not null } && flow.Missing)
+          return this.Omitted(called);
+
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
-          | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type));
+          | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
+          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent));
     }
+  }
+
+  /// <summary>
+  /// A parameter JSDoc states that a call of the file leaves out (#2407): undefined reaches it, as JavaScript
+  /// passes, and it is the stated type or undefined from then on. A function called from outside keeps the
+  /// contract it states.
+  /// </summary>
+  /// <summary>
+  /// A parameter with a computed default that a call leaves out (#2422): undefined enters it, which the body
+  /// never sees, as the default replaces it first. Says whether the entry changed.
+  /// </summary>
+  private bool Omitted(Variable parameter) {
+    if (parameter.Entry.MayBeUndefined)
+      return false;
+
+    parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    parameter.EntryEvidence ??= parameter.Declaration;
+    this._known.Clear();
+    return true;
+  }
+
+  private bool Absent(Variable parameter) {
+    if (parameter.Entry.MayBeUndefined)
+      return false;
+
+    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    this._known.Clear();
+    return true;
   }
 
   /// <summary>
@@ -359,6 +414,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// calls of two kinds make a conflict, which the lowering refuses. The elements stay the stated ones.
   /// </summary>
   private bool Shape(Variable parameter, JsType argument, Node node) {
+    // null passed where JSDoc states an array is the absent reference, which JSDoc's array types admit unless they say `!` (#2396).
+    if (argument is { Kind: JsKind.Null, MayBeNull: true } && parameter.Declared!.Kind == JsKind.Array && !parameter.Entry.MayBeNull) {
+      parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.Null);
+      this._known.Clear();
+      return true;
+    }
+
     if (parameter.Declared!.ShapedAs(argument) is not { } shaped)
       return false;
 
@@ -370,6 +432,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
 
     var entry = parameter.IsShaped ? JsType.Join(parameter.Entry, shaped) : shaped;
+    // A null passed before stays one the parameter takes (#2396), and so does an argument a call left out (#2407).
+    if (parameter.Entry.MayBeNull && !entry.MayBeNull)
+      entry = JsType.Join(entry, JsType.Null);
+    if (parameter.Entry.MayBeUndefined && !entry.MayBeUndefined)
+      entry = JsType.Join(entry, JsType.UndefinedValue);
+
     parameter.IsShaped = true;
     if (entry == parameter.Entry)
       return false;
@@ -396,6 +464,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The type of the value a compound assignment stores.</summary>
   private JsType Combined(AssignmentExpression assignment)
     => this.Decide(Binder.Compound(assignment.Operator)!.Value, assignment.Left, assignment.Right, Coercion.None).Result;
+
+  /// <summary>
+  /// Whether a step is the update of a loop counter that stays a 32-bit integer (#2398): its start and its
+  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - an
+  /// inclusive bound is no extreme of the range.
+  /// </summary>
+  public bool Counts(FunctionModel model, UpdateExpression step) {
+    if (!model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
+        || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
+      return false;
+
+    return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
+  }
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;

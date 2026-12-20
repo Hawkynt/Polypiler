@@ -99,7 +99,7 @@ public static partial class JavaScriptEmitter {
           if (element.IsVariant)
             return (this.Helper("$new", [count, new JsArray([Number("0")])]), true);
 
-          return (this.Native(Storage(element)) ? new JsNew(Id(Storage(element)), [count]) : this.Helper("$new", [count, this.Zero(element)]), true);
+          return (this.TypedStorage(element) ? new JsNew(Id(Storage(element)), [count]) : this.Helper("$new", [count, this.Zero(element)]), true);
         case IrStep step:
           return this.Step(step);
         case IrNull { Type.IsArray: true } or IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind:
@@ -156,7 +156,7 @@ public static partial class JavaScriptEmitter {
         case IrIntrinsicOp.ArrayOf:
           return (this.ArrayOf(intrinsic.Type.Element!, [.. arguments.Select(this.Text)]), true);
         case IrIntrinsicOp.ArrayCopy:
-          var typed = !arguments[0].Type.Element!.IsVariant && this.Native(Storage(arguments[0].Type.Element!)) && this.Native(".set") && this.Native(".subarray");
+          var typed = !arguments[0].Type.Element!.IsVariant && this.TypedStorage(arguments[0].Type.Element!) && this.Native(".set") && this.Native(".subarray");
           return (this.Helper(typed ? "$copy" : "$copya", arguments.ToArray()), true);
         case IrIntrinsicOp.ArrayFill:
           return (this.Fill(arguments[0], this.Text(arguments[1])), true);
@@ -267,7 +267,7 @@ public static partial class JavaScriptEmitter {
           return (this.Helper("$stepck", arguments), true);
         }
 
-        if (type.Representation == IrType.F64 || this.Native(Storage(type)))
+        if (type.Representation == IrType.F64 || this.TypedStorage(type))
           return (this.Helper("$step", arguments), true);
 
         if (type.Representation == IrType.F32)
