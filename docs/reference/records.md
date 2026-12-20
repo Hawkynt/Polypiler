@@ -83,7 +83,9 @@ differently.
 | `p.x = v`, `p.x++` after construction | — | `PLY1102`: an object literal written after it is built |
 | `p.z = v` | — | `PLY1102`: a new property of an object literal |
 | `delete p.x`, `p === q`, `p != q`, computed keys, spread, methods, getters, setters, string keys | — | `PLY1102` naming it |
-| one variable reached by two shapes | — | `PLY1105` |
+| one place reached by literals of different keys, `{ a: 1 }` and `{ a: 2, b: 3 }` (#2385) | one struct of the keys of all of them, the first literal's in its order, then those it lacks; a key a literal lacks holds `undefined` there, so `p.b === undefined` tells them apart | supported |
+| `Object.keys(p)` of such a record, whose keys differ between its values | — | `PLY1102` |
+| one variable reached by two shapes whose common key holds values of two kinds | — | `PLY1105` |
 | a literal whose shape reaches a place that objects of a class reach (#1388) | an object of a class made for the shape - see below | supported |
 
 Each distinct shape - the keys in source order and the IR type of each value - is one struct, named
