@@ -961,6 +961,17 @@ internal sealed partial class Lowering {
       return new IrConvert(type, this.Integral(value, node), IrConversion.Trap);
     }
 
+    // A new array where a list is expected is the list of its elements: nothing else holds the array, so no one sees the copy (#2387).
+    // A choice is the choice of the lists of its branches, and null stays null.
+    if (type.IsList && from.IsArray && from.Element == type.Element && this.IsFresh(node))
+      return (node, value.Expr) switch {
+        (_, IrNull) => new IrNull(type),
+        (ConditionalExpression choice, IrConditional chosen) => new IrConditional(chosen.Condition,
+          this.To(new Typed(chosen.WhenTrue, types.Of(choice.Consequent)), type, choice.Consequent),
+          this.To(new Typed(chosen.WhenFalse, types.Of(choice.Alternate)), type, choice.Alternate)),
+        _ => ListOp(IrCollectionOp.ListFromArray, type, value.Expr)
+      };
+
     // Every BigInt is an arbitrary-precision integer.
     if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)
       return Convert(value.Expr, type);
@@ -975,6 +986,111 @@ internal sealed partial class Lowering {
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);
     return exact ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{JsType.Spell(value.Type.Ir ?? from)} where {JsType.Spell(type)} is expected");
+  }
+
+  /// <summary>
+  /// Whether an expression makes a new array nothing else holds: a literal, <c>new</c>, a copy -
+  /// <c>slice</c>, <c>concat</c>, <c>map</c>, <c>filter</c>, <c>Array.from</c> - <c>null</c>, one filled, a choice
+  /// between such, or a call of a function of the file - a function, a function called where it is
+  /// written, a method of <c>this</c> of every class that has one of that name - every <c>return</c> of
+  /// which is one, or a local variable such an expression starts that the function hands to nothing (#2387).
+  /// </summary>
+  private bool IsFresh(Node node, HashSet<Node>? seen = null) {
+    switch (node) {
+      case ArrayExpression or NewExpression or NullLiteral:
+        return true;
+      case ConditionalExpression choice:
+        return this.IsFresh(choice.Consequent, seen) && this.IsFresh(choice.Alternate, seen);
+      case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "slice" or "concat" or "map" or "filter" } } }:
+        return true;
+      case CallExpression call when types.Names.Builtin(call) == "Array.from":
+        return true;
+      // fill gives back the array it fills.
+      case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "fill" } } filled }:
+        return this.IsFresh(filled.Object, seen);
+      case CallExpression { Callee: FunctionExpression or ArrowFunctionExpression } call:
+        return this.ReturnsFresh((IFunction)call.Callee, seen);
+      case CallExpression { Callee: MemberExpression { Object: ThisExpression } member } when Binder.KeyOf(member) is { } key:
+        var methods = types.Names.Classes.Values.Select(type => type.OwnMember(MemberKind.Method, key)).OfType<Candidate>().ToList();
+        return methods.Count > 0 && methods.TrueForAll(method => this.ReturnsFresh(method.Function, seen));
+      case CallExpression call when types.Names.Callee(call.Callee) is { } callee:
+        return this.ReturnsFresh(callee.Function, seen);
+      default:
+        return false;
+    }
+  }
+
+  /// <summary>Whether every <c>return</c> of a function gives a new array nothing else holds; a function already being asked about counts as one.</summary>
+  private bool ReturnsFresh(IFunction function, HashSet<Node>? seen) {
+    seen ??= [];
+    if (!seen.Add((Node)function))
+      return true;
+
+    if (function.Body is not FunctionBody body)
+      return this.IsFresh(function.Body, seen);
+
+    var returns = new List<ReturnStatement>();
+    Returns(body, returns);
+    return returns.Count > 0 && returns.TrueForAll(returned => returned.Argument is { } argument
+      && (this.IsFresh(argument, seen) || argument is Identifier local && this.IsFreshLocal(local.Name, function, seen)));
+  }
+
+  /// <summary>
+  /// Whether a variable of a function is one declaration started with a new array, which the function only
+  /// indexes, measures, grows, copies or iterates and returns: no other place ever holds it.
+  /// </summary>
+  private bool IsFreshLocal(string name, IFunction function, HashSet<Node> seen) {
+    if (function.Params.Any(parameter => parameter is Identifier { Name: var named } && named == name))
+      return false;
+
+    var declarators = new List<VariableDeclarator>();
+    var escapes = false;
+    Visit((Node)function.Body, null);
+    return !escapes && declarators is [{ Init: { } start }] && this.IsFresh(start, seen);
+
+    void Visit(Node node, Node? parent) {
+      if (node is VariableDeclarator { Id: Identifier { Name: var declared } } declarator && declared == name) {
+        declarators.Add(declarator);
+        if (declarator.Init is { } init)
+          Visit(init, declarator);
+
+        return;
+      }
+
+      // A function inside that names it could hand it on whenever it runs.
+      if (node is IFunction) {
+        escapes |= Names(node, name);
+        return;
+      }
+
+      if (node is Identifier { Name: var used } identifier && used == name)
+        escapes |= !Contained(identifier, parent);
+
+      foreach (var child in node.ChildNodes)
+        Visit(child, node);
+    }
+  }
+
+  /// <summary>Whether a node or one inside it is an identifier of a name.</summary>
+  private static bool Names(Node node, string name) => node is Identifier { Name: var used } && used == name || node.ChildNodes.Any(child => Names(child, name));
+
+  /// <summary>Whether a use of a local array keeps it where it is: an element, its length, a method that copies, grows or reads it, a loop over it, a return.</summary>
+  private static bool Contained(Identifier use, Node? parent) => parent switch {
+    MemberExpression { Computed: true } element => element.Object == use,
+    MemberExpression { Property: Identifier { Name: "length" or "push" or "pop" or "shift" or "unshift" or "slice" or "concat" or "indexOf" or "includes" or "join" or "map" or "filter" or "forEach" } } member => member.Object == use,
+    ForOfStatement loop => loop.Right == use,
+    ReturnStatement => true,
+    _ => false
+  };
+
+  /// <summary>The <c>return</c> statements of a body, those of the functions inside it left out.</summary>
+  private static void Returns(Node node, List<ReturnStatement> into) {
+    foreach (var child in node.ChildNodes) {
+      if (child is ReturnStatement returned)
+        into.Add(returned);
+      else if (child is not IFunction)
+        Returns(child, into);
+    }
   }
 
   /// <summary>
