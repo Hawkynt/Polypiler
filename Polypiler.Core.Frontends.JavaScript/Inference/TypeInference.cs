@@ -359,8 +359,23 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         var called = this.ModelOf(flow.Callee!).Parameters.ElementAtOrDefault(flow.Index);
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
-          | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type));
+          | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
+          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent));
     }
+  }
+
+  /// <summary>
+  /// A parameter JSDoc states that a call of the file leaves out (#2407): undefined reaches it, as JavaScript
+  /// passes, and it is the stated type or undefined from then on. A function called from outside keeps the
+  /// contract it states.
+  /// </summary>
+  private bool Absent(Variable parameter) {
+    if (parameter.Entry.MayBeUndefined)
+      return false;
+
+    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    this._known.Clear();
+    return true;
   }
 
   /// <summary>
@@ -387,9 +402,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
 
     var entry = parameter.IsShaped ? JsType.Join(parameter.Entry, shaped) : shaped;
-    // A null passed before stays one the parameter takes (#2396).
+    // A null passed before stays one the parameter takes (#2396), and so does an argument a call left out (#2407).
     if (parameter.Entry.MayBeNull && !entry.MayBeNull)
       entry = JsType.Join(entry, JsType.Null);
+    if (parameter.Entry.MayBeUndefined && !entry.MayBeUndefined)
+      entry = JsType.Join(entry, JsType.UndefinedValue);
 
     parameter.IsShaped = true;
     if (entry == parameter.Entry)
