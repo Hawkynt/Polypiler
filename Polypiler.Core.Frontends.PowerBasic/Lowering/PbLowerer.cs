@@ -310,10 +310,13 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
     if (declared is not null) {
       if (declared.Length is { } length) {
-        if (!string.Equals(declared.Name, "STRING", StringComparison.OrdinalIgnoreCase))
-          throw this.Unresolved(declared.At, $"'{declared.Name} * n' names no type; only STRING has a length");
+        var asciiz = string.Equals(declared.Name, "ASCIIZ", StringComparison.OrdinalIgnoreCase);
+        if (!asciiz && !string.Equals(declared.Name, "STRING", StringComparison.OrdinalIgnoreCase))
+          throw this.Unresolved(declared.At, $"'{declared.Name} * n' names no type; only STRING and ASCIIZ have a length");
         var size = this.ConstantInteger(length, declared.At);
-        return size is >= 1 and <= 32767 ? PbType.Fixed((int)size) : throw this.Unresolved(declared.At, $"a fixed-length string of {size} characters");
+        if (size is < 1 or > 32767)
+          throw this.Unresolved(declared.At, asciiz ? $"an ASCIIZ string of {size} bytes" : $"a fixed-length string of {size} characters");
+        return asciiz ? PbType.Asciiz((int)size) : PbType.Fixed((int)size);
       }
 
       if (PbType.OfKeyword(declared.Name) is { } keyword)

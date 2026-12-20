@@ -116,6 +116,19 @@ internal static class PbHelpers {
       IF LEN(s) >= n THEN PlyFix$ = PLYSUB$(s, 0, n) ELSE PlyFix$ = s + SPACE$(n - LEN(s))
     END FUNCTION
 
+    ' ASCIIZ * n: the characters before the first NUL, at most n - 1 of them
+    FUNCTION PlyAsciiz$(BYVAL s AS STRING, BYVAL n AS LONG)
+      DIM e AS LONG
+      e = INSTR(s, CHR$(0))
+      IF e > 0 THEN s = PLYSUB$(s, 0, e - 1)
+      IF LEN(s) >= n THEN PlyAsciiz$ = PLYSUB$(s, 0, n - 1) ELSE PlyAsciiz$ = s
+    END FUNCTION
+
+    ' the n bytes of an ASCIIZ * n string in a record: its characters, then NULs
+    FUNCTION PlyFixNul$(BYVAL s AS STRING, BYVAL n AS LONG)
+      PlyFixNul$ = s + STRING$(n - LEN(s), 0)
+    END FUNCTION
+
     ' STR$ of an integer: the sign slot, then the digits
     FUNCTION PlyStrInt$(BYVAL n AS QUAD)
       IF n < 0 THEN PlyStrInt$ = PLYINTTEXT$(n) ELSE PlyStrInt$ = " " + PLYINTTEXT$(n)

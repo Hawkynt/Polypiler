@@ -204,13 +204,14 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>The bytes a value of a type takes in a record.</summary>
-  private static int SizeOfStored(PbType type) => type.Kind == PbKind.Fixed ? type.Length : SizeOf(type);
+  private static int SizeOfStored(PbType type) => type.IsSized ? type.Length : SizeOf(type);
 
   /// <summary>The bytes of a value as a record holds them, as a string of one character per byte.</summary>
   private IrExpr Bytes(PbPlace leaf) {
     var value = new PbValue(leaf.Load(), leaf.Type);
     return leaf.Type.Kind switch {
       PbKind.String or PbKind.Fixed => value.Expr,
+      PbKind.Asciiz => this.CallHelper("PlyFixNul", value, new(Int32(leaf.Type.Length), PbType.Long)).Expr,
       PbKind.Single => this.CallHelper("PlyMk", new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I32, value.Expr)), PbType.Quad), new(Int32(4), PbType.Long)).Expr,
       PbKind.Double => this.CallHelper("PlyMk", new(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, value.Expr), PbType.Quad), new(Int32(8), PbType.Long)).Expr,
       _ => this.CallHelper("PlyMk", value, new(Int32(SizeOf(leaf.Type)), PbType.Long)).Expr
@@ -224,6 +225,8 @@ internal sealed partial class PbLowerer {
     return type.Kind switch {
       PbKind.String => text,
       PbKind.Fixed => new(Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, bytes, Int32(offset), Int32(type.Length)), type),
+      // PB-Compiler's build reads all n bytes of a field that holds no NUL
+      PbKind.Asciiz => new(this.CallHelper("PlyAsciiz", new(Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, bytes, Int32(offset), Int32(type.Length)), PbType.String), new(Int32(type.Length + 1), PbType.Long)).Expr, type),
       PbKind.Byte => Integer(1, false),
       PbKind.Integer => Integer(2, true),
       PbKind.Word => Integer(2, false),

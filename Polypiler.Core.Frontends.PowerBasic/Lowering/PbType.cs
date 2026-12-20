@@ -17,6 +17,7 @@ internal enum PbKind {
   Ext,
   String,
   Fixed,
+  Asciiz,
   Record
 }
 
@@ -66,10 +67,13 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   /// <summary>A fixed-length string of <paramref name="length"/> characters.</summary>
   public static PbType Fixed(int length) => new(PbKind.Fixed, IrType.String) { Length = length };
 
+  /// <summary>An <c>ASCIIZ * n</c> string: the characters before its first NUL, at most <paramref name="length"/> - 1 of them, in <paramref name="length"/> bytes of a record.</summary>
+  public static PbType Asciiz(int length) => new(PbKind.Asciiz, IrType.String) { Length = length };
+
   /// <summary>A record of a <c>TYPE</c>.</summary>
   public static PbType Of(PbRecord record) => new(PbKind.Record, IrType.Void) { Record = record };
 
-  /// <summary>The length of a fixed-length string.</summary>
+  /// <summary>The length of a fixed-length string, or the bytes of an <c>ASCIIZ</c> one.</summary>
   public int Length { get; init; }
 
   /// <summary>The record of a <c>TYPE</c>.</summary>
@@ -81,7 +85,10 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
 
   public bool IsNumeric => this.IsInteger || this.IsFloat;
 
-  public bool IsString => this.Kind is PbKind.String or PbKind.Fixed;
+  public bool IsString => this.Kind is PbKind.String or PbKind.Fixed or PbKind.Asciiz;
+
+  /// <summary>Whether the string has a size of its own, which a variable passed by reference does not take on: <c>STRING * n</c> and <c>ASCIIZ * n</c>.</summary>
+  public bool IsSized => this.Kind is PbKind.Fixed or PbKind.Asciiz;
 
   /// <summary>The type as a variable holds it: a wide intermediate in the IR type of its kind.</summary>
   public PbType Stored => this.Kind switch {
@@ -108,7 +115,7 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
     PbKind.Single => "!",
     PbKind.Double => "#",
     PbKind.Ext => "##",
-    PbKind.String or PbKind.Fixed => "$",
+    PbKind.String or PbKind.Fixed or PbKind.Asciiz => "$",
     _ => "." + this.Record!.Name
   };
 
@@ -161,6 +168,7 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
 
   public override string ToString() => this.Kind switch {
     PbKind.Fixed => $"STRING * {this.Length}",
+    PbKind.Asciiz => $"ASCIIZ * {this.Length}",
     PbKind.Record => this.Record!.Name,
     _ => this.Kind.ToString().ToUpperInvariant()
   };

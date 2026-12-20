@@ -367,6 +367,13 @@ internal sealed partial class PbLowerer {
 
   #region Conversions
 
+  /// <summary>The value an <c>ASCIIZ * n</c> string holds of a text: the characters before the first NUL, at most <paramref name="length"/> - 1.</summary>
+  private static string Asciiz(string text, int length) {
+    var end = text.IndexOf('\0', StringComparison.Ordinal);
+    var value = end < 0 ? text : text[..end];
+    return value.Length < length ? value : value[..(length - 1)];
+  }
+
   /// <summary>A value converted to the type of a variable it is stored into: a real rounded into an integer, a string padded into a fixed one.</summary>
   private IrExpr Converted(PbValue value, PbType target, PbAt at) {
     target = target.Stored;
@@ -380,6 +387,10 @@ internal sealed partial class PbLowerer {
         return value.Expr is IrStrConst constant
           ? new IrStrConst(constant.Value.Length >= target.Length ? constant.Value[..target.Length] : constant.Value.PadRight(target.Length))
           : this.CallHelper("PlyFix", new PbValue(value.Expr, PbType.String), new PbValue(Int32(target.Length), PbType.Long)).Expr;
+      if (target.Kind == PbKind.Asciiz && !(value.Type.Kind == PbKind.Asciiz && value.Type.Length <= target.Length))
+        return value.Expr is IrStrConst text
+          ? new IrStrConst(Asciiz(text.Value, target.Length))
+          : this.CallHelper("PlyAsciiz", new PbValue(value.Expr, PbType.String), new PbValue(Int32(target.Length), PbType.Long)).Expr;
       return value.Expr;
     }
 
@@ -694,7 +705,7 @@ internal sealed partial class PbLowerer {
         continue;
       }
 
-      if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && place.Type.Kind != PbKind.Fixed) {
+      if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && !place.Type.IsSized) {
         if (place is PbSelectPlace)
           throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
         lowered.Add(place.Reference());

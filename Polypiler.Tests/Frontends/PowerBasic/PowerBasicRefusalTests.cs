@@ -98,7 +98,7 @@ public sealed class PowerBasicRefusalTests {
     new object[] { "OPTION BASE 2\n", "PLY1202", "OPTION BASE takes 0 or 1" },
     new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nTYPE T\nx AS INTEGER\nEND TYPE\n", "PLY1202", "the TYPE 'T' is declared twice" },
     new object[] { "TYPE T\nx AS INTEGER\nx AS LONG\nEND TYPE\n", "PLY1202", "has the field 'x' twice" },
-    new object[] { "DIM x AS LONG * 3\n", "PLY1202", "only STRING has a length" },
+    new object[] { "DIM x AS LONG * 3\n", "PLY1202", "only STRING and ASCIIZ have a length" },
     new object[] { "DIM x AS STRING * 0\n", "PLY1202", "a fixed-length string of 0 characters" },
     new object[] { "DIM x AS STRING * 32768\n", "PLY1202", "a fixed-length string of 32768 characters" },
     new object[] { "DIM x AS Nothing\n", "PLY1202", "the type 'NOTHING' is not declared" },

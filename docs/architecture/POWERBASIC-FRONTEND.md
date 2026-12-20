@@ -45,7 +45,9 @@ when stored; a real stored into an integer rounds half to even, saturates at 64 
 `/` and `^` compute in double precision and keep whether the result is a `SINGLE` or a `DOUBLE`
 value, which `PRINT` shows with 7 or 15 digits. `\` and `MOD` round their operands first. Relations
 are -1 and 0; `AND` and `OR` of relations whose right side calls nothing are the logical operators of
-the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length.
+the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length. `ASCIIZ * n` holds the
+characters before the first NUL of what is stored into it, at most n - 1 of them; `LEN` is that
+length and `SIZEOF` is n.
 
 The IR's structs hold no strings, so a `TYPE` record is one variable per field, an array of records
 one array per field, and a record parameter one parameter per field; assignment and `SWAP` copy field
@@ -98,7 +100,9 @@ is read whole when it is opened - one character per byte, through the host's fil
 with nothing translated - and written back whole when it is closed if the program wrote to it; one
 written in sequence is appended to the host's file in pieces. `END`, the end of the main program and
 an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
-little-endian, reals in IEEE 754, `STRING * n` as its characters. A line ends with a line feed;
+little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
+followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
+hold none, as PB-Compiler's build reads it. A line ends with a line feed;
 `LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
 
 `FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
