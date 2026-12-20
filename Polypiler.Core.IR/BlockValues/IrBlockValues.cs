@@ -54,7 +54,7 @@ public static class IrBlockValues {
 
     var lowering = new Lowering(forms);
     var body = lowering.Block(function.Body);
-    return function with { Locals = [.. function.Locals.Where(local => !lowering.Moved.Contains(local))], Body = body };
+    return function with { Locals = [.. function.Locals.Concat(lowering.Spills).Where(local => !lowering.Moved.Contains(local))], Body = body };
   }
 
   /// <summary>Whether a function holds a block value, in a lambda of it too.</summary>
@@ -141,6 +141,12 @@ public static class IrBlockValues {
     /// <summary>The locals the bodies made lambdas declare, which are no longer the function's.</summary>
     public HashSet<IrLocal> Moved { get; } = [];
 
+    /// <summary>The temporaries of the function or lambda being lowered that hold an operand evaluated in front of a statement.</summary>
+    public List<IrLocal> Spills { get; private set; } = [];
+
+    /// <summary>How many temporaries the function has, so that each has a name of its own.</summary>
+    private int _spilled;
+
     public IrBlock Block(IrBlock block) {
       var statements = new List<IrStmt>();
       foreach (var statement in block.Statements)
@@ -159,12 +165,33 @@ public static class IrBlockValues {
       var expressions = IrTree.Expressions(statement).ToList();
       // A loop's condition and an exception filter are evaluated again and again, or not at all: nothing
       // of them runs in front of the statement.
-      if (expressions.Count > 0 && statement is not (IrWhile or IrDoWhile or IrFor or IrTry))
+      if (expressions.Count > 0 && statement is not (IrWhile or IrDoWhile or IrFor or IrTry)) {
         expressions[0] = this.Hoisted(expressions[0], into);
+        // An operand that only reads a variable no body in front writes, or a constant, gives the same
+        // value after them and cannot fail: the next operand's block values run in front as well
+        // (this._h = [...h] stores into the object of 'this' what the copy loop made).
+        for (var index = 1; index < expressions.Count; ++index) {
+          var front = new List<IrStmt>();
+          var hoisted = this.Hoisted(expressions[index], front);
+          var written = front.SelectMany(Written).ToHashSet();
+          if (!expressions.Take(index).All(operand => Stable(operand, written)))
+            break;
+
+          into.AddRange(front);
+          expressions[index] = hoisted;
+        }
+      }
 
       var blocks = IrTree.Blocks(statement).Select(this.Block).ToList();
       into.Add(IrTree.With(statement, [.. expressions.Select(this.Expression)], blocks));
     }
+
+    /// <summary>Whether an operand is a constant or reads a variable the statements run in front of it do not write.</summary>
+    private static bool Stable(IrExpr operand, HashSet<IrLocal> written) => operand switch {
+      IrConst or IrStrConst => true,
+      IrLocalRef reference => !written.Contains(reference.Local),
+      _ => false
+    };
 
     /// <summary>An expression whose block values on the path evaluated first have their bodies run in front of the statement.</summary>
     private IrExpr Hoisted(IrExpr expression, List<IrStmt> into) {
@@ -180,8 +207,43 @@ public static class IrBlockValues {
         return expression;
 
       // The first operand is evaluated first and always, whatever the node does with the others.
-      return IrTree.With(expression, [this.Hoisted(operands[0], into), .. operands.Skip(1)]);
+      var hoisted = new List<IrExpr>(operands);
+      hoisted[0] = this.Hoisted(operands[0], into);
+      if (!Ordered(expression))
+        return IrTree.With(expression, hoisted);
+
+      // A call or a construction evaluates every argument, left to right: the block values of a later one
+      // run in front as well, after the arguments before it, each held in a temporary unless it is a constant
+      // or a variable those bodies do not write ({ input: fill(...), expected: [...].concat(...) }).
+      for (var index = 1; index < hoisted.Count; ++index) {
+        var front = new List<IrStmt>();
+        var operand = this.Hoisted(hoisted[index], front);
+        if (front.Count == 0) {
+          hoisted[index] = operand;
+          continue;
+        }
+
+        var written = front.SelectMany(Written).ToHashSet();
+        var held = Enumerable.Range(0, index).Where(before => !Stable(hoisted[before], written)).ToList();
+        if (held.Any(before => hoisted[before] is IrRef))
+          break;
+
+        foreach (var before in held) {
+          var spill = new IrLocal($"$spill{this._spilled++}", hoisted[before].Type);
+          this.Spills.Add(spill);
+          into.Add(new IrDeclare(spill, this.Expression(hoisted[before])));
+          hoisted[before] = new IrLocalRef(spill);
+        }
+
+        into.AddRange(front);
+        hoisted[index] = operand;
+      }
+
+      return IrTree.With(expression, hoisted);
     }
+
+    /// <summary>Whether a node evaluates all its operands, left to right, before it does anything else.</summary>
+    private static bool Ordered(IrExpr expression) => expression is IrCall or IrNew or IrStructNew or IrCollection or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf };
 
     /// <summary>An expression whose block values are calls of lambdas, and whose lambdas hold none.</summary>
     private IrExpr Expression(IrExpr expression) {
@@ -203,8 +265,12 @@ public static class IrBlockValues {
       if (!IrTree.Nodes(lambda.Body).OfType<IrBlockValue>().Any())
         return lambda;
 
+      var outer = this.Spills;
+      this.Spills = [];
       var body = this.Block(lambda.Body);
-      return lambda with { Locals = [.. lambda.Locals.Where(local => !this.Moved.Contains(local))], Body = body };
+      var spills = this.Spills;
+      this.Spills = outer;
+      return lambda with { Locals = [.. lambda.Locals.Concat(spills).Where(local => !this.Moved.Contains(local))], Body = body };
     }
 
     /// <summary>The call of a lambda that runs the body of a block value and returns its value.</summary>

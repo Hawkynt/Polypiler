@@ -117,6 +117,7 @@ public sealed class CipherKatPythonTests {
   [TestCase("checksum/adler.js", 11)]
   [TestCase("hash/sha3.js", 15)]
   [TestCase("block/rijndael.js", 9)]
+  [TestCase("compression/lzf.js", 11)]
   [RequiresToolchain(PythonCommands.Toolchain)]
   public void CorpusFile_PassesEveryVector(string file, int checkable) {
     var root = PrototypeFixture.RepositoryRoot;
