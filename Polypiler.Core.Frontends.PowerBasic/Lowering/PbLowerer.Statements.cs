@@ -335,9 +335,11 @@ internal sealed partial class PbLowerer {
 
     if (this.ProcedureOf(call.Name) is not { } procedure)
       throw _unimportedStatements.Contains(call.Name) ? this.Unsupported(call.At, call.Name.ToUpperInvariant()) : this.Unresolved(call.At, $"the SUB '{call.Name}' is not defined");
-    var value = this.Call(procedure, call.Arguments, call.At);
+    var after = new List<IrStmt>();
+    var value = this.Call(procedure, call.Arguments, call.At, after);
     into.AddRange(this.TakePending());
     into.Add(new IrExprStmt(value.Expr));
+    into.AddRange(after);
   }
 
   /// <summary>Statements of PowerBASIC's screen, sound and machine that the frontend does not import yet.</summary>
@@ -822,8 +824,10 @@ internal sealed partial class PbLowerer {
       var array = (variable.Type is null ? this.ArrayOf(variable.Name, variable.Suffix) : this._scope.Arrays.GetValueOrDefault(PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)))) ?? throw this.Unresolved(variable.At, $"the array '{variable.Name}' is not declared");
       if (array.Variables is not { } bounds)
         continue;
-      if (array.Segment is not null && dim.Segment is null)
+      if (array is { Segment: not null, Allocated: false } && dim.Segment is null)
         throw this.Unsupported(variable.At, "REDIM of an array laid over memory with DIM AT");
+      if (array.Allocated && dim.Preserve)
+        throw this.Unsupported(variable.At, "REDIM PRESERVE of an array an element of which the program takes the address of");
       if (variable.Bounds.Count != array.Rank)
         throw this.Unresolved(variable.At, $"the array '{variable.Name}' has {array.Rank} dimension(s), not {variable.Bounds.Count}");
 
@@ -838,14 +842,14 @@ internal sealed partial class PbLowerer {
         into.Add(bounds[dimension].Upper.Store(upper));
       }
 
+      var length = array.Bounds.Select(pair => Length(pair.Lower, pair.Upper)).Aggregate(Multiply);
       if (array.Segment is { } segment) {
-        var at = this.Converted(this.Expression(dim.Segment!), PbType.Long, dim.At);
+        var at = dim.Segment is { } laid ? this.Converted(this.Expression(laid), PbType.Long, dim.At) : this.Allocation(array, length);
         into.AddRange(this.TakePending());
         into.Add(segment.Store(at));
         continue;
       }
 
-      var length = array.Bounds.Select(pair => Length(pair.Lower, pair.Upper)).Aggregate(Multiply);
       foreach (var leaf in array.Leaves)
         this.Allocate(leaf, length, dim.Preserve, variable.At, into);
     }
@@ -892,9 +896,10 @@ internal sealed partial class PbLowerer {
   private void Erase(PbErase erase, List<IrStmt> into) {
     foreach (var name in erase.Names) {
       var array = this.ArrayOf(name.Name, name.Suffix) ?? throw this.Unresolved(erase.At, $"ERASE names '{name.Name}{name.Suffix}', which is no array");
-      // ERASE of an array laid over memory unmaps it: the memory is not the program's to free or to zero
+      // ERASE of an array laid over memory unmaps it: the memory is not the program's to free or to zero;
+      // one that lies in memory for its address gets zeroed bytes of its own
       if (array.Segment is { } segment) {
-        into.Add(segment.Store(Int32(0)));
+        into.Add(segment.Store(array.Allocated ? this.Allocation(array, array.Bounds.Select(pair => Length(pair.Lower, pair.Upper)).Aggregate(Multiply)) : Int32(0)));
         continue;
       }
       if (array.Variables is { } bounds) {

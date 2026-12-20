@@ -36,11 +36,16 @@ internal sealed class PbSlot(PbType type, IrLocal? local, IrGlobal? global) {
   /// <summary>The field of the module's object that holds the value in <see cref="Global"/>: the elements of a dynamic array that lives in a global.</summary>
   public IrField? Held { get; init; }
 
-  public IrExpr Load() => this.Local is { IsReference: true } reference ? new IrRefLoad(reference)
+  /// <summary>The bytes in memory that hold the value of a variable whose address the program takes.</summary>
+  public PbPlace? Memory { get; init; }
+
+  public IrExpr Load() => this.Memory is { } memory ? memory.Load()
+    : this.Local is { IsReference: true } reference ? new IrRefLoad(reference)
     : this.Local is { } local ? new IrLocalRef(local)
     : this.Held is { } field ? new IrFieldLoad(new IrGlobalRef(this.Global!), field)
     : new IrGlobalRef(this.Global!);
 
+  /// <summary>Writes the variable; one in memory is written through its place, which <see cref="Memory"/> is.</summary>
   public IrStmt Store(IrExpr value) => this.Local is { IsReference: true } reference ? new IrRefStore(reference, value)
     : this.Local is { } local ? new IrAssign(local, value)
     : this.Held is { } field ? new IrFieldStore(new IrGlobalRef(this.Global!), field, value)
@@ -49,7 +54,7 @@ internal sealed class PbSlot(PbType type, IrLocal? local, IrGlobal? global) {
 }
 
 /// <summary>
-/// An array: the variable that holds its elements in one IR array, row by row, its element type, and the
+/// An array: the variable that holds its elements in one IR array, the first subscript fastest, its element type, and the
 /// bounds of each dimension - constants for an array declared with constant bounds and never resized,
 /// variables otherwise.
 /// </summary>
@@ -74,6 +79,9 @@ internal sealed class PbArray(PbSlot? storage, PbType element, int rank, IReadOn
 
   /// <summary>The variable of the segment of an array laid over memory with <c>DIM ... AT</c>, <see langword="null"/> for one with elements of its own.</summary>
   public PbSlot? Segment { get; init; }
+
+  /// <summary>Whether the array lies in memory because the program takes the address of an element: its <c>DIM</c> allocates its bytes.</summary>
+  public bool Allocated { get; init; }
 
 }
 
@@ -215,6 +223,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       foreach (var variable in dim.Variables.Where(variable => variable.Type is not null))
         this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
     this.FindGlobals(main, procedures);
+    this.FindAddressed(statements);
     this._usesFiles = OpensFiles(statements);
     this._traps = HandlesErrors(statements);
     this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn) || UsesCursor(statements);
@@ -313,6 +322,12 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    // a pointer is the DWORD of a segment and an offset; what it points at must be a type
+    if (declared is { IsPointer: true }) {
+      _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
+      return PbType.Dword;
+    }
+
     if (declared is not null) {
       if (declared.Length is { } length) {
         var asciiz = string.Equals(declared.Name, "ASCIIZ", StringComparison.OrdinalIgnoreCase);
@@ -484,6 +499,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       PbBinary binary => [binary.Left, binary.Right],
       PbParenthesized parenthesized => [parenthesized.Inner],
       PbAny any => [any.Value],
+      PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],
       _ => []
     };
     foreach (var child in children)
@@ -529,10 +545,13 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     var parameters = new List<IrLocal>();
     for (var index = 0; index < signature.Parameters.Count; ++index) {
       var (source, type, byVal) = signature.Parameters[index];
-      if (source.IsArray)
+      if (source.IsArray) {
         scope.AddArrayParameter(source, type.Stored, this.ArrayParameter(scope, source.Name, type.Stored, this._arrayRanks[source], this.Resizes(signature, index), parameters));
-      else
-        scope.AddParameter(source, type.Stored, this.ParameterSlot(scope, source.Name, type.Stored, byVal, parameters));
+      } else {
+        var slot = this.ParameterSlot(scope, source.Name, type.Stored, byVal, parameters);
+        scope.AddParameter(source, type.Stored, slot);
+        this.NotePointer(slot, source.Name, source.Type, source.At);
+      }
     }
 
     scope.Declare(signature.Source.Body);

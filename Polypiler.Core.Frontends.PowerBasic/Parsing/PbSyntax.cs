@@ -11,8 +11,13 @@ internal readonly record struct PbAt(string File, int Line);
 
 internal abstract record PbNode(PbAt At);
 
-/// <summary>A type as written after <c>AS</c>: a keyword or the name of a <c>TYPE</c>, with the length of a fixed-length <c>STRING * n</c>.</summary>
-internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(At);
+/// <summary>A type as written after <c>AS</c>: a keyword or the name of a <c>TYPE</c>, with the length of a fixed-length <c>STRING * n</c>, and <c>PTR</c> after it for a pointer to it.</summary>
+internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(At) {
+
+  /// <summary>Whether the type is a pointer to the type named: <c>AS INTEGER PTR</c>.</summary>
+  public bool IsPointer { get; init; }
+
+}
 
 /// <summary>The bounds of one dimension of an array: <c>upper</c> or <c>lower TO upper</c>.</summary>
 internal sealed record PbBound(PbExpr? Lower, PbExpr Upper);
@@ -300,7 +305,11 @@ internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExp
 
 internal sealed record PbBinary(PbExpr Left, string Operator, PbExpr Right, PbAt At) : PbExpr(At);
 
-internal sealed record PbParenthesized(PbExpr Inner, PbAt At) : PbExpr(At);
+/// <summary>An expression in parentheses, or an argument written <c>BYVAL</c>, which is passed as a value however the parameter is declared.</summary>
+internal sealed record PbParenthesized(PbExpr Inner, PbAt At, bool ByVal = false) : PbExpr(At);
+
+/// <summary><c>@p</c> and <c>@p[index]</c>: what a pointer points at, or the element <c>index</c> targets after it.</summary>
+internal sealed record PbDeref(PbName Pointer, PbExpr? Index, PbAt At) : PbExpr(At);
 
 #endregion
 

@@ -110,11 +110,14 @@ public sealed class PowerBasicMemoryTests {
     Assert.That(Run(program), Is.EqualTo(" 8"));
   }
 
+  [Test]
+  public void ElementOfAnArrayLaidOverMemory_PassedByReference_IsWrittenBackAfterTheCall()
+    => Assert.That(Run("DIM a%(3) AT &HB800\na%(1) = 4\nS a%(1)\nDEF SEG = &HB800\nPRINT a%(1); PEEK(2)\nSUB S (b%)\nb% = b% + 1\nEND SUB\n"), Is.EqualTo(" 5  5"));
+
   [TestCase("DIM a$(3) AT &HB800\n", "PLY1201", "an array of STRING laid over memory with DIM AT")]
   [TestCase("DIM a##(3) AT &HB800\n", "PLY1201", "an array of EXT laid over memory with DIM AT")]
   [TestCase("DIM a%(3) AT &HB800\nREDIM a%(5)\n", "PLY1201", "REDIM of an array laid over memory with DIM AT")]
   [TestCase("DIM a%(3) AT &HB800\nS a%()\nSUB S (b%())\nEND SUB\n", "PLY1201", "an array laid over memory with DIM AT, passed to a procedure")]
-  [TestCase("DIM a%(3) AT &HB800\nS a%(1)\nSUB S (b%)\nb% = 1\nEND SUB\n", "PLY1201", "an element of an array laid over memory, passed by reference")]
   [TestCase("DIM a() AT 1\n", "PLY1202", "DIM AT lays the array 'a' over memory without its bounds")]
   [TestCase("PRINT PEEK(1, 2)\n", "PLY1202", "PEEK takes 1 argument(s), not 2")]
   [TestCase("PRINT PEEK$(1)\n", "PLY1202", "PEEK$ takes 2 argument(s), not 1")]

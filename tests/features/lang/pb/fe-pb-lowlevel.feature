@@ -25,6 +25,17 @@ Feature: PowerBASIC low-level constructs
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals PEEKPOKE.expected after removing trailing blanks
 
+  Scenario: A pointer reads and writes the variable it points at
+    Given the PowerBASIC line "DIM p AS INTEGER PTR : x% = 11 : p = VARPTR32(x%) : @p = @p + 31 : PRINT x%"
+    When it is imported and run
+    Then it prints " 42"
+
+  @EndToEnd
+  Scenario: Pointers translated to C# print what PB-Compiler's build prints
+    Given the program tests/fixtures/powerbasic/lowlevel/POINTERS.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals POINTERS.expected after removing trailing blanks
+
   Scenario: The fields of a UNION share their bytes
     Given the PowerBASIC line "UNION U : l AS LONG : b(0 TO 3) AS BYTE : END UNION : DIM u AS U : u.l = 258 : PRINT u.b(0); u.b(1); LEN(u)"
     When it is imported and run

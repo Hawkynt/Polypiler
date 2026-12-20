@@ -11,6 +11,12 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// </summary>
 internal sealed class PbMemoryPlace(PbType type, IrExpr load, Func<IrExpr, IrStmt> store) : PbPlace(type) {
 
+  /// <summary>The segment of the bytes, which <c>VARSEG</c> gives.</summary>
+  public IrExpr? Segment { get; init; }
+
+  /// <summary>The offset of the bytes, which <c>VARPTR</c> gives.</summary>
+  public IrExpr? Offset { get; init; }
+
   public override IrExpr Expression => load;
 
   public override IrStmt Store(IrExpr value) => store(value);
@@ -95,21 +101,6 @@ internal sealed partial class PbLowerer {
       throw this.Unresolved(call.Arguments[1].At, $"type mismatch: POKE$ takes a string, not a {text.Type}");
     this.Helper(into, "PlyPokeAt", new PbValue(this.Segment.Load(), PbType.Long), offset, text);
     return true;
-  }
-
-  /// <summary>The element of an array laid over memory that its subscripts name, the first subscript fastest.</summary>
-  private PbPlace MemoryElement(PbArray array, PbSlot segment, IReadOnlyList<PbExpr> subscripts) {
-    var relative = new IrExpr[array.Rank];
-    for (var dimension = 0; dimension < array.Rank; ++dimension)
-      relative[dimension] = Subtract(this.Index(subscripts[dimension]), array.Bounds[dimension].Lower);
-    var flat = relative[^1];
-    for (var dimension = array.Rank - 2; dimension >= 0; --dimension)
-      flat = Add(Multiply(flat, Length(array.Bounds[dimension].Lower, array.Bounds[dimension].Upper)), relative[dimension]);
-    var type = array.Element;
-    var at = new PbValue(segment.Load(), PbType.Long);
-    var offset = new PbValue(Multiply(flat, Int32(SizeOf(type))), PbType.Long);
-    return new PbMemoryPlace(type, this.Peeked(at, offset, type, default).Expr,
-      value => new IrExprStmt(this.CallHelper("PlyPokeAt", at, offset, new PbValue(this.Bytes(new PbValue(value, type)), PbType.String)).Expr));
   }
 
 }

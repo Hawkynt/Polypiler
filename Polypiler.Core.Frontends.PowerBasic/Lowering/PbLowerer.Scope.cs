@@ -86,6 +86,8 @@ internal sealed partial class PbLowerer {
     }
 
     private PbSlot NewVariable(string name, PbType type, bool global, PbAt at, bool isStatic) {
+      if (this.IsMain && owner.AddressedVariable(name, type, at) is { } addressed)
+        return addressed;
       if (type.Record is { } record)
         return new PbSlot(type, null, null) {
           Fields = record.Ordered.ToDictionary(field => field.Name, field => this.NewVariable(name + "_" + field.Name, field.Type, global, at, isStatic), StringComparer.OrdinalIgnoreCase)
@@ -113,6 +115,7 @@ internal sealed partial class PbLowerer {
       if (this.Variables.TryGetValue(key, out var existing))
         return existing;
       var created = this.NewVariable(variable.Source.Name, variable.Type, isStatic, variable.Source.At);
+      owner.NotePointer(created, variable.Source.Name, variable.Source.Type, variable.Source.At);
       this.Variables[key] = created;
       if (variable.Source.Type is not null)
         this.Declared[variable.Source.Name] = key;
@@ -204,8 +207,9 @@ internal sealed partial class PbLowerer {
         return;
 
       var element = variable.Type.Stored;
-      if (dim.Segment is not null) {
-        this.Arrays[key] = this.LaidOverMemory(source, element, this.IsMain && owner._globalKeys.Contains("()" + key));
+      // an array laid over memory with DIM AT, or one of the main program an element of which the program takes the address of
+      if (dim.Segment is not null || this.IsMain && owner._addressedArrays.Contains(source.Name) && element.IsNumeric && element.Kind != PbKind.Ext) {
+        this.Arrays[key] = this.LaidOverMemory(source, element, this.IsMain && owner._globalKeys.Contains("()" + key), dim.Segment is null);
         if (source.Type is not null)
           this.DeclaredArrays[source.Name] = key;
         return;
@@ -244,7 +248,7 @@ internal sealed partial class PbLowerer {
     }
 
     /// <summary>An array laid over memory with <c>DIM ... AT</c>: variables of its bounds and of its segment, which the <c>DIM</c> sets; globals for a shared one.</summary>
-    private PbArray LaidOverMemory(Parsing.PbVariable source, PbType element, bool global) {
+    private PbArray LaidOverMemory(Parsing.PbVariable source, PbType element, bool global, bool allocated) {
       if (!element.IsNumeric || element.Kind == PbKind.Ext)
         throw owner.Unsupported(source.At, $"an array of {element} laid over memory with DIM AT");
       if (source.Bounds.Count == 0)
@@ -254,7 +258,8 @@ internal sealed partial class PbLowerer {
       for (var dimension = 1; dimension <= source.Bounds.Count; ++dimension)
         variables.Add((this.NewBound(name + "_lb" + dimension, 0, global), this.NewBound(name + "_ub" + dimension, -1, global)));
       return new PbArray(null, element, variables.Count, [.. variables.Select(pair => ((IrExpr)pair.Item1.Load(), (IrExpr)pair.Item2.Load()))], variables) {
-        Segment = this.NewBound(name + "_seg", 0, global)
+        Segment = this.NewBound(name + "_seg", 0, global),
+        Allocated = allocated
       };
     }
 

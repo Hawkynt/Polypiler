@@ -255,7 +255,7 @@ record against a value or a record of another `TYPE` is a type mismatch (PLY1202
 variable, a record or a `TYPE` takes, a dynamic string's handle being 2. `CVI`, `CVL` and the other `CV`
 functions take an optional position, 1 being the first byte and 0 read as 1. Bounds may be written
 `lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC`, `DIM HUGE` and `DIM VIRTUAL` declare the
-array as `DIM` does, while `DIM ... AT` is refused. The comparison operators may have blanks between their
+array as `DIM` does (`DIM ... AT` lays one over memory, below). The comparison operators may have blanks between their
 two characters (`> =`, `< =`, `< >`). A name with a period whose part before the first period is no record
 is one variable, `Max.X` being a name like `MaxX`.
 
@@ -283,6 +283,28 @@ its place in the array, the first subscript fastest. A field is read from the by
 record field is read, and written by replacing those bytes; a record or a union inside a union is reached
 the same way, field by field. A union passed to a procedure is passed by reference, a field of one that
 is a union or a record by value.
+
+## Pointers
+
+`VARPTR`, `VARSEG` and `VARPTR32` (`Lowering/PbLowerer.Pointers.cs`) need a place in memory, so a variable
+or an array of numbers of the main program whose address the program takes anywhere lies in the megabyte
+of the section above, each at offset 0 of segments of its own: the variables, records and fixed-length
+strings from segment `&H1000` (192 KB of them), the arrays from `&H4000`, allocated where their `DIM` or
+`REDIM` runs; past `&H8000` that is error 7. Such a variable is read and written through the bytes
+there, so `PEEK` with `DEF SEG = VARSEG(x)`, a pointer and the name all see the same value. `VARPTR` is
+the offset as a `WORD`, `VARSEG` the segment as an `INTEGER`, `VARPTR32` both as a `DWORD`, segment in the
+high word. A variable declared `AS type PTR` holds such a `DWORD`; `@p` is the value of the type at it,
+`@p[i]` the element `i` values of the type after it, `@p.field` a field of a record it points at, and
+`p + n` moves its offset by `n` bytes. A pointer passed `BYVAL` for a parameter passed by reference passes
+what it points at, as PowerBASIC passes its address; a number passed `BYVAL` stays a copy. A place in
+memory passed by reference is copied into a temporary that is written back after the call: a function's
+value is taken first, so an item of the same statement before the call that reads the place already sees
+what the call wrote. Arrays hold their elements with the first subscript fastest, as PowerBASIC does,
+which is also what keeps the elements in their places when `REDIM PRESERVE` changes the last dimension. A
+fixed-length string starts as NUL bytes, as PB-Compiler's build starts one. Refused with PLY1201: the
+address of a dynamic string, of a variable of a procedure or a parameter, of an `EXT`, of a field of a
+union, a pointer to a dynamic string, `STRPTR`, `CODEPTR`, and `REDIM PRESERVE` of an array that lies in
+memory for its address.
 
 ## Not imported yet
 

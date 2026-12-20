@@ -199,7 +199,7 @@ CallArguments[List<PbExpr>]:
 
 # An argument; BYVAL in front passes a variable by value, which the lowering does anyway for an expression.
 # A file number of INPUT$(n, #f) has its '#'.
-Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At) } | k='ANY' !',' !')' e=&&(Expression) { new PbAny(e, At(k)) } | '#' e=&&(Expression) { e } | &&(Expression)
+Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At, true) } | k='ANY' !',' !')' e=&&(Expression) { new PbAny(e, At(k)) } | '#' e=&&(Expression) { e } | &&(Expression)
 
 # A variable, an element or a field, as INCR, SWAP, READ and FOR name it.
 Target[PbExpr]: &&(Postfix)
@@ -217,7 +217,7 @@ Dimensions[PbDimensions]:
 
 Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
-TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? { new PbTypeRef(t.Text.ToUpperInvariant(), s, At(t)) }
+TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? { new PbTypeRef(t.Text.ToUpperInvariant(), s, At(t)) { IsPointer = p is not null } }
 
 Parameters[List<PbParameter>]:
     | '(' ')' { [] }
@@ -351,3 +351,4 @@ Primary[PbExpr]:
     | t=STRING { new PbString(t.Text, At(t)) }
     | t=FLOAT { new PbFloat(t.Float, t.Suffix, t.Digits, At(t)) }
     | t='(' e=&&(Expression) &&')' { new PbParenthesized(e, At(t)) }
+    | k='@' n=&&(IDENT) i=('[' e=&&(Expression) &&']' { e })? { new PbDeref(new PbName(n.Text, n.Suffix, At(n)), i, At(k)) }

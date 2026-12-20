@@ -122,6 +122,7 @@ internal sealed partial class PbLowerer {
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
+    PbDeref deref => this.Deref(deref) is { Fields: null } target ? new(target.Load(), target.Type) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
   };
 
@@ -534,30 +535,38 @@ internal sealed partial class PbLowerer {
       ?? throw this.Unresolved(call.At, $"'{name.Name}{name.Suffix}' is neither an array nor a function");
   }
 
-  /// <summary>An element of an array: the flat index of its subscripts, row by row.</summary>
+  /// <summary>An element of an array: the flat index of its subscripts.</summary>
   private PbPlace Element(PbArray array, IReadOnlyList<PbExpr> subscripts, PbAt at) {
     if (subscripts.Count != array.Rank)
       throw this.Unresolved(at, $"the array has {array.Rank} dimension(s), not {subscripts.Count}");
+    var flat = this.Flat(array, subscripts);
     if (array.Segment is { } segment)
-      return this.MemoryElement(array, segment, subscripts);
-
-    IrExpr? flat = null;
-    for (var dimension = 0; dimension < array.Rank; ++dimension) {
-      var (lower, upper) = array.Bounds[dimension];
-      var offset = Subtract(this.Index(subscripts[dimension]), lower);
-      flat = flat is null ? offset : Add(Multiply(flat, Length(lower, upper)), offset);
-    }
-
+      return this.MemoryAt(array.Element, segment.Load(), Multiply(flat, Int32(SizeOf(array.Element))));
     if (array.Fields is null)
-      return new PbElementPlace(array, flat!);
+      return new PbElementPlace(array, flat);
     // The index of an element of a record is used by every field: computed once unless it is a variable or a constant.
     if (flat is not (IrConst or IrLocalRef or IrGlobalRef)) {
       var temporary = this._scope.Temporary(IrType.I32);
-      this._pending.Add(new IrAssign(temporary, flat!));
+      this._pending.Add(new IrAssign(temporary, flat));
       flat = new IrLocalRef(temporary);
     }
 
     return this.ElementOf(array, flat);
+  }
+
+  /// <summary>
+  /// The flat index of the subscripts of an element, the first subscript fastest, as PowerBASIC lays an array
+  /// out: so that <c>REDIM PRESERVE</c> of the last dimension keeps the elements in their places and an array
+  /// laid over memory has them where <c>PEEK</c> finds them. The subscripts are evaluated left to right.
+  /// </summary>
+  private IrExpr Flat(PbArray array, IReadOnlyList<PbExpr> subscripts) {
+    var relative = new IrExpr[array.Rank];
+    for (var dimension = 0; dimension < array.Rank; ++dimension)
+      relative[dimension] = Subtract(this.Index(subscripts[dimension]), array.Bounds[dimension].Lower);
+    var flat = relative[^1];
+    for (var dimension = array.Rank - 2; dimension >= 0; --dimension)
+      flat = Add(Multiply(flat, Length(array.Bounds[dimension].Lower, array.Bounds[dimension].Upper)), relative[dimension]);
+    return flat;
   }
 
   /// <summary>
@@ -613,7 +622,7 @@ internal sealed partial class PbLowerer {
     => array.Fields is { } fields ? new PbRecordPlace(array.Element, fields.ToDictionary(field => field.Key, field => this.ElementOf(field.Value, index), StringComparer.OrdinalIgnoreCase)) : new PbElementPlace(array, index);
 
   private static PbPlace SlotPlace(PbSlot slot)
-    => slot.Fields is { } fields ? new PbRecordPlace(slot.Type, fields.ToDictionary(field => field.Key, field => SlotPlace(field.Value), StringComparer.OrdinalIgnoreCase)) : new PbSlotPlace(slot);
+    => slot.Fields is { } fields ? new PbRecordPlace(slot.Type, fields.ToDictionary(field => field.Key, field => SlotPlace(field.Value), StringComparer.OrdinalIgnoreCase)) : slot.Memory ?? new PbSlotPlace(slot);
 
   private static IrExpr Length(IrExpr lower, IrExpr upper) => Add(Subtract(upper, lower), Int32(1));
 
@@ -671,6 +680,8 @@ internal sealed partial class PbLowerer {
         return this.FieldElement(fields, array, call.Arguments, call.At);
       }
 
+      case PbDeref deref:
+        return this.Deref(deref);
       case PbParenthesized:
         return null;
       default:
@@ -686,12 +697,14 @@ internal sealed partial class PbLowerer {
   #region Calls
 
   /// <summary>A call of a procedure: an argument for a parameter it writes is passed by reference, a variable itself or a temporary of the value.</summary>
-  private PbValue Call(PbSignature procedure, IReadOnlyList<PbExpr> arguments, PbAt at) {
+  private PbValue Call(PbSignature procedure, IReadOnlyList<PbExpr> arguments, PbAt at, List<IrStmt>? after = null) {
     if (arguments.Count != procedure.Parameters.Count)
       throw this.Unresolved(at, $"'{procedure.Name}' takes {procedure.Parameters.Count} argument(s), not {arguments.Count}");
     this.Request(procedure);
 
     var lowered = new List<IrExpr>();
+    // the places in memory passed by reference, which are written back after the call
+    var written = new List<IrStmt>();
     for (var index = 0; index < arguments.Count; ++index) {
       var (source, type, byVal) = procedure.Parameters[index];
       var argument = arguments[index];
@@ -706,7 +719,7 @@ internal sealed partial class PbLowerer {
           throw this.Unresolved(argument.At, $"'{procedure.Name}' takes a {record.Name} as its argument {index + 1}");
         if (!byVal && Leaves(whole).Any(leaf => leaf is PbSelectPlace))
           throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
-        lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf.Reference()));
+        lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf is PbMemoryPlace ? this.Copied(leaf, written) : leaf.Reference()));
         continue;
       }
 
@@ -715,13 +728,16 @@ internal sealed partial class PbLowerer {
         continue;
       }
 
+      if (this.Overridden(argument, type) is { } pointed) {
+        lowered.Add(this.Copied(pointed, written));
+        continue;
+      }
+
       // a union is passed by reference as the string of its bytes; another fixed-length string is a copy
       if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && (!place.Type.IsSized || place.Type.Overlaid is not null && place is not PbOverlayPlace)) {
         if (place is PbSelectPlace)
           throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
-        if (place is PbMemoryPlace)
-          throw this.Unsupported(argument.At, "an element of an array laid over memory, passed by reference");
-        lowered.Add(place.Reference());
+        lowered.Add(place is PbMemoryPlace ? this.Copied(place, written) : place.Reference());
         continue;
       }
 
@@ -731,7 +747,19 @@ internal sealed partial class PbLowerer {
     }
 
     var returns = procedure.Returns ?? PbType.Integer;
-    return new(new IrCall(procedure.IrName, procedure.Returns?.Ir ?? IrType.Void, lowered), returns);
+    var called = new IrCall(procedure.IrName, procedure.Returns?.Ir ?? IrType.Void, lowered);
+    if (written.Count == 0)
+      return new(called, returns);
+    if (after is not null) {
+      after.AddRange(written);
+      return new(called, returns);
+    }
+
+    // a function's value is taken before the places it was passed are written back
+    var result = this._scope.Temporary(returns.Ir);
+    this._pending.Add(new IrAssign(result, called));
+    this._pending.AddRange(written);
+    return new(new IrLocalRef(result), returns);
   }
 
   /// <summary>The places of the scalars of a record, field by field, or the place itself.</summary>

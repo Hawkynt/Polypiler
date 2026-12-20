@@ -31,6 +31,14 @@ internal static class PbMemoryHelpers {
       NEXT
     END SUB
 
+    ' the segment of n new zeroed bytes, from &H4000 up to &H8000, else error 7
+    FUNCTION PlyAlloc&(BYVAL n AS LONG)
+      IF PLYGHEAP& = 0 THEN PLYGHEAP& = 16384
+      PlyAlloc& = PLYGHEAP&
+      PLYGHEAP& = PLYGHEAP& + (n + 15) \ 16
+      IF PLYGHEAP& > 32768 THEN PlyError 7
+    END FUNCTION
+
     FUNCTION PlyPeek%(BYVAL o AS LONG)
       PlyPeek% = PLYMEM?(PlyMemAt&(PLYGSEG&, o))
     END FUNCTION
