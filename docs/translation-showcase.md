@@ -12,31 +12,31 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 
 ## Summary matrix
 
-| Construct | Category | Static ratio | JavaScript | C# | Python | Rust | Perl | Batch | MSIL | JVM | C++ | VBScript | Visual Basic (VB6/VBA, VB.NET) | Go | Kotlin |
-| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Recursion](#recursion) | Control Flow & Functions | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Method & Constructor Overloading](#method--constructor-overloading) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` |
-| [Structs & Value Records](#structs--value-records) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1682` |
-| [Classes, Properties & Reference Records](#classes-properties--reference-records) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` |
-| [Statics & Module State](#statics--module-state) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` |
-| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` |
-| [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | ✅ | `PLY1650` |
-| [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1650` |
-| [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` |
-| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655` | `PLY2150` | `PLY1658` |
-| [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` |
-| [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2657` | `PLY2170` | `PLY1651` |
-| [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` |
-| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` |
-| [Native Interop (P/Invoke)](#native-interop-pinvoke) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | `PLY1751` | `PLY2850`/`PLY2851` | ✅ | ✅ | ✅ | `PLY2650` | `PLY2657` | `PLY2170` | `PLY1666` |
-| [User-Defined Addition](#user-defined-addition) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
-| [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
-| [File I/O (Boundary)](#file-io-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| Construct | Category | Static ratio | JavaScript | C# | Python | Rust | Perl | Batch | MSIL | JVM | C++ | VBScript | Visual Basic (VB6/VBA, VB.NET) | Go | Kotlin | PowerBASIC |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Recursion](#recursion) | Control Flow & Functions | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Method & Constructor Overloading](#method--constructor-overloading) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
+| [Structs & Value Records](#structs--value-records) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1682` | `PLY1250` |
+| [Classes, Properties & Reference Records](#classes-properties--reference-records) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
+| [Statics & Module State](#statics--module-state) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
+| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
+| [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | ✅ | `PLY1650` | `PLY1251` |
+| [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1650` | `PLY1250` |
+| [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` | `PLY1251` |
+| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655` | `PLY2150` | `PLY1658` | `PLY1255` |
+| [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY0001` |
+| [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2657` | `PLY2170` | `PLY1651` | `PLY1255` |
+| [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
+| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` | `PLY1251` |
+| [Native Interop (P/Invoke)](#native-interop-pinvoke) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | `PLY1751` | `PLY2850`/`PLY2851` | ✅ | ✅ | ✅ | `PLY2650` | `PLY2657` | `PLY2170` | `PLY1666` | `PLY1251` |
+| [User-Defined Addition](#user-defined-addition) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1250` |
+| [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [File I/O (Boundary)](#file-io-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 
 ## Dialect support by backend
 
@@ -409,6 +409,37 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 | [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+
+</details>
+
+<details>
+<summary><strong>PowerBASIC</strong> (2 dialects: <code>powerbasic/pb35</code>, <code>powerbasic/pb36</code>)</summary>
+
+| Construct | `powerbasic/pb35` | `powerbasic/pb36` |
+| --- | :---: | :---: |
+| [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | ✅ | ✅ |
+| [Recursion](#recursion) | ✅ | ✅ |
+| [Method & Constructor Overloading](#method--constructor-overloading) | `PLY1250` | `PLY1250` |
+| [Structs & Value Records](#structs--value-records) | `PLY1250` | `PLY1250` |
+| [Classes, Properties & Reference Records](#classes-properties--reference-records) | `PLY1250` | `PLY1250` |
+| [Statics & Module State](#statics--module-state) | ✅ | ✅ |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | `PLY1250` | `PLY1250` |
+| [Generics](#generics) | `PLY1250` | `PLY1250` |
+| [Lambdas & Closures](#lambdas--closures) | `PLY1251` | `PLY1251` |
+| [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ |
+| [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY1250` | `PLY1250` |
+| [Collections](#collections) | `PLY1251` | `PLY1251` |
+| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY1255` | `PLY1255` |
+| [LINQ](#linq) | ✅ | ✅ |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY0001` | `PLY0001` |
+| [Tasks & Async/Await](#tasks--asyncawait) | `PLY1255` | `PLY1255` |
+| [Standard Output (Stdio)](#standard-output-stdio) | `PLY1251` | `PLY1251` |
+| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY1251` | `PLY1251` |
+| [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY1251` | `PLY1251` |
+| [User-Defined Addition](#user-defined-addition) | `PLY1250` | `PLY1250` |
+| [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` |
+| [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` |
+| [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` |
 
 </details>
 
@@ -18468,6 +18499,127 @@ fun safeAdd(a: Int, b: Int): Int = Math.addExact(a, b)
 
 </details>
 
+<details>
+<summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb35</code> (<code>OPERATOR.BAS</code>)</summary>
+
+```vb
+' OperatorsShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb35 (PowerBASIC 3.5 for DOS).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION Mix???(BYVAL value AS DWORD, BYVAL shift_ AS LONG)
+DECLARE FUNCTION SafeAdd&(BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyChk32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+
+FUNCTION Mix???(BYVAL value AS DWORD, BYVAL shift_ AS LONG)
+  LOCAL rotated AS DWORD, value2 AS DWORD, count AS LONG, rotateLeft32 AS DWORD, tmp AS DWORD, tmp2 AS DWORD
+  tmp = value
+  SHIFT LEFT tmp, shift_ AND 31
+  tmp2 = value
+  SHIFT RIGHT tmp2, PlyWrap32&(-shift_) AND 31 AND 31
+  Mix??? = PlyMulU32???((tmp OR tmp2) XOR 2654435769???, 2246822507???)
+END FUNCTION
+
+FUNCTION SafeAdd&(BYVAL a AS LONG, BYVAL b AS LONG)
+  SafeAdd& = PlyChk32&(a + b)
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyChk32&(BYVAL x AS EXT)
+  IF x < (-2147483648#) OR x > 2147483647# THEN
+    ERROR 6
+  END IF
+  PlyChk32& = x
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb36</code> (<code>OPERATOR.BAS</code>)</summary>
+
+```vb
+' OperatorsShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb36 (PowerBASIC 3.6 (experimental)).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION Mix???(BYVAL value AS DWORD, BYVAL shift_ AS LONG)
+DECLARE FUNCTION SafeAdd&(BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyChk32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+
+FUNCTION Mix???(BYVAL value AS DWORD, BYVAL shift_ AS LONG)
+  LOCAL rotated AS DWORD, value2 AS DWORD, count AS LONG, rotateLeft32 AS DWORD, tmp AS DWORD, tmp2 AS DWORD
+  tmp = value
+  SHIFT LEFT tmp, shift_ AND 31
+  tmp2 = value
+  SHIFT RIGHT tmp2, PlyWrap32&(-shift_) AND 31 AND 31
+  Mix??? = PlyMulU32???((tmp OR tmp2) XOR 2654435769???, 2246822507???)
+END FUNCTION
+
+FUNCTION SafeAdd&(BYVAL a AS LONG, BYVAL b AS LONG)
+  SafeAdd& = PlyChk32&(a + b)
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyChk32&(BYVAL x AS EXT)
+  IF x < (-2147483648#) OR x > 2147483647# THEN
+    ERROR 6
+  END IF
+  PlyChk32& = x
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+```
+
+</details>
+
+</details>
+
 ## Recursion
 
 Direct recursive Euclidean GCD and recursive Fibonacci with base cases. Source: [`02-recursion.cs`](showcase/02-recursion.cs).
@@ -30446,6 +30598,127 @@ private fun plyRemainderInt(a: Int, b: Int): Int {
 
 </details>
 
+<details>
+<summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb35</code> (<code>RECURSIO.BAS</code>)</summary>
+
+```vb
+' RecursionShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb35 (PowerBASIC 3.5 for DOS).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION Gcd&(BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION Fib&(BYVAL n AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyRem32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+FUNCTION Gcd&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL choice AS LONG
+  IF b = 0 THEN
+    IF a < 0 THEN
+      choice = PlyWrap32&(-a)
+    ELSE
+      choice = a
+    END IF
+    Gcd& = choice
+    EXIT FUNCTION
+  END IF
+  Gcd& = Gcd&(b, PlyRem32&(a, b))
+END FUNCTION
+
+FUNCTION Fib&(BYVAL n AS LONG)
+  IF n <= 1 THEN
+    Fib& = n
+    EXIT FUNCTION
+  END IF
+  Fib& = PlyWrap32&(Fib&(PlyWrap32&(n - 1)) + Fib&(PlyWrap32&(n - 2)))
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyRem32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  IF b = (-1) THEN
+    IF a = &H80000000& THEN
+      ERROR 6
+    END IF
+    PlyRem32& = 0
+  ELSE
+    PlyRem32& = a MOD b
+  END IF
+END FUNCTION
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb36</code> (<code>RECURSIO.BAS</code>)</summary>
+
+```vb
+' RecursionShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb36 (PowerBASIC 3.6 (experimental)).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION Gcd&(BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION Fib&(BYVAL n AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyRem32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+FUNCTION Gcd&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL choice AS LONG
+  IF b = 0 THEN
+    IF a < 0 THEN
+      choice = PlyWrap32&(-a)
+    ELSE
+      choice = a
+    END IF
+    Gcd& = choice
+    EXIT FUNCTION
+  END IF
+  Gcd& = Gcd&(b, PlyRem32&(a, b))
+END FUNCTION
+
+FUNCTION Fib&(BYVAL n AS LONG)
+  IF n <= 1 THEN
+    Fib& = n
+    EXIT FUNCTION
+  END IF
+  Fib& = PlyWrap32&(Fib&(PlyWrap32&(n - 1)) + Fib&(PlyWrap32&(n - 2)))
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyRem32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  IF b = (-1) THEN
+    IF a = &H80000000& THEN
+      ERROR 6
+    END IF
+    PlyRem32& = 0
+  ELSE
+    PlyRem32& = a MOD b
+  END IF
+END FUNCTION
+```
+
+</details>
+
+</details>
+
 ## Method & Constructor Overloading
 
 Overloaded constructors and overloaded instance methods resolved by arity and type. Source: [`03-overloading.cs`](showcase/03-overloading.cs).
@@ -35626,7 +35899,7 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Accumulator' has no Kotlin form yet)
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Accumulator' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Accumulator' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Accumulator' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Structs & Value Records
 
@@ -45072,7 +45345,7 @@ func CopyValue(x int32) int32 {
 
 </details>
 
-> **Refused by:** `kotlin` (`PLY1682`: the struct 'MutablePair' has a field that is written; a mutable value type has no Kotlin form yet)
+> **Refused by:** `kotlin` (`PLY1682`: the struct 'MutablePair' has a field that is written; a mutable value type has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Vec2' (StructType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Vec2' (StructType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Classes, Properties & Reference Records
 
@@ -53797,7 +54070,7 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Meter' has no Kotlin form yet)
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Meter' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Meter' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Meter' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Statics & Module State
 
@@ -61309,6 +61582,165 @@ fun nextWeighted(index: Int): Int {
     return value_
 }
 ```
+
+</details>
+
+<details>
+<summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb35</code> (<code>STATICSS.BAS</code>)</summary>
+
+```vb
+' StaticsShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb35 (PowerBASIC 3.5 for DOS).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION NextWeighted&(BYVAL index AS LONG)
+DECLARE SUB PlyInit()
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+DIM Weights() AS SHARED LONG
+DIM counter AS SHARED LONG
+DIM PlyReady AS SHARED INTEGER
+
+FUNCTION NextWeighted&(BYVAL index AS LONG)
+  LOCAL slot AS LONG, value AS LONG
+  IF NOT PlyReady THEN
+    CALL PlyInit
+  END IF
+  slot = index AND 3
+  value = PlyWrap32&(PlyMul32&(counter, Weights(slot)) + 7)
+  counter = counter + 1
+  NextWeighted& = value
+END FUNCTION
+
+SUB PlyInit()
+  LOCAL PlyIndex AS LONG
+  RESTORE
+  REDIM Weights(0 TO 3)
+  PlyIndex = 0
+  DO WHILE PlyIndex < 4
+    READ Weights(PlyIndex)
+    PlyIndex = PlyIndex + 1
+  LOOP
+  counter = 1
+  PlyReady = -1
+END SUB
+
+DATA 3, 5, 11, 17
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb36</code> (<code>STATICSS.BAS</code>)</summary>
+
+```vb
+' StaticsShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb36 (PowerBASIC 3.6 (experimental)).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION NextWeighted&(BYVAL index AS LONG)
+DECLARE SUB PlyInit()
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+DIM Weights() AS SHARED LONG
+DIM counter AS SHARED LONG
+DIM PlyReady AS SHARED INTEGER
+
+FUNCTION NextWeighted&(BYVAL index AS LONG)
+  LOCAL slot AS LONG, value AS LONG
+  IF NOT PlyReady THEN
+    CALL PlyInit
+  END IF
+  slot = index AND 3
+  value = PlyWrap32&(PlyMul32&(counter, Weights(slot)) + 7)
+  counter = counter + 1
+  NextWeighted& = value
+END FUNCTION
+
+SUB PlyInit()
+  LOCAL PlyIndex AS LONG
+  RESTORE
+  REDIM Weights(0 TO 3)
+  PlyIndex = 0
+  DO WHILE PlyIndex < 4
+    READ Weights(PlyIndex)
+    PlyIndex = PlyIndex + 1
+  LOOP
+  counter = 1
+  PlyReady = -1
+END SUB
+
+DATA 3, 5, 11, 17
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+```
+
+</details>
 
 </details>
 
@@ -70004,7 +70436,7 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet)
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'IScalable' (InterfaceType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'IScalable' (InterfaceType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Generics
 
@@ -77521,7 +77953,7 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet)
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Box<i32>' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Box<i32>' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Lambdas & Closures
 
@@ -85069,7 +85501,7 @@ go 1.27
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run'))
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Lambda' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2656`: type 'fn() -> i32' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1650`: type 'fn() -> i32' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Lambda' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Callbacks & Delegates
 
@@ -94038,6 +94470,141 @@ fun run_(values: IntArray, seed: Int): Int {
 
 </details>
 
+<details>
+<summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb35</code> (<code>CALLBACK.BAS</code>)</summary>
+
+```vb
+' CallbacksShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb35 (PowerBASIC 3.5 for DOS).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION Square&(BYVAL x AS LONG)
+DECLARE FUNCTION Run_&(values() AS LONG, BYVAL seed AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+FUNCTION Square&(BYVAL x AS LONG)
+  Square& = PlyMul32&(x, x)
+END FUNCTION
+
+FUNCTION Run_&(values() AS LONG, BYVAL seed AS LONG)
+  LOCAL value AS LONG, applyTwice_Bound AS LONG, values2() AS LONG, sum AS LONG, i AS LONG, mapSum_Bound AS LONG, x AS LONG, run_Lambda AS LONG, bound AS LONG
+  bound = UBOUND(values)
+  applyTwice_Bound = Square&(Square&(seed))
+  sum = 0
+  i = 0
+  DO WHILE i < UBOUND(values) + 1
+    x = values(i)
+    sum = PlyWrap32&(sum + PlyWrap32&(x + 1))
+    i = i + 1
+  LOOP
+  Run_& = applyTwice_Bound + sum
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb36</code> (<code>CALLBACK.BAS</code>)</summary>
+
+```vb
+' CallbacksShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb36 (PowerBASIC 3.6 (experimental)).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION Square&(BYVAL x AS LONG)
+DECLARE FUNCTION Run_&(values() AS LONG, BYVAL seed AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+FUNCTION Square&(BYVAL x AS LONG)
+  Square& = PlyMul32&(x, x)
+END FUNCTION
+
+FUNCTION Run_&(values() AS LONG, BYVAL seed AS LONG)
+  LOCAL value AS LONG, applyTwice_Bound AS LONG, values2() AS LONG, sum AS LONG, i AS LONG, mapSum_Bound AS LONG, x AS LONG, run_Lambda AS LONG, bound AS LONG
+  bound = UBOUND(values)
+  applyTwice_Bound = Square&(Square&(seed))
+  sum = 0
+  i = 0
+  DO WHILE i < UBOUND(values) + 1
+    x = values(i)
+    sum = PlyWrap32&(sum + PlyWrap32&(x + 1))
+    i = i + 1
+  LOOP
+  Run_& = applyTwice_Bound + sum
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+```
+
+</details>
+
+</details>
+
 ## Enums & Nullable Optionals
 
 Flags enum bit operations and nullable scalar types with null-coalescing and lifted arithmetic. Source: [`11-enums-and-optionals.cs`](showcase/11-enums-and-optionals.cs).
@@ -98262,7 +98829,7 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Resolve'); `visualbasic/vba6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Resolve'); `visualbasic/vba7`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Resolve'); `visualbasic/vba7-64`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Resolve'); `vbnet/vb9`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Resolve'); `vbnet/vb10`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Resolve'); `vbnet/vb11`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Resolve'); `vbnet/vb12`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Resolve'); `vbnet/vb14`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Resolve'); `vbnet/vb15`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Resolve'); `vbnet/vb15.3`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Resolve'); `vbnet/vb15.5`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Resolve'); `vbnet/vb16`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Resolve'); `vbnet/vb16.9`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Resolve')); `go` (`go1.18`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.18' (function 'Resolve'); `go1.21`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.21' (function 'Resolve'); `go1.22`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.22' (function 'Resolve'); `go1.23`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.23' (function 'Resolve'); `go1.27`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.27' (function 'Resolve')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0' (function 'Resolve'); `kotlin2.0-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Resolve'); `kotlin2.0-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Resolve'); `kotlin2.0-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Resolve'); `kotlin2.1`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1' (function 'Resolve'); `kotlin2.1-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Resolve'); `kotlin2.1-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Resolve'); `kotlin2.1-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Resolve'); `kotlin2.2`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2' (function 'Resolve'); `kotlin2.2-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Resolve'); `kotlin2.2-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Resolve'); `kotlin2.2-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Resolve'); `kotlin2.3`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3' (function 'Resolve'); `kotlin2.3-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Resolve'); `kotlin2.3-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Resolve'); `kotlin2.3-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Resolve'); `kotlin2.4`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4' (function 'Resolve'); `kotlin2.4-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Resolve'); `kotlin2.4-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Resolve'); `kotlin2.4-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Resolve'))
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Resolve'); `visualbasic/vba6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Resolve'); `visualbasic/vba7`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Resolve'); `visualbasic/vba7-64`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Resolve'); `vbnet/vb9`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Resolve'); `vbnet/vb10`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Resolve'); `vbnet/vb11`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Resolve'); `vbnet/vb12`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Resolve'); `vbnet/vb14`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Resolve'); `vbnet/vb15`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Resolve'); `vbnet/vb15.3`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Resolve'); `vbnet/vb15.5`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Resolve'); `vbnet/vb16`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Resolve'); `vbnet/vb16.9`: `PLY2656`: type 'i32?' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Resolve')); `go` (`go1.18`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.18' (function 'Resolve'); `go1.21`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.21' (function 'Resolve'); `go1.22`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.22' (function 'Resolve'); `go1.23`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.23' (function 'Resolve'); `go1.27`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.27' (function 'Resolve')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0' (function 'Resolve'); `kotlin2.0-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Resolve'); `kotlin2.0-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Resolve'); `kotlin2.0-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Resolve'); `kotlin2.1`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1' (function 'Resolve'); `kotlin2.1-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Resolve'); `kotlin2.1-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Resolve'); `kotlin2.1-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Resolve'); `kotlin2.2`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2' (function 'Resolve'); `kotlin2.2-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Resolve'); `kotlin2.2-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Resolve'); `kotlin2.2-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Resolve'); `kotlin2.3`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3' (function 'Resolve'); `kotlin2.3-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Resolve'); `kotlin2.3-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Resolve'); `kotlin2.3-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Resolve'); `kotlin2.4`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4' (function 'Resolve'); `kotlin2.4-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Resolve'); `kotlin2.4-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Resolve'); `kotlin2.4-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Resolve')); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Collections
 
@@ -109850,7 +110417,7 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Run')); `go` (`go1.18`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.18' (function 'Run'); `go1.21`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.21' (function 'Run'); `go1.22`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.22' (function 'Run'); `go1.23`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.23' (function 'Run'); `go1.27`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.27' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run'))
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Run'); `visualbasic/vba6`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Run'); `visualbasic/vba7`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Run'); `visualbasic/vba7-64`: `PLY2657`: 'Collection' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Run'); `vbnet/vb9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'Run'); `vbnet/vb10`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'Run'); `vbnet/vb11`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'Run'); `vbnet/vb12`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'Run'); `vbnet/vb14`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'Run'); `vbnet/vb15`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'Run'); `vbnet/vb15.3`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'Run'); `vbnet/vb15.5`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'Run'); `vbnet/vb16`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'Run'); `vbnet/vb16.9`: `PLY2656`: type 'list<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'Run')); `go` (`go1.18`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.18' (function 'Run'); `go1.21`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.21' (function 'Run'); `go1.22`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.22' (function 'Run'); `go1.23`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.23' (function 'Run'); `go1.27`: `PLY2151`: operation 'Collection' cannot be emitted as Go in profile 'go1.27' (function 'Run')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Iterators & Lazy Sequences
 
@@ -116155,7 +116722,7 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vb6' (function 'EvensUpTo'); `visualbasic/vba6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba6' (function 'EvensUpTo'); `visualbasic/vba7`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7' (function 'EvensUpTo'); `visualbasic/vba7-64`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'EvensUpTo'); `vbnet/vb9`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb9' (function 'EvensUpTo'); `vbnet/vb10`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb10' (function 'EvensUpTo'); `vbnet/vb11`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb11' (function 'EvensUpTo'); `vbnet/vb12`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb12' (function 'EvensUpTo'); `vbnet/vb14`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb14' (function 'EvensUpTo'); `vbnet/vb15`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb15' (function 'EvensUpTo'); `vbnet/vb15.3`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb15.3' (function 'EvensUpTo'); `vbnet/vb15.5`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb15.5' (function 'EvensUpTo'); `vbnet/vb16`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb16' (function 'EvensUpTo'); `vbnet/vb16.9`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb16.9' (function 'EvensUpTo')); `go` (`go1.18`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.18' (function 'EvensUpTo'); `go1.21`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.21' (function 'EvensUpTo'); `go1.22`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.22' (function 'EvensUpTo'); `go1.23`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.23' (function 'EvensUpTo'); `go1.27`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.27' (function 'EvensUpTo')); `kotlin` (`PLY1658`: the statement 'YieldBreak' has no Kotlin form yet (function 'EvensUpTo'))
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vb6' (function 'EvensUpTo'); `visualbasic/vba6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba6' (function 'EvensUpTo'); `visualbasic/vba7`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7' (function 'EvensUpTo'); `visualbasic/vba7-64`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'EvensUpTo'); `vbnet/vb9`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb9' (function 'EvensUpTo'); `vbnet/vb10`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb10' (function 'EvensUpTo'); `vbnet/vb11`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb11' (function 'EvensUpTo'); `vbnet/vb12`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb12' (function 'EvensUpTo'); `vbnet/vb14`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb14' (function 'EvensUpTo'); `vbnet/vb15`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb15' (function 'EvensUpTo'); `vbnet/vb15.3`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb15.3' (function 'EvensUpTo'); `vbnet/vb15.5`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb15.5' (function 'EvensUpTo'); `vbnet/vb16`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb16' (function 'EvensUpTo'); `vbnet/vb16.9`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'vbnet/vb16.9' (function 'EvensUpTo')); `go` (`go1.18`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.18' (function 'EvensUpTo'); `go1.21`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.21' (function 'EvensUpTo'); `go1.22`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.22' (function 'EvensUpTo'); `go1.23`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.23' (function 'EvensUpTo'); `go1.27`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.27' (function 'EvensUpTo')); `kotlin` (`PLY1658`: the statement 'YieldBreak' has no Kotlin form yet (function 'EvensUpTo')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'EvensUpTo'); `powerbasic/pb36`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'EvensUpTo'))
 
 ## LINQ
 
@@ -126043,6 +126610,157 @@ fun topSquaredSum(values: IntArray, count: Int): Int {
 
 </details>
 
+<details>
+<summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb35</code> (<code>LINQSHOW.BAS</code>)</summary>
+
+```vb
+' LinqShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb35 (PowerBASIC 3.5 for DOS).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION TopSquaredSum&(values() AS LONG, BYVAL count AS LONG)
+DECLARE FUNCTION PlyChk32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+FUNCTION TopSquaredSum&(values() AS LONG, BYVAL count AS LONG)
+  LOCAL source() AS LONG, take AS LONG, sum AS LONG, stop_ AS INTEGER, x AS LONG, i AS LONG, y AS LONG, n AS LONG, topSquaredSum_Sum_Bound AS LONG, x2 AS LONG, topSquaredSum_Lambda AS INTEGER, x3 AS LONG, topSquaredSum_Lambda2 AS LONG, bound AS LONG
+  bound = UBOUND(values)
+  sum = 0
+  IF NOT count <= 0 THEN
+    stop_ = 0
+    i = 0
+    n = 0
+    DO WHILE i < UBOUND(values) + 1
+      x = values(i)
+      i = i + 1
+      IF x > 0 THEN
+        y = PlyMul32&(x, x)
+        n = n + 1
+        sum = PlyChk32&(sum + y)
+        IF n >= count THEN
+          stop_ = -1
+        END IF
+      END IF
+      IF stop_ THEN
+        EXIT DO
+      END IF
+    LOOP
+  END IF
+  TopSquaredSum& = sum
+END FUNCTION
+
+FUNCTION PlyChk32&(BYVAL x AS EXT)
+  IF x < (-2147483648#) OR x > 2147483647# THEN
+    ERROR 6
+  END IF
+  PlyChk32& = x
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb36</code> (<code>LINQSHOW.BAS</code>)</summary>
+
+```vb
+' LinqShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb36 (PowerBASIC 3.6 (experimental)).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+DECLARE FUNCTION TopSquaredSum&(values() AS LONG, BYVAL count AS LONG)
+DECLARE FUNCTION PlyChk32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+
+FUNCTION TopSquaredSum&(values() AS LONG, BYVAL count AS LONG)
+  LOCAL source() AS LONG, take AS LONG, sum AS LONG, stop_ AS INTEGER, x AS LONG, i AS LONG, y AS LONG, n AS LONG, topSquaredSum_Sum_Bound AS LONG, x2 AS LONG, topSquaredSum_Lambda AS INTEGER, x3 AS LONG, topSquaredSum_Lambda2 AS LONG, bound AS LONG
+  bound = UBOUND(values)
+  sum = 0
+  IF NOT count <= 0 THEN
+    stop_ = 0
+    i = 0
+    n = 0
+    DO WHILE i < UBOUND(values) + 1
+      x = values(i)
+      i = i + 1
+      IF x > 0 THEN
+        y = PlyMul32&(x, x)
+        n = n + 1
+        sum = PlyChk32&(sum + y)
+        IF n >= count THEN
+          stop_ = -1
+        END IF
+      END IF
+      IF stop_ THEN
+        EXIT DO
+      END IF
+    LOOP
+  END IF
+  TopSquaredSum& = sum
+END FUNCTION
+
+FUNCTION PlyChk32&(BYVAL x AS EXT)
+  IF x < (-2147483648#) OR x > 2147483647# THEN
+    ERROR 6
+  END IF
+  PlyChk32& = x
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+```
+
+</details>
+
+</details>
+
 ## Exceptions & Resource Scopes
 
 Custom exceptions, catch filters (when), finally cleanup, and deterministic IDisposable using scopes. Source: [`15-exceptions-and-using.cs`](showcase/15-exceptions-and-using.cs).
@@ -135913,7 +136631,7 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet)
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet); `powerbasic` (`PLY0001`: internal compiler error: KeyNotFoundException: The given key 'Exception..ctor(str)' was not present in the dictionary.)
 
 ## Tasks & Async/Await
 
@@ -143465,7 +144183,7 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vb6' (function 'ComputeAsync'); `visualbasic/vba6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba6' (function 'ComputeAsync'); `visualbasic/vba7`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7' (function 'ComputeAsync'); `visualbasic/vba7-64`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'ComputeAsync'); `vbnet/vb9`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'ComputeAsync'); `vbnet/vb10`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'ComputeAsync'); `vbnet/vb11`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'ComputeAsync'); `vbnet/vb12`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'ComputeAsync'); `vbnet/vb14`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'ComputeAsync'); `vbnet/vb15`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'ComputeAsync'); `vbnet/vb15.3`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'ComputeAsync'); `vbnet/vb15.5`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'ComputeAsync'); `vbnet/vb16`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'ComputeAsync'); `vbnet/vb16.9`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'ComputeAsync')); `go` (`PLY2170`: function feature 'async' cannot be emitted as Go (function 'ComputeAsync')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'ComputeAsync'); `kotlin2.0-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'ComputeAsync'); `kotlin2.0-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'ComputeAsync'); `kotlin2.0-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'ComputeAsync'); `kotlin2.1`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'ComputeAsync'); `kotlin2.1-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'ComputeAsync'); `kotlin2.1-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'ComputeAsync'); `kotlin2.1-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'ComputeAsync'); `kotlin2.2`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'ComputeAsync'); `kotlin2.2-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'ComputeAsync'); `kotlin2.2-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'ComputeAsync'); `kotlin2.2-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'ComputeAsync'); `kotlin2.3`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'ComputeAsync'); `kotlin2.3-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'ComputeAsync'); `kotlin2.3-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'ComputeAsync'); `kotlin2.3-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'ComputeAsync'); `kotlin2.4`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'ComputeAsync'); `kotlin2.4-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'ComputeAsync'); `kotlin2.4-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'ComputeAsync'); `kotlin2.4-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'ComputeAsync'))
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vb6' (function 'ComputeAsync'); `visualbasic/vba6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba6' (function 'ComputeAsync'); `visualbasic/vba7`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7' (function 'ComputeAsync'); `visualbasic/vba7-64`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'ComputeAsync'); `vbnet/vb9`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'ComputeAsync'); `vbnet/vb10`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'ComputeAsync'); `vbnet/vb11`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'ComputeAsync'); `vbnet/vb12`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'ComputeAsync'); `vbnet/vb14`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'ComputeAsync'); `vbnet/vb15`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'ComputeAsync'); `vbnet/vb15.3`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'ComputeAsync'); `vbnet/vb15.5`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'ComputeAsync'); `vbnet/vb16`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'ComputeAsync'); `vbnet/vb16.9`: `PLY2657`: 'Await' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'ComputeAsync')); `go` (`PLY2170`: function feature 'async' cannot be emitted as Go (function 'ComputeAsync')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'ComputeAsync'); `kotlin2.0-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'ComputeAsync'); `kotlin2.0-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'ComputeAsync'); `kotlin2.0-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'ComputeAsync'); `kotlin2.1`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'ComputeAsync'); `kotlin2.1-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'ComputeAsync'); `kotlin2.1-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'ComputeAsync'); `kotlin2.1-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'ComputeAsync'); `kotlin2.2`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'ComputeAsync'); `kotlin2.2-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'ComputeAsync'); `kotlin2.2-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'ComputeAsync'); `kotlin2.2-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'ComputeAsync'); `kotlin2.3`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'ComputeAsync'); `kotlin2.3-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'ComputeAsync'); `kotlin2.3-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'ComputeAsync'); `kotlin2.3-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'ComputeAsync'); `kotlin2.4`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'ComputeAsync'); `kotlin2.4-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'ComputeAsync'); `kotlin2.4-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'ComputeAsync'); `kotlin2.4-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'ComputeAsync')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'ComputeAsync'); `powerbasic/pb36`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'ComputeAsync'))
 
 ## Standard Output (Stdio)
 
@@ -152100,7 +152818,7 @@ func Run() int32 {
 
 </details>
 
-> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation FormatDotNet of i32' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'FormatDotNet' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'FormatDotNet' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Spans, Bit Permutations & Unsafe Pointers
 
@@ -176867,7 +177585,7 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'SumSlice'); `visualbasic/vba6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'SumSlice'); `visualbasic/vba7`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'SumSlice'); `visualbasic/vba7-64`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'SumSlice'); `vbnet/vb9`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'SumSlice'); `vbnet/vb10`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'SumSlice'); `vbnet/vb11`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'SumSlice'); `vbnet/vb12`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'SumSlice'); `vbnet/vb14`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'SumSlice'); `vbnet/vb15`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'SumSlice'); `vbnet/vb15.3`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'SumSlice'); `vbnet/vb15.5`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'SumSlice'); `vbnet/vb16`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'SumSlice'); `vbnet/vb16.9`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'SumSlice')); `go` (`go1.18`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.18' (function 'SumSlice'); `go1.21`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.21' (function 'SumSlice'); `go1.22`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.22' (function 'SumSlice'); `go1.23`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.23' (function 'SumSlice'); `go1.27`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.27' (function 'SumSlice')); `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'SumSlice'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'SumSlice'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'SumSlice'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'SumSlice'); `kotlin2.1`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'SumSlice'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'SumSlice'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'SumSlice'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'SumSlice'); `kotlin2.2`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'SumSlice'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'SumSlice'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'SumSlice'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'SumSlice'); `kotlin2.3`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'SumSlice'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'SumSlice'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'SumSlice'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'SumSlice'); `kotlin2.4`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'SumSlice'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'SumSlice'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'SumSlice'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'SumSlice'))
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'SumSlice'); `visualbasic/vba6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'SumSlice'); `visualbasic/vba7`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'SumSlice'); `visualbasic/vba7-64`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'SumSlice'); `vbnet/vb9`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'SumSlice'); `vbnet/vb10`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'SumSlice'); `vbnet/vb11`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'SumSlice'); `vbnet/vb12`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'SumSlice'); `vbnet/vb14`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'SumSlice'); `vbnet/vb15`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'SumSlice'); `vbnet/vb15.3`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'SumSlice'); `vbnet/vb15.5`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'SumSlice'); `vbnet/vb16`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'SumSlice'); `vbnet/vb16.9`: `PLY2656`: type 'readonly span<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'SumSlice')); `go` (`go1.18`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.18' (function 'SumSlice'); `go1.21`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.21' (function 'SumSlice'); `go1.22`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.22' (function 'SumSlice'); `go1.23`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.23' (function 'SumSlice'); `go1.27`: `PLY2151`: operation 'ViewOf of span<i32>' cannot be emitted as Go in profile 'go1.27' (function 'SumSlice')); `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'SumSlice'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'SumSlice'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'SumSlice'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'SumSlice'); `kotlin2.1`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'SumSlice'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'SumSlice'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'SumSlice'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'SumSlice'); `kotlin2.2`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'SumSlice'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'SumSlice'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'SumSlice'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'SumSlice'); `kotlin2.3`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'SumSlice'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'SumSlice'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'SumSlice'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'SumSlice'); `kotlin2.4`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'SumSlice'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'SumSlice'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'SumSlice'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'SumSlice')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'SumSlice'); `powerbasic/pb36`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'SumSlice'))
 
 ## Native Interop (P/Invoke)
 
@@ -177310,7 +178028,7 @@ std::int32_t measure(std::int32_t x, std::int32_t y);
 
 </details>
 
-> **Refused by:** `javascript` (`es5`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es5' cannot call; --bind geom=<module or global> supplies a binding; `es2015`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2015' cannot call; --bind geom=<module or global> supplies a binding; `es2017`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2017' cannot call; --bind geom=<module or global> supplies a binding; `es2020`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2020' cannot call; --bind geom=<module or global> supplies a binding; `es2022`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2022' cannot call; --bind geom=<module or global> supplies a binding); `perl` (`PLY1751`: operation 'IrForeignCall' cannot be emitted as Perl); `batch` (`cmd`: `PLY2850`: 'foreign native interop functions' cannot be emitted for the cmd Batch profile; `dos622`: `PLY2851`: 'foreign native interop functions' cannot be emitted for the dos622 Batch profile); `vbscript` (`PLY2650`: construct 'foreign function 'geom_norm'' cannot be emitted as VBScript); `visualbasic` (`visualbasic/vb6`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb16.9'); `go` (`PLY2170`: function feature 'foreign function geom_norm' cannot be emitted as Go); `kotlin` (`PLY1666`: the layout of the struct 'NativePoint' has no Kotlin form: a class of the JVM has no fields at offsets)
+> **Refused by:** `javascript` (`es5`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es5' cannot call; --bind geom=<module or global> supplies a binding; `es2015`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2015' cannot call; --bind geom=<module or global> supplies a binding; `es2017`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2017' cannot call; --bind geom=<module or global> supplies a binding; `es2020`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2020' cannot call; --bind geom=<module or global> supplies a binding; `es2022`: `PLY1152`: 'geom_norm' (geom) is a native function, which JavaScript profile 'es2022' cannot call; --bind geom=<module or global> supplies a binding); `perl` (`PLY1751`: operation 'IrForeignCall' cannot be emitted as Perl); `batch` (`cmd`: `PLY2850`: 'foreign native interop functions' cannot be emitted for the cmd Batch profile; `dos622`: `PLY2851`: 'foreign native interop functions' cannot be emitted for the dos622 Batch profile); `vbscript` (`PLY2650`: construct 'foreign function 'geom_norm'' cannot be emitted as VBScript); `visualbasic` (`visualbasic/vb6`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2657`: the foreign function 'geom_norm' cannot be called from Visual Basic profile 'vbnet/vb16.9'); `go` (`PLY2170`: function feature 'foreign function geom_norm' cannot be emitted as Go); `kotlin` (`PLY1666`: the layout of the struct 'NativePoint' has no Kotlin form: a class of the JVM has no fields at offsets); `powerbasic` (`powerbasic/pb35`: `PLY1251`: the foreign function 'geom_norm' cannot be called from PowerBASIC profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1251`: the foreign function 'geom_norm' cannot be called from PowerBASIC profile 'powerbasic/pb36')
 
 ## User-Defined Addition
 
@@ -181957,6 +182675,8 @@ private fun moneyOpAddition0(a: Money, b: Money): Money = Money(a.cents + b.cent
 ```
 
 </details>
+
+> **Refused by:** `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Money' (StructType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Money' (StructType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Hardware SIMD Vectorization (Boundary)
 

@@ -13,6 +13,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Kotlin;
 using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
@@ -49,6 +50,8 @@ public sealed class ReferenceBackendTests {
       $"{KotlinEmitter.Inexpressible}: 'reference to storage' cannot be expressed in Kotlin profile '{KotlinProfile.Default.Name}' (function Inc)");
     yield return Case("VisualBasic", module => VisualBasicEmitter.Check(module, VisualBasicProfile.Default),
       $"{VisualBasicEmitter.Inexpressible}: 'reference to storage' cannot be expressed in Visual Basic profile '{VisualBasicProfile.Default.Name}' (function Inc)");
+    yield return Case("PowerBasic", module => PowerBasicEmitter.Check(module, PowerBasicProfile.Default),
+      $"{PowerBasicEmitter.Inexpressible}: 'reference to storage' cannot be expressed in PowerBASIC profile '{PowerBasicProfile.Default.Name}' (function Inc)");
     yield return Case("Rust", module => RustEmitter.Check(module, RustProfile.Default),
       $"{RustEmitter.Inexpressible}: 'reference to storage' cannot be expressed in Rust profile '{RustProfile.Default.Name}' (in function Inc)");
     yield return Case("Perl", module => PerlEmitter.Check(module), $"{PerlEmitter.OperationUnsupportedCode}: operation 'reference to storage' cannot be emitted as Perl (function Inc)");

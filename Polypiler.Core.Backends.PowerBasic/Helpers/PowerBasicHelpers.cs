@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Backends.PowerBasic.Syntax;
+
+namespace Polypiler.Core.Backends.PowerBasic;
+
+/// <summary>
+/// The helpers that stay with the PowerBASIC backend: each is an operation of the IR written with what
+/// PowerBASIC 3.5 has, where its own operator computes something else. PowerBASIC evaluates integer
+/// arithmetic on the x87 wherever the result might leave the type, keeps the exact value in a
+/// comparison, and stores an out-of-range value into a <c>LONG</c> as the x87's indefinite integer; a
+/// store into a <c>DWORD</c>, by contrast, takes the low 32 bits of any exact value below 2^63. So a
+/// wrapping result is the exact value passed as an <c>EXT</c>, stored into a <c>DWORD</c> and
+/// reinterpreted; a product of 32 bits is formed from 16-bit halves, because the x87 cannot hold the
+/// exact product of two values above 2^31.5 in 64 bits; <c>SHIFT RIGHT</c> moves zeros into a
+/// <c>LONG</c>, so the arithmetic shift is a helper. Each is read into the syntax tree once and
+/// declared in a module only when the module names it.
+/// </summary>
+internal static class PowerBasicHelpers {
+
+  /// <summary>The folder of the helpers in the repository, which their origin names.</summary>
+  public const string Folder = "Polypiler.Core.Backends.PowerBasic/Helpers";
+
+  /// <summary>An exact value reduced modulo 2^32 to an <c>i32</c>.</summary>
+  public const string Wrap32 = "PlyWrap32&";
+
+  /// <summary>An exact value reduced modulo 2^32 to a <c>u32</c>.</summary>
+  public const string WrapU32 = "PlyWrapU32???";
+
+  /// <summary>An exact value reduced modulo 2^16 to an <c>i16</c>.</summary>
+  public const string Wrap16 = "PlyWrap16%";
+
+  /// <summary>An exact value reduced modulo 2^16 to a <c>u16</c>.</summary>
+  public const string WrapU16 = "PlyWrapU16??";
+
+  /// <summary>An exact value reduced modulo 2^8 to an <c>i8</c>, held in an <c>INTEGER</c>.</summary>
+  public const string Wrap8 = "PlyWrap8%";
+
+  /// <summary>An exact value reduced modulo 2^8 to a <c>u8</c>.</summary>
+  public const string WrapU8 = "PlyWrapU8?";
+
+  /// <summary>An exact value as an <c>i32</c>; error 6 outside it.</summary>
+  public const string Check32 = "PlyChk32&";
+
+  /// <summary>An exact value as a <c>u32</c>; error 6 outside it.</summary>
+  public const string CheckU32 = "PlyChkU32???";
+
+  /// <summary>An exact value as an <c>i16</c>; error 6 outside it.</summary>
+  public const string Check16 = "PlyChk16%";
+
+  /// <summary>An exact value as a <c>u16</c>; error 6 outside it.</summary>
+  public const string CheckU16 = "PlyChkU16??";
+
+  /// <summary>An exact value as an <c>i8</c>; error 6 outside it.</summary>
+  public const string Check8 = "PlyChk8%";
+
+  /// <summary>An exact value as a <c>u8</c>; error 6 outside it.</summary>
+  public const string CheckU8 = "PlyChkU8?";
+
+  /// <summary>The product of two <c>u32</c> modulo 2^32, from 16-bit halves.</summary>
+  public const string MultiplyU32 = "PlyMulU32???";
+
+  /// <summary>The product of two <c>i32</c> modulo 2^32.</summary>
+  public const string Multiply32 = "PlyMul32&";
+
+  /// <summary>The quotient of two <c>i32</c>; error 6 for the smallest value divided by -1, error 11 for a zero divisor.</summary>
+  public const string Divide32 = "PlyDiv32&";
+
+  /// <summary>The remainder of two <c>i32</c>; error 6 for the smallest value and -1, error 11 for a zero divisor.</summary>
+  public const string Remainder32 = "PlyRem32&";
+
+  /// <summary>The arithmetic shift right of an <c>i32</c> by a count of 0 to 31.</summary>
+  public const string ShiftRight32 = "PlySar32&";
+
+  /// <summary>A float truncated toward zero and clamped to a range; a NaN 0.</summary>
+  public const string Saturate = "PlySat#";
+
+  /// <summary>A float truncated toward zero; error 6 outside a range or for a NaN.</summary>
+  public const string CheckFloat = "PlyChkF#";
+
+  /// <summary>The code unit of a string at an index; error 9 outside it.</summary>
+  public const string CodeUnitAt = "PlyCharAt??";
+
+  /// <summary>A part of a string by start and length; error 5 outside it.</summary>
+  public const string Substring = "PlySubstring$";
+
+  /// <summary>The first position of a needle at or after a start, or -1; error 5 for a start outside the string.</summary>
+  public const string IndexOf = "PlyIndexOf&";
+
+  private const string Source = """
+    FUNCTION PlyWrapU32???(BYVAL x AS EXT)
+      LOCAL d AS DWORD
+      d = x
+      PlyWrapU32??? = d
+    END FUNCTION
+
+    FUNCTION PlyWrap32&(BYVAL x AS EXT)
+      LOCAL d AS DWORD, r AS LONG
+      d = x
+      r = d
+      PlyWrap32& = r
+    END FUNCTION
+
+    FUNCTION PlyWrapU16??(BYVAL x AS EXT)
+      LOCAL d AS DWORD
+      d = x
+      PlyWrapU16?? = d AND &HFFFF&
+    END FUNCTION
+
+    FUNCTION PlyWrap16%(BYVAL x AS EXT)
+      LOCAL d AS DWORD, r AS LONG
+      d = x
+      r = d AND &HFFFF&
+      IF r >= 32768 THEN
+        r = r - 65536
+      END IF
+      PlyWrap16% = r
+    END FUNCTION
+
+    FUNCTION PlyWrapU8?(BYVAL x AS EXT)
+      LOCAL d AS DWORD
+      d = x
+      PlyWrapU8? = d AND 255
+    END FUNCTION
+
+    FUNCTION PlyWrap8%(BYVAL x AS EXT)
+      LOCAL d AS DWORD, r AS LONG
+      d = x
+      r = d AND 255
+      IF r >= 128 THEN
+        r = r - 256
+      END IF
+      PlyWrap8% = r
+    END FUNCTION
+
+    FUNCTION PlyChk32&(BYVAL x AS EXT)
+      IF x < -2147483648# OR x > 2147483647# THEN
+        ERROR 6
+      END IF
+      PlyChk32& = x
+    END FUNCTION
+
+    FUNCTION PlyChkU32???(BYVAL x AS EXT)
+      IF x < 0 OR x > 4294967295# THEN
+        ERROR 6
+      END IF
+      PlyChkU32??? = x
+    END FUNCTION
+
+    FUNCTION PlyChk16%(BYVAL x AS EXT)
+      IF x < -32768 OR x > 32767 THEN
+        ERROR 6
+      END IF
+      PlyChk16% = x
+    END FUNCTION
+
+    FUNCTION PlyChkU16??(BYVAL x AS EXT)
+      IF x < 0 OR x > 65535 THEN
+        ERROR 6
+      END IF
+      PlyChkU16?? = x
+    END FUNCTION
+
+    FUNCTION PlyChk8%(BYVAL x AS EXT)
+      IF x < -128 OR x > 127 THEN
+        ERROR 6
+      END IF
+      PlyChk8% = x
+    END FUNCTION
+
+    FUNCTION PlyChkU8?(BYVAL x AS EXT)
+      IF x < 0 OR x > 255 THEN
+        ERROR 6
+      END IF
+      PlyChkU8? = x
+    END FUNCTION
+
+    FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+      LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+      al = a AND &HFFFF&
+      ah = a \ 65536
+      bl = b AND &HFFFF&
+      bh = b \ 65536
+      middle = ah * bl + al * bh
+      middle = middle AND &HFFFF&
+      r = al * bl + middle * 65536
+      PlyMulU32??? = r
+    END FUNCTION
+
+    FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+      LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+      ua = a
+      ub = b
+      d = PlyMulU32???(ua, ub)
+      r = d
+      PlyMul32& = r
+    END FUNCTION
+
+    FUNCTION PlyDiv32&(BYVAL a AS LONG, BYVAL b AS LONG)
+      IF b = -1 THEN
+        IF a = &H80000000& THEN
+          ERROR 6
+        END IF
+        PlyDiv32& = -a
+      ELSE
+        PlyDiv32& = a \ b
+      END IF
+    END FUNCTION
+
+    FUNCTION PlyRem32&(BYVAL a AS LONG, BYVAL b AS LONG)
+      IF b = -1 THEN
+        IF a = &H80000000& THEN
+          ERROR 6
+        END IF
+        PlyRem32& = 0
+      ELSE
+        PlyRem32& = a MOD b
+      END IF
+    END FUNCTION
+
+    FUNCTION PlySar32&(BYVAL a AS LONG, BYVAL n AS LONG)
+      IF a < 0 THEN
+        a = NOT a
+        SHIFT RIGHT a, n
+        PlySar32& = NOT a
+      ELSE
+        SHIFT RIGHT a, n
+        PlySar32& = a
+      END IF
+    END FUNCTION
+
+    FUNCTION PlySat#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
+      IF x <> x THEN
+        PlySat# = 0
+      ELSEIF x <= lowest THEN
+        PlySat# = lowest
+      ELSEIF x >= highest THEN
+        PlySat# = highest
+      ELSE
+        PlySat# = FIX(x)
+      END IF
+    END FUNCTION
+
+    FUNCTION PlyChkF#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
+      LOCAL t AS DOUBLE
+      t = FIX(x)
+      IF x <> x OR t < lowest OR t > highest THEN
+        ERROR 6
+      END IF
+      PlyChkF# = t
+    END FUNCTION
+
+    FUNCTION PlyCharAt??(s AS STRING, BYVAL i AS LONG)
+      IF i < 0 OR i >= LEN(s) THEN
+        ERROR 9
+      END IF
+      PlyCharAt?? = ASC(MID$(s, i + 1, 1))
+    END FUNCTION
+
+    FUNCTION PlySubstring$(s AS STRING, BYVAL start AS LONG, BYVAL length AS LONG)
+      IF start < 0 OR length < 0 OR start > LEN(s) - length THEN
+        ERROR 5
+      END IF
+      PlySubstring$ = MID$(s, start + 1, length)
+    END FUNCTION
+
+    FUNCTION PlyIndexOf&(s AS STRING, needle AS STRING, BYVAL start AS LONG)
+      IF start < 0 OR start > LEN(s) THEN
+        ERROR 5
+      END IF
+      IF LEN(needle) = 0 THEN
+        PlyIndexOf& = start
+      ELSE
+        PlyIndexOf& = INSTR(start + 1, s, needle) - 1
+      END IF
+    END FUNCTION
+    """;
+
+  private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
+    PbSyntaxReader.Procedures(Source).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+
+  /// <summary>Every helper, in the order a module declares them.</summary>
+  public static IReadOnlyList<string> Order { get; } = [
+    WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
+    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf
+  ];
+
+  /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
+  public static IReadOnlyList<string> Names { get; } = [.. Order.Select(name => name.TrimEnd('?', '%', '&', '!', '#', '$'))];
+
+  /// <summary>The declaration of a helper.</summary>
+  /// <param name="name">The helper's name, one of <see cref="Order"/>.</param>
+  /// <returns>Its procedure.</returns>
+  public static PbProcedure Declaration(string name) => _declarations.Value[name];
+
+  /// <summary>The helpers a helper calls.</summary>
+  /// <param name="name">The helper's name.</param>
+  /// <returns>Their names.</returns>
+  public static IEnumerable<string> Needs(string name) => name == Multiply32 ? [MultiplyU32] : [];
+
+}

@@ -45,6 +45,7 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Backends.Mos6502",
     "Polypiler.Core.Backends.Msil",
     "Polypiler.Core.Backends.Perl",
+    "Polypiler.Core.Backends.PowerBasic",
     "Polypiler.Core.Backends.Python",
     "Polypiler.Core.Backends.Rust",
     "Polypiler.Core.Backends.VBScript",
