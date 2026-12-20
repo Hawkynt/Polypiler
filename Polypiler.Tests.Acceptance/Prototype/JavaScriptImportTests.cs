@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Prototype.Testing;
 
@@ -117,11 +118,18 @@ public sealed class JavaScriptImportTests {
   public void CiphersImportedFunctions_BehaveLikeTheOriginal() {
     this._inProcess = true;
     var imported = JavaScriptFixture.OpCodesExpectation().Where(line => line.Status == JavaScriptFixture.Imported).Select(line => line.Function).ToList();
-    var module = JavaScriptFixture.Import("OpCodes.js", File.ReadAllText(JavaScriptFixture.OpCodesPath), imported);
+    var import = JavaScriptFrontend.Import("OpCodes.js", File.ReadAllText(JavaScriptFixture.OpCodesPath), imported);
+    var module = import.Module ?? throw new InvalidOperationException(string.Join(Environment.NewLine, import.Diagnostics));
+    // An integer outside the type JSDoc states for a parameter - LFSRStepGeneric's uint32 width handed to BitMask's
+    // int32 bits (#2384) - traps where node goes on with it, the deviation the import announces (ADR 0300).
+    var announced = import.Caveats.Any(caveat => caveat.Id == JavaScriptFrontend.StatedInteger);
+    const string overflow = "trap: integer overflow";
     // A function that grows a list (#1328) - GetPooledArray(size) - is no scalar function: a drawn size allocates without bound.
     // Nor is one that takes a list - ConcatArrays(arrays), a list of byte arrays (#1416) - for which no number is drawn.
+    // Nor is one that takes a BigInt with no bound - RotL64n(value, positions) (#2383) - for which no number is drawn either.
     // The helpers of the JavaScript semantics - PlyJsInteger - are no function of the original.
-    var scalar = module.Functions.Where(function => !function.Name.StartsWith(JsHelpers.Prefix, StringComparison.Ordinal) && function.Parameters.Count > 0 && function.Parameters.All(parameter => !parameter.Type.IsArray && !parameter.Type.IsCollection)
+    var scalar = module.Functions.Where(function => !function.Name.StartsWith(JsHelpers.Prefix, StringComparison.Ordinal) && function.Parameters.Count > 0
+      && function.Parameters.All(parameter => !parameter.Type.IsArray && !parameter.Type.IsCollection && !parameter.Type.IsBigInt)
       && !Core.IR.IrTree.Nodes(function.Body).Any(node => node is Core.IR.IrCollection { Op: Core.IR.IrCollectionOp.ListAdd })).ToList();
     // A function that allocates an array of a length it is given - CreateArray(length, value) - makes
     // the original exhaust node's heap at the boundary of its parameter (new Array(4294967295) filled
@@ -138,14 +146,20 @@ public sealed class JavaScriptImportTests {
     var reEmitted = Exact(output, "OpCodes.mjs", calls);
     var builds = this.TranslateToCSharp(JavaScriptFixture.OpCodesPath, "OpCodes", "--export", string.Join(',', imported));
     var mismatches = new List<string>();
+    var deviations = 0;
     for (var index = 0; index < calls.Count; ++index) {
       var interpreted = PrototypeFixture.InterpretedOutcome(module, calls[index]);
       var compiled = builds.Select(build => build.Outcome(calls[index])).Distinct().ToList();
+      if (announced && interpreted == overflow && reEmitted[index] == overflow && compiled is [overflow]) {
+        ++deviations;
+        continue;
+      }
+
       if (interpreted != original[index] || reEmitted[index] != original[index] || compiled.Count != 1 || compiled[0] != original[index])
         mismatches.Add($"{calls[index]}: node on the original {original[index]}, interpreter {interpreted}, node on the re-emitted module {reEmitted[index]}, C# {string.Join(" and ", compiled)}");
     }
 
-    TestContext.Out.WriteLine($"OpCodes: {scalar.Count} of {imported.Count} imported functions, {calls.Count} calls, {mismatches.Count} mismatches");
+    TestContext.Out.WriteLine($"OpCodes: {scalar.Count} of {imported.Count} imported functions, {calls.Count} calls, {mismatches.Count} mismatches, {deviations} announced stated-integer traps");
     Assert.That(scalar, Has.Count.GreaterThan(20));
     Assert.That(mismatches.Take(20), Is.Empty, $"{mismatches.Count} of {calls.Count} calls differ");
   }
