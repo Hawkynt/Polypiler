@@ -196,6 +196,18 @@ internal sealed partial class Lowering {
         var at = this.ListIndex(arguments[0]);
         into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, inserted, at, this.Value(arguments[2], list.Element!))));
         break;
+      // fill(v) stores v at every index below the length (ECMA-262 §23.1.3.7): the receiver, then the value, each once (#2423).
+      case "fill" when arguments.Count == 1:
+        var filled = this.Once(this.Expression(member.Object), into);
+        var stored = this.Once(this.Value(arguments[0], list.Element!), into);
+        var position = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+        this._locals.Add(position);
+        into.Add(new IrDeclare(position, I32(0)));
+        into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(position), ListOp(IrCollectionOp.ListCount, list, filled)), new IrBlock([
+          new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, filled, new IrLocalRef(position), stored)),
+          new IrAssign(position, new IrBinary(IrBinaryOp.Add, new IrLocalRef(position), I32(1)))
+        ])));
+        break;
       default:
         throw this.Unsupported(call, $"{types.Text(call)} on a list");
     }
