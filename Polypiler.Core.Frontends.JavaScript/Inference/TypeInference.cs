@@ -341,6 +341,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }
           && (this.Reach(flow.Target, JsType.ArrayOf(Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store), true), flow.Node)
             | (flow.Target.Type is { IsGrowable: false } fixedArray && !Bounds.Inside(model, flow.Target, store) && this.Reach(flow.Target, fixedArray.Grown, flow.Node)));
+      // An element stored into the Array a field holds joins its elements as one stored into a variable's does (#2438).
+      case FlowKind.FieldElement:
+        var held = (MemberExpression)flow.Source!;
+        return this.Of(held.Object).Class?.Field(Binder.KeyOf(held)!) is { } array && this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable });
       case FlowKind.StepElement:
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true } stepped
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);

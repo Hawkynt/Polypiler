@@ -682,6 +682,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           if (element is { Object: Identifier { Name: var appended }, Property: MemberExpression { Computed: false, Object: Identifier { Name: var measured }, Property: Identifier { Name: "length" } } }
               && appended == measured)
             model.Flows.Add(new Flow(FlowKind.Grow, assignment, holder));
+        } else if (element is { Computed: true, Object: MemberExpression { Computed: false } field } && KeyOf(field) is not null) {
+          model.Flows.Add(new Flow(FlowKind.FieldElement, assignment, Source: field));
         }
 
         break;
