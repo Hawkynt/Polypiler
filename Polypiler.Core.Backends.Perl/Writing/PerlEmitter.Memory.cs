@@ -27,7 +27,7 @@ public static partial class PerlEmitter {
       var arr = this.EmitExpr(length.Array);
       return this.IsStringBytes(length.Array.Type)
         ? $"length(${{{arr}}})"
-        : $"scalar(@{{{arr}}})";
+        : $"scalar(@{{{Deref(arr)}}})";
     }
 
     private string EmitArrayLoad(IrArrayLoad load) {
@@ -119,7 +119,7 @@ public static partial class PerlEmitter {
           return $"{this.HelperCall(PerlHelpers.ViewEqual)}({args[0]}, {args[1]})";
 
         case IrIntrinsicOp.ViewToArray:
-          return $"do {{ my ($_b, $_o, $_l) = @{{{args[0]}}}; $_l > 0 ? [@$_b[$_o .. $_o + $_l - 1]] : [] }}";
+          return $"do {{ my ($_b, $_o, $_l) = @{{{Deref(args[0])}}}; $_l > 0 ? [@$_b[$_o .. $_o + $_l - 1]] : [] }}";
 
         case IrIntrinsicOp.Reinterpret:
           this.Problems.Add(Diagnostic.Create(OverlayUnsupported, null,
@@ -277,7 +277,7 @@ public static partial class PerlEmitter {
           return $"chr({args[0]})";
         case IrIntrinsicOp.StrFromCodeUnits:
           return args.Length == 1
-            ? $"join('', map {{ chr($_) }} @{{{args[0]}}})"
+            ? $"join('', map {{ chr($_) }} @{{{Deref(args[0])}}})"
             : $"do {{ my ($_a, $_i, $_n) = ({args[0]}, {args[1]}, {args[2]}); die \"IndexOutOfRange: invalid range\\n\" if $_i < 0 || $_n < 0 || $_i + $_n > scalar(@$_a); $_n == 0 ? '' : join('', map {{ chr($_) }} @$_a[$_i .. $_i + $_n - 1]) }}";
         case IrIntrinsicOp.StrToCodeUnits:
           return $"[ map {{ ord($_) }} split(//, {args[0]}) ]";
@@ -329,7 +329,7 @@ public static partial class PerlEmitter {
           return $"do {{ my ($_s, $_p, $_l) = ({args[0]}, {sep}, {args[2]}); [ length($_p) == 0 ? split(//, $_s, $_l < 0 ? -1 : $_l) : split(/\\Q$_p\\E/, $_s, $_l < 0 ? -1 : $_l) ] }}";
         }
         case IrIntrinsicOp.StrJoin:
-          return $"join({args[0]}, @{{{args[1]}}})";
+          return $"join({args[0]}, @{{{Deref(args[1])}}})";
         case IrIntrinsicOp.StrTrim:
           return $"{this.HelperCall(PerlHelpers.StrTrim)}({args[0]}, 0)";
         case IrIntrinsicOp.StrTrimStart:

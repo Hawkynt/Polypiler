@@ -42,8 +42,13 @@ public static partial class PerlEmitter {
         }
       }
 
+      this._fieldKeys.Clear();
+      foreach (var st in module.Types.OfType<IrStructType>())
+        this.AssignFieldKeys(st.Fields, []);
+
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       foreach (var cls in classes) {
+        this.AssignFieldKeys(cls.Fields, [.. cls.AllFields.Take(cls.AllFields.Count - cls.Fields.Count).Select(this.FieldKey)]);
         this._classPackages[cls] = $"{package}::{PerlNaming.Package(cls.Name)}";
         for (var i = 0; i < cls.Constructors.Count; ++i) {
           var ctor = cls.Constructors[i];
@@ -87,6 +92,28 @@ public static partial class PerlEmitter {
         }
       }
     }
+
+    /// <summary>
+    /// Gives each field its hash key: its name in snake_case, unless a field of a base class or an earlier
+    /// field already has that key - <c>KeySize</c> and <c>_keySize</c> are both <c>key_size</c> - when it
+    /// keeps its underscores, and failing that gets a number.
+    /// </summary>
+    private void AssignFieldKeys(IReadOnlyList<IrField> fields, IEnumerable<string> inherited) {
+      var taken = new HashSet<string>(inherited, StringComparer.Ordinal);
+      foreach (var field in fields) {
+        var key = PerlNaming.HashKey(field.Name);
+        if (taken.Contains(key)) {
+          var full = PerlNaming.HashKeyOf(PerlNaming.Snake(field.Name));
+          key = !taken.Contains(full) ? full : PerlNaming.HashKeyOf(PerlNaming.Free(PerlNaming.Snake(field.Name).Trim('_'), name => taken.Contains(PerlNaming.HashKeyOf(name))));
+        }
+
+        taken.Add(key);
+        this._fieldKeys[field] = key;
+      }
+    }
+
+    /// <summary>The hash key of a field, as <see cref="AssignFieldKeys"/> gave it; the key of its name for a field of no type of the module.</summary>
+    private string FieldKey(IrField field) => this._fieldKeys.TryGetValue(field, out var key) ? key : PerlNaming.HashKey(field.Name);
 
     private static bool IsUserClass(IrClassType cls)
       => !cls.IsLibrary && !IrExceptionClass.IsException(cls);
@@ -381,7 +408,7 @@ public static partial class PerlEmitter {
         text.Append("        my $self = bless \\(my $_id), $class;\n");
         text.Append("        $self->_ply_init_fields();\n");
       } else {
-        var fields = cls.AllFields.Select(f => $"{PerlNaming.HashKey(f.Name)} => {this.DefaultValue(f.Type)}");
+        var fields = cls.AllFields.Select(f => $"{this.FieldKey(f)} => {this.DefaultValue(f.Type)}");
         text.Append("        my $self = bless { ").Append(string.Join(", ", fields)).Append(" }, $class;\n");
       }
       text.Append("        ").Append(this.ClassPackage(cls)).Append("::").Append(initSub).Append("($self, @_);\n");
@@ -474,7 +501,7 @@ public static partial class PerlEmitter {
         return $"{objVar}->{FieldPerlIdentifier(field)}()";
       }
 
-      return $"{objVar}->{{{PerlNaming.HashKey(field.Name)}}}";
+      return $"{objVar}->{{{this.FieldKey(field)}}}";
     }
 
     private string FormatObjectFieldWrite(IrClassType owner, IrField field, string objVar, string valVar) {
@@ -492,7 +519,7 @@ public static partial class PerlEmitter {
         return $"{objVar}->{FieldPerlIdentifier(field)}({valVar})";
       }
 
-      return $"{objVar}->{{{PerlNaming.HashKey(field.Name)}}} = {valVar}";
+      return $"{objVar}->{{{this.FieldKey(field)}}} = {valVar}";
     }
 
     private string EmitClassObjectNew(IrNew objNew) {

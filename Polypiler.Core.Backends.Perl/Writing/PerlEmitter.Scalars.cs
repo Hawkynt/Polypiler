@@ -16,6 +16,7 @@ public static partial class PerlEmitter {
 
       return expression switch {
         IrConst constant => FormatScalarConstant(constant.Type, constant.Value),
+        IrBigConst big => BigConstant(big),
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
         IrConstRef constRef => "$" + this._constNames[constRef.Constant],
         IrLocalRef localRef => this.LocalName(localRef.Local),
@@ -63,6 +64,7 @@ public static partial class PerlEmitter {
         IrVariantTagOf tagOf => $"{this.EmitExpr(tagOf.Value)}->[0]",
         IrVariantValue { IsTested: true } payload => $"{this.EmitExpr(payload.Value)}->[1]",
         IrVariantValue payload => this.EmitUntestedPayload(payload),
+        IrHost host => this.EmitHost(host),
         _ => this.UnsupportedOp(expression.GetType().Name)
       };
     }
@@ -124,6 +126,8 @@ public static partial class PerlEmitter {
 
     private string EmitUnary(IrUnary unary) {
       var operand = this.EmitExpr(unary.Operand);
+      if (unary.Type.IsBigInt)
+        return unary.Op == IrUnaryOp.BitNot ? $"(~({operand}))" : $"(-({operand}))";
       var type = unary.Type.Integral;
       return unary.Op switch {
         IrUnaryOp.LogicalNot => $"(({operand}) ? 0 : 1)",
@@ -150,6 +154,9 @@ public static partial class PerlEmitter {
       var type = binary.Type.Integral;
       if (type.IsFloat)
         return this.EmitFloatBinary(binary.Op, type, left, right);
+
+      if (type.IsBigInt)
+        return this.EmitBigBinary(binary.Op, left, right);
 
       if (binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) {
         var tok = binary.Op == IrBinaryOp.Add ? "+" : binary.Op == IrBinaryOp.Subtract ? "-" : "*";
@@ -309,6 +316,9 @@ public static partial class PerlEmitter {
       if (target == source)
         return operand;
 
+      if (target.IsBigInt || source.IsBigInt)
+        return this.EmitBigConvert(convert.Contract, source, target, operand);
+
       if (target == IrType.F32 && source.IsLong)
         return $"{this.HelperCall(PerlHelpers.IntToF32)}({operand})";
       if (target == IrType.F32)
@@ -435,6 +445,8 @@ public static partial class PerlEmitter {
             return this.RoundFloat(type, $"POSIX::round({args[0]})");
           }
           return this.RoundFloat(type, $"{this.HelperCall(PerlHelpers.FloatRoundAway)}({args[0]})");
+        case IrIntrinsicOp.RoundHalfUp:
+          return this.RoundFloat(type, $"{this.HelperCall(PerlHelpers.RoundHalfUp)}({args[0]})");
         case IrIntrinsicOp.FloatBits:
           return intrinsic.Arguments[0].Type.Representation == IrType.F32
             ? $"unpack('l', pack('f', {args[0]}))"
@@ -497,6 +509,8 @@ public static partial class PerlEmitter {
           return $"unpack('q', pack('Q', ((({args[0]}) & 0xFFFFFFFF) << 32) | (({args[1]}) & 0xFFFFFFFF)))";
         case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma: {
           var argType = intrinsic.Arguments[0].Type;
+          if (argType.IsBigInt)
+            return $"({args[0]})->bstr()";
           if (argType.IsFloat) {
             var dotnet = intrinsic.Op == IrIntrinsicOp.FormatDotNet ? "1" : "0";
             var isF32 = argType.Representation == IrType.F32 ? "1" : "0";
@@ -514,6 +528,28 @@ public static partial class PerlEmitter {
         case IrIntrinsicOp.ParseNumberEcma:
           // ECMA-262's StringToNumber: perl's own numification takes other forms ("0 but true", " 12abc").
           return $"{this.HelperCall(PerlHelpers.ParseNumberEcma)}({args[0]})";
+        case IrIntrinsicOp.RegexTest: {
+          // Each code unit is a character of the Perl string, and the pattern names them all (#1399).
+          var (pattern, flags) = RegexOperations.Of(intrinsic);
+          return $"(({args[0]}) =~ m/{RegexOperations.ToPerl(pattern, flags)}/ ? 1 : 0)";
+        }
+        case IrIntrinsicOp.ParseIntEcma:
+          return $"{this.HelperCall(PerlHelpers.ParseIntEcma)}({args[0]}, {(args.Length > 1 ? args[1] : "0")})";
+        case IrIntrinsicOp.ParseFloatEcma:
+          return $"{this.HelperCall(PerlHelpers.ParseFloatEcma)}({args[0]})";
+        case IrIntrinsicOp.FormatRadix: {
+          var (radix, padding, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
+          var bits = intrinsic.Arguments[0].Type.Integral.Bits.ToString(CultureInfo.InvariantCulture);
+          return $"{this.HelperCall(PerlHelpers.FormatRadix)}({args[0]}, {bits}, {radix.ToString(CultureInfo.InvariantCulture)}, {padding.ToString(CultureInfo.InvariantCulture)}, {(upper ? 1 : 0)}, {(mode == RadixMode.TwoComplement ? 1 : 0)})";
+        }
+        case IrIntrinsicOp.ToUint32:
+          // ECMA-262's ToUint32: NaN and the infinities are 0, the rest is truncated and taken modulo 2^32.
+          this._usesPosix = true;
+          return $"{this.HelperCall(PerlHelpers.ToUint32)}({args[0]})";
+        case IrIntrinsicOp.ToInt32:
+          this._usesPosix = true;
+          this.UseHelper(PerlHelpers.ToUint32);
+          return $"{this.HelperCall(PerlHelpers.ToInt32)}({args[0]})";
         case IrIntrinsicOp.FormatBoolEcma:
           return $"(({args[0]}) ? 'true' : 'false')";
         default:
