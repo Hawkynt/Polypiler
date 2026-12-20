@@ -137,12 +137,36 @@ is rounded as PB-Compiler rounds it: the value times ten to the decimals, to the
 tie to the even one. The values are evaluated before the format is handed over, so that a `USING$`
 among them does not disturb it.
 
+## Array parameters and array fields
+
+A procedure takes an array (`SUB S (a() AS INTEGER)`, called `S x()`) as a parameter of the IR for
+each bound, lower and upper of every dimension, then one for each array that holds the elements - one,
+or one per field of an array of records. Its rank is the most subscripts the procedure gives it, or the
+dimension `LBOUND`, `UBOUND`, `DIM` or `REDIM` names. A procedure that resizes the array - `REDIM`,
+`ERASE`, or a procedure it passes the array on to that resizes it - takes them by reference, so the
+caller sees the new array and its bounds; one that does not takes them by value, which shares the
+elements all the same. A shared array passed to a procedure that resizes it is refused: the IR never
+replaces the array of a global. An array of another element type or rank is a type mismatch. A
+`STATIC` array of a procedure with constant bounds is a global of the module.
+
+An array field of a `TYPE` (`v(1 TO 3) AS INTEGER`, also of two dimensions or of records) is one
+field per element, named like `v(1)`, in its place among the other fields and row by row, so that a
+copy, `LEN`, `GET`, `PUT` and a record passed to a procedure treat it as the record lays it out. A
+constant subscript names the element's field; one that is no constant selects among them, reading by a
+chain of conditionals and writing by a switch, and is error 9 outside the bounds of its dimension. An
+array field holds 1 to 1024 elements here. PB-Compiler's runtime differs in three places, where the
+frontend keeps PowerBASIC's rules: an element of an array field passed to a procedure by reference is
+written by it, a resize that a procedure forwards to another reaches the caller, and a subscript
+outside an array field is error 9 (PB-Compiler's x64 build reads past the field).
+
 ## Not imported yet
 
 `FIELD`, devices, keyboard `INPUT`, the screen (`CLS`,
 `COLOR`, `LOCATE`), `RND`/`TIMER`, inline assembler, `$LINK`
-units, `REG`, array parameters, array fields of a `TYPE`, `STATIC` arrays and shared dynamic arrays.
-Each is refused with PLY1201 naming the construct.
+units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
+that resizes it, and an element of an array field with a subscript that is no constant passed to a
+procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet
+and is a syntax error (PLY1200).
 
 ## Diagnostics
 

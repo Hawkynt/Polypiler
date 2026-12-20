@@ -49,6 +49,23 @@ internal sealed class PbSlotPlace(PbSlot slot) : PbPlace(slot.Type) {
 
 }
 
+/// <summary>One of the elements of an array field, which a subscript that is no constant selects: read by a chain of conditionals, written by a switch.</summary>
+internal sealed class PbSelectPlace(PbType type, IReadOnlyList<PbPlace> elements, IrExpr selector) : PbPlace(type) {
+
+  public override IrExpr Expression {
+    get {
+      var value = elements[^1].Expression;
+      for (var index = elements.Count - 2; index >= 0; --index)
+        value = new IrConditional(new IrBinary(IrBinaryOp.Equal, selector, new IrConst(IrType.I32, index)), elements[index].Expression, value);
+      return value;
+    }
+  }
+
+  public override IrStmt Store(IrExpr value)
+    => new IrSwitch(selector, [.. elements.Select((element, index) => new IrSwitchSection([index], false, new IrBlock([element.Store(value)])))]);
+
+}
+
 internal sealed class PbElementPlace(PbArray array, IrExpr index) : PbPlace(array.Element) {
 
   public override IrExpr Expression => new IrArrayLoad(array.Storage.Load(), index);
@@ -99,6 +116,7 @@ internal sealed partial class PbLowerer {
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
     PbName name => this.NameValue(name),
+    PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? new(element.Load(), element.Type) : throw this.Unresolved(call.At, "a record is no value here"),
     PbCall call => this.CallValue(call),
     PbMember member => this.PlaceOf(member) is { Fields: null } place ? new(place.Load(), place.Type) : throw this.Unresolved(member.At, "a record is no value here"),
     PbUnary unary => this.Unary(unary),
@@ -519,6 +537,53 @@ internal sealed partial class PbLowerer {
     return this.ElementOf(array, flat);
   }
 
+  /// <summary>
+  /// An element of an array field: the field of the element a constant subscript names, or a selection among
+  /// them by a subscript that is no constant, which raises error 9 out of the bounds as an array does.
+  /// </summary>
+  private PbPlace FieldElement(IReadOnlyDictionary<string, PbPlace> fields, PbArrayField array, IReadOnlyList<PbExpr> subscripts, PbAt at) {
+    if (subscripts.Count != array.Bounds.Count)
+      throw this.Unresolved(at, $"the array has {array.Bounds.Count} dimension(s), not {subscripts.Count}");
+
+    IrExpr? flat = null;
+    var outside = new List<IrExpr>();
+    for (var dimension = 0; dimension < array.Bounds.Count; ++dimension) {
+      var (lower, upper) = array.Bounds[dimension];
+      var index = this.Index(subscripts[dimension]);
+      if (index is IrConst { Value: var value }) {
+        if (value < lower || value > upper)
+          throw this.Unresolved(subscripts[dimension].At, $"the subscript {value} is out of the bounds {lower} TO {upper} of the array field");
+      } else {
+        if (index is not (IrLocalRef or IrGlobalRef)) {
+          var temporary = this._scope.Temporary(IrType.I32);
+          this._pending.Add(new IrAssign(temporary, index));
+          index = new IrLocalRef(temporary);
+        }
+
+        outside.Add(new IrBinary(IrBinaryOp.Less, index, Int32(lower)));
+        outside.Add(new IrBinary(IrBinaryOp.Greater, index, Int32(upper)));
+      }
+
+      var offset = Subtract(index, Int32(lower));
+      flat = flat is null ? offset : Add(Multiply(flat, Int32(upper - lower + 1)), offset);
+    }
+
+    var elements = array.Elements.Select(name => fields[name]).ToList();
+    if (flat is IrConst { Value: var at0 })
+      return elements[(int)at0];
+
+    var raise = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.IndexOutOfRangeException), IrExceptionClass.Constructor(IrExceptionClass.IndexOutOfRangeException, 0), []));
+    this._pending.Add(new IrIf(outside.Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalOr, left, right)), new IrBlock([raise]), null));
+    var selector = this._scope.Temporary(IrType.I32);
+    this._pending.Add(new IrAssign(selector, flat!));
+    return Selected(array.Element, elements, new IrLocalRef(selector));
+  }
+
+  private static PbPlace Selected(PbType type, IReadOnlyList<PbPlace> elements, IrExpr selector)
+    => type.Record is { } record
+      ? new PbRecordPlace(type, record.Ordered.ToDictionary(field => field.Name, field => Selected(field.Type, [.. elements.Select(element => element.Fields![field.Name])], selector), StringComparer.OrdinalIgnoreCase))
+      : new PbSelectPlace(type, elements, selector);
+
   private PbPlace ElementOf(PbArray array, IrExpr index)
     => array.Fields is { } fields ? new PbRecordPlace(array.Element, fields.ToDictionary(field => field.Key, field => this.ElementOf(field.Value, index), StringComparer.OrdinalIgnoreCase)) : new PbElementPlace(array, index);
 
@@ -560,7 +625,16 @@ internal sealed partial class PbLowerer {
         var parent = this.PlaceOf(member.Target);
         if (parent?.Fields is not { } fields)
           return null;
+        if (parent.Type.Record!.Arrays.ContainsKey(member.Name))
+          throw this.Unresolved(member.At, $"the array field '{member.Name}' takes subscripts");
         return fields.TryGetValue(member.Name, out var field) ? field : throw this.Unresolved(member.At, $"the TYPE {parent.Type.Record!.Name} has no field '{member.Name}'");
+      }
+
+      case PbCall { Target: PbMember member } call: {
+        var parent = this.PlaceOf(member.Target);
+        if (parent?.Fields is not { } fields || !parent.Type.Record!.Arrays.TryGetValue(member.Name, out var array))
+          throw this.Unresolved(call.At, $"'{member.Name}' is no array field of a record");
+        return this.FieldElement(fields, array, call.Arguments, call.At);
       }
 
       case PbParenthesized:
@@ -585,12 +659,19 @@ internal sealed partial class PbLowerer {
 
     var lowered = new List<IrExpr>();
     for (var index = 0; index < arguments.Count; ++index) {
-      var (_, type, byVal) = procedure.Parameters[index];
+      var (source, type, byVal) = procedure.Parameters[index];
       var argument = arguments[index];
+      if (source.IsArray) {
+        lowered.AddRange(this.ArrayArguments(procedure, index, argument));
+        continue;
+      }
+
       if (type.Record is { } record) {
         var whole = this.PlaceOf(argument);
         if (whole?.Type.Record != record)
           throw this.Unresolved(argument.At, $"'{procedure.Name}' takes a {record.Name} as its argument {index + 1}");
+        if (!byVal && Leaves(whole).Any(leaf => leaf is PbSelectPlace))
+          throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
         lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf.Reference()));
         continue;
       }
@@ -601,6 +682,8 @@ internal sealed partial class PbLowerer {
       }
 
       if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && place.Type.Kind != PbKind.Fixed) {
+        if (place is PbSelectPlace)
+          throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
         lowered.Add(place.Reference());
         continue;
       }

@@ -21,6 +21,8 @@ The PowerBASIC frontend converts from Hawkynt's PB-Compiler, commit `0d73acbea18
 - `Parsing/powerbasic.pgram` and `Parsing/PbLexer.cs`: the statement forms and the lexical rules (type suffixes,
   radix literals, metastatements) of `PowerBasic.Compiler/Syntax`;
 - `tests/fixtures/powerbasic/programs`: the golden programs of `tests` and their expected output, unchanged.
+- `tests/fixtures/powerbasic/errors/ERRORS.BAS` and `tests/fixtures/powerbasic/arrays/ARRPARAM.BAS`: the programs of
+  `tests/idioms`, unchanged.
 
 Source: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76
 
