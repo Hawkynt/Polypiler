@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
@@ -195,9 +194,12 @@ public static partial class PowerBasicEmitter {
             : this.CallHelper(PowerBasicHelpers.Join64, this.Literal(IrType.U32, (long)((ulong)value >> 32)), this.Literal(IrType.U32, (uint)value));
         case IrTypeKind.F32 or IrTypeKind.F64:
           var number = type.Kind == IrTypeKind.F32 ? BitConverter.Int32BitsToSingle((int)value) : BitConverter.Int64BitsToDouble(value);
-          if (!double.IsFinite(number))
-            return this.Inexpressible($"the constant {number.ToString(CultureInfo.InvariantCulture)}");
-          return new PbFloat(number, type.Kind == IrTypeKind.F32);
+          if (double.IsFinite(number))
+            return new PbFloat(number, type.Kind == IrTypeKind.F32);
+
+          // No literal spells an infinity or a NaN: its bytes do, read back by CVS or CVD.
+          var bytes = type.Kind == IrTypeKind.F32 ? BitConverter.GetBytes((int)value) : BitConverter.GetBytes(value);
+          return Call(type.Kind == IrTypeKind.F32 ? "CVS" : "CVD", Call("CHR$", [.. bytes.Select(octet => (PbExpression)new PbInteger(octet))]));
         default:
           this.TypeName(type);
           return new PbInteger(0);
@@ -357,6 +359,9 @@ public static partial class PowerBasicEmitter {
       var operands = this.Sequence([binary.Left, binary.Right]);
       if (Comparison(binary.Op) is { } comparison)
         return new PbBinary(operands[0], comparison, operands[1]);
+
+      if (binary.Op == IrBinaryOp.Remainder)
+        return this.Kept(type, this.CallHelper(PowerBasicHelpers.RemainderFloat, operands[0], operands[1]));
 
       var symbol = binary.Op == IrBinaryOp.Divide ? "/" : Arithmetic(binary.Op);
       if (symbol is null)
@@ -541,7 +546,37 @@ public static partial class PowerBasicEmitter {
             return Rounded(Call("FIX", arguments[0]));
           case IrIntrinsicOp.Ceiling:
             return Rounded(new PbUnary("-", Call("INT", new PbUnary("-", arguments[0]))));
+          case IrIntrinsicOp.Min:
+            return Rounded(this.CallHelper(PowerBasicHelpers.MinFloat, arguments[0], arguments[1]));
+          case IrIntrinsicOp.Max:
+            return Rounded(this.CallHelper(PowerBasicHelpers.MaxFloat, arguments[0], arguments[1]));
+          case IrIntrinsicOp.Sign:
+            return this.CallHelper(PowerBasicHelpers.SignFloat, arguments[0]);
+          case IrIntrinsicOp.RoundEven:
+            return Rounded(this.CallHelper(PowerBasicHelpers.RoundEven, arguments[0]));
+          case IrIntrinsicOp.RoundAway:
+            return Rounded(this.CallHelper(PowerBasicHelpers.RoundAway, arguments[0]));
+          case IrIntrinsicOp.FloatBits when first.Kind == IrTypeKind.F32:
+            return Call("CVL", Call("MKS$", arguments[0]));
+          case IrIntrinsicOp.FloatBits:
+            return this.CallHelper(PowerBasicHelpers.DoubleBits, arguments[0]);
         }
+      }
+
+      if (op is IrIntrinsicOp.Min or IrIntrinsicOp.Max && first.IsInteger && !first.IsLong) {
+        // The first held, replaced by the second when that one lies beyond it.
+        var chosen = this.Kept(first, arguments[0]);
+        var other = arguments[1] is PbName or PbInteger ? arguments[1] : this.Kept(first, arguments[1]);
+        var beyond = new PbBinary(other, op == IrIntrinsicOp.Min ? "<" : ">", chosen);
+        this._out.Add(new PbIf([new(beyond, [new PbAssign(chosen, other)])], null));
+        return chosen;
+      }
+
+      if (op == IrIntrinsicOp.BitsFloat) {
+        if (intrinsic.Type.Kind == IrTypeKind.F64)
+          return this.CallHelper(PowerBasicHelpers.BitsDouble, arguments[0]);
+
+        return Call("CVS", Call("MKL$", arguments[0]));
       }
 
       switch (op) {

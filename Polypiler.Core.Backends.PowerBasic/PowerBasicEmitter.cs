@@ -65,7 +65,8 @@ public static partial class PowerBasicEmitter {
     [IrTrap.IntegerOverflow] = 6,
     [IrTrap.DivideByZero] = 11,
     [IrTrap.IndexOutOfRange] = 9,
-    [IrTrap.ArgumentOutOfRange] = 5
+    [IrTrap.ArgumentOutOfRange] = 5,
+    [IrTrap.InvalidOperation] = 202
   };
 
   /// <summary>Every fixed helper of the backend a module can carry, by its name, with its licence and origin.</summary>
@@ -158,13 +159,16 @@ public static partial class PowerBasicEmitter {
 
   /// <summary>
   /// Whether the backend writes a floating-point operation of the table itself: the square root, the
-  /// roundings toward negative infinity, toward zero and toward positive infinity, and the absolute value.
+  /// roundings, the absolute value, the minimum, the maximum, the sign and the moves between a float and
+  /// its bits, some by PowerBASIC's own functions and the others by helpers of the runtime.
   /// </summary>
   /// <param name="intrinsic">The operation.</param>
   /// <returns>Whether the backend writes it.</returns>
   public static bool Writes(IrIntrinsic intrinsic) {
     ArgumentNullException.ThrowIfNull(intrinsic);
-    return intrinsic.Op is IrIntrinsicOp.Sqrt or IrIntrinsicOp.Abs or IrIntrinsicOp.Floor or IrIntrinsicOp.Truncate or IrIntrinsicOp.Ceiling;
+    return intrinsic.Op is IrIntrinsicOp.Sqrt or IrIntrinsicOp.Abs or IrIntrinsicOp.Floor or IrIntrinsicOp.Truncate or IrIntrinsicOp.Ceiling
+      or IrIntrinsicOp.Min or IrIntrinsicOp.Max or IrIntrinsicOp.Sign or IrIntrinsicOp.RoundEven or IrIntrinsicOp.RoundAway
+      or IrIntrinsicOp.FloatBits or IrIntrinsicOp.BitsFloat;
   }
 
   /// <summary>

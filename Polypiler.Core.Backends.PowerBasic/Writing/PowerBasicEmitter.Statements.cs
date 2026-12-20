@@ -120,6 +120,7 @@ public static partial class PowerBasicEmitter {
 
       this._parameters.UnionWith(function.Parameters);
       var changed = Changed(function.Body);
+      var storesLong = profile.CarriesQuad && StoresLong(function.Body);
       var parameters = new List<PbParameter>();
       var entry = new List<PbStatement>();
       foreach (var parameter in function.Parameters) {
@@ -129,13 +130,15 @@ public static partial class PowerBasicEmitter {
           if (changed.Contains(parameter))
             this.Refuse(InexpressibleDescriptor, $"the array parameter '{parameter.Name}' is assigned, which a PowerBASIC array passed by reference would carry back to the caller");
           parameters.Add(new(false, name, type) { IsArray = true });
-        } else if (parameter.Type.IsLong && changed.Contains(parameter)) {
-          // The body changes the parameter: it works on a local, which the parameter's value starts.
+        } else if (parameter.Type.IsLong && (changed.Contains(parameter) || storesLong)) {
+          // The body changes the parameter, or stores a QUAD where PB-Compiler finds no cell for a
+          // parameter (Hawkynt/PB-Compiler#930): it works on a local, which the parameter's value starts.
           var passed = PowerBasicNaming.Free(name + "In", this._localNames.Contains);
           this._localNames.Add(passed);
           parameters.Add(new(true, passed, type));
           this._temps.Add(this.LocalVariable(name, parameter.Type));
-          entry.Add(new PbAssign(new PbName(name), new PbName(passed)));
+          PbExpression start = storesLong ? this.CallHelper(PowerBasicHelpers.Quad, new PbName(passed)) : new PbName(passed);
+          entry.Add(new PbAssign(new PbName(name), start));
         } else {
           parameters.Add(new(true, name, type));
         }
@@ -186,6 +189,14 @@ public static partial class PowerBasicEmitter {
 
       return changed;
     }
+
+    /// <summary>Whether a body stores a 64-bit integer into an element or a global, or fills an array with one.</summary>
+    private static bool StoresLong(IrBlock body)
+      => Flattened(body).Any(statement => statement switch {
+        IrStore store => store.Value.Type.IsLong,
+        IrGlobalAssign store => store.Value.Type.IsLong,
+        _ => false
+      }) || IrTree.Nodes(body).OfType<IrIntrinsic>().Any(fill => fill is { Op: IrIntrinsicOp.ArrayFill, Arguments: [_, { Type.IsLong: true }, ..] });
 
     /// <summary>A statement and every statement nested in it, blocks left out.</summary>
     private static IEnumerable<IrStmt> Flattened(IrStmt statement) => statement is IrBlock block

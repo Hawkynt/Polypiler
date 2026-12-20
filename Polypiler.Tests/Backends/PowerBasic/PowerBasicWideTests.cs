@@ -59,6 +59,28 @@ public sealed class PowerBasicWideTests {
   }
 
   [Test]
+  public void ALongParameter_OfABodyThatStoresALong_IsReadThroughTheQuadHelper() {
+    var longs = IrType.Array(IrType.I64);
+    var (data, value) = (new IrLocal("data", longs), new IrLocal("value", IrType.I64));
+    var stored = Returning(IrType.Void, [data, value], new IrStore(Ref(data), new IrConst(IrType.I32, 0), Ref(value)));
+    var expected = "SUB F(data_() AS QUAD, BYVAL valueIn AS QUAD)\n  LOCAL value AS EXT";
+    Assert.That(Emitted(stored), Does.Contain(expected).And.Contain("  value = PlyQuad&&(valueIn)\n").And.Contain("FUNCTION PlyQuad&&("));
+    var filled = Returning(IrType.Void, [data, value], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [Ref(data), Ref(value)])));
+    Assert.That(Emitted(filled), Does.Contain("  value = PlyQuad&&(valueIn)\n"));
+    var global = new IrGlobal("Last", IrType.I64, null);
+    var kept = new IrModule("M", [new IrFunction("F", true, IrType.Void, [value], [], new IrBlock([new IrGlobalAssign(global, Ref(value))]))]) { Globals = [global] };
+    Assert.That(Emitted(kept), Does.Contain("  value = PlyQuad&&(valueIn)\n"));
+  }
+
+  [Test]
+  public void ALongParameter_OfABodyThatStoresNoLong_IsReadAsItIs() {
+    var ints = IrType.Array(IrType.I32);
+    var (data, value) = (new IrLocal("data", ints), new IrLocal("value", IrType.I64));
+    var module = Returning(IrType.Void, [data, value], new IrStore(Ref(data), new IrConst(IrType.I32, 0), new IrConvert(IrType.I32, Ref(value), IrConversion.Wrap)));
+    Assert.That(Emitted(module), Does.Contain("BYVAL value AS QUAD").And.Not.Contain("PlyQuad&&"));
+  }
+
+  [Test]
   public void ALong_IsRefusedOnPb36() {
     Assert.That(PowerBasicProfile.Pb35.CarriesQuad, Is.True);
     Assert.That(PowerBasicProfile.Pb36.CarriesQuad, Is.False);

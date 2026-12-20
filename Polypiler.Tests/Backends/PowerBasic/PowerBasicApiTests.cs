@@ -160,6 +160,14 @@ public sealed class PowerBasicApiTests {
   [TestCase(IrIntrinsicOp.Floor, true)]
   [TestCase(IrIntrinsicOp.Truncate, true)]
   [TestCase(IrIntrinsicOp.Ceiling, true)]
+  [TestCase(IrIntrinsicOp.Min, true)]
+  [TestCase(IrIntrinsicOp.Max, true)]
+  [TestCase(IrIntrinsicOp.Sign, true)]
+  [TestCase(IrIntrinsicOp.RoundEven, true)]
+  [TestCase(IrIntrinsicOp.RoundAway, true)]
+  [TestCase(IrIntrinsicOp.FloatBits, true)]
+  [TestCase(IrIntrinsicOp.BitsFloat, true)]
+  [TestCase(IrIntrinsicOp.RoundHalfUp, false)]
   [TestCase(IrIntrinsicOp.Sin, false)]
   public void Writes_TheFloatOperationsOfItsTable(IrIntrinsicOp op, bool expected)
     => Assert.That(PowerBasicEmitter.Writes(new IrIntrinsic(op, IrType.F64, [new IrConst(IrType.F64, 0)])), Is.EqualTo(expected));
@@ -168,7 +176,7 @@ public sealed class PowerBasicApiTests {
   public void Diagnostics_AreRegistered() {
     Assert.That(new[] { PowerBasicEmitter.TypeUnsupportedDescriptor, PowerBasicEmitter.InexpressibleDescriptor, PowerBasicEmitter.ControlUnsupportedDescriptor, PowerBasicEmitter.NameCollisionDescriptor }
       .Select(descriptor => descriptor.Code), Is.EqualTo(new[] { "PLY1250", "PLY1251", "PLY1255", "PLY1265" }));
-    Assert.That(PowerBasicEmitter.ErrorNumbers.Values, Is.EquivalentTo(new[] { 6, 11, 9, 5 }));
+    Assert.That(PowerBasicEmitter.ErrorNumbers.Values, Is.EquivalentTo(new[] { 6, 11, 9, 5, 202 }));
     Assert.That(PowerBasicEmitter.HelperOrigins.Keys, Has.Member("PlyWrap32&"));
     Assert.That(PowerBasicEmitter.Runtime, Is.EqualTo("pb-compiler"));
   }

@@ -83,8 +83,6 @@ public sealed class PowerBasicIrTests {
 
   [Test]
   public void Binary_WhatPowerBasicHasNoOperatorOf_IsRefused() {
-    var (a, b) = (new IrLocal("a", IrType.F64), new IrLocal("b", IrType.F64));
-    Assert.That(Problems(Returning(IrType.F64, [a, b], new IrBinary(IrBinaryOp.Remainder, Ref(a), Ref(b)))), Does.Contain("PLY1251: 'Remainder of f64' cannot be expressed"));
     var (s, n) = (new IrLocal("s", IrType.I64), new IrLocal("n", IrType.I32));
     Assert.That(Problems(Returning(IrType.I64, [s, n], new IrBinary(IrBinaryOp.ShiftLeft, Ref(s), Ref(n)))), Does.Contain("PLY1251: 'ShiftLeft of i64' cannot be expressed"));
   }
@@ -163,8 +161,6 @@ public sealed class PowerBasicIrTests {
 
   [Test]
   public void Literal_ThatPowerBasicHasNoFormOf_IsRefused() {
-    Assert.That(Problems(Returning(IrType.F64, [], F64(double.PositiveInfinity))), Does.Contain("the constant"));
-    Assert.That(Problems(Returning(IrType.F32, [], new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, double.NaN)))), Does.Contain("the constant"));
     Assert.That(Problems(Returning(IrType.String, [], new IrStrConst("\u20AC"))), Does.Contain("above code 255"));
   }
 
