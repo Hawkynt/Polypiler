@@ -63,7 +63,9 @@ Variables of the main program are locals of `Main` unless a procedure shares the
 procedure are globals of their own. A parameter is passed by reference where the procedure writes it
 - assigns it, passes it on to a procedure, reads into it, counts a `FOR` with it - and by value
 otherwise; an argument in parentheses, or one that is no variable, element or field, is passed as a
-copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does.
+copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does. `COMMON [SHARED]` declares
+its variables as `DIM [SHARED]` does: it keeps them for the program `CHAIN` runs, and `CHAIN` is refused
+with PLY1201.
 
 ## Control flow
 
@@ -341,7 +343,7 @@ procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Not imported yet
 
-Devices, event traps, the graphics screen (`SCREEN`), inline assembler, `CALL ABSOLUTE`, a
+Devices, event traps, the graphics screen (`SCREEN`), `CHAIN`, inline assembler, `CALL ABSOLUTE`, a
 `CALL INTERRUPT` of the machine, `$LINK` of object files, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 

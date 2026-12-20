@@ -64,6 +64,11 @@ Feature: PowerBASIC low-level constructs
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals LINKDEMO.expected after removing trailing blanks
 
+  Scenario: COMMON declares its variables, and CHAIN is refused by name
+    Given the PowerBASIC line "COMMON a%, b$ : a% = 3 : b$ = \"x\" : CHAIN \"B.EXE\""
+    When it is imported
+    Then the import fails with PLY1201 naming "CHAIN"
+
   Scenario: CALL INTERRUPT answers a DOS service in the registers REG reads
     Given the PowerBASIC line "REG 1, &H3000 : CALL INTERRUPT &H21 : PRINT REG(1) AND &HFF"
     When it is imported and run

@@ -117,6 +117,19 @@ public sealed class PowerBasicGapTests {
   public void AFieldThatIsNotThere_IsUnresolved()
     => Refused("TYPE T\nX AS INTEGER\nEND TYPE\nDIM r AS T\nr.Y = 1\n", "PLY1202", "has no field 'Y'");
 
+  [TestCase("COMMON a%, b$\na% = 3 : b$ = \"x\"\nPRINT a%; b$\n", " 3 x")]
+  [TestCase("COMMON x AS INTEGER, y AS STRING * 3\nPRINT LEN(x); LEN(y)\n", " 2  3")]
+  [TestCase("COMMON a()\nDIM a(3)\na(3) = 2\nPRINT a(3)\n", " 2")]
+  [TestCase("COMMON SHARED n%\nn% = 4\nS\nSUB S\nPRINT n%\nEND SUB\n", " 4")]
+  [TestCase("COMMON n%\nn% = 4\nS\nSUB S\nPRINT n%\nEND SUB\n", " 0")]
+  public void Common_DeclaresItsVariables(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase("COMMON a%\nCHAIN \"B.EXE\"\n", "PLY1201", "CHAIN")]
+  [TestCase("COMMON\n", "PLY1200", "")]
+  public void Common_WithoutItsVariables_OrWithChain_IsRefused(string program, string code, string message)
+    => Refused(program, code, message);
+
   [TestCase("SUB S\nx = INP(0)\nEND SUB\n", "INP")]
   public void Refusals_NameTheConstruct(string program, string construct)
     => Refused(program, "PLY1201", construct);
