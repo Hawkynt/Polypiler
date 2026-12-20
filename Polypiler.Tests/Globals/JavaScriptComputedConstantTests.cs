@@ -73,7 +73,7 @@ public sealed class JavaScriptComputedConstantTests {
     WritesJavaScript(module);
   }
 
-  /// <summary>Test design 2: a concatenation of literals, an operation on a computed constant, a call and an array literal of them are each computed once.</summary>
+  /// <summary>Test design 2: a concatenation of literals, which is a constant, an operation on a computed constant, a call and an array literal of them are each computed once.</summary>
   [Test]
   public void Initializers_OfEveryForm_AreComputed() {
     var module = Import(Words + """
@@ -83,7 +83,9 @@ public sealed class JavaScriptComputedConstantTests {
       const T = [N, 2];
       export function f() { return S.length + N * 10 + W[0] * 100 + T[1] * 1000 + T.length * 10000; }
       """);
-    Assert.That(module.Globals.Select(global => global.Name), Is.EqualTo(new[] { "S", "N", "W", "T" }));
+    // A concatenation of literals is a constant of the module, folded once (#2377); the others are computed.
+    Assert.That(module.Constants.Select(constant => constant.Name), Has.Member("S"));
+    Assert.That(module.Globals.Select(global => global.Name), Is.EqualTo(new[] { "N", "W", "T" }));
     Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(22405.0));
     Assert.That(RunCSharp(module, "f"), Is.EqualTo(22405.0));
     WritesJavaScript(module);

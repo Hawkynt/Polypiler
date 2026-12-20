@@ -85,7 +85,7 @@ public sealed class JavaScriptRecordImportTests {
   [TestCase("export function f() { const { ...rest } = { x: 1 }; return 1; }", "a spread in a destructuring declaration (...)")]
   [TestCase("export function f(a) { const { x } = a; return x; }", "a destructuring of number")]
   [TestCase("export function f() { const { x$ } = { x$: 1 }; return x$; }", "the name x$")]
-  [TestCase("export function f() { const x = 1; { const { x } = { x: 2 }; } return x; }", "a second declaration of x")]
+  [TestCase("export function f() { var x = 1; { var { x } = { x: 2 }; } return x; }", "a second declaration of x")]
   [TestCase("export function f() { const p = { x: 1 }; return p; } export function g() { return f() + 1; }", "+ on { x } and number")]
   public void Construct_IsRefusedByName(string source, string what) {
     var refusal = Refusal(source);

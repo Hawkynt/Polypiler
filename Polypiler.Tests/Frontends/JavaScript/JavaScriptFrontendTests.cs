@@ -593,7 +593,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return [1, true].length;", "boolean where float64 is expected")]
   [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
   [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
-  [TestCase("let x = 1; { let x = 2; } return x;", "a second declaration of x")]
+  [TestCase("var x = 1; { var x = 2; } return x;", "a second declaration of x")]
   [TestCase("let x$ = 1; return x$;", "the name x$")]
   [TestCase("const x = 1; x = 2; return x;", "an assignment to the constant x")]
   [TestCase("const x = 1; x += 2; return x;", "an assignment to the constant x")]
