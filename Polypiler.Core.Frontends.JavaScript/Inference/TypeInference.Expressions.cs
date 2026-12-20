@@ -12,9 +12,6 @@ internal enum Plan {
   /// <summary>The operator is not defined on the operands, or an operand has no type.</summary>
   Invalid,
 
-  /// <summary>A <c>BigInt</c> operator whose result nothing bounds.</summary>
-  Unbounded,
-
   /// <summary>A bitwise operator or a shift: <c>ToInt32</c> of both operands, an <c>int32</c> result.</summary>
   Bitwise,
 
@@ -36,13 +33,16 @@ internal enum Plan {
   /// <summary>A comparison of two doubles.</summary>
   CompareFloat,
 
-  /// <summary>A <c>BigInt</c> operator directly under <c>BigInt.asIntN(64, …)</c> or <c>asUintN</c>: computed modulo 2^64.</summary>
+  /// <summary>
+  /// A <c>BigInt</c> operator: directly under <c>BigInt.asIntN(64, …)</c> or <c>asUintN</c> computed
+  /// modulo 2^64, anywhere else on arbitrary-precision integers.
+  /// </summary>
   Big,
 
-  /// <summary><c>&gt;&gt;</c> of a bounded <c>BigInt</c> by a literal count, under a wrapper.</summary>
+  /// <summary>A shift under a wrapper that needs the value of its operand: of the operand's type, or of an arbitrary-precision integer, then cut.</summary>
   BigShiftRight,
 
-  /// <summary><c>/</c> or <c>%</c> of two bounded <c>BigInt</c>s of one type, under a wrapper.</summary>
+  /// <summary><c>/</c> or <c>%</c> under a wrapper: of two bounded <c>BigInt</c>s of one type, or of arbitrary-precision integers, then cut.</summary>
   BigDivide,
 
   /// <summary><c>**</c> of two numbers: ECMA-262's exponentiation of doubles, which is <c>Math.pow</c>.</summary>
@@ -307,8 +307,15 @@ internal sealed partial class TypeInference {
         return JsType.F64;
       case "BigInt.asUintN":
         return _u64;
-      case "BigInt.asIntN" or "BigInt":
+      case "BigInt.asIntN":
         return _i64;
+      // BigInt of a 32-bit integer is a 64-bit one, of any other number, a double, one of no bound, and of a BigInt that BigInt.
+      case "BigInt":
+        return call.Arguments is not [var number] ? _i64 : this.Of(number) switch {
+          { Kind: JsKind.BigInt } big => big,
+          { Kind: JsKind.Number, IsWord: false } => JsType.UnboundedBigInt,
+          _ => _i64
+        };
       case { } library when JavaScriptFloatApi.Find(library) is { } member:
         return JsType.Of(member.Result);
       // A view of a typed array or of a view, and the copy of a part of one (#1325).
@@ -496,36 +503,41 @@ internal sealed partial class TypeInference {
   /// <summary>
   /// A <c>BigInt</c> operator. Directly under <c>BigInt.asIntN(64, …)</c> or <c>asUintN</c> the
   /// operators that are the same modulo 2^64 - <c>+ - * &amp; | ^</c> and <c>&lt;&lt;</c> by a literal -
-  /// are 64-bit operations; <c>&gt;&gt;</c>, <c>/</c> and <c>%</c> need the values of their operands,
-  /// which must be bounded themselves. Anywhere else the result has no bound.
+  /// are 64-bit operations; <c>&gt;&gt;</c>, <c>/</c>, <c>%</c> and any other shift need the values of
+  /// their operands, computed in their bounded type or exactly, and cut after. Anywhere else the operator is one of arbitrary-precision
+  /// integers, <see cref="IrType.BigInt"/>, as JavaScript computes it.
   /// </summary>
   private Operation DecideBig(Operator op, Node left, Node right, Coercion coercion) {
     var wide = Wide(coercion);
     var count = right is BigIntLiteral { Value: var places } && places >= 0 && places <= 63;
 
-    // Under a wrapper a BigInt and a number do not mix: JavaScript throws, and there is nothing to
-    // compute. Without one the result has no bound whatever the operands are.
-    var mixed = this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown);
-    if (mixed && (wide is not null || op is not (Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder
-        or Operator.BitwiseAnd or Operator.BitwiseOr or Operator.BitwiseXor or Operator.LeftShift or Operator.RightShift)))
+    // A BigInt and a number do not mix: JavaScript throws, and there is nothing to compute.
+    if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))
       return new(Plan.Invalid, JsType.Unknown);
 
     switch (op) {
       case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
         or Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual:
-        return Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) is { } compared ? new(Plan.Compare, JsType.Boolean, compared) : new(Plan.Invalid, JsType.Boolean);
+        if (Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) is { } compared)
+          return new(Plan.Compare, JsType.Boolean, compared);
+
+        // Integers of which one has no bound compare as arbitrary-precision integers.
+        return new(Plan.Compare, JsType.Boolean, IrType.BigInt);
       case Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.BitwiseAnd or Operator.BitwiseOr or Operator.BitwiseXor:
-        return wide is null ? new(Plan.Unbounded, JsType.UnboundedBigInt) : new(Plan.Big, wide, wide.Ir);
+        return new(Plan.Big, wide ?? JsType.UnboundedBigInt, wide?.Ir ?? IrType.BigInt);
+      // Without a wrapper a shift is one of arbitrary-precision integers: no bit is lost.
       case Operator.LeftShift or Operator.RightShift when wide is null:
-        return new(Plan.Unbounded, JsType.UnboundedBigInt);
+        return new(Plan.Big, JsType.UnboundedBigInt, IrType.BigInt);
       case Operator.LeftShift when count:
         return new(Plan.Big, wide!, wide!.Ir);
-      case Operator.RightShift when count:
-        return this.Of(left) is { Kind: JsKind.BigInt, Ir: { } shifted } ? new(Plan.BigShiftRight, wide!, shifted) : new(Plan.Invalid, wide!);
+      // A shift by any other count needs the value of its operand: computed exactly, then cut (#2383).
+      case Operator.RightShift when count && this.Of(left) is { Kind: JsKind.BigInt, Ir: { IsBigInt: false } shifted }:
+        return new(Plan.BigShiftRight, wide!, shifted);
+      case Operator.LeftShift or Operator.RightShift:
+        return new(Plan.BigShiftRight, wide!, IrType.BigInt);
       case Operator.Division or Operator.Remainder:
-        return wide is null ? new(Plan.Unbounded, JsType.UnboundedBigInt)
-          : Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) is { } divided ? new(Plan.BigDivide, wide, divided)
-          : new(Plan.Invalid, wide);
+        return wide is null ? new(Plan.Big, JsType.UnboundedBigInt, IrType.BigInt)
+          : new(Plan.BigDivide, wide, Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) ?? IrType.BigInt);
       default:
         return new(Plan.Invalid, JsType.Unknown);
     }

@@ -274,6 +274,7 @@ internal sealed record JsType {
     IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString),
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan => ViewOf(Of(type.Element!)),
     IrTypeKind.Sequence => SequenceOf(Of(type.Element!)),
+    IrTypeKind.BigInt => UnboundedBigInt,
     _ => new(type.IsLong ? JsKind.BigInt : JsKind.Number) { Low = IrOperators.Minimum(type), High = IrOperators.Maximum(type) }
   };
 
@@ -375,11 +376,12 @@ internal sealed record JsType {
       JsKind.Number when this.Float == 64 => IrType.F64,
       JsKind.Number when this.Enum is { } named => named.Type,
       JsKind.Number => (this.IsLiteral ? _words.Skip(4) : _words).First(this.Within),
-      JsKind.BigInt when !this.IsUnbounded => _longs.FirstOrDefault(this.Within),
+      JsKind.BigInt when !this.IsUnbounded => _longs.FirstOrDefault(this.Within) ?? IrType.BigInt,
+      JsKind.BigInt => IrType.BigInt,
       JsKind.String => IrType.String,
       JsKind.Array when this.IsView => this.IsMemory ? IrType.Memory(this.ViewedElement) : IrType.Span(this.ViewedElement),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
-      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
+      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
       JsKind.Map => IrType.Map(Held(this.Key!), Held(this.Element!), MapOrder.Insertion),
@@ -431,6 +433,7 @@ internal sealed record JsType {
     IrTypeKind.U64 => "uint64",
     IrTypeKind.F32 => "float32",
     IrTypeKind.F64 => "float64",
+    IrTypeKind.BigInt => "bigint",
     IrTypeKind.Struct => type.Declaration!.Name,
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory => Spell(type.Element!) + " view",
     IrTypeKind.String => "string",

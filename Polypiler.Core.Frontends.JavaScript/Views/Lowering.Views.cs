@@ -36,6 +36,10 @@ internal sealed partial class Lowering {
 
     var source = this.Expression(member.Object);
     var element = source.Type.Element!;
+    // No view is made of arbitrary-precision integers: slice() copies the whole array, and the rest is refused (#2383).
+    if (element.IsBigInt)
+      return method == "slice" && call.Arguments.Count == 0 ? this.Copy(source) : throw this.Unsupported(call, $"{method} on {receiver.Describe()}");
+
     var view = AsView(source);
     var arguments = call.Arguments;
     switch (method) {
@@ -63,6 +67,23 @@ internal sealed partial class Lowering {
         var part = arguments.Count == 0 ? view : this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null);
         return method == "subarray" ? part : new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [part]);
     }
+  }
+
+  /// <summary>A new array of the elements of an array, which it copies whole.</summary>
+  private IrBlockValue Copy(IrExpr source) {
+    var into = new List<IrStmt>();
+    var from = this.Once(source, into);
+    var copy = new IrLocal($"$t{this._locals.Count}", source.Type);
+    this._locals.Add(copy);
+    into.Add(new IrDeclare(copy, new IrNewArray(source.Type, new IrArrayLength(from))));
+    var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+    this._locals.Add(at);
+    into.Add(new IrDeclare(at, I32(0)));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(from)), new IrBlock([
+      new IrStore(new IrLocalRef(copy), new IrLocalRef(at), new IrArrayLoad(from, new IrLocalRef(at))),
+      new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+    ])));
+    return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
   }
 
   /// <summary>

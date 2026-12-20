@@ -129,7 +129,7 @@ internal sealed partial class Lowering(TypeInference types) {
   }
 
   /// <summary>
-  /// Refuses a place that values of two kinds reach, and a <c>BigInt</c> that nothing bounds; for a
+  /// Refuses a place that values of two kinds reach; for a
   /// variable also an Array the program stores values of two kinds into.
   /// </summary>
   private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
@@ -140,9 +140,6 @@ internal sealed partial class Lowering(TypeInference types) {
     // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
     if (variable && type is { Kind: JsKind.Array, Element.Kind: JsKind.Conflict })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
-
-    if (type.Kind == JsKind.BigInt && type.Ir is null)
-      throw this.Unbounded(evidence);
 
     // An object literal that may be absent has no type of the IR: a struct is never null. Undefined alone, which pop,
     // get and a missing argument give a string, is no value the IR has for one.
@@ -747,7 +744,7 @@ internal sealed partial class Lowering(TypeInference types) {
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
     var op = step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract;
-    var one = new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
+    IrExpr one = read.Type.IsBigInt ? new IrBigConst(1) : new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
     // A variant is stepped as the number ToNumber makes of it, which it then holds (#1593).
     into.Add(Write(variable, read.Type == IrType.Variant
       ? new IrVariantOf(IrVariantTag.F64, new IrBinary(op, this.Unboxed(read, IrType.F64, step), one))
@@ -787,9 +784,6 @@ internal sealed partial class Lowering(TypeInference types) {
 
   private Refusal Unsupported(Node node, string what)
     => this.Refuse(node, JavaScriptFrontend.UnsupportedDescriptor, $"'{what}' is not supported yet");
-
-  private Refusal Unbounded(Node node)
-    => this.Refuse(node, JavaScriptFrontend.NotBoundedDescriptor, $"the result of '{types.Text(node)}' has no bounded type");
 
   private Refusal Refuse(Node node, DiagnosticDescriptor descriptor, string message) => new(types.Diagnose(node, descriptor, message));
 

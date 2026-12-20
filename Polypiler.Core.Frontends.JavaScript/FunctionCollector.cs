@@ -333,7 +333,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// that only the top level reads stays a local of the module's initializer.
   /// </summary>
   private bool IsComputed(string name, VariableDeclarator declarator)
-    => declarator.Init is CallExpression or BinaryExpression or LogicalExpression or ConditionalExpression or MemberExpression or TemplateLiteral or UnaryExpression
+    => declarator.Init is CallExpression or BinaryExpression or LogicalExpression or ConditionalExpression or MemberExpression or TemplateLiteral or UnaryExpression or BigIntLiteral
       && declarator.Init is not CallExpression { Callee: Identifier { Name: "require" } }
       && ConstantOf(name, declarator.Init) is null
       && EnumObject.Of(name, declarator, declarator.Init, false) is null
@@ -364,7 +364,8 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       return new ModuleConstant(name, JsType.ArrayOf(JsType.String, true), IrModuleConst.OfStrings(name, IrType.Array(IrType.String), [.. strings.Select(item => item!)]));
 
     if (Literal(value) is { } scalar)
-      return scalar.Type.Ir is { } type ? new ModuleConstant(name, scalar.Type, new IrModuleConst(name, type, [Encode(scalar, type)!.Value])) : null;
+      // A BigInt beyond 64 bits is no constant of the IR: a global holds it.
+      return scalar.Type.Ir is { IsBigInt: false } type ? new ModuleConstant(name, scalar.Type, new IrModuleConst(name, type, [Encode(scalar, type)!.Value])) : null;
 
     // A typed array of listed numbers holds them as its elements do; a list holds them as they are.
     var typed = value is NewExpression { Callee: Identifier { Name: var constructor }, Arguments: [ArrayExpression] } && TypeInference.TypedArrays.TryGetValue(constructor, out var stated) ? stated : null;

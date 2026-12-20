@@ -107,6 +107,13 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   public bool IsIntegerByUse { get; set; }
 
   /// <summary>
+  /// Whether a parameter JSDoc states an integer is never assigned and read only as the argument of
+  /// <c>BigInt(…)</c>, which makes the same <c>BigInt</c> of a Number and of a <c>BigInt</c>: it takes a
+  /// <c>BigInt</c> argument as the integer it states, where that holds it (#2383).
+  /// </summary>
+  public bool IsBigIntOnly { get; set; }
+
+  /// <summary>
   /// Whether a parameter JSDoc states an integer of up to 32 bits is read only under <c>ToInt32</c> or
   /// <c>ToUint32</c>, which see the low 32 bits of whatever integer a call passes: it is the 32-bit
   /// integer of its signedness, and takes any integer of up to 32 bits wrapped into it.

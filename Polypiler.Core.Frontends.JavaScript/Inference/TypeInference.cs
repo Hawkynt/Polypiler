@@ -246,6 +246,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return;
       }
 
+      parameter.IsBigIntOnly = declared is { IsInteger: true, IsAbsent: false, Enum: null } && parameter.Prologue is null && parameter.Uses.Count > 0
+        && parameter.Uses.TrueForAll(use => use.Use is CallExpression { Arguments: [Identifier] } converted && this._binders[model].Builtin(converted) == "BigInt")
+        && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
       // A stated T[] that the function tests with Array.isArray is an Array, unless a call of the file passes another (#1374).
       parameter.Type = parameter.Entry = declared is { IsStated: true } && parameter.TestedAsArray is not null ? declared.ShapedAs(JsType.ArrayOf(declared.Element!, true))! : declared;
       // An integer the function only coerces to 32 bits sees the low 32 bits of any integer. A 32-bit one takes the other

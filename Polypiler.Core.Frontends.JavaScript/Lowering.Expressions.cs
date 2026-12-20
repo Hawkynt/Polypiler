@@ -55,7 +55,7 @@ internal sealed partial class Lowering {
       case NumericLiteral literal:
         return Number(literal.Value);
       case BigIntLiteral literal:
-        return this.BigNumber(literal, literal.Value);
+        return BigNumber(literal.Value);
       case BooleanLiteral literal:
         return new IrConst(IrType.Bool, literal.Value ? 1 : 0);
       case Literal literal:
@@ -116,10 +116,11 @@ internal sealed partial class Lowering {
     return new IrConst(type, type == IrType.F64 ? IrOperators.Bits(type, value) : (long)value);
   }
 
-  private IrConst BigNumber(Node node, System.Numerics.BigInteger value)
-    => JsType.BigLiteral(value).Ir is { } type
+  /// <summary>A <c>BigInt</c> literal: of the 64-bit type that holds it, beyond them an arbitrary-precision constant.</summary>
+  private static IrExpr BigNumber(System.Numerics.BigInteger value)
+    => JsType.BigLiteral(value).Ir is { IsBigInt: false } type
       ? new IrConst(type, value > long.MaxValue ? (long)(ulong)value : (long)value)
-      : throw this.Unbounded(node);
+      : new IrBigConst(value);
 
   private IrExpr Name(Identifier identifier) {
     switch (this._model.Bindings.GetValueOrDefault(identifier)) {
@@ -162,9 +163,17 @@ internal sealed partial class Lowering {
     if (read.Type == IrType.Variant)
       throw this.Unsupported(step, "a ++ or -- of a variant inside an expression");
 
-    return this._model.Bindings[target] is Variable { IsConstant: false }
-      ? new IrStep(read, step.Operator == Operator.Increment, !step.Prefix, false)
-      : throw this.Unsupported(step, $"an assignment to the constant {target.Name}");
+    if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
+      throw this.Unsupported(step, $"an assignment to the constant {target.Name}");
+
+    if (!read.Type.IsBigInt)
+      return new IrStep(read, step.Operator == Operator.Increment, !step.Prefix, false);
+
+    // A BigInt is stepped by 1n: the value from before kept aside, the new one written (#2383).
+    var before = new IrLocal($"$t{this._locals.Count}", IrType.BigInt);
+    this._locals.Add(before);
+    var stepped = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, new IrLocalRef(before), new IrBigConst(1));
+    return new IrBlockValue(new IrBlock([new IrDeclare(before, read), Write(variable, stepped)]), step.Prefix ? Read(variable) : new IrLocalRef(before));
   }
 
   private IrExpr Unary(UnaryExpression unary, Coercion coercion) {
@@ -177,16 +186,17 @@ internal sealed partial class Lowering {
       case Operator.TypeOf:
         return this.TypeOf(unary);
       case Operator.BitwiseNot when type.Kind == JsKind.BigInt:
-        return new IrUnary(IrUnaryOp.BitNot, this.Big(unary.Argument, coercion, type.Ir ?? throw this.Unbounded(unary)));
+        return new IrUnary(IrUnaryOp.BitNot, this.Big(unary.Argument, coercion, type.Ir!));
       case Operator.BitwiseNot:
         return new IrUnary(IrUnaryOp.BitNot, this.Int32(unary.Argument));
       case Operator.UnaryNegation when unary.Argument is NumericLiteral literal:
         return Number(-literal.Value);
       case Operator.UnaryNegation when unary.Argument is BigIntLiteral literal:
-        return this.BigNumber(unary, -literal.Value);
+        return BigNumber(-literal.Value);
       case Operator.UnaryNegation when type.Kind == JsKind.BigInt:
-        var wide = type.Ir ?? throw this.Unbounded(unary);
-        return new IrBinary(IrBinaryOp.Subtract, new IrConst(wide, 0), this.Big(unary.Argument, coercion, wide));
+        var wide = type.Ir!;
+        return wide.IsBigInt ? new IrUnary(IrUnaryOp.Negate, this.Big(unary.Argument, coercion, wide))
+          : new IrBinary(IrBinaryOp.Subtract, new IrConst(wide, 0), this.Big(unary.Argument, coercion, wide));
       case Operator.UnaryNegation when type.IsInteger:
         // Under a coercion the negative of a 32-bit integer is 0 - x modulo 2^32.
         return new IrBinary(IrBinaryOp.Subtract, new IrConst(type.Ir!, 0), this.Word(unary.Argument, coercion, type.Ir!));
@@ -293,7 +303,9 @@ internal sealed partial class Lowering {
         expression = this.AbsentOperandEquality(op, left, right, operand) ?? new IrBinary(Operation(op), this.To(this.Evaluate(left), operand, left), this.To(this.Evaluate(right), operand, right));
         break;
       case Plan.Big:
-        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand), op == Operator.LeftShift ? Count(right) : this.Big(right, coercion, operand));
+        // A quotient and a remainder of arbitrary-precision integers trap on a zero divisor, where JavaScript throws a RangeError.
+        this.Divides |= op is Operator.Division or Operator.Remainder;
+        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand), op is Operator.LeftShift or Operator.RightShift ? this.Count(right) : this.Big(right, coercion, operand));
         break;
       case Plan.Identity:
         expression = this.Identity(op, left, right, whole);
@@ -309,9 +321,7 @@ internal sealed partial class Lowering {
             && (types.Of(left).Kind == JsKind.Record || types.Of(right).Kind == JsKind.Record))
           throw this.Unsupported(whole, $"an object literal compared by identity ({OperatorText(op)})");
 
-        throw operation.Plan == Plan.Unbounded
-          ? this.Unbounded(whole)
-          : this.Unsupported(whole, $"{OperatorText(op)} on {types.Of(left).Describe()} and {types.Of(right).Describe()}");
+        throw this.Unsupported(whole, $"{OperatorText(op)} on {types.Of(left).Describe()} and {types.Of(right).Describe()}");
     }
 
     return new Typed(expression, operation.Result);
@@ -337,7 +347,21 @@ internal sealed partial class Lowering {
   };
 
   /// <summary>The literal count of a <c>BigInt</c> shift, which the IR takes as an <c>i32</c>.</summary>
-  private static IrConst Count(Node count) => new(IrType.I32, (long)((BigIntLiteral)count).Value);
+  /// <summary>
+  /// The count of a <c>BigInt</c> shift as the <c>i32</c> the IR shifts by: a literal as it is, any
+  /// other <c>BigInt</c> converted with the overflow trap, where JavaScript runs out of memory.
+  /// </summary>
+  private IrExpr Count(Node count) {
+    if (count is BigIntLiteral literal && literal.Value >= int.MinValue && literal.Value <= int.MaxValue)
+      return new IrConst(IrType.I32, (long)literal.Value);
+
+    var value = this.Evaluate(count);
+    if (value.Type.Kind != JsKind.BigInt)
+      throw this.Unsupported(count, $"{value.Type.Describe()} as a bigint");
+
+    this.TrapsRange = true;
+    return new IrConvert(IrType.I32, value.Expr, IrConversion.Trap);
+  }
 
   private IrExpr Conditional(ConditionalExpression choice) {
     if (this.Diverges(choice.Consequent) || this.Diverges(choice.Alternate))
@@ -515,7 +539,17 @@ internal sealed partial class Lowering {
       case "BigInt":
         Takes(1);
         var number = this.Evaluate(arguments[0]);
-        return number.Type.IsWord ? Convert(number.Expr, IrType.I64) : throw this.Unsupported(call, $"BigInt of {number.Type.Describe()} that is no proven integer");
+        if (number.Type.IsWord)
+          return Convert(number.Expr, IrType.I64);
+
+        if (number.Type is { Kind: JsKind.BigInt, IsAbsent: false })
+          return number.Expr;
+
+        if (number.Type is not { Kind: JsKind.Number, IsAbsent: false })
+          throw this.Unsupported(call, $"BigInt of {number.Type.Describe()}");
+
+        // A double is the integer it is; a fraction and a NaN are the RangeError JavaScript throws, an infinity traps.
+        return new IrConvert(IrType.BigInt, this.Integral(number, arguments[0]), IrConversion.Trap);
       default:
         return JavaScriptFloatApi.Find(builtin) is { } member ? this.Library(call, member) : throw this.Unsupported(call, builtin);
     }
@@ -698,7 +732,7 @@ internal sealed partial class Lowering {
         var magnitude = new IrIntrinsic(IrIntrinsicOp.Abs, IrType.F64, [this.Float(value, node)]);
         return new IrBinary(IrBinaryOp.Greater, magnitude, new IrConst(IrType.F64, 0));
       case JsKind.BigInt when value.Type.Ir is { } wide:
-        return new IrBinary(IrBinaryOp.NotEqual, Convert(value.Expr, wide), new IrConst(wide, 0));
+        return new IrBinary(IrBinaryOp.NotEqual, Convert(value.Expr, wide), wide.IsBigInt ? new IrBigConst(0) : new IrConst(wide, 0));
       // A string counts as true unless it is empty or, where an absent value reaches it, null (#1370).
       case JsKind.String when !value.Type.IsAbsent:
         return new IrBinary(IrBinaryOp.NotEqual, Str(IrIntrinsicOp.StrLength, IrType.I32, value.Expr), I32(0));
@@ -788,7 +822,7 @@ internal sealed partial class Lowering {
   /// <summary>An operand of a 64-bit operation under a wrapper: a <c>BigInt</c> of which only the value modulo 2^64 matters.</summary>
   private IrExpr Big(Node node, Coercion coercion, IrType type) {
     var value = this.Evaluate(node, coercion);
-    return value.Type.Kind == JsKind.BigInt ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{value.Type.Describe()} as a bigint");
+    return value.Type is { Kind: JsKind.BigInt, IsAbsent: false } ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{value.Type.Describe()} as a bigint");
   }
 
   /// <summary>
@@ -809,6 +843,13 @@ internal sealed partial class Lowering {
     // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it.
     if (parameter.IsCoercedOnly && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0, IsWhole: false })
       return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
+
+    // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
+    if (parameter.IsBigIntOnly && types.Of(argument) is { Kind: JsKind.BigInt, IsAbsent: false } big && type.IsInteger && !type.IsEnum) {
+      var fits = !big.IsUnbounded && big.Within(type);
+      this.TrapsRange |= !fits;
+      return new IrConvert(type, this.Expression(argument), fits ? IrConversion.Wrap : IrConversion.Trap);
+    }
 
     return this.Value(argument, type);
   }
@@ -918,6 +959,16 @@ internal sealed partial class Lowering {
       return new IrConvert(type, this.Integral(value, node), IrConversion.Trap);
     }
 
+    // Every BigInt is an arbitrary-precision integer.
+    if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)
+      return Convert(value.Expr, type);
+
+    // A BigInt of no bound where JSDoc states a 64-bit integer is that integer where it fits and traps where it does not, as a Number is (#2340).
+    if (type.IsLong && !type.IsEnum && value.Type is { Kind: JsKind.BigInt, IsAbsent: false } && from.IsBigInt) {
+      this.TrapsRange = true;
+      return new IrConvert(type, value.Expr, IrConversion.Trap);
+    }
+
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);
@@ -938,6 +989,9 @@ internal sealed partial class Lowering {
     // Only members of the enum, and literals equal to one, reach a place of an enum: constants.
     if (type.IsEnum)
       return new IrConst(type, ((IrConst)Convert(value, type.Integral)).Value);
+
+    if (value is IrConst { Type.IsInteger: true } whole && type.IsBigInt)
+      return new IrBigConst(whole.Type.IsSigned ? whole.Value : (ulong)whole.Value);
 
     if (value is IrConst { Type.IsInteger: true } constant)
       return new IrConst(type, type.IsInteger ? IrOperators.Wrap(type, constant.Value) : IrOperators.Bits(type, constant.Value));
