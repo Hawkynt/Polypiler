@@ -30,7 +30,9 @@ Copyright Hawkynt. Licensed under GNU Lesser General Public License version 3 or
 ## FreeBASIC runtime library — LGPL-2.1-or-later with the static linking exception
 
 Origin: https://github.com/freebasic/fbc/tree/03b4c6d6ee37be65d153d41e52b5888cbedbe0d3
-Licence: GNU LGPL version 2 or later, with this exception to allow linking to it statically: "As a special
+Licence: LGPL-2.1-or-later
+
+The library carries this exception to the GNU LGPL version 2 or later, to allow linking to it statically: "As a special
 exception, the copyright holders of this library give you permission to link this library with independent
 modules to produce an executable, regardless of the license terms of these independent modules, and to copy and
 distribute the resulting executable under terms of your choice, provided that you also meet, for each linked
