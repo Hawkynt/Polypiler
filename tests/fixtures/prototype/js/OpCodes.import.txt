@@ -19,10 +19,10 @@ And16	imported
 Or16	imported
 Xor16	imported
 Not16	imported
-RotL64n	OpCodes.js(254,23): error PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type
-RotR64n	OpCodes.js(269,23): error PLY1101: parameter 'value' of 'RotR64n' has no supported JSDoc type
-ShiftLn	OpCodes.js(284,23): error PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type
-ShiftRn	OpCodes.js(294,23): error PLY1101: parameter 'value' of 'ShiftRn' has no supported JSDoc type
+RotL64n	imported
+RotR64n	imported
+ShiftLn	imported
+ShiftRn	imported
 ToByte	imported
 UintToByte	imported
 ToSByte	imported
@@ -30,12 +30,12 @@ ToWord	imported
 ToShort	imported
 ToDWord	imported
 ToInt	imported
-ToQWord	OpCodes.js(371,23): error PLY1101: parameter 'value' of 'ToQWord' has no supported JSDoc type
-ToLong	OpCodes.js(380,22): error PLY1101: parameter 'value' of 'ToLong' has no supported JSDoc type
+ToQWord	imported
+ToLong	imported
 RotL64	imported
 RotR64	imported
-RotL128n	OpCodes.js(447,24): error PLY1101: parameter 'value' of 'RotL128n' has no supported JSDoc type
-RotR128n	OpCodes.js(462,24): error PLY1101: parameter 'value' of 'RotR128n' has no supported JSDoc type
+RotL128n	imported
+RotR128n	imported
 RotL128	imported
 RotR128	imported
 Pack16BE	imported
@@ -46,17 +46,15 @@ Pack32BE	imported
 Unpack32BE	imported
 Pack32LE	imported
 Unpack32LE	imported
-Pack64BE	OpCodes.js(632,14): error PLY1103: the result of '(BigInt(high) << 32n) | BigInt(low)' has no bounded type
-Unpack64BE	OpCodes.js(642,40): error PLY1102: 'BigInt of bigint that is no proven integer' is not supported yet
-Pack64LE	OpCodes.js(632,14): error PLY1103: the result of '(BigInt(high) << 32n) | BigInt(low)' has no bounded type
-Pack64LE	OpCodes.js(659,14): error PLY1103: the result of 'OpCodes.Pack64BE(b7, b6, b5, b4, b3, b2, b1, b0)' has no bounded type
-Unpack64LE	OpCodes.js(642,40): error PLY1102: 'BigInt of bigint that is no proven integer' is not supported yet
+Pack64BE	imported
+Unpack64BE	imported
+Pack64LE	imported
 Unpack64LE	OpCodes.js(669,14): error PLY1102: 'a call of OpCodes.Unpack64BE(qword).reverse' is not supported yet
 Words32ToBytesBE	imported
 BytesToWords32BE	imported
 GetByte	imported
 SetByte	imported
-Split64	OpCodes.js(738,21): error PLY1105: 'low32' holds both number and bigint
+Split64	OpCodes.js(738,21): error PLY1102: '& on bigint and number' is not supported yet
 Combine64	imported
 AnsiToBytes	imported
 BytesToAnsi	imported
@@ -97,10 +95,8 @@ GetPooledArray	imported
 ReturnToPool	imported
 TimingSafeAddMod	imported
 TimingSafeSelect	imported
-EncodeMsgLength64LE	OpCodes.js(738,21): error PLY1105: 'low32' holds both number and bigint
-EncodeMsgLength64LE	OpCodes.js(2910,21): error PLY1105: 'split' holds both { high32, low32 } and { high32, low32 }
-EncodeMsgLength128BE	OpCodes.js(738,21): error PLY1105: 'low32' holds both number and bigint
-EncodeMsgLength128BE	OpCodes.js(2927,21): error PLY1105: 'split' holds both { high32, low32 } and { high32, low32 }
+EncodeMsgLength64LE	OpCodes.js(738,21): error PLY1102: '& on bigint and number' is not supported yet
+EncodeMsgLength128BE	OpCodes.js(738,21): error PLY1102: '& on bigint and number' is not supported yet
 ModSafe	imported
 CreateArray	imported
 ArraySlice	imported
@@ -133,7 +129,7 @@ GHashMul	imported
 GCMIncrement	imported
 Add64_HL	imported
 Add3L64	imported
-Add3H64	OpCodes.js(3911,14): error PLY1103: the result of '(ah + bh + ch + ((lowSum / 0x100000000) | 0)) | 0' has no bounded type
+Add3H64	OpCodes.js(3911,32): error PLY1102: '/ on bigint and number' is not supported yet
 RotR64_HL	imported
 RotL64_HL	imported
 Swap64_HL	imported
@@ -142,19 +138,20 @@ ToUint32	OpCodes.js(3999,14): error PLY1102: '>>> on bigint and number' is not s
 ToUint16	OpCodes.js(4008,15): error PLY1102: '>>> on bigint and number' is not supported yet
 ToUint8	OpCodes.js(4017,15): error PLY1102: '>>> on bigint and number' is not supported yet
 ArraysEqual	imported
-AndN	OpCodes.js(4047,20): error PLY1101: parameter 'a' of 'AndN' has no supported JSDoc type
-OrN	OpCodes.js(4057,19): error PLY1101: parameter 'a' of 'OrN' has no supported JSDoc type
-XorN	OpCodes.js(4067,20): error PLY1101: parameter 'a' of 'XorN' has no supported JSDoc type
+AndN	imported
+OrN	imported
+XorN	imported
 And32	imported
 Or32	imported
 Not32	imported
 Xor32	imported
-GetBitN	OpCodes.js(4118,23): error PLY1101: parameter 'value' of 'GetBitN' has no supported JSDoc type
-SetBitN	OpCodes.js(4129,23): error PLY1101: parameter 'value' of 'SetBitN' has no supported JSDoc type
-MulModN	OpCodes.js(4143,23): error PLY1101: parameter 'a' of 'MulModN' has no supported JSDoc type
-SquareModN	OpCodes.js(4154,26): error PLY1101: parameter 'a' of 'SquareModN' has no supported JSDoc type
-ModPowN	OpCodes.js(4167,23): error PLY1101: parameter 'base' of 'ModPowN' has no supported JSDoc type
-GcdN	OpCodes.js(4191,20): error PLY1101: parameter 'a' of 'GcdN' has no supported JSDoc type
-ModN	OpCodes.js(4213,20): error PLY1101: parameter 'a' of 'ModN' has no supported JSDoc type
-ModInverseN	OpCodes.js(4227,27): error PLY1101: parameter 'a' of 'ModInverseN' has no supported JSDoc type
-BitCountN	OpCodes.js(4252,25): error PLY1101: parameter 'value' of 'BitCountN' has no supported JSDoc type
+GetBitN	imported
+SetBitN	imported
+MulModN	imported
+SquareModN	imported
+ModPowN	imported
+GcdN	imported
+ModN	OpCodes.js(4214,26): error PLY1102: 'new RangeError' is not supported yet
+ModInverseN	OpCodes.js(4214,26): error PLY1102: 'new RangeError' is not supported yet
+ModInverseN	OpCodes.js(4243,30): error PLY1102: 'new RangeError' is not supported yet
+BitCountN	imported

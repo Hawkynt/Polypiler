@@ -290,7 +290,6 @@ public sealed class JavaScriptFrontendTests {
     => Assert.That(Import(source).Functions[0].ReturnType.ToString(), Is.EqualTo(type));
 
   /// <summary>Test design 12: a parameter whose JSDoc states a type the IR does not have is PLY1101, at the parameter.</summary>
-  [TestCase("/** @param {BigInt} a */ function f(a) { }")]
   [TestCase("/** @param {symbol} a */ function f(a) { }")]
   [TestCase("/** @param {Int32} a */ function f(a) { }")]
   [TestCase("/** @param {{x: int32}} a */ function f(a) { }")]
@@ -561,18 +560,12 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return BigInt.asIntN(a, 1n);", "BigInt.asIntN with a width other than a literal from 1 to 64")]
   [TestCase("return BigInt.asUintN(64);", "BigInt.asUintN with 1 arguments")]
   [TestCase("return BigInt.asUintN(64, a);", "number as a bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << 64n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << -1n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n >> BigInt(a));", ">> on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n >>> 1n);", ">>> on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n ** 2n);", "** on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n + a);", "+ on bigint and number")]
   [TestCase("return BigInt.asUintN(64, a + 1n);", "+ on number and bigint")]
-  [TestCase("return BigInt.asUintN(64, 18446744073709551615n / -1n);", "/ on bigint and bigint")]
-  [TestCase("return 18446744073709551615n < -1n;", "< on bigint and bigint")]
   [TestCase("return 1n < a;", "< on bigint and number")]
-  [TestCase("return BigInt(a / 2);", "BigInt of number that is no proven integer")]
-  [TestCase("return BigInt(1n);", "BigInt of bigint that is no proven integer")]
+  [TestCase("return BigInt(t);", "BigInt of boolean")]
   [TestCase("return BigInt();", "BigInt with 0 arguments")]
   [TestCase("return BigInt.parse(a);", "BigInt.parse")]
   [TestCase("return new Uint8Array(t).length;", "an array of the length boolean")]

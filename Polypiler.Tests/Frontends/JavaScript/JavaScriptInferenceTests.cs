@@ -88,11 +88,12 @@ public sealed class JavaScriptInferenceTests {
     Assert.That(IrInterpreter.Call(module, "f", [2147483647, 2147483647]), Is.EqualTo(1));
   }
 
-  /// <summary>Scenario: An unbounded BigInt is refused, a bounded one is a 64-bit integer.</summary>
+  /// <summary>Scenario: An unbounded BigInt is one of any magnitude (#2383), a bounded one is a 64-bit integer.</summary>
   [Test]
-  public void UnboundedBigInt_IsRefused_ABoundedOneIsA64BitInteger() {
-    Assert.That(Refusal("export function f(a) { return a * 1099511628211n; }").ToString(),
-      Is.EqualTo("snippet.mjs(1,31): error PLY1103: the result of 'a * 1099511628211n' has no bounded type"));
+  public void UnboundedBigInt_IsArbitraryPrecision_ABoundedOneIsA64BitInteger() {
+    var unbounded = Imported("/** @param {BigInt} a */ export function f(a) { return a * 1099511628211n; }").Module!;
+    Assert.That(Signature(unbounded.Functions.Single()), Is.EqualTo("(a: bigint) -> bigint"));
+    Assert.That(IrInterpreter.Call(unbounded, "f", [System.Numerics.BigInteger.Pow(2, 70)]), Is.EqualTo(System.Numerics.BigInteger.Pow(2, 70) * 1099511628211));
 
     var module = Imported("/** @param {uint64} a */ export function f(a) { return BigInt.asUintN(64, a * 1099511628211n); }").Module!;
     Assert.That(Signature(module.Functions.Single()), Is.EqualTo("(a: u64) -> u64"));
@@ -146,11 +147,8 @@ public sealed class JavaScriptInferenceTests {
     // A call whose value is not used does not care what the function returns, a variant here (#1593).
     Assert.That(JavaScriptFrontend.Import("snippet.mjs", "function g(n) { if (n > 1) return 1; return true; } export function f() { g(1); }").Module!.Functions.Single(function => function.Name == "g").ReturnType, Is.EqualTo(IrType.Variant));
 
-    // What a function without a bounded result returns has no bound in its callers either.
-    Assert.That(JavaScriptFrontend.Import("snippet.mjs", "function g() { return 2n * 3n; } export function f() { return g(); }").Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] {
-      "the result of '2n * 3n' has no bounded type",
-      "the result of 'g()' has no bounded type"
-    }));
+    // What a function without a bounded result returns is an integer of any magnitude in its callers as well (#2383).
+    Assert.That(IrInterpreter.Call(Imported("function g() { return 2n * 3n; } export function f() { return g(); }").Module!, "f", []), Is.EqualTo(new System.Numerics.BigInteger(6)));
   }
 
   /// <summary>Test design 11: a variable declared without a value is assigned before every read, or the read is PLY1106.</summary>
@@ -197,35 +195,64 @@ public sealed class JavaScriptInferenceTests {
     Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "f", [0, false])), Is.EqualTo(expected));
   }
 
-  /// <summary>Test design 11: a BigInt that nothing bounds is PLY1103, at the expression without a bound.</summary>
-  [TestCase("return 2n * 3n;", "2n * 3n")]
-  [TestCase("return 2n + 3n;", "2n + 3n")]
-  [TestCase("return 2n & 3n;", "2n & 3n")]
-  [TestCase("return 2n << 3n;", "2n << 3n")]
-  [TestCase("return 2n >> 3n;", "2n >> 3n")]
-  [TestCase("return 2n / 3n;", "2n / 3n")]
-  [TestCase("return ~2n;", "~2n")]
-  [TestCase("let x = 2n; return -x;", "-x")]
-  [TestCase("let x = 2n; return x++;", "x++")]
-  [TestCase("let x = 2n; x++; return 1;", "x++")]
-  [TestCase("let x = 2n; x += 1n; return 1;", "x += 1n")]
-  [TestCase("let x = 2n; x = x * 3n; x = 5n; return 1;", "x * 3n")]
-  [TestCase("let x = -1n; x = 18446744073709551615n; return 1;", "18446744073709551615n")]
-  [TestCase("return 36893488147419103232n;", "36893488147419103232n")]
-  [TestCase("return -36893488147419103232n;", "-36893488147419103232n")]
-  [TestCase("return BigInt.asUintN(64, (2n * 3n) >> 1n);", "2n * 3n")]
-  [TestCase("return BigInt.asUintN(64, (2n * 3n) / 1n);", "2n * 3n")]
-  [TestCase("return 2n * 3n < 7n;", "2n * 3n")]
-  [TestCase("return 2n * a;", "2n * a")]
-  [TestCase("if (2n * 3n) return 1; return 0;", "2n * 3n")]
-  [TestCase("if (36893488147419103232n) return 1; return 0;", "36893488147419103232n")]
-  [TestCase("if (~2n) return 1; return 0;", "~2n")]
-  [TestCase("let x = 2n; if (-x) return 1; return 0;", "-x")]
-  public void BigIntWithoutABound_IsRefused(string body, string named) {
-    var source = $"function f(a) {{ {body} }}";
-    var refusal = Refusal(source);
-    Assert.That((refusal.Code, refusal.Message), Is.EqualTo((JavaScriptFrontend.NotBounded, $"the result of '{named}' has no bounded type")));
-    Assert.That(source[(refusal.Column - 1)..], Does.StartWith(named));
+  /// <summary>Test design 11: a BigInt that nothing bounds is an integer of any magnitude, computed as node computes it (#2383).</summary>
+  [TestCase("return 2n * 3n;", "6")]
+  [TestCase("return 2n + 3n;", "5")]
+  [TestCase("return 2n & 3n;", "2")]
+  [TestCase("return 2n << 3n;", "16")]
+  [TestCase("return 2n >> 3n;", "0")]
+  [TestCase("return -9n >> 1n;", "-5")]
+  [TestCase("return 2n / 3n;", "0")]
+  [TestCase("return -7n % 2n;", "-1")]
+  [TestCase("return ~2n;", "-3")]
+  [TestCase("let x = 2n; return -x;", "-2")]
+  [TestCase("let x = 2n; x += 1n; return x;", "3")]
+  [TestCase("let x = 2n; x = x * 3n; x = 5n; return x;", "5")]
+  [TestCase("let x = -1n; x = 18446744073709551615n; return x;", "18446744073709551615")]
+  [TestCase("return 36893488147419103232n;", "36893488147419103232")]
+  [TestCase("return -36893488147419103232n;", "-36893488147419103232")]
+  [TestCase("return 1n << 70n >> 68n;", "4")]
+  [TestCase("let n = 70n; return 1n << n;", "1180591620717411303424")]
+  [TestCase("return BigInt.asUintN(64, (2n * 3n) >> 1n);", "3")]
+  [TestCase("return BigInt.asUintN(64, (2n * 3n) / 1n);", "6")]
+  [TestCase("return BigInt.asUintN(64, (1n << 65n) / 3n);", "12297829382473034410")]
+  [TestCase("return BigInt.asUintN(64, (1n << 66n) >> 1n);", "0")]
+  [TestCase("return BigInt.asUintN(64, 1n << 64n);", "0")]
+  [TestCase("return BigInt.asUintN(64, 1n << -1n);", "0")]
+  [TestCase("let n = 3n; return BigInt.asUintN(64, 16n >> n);", "2")]
+  [TestCase("let x = 2n; return x++;", "2")]
+  [TestCase("let x = 2n; x++; return x;", "3")]
+  [TestCase("let x = 2n; return --x;", "1")]
+  [TestCase("return BigInt.asUintN(64, 18446744073709551615n / -1n);", "1")]
+  [TestCase("return 2n * 3n < 7n;", "True")]
+  [TestCase("return 36893488147419103232n > 18446744073709551615n;", "True")]
+  [TestCase("return 18446744073709551615n < -1n;", "False")]
+  [TestCase("if (2n * 3n) return 1; return 0;", "1")]
+  [TestCase("if (36893488147419103232n) return 1; return 0;", "1")]
+  [TestCase("if (~2n) return 1; return 0;", "1")]
+  [TestCase("let x = 2n; if (-x) return 1; return 0;", "1")]
+  [TestCase("return Number(1n << 70n);", "1.1805916207174113E+21")]
+  [TestCase("return BigInt(2 ** 70) >> 69n;", "2")]
+  [TestCase("return BigInt(BigInt(7));", "7")]
+  public void BigIntWithoutABound_IsArbitraryPrecision(string body, string expected) {
+    var module = Imported($"export function f() {{ {body} }}").Module!;
+    Assert.That(System.Convert.ToString(IrInterpreter.Call(module, "f", []), System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(expected));
+  }
+
+  /// <summary>Test design 11: the BigInts of no bound that stay refused, each at its expression (#2383).</summary>
+  [TestCase("return 2n * a;", "* on bigint and number")]
+  [TestCase("return 2n ** 3n;", "** on bigint and bigint")]
+  public void BigIntWithoutABound_OutsideTheSubset_IsRefused(string body, string named) {
+    var refusal = Refusal($"export function f(a) {{ {body} }}");
+    Assert.That((refusal.Code, refusal.Message), Is.EqualTo((JavaScriptFrontend.Unsupported, $"'{named}' is not supported yet")));
+  }
+
+  /// <summary>Test design 13: BigInt of a fraction is the RangeError JavaScript throws, which the import traps with (#2383).</summary>
+  [Test]
+  public void BigIntOfAFraction_Traps() {
+    var module = Imported("/** @param {number} a */ export function f(a) { return Number(BigInt(a / 2)); }").Module!;
+    Assert.That(IrInterpreter.Call(module, "f", [4.0]), Is.EqualTo(2.0));
+    Assert.That(() => IrInterpreter.Call(module, "f", [3.0]), Throws.InstanceOf<Exception>());
   }
 
   /// <summary>
@@ -349,7 +376,6 @@ public sealed class JavaScriptInferenceTests {
   /// <summary>What is no number and no table of numbers is no constant: its name is unknown to the functions; an operation is a computed variable of the module (#1410).</summary>
   [TestCase("const C = null;")]
   [TestCase("const C = new Map([1]);")]
-  [TestCase("const C = 36893488147419103232n;")]
   [TestCase("const { C } = { C: 1 };")]
   [TestCase("{ const C = 2; }")]
   [TestCase("(function () { const C = 1; if (true) { } })(); const C = 2;")]
