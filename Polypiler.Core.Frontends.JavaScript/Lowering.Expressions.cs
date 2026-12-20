@@ -578,6 +578,9 @@ internal sealed partial class Lowering {
   /// a copy of the list.
   /// </summary>
   private IrExpr ArrayFrom(CallExpression call, IrType? expected = null) {
+    if (types.LengthFrom(call) is var (length, callback))
+      return this.ArrayOfLength(call, length, callback, expected);
+
     if (call.Arguments is not [not SpreadElement and var source])
       throw this.Unsupported(call, $"Array.from with {call.Arguments.Count} arguments");
 
@@ -593,6 +596,38 @@ internal sealed partial class Lowering {
 
     var array = this.Spread([new SpreadElement(source) { Range = source.Range, Location = source.Location }], type.Element!, true);
     return type.IsList ? ListOp(IrCollectionOp.ListFromArray, type, array) : array;
+  }
+
+  /// <summary>
+  /// <c>Array.from({ length: n }, f)</c> (#2392): a new array of <c>n</c> elements, <c>f(undefined, i)</c> the
+  /// element at <c>i</c>, in the type of the place it goes to where every result fits it. A length that is no
+  /// 32-bit integer, a callback that reads the <c>undefined</c> element or takes more, and a result that does
+  /// not fit the place are refused.
+  /// </summary>
+  private IrExpr ArrayOfLength(CallExpression call, Node length, Node given, IrType? expected) {
+    if (types.Of(length) is not { IsInteger: true } count || !count.Within(IrType.I32))
+      throw this.Unsupported(length, $"Array.from of a length of {types.Of(length).Describe()}, not a 32-bit integer");
+
+    if (types.Of(given).Kind != JsKind.Function)
+      throw this.Unsupported(given, $"{types.Text(given)} as the callback of Array.from, which is no function of the file");
+
+    var callback = this.Expression(given);
+    var signature = callback.Type.Signature!;
+    if (signature.Parameters.Count > 2)
+      throw this.Unsupported(given, "a callback of Array.from with more than 2 parameters");
+
+    if (types.ReadsElement(call))
+      throw this.Unsupported(given, "a callback of Array.from that reads its first parameter, the undefined element");
+
+    var result = expected ?? this.Storable(types.Of(call), call);
+    var returned = types.Of(call).Element!;
+    if (!ArrayCallbacks.Converts(signature.Result, result.Element!)
+        || (signature.Result != result.Element && result.Element!.IsInteger && !(returned.IsExactInteger && returned.Within(result.Element))))
+      throw this.Unsupported(given, $"a callback of Array.from that returns {JsType.Spell(signature.Result)} where {JsType.Spell(result.Element!)} is expected");
+
+    var name = this.CallbackName("from");
+    this.Callbacks.Add(ArrayCallbacks.BuildFrom(name, callback.Type, result));
+    return new IrCall(name, result, [this.Value(length, IrType.I32), callback]);
   }
 
   /// <summary>

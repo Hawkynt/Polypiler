@@ -70,7 +70,7 @@ internal sealed partial class TypeInference {
       default:
         var call = (CallExpression)flow.Source!;
         var callee = (MemberExpression)call.Callee;
-        if (this.CallbackCall(call) is not null)
+        if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 
         return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && type.Member(MemberKind.Method, name) is { } method

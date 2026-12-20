@@ -789,6 +789,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       for (var index = 0; index < call.Arguments.Count; ++index)
         model.Flows.Add(new Flow(FlowKind.MethodArgument, call.Arguments[index], null, null, index, call));
 
+    // The callback of Array.from({ length: n }, f) takes the element and the index, which only the types say (#2392).
+    if (builtin == "Array.from" && call.Arguments.Count == 2)
+      model.Flows.Add(new Flow(FlowKind.MethodArgument, call.Arguments[1], null, null, 1, call));
+
     // A call of anything else that is no method is a call of a function value, whose functions the types say;
     // so is a call of a field that holds one, this._f(x), which only the types tell from a method (#1408).
     if (builtin is null && this.Callee(call.Callee) is null)
