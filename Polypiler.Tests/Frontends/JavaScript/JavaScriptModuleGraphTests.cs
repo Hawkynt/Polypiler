@@ -138,6 +138,28 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// A top-level <c>require('./x.js');</c> statement of a CommonJS file (#2439), of which the KAT harness writes a file to translate
+  /// a mode with the cipher it names: the file is linked for what it does when it is loaded, in order, and so registers what it registers.
+  /// Happy path and boundaries: one file, two files, the same file twice; a required file that is no module is refused.
+  /// </summary>
+  [TestCase("require('./plugin');\n", 2.0)]
+  [TestCase("require('./plugin');\nrequire('./other.js');\n", 3.0)]
+  [TestCase("require('./plugin');\nrequire('./plugin');\nrequire('./other');\n", 3.0)]
+  public void FileOfRequiresOnly_LinksEveryFileForItsEffects(string entry, double expected) {
+    var module = Imported("entry.js",
+      ("entry.js", "const Reg = require('./reg');\n" + entry + "function f() { return Reg.count(); }\n"),
+      ("plugin.js", Factory("Reg", "require('./reg')", "  Reg.add(5);\n  Reg.add(6);\n  return {};")),
+      ("other.js", Factory("Reg", "require('./reg')", "  Reg.add(7);\n  return {};")),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>Error path: a file of requires that names a file that is no module refuses it, as any require does.</summary>
+  [Test]
+  public void FileOfRequiresOnly_OfAFileThatIsNoModule_IsRefused()
+    => Assert.That(Refusal("entry.js", ("entry.js", "require('./plain');\n"), ("plain.js", "function g() { return 1; }\n")).Message, Does.Contain("which is no module"));
+
   /// <summary>Error path: a value a function of the factory requires stays refused (#2409 loads files for their effect only).</summary>
   [Test]
   public void ValueRequiredInsideTheFactory_IsRefused() {
