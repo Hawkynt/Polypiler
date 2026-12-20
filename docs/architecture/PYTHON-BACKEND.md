@@ -182,3 +182,25 @@ repository's architecture is followed:
   point the interpreter, which runs the same portable implementations) and with the IR interpreter.
   The driver maps the built-in exceptions back to the traps. Where the interpreter on the host is not
   the pinned one, the tests are inconclusive; with `POLYPILER_REQUIRE_TOOLCHAINS=1`, as in CI, they fail.
+
+## Cipher known-answer tests
+
+`polypiler-tooling cipher kat --targets python` ([#2433](https://github.com/Hawkynt/Polypiler/issues/2433))
+translates a Cipher algorithm file with `--to python` into `src/`, writes the driver `kat.py` and the
+vectors `kats.json` beside it and runs `python3 -I -X utf8 -B kat.py` on the pinned CPython. Python
+reflects, so the driver is one fixed script (`Templates/kat.py.txt`) rather than generated code: it
+imports every module of `src/`, finds the registry - a list in a module's globals holding an object
+whose `name` is the algorithm's - and runs each vector:
+
+| What the vector does | What the driver uses |
+| --- | --- |
+| `CreateInstance(isInverse)` | the method `create_instance` of the algorithm |
+| call a method, `Feed`, `Result` | the method of the same name in `snake_case`; each recorded value converted to the type its parameter annotation states (`int`, `float`, `bool`, `str`, `bytes`, `list[...]`, `tuple[...]`), a fraction where an integer is taken failing the vector |
+| set a property | the property of that name, or `name_<n>` where the backend renamed it beside a field, else the attribute |
+
+It writes one line of `results.jsonl` per vector as it goes, so a run that times out keeps the
+vectors it finished. A failing comparison names the first differing byte, an exception of the
+translation its type, message and the deepest frame in `src/`, a translation that does not import
+Python's error with its file and line. `CipherKatPythonTests` (layer `pyperl`) checks
+`checksum/adler.js` (11 of 11), `hash/sha3.js` (15 of 15), `block/rijndael.js` (9 of 9) and
+`compression/lzf.js` (11 of 11).
