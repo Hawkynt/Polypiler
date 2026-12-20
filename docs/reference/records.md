@@ -109,8 +109,9 @@ class both reach is no record: the literals of that shape are objects of a class
 | `x instanceof C` where `x` may be such a literal | `IrTypeTest` of `C` and not of any class made for literals below it: false for a literal | supported for a variable |
 | `Object.keys(o)` of a value that may be such a literal | the keys of the class `o` is of: the literal's in its order, otherwise the fields base first; a loop over them is written once per class | supported for a variable |
 | `r[key] = o[key]` in a loop over `Object.keys(o)`, of keys `C` lacks, where `r` is a `const` of one `new C(…)` | the `new` makes an object of a class `CExtended` derived from `C`, with the keys copied as fields - one per list of keys, chosen by the class of `o`: a genuine `C` | supported where `o` is a `const` or a parameter never assigned and every key is copied on every pass |
+| literals of different keys at one place that meets objects of `C`, as vectors a few of which add `rounds` or `seed` (#2406) | each literal an object of the class made for its own keys, as it would be alone, not one class of all the keys; the place holds objects of the nearest class they derive from | supported |
 | one shape whose key holds values of two kinds | — | `PLY1105` |
-| a literal meeting a class of the library (`Error`) or of a frozen object | — | `PLY1105` |
+| a literal meeting a class of the library (`Error`) or of a frozen object, or whose keys met objects of an unrelated class at another place | — | `PLY1105` |
 | `instanceof` or `Object.keys` of an expression that may be such a literal and is no variable; keys copied from a variable assigned again, or only under a condition | — | `PLY1102` naming it |
 
 ### JSDoc typedef records (#1409)
