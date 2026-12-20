@@ -124,6 +124,8 @@ public static partial class RustEmitter {
       IrFunctionRef reference => this.FunctionReference(reference),
       IrBoundMethod bound => this.BoundMethod(bound),
       IrNull { Type.IsFunction: true } => new RsPath("None") { Type = expression.Type },
+      IrNull { Type.IsCollection: true } when this.IsNullableCollection(expression.Type) => new RsPath("None") { Type = expression.Type },
+      IrIsNull test when this.IsNullableCollection(test.Value.Type) => this.CollectionIsNull(test.Value, false),
       IrReferenceEquals equality when equality.Left.Type.IsFunction || equality.Right.Type.IsFunction => this.FunctionEquals(equality.Left, equality.Right),
       // An array or a list is held by value and cloned where it is copied: it has no identity to compare (#2421).
       IrReferenceEquals { Left: not IrNull, Right: not IrNull } equality when equality.Left.Type.IsArray || equality.Left.Type.IsList => this.Refuse("the identity of an array or a list"),
@@ -274,6 +276,8 @@ public static partial class RustEmitter {
           return this.ArrayIsNull(test.Value, true);
         case IrIsNull { Value.Type.IsString: true } test:
           return this.StringIsNull(test.Value, true);
+        case IrIsNull test when this.IsNullableCollection(test.Value.Type):
+          return this.CollectionIsNull(test.Value, true);
         case IrConst { Type.Kind: IrTypeKind.Bool } constant:
           return Literal(new IrConst(IrType.Bool, constant.Value == 0 ? 1 : 0));
         case IrTypeTest test when test.Value.Type.IsAssignableTo(test.Target) && this.MayBeNull(test.Value):

@@ -13,6 +13,12 @@ public static partial class RustEmitter {
     private HashSet<IrType> _sharedCollections = [];
 
     /// <summary>
+    /// The shared collection types the module gives <c>null</c> or tests for it (#2448): their values are
+    /// <c>Option&lt;Rc&lt;RefCell&lt;Vec&lt;…&gt;&gt;&gt;&gt;</c> everywhere, <c>None</c> the null of the source.
+    /// </summary>
+    private HashSet<IrType> _nullableCollections = [];
+
+    /// <summary>
     /// Finds the collection types a module shares (#1422). A collection of .NET is an object: a field, a
     /// global, an element of another collection or an array, an optional value or a function value that
     /// holds one hands on the same collection to everyone who reads it, and a change through any of them
@@ -64,6 +70,20 @@ public static partial class RustEmitter {
       foreach (var global in module.Globals)
         Mark(global.Type);
 
+      // A collection type that may be null is shared: null is a value of the reference, which a vector a variable owns has not.
+      var nullable = new HashSet<IrType>();
+      foreach (var node in module.Functions.SelectMany(function => IrTree.Nodes(function.Body))) {
+        var type = node switch {
+          IrNull { Type.IsCollection: true } empty => empty.Type,
+          IrIsNull { Value.Type.IsCollection: true } test => test.Value.Type,
+          _ => null
+        };
+        if (type is not null && nullable.Add(type))
+          Mark(type);
+      }
+
+      this._nullableCollections = nullable;
+
       foreach (var function in module.Functions) {
         foreach (var local in function.Parameters.Concat(function.Locals))
           Inside(local.Type);
@@ -78,18 +98,28 @@ public static partial class RustEmitter {
     /// <summary>Whether values of a type are shared collections.</summary>
     private bool IsSharedCollection(IrType type) => type.IsCollection && this._sharedCollections.Contains(type);
 
-    /// <summary>The Rust type of a shared collection: <c>Rc&lt;RefCell&lt;Vec&lt;T&gt;&gt;&gt;</c>.</summary>
+    /// <summary>Whether values of a type are shared collections that may be null: <c>Option&lt;Rc&lt;RefCell&lt;Vec&lt;T&gt;&gt;&gt;&gt;</c>.</summary>
+    private bool IsNullableCollection(IrType type) => this._nullableCollections.Contains(type);
+
+    /// <summary>The Rust type of a shared collection: <c>Rc&lt;RefCell&lt;Vec&lt;T&gt;&gt;&gt;</c>, in an <c>Option</c> where it may be null.</summary>
     private string SharedCollectionType(IrType type) {
       this._uses.Add("std::rc::Rc");
       this._uses.Add("std::cell::RefCell");
-      return $"Rc<RefCell<{this.VectorType(type)}>>";
+      var shared = $"Rc<RefCell<{this.VectorType(type)}>>";
+      return this.IsNullableCollection(type) ? $"Option<{shared}>" : shared;
     }
 
-    /// <summary>A new shared collection around a vector: <c>Rc::new(RefCell::new(v))</c>.</summary>
+    /// <summary>A new shared collection around a vector: <c>Rc::new(RefCell::new(v))</c>, <c>Some</c> of it where the type may be null.</summary>
     private RsExpression SharedCollection(RsExpression vector, IrType type) {
       this.SharedCollectionType(type);
-      return new RsCall(new RsPath("Rc::new"), [new RsCall(new RsPath("RefCell::new"), [vector])]) { Type = type };
+      RsExpression made = new RsCall(new RsPath("Rc::new"), [new RsCall(new RsPath("RefCell::new"), [vector])]) { Type = type };
+      return this.IsNullableCollection(type) ? new RsCall(new RsPath("Some"), [made]) { Type = type } : made;
     }
+
+    /// <summary>A test of a collection that may be null: <c>c.is_none()</c>, or <c>c.is_some()</c> negated.</summary>
+    private RsExpression CollectionIsNull(IrExpr collection, bool negated)
+      => new RsMethodCall(this.Operand(collection is IrLocalRef reference ? new RsPath(this._locals[reference.Local]) { Type = collection.Type } : this.Expression(collection), 15),
+        negated ? "is_some" : "is_none", []) { Type = IrType.Bool };
 
     /// <summary>
     /// An element of a list made of its elements, <c>vec![a, b]</c>, whose type nothing around it says:
@@ -144,10 +174,14 @@ public static partial class RustEmitter {
     private RsExpression LockedCopy(IrGlobal global) => this.WithLocked(global, table => new RsMethodCall(table, "to_vec", []) { Type = global.Type });
 
     /// <summary>The <c>Rc</c> of a shared collection where an operation borrows it: a variable as it is, any other value as it is made.</summary>
-    private RsExpression SharedHolder(IrExpr collection) => collection switch {
-      IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = collection.Type },
-      _ => this.Operand(this.Expression(collection), 15)
-    };
+    private RsExpression SharedHolder(IrExpr collection) {
+      RsExpression holder = collection switch {
+        IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = collection.Type },
+        _ => this.Operand(this.Expression(collection), 15)
+      };
+      // A collection that may be null is used as one, which traps with NullReference on null.
+      return this.IsNullableCollection(collection.Type) ? this.Operand(this.NonNull(holder), 15) : holder;
+    }
 
     /// <summary>The vector of a shared collection for one operation: <c>c.borrow()</c>, or <c>c.borrow_mut()</c> where it changes it.</summary>
     private RsExpression SharedVector(IrExpr collection, bool mutable)
@@ -155,6 +189,8 @@ public static partial class RustEmitter {
 
     /// <summary>A shared collection where a place takes it: a variable's <c>Rc</c> cloned, any other value as it is.</summary>
     private RsExpression SharedCollectionValue(IrExpr value) => value switch {
+      IrNull => new RsPath("None") { Type = value.Type },
+      IrLocalRef reference when this.IsNullableCollection(value.Type) => new RsMethodCall(new RsPath(this._locals[reference.Local]) { Type = value.Type }, "clone", []) { Type = value.Type },
       IrLocalRef reference => this.Cloned(new RsReference(false, new RsPath(this._locals[reference.Local]) { Type = value.Type })),
       IrConditional choice => this.Choice(choice, this.SharedCollectionValue),
       _ => this.Expression(value)

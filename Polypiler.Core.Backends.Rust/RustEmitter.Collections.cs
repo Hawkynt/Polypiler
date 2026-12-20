@@ -405,9 +405,7 @@ public static partial class RustEmitter {
         return;
       }
 
-      RsExpression place = new RsPath(this._locals[local]) { Type = collection.Type };
-      if (this.IsSharedCollection(collection.Type))
-        place = new RsMethodCall(place, "borrow", []) { Type = collection.Type };
+      RsExpression place = this.IsSharedCollection(collection.Type) ? this.SharedVector(collection, false) : new RsPath(this._locals[local]) { Type = collection.Type };
       var iterated = (RsExpression)new RsMethodCall(place, "iter", []);
       if (!collection.Type.IsList)
         iterated = new RsMethodCall(iterated, "flatten", []);
