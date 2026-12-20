@@ -120,6 +120,22 @@ public sealed class JavaScriptModuleGraphTests {
   }
 
   /// <summary>
+  /// A file the wrapper requires into a name it never gives the factory (#2446), as <c>hash/mdc2.js</c> binds
+  /// <c>block/des.js</c> to <c>desModule</c> and finds DES by name: it is linked before the module for its effects.
+  /// Equivalence classes: <c>const</c>, <c>let</c> and <c>var</c>.
+  /// </summary>
+  [TestCase("const")]
+  [TestCase("let")]
+  [TestCase("var")]
+  public void FileTheWrapperBindsToAnUnusedName_IsLinkedBeforeTheModule(string declaration) {
+    var module = Imported("a.js",
+      ("a.js", Factory("Reg", "require('./reg')", "  function f() { return Reg.count(); }\n  return { f };").Replace("module.exports = factory(", declaration + " unused = require('./plugin');\n        module.exports = factory(", StringComparison.Ordinal)),
+      ("plugin.js", Factory("Reg", "require('./reg')", "  Reg.add(5);\n  Reg.add(6);\n  return {};")),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(2.0));
+  }
+
+  /// <summary>
   /// A file the factory requires for its effect from a guarded block (#2409), as <c>crypto/aeswrap.js</c>
   /// loads <c>block/rijndael.js</c> where the cipher it looks up is not registered yet: the file is linked
   /// before the module, the call is gone and <c>typeof require</c> is <c>"function"</c>. Happy path and
