@@ -81,6 +81,11 @@ public sealed record KMember(KExpression Receiver, string Name, bool Safe) : KEx
 /// <param name="Trailing">The lambda after the parentheses, or <see langword="null"/>.</param>
 public sealed record KCall(KExpression Callee, IReadOnlyList<KExpression> Arguments, KLambda? Trailing) : KExpression;
 
+/// <summary>A named argument of a call, <c>name = value</c>.</summary>
+/// <param name="Name">The name of the parameter.</param>
+/// <param name="Value">The value.</param>
+public sealed record KNamedArgument(string Name, KExpression Value) : KExpression;
+
 /// <summary><c>receiver[index]</c>.</summary>
 /// <param name="Receiver">The indexed value.</param>
 /// <param name="Index">The index.</param>

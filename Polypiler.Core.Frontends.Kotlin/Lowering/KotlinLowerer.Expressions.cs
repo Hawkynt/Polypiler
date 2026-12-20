@@ -84,6 +84,8 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Type, expression, "null is outside the imported subset: it has no nullable types");
       case KLambda:
         throw Refuse(KotlinFrontend.Function, expression, "a lambda is outside the imported subset where it is no argument of IntArray(n) or repeat");
+      case KNamedArgument named:
+        throw Refuse(KotlinFrontend.Function, named, $"the named argument '{named.Name}' of a function of the library is outside the imported subset");
       default:
         throw Refuse(KotlinFrontend.Scalar, expression, $"the expression '{expression.GetType().Name[1..]}' is outside the imported subset");
     }

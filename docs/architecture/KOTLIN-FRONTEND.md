@@ -62,7 +62,8 @@ properties and the bodies - with Kotlin's meaning:
 | `for (x in a..b)`, `until`, `..<`, `downTo`, `step`, `indices`, arrays, strings | an IR `for` over a counter that never steps past the last element, so that a range ending at `Int.MAX_VALUE` ends; the bounds and the step evaluated once; a step that is not positive throws `IllegalArgumentException` |
 | `break@label`, `continue@label` | a flag of the target loop and a `break`; after every inner loop the flags are tested |
 | `repeat(n) { … }`, `require`, `check`, `error`, `throw` of the standard exceptions | a counted loop, a test that throws `IllegalArgumentException` or `IllegalStateException` (the IR's `ArgumentException`, `InvalidOperationException`), the throw |
-| top-level `fun` | a function, public unless `private`; an expression body the return of its value; defaults filled at the calls; overloads named by their parameter types |
+| top-level `fun` | a function, public unless `private`; an expression body the return of its value; defaults filled at the calls, lowered where their function is declared with the earlier parameters bound to the call's values; overloads named by their parameter types |
+| named arguments `f(b = 1, a = g())`, trailing commas | the arguments matched to the parameters by name, after positional ones in their places; evaluated in the order they stand in - where that is not the order of the parameters, or a default reads another parameter, each into a temporary first (#2346) |
 | `const val`, `val` of constants or of an array of constants nothing writes or passes on | a constant of the module, a table |
 | any other top-level `val`, `var` | a global |
 | `IntArray(n) { i -> … }` | a new array and a loop before the statement |
@@ -82,11 +83,11 @@ properties and the bodies - with Kotlin's meaning:
 
 | Code | Family |
 | --- | --- |
-| [PLY1600](../errors/PLY1600.md) | a syntax error, and syntax outside the subset: generic and extension functions, `vararg`, named and spread arguments, destructuring, `object` expressions, `super`, `try`, a `when` subject that declares a variable, a type test in `when`, function types |
+| [PLY1600](../errors/PLY1600.md) | a syntax error, and syntax outside the subset: generic and extension functions, `vararg`, spread arguments, destructuring, `object` expressions, `super`, `try`, a `when` subject that declares a variable, a type test in `when`, function types |
 | [PLY1601](../errors/PLY1601.md) | an operator or conversion Kotlin does not have (signed with unsigned, a narrowing compound assignment), `as`, `is`, `!!` |
 | [PLY1610](../errors/PLY1610.md) | control flow outside the subset: a missing `else` of a value, a function that can reach its end without a return, a jump without its loop, a loop over anything but a range, an array or a string |
 | [PLY1620](../errors/PLY1620.md) | arrays and strings: unsigned and Boolean arrays, the members not listed above, the text of a floating-point number |
-| [PLY1630](../errors/PLY1630.md) | functions and names: undeclared names and functions, local functions, lambdas outside `IntArray(n) { … }` and `repeat`, a `val` reassigned |
+| [PLY1630](../errors/PLY1630.md) | functions and names: undeclared names and functions, a named argument of no parameter, given twice, before a positional one out of its place or of a function of the library, local functions, lambdas outside `IntArray(n) { … }` and `repeat`, a `val` reassigned |
 | [PLY1640](../errors/PLY1640.md) | declared types: data classes, enums, interfaces, type aliases, open, abstract and generic classes, supertypes, secondary constructors, custom setters, an object used as a value or a type, annotations that change what a program computes (`@Synchronized`, `@Volatile`), nullable types, `null`, safe calls and the elvis operator |
 
 ## Verification

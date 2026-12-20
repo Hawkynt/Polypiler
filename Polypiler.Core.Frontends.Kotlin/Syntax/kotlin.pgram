@@ -21,7 +21,7 @@
 #     and 'else' stand at the start of a line.
 #   - Constructs outside the imported subset are refused with the message the frontend has always
 #     raised: a generic function, an extension function, a vararg parameter, a function type, a
-#     destructuring for loop, named and spread arguments, a type test in when, an object, a super or a
+#     destructuring for loop, spread arguments, a type test in when, an object, a super or a
 #     try expression; an interface or type alias becomes a KUnsupportedDeclaration named by its
 #     keyword, and a secondary constructor one of its class, read as far as is needed to skip it.
 #     Classes and objects are read whole (KClass, KObject), the lowering deciding what of them it takes.
@@ -94,7 +94,7 @@ Function[KFunction]:
     | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At } }
     | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, r, b, null) { At = at.At } }
 
-Params[List<KParameter>]: ')' { [] } | ps=ParamSeq &&')' { ps }
+Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { ps }
 ParamSeq[List<KParameter>]: p=&&(Param) ps=(',' !')' q=&&(Param) { q })* { Gathered(p, ps) }
 Param[KParameter]:
     | at=HERE an=Annotations ?at_vararg { throw new KotlinSyntaxException("a vararg parameter is outside the imported subset", at.At) }
@@ -235,10 +235,10 @@ PostfixSuffix[object]:
     | ?same_line t='[' e=&&(Expression) &&']' { this.Replace(new KIndex(this.Top(), e) { At = t.At }) }
     | ?same_line t=('++' | '--' | '!!') { this.Replace(new KPostfix(this.Top(), t.Text) { At = t.At }) }
 
-Arguments[List<KExpression>]: ')' { [] } | a=ArgSeq &&')' { a }
+Arguments[List<KExpression>]: ')' { [] } | a=ArgSeq tc=[','] &&')' { a }
 ArgSeq[List<KExpression>]: a0=&&(Argument) a=(',' !')' x=&&(Argument) { x })* { Gathered(a0, a) }
 Argument[KExpression]:
-    | ?named_arg_ahead t=&&(NAME) { throw new KotlinSyntaxException($"the named argument '{t.Text}' is outside the imported subset", t.At) }
+    | ?named_arg_ahead n=NAME '=' e=&&(Expression) { new KNamedArgument(n.Text, e) { At = n.At } }
     | t='*' { throw new KotlinSyntaxException("a spread argument is outside the imported subset", t.At) }
     | e=&&(Expression) { e }
 

@@ -215,32 +215,102 @@ internal sealed partial class KotlinLowerer {
   private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
     var candidates = overloads.Where(candidate => candidate.Parameters.Count >= call.Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
-    if (candidates is [var only] && this.Arguments(only, call, strict: true) is { } fitting)
-      return this.Invoke(only, receiver, fitting, call);
+    if (candidates is [var only] && this.Arguments(only, call, receiver, strict: true) is { } fitting)
+      return this.Invoke(only, fitting.Receiver, fitting.Values, call);
 
     foreach (var signature in candidates)
-      if (this.Probe(() => this.Arguments(signature, call)) is not null)
-        return this.Invoke(signature, receiver, this.Arguments(signature, call)!, call);
+      if (this.Probe(() => this.Arguments(signature, call, receiver)) is not null) {
+        var arguments = this.Arguments(signature, call, receiver)!.Value;
+        return this.Invoke(signature, arguments.Receiver, arguments.Values, call);
+      }
 
     throw Refuse(KotlinFrontend.Function, call, $"no function '{name}' takes these {call.Arguments.Count} arguments");
   }
 
-  /// <summary>The arguments of a call of a signature, or <see langword="null"/> where they do not fit it.</summary>
-  private List<IrExpr>? Arguments(Signature signature, KCall call, bool strict = false) {
-    var arguments = new List<IrExpr>();
-    for (var index = 0; index < signature.Parameters.Count; ++index) {
-      var argument = index < call.Arguments.Count ? call.Arguments[index] : signature.Defaults[index];
-      if (argument is null)
-        return null;
+  /// <summary>
+  /// The arguments of a call of a signature in the order of its parameters, and the receiver to call
+  /// it on; <see langword="null"/> where they do not fit it. The arguments are evaluated in the order
+  /// they stand in, as Kotlin does: where named ones stand out of the order of the parameters, or a
+  /// default reads another parameter, each into a temporary first. A default is lowered where its
+  /// function is declared, its parameters and receiver bound to the call's.
+  /// </summary>
+  private (List<IrExpr> Values, IrExpr? Receiver)? Arguments(Signature signature, KCall call, IrExpr? receiver, bool strict = false) {
+    var parameters = signature.Declaration.Parameters;
+    var given = new KExpression?[signature.Parameters.Count];
+    var order = new List<int>();
+    for (var position = 0; position < call.Arguments.Count; ++position) {
+      var argument = call.Arguments[position];
+      var index = position;
+      if (argument is KNamedArgument named) {
+        index = Enumerable.Range(0, parameters.Count).FirstOrDefault(candidate => parameters[candidate].Name == named.Name, -1);
+        if (index < 0)
+          return strict ? throw Refuse(KotlinFrontend.Function, named, $"'{signature.Name}' has no parameter '{named.Name}'") : null;
 
-      try {
-        arguments.Add(this.Coerce(this.Expression(argument, signature.Parameters[index]), signature.Parameters[index], argument));
-      } catch (KotlinRefusal) when (!strict) {
-        return null;
+        if (given[index] is not null)
+          throw Refuse(KotlinFrontend.Function, named, $"the argument '{named.Name}' is given twice");
+
+        argument = named.Value;
+      } else if (order.Where((target, at) => target != at).Any()) {
+        throw Refuse(KotlinFrontend.Function, argument, "a positional argument after a named one out of its place");
       }
+
+      given[index] = argument;
+      order.Add(index);
     }
 
-    return arguments;
+    for (var index = 0; index < given.Length; ++index)
+      if (given[index] is null && signature.Defaults[index] is null)
+        return null;
+
+    var defaults = Enumerable.Range(0, given.Length).Where(index => given[index] is null).ToList();
+    var readers = defaults.Any(index => KotlinAstWalker.Descendants(signature.Defaults[index]!).Any(pair => pair.Node is KName or KCall) || signature.Defaults[index] is KName or KCall);
+    var temporaries = readers || order.Where((target, at) => target != at).Any();
+    try {
+      if (temporaries && receiver is not null)
+        receiver = this.Once(receiver, "receiver");
+
+      var values = new IrExpr?[given.Length];
+      foreach (var index in order) {
+        var value = this.Coerce(this.Expression(given[index]!, signature.Parameters[index]), signature.Parameters[index], given[index]!);
+        values[index] = temporaries ? this.Once(value, parameters[index].Name) : value;
+      }
+
+      foreach (var index in defaults)
+        values[index] = this.Default(signature, index, values, receiver);
+
+      return ([.. values.Select(value => value!)], receiver);
+    } catch (KotlinRefusal) when (!strict) {
+      return null;
+    }
+  }
+
+  /// <summary>A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values, <c>this</c> its receiver.</summary>
+  private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver) {
+    var (container, self, scope) = (this._container, this._this, this._scope);
+    this._container = signature.Owner;
+    this._this = receiver is IrLocalRef { Local: var local } ? local : null;
+    this._scope = new Names(null);
+    try {
+      var initial = signature.Defaults[index]!;
+      var read = KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
+      for (var earlier = 0; earlier < index; ++earlier)
+        if (read.Contains(signature.Declaration.Parameters[earlier].Name))
+          this.Scope.Add(signature.Declaration.Parameters[earlier].Name, new Variable(this.Bound(values[earlier]!, signature.Declaration.Parameters[earlier].Name), false));
+
+      return this.Coerce(this.Expression(initial, signature.Parameters[index]), signature.Parameters[index], initial);
+    } finally {
+      (this._container, this._this, this._scope) = (container, self, scope);
+    }
+  }
+
+  /// <summary>The local a value is: a variable as it is, any other value in a temporary.</summary>
+  private IrLocal Bound(IrExpr value, string name) {
+    if (value is IrLocalRef { Local: var local })
+      return local;
+
+    var temporary = this.NewLocal(name, value.Type);
+    this._pending.Add(new IrDeclare(temporary, value));
+    return temporary;
   }
 
   /// <summary>
