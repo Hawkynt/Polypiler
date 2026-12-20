@@ -378,7 +378,7 @@ internal sealed class PbLexer {
     }
   }
 
-  /// <summary>A radix literal at a position: <c>&amp;H</c> hexadecimal, <c>&amp;O</c> or <c>&amp;</c> octal, <c>&amp;B</c> binary; its length, value and the bits its digits span.</summary>
+  /// <summary>A radix literal at a position: <c>&amp;H</c> hexadecimal, <c>&amp;O</c> or <c>&amp;</c> octal, <c>&amp;B</c> binary; its length, value and the bits that pick its type.</summary>
   private static (int Length, long Value, int Bits)? Radix(string line, int at) {
     if (at + 1 >= line.Length)
       return null;
@@ -404,7 +404,13 @@ internal sealed class PbLexer {
     ulong value = 0;
     foreach (var digit in line[start..end])
       value = unchecked(value * (ulong)radix + (ulong)DigitValue(digit));
-    var bits = (end - start) * radix switch { 16 => 4, 8 => 3, _ => 1 };
+    // Without a leading zero the value's bit length picks the type and the value is read signed at it
+    // (&HFFFF and &O177777 are the INTEGER -1); a leading zero reads it unsigned, widened to the
+    // narrowest type it fits (&H0FFFF is the LONG 65535), as PB-Compiler's lexer reads it
+    // (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Syntax/Lexer.cs; LGPL-3.0-or-later)
+    var bits = line[start] == '0'
+      ? value <= 0x7FFF ? 15 : value <= 0x7FFFFFFF ? 31 : 64
+      : 64 - System.Numerics.BitOperations.LeadingZeroCount(value);
     return (end - at, (long)value, bits);
   }
 

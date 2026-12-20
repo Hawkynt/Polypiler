@@ -31,8 +31,9 @@ beside it, is refused with PLY1201.
 Ctrl+Z at the end, evaluates `$IF`/`$ELSEIF`/`$ELSE`/`$ENDIF` over the equates defined so far (`%NAME =
 constant`), reads `$INCLUDE` files and the sources of `$LINK` units up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
 items of `DATA` and the text of inline assembler raw. Names carry their type suffix (`%`, `&`, `&&`,
-`?`, `??`, `???`, `!`, `#`, `##`, `@`, `@@`, `$`); `&H`, `&O`, `&B` and `&` literals carry the number of
-bits their digits span, which picks their type: `&HFFFF` is the `INTEGER` -1.
+`?`, `??`, `???`, `!`, `#`, `##`, `@`, `@@`, `$`); `&H`, `&O`, `&B` and `&` literals take the
+narrowest type the bit length of their value fits and are read signed at it, so `&HFFFF` and `&O177777`
+are the `INTEGER` -1; a leading zero reads one unsigned, `&H0FFFF` being the `LONG` 65535.
 
 The parser is generated from `Parsing/powerbasic.pgram` ([ADR 1000](../adr/1000-grammar-described-frontends.md),
 [grammars](GRAMMARS.md)); `Parsing/PbParser.cs` holds its hooks, its nodes and its messages. A

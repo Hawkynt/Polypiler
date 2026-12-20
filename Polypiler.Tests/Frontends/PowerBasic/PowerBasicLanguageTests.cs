@@ -15,6 +15,7 @@ public sealed class PowerBasicLanguageTests {
     new object[] { "PRINT 1 + _\n  2\nPRINT \"a_\" ' _\nREM x\nPRINT 3 : REM y\n", " 3 \na_\n 3 \n" },
     new object[] { "PRINT \"it's\"; 2 ' note\n", "it's 2 \n" },
     new object[] { "PRINT &HFF; &H7FFF; &HFFFF; &H8000&; &O777; &B1111; &17\n", " 255  32767 -1  32768  511  15  15 \n" },
+    new object[] { "PRINT &O177777; &O0177777; &O377777; &H0FFFF; &H00FF + 32767; &H0FFFFFFFF; &H1FFFF; &H0\n", "-1  65535  131071  65535  33022  4294967295  131071  0 \n" },
     new object[] { "PRINT 1#; 2.5##; 3@; 4@@; 5&&; 6?; 7??; 8???; 9!; 10%; 11&\n", " 1  2.5  3  4  5  6  7  8  9  10  11 \n" },
     new object[] { "PRINT 1.5E3; 1.5D3; 2E-3; .5; 5.; 1E+2\n", " 1500  1500  .002  .5  5  100 \n" },
     new object[] { "FOR i = 1 TO 2 : FOR j = 1 TO 2 : PRINT i; j; : NEXT j, i\n", " 1  1  1  2  2  1  2  2 " },
