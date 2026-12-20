@@ -242,6 +242,8 @@ PostfixSuffix[object]:
     | ?same_line ?fold_is_name_or_member l=Lambda { this.Replace(new KCall(this.Top(), [], l) { At = l.At }) }
     | ?same_line t='[' e=&&(Expression) &&']' { this.Replace(new KIndex(this.Top(), e) { At = t.At }) }
     | ?same_line t=('++' | '--' | '!!') { this.Replace(new KPostfix(this.Top(), t.Text) { At = t.At }) }
+    | ?same_line t='::' n=&&(ReferenceName) { this.Replace(new KReference(this.Top(), n.Text) { At = t.At }) }
+ReferenceName[KToken]: n=NAME { n } | n='class' { n }
 
 Arguments[List<KExpression>]: ')' { [] } | a=ArgSeq tc=[','] &&')' { a }
 ArgSeq[List<KExpression>]: a0=&&(Argument) a=(',' !')' x=&&(Argument) { x })* { Gathered(a0, a) }
@@ -268,6 +270,7 @@ Primary[KExpression]:
     | JumpExpression
     | t=('object' | 'super' | 'try') { throw new KotlinSyntaxException($"'{t.Text}' is outside the imported subset", t.At) }
     | t=NAME { new KName(t.Text) { At = t.At } }
+    | t='::' n=&&(NAME) { new KReference(null, n.Text) { At = t.At } }
     | h=HERE { throw this.Error("an expression expected, found " + this.Found()) }
 
 IfExpression[KIf]:

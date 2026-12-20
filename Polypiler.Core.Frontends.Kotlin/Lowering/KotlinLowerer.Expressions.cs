@@ -98,6 +98,8 @@ internal sealed partial class KotlinLowerer {
         return Null(literal, expected);
       case KLambda lambda:
         return this.LambdaValue(lambda, expected);
+      case KReference reference:
+        return this.ReferenceValue(reference, expected);
       case KNamedArgument named:
         throw Refuse(KotlinFrontend.Function, named, $"the named argument '{named.Name}' of a function of the library is outside the imported subset");
       default:
@@ -154,6 +156,9 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Member(KMember member) {
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => member with { Receiver = receiver, Safe = false }, null);
+
+    if (member.Receiver is KReference { Name: "class" } literal)
+      return this.ClassName(literal, member);
 
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);

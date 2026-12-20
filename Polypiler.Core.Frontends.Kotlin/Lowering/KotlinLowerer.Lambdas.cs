@@ -361,6 +361,10 @@ internal sealed partial class KotlinLowerer {
   /// <c>takeIf</c> and <c>takeUnless</c>. <see langword="null"/> where the call is none of them.
   /// </summary>
   private IrExpr? HigherOrder(KMember member, KCall call, IrType? expected) {
+    // A callable reference in the lambda's place is the lambda it stands for: list.map(::f).
+    if (call.Trailing is null && call.Arguments.LastOrDefault() is KReference { Name: not "class" } reference && _higherOrder.Contains(member.Name))
+      call = call with { Arguments = [.. call.Arguments.SkipLast(1), this.ReferenceLambda(reference, null).Lambda] };
+
     if (LambdaOf(call) is not { } lambda)
       return null;
 
@@ -376,6 +380,13 @@ internal sealed partial class KotlinLowerer {
         return null;
     }
   }
+
+  /// <summary>The functions of the library <see cref="HigherOrder"/> inlines.</summary>
+  private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
+    "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
+    "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending"
+  };
 
   /// <summary>The type of the elements a loop of the library runs over: found by a probe of the source.</summary>
   private IrType ElementOf(KExpression source) {
