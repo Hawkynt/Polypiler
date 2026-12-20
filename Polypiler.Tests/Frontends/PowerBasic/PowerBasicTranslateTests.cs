@@ -69,9 +69,9 @@ public sealed class PowerBasicTranslateTests {
 
   [Test]
   public void UnsupportedConstruct_IsExitCode3() {
-    var (status, error, csharp) = this.Translate("CLS\n");
+    var (status, error, csharp) = this.Translate("SCREEN 12\n");
     Assert.That((status, csharp), Is.EqualTo((3, (string?)null)));
-    Assert.That(error, Does.Contain("PROG.BAS(1,1): error PLY1201: PowerBASIC construct 'CLS' is not supported"));
+    Assert.That(error, Does.Contain("PROG.BAS(1,1): error PLY1201: PowerBASIC construct 'SCREEN' is not supported"));
   }
 
   [Test]
@@ -97,7 +97,7 @@ public sealed class PowerBasicTranslateTests {
     => Assert.That(this.Translate("PRINT 1 +\n").Status, Is.EqualTo(4));
 
   private static IEnumerable<TestCaseData> Programs()
-    => new[] { "programs", "frontend", "files", "errors", "arrays", "input" }.SelectMany(folder => Directory.GetFiles(Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "powerbasic", folder), "*.BAS").Order(StringComparer.Ordinal)
+    => new[] { "programs", "frontend", "files", "errors", "arrays", "input", "runtime" }.SelectMany(folder => Directory.GetFiles(Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "powerbasic", folder), "*.BAS").Order(StringComparer.Ordinal)
       .Select(file => new TestCaseData(file).SetName($"CSharp_PrintsWhatPowerBasicPrints({folder}/{Path.GetFileName(file)})")));
 
   /// <summary>The C# of a program, compiled and started as a process, prints what PowerBASIC prints.</summary>

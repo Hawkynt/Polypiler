@@ -10,10 +10,15 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The built-in functions the frontend does not import yet: a call of one is refused by name rather than taken for an array.</summary>
   private static readonly HashSet<string> _unimportedFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "ENVIRON$", "PEEK", "INP", "FRE", "CSRLIN", "POS",
+    "ENVIRON$", "PEEK", "INP", "FRE",
     "ERDEV", "ERDEV$", "VARPTR", "VARSEG", "STRPTR", "STRSEG", "CODEPTR", "CODESEG", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
-    "STICK", "STRIG", "TAB", "SPC", "EXTRACT$", "REMOVE$", "REPLACE$", "TALLY", "VERIFY", "INSTAT", "BITS%",
+    "STICK", "STRIG", "TAB", "SPC", "EXTRACT$", "REMOVE$", "REPLACE$", "TALLY", "VERIFY", "BITS%",
     "LEN.", "ATTRIB", "DIR$", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
+  };
+
+  /// <summary>The functions of the run-time library's random numbers, clock, process and cursor.</summary>
+  private static readonly HashSet<string> _runtimeFunctions = new(StringComparer.OrdinalIgnoreCase) {
+    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "CSRLIN", "POS", "INSTAT"
   };
 
   /// <summary>The built-in functions the frontend imports, by name and suffix.</summary>
@@ -33,7 +38,7 @@ internal sealed partial class PbLowerer {
   };
 
   /// <summary>Whether a name with its suffix is a built-in function, which never writes its arguments.</summary>
-  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || name.Equals("USING$", StringComparison.OrdinalIgnoreCase) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _unimportedFunctions.Contains(name);
+  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || name.Equals("USING$", StringComparison.OrdinalIgnoreCase) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _runtimeFunctions.Contains(name) || _unimportedFunctions.Contains(name);
 
   /// <summary>A call of a built-in function, or <see langword="null"/> for a name that is none.</summary>
   private PbValue? Builtin(string name, string suffix, IReadOnlyList<PbExpr> arguments, PbAt at) {
@@ -254,6 +259,8 @@ internal sealed partial class PbLowerer {
       return error;
     if (full == "USING$")
       return this.UsingFunction(arguments, at);
+    if (this.RuntimeFunction(full, arguments, at) is { } runtime)
+      return runtime;
     if (_unimportedFunctions.Contains(full) || _unimportedFunctions.Contains(name))
       throw this.Unsupported(at, $"the function {full}");
     return null;
@@ -284,6 +291,10 @@ internal sealed partial class PbLowerer {
       "PLYPARSE#" => new(Intrinsic(IrIntrinsicOp.ParseDotNet, IrType.F64, Argument(0)), PbType.Double),
       "PLYVBTEXT$" => new(Intrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, Argument(0), Int32('.')), PbType.String),
       "PLYINTTEXT$" => new(Intrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, this.Converted(this.Expression(arguments[0]), PbType.Quad, at)), PbType.String),
+      "PLYCLOCK&&" => new(IrHost.Of(IrHostOp.WallClock), PbType.Quad),
+      "PLYUTCOFFSET&&" => new(IrHost.Of(IrHostOp.LocalOffset, this.Converted(this.Expression(arguments[0]), PbType.Quad, at)), PbType.Quad),
+      "PLYARGC" => new(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [IrHost.Of(IrHostOp.Arguments)]), PbType.Long),
+      "PLYARG$" => new(new IrCollection(IrCollectionOp.ListGet, IrType.String, [IrHost.Of(IrHostOp.Arguments), this.Index(arguments[0])]), PbType.String),
       _ => this.FilePrimitive(name, arguments)
     };
   }
@@ -295,7 +306,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }

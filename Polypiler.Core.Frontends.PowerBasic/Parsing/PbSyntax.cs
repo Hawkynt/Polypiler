@@ -145,6 +145,16 @@ internal sealed record PbInputFile(PbExpr? File, bool Line, IReadOnlyList<PbExpr
 
 }
 
+/// <summary>
+/// A statement of the run-time library that takes its arguments as they come, a left-out one
+/// <see langword="null"/>: <c>CLS</c>, <c>LOCATE</c>, <c>COLOR</c>, <c>WIDTH</c>, <c>PALETTE</c>,
+/// <c>RANDOMIZE</c>, <c>SLEEP</c>, <c>DELAY</c>, <c>BEEP</c> and <c>SOUND</c>.
+/// </summary>
+internal sealed record PbRuntimeStatement(string Keyword, IReadOnlyList<PbExpr?> Arguments, PbAt At) : PbStatement(At);
+
+/// <summary>An argument of a statement of the run-time library, <see langword="null"/> where it is left out.</summary>
+internal sealed record PbArgument(PbExpr? Value);
+
 /// <summary>The prompt of a console <c>INPUT</c> and whether a semicolon follows it.</summary>
 internal sealed record PbInputPrompt(string Text, bool Question);
 

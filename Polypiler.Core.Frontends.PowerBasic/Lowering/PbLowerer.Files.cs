@@ -346,6 +346,9 @@ internal sealed partial class PbLowerer {
       case "PLYREMOVE":
         into.Add(new IrExprStmt(new IrCall(this.HostFunction("PlyHostRemove"), IrType.Void, [Argument(0)])));
         return true;
+      case "PLYSLEEP":
+        into.Add(new IrExprStmt(IrHost.Of(IrHostOp.Sleep, this.Converted(this.Expression(call.Arguments[0]), PbType.Quad, call.At))));
+        return true;
       case "PLYEXIT":
         into.Add(new IrExprStmt(IrHost.Of(IrHostOp.Exit, this.Index(call.Arguments[0]))));
         return true;

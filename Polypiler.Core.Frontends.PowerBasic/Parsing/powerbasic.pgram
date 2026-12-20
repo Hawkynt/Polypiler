@@ -134,6 +134,7 @@ Statement[PbStatement]:
     | k='SEEK' n=&&(FileNumber) &&',' p=&&(Expression) { new PbSeek(n, p, At(k)) }
     | k='KILL' p=&&(Expression) { new PbKill(p, At(k)) }
     | k='NAME' a=&&(Expression) &&'AS' b=&&(Expression) { new PbRename(a, b, At(k)) }
+    | k=('CLS' | 'LOCATE' | 'COLOR' | 'WIDTH' | 'PALETTE' | 'RANDOMIZE' | 'SLEEP' | 'DELAY' | 'BEEP' | 'SOUND') !'#' a=RuntimeArguments? { new PbRuntimeStatement(k.Text.ToUpperInvariant(), Given(a), At(k)) }
     | k=UNIMPORTED (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=('INTERRUPT' | 'ABSOLUTE') (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
@@ -150,6 +151,12 @@ FileNumbers[List<PbExpr>]: ?more f=&&(FileNumber) r=(',' x=&&(FileNumber) { x })
 OpenOption[PbToken]: 'ACCESS' | 'LOCK' | 'SHARED' | 'READ' | 'WRITE'
 RecordNumber[PbExpr]: ?more !',' e=&&(Expression) { e }
 OpenLength[PbExpr]: 'LEN' &&'=' e=&&(Expression) { e }
+# The arguments of a statement of the run-time library, any of which may be left out: LOCATE , 10.
+RuntimeArguments[List<PbArgument>]: ?more f=RuntimeArgument r=(',' x=RuntimeArgument { x })* { Gathered(f, r) }
+RuntimeArgument[PbArgument]:
+    | &',' { new PbArgument(null) }
+    | e=Expression { new PbArgument(e) }
+
 # The prompt of a console INPUT: a string and ';', which adds PowerBASIC's question mark, or ','.
 InputPrompt[PbInputPrompt]: s=STRING o=(';' | ',') { new PbInputPrompt(s.Text, o.Text == ";") }
 WriteItems[List<PbExpr>]: ?more f=&&(Expression) r=(',' e=&&(Expression) { e })* { Gathered(f, r) }

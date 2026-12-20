@@ -61,6 +61,9 @@ internal sealed partial class PbLowerer {
             pieces.Add(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(this.Index(argument))));
           break;
         case PbPrintValue value:
+          // POS and CSRLIN read the cursor the items before them moved.
+          if (Descendants(value.Value).Any(ReadsCursor))
+            Flush();
           pieces.Add(this.PrintText(this.Expression(value.Value)));
           break;
       }

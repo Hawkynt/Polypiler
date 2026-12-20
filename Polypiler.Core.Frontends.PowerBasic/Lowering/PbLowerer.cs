@@ -202,7 +202,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     this.FindGlobals(main, procedures);
     this._usesFiles = OpensFiles(statements);
     this._traps = HandlesErrors(statements);
-    this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn);
+    this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn) || UsesCursor(statements);
     this._main.Declare(main);
     this.CollectData(statements);
   }
@@ -408,6 +408,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbShift shift => [shift.Target, shift.Count],
     PbMidAssign mid => mid.Length is { } length ? [mid.Target, mid.Start, length, mid.Value] : [mid.Target, mid.Start, mid.Value],
     PbRead read => read.Targets,
+    PbRuntimeStatement runtime => runtime.Arguments.OfType<PbExpr>(),
     PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
     _ => []
   };

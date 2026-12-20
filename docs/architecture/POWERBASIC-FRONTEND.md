@@ -170,10 +170,29 @@ to the next, as PB-Compiler's runtime reads it rather than asking again with `?R
 the end of a line included. At the end of the input a field is empty, a number 0, and `INKEY$` an empty
 string. Event traps - `ON KEY`, `ON TIMER`, `ON COM`, `ON PEN`, `ON PLAY`, `ON STRIG` - are refused.
 
+## The run-time library
+
+`RND` is PowerBASIC's own generator, as PB-Compiler's runtime has it: `seed = seed * 1103515245 + 12345`
+in 32 bits from the first seed `&H12345678`, the answer the high word's low fifteen bits over 32768, a
+`SINGLE`, so a program draws the numbers it draws under DOS. `RND(n)` draws the next number whatever `n`
+is, `RND(a, b)` is the `LONG` `a + FIX((b - a + 1) * RND)`. `RANDOMIZE n` stores `CLNG(n)` as the seed;
+`RANDOMIZE` alone seeds from the clock, the days since 1970 times 8640000 XOR the hundredths since
+midnight. The clock is the host's wall clock in its local zone: `TIMER` the seconds since midnight in
+hundredths, `TIME$` `HH:MM:SS`, `DATE$` `MM-DD-YYYY` by Howard Hinnant's days-to-civil algorithm.
+`DELAY n` and `SLEEP n` wait `n` seconds rounded to hundredths; `SLEEP` and `SLEEP 0` wait for a key and use
+it up, and `INSTAT` is -1 while standard input has a key left. `COMMAND$` is the program's arguments a
+space apart.
+
+The screen is the text the program writes, as PowerBASIC writes it to a file or a pipe. `COLOR`, `WIDTH`,
+`PALETTE`, `BEEP` and `SOUND` do nothing, though their arguments are still evaluated; `SCREEN` and the
+graphics are refused. A program that reads the cursor with `POS` or `CSRLIN` or moves it with `CLS` or
+`LOCATE` keeps `PRINT`'s column and row: a line end moves the row down to the bottom of a 25-line screen,
+`CLS` homes the cursor and `LOCATE row, column` moves it without writing anything, a left-out argument
+keeping its place. Inside a `PRINT` the items before `POS` or `CSRLIN` are written before it is read.
+
 ## Not imported yet
 
-`FIELD`, devices, event traps, the screen (`CLS`,
-`COLOR`, `LOCATE`), `RND`/`TIMER`, inline assembler, `$LINK`
+`FIELD`, devices, event traps, the graphics screen (`SCREEN`), inline assembler, `$LINK`
 units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
 that resizes it, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet

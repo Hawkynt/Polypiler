@@ -482,6 +482,9 @@ internal sealed partial class PbLowerer {
     if (this.ProcedureOf(name.Name) is { IsFunction: true } called && !this.IsVariable(name))
       return this.Call(called, [], name.At);
 
+    if (this._helper && !this.IsVariable(name) && this.Primitive(name.Name.ToUpperInvariant() + name.Suffix, [], name.At) is { } primitive)
+      return primitive;
+
     if (!this.IsVariable(name) && IsBuiltinName(name.Name.ToUpperInvariant() + name.Suffix))
       return this.Builtin(name.Name, name.Suffix, [], name.At)!.Value;
 
@@ -617,6 +620,9 @@ internal sealed partial class PbLowerer {
         if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
           return new PbSlotPlace(result);
         if (this.ProcedureOf(name.Name) is not null && !this.IsVariable(name))
+          return null;
+        // RND, TIMER and the other functions of the run-time library are no variables PowerBASIC can assign.
+        if (!this.IsVariable(name) && _runtimeFunctions.Contains(name.Name.ToUpperInvariant() + name.Suffix))
           return null;
         return SlotPlace(this.Variable(name.Name, name.Suffix, name.At));
       case PbCall { Target: PbName name } call when this.ArrayOf(name.Name, name.Suffix) is { } array:

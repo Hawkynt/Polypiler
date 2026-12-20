@@ -1624,7 +1624,7 @@ codes:
     rule: powerbasic.frontend.construct
     area: powerbasic
     owner: "#2348"
-    surfaces: standard error of polypiler translate --from powerbasic, for a statement or function the frontend does not import yet (FIELD and devices, the screen, inline assembler, shared dynamic arrays); stops import
+    surfaces: standard error of polypiler translate --from powerbasic, for a statement or function the frontend does not import yet (FIELD and devices, the graphics screen, inline assembler, shared dynamic arrays); stops import
   - code: PLY1202
     severity: error
     exit: InvalidSource

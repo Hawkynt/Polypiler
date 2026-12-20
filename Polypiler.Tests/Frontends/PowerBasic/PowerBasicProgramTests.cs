@@ -20,7 +20,7 @@ public sealed class PowerBasicProgramTests {
   private static string Folder(string name) => Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "powerbasic", name);
 
   private static IEnumerable<TestCaseData> Programs()
-    => new[] { "programs", "frontend", "files", "errors", "arrays", "input" }.SelectMany(folder => Directory.GetFiles(Folder(folder), "*.BAS").Order(StringComparer.Ordinal)
+    => new[] { "programs", "frontend", "files", "errors", "arrays", "input", "runtime" }.SelectMany(folder => Directory.GetFiles(Folder(folder), "*.BAS").Order(StringComparer.Ordinal)
       .Select(file => new TestCaseData(folder, Path.GetFileName(file)).SetName($"{folder}/{Path.GetFileName(file)}")));
 
   [TestCaseSource(nameof(Programs))]
