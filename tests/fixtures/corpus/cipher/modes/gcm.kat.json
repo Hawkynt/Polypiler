@@ -9,7 +9,7 @@
      "text": "GCM Test Case 2 - AES-128, one zero block, no AAD",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"00000000000000000000000000000000"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"000000000000000000000000"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"000000000000000000000000"}]},
       {"set":"aad","value":{"t":"bytes","v":""}}
@@ -25,7 +25,7 @@
      "text": "GCM Test Case 3 - AES-128, 64-byte plaintext, no AAD",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"feffe9928665731c6d6a8f9467308308"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"set":"aad","value":{"t":"bytes","v":""}}
@@ -41,7 +41,7 @@
      "text": "GCM Test Case 4 - AES-128, 60-byte plaintext with AAD",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"feffe9928665731c6d6a8f9467308308"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"set":"aad","value":{"t":"bytes","v":"feedfacedeadbeeffeedfacedeadbeefabaddad2"}}
@@ -57,7 +57,7 @@
      "text": "GCM Test Case 14 - AES-192, 64-byte plaintext, no AAD",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"feffe9928665731c6d6a8f9467308308feffe9928665731c"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"set":"aad","value":{"t":"bytes","v":""}}
@@ -73,7 +73,7 @@
      "text": "GCM Test Case 16 - AES-256, 60-byte plaintext with AAD",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308"}}]}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"call":"setIV","args":[{"t":"bytes","v":"cafebabefacedbaddecaf888"}]},
       {"set":"aad","value":{"t":"bytes","v":"feedfacedeadbeeffeedfacedeadbeefabaddad2"}}
