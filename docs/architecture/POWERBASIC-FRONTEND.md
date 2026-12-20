@@ -82,11 +82,11 @@ a jump are taken apart; the others stay structured inside their section.
 
 ## Arrays
 
-Arrays are one flat IR array in row-major order of any rank. Arrays of constant bounds are allocated
+Arrays are one flat IR array of any rank, the first subscript fastest as PowerBASIC lays them out. Arrays of constant bounds are allocated
 where `Main` or the procedure starts; dynamic ones (`REDIM`, bounds that are no constants) keep their
 bounds in variables, allocated by `DIM`/`REDIM`, copied by `REDIM PRESERVE`. `ERASE` frees a dynamic
 array and gives a static one its first values. `OPTION BASE` sets the lower bound a dimension does
-not give. `DATA` of the whole program, procedures included, is one table of strings with a read
+not give in the `DIM`, `REDIM` and `TYPE` statements after it in the source, up to the next one. `DATA` of the whole program, procedures included, is one table of strings with a read
 position; `READ` converts as `VAL` does, `RESTORE label` moves to the first item after the label.
 
 ## Output

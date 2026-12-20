@@ -107,6 +107,8 @@ public sealed class PowerBasicLanguageTests {
     new object[] { "TYPE T\nv AS SINGLE\nEND TYPE\nDIM a(1) AS T, b(1) AS T\na(0).v = 1 : a(1).v = 2\nSWAP a(0), a(1) : PRINT a(0).v; a(1).v\nREDIM d(3) AS T : d(3).v = 4 : REDIM PRESERVE d(4) : PRINT d(3).v\nERASE a : PRINT a(1).v\n", " 2  1 \n 4 \n 0 \n" },
     // Arrays.
     new object[] { "OPTION BASE 1\nDIM a(3)\nPRINT LBOUND(a); UBOUND(a)\n", " 1  3 \n" },
+    new object[] { "DIM e%(2)\nOPTION BASE 1\nPRINT LBOUND(e%); UBOUND(e%)\nREDIM e%(3)\nPRINT LBOUND(e%); UBOUND(e%)\nDIM a%(4, 5)\nPRINT LBOUND(a%, 2)\nOPTION BASE 0\nREDIM b%(3)\nPRINT LBOUND(b%)\n", " 0  2 \n 1  3 \n 1 \n 0 \n" },
+    new object[] { "OPTION BASE 1\nTYPE T\nf(2) AS INTEGER\nEND TYPE\nOPTION BASE 0\nDIM t AS T\nt.f(1) = 5 : t.f(2) = 6\nPRINT t.f(1); t.f(2); LEN(t)\nS\nSUB S\nDIM s(2)\nPRINT LBOUND(s)\nEND SUB\n", " 5  6  4 \n 0 \n" },
     new object[] { "DIM m%(1 TO 2, 0 TO 1, 5)\nm%(2, 1, 5) = 7 : PRINT m%(2, 1, 5); UBOUND(m%, 3); LBOUND(m%, 1); UBOUND(m%)\n", " 7  5  1  2 \n" },
     new object[] { "n = 3\nDIM a(n)\na(3) = 1 : PRINT UBOUND(a); a(3)\nREDIM b(n + 1, 2)\nPRINT UBOUND(b, 1); UBOUND(b, 2)\n", " 3  1 \n 4  2 \n" },
     new object[] { "DIM s$(2) : s$(2) = \"x\" : REDIM PRESERVE s$(4) : PRINT s$(2); LEN(s$(4))\nREDIM PRESERVE s$(1) : PRINT UBOUND(s$)\nDIM f(2) AS STRING * 2 : PRINT \"[\"; f(1); \"]\"\n", "x 0 \n 1 \n[\0\0]\n" },

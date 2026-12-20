@@ -82,7 +82,6 @@ public sealed class PowerBasicRefusalTests {
     new object[] { "TYPE T\nv(1 TO 0) AS BYTE\nEND TYPE\n", "PLY1201", "an array field of 0 elements" },
     new object[] { "TYPE T\nv(1 TO 3) AS INTEGER\nEND TYPE\nDIM t AS T\nk% = 1\nSUB S (x%)\nx% = 1\nEND SUB\nS t.v(k%)\n", "PLY1201", "an element of an array field with a subscript that is no constant" },
     new object[] { "TYPE C\nk AS INTEGER\nEND TYPE\nTYPE T\nc(1) AS C\nEND TYPE\nDIM t AS T\nk% = 1\nSUB S (q AS C)\nq.k = 1\nEND SUB\nS t.c(k%)\n", "PLY1201", "an element of an array field with a subscript that is no constant" },
-    new object[] { "OPTION BASE 1\nSUB S\nOPTION BASE 0\nEND SUB\n", "PLY1201", "OPTION BASE of different values" },
     new object[] { "n = 2 : PRINT HEX$(1, n)\n", "PLY1201", "HEX$ with a number of digits that is no constant" },
     new object[] { "EXIT FAR AT Nowhere\n", "PLY1202", "the label 'Nowhere' is not defined in this procedure" },
     new object[] { "SUB S (n%)\nFOR n% = 1 TO 2\nIF n% = 1 THEN ITERATE\nNEXT\nEND SUB\n", "PLY1201", "ITERATE in a FOR loop whose counter is a parameter" },

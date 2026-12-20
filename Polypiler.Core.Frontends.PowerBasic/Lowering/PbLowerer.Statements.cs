@@ -846,7 +846,7 @@ internal sealed partial class PbLowerer {
 
       for (var dimension = 0; dimension < array.Rank; ++dimension) {
         var bound = variable.Bounds[dimension];
-        var lower = bound.Lower is { } written ? this.Index(written) : Int32(this._optionBase);
+        var lower = bound.Lower is { } written ? this.Index(written) : Int32(this.BaseOf(dim));
         var upper = this.Index(bound.Upper);
         into.AddRange(this.TakePending());
         if (dim.Preserve && dimension < array.Rank - 1)

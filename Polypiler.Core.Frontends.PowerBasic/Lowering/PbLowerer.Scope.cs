@@ -234,7 +234,7 @@ internal sealed partial class PbLowerer {
         array = this.NewArray(name, element, rank, [.. variables.Select(pair => ((IrExpr)pair.Item1.Load(), (IrExpr)pair.Item2.Load()))], variables, global, 0, held: global);
       } else {
         var bounds = source.Bounds.Select(bound => (
-          (IrExpr)Int32(bound.Lower is { } lower ? owner.ConstantInteger(lower, source.At) : owner._optionBase),
+          (IrExpr)Int32(bound.Lower is { } lower ? owner.ConstantInteger(lower, source.At) : owner.BaseOf(dim)),
           (IrExpr)Int32(owner.ConstantInteger(bound.Upper, source.At)))).ToList();
         var length = bounds.Aggregate(1L, (product, bound) => product * Math.Max(((IrConst)bound.Item2).Value - ((IrConst)bound.Item1).Value + 1, 0));
         if (length > int.MaxValue)
