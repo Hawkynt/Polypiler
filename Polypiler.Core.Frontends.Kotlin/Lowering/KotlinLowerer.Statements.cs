@@ -161,7 +161,8 @@ internal sealed partial class KotlinLowerer {
       KWhen choice => [.. choice.Entries.Select(entry => entry.Body)],
       _ => []
     };
-    var nullable = false;
+    // A branch of null anywhere makes the value nullable: if (c) x else null.
+    var nullable = branches.Any(branch => Last(branch) is KNull);
     foreach (var branch in branches) {
       if (Last(branch) is not { } last || last is KThrowExpression or KJumpExpression)
         continue;
