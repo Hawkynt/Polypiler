@@ -157,9 +157,20 @@ or one per field of an array of records. Its rank is the most subscripts the pro
 dimension `LBOUND`, `UBOUND`, `DIM` or `REDIM` names. A procedure that resizes the array - `REDIM`,
 `ERASE`, or a procedure it passes the array on to that resizes it - takes them by reference, so the
 caller sees the new array and its bounds; one that does not takes them by value, which shares the
-elements all the same. A shared array passed to a procedure that resizes it is refused: the IR never
-replaces the array of a global. An array of another element type or rank is a type mismatch. A
-`STATIC` array of a procedure with constant bounds is a global of the module.
+elements all the same. An array of another element type or rank is a type mismatch. A `STATIC`
+array of a procedure with constant bounds is a global of the module.
+
+A `STATIC` dynamic array of a procedure and a shared dynamic array of the main program live in
+globals too (`tests/fixtures/powerbasic/arrays/SHARRAY.BAS`). A shared array of the main program is
+dynamic when the main program resizes it, when it has no constant bounds, or when a procedure
+`REDIM`s it or passes it to a procedure that resizes it. A `REDIM` in a procedure that declares no
+array of that name itself resizes the shared one; one in a `DEF FN` makes the function's own array,
+as PB-Compiler's build does. The bounds are globals of `LONG`. The IR never assigns an array global
+anew nor passes one by reference, so the elements are a field of one object of the module's own
+(`Lowering/PbLowerer.HeldArrays.cs`), a class `PlyArrays` that `Main` makes first: `REDIM` stores a
+new array into the field, and a procedure that resizes the array takes the field by reference. A
+`STATIC` dynamic array starts without elements, `UBOUND` -1, and keeps its elements and bounds from
+one call to the next.
 
 An array field of a `TYPE` (`v(1 TO 3) AS INTEGER`, also of two dimensions or of records) is one
 field per element, named like `v(1)`, in its place among the other fields and row by row, so that a
@@ -247,8 +258,7 @@ is one variable, `Max.X` being a name like `MaxX`.
 ## Not imported yet
 
 Devices, event traps, `DIM AT`, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
-units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
-that resizes it, and an element of an array field with a subscript that is no constant passed to a
+units, `REG`, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet
 and is a syntax error (PLY1200).
 

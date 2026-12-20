@@ -139,9 +139,6 @@ internal sealed partial class PbLowerer {
       return values;
     }
 
-    if (passed.Leaves.Any(leaf => leaf.Storage.Global is not null))
-      throw this.Unsupported(argument.At, $"a shared array passed to '{procedure.Name}', which resizes it");
-
     // an array that is passed to a procedure that resizes it is a dynamic one, with variables of its bounds
     var references = new List<IrExpr>();
     foreach (var (lower, upper) in passed.Variables!) {

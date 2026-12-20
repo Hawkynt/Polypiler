@@ -33,9 +33,18 @@ internal sealed class PbSlot(PbType type, IrLocal? local, IrGlobal? global) {
   /// <summary>The variables of the fields of a record, <see langword="null"/> for a scalar.</summary>
   public IReadOnlyDictionary<string, PbSlot>? Fields { get; init; }
 
-  public IrExpr Load() => this.Local is { IsReference: true } reference ? new IrRefLoad(reference) : this.Local is { } local ? new IrLocalRef(local) : new IrGlobalRef(this.Global!);
+  /// <summary>The field of the module's object that holds the value in <see cref="Global"/>: the elements of a dynamic array that lives in a global.</summary>
+  public IrField? Held { get; init; }
 
-  public IrStmt Store(IrExpr value) => this.Local is { IsReference: true } reference ? new IrRefStore(reference, value) : this.Local is { } local ? new IrAssign(local, value) : new IrGlobalAssign(this.Global!, value);
+  public IrExpr Load() => this.Local is { IsReference: true } reference ? new IrRefLoad(reference)
+    : this.Local is { } local ? new IrLocalRef(local)
+    : this.Held is { } field ? new IrFieldLoad(new IrGlobalRef(this.Global!), field)
+    : new IrGlobalRef(this.Global!);
+
+  public IrStmt Store(IrExpr value) => this.Local is { IsReference: true } reference ? new IrRefStore(reference, value)
+    : this.Local is { } local ? new IrAssign(local, value)
+    : this.Held is { } field ? new IrFieldStore(new IrGlobalRef(this.Global!), field, value)
+    : new IrGlobalAssign(this.Global!, value);
 
 }
 
@@ -138,9 +147,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (this._newStrings is { } newStrings)
       functions.Add(this.NewStringsFunction(newStrings));
     functions.AddRange(this._hostFunctions.Values);
+    var types = this.HoldArrays(functions);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
     return new IrModule(name, functions, constants) {
-      Globals = [.. this._globals]
+      Globals = [.. this._globals],
+      Types = types
     };
   }
 
@@ -212,6 +223,16 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private string MainKey(string name, string suffix, PbTypeRef? type, PbAt at)
     => type is null && suffix.Length == 0 && this._mainDeclared.TryGetValue(name, out var key) ? key : PbScope.Key(name, this.TypeOf(name, suffix, type, at));
 
+  /// <summary>The names a <c>REDIM</c> of a procedure resizes: a shared array of the main program of such a name is a dynamic one.</summary>
+  private readonly HashSet<string> _resizedByProcedures = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The bodies of the procedures, whose calls may pass a shared array of the main program to a procedure that resizes it.</summary>
+  private readonly List<IReadOnlyList<PbStatement>> _passedToResizers = [];
+
+  /// <summary>Whether a procedure resizes a shared array of the main program, by a <c>REDIM</c> or by passing it to a procedure that resizes it.</summary>
+  private bool ResizedByAProcedure(string name)
+    => this._resizedByProcedures.Contains(name) || this._passedToResizers.Any(body => this.PassesToResizer(body, name));
+
   /// <summary>The main program's variables and arrays that live in globals: declared <c>SHARED</c>, named by a procedure's <c>SHARED</c>, or named in a <c>DEF FN</c>.</summary>
   private void FindGlobals(List<PbStatement> main, List<PbProcedure> procedures) {
     void Add(Parsing.PbVariable variable, bool array) => this._globalKeys.Add((array ? "()" : "") + this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At));
@@ -222,6 +243,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       foreach (var dim in Walk(procedure.Body).OfType<PbDim>().Where(dim => dim.Kind == PbDeclareKind.Shared))
         foreach (var variable in dim.Variables)
           Add(variable, variable.IsArray);
+      foreach (var redim in Walk(procedure.Body).OfType<PbDim>().Where(dim => dim.Kind == PbDeclareKind.ReDim))
+        this._resizedByProcedures.UnionWith(redim.Variables.Select(variable => variable.Name));
+      this._passedToResizers.Add(procedure.Body);
       if (!procedure.IsDefFn)
         continue;
       var parameters = procedure.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);

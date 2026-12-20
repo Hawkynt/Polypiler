@@ -30,6 +30,17 @@ Feature: PowerBASIC statements and operators of the differential battery
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals SORTSCAN.expected after removing trailing blanks
 
+  Scenario: A STATIC dynamic array keeps its elements from one call to the next
+    Given the PowerBASIC line "CALL Tally : CALL Tally : SUB Tally : STATIC t%() : REDIM PRESERVE t%(UBOUND(t%) + 1) : t%(UBOUND(t%)) = 7 : PRINT UBOUND(t%); t%(0); : END SUB"
+    When it is imported and run
+    Then it prints " 0  7  1  7"
+
+  @EndToEnd
+  Scenario: STATIC and shared dynamic arrays translated to C# print what PB-Compiler's build prints
+    Given the program tests/fixtures/powerbasic/arrays/SHARRAY.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals SHARRAY.expected after removing trailing blanks
+
   @EndToEnd
   Scenario: FIELD and SETEOF translated to C# print what PB-Compiler's build prints
     Given the program tests/fixtures/powerbasic/files/FIELDS.BAS
