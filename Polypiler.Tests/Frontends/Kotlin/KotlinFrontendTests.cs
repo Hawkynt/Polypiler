@@ -217,7 +217,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f() { for ((a, b) in m) {} }", "PLY1600")]
   [TestCase("fun f() { val x = object {} }", "PLY1600")]
   [TestCase("fun f() { when (val x = 1) { else -> {} } }", "PLY1600")]
-  [TestCase("fun f(a: Any) { when (a) { is Int -> {} } }", "PLY1600")]
+  [TestCase("fun f(a: Any) { when (a) { is Int -> {} } }", "PLY1640")]
   [TestCase("fun f(g: Int.() -> Int) {}", "PLY1600")]
   [TestCase("fun f() = 99999999999999999999", "PLY1600")]
   [TestCase("fun f() = \"open", "PLY1600")]
@@ -230,14 +230,14 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f() = \"${\"", "PLY1600")]
   [TestCase("fun f() = 1 §", "PLY1600")]
   [TestCase("val x = 1 2", "PLY1600")]
-  [TestCase("interface I", "PLY1640")]
+  [TestCase("interface I\nclass C(d: I) : I by d", "PLY1640")]
   [TestCase("data class P(x: Int)", "PLY1640")]
   [TestCase("enum class E { A { } }", "PLY1640")]
   [TestCase("fun f(a: String) = a.length", "PLY1630")]
   [TestCase("fun f(): Int { val x = null; return 1 }", "PLY1640")]
   [TestCase("fun f(a: Int): Int = a?.inc()", "PLY1601")]
-  [TestCase("fun f(a: Int): Int = (a as Int)", "PLY1601")]
-  [TestCase("fun f(a: Int): Boolean = a is Int", "PLY1601")]
+  [TestCase("fun f(a: Int): Int = (a as Int)", "PLY1640")]
+  [TestCase("fun f(a: Int): Boolean = a is Int", "PLY1640")]
   [TestCase("fun f(a: Int): Int = a + 1L", "PLY1601")]
   [TestCase("fun f(a: Int): Long = a", "PLY1601")]
   [TestCase("fun f(a: UInt): UInt = a + 1", "PLY1601")]
@@ -353,7 +353,7 @@ public sealed class KotlinFrontendTests {
     Assert.Multiple(() => {
       Assert.That(file.Package, Is.EqualTo("a.b"));
       Assert.That(file.Imports, Is.EqualTo(new[] { "kotlin.math.*", "kotlin.math.abs as absolute" }));
-      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KUnsupportedDeclaration", "KObject", "KUnsupportedDeclaration", "KProperty", "KFunction" }));
+      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KClass", "KObject", "KUnsupportedDeclaration", "KProperty", "KFunction" }));
       Assert.That(file.Declarations[0].Modifiers, Is.EqualTo(new[] { "private", "inline" }));
       Assert.That(KotlinAstWalker.Descendants(file).Count(), Is.GreaterThan(5));
       Assert.Throws<KotlinSyntaxException>(() => KotlinParser.ParseExpression("1 2", default));

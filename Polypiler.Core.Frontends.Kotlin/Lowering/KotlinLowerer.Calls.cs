@@ -369,10 +369,13 @@ internal sealed partial class KotlinLowerer {
       return new IrIntrinsic(IrIntrinsicOp.BitsFloat, floating, [this.Coerce(this.Expression(arguments[0], integer), integer, arguments[0])]);
     }
 
+    if (member.Receiver is KSuper super)
+      return this.SuperCall(super, member, call);
+
     if (this.StaticMemberCall(member, call) is { } staticCall)
       return staticCall;
 
-    var receiver = this.Value(this.Expression(member.Receiver, null));
+    var receiver = this.Narrow(member.Receiver, this.Value(this.Expression(member.Receiver, null)), member.Name);
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
 

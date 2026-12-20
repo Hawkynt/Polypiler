@@ -98,12 +98,15 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this._reserved.TryAdd(property, this.TakeName(property.Name));
 
     this.DeclareTypes(kotlin.Declarations, this._file);
+    this.Inherit(this._file);
     foreach (var declaration in kotlin.Declarations.Where(declaration => declaration is not (KClass or KObject)))
       this.Guard(declaration, () => this.Declare(declaration));
 
     this.DeclareFields(this._file);
     foreach (var container in this._file.Nested.Values)
       this.DeclareFunctions(container);
+
+    this.Implement(this._file);
 
     this.FindWritten(kotlin);
     foreach (var declaration in kotlin.Declarations) {
@@ -235,8 +238,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.BeginFunction(signature);
     this._container = signature.Owner;
     var parameters = new List<IrLocal>();
-    if (signature.Kind is Callable.Constructor or Callable.Getter || signature.Method is { IsStatic: false }) {
-      this._this = this.NewLocal("this", IrType.Object(signature.Owner.Type!), declare: false);
+    if (signature.Kind is Callable.Constructor or Callable.Getter or Callable.DefaultMethod || signature.Method is { IsStatic: false }) {
+      this._this = this.NewLocal("this", ReferenceOf(signature.Owner), declare: false);
       parameters.Add(this._this);
     } else if (signature.Kind == Callable.EnumMethod) {
       this._this = this.NewLocal("this", IrType.Enum(signature.Owner.Enum!), declare: false);
@@ -253,7 +256,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     parameters.AddRange(own);
     var body = new List<IrStmt>();
-    if (signature.Kind == Callable.Constructor) {
+    if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
+      // The signature of an abstract member, which nothing calls: its body is empty.
+    } else if (signature.Kind == Callable.Constructor) {
       this.ConstructorBody(signature.Owner, this._this!, own, body);
     } else if (function.Expression is { } expression) {
       if (signature.Result == IrType.Void) {

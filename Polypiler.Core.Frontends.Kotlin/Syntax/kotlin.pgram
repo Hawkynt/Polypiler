@@ -83,10 +83,12 @@ Declaration[KDeclaration]: an=Annotations at=HERE r=ResetModifiers ms=ModifierLi
 ResetModifiers[object]: &HERE { this.BeginModifiers() }
 ModifierList[List<Modifier>]: (?decl_modifier m=&&(NAME) an=Annotations { new Modifier(m, an) })*
 DeclRest[KDeclaration]:
+    | ?fun_interface_ahead 'fun' d=InterfaceDeclaration { d }
     | Function
     | Property
     | ObjectDeclaration
     | ClassDeclaration
+    | InterfaceDeclaration
     | Unsupported
     | h=HERE { throw this.Error("a declaration expected, found " + this.Found()) }
 
@@ -94,7 +96,8 @@ Function[KFunction]:
     | 'fun' ?at_angle { throw new KotlinSyntaxException("a generic function is outside the imported subset", this.Peek().At) }
     | 'fun' n=&&(NAME) ?at_dot { throw new KotlinSyntaxException($"the extension function '{n.Text}.{this.TokenAt(this.Mark + 1).Text}' is outside the imported subset", this.Peek().At) }
     | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At } }
-    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, r, b, null) { At = at.At } }
+    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At } }
+    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At } }
 
 Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { ps }
 ParamSeq[List<KParameter>]: p=&&(Param) ps=(',' !')' q=&&(Param) { q })* { Gathered(p, ps) }
@@ -125,6 +128,10 @@ ObjectDeclaration[KDeclaration]:
 ClassDeclaration[KDeclaration]:
     | at='class' n=&&(NAME) tp=[TypeParameters] pc=[PrimaryConstructor] st=[Supertypes] b=[ClassBody] { this.Class(n.Text, tp, pc, st, b, at.At) }
 
+# An interface (spec: classDeclaration with 'interface'): a class of the tree marked as one.
+InterfaceDeclaration[KDeclaration]:
+    | at='interface' n=&&(NAME) tp=[TypeParameters] st=[Supertypes] b=[ClassBody] { ((KClass)this.Class(n.Text, tp, null, st, b, at.At)) with { IsInterface = true } }
+
 TypeParameters[List<string>]: '<' t=&&(TypeParameter) ts=(',' x=&&(TypeParameter) { x })* &&'>' { Gathered(t, ts) }
 TypeParameter[string]: v=[?variance_ahead x=NAME { x }] n=&&(NAME) b=[':' x=&&(Type) { x }] { n.Text }
 
@@ -153,7 +160,7 @@ EnumEntry[KEnumEntry]: an=Annotations at=HERE n=NAME a=[?same_line '(' x=&&(Argu
 
 # An interface or type alias: read to its body, which is skipped, and refused by name.
 Unsupported[KDeclaration]:
-    | at=('interface' | 'typealias') n=[NAME] r=UnsupportedRest body=[BraceTree] { new KUnsupportedDeclaration(this.UnsupportedKind(at.Text), n?.Text ?? "") { At = at.At } }
+    | at='typealias' n=[NAME] r=UnsupportedRest body=[BraceTree] { new KUnsupportedDeclaration(this.UnsupportedKind(at.Text), n?.Text ?? "") { At = at.At } }
 UnsupportedRest: (!'{' !'}' !END u=UnsupportedPiece)*
 UnsupportedPiece: t=ParenTree { t } | ?not_decl_boundary x=NOTEND { x }
 
@@ -268,7 +275,8 @@ Primary[KExpression]:
     | t='throw' e=&&(Expression) { new KThrowExpression(e) { At = t.At } }
     | ReturnExpression
     | JumpExpression
-    | t=('object' | 'super' | 'try') { throw new KotlinSyntaxException($"'{t.Text}' is outside the imported subset", t.At) }
+    | at='super' q=[?same_line '<' x=&&(Type) &&'>' { x }] { new KSuper(q) { At = at.At } }
+    | t=('object' | 'try') { throw new KotlinSyntaxException($"'{t.Text}' is outside the imported subset", t.At) }
     | t=NAME { new KName(t.Text) { At = t.At } }
     | t='::' n=&&(NAME) { new KReference(null, n.Text) { At = t.At } }
     | h=HERE { throw this.Error("an expression expected, found " + this.Found()) }
@@ -289,7 +297,8 @@ WhenConditionSeq[List<KExpression>]: c0=[!'->' c=WhenCondition { c }] cs=(',' !'
 WhenCondition[KExpression]:
     | ?when_has_subject t='in' r=&&(Expression) { new KWhenRange(r, false) { At = t.At } }
     | ?when_has_subject ?bang_in_next t='!' &&'in' r=&&(Expression) { new KWhenRange(r, true) { At = t.At } }
-    | ?when_has_subject ?when_is_ahead at=HERE { throw new KotlinSyntaxException("a type test in when is outside the imported subset", at.At) }
+    | ?when_has_subject t='is' ty=&&(Type) { new KWhenIs(ty, false) { At = t.At } }
+    | ?when_has_subject ?bang_is_next t='!' &&'is' ty=&&(Type) { new KWhenIs(ty, true) { At = t.At } }
     | e=&&(Expression) { e }
 
 ReturnExpression[KJumpExpression]:

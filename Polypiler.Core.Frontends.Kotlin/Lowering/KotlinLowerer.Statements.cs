@@ -238,8 +238,8 @@ internal sealed partial class KotlinLowerer {
         this.Flush(into);
         var then = new List<IrStmt>();
         var otherwise = new List<IrStmt>();
-        Branch(conditional.Then, then);
-        Branch(conditional.Else!, otherwise);
+        this.Narrowed(this.Proven(conditional.Condition, true), () => Branch(conditional.Then, then));
+        this.Narrowed(this.Proven(conditional.Condition, false), () => Branch(conditional.Else!, otherwise));
         into.Add(new IrIf(condition, new IrBlock(then), new IrBlock(otherwise)));
         break;
       }
@@ -255,9 +255,13 @@ internal sealed partial class KotlinLowerer {
       case KIf conditional: {
         var condition = this.Condition(conditional.Condition);
         this.Flush(into);
-        var then = this.Body(conditional.Then);
-        IrBlock? otherwise = conditional.Else is { } branch ? this.Body(branch) : null;
+        var then = this.Narrowed(this.Proven(conditional.Condition, true), () => this.Body(conditional.Then));
+        IrBlock? otherwise = conditional.Else is { } branch ? this.Narrowed(this.Proven(conditional.Condition, false), () => this.Body(branch)) : null;
         into.Add(new IrIf(condition, then, otherwise is { Statements.Count: 0 } ? null : otherwise));
+        // if (x !is T) return: what follows holds x to be a T, until the block ends.
+        if (otherwise is null && then.Statements is [.., IrReturn or IrThrow or IrBreak or IrContinue])
+          this._narrowings.AddRange(this.Proven(conditional.Condition, false));
+
         return;
       }
       case KWhen choice:

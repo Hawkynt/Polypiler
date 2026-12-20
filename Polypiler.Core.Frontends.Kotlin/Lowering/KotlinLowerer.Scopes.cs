@@ -96,11 +96,13 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Runs a step inside a scope of its own.</summary>
   private T Scoped<T>(Func<T> step) {
     var outer = this._scope;
+    var narrowings = this._narrowings.Count;
     this._scope = new Names(outer);
     try {
       return step();
     } finally {
       this._scope = outer;
+      this._narrowings.RemoveRange(narrowings, this._narrowings.Count - narrowings);
     }
   }
 
@@ -158,7 +160,7 @@ internal sealed partial class KotlinLowerer {
       if (type.Arguments.Count > 0)
         throw Refuse(KotlinFrontend.Type, type, $"the type arguments of '{type.Name}' are outside the imported subset");
 
-      return container.Enum is { } enumeration ? IrType.Enum(enumeration) : IrType.Object(container.Type!);
+      return container.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(container);
     }
 
     if (this.LibraryType(type) is { } library)
