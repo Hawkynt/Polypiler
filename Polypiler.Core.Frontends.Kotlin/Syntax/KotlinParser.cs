@@ -238,6 +238,31 @@ public sealed partial class KotlinParser {
 
   private bool at_paren() => this.Is("(");
 
+  /// <summary>
+  /// A parenthesis that encloses one type and is not a function type's parameter list: <c>(() -&gt; Unit)?</c>.
+  /// The parameter list of a function type is followed by <c>-&gt;</c> after its closing parenthesis.
+  /// </summary>
+  private bool parenthesized_type() {
+    if (!this.Is("("))
+      return false;
+
+    var depth = 0;
+    for (var at = this.Mark; ; ++at) {
+      var token = this.TokenAt(at);
+      if (token.Kind == KTokenKind.End)
+        return false;
+
+      if (token.Text is "(" or "<")
+        ++depth;
+      else if (token.Text is ")" or ">" && --depth == 0)
+        return token.Text == ")" && this.TokenAt(at + 1).Text != "->";
+    }
+  }
+
+  /// <summary>A parameter of a function type that carries a name, <c>index: Int</c>.</summary>
+  private bool named_type_parameter() => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1).Text == ":";
+
+
   private bool at_vararg() => this.Is("vararg");
 
   /// <summary>An annotation of the file, <c>@file:…</c>; any other annotation before the first declaration belongs to that declaration.</summary>

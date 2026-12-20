@@ -96,8 +96,8 @@ internal sealed partial class KotlinLowerer {
         return new IrThrowExpression(expected, this.Expression(raise.Value, null));
       case KNull literal:
         return Null(literal, expected);
-      case KLambda:
-        throw Refuse(KotlinFrontend.Function, expression, "a lambda is outside the imported subset where it is no argument of IntArray(n) or repeat");
+      case KLambda lambda:
+        return this.LambdaValue(lambda, expected);
       case KNamedArgument named:
         throw Refuse(KotlinFrontend.Function, named, $"the named argument '{named.Name}' of a function of the library is outside the imported subset");
       default:
@@ -285,7 +285,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Binary(KBinary binary, IrType? expected) {
     switch (binary.Operator) {
       case "&&" or "||":
-        return new IrBinary(binary.Operator == "&&" ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, this.Condition(binary.Left), this.Condition(binary.Right));
+        return this.ShortCircuit(binary);
       case "in" or "!in": {
         var value = this.Once(this.Expression(binary.Left, null), "value");
         var inside = this.Contains(binary.Right, value, binary);
@@ -495,6 +495,31 @@ internal sealed partial class KotlinLowerer {
   /// string of its code unit. A floating-point number's text is the JVM's, which no operation of the
   /// IR writes.
   /// </summary>
+  /// <summary>
+  /// <c>a &amp;&amp; b</c> and <c>a || b</c>: <c>b</c> evaluated only where <c>a</c> does not decide;
+  /// statements <c>b</c> needs - the loop of <c>any { … }</c> - run only then, in a branch of their own.
+  /// </summary>
+  private IrExpr ShortCircuit(KBinary binary) {
+    var and = binary.Operator == "&&";
+    var left = this.Condition(binary.Left);
+    var saved = new List<IrStmt>(this._pending);
+    this._pending.Clear();
+    var right = this.Condition(binary.Right);
+    if (this._pending.Count == 0) {
+      this._pending.AddRange(saved);
+      return new IrBinary(and ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, left, right);
+    }
+
+    var needed = new List<IrStmt>(this._pending);
+    this._pending.Clear();
+    this._pending.AddRange(saved);
+    var result = this.NewLocal(and ? "both" : "either", IrType.Bool);
+    this._pending.Add(new IrDeclare(result, left));
+    IrExpr undecided = and ? new IrLocalRef(result) : new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(result));
+    this._pending.Add(new IrIf(undecided, new IrBlock([.. needed, new IrAssign(result, right)]), null));
+    return new IrLocalRef(result);
+  }
+
   private IrExpr Text(IrExpr value, KNode at) {
     if (value.Type.IsOptional)
       return this.NullableText(value, at);
