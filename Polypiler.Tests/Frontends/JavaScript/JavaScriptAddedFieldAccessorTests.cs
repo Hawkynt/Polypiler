@@ -75,7 +75,7 @@ public sealed class JavaScriptAddedFieldAccessorTests {
   /// <summary>Error path: a derived class with a setter alone over the field the store adds is refused by name.</summary>
   [Test]
   public void SetterAlone_IsNoProperty() {
-    var imported = JavaScriptFrontend.Import("alone.mjs", Source.Replace("  get key() { return this._k; }\n", "", StringComparison.Ordinal));
+    var imported = JavaScriptFrontend.Import("alone.mjs", Source.Replace("  get key() { return this._k; }", "", StringComparison.Ordinal));
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message), Has.Some.Contains("a setter of key without a getter over a field of its base class"));
   }
 
