@@ -55,6 +55,23 @@ public sealed class JavaScriptAddedFieldAccessorTests {
     Assert.That(Convert.ToDouble(compiled.Method("f").Invoke(null, given)), Is.EqualTo(expected));
   }
 
+  /// <summary>Error path: values of two kinds stored through the base class make the field one of any value, which a string accessor is refused over by name.</summary>
+  [Test]
+  public void AccessorOverAFieldOfAnyValue_IsRefusedByName() {
+    var imported = JavaScriptFrontend.Import("any.mjs", """
+      class Base { constructor() { this.n = 0; } }
+      class H extends Base {
+        constructor() { super(); this._h = ''; }
+        /** @param {string} v */
+        set hash(v) { this._h = v; this.n = 1; }
+        get hash() { return this._h; }
+      }
+      function make(m) { if (m > 0) return new H(); return new Base(); }
+      export function f(m) { const a = make(m); if (m > 1) a.hash = 'x'; else a.hash = 3; return a.n; }
+      """);
+    Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'the accessor hash of the type string over a field of the type any value' is not supported yet"));
+  }
+
   /// <summary>Error path: a derived class with a setter alone over the field the store adds is refused by name.</summary>
   [Test]
   public void SetterAlone_IsNoProperty() {
