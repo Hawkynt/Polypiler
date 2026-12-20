@@ -46,3 +46,9 @@ Feature: PowerBASIC low-level constructs
     Given the program tests/fixtures/powerbasic/lowlevel/UNIONS.BAS
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals UNIONS.expected after removing trailing blanks
+
+  @EndToEnd
+  Scenario: A $LINK unit's public function is called
+    Given the program tests/fixtures/powerbasic/programs/LINKDEMO.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals LINKDEMO.expected after removing trailing blanks

@@ -20,13 +20,16 @@ polypiler translate PROGRAM.BAS --from powerbasic --to csharp --output out
 ```
 
 `$INCLUDE` files are looked up beside the source, by their name and then without regard to case, as
-DOS finds them.
+DOS finds them. So is the source of a unit: `$LINK "unit.PBU"` (#2358) reads `unit.BAS`, from which the
+unit is compiled with `$COMPILE UNIT`, in place of the line, as an `$INCLUDE` reads its file, so that the
+unit's procedures are the program's own. `$LINK` of an object file, or of a unit whose source is not
+beside it, is refused with PLY1201.
 
 ## Parsing
 
 `Parsing/PbLexer.cs` reads the source line by line: it joins the lines a ` _` continues, drops a
 Ctrl+Z at the end, evaluates `$IF`/`$ELSEIF`/`$ELSE`/`$ENDIF` over the equates defined so far (`%NAME =
-constant`), reads `$INCLUDE` files up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
+constant`), reads `$INCLUDE` files and the sources of `$LINK` units up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
 items of `DATA` and the text of inline assembler raw. Names carry their type suffix (`%`, `&`, `&&`,
 `?`, `??`, `???`, `!`, `#`, `##`, `@`, `@@`, `$`); `&H`, `&O`, `&B` and `&` literals carry the number of
 bits their digits span, which picks their type: `&HFFFF` is the `INTEGER` -1.
@@ -321,8 +324,8 @@ procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Not imported yet
 
-Devices, event traps, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
-units, `REG`, and an element of an array field with a subscript that is no constant passed to a
+Devices, event traps, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK` of
+object files, `REG`, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 
 ## Diagnostics

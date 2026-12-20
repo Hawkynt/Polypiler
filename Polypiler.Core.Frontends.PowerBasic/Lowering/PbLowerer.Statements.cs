@@ -279,6 +279,8 @@ internal sealed partial class PbLowerer {
       case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbSetEof or PbKill or PbRename:
         this.FileStatement(statement, into);
         break;
+      case PbMeta { Name: "LINK" }:
+        throw this.Unsupported(at, "$LINK of an object file, or of a unit whose source is not beside it");
       case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
         break;
       default:

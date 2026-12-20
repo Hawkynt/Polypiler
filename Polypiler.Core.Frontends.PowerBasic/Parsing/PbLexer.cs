@@ -118,6 +118,9 @@ internal sealed class PbLexer {
       return;
     }
 
+    if (tokens[0] is { Kind: PbTokenKind.Meta, Text: "LINK" } link && this.Link(file, number, link.Rest, depth))
+      return;
+
     if (tokens is [{ Kind: PbTokenKind.Equate } equate, { Kind: PbTokenKind.Symbol, Text: "=" }, .. var value] && new PbConstantReader(value, this._equates).TryRead(out var folded))
       this._equates[equate.Text] = folded;
 
@@ -160,10 +163,32 @@ internal sealed class PbLexer {
     }
   }
 
-  private void Include(string file, int number, string rest, int depth) {
+  /// <summary>The file name of <c>$INCLUDE</c> or <c>$LINK</c>, without its quotes.</summary>
+  private static string FileName(string rest) {
     var name = rest.Trim();
-    if (name.Length >= 2 && name[0] == '"')
-      name = name[1..(name.IndexOf('"', 1) is var close and > 0 ? close : name.Length)];
+    return name.Length >= 2 && name[0] == '"' ? name[1..(name.IndexOf('"', 1) is var close and > 0 ? close : name.Length)] : name;
+  }
+
+  /// <summary>
+  /// <c>$LINK "unit.PBU"</c>: the unit is compiled from <c>unit.BAS</c> with <c>$COMPILE UNIT</c>, so where that
+  /// source stands beside it, it is read in place of the line, its procedures the program's own;
+  /// <see langword="false"/> for an object file or a unit without its source, which the lowering refuses.
+  /// </summary>
+  private bool Link(string file, int number, string rest, int depth) {
+    var name = FileName(rest);
+    if (!name.EndsWith(".PBU", StringComparison.OrdinalIgnoreCase))
+      return false;
+    var source = name[..^4] + ".BAS";
+    if (this._include(source) is not { } text)
+      return false;
+    if (depth >= MaxIncludeDepth)
+      throw new PbSyntaxException(file, number, $"$LINK \"{name}\" nests deeper than {MaxIncludeDepth} files");
+    this.Source(source, text, depth + 1);
+    return true;
+  }
+
+  private void Include(string file, int number, string rest, int depth) {
+    var name = FileName(rest);
     if (depth >= MaxIncludeDepth)
       throw new PbSyntaxException(file, number, $"$INCLUDE \"{name}\" nests deeper than {MaxIncludeDepth} files");
 
