@@ -13,6 +13,29 @@ internal sealed partial class TypeInference {
   /// method's parameters what is passed. A view stored into a field escapes, and so does the view in the
   /// variable it is read or cut from: both are memories. Says whether a type changed.
   /// </summary>
+  /// <summary>
+  /// The field a store adds to the objects of a class outside its constructor, <c>tests[i].key = k</c> (#2378): a
+  /// field that holds undefined from the constructor on, as the objects that never get the property read it.
+  /// The field belongs to the nearest class of the lineage with a constructor, which starts it. <see langword="null"/>
+  /// for a compound store, where the key is a member, private, of a frozen object or a typedef, or no class of the
+  /// lineage has a constructor.
+  /// </summary>
+  private ClassField? Added(ClassModel owner, string key, AssignmentExpression store) {
+    if (Binder.Compound(store.Operator) is not null || key.StartsWith('#') || owner.HasInstanceMember(key) || owner.Frozen is not null || owner.IsTypedef)
+      return null;
+
+    if (owner.Lineage.FirstOrDefault(type => type.Constructor is not null) is not { } starting)
+      return null;
+
+    var field = new ClassField(key, new Variable(ClassModel.IrName(key), store.Left, false), null) {
+      Undefined = new Identifier("undefined") { Range = store.Range, Location = store.Location }
+    };
+    starting.Fields.Add(field);
+    this.Reach(field.Variable, JsType.UndefinedValue, store);
+    this._known.Clear();
+    return field;
+  }
+
   private bool ApplyMember(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.FieldStore:
@@ -22,7 +45,7 @@ internal sealed partial class TypeInference {
           return false;
 
         var value = Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store);
-        if (owner.Field(key) is { } field) {
+        if ((owner.Field(key) ?? Added(owner, key, store)) is { } field) {
           value = Fresh(field.Variable.Type, store.Right, value);
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source

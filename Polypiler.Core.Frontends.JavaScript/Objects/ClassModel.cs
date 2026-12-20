@@ -90,6 +90,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// <summary>Whether the file makes the class visible to others.</summary>
   public bool IsPublic { get; set; }
 
+  /// <summary>
+  /// Whether a file the entry file requires declares the class (#2379): nothing outside the translation
+  /// makes its objects or stores into their fields, so what reaches a field is what the module stores.
+  /// </summary>
+  public bool IsHelper { get; set; }
+
   /// <summary>The class in the IR, declared before any type is known so that a type can name it.</summary>
   public IrClassType Ir { get; } = library ?? new(name);
 
