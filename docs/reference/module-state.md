@@ -15,9 +15,10 @@ Related: [repository README](../../README.md) · [IR and analysis](../architectu
   thread.
 - **Static initializers.** An initializer is a constant, operators on constants and on globals
   declared before it, a new array of such a length, an array of listed values, an operation of
-  strings, or a call of a
+  strings, a call of a
   function of the module that is *pure*: it reads and writes no global, directly or through the
-  functions it calls. So an initializer never observes a global that is not initialised yet, and the
+  functions it calls - or the element or the count of a list a global declared before it holds
+  (#2377), which no function has changed yet. An element of an array global is not such a read. So an initializer never observes a global that is not initialised yet, and the
   order in which a language runs the initializers of its module - .NET's `beforefieldinit` class
   initialisation, ECMA-262 §16.2's evaluation of a module - cannot be told apart.
 - **Default.** A global without an initializer starts as zero or false; an array global and a
@@ -73,7 +74,7 @@ function and in its initializer.
 | --- | --- | --- |
 | `let`/`var` at the top level of the module, with or without an initializer | a global | supported |
 | `const` at the top level holding a typed array or an array literal whose elements the file writes | an array global | supported; one only read stays a constant table |
-| `const K = Ops.Hex32ToDWords('428a2f98' + …)`, `const S = 'a' + 'b'`: a `const` at the top level whose value is a call, an operation, a template or a key of another value, and that a function of the file reads (#1410) | a read-only global, its initializer computing it once, in source order | supported; one only the top level reads stays a local of the module's initializer, a literal one a constant |
+| `const K = Ops.Hex32ToDWords('428a2f98' + …)`, `const S = 'a' + 'b'`: a `const` at the top level whose value is a call, an operation, a template or a key of another value, and that a function of the file reads (#1410) | a read-only global, its initializer computing it once, in source order | supported; one only the top level reads stays a local of the module's initializer, a literal one a constant; a string or a list of strings written as `+` of literals and templates without substitutions is a constant too (#2377), so a function reading it is pure, and `const SBOX = build(TABLES[7])` reads an element of a list computed before it |
 | a statement of the module's initializer that reads a variable declared after it - itself, or through the functions it calls, the overrides of the methods it calls and the functions it makes values of | — | `PLY1102` ("K, read before the module computes it"): JavaScript finds the variable not yet given its value, the IR gives every variable its value before the initializer runs |
 | `let x;` read by a function before that function can have assigned it | — | `PLY1106`, as for a local |
 | `export let`, `export var`, `export { x }`, `export default x` | — | `PLY1102` ("the exported variable x") |
