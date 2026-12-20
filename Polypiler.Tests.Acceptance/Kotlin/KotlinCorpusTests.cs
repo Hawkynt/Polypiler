@@ -33,7 +33,7 @@ public sealed class KotlinCorpusTests {
   public static readonly string[] Files = ["LoadBudget", "LoudnessCurve", "FrameStep", "RefreshPeriod", "Ewa", "FramePacer", "PicturePlacement", "SubtitleLook",
     "ReadBackDemand", "YuvMatrix", "PresentQueue", "PlaybackState", "VideoFormat", "WallMode",
     "MediaRequest", "PlaybackReport", "BlendTimeline", "NeuralUpscaling", "PictureFit", "BurnInDrift",
-    "PlayStart", "ProgramStream", "ReadbackRing"];
+    "PlayStart", "ProgramStream", "ReadbackRing", "Secrets", "VideoOutput"];
 
   private const string Fixture = "mediadroid.kotlin.player";
 
