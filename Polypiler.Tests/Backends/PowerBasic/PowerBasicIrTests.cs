@@ -39,7 +39,15 @@ public sealed class PowerBasicIrTests {
     => string.Join("\n", PowerBasicEmitter.Check(module, PowerBasicProfile.Default).Select(problem => problem.ToString()));
 
   private static IrType TypeOf(string name) => name switch {
-    "i8" => IrType.I8, "u8" => IrType.U8, "i16" => IrType.I16, "u16" => IrType.U16, "i32" => IrType.I32, "u32" => IrType.U32, "f32" => IrType.F32, "f64" => IrType.F64, "bool" => IrType.Bool,
+    "i8" => IrType.I8,
+    "u8" => IrType.U8,
+    "i16" => IrType.I16,
+    "u16" => IrType.U16,
+    "i32" => IrType.I32,
+    "u32" => IrType.U32,
+    "f32" => IrType.F32,
+    "f64" => IrType.F64,
+    "bool" => IrType.Bool,
     _ => IrType.String
   };
 
