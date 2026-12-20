@@ -65,6 +65,16 @@ public sealed class JavaScriptAddedPropertyTests {
     => Check(Import(Translate(Added)), function, argument, expected);
 
   /// <summary>
+  /// Equivalence classes: a property a method adds, one an arrow function inside a method adds while the
+  /// constructor runs, and one added to an object of a class without a constructor of its own.
+  /// </summary>
+  [TestCase("class P { constructor() { this.x = 1; } later() { this.y = 2; } }\nexport function h() { const p = new P(); p.later(); return p.y + p.x; }", 3.0)]
+  [TestCase("class P { constructor() { this.m(); } m() { const g = () => { this.y = 2; }; g(); } }\nexport function h() { return new P().y; }", 2.0)]
+  [TestCase("class B { constructor() { this.b = 1; } } class P extends B { }\nexport function h() { const p = new P(); p.c = 4; return p.b + p.c; }", 5.0)]
+  public void APropertyAddedByAMethodOrToADerivedObject_IsAField(string source, double expected)
+    => Check(Import(Translate(source)), "h", null, expected);
+
+  /// <summary>
   /// Exceptions and boundaries: a compound store of a key no object has, a key of a method, and a class whose
   /// lineage has no constructor stay refused.
   /// </summary>
