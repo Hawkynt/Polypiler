@@ -127,4 +127,61 @@ public sealed class CiLayerTests {
   public void Selects_Always_WhateverChanged()
     => Assert.That(new CiLayer("core", "core.yaml", ["dotnet-sdk"], ["ubuntu-latest"], [], true).Selects("anything"), Is.True);
 
+  /// <summary>Test design 3: every value of <c>push</c>, and the default when the key is absent.</summary>
+  [TestCase("", CiPush.Paths)]
+  [TestCase("push: paths\n", CiPush.Paths)]
+  [TestCase("push: always\n", CiPush.Always)]
+  [TestCase("push: never\n", CiPush.Never)]
+  [TestCase("push: focus\n", CiPush.Focus)]
+  public void Parse_Push_GivesTheSetting(string line, CiPush expected) {
+    Assert.That(CiLayer.Parse(Core + line, "tooling/ci/layers/core.yaml", out var layer), Is.Empty);
+    Assert.That((layer!.Push, layer.Focus), Is.EqualTo((expected, new string[0])));
+  }
+
+  [Test]
+  public void Parse_Focus_GivesTheTermsInOrder() {
+    Assert.That(CiLayer.Parse(Core + "push: focus\nfocus: [\"FullyQualifiedName~B.\", \"FullyQualifiedName~A.\"]\n", "tooling/ci/layers/core.yaml", out var layer), Is.Empty);
+    Assert.That(layer!.Focus, Is.EqualTo(new[] { "FullyQualifiedName~B.", "FullyQualifiedName~A." }));
+  }
+
+  [TestCase("push: sometimes\n", "/push: ")]
+  [TestCase("push: true\n", "/push: ")]
+  [TestCase("focus: [\"\"]\n", "/focus/0: ")]
+  [TestCase("focus: [a, a]\n", "/focus: ")]
+  [TestCase("focus: a\n", "/focus: ")]
+  public void Parse_InvalidPushOrFocus_IsASchemaError(string line, string pointer)
+    => Assert.That(Messages(Core + line), Does.Contain("PLY0075: tooling/ci/layers/core.yaml: " + pointer));
+
+  [Test]
+  public void Parse_RepositoryLayers_CoreIsFocusedAndCorpusRunsOnItsPaths() {
+    var (layers, problems) = CiLayer.LoadAll(PrototypeFixture.RepositoryRoot);
+    Assert.That(problems, Is.Empty);
+    var byName = layers.ToDictionary(layer => layer.Name);
+    Assert.That((byName["core"].Push, byName["core"].Always, byName["corpus"].Push, byName["corpus"].Always), Is.EqualTo((CiPush.Focus, true, CiPush.Paths, true)));
+    Assert.That(byName["core"].Focus, Is.Not.Empty);
+    Assert.That(byName["corpus"].Paths, Does.Not.Contain("**"));
+    Assert.That(layers.Where(layer => layer.Name is not ("core" or "corpus")).Select(layer => layer.Push), Has.All.EqualTo(CiPush.Paths));
+  }
+
+  /// <summary>Test design 3: <c>Always</c> plays no part in matching a path.</summary>
+  [TestCase("Polypiler.Core.Backends.Rust/Emitter.cs", true)]
+  [TestCase("Polypiler.Core.Backends.Rust\\Emitter.cs", true)]
+  [TestCase("README.md", false)]
+  public void Matches_GlobsOnly_EvenForALayerThatRunsAlways(string path, bool matched)
+    => Assert.That(new CiLayer("corpus", "corpus.yaml", ["node"], ["ubuntu-latest"], ["Polypiler.Core.Backends.Rust/**"], true).Matches(path), Is.EqualTo(matched));
+
+  /// <summary>Test design 3 and 4: each push setting against a matching path, an unrelated one and no path at all.</summary>
+  [TestCase(CiPush.Paths, "Polypiler.Core.Backends.Rust/Emitter.cs", true)]
+  [TestCase(CiPush.Paths, "README.md", false)]
+  [TestCase(CiPush.Paths, null, false)]
+  [TestCase(CiPush.Focus, "Polypiler.Core.Backends.Rust/Emitter.cs", true)]
+  [TestCase(CiPush.Focus, "README.md", false)]
+  [TestCase(CiPush.Always, "README.md", true)]
+  [TestCase(CiPush.Always, null, true)]
+  [TestCase(CiPush.Never, "Polypiler.Core.Backends.Rust/Emitter.cs", false)]
+  public void SelectsOnPush_FollowsThePushSetting_NotAlways(CiPush push, string? path, bool selected) {
+    var layer = new CiLayer("rust", "rust.yaml", ["rust"], ["ubuntu-latest"], ["Polypiler.Core.Backends.Rust/**"], true) { Push = push };
+    Assert.That(layer.SelectsOnPush(path is null ? [] : [path]), Is.EqualTo(selected));
+  }
+
 }
