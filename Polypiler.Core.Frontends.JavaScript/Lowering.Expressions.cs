@@ -1017,6 +1017,13 @@ internal sealed partial class Lowering {
       return type.IsArray ? copied : ListOp(IrCollectionOp.ListFromArray, type, copied);
     }
 
+    // A new list or Array of narrower numbers where one of doubles is expected is one of those doubles, converted element by element:
+    // nothing else holds it, so no one sees the copy (#2428).
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && type.Element == IrType.F64 && from.Kind == type.Kind && from.Element is { IsNumeric: true, IsLong: false, IsEnum: false } narrower
+        && narrower != IrType.F64 && value.Expr is not (IrNull or IrConditional) && this.IsFresh(node))
+      return type.IsArray ? this.Copy(value.Expr, type, element => Convert(element, IrType.F64))
+        : ListOp(IrCollectionOp.ListFromArray, type, this.Copy(ListOp(IrCollectionOp.ListCopyToArray, from, value.Expr), IrType.Array(IrType.F64), element => Convert(element, IrType.F64)));
+
     // A choice is the choice of the lists of its branches, and null stays null.
     if (type.IsList && from.IsArray && from.Element == type.Element && this.IsFresh(node))
       return (node, value.Expr) switch {
