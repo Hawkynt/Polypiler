@@ -114,6 +114,24 @@ public sealed class PowerBasicPointerTests {
     Assert.That(Run(program), Is.EqualTo(" 11  12  21  22  0  0"));
   }
 
+  [Test]
+  public void CodePointers_AreWhereGotoDwordAndGosubDwordGo() {
+    const string program = "DIM g AS DWORD\ng = CODEPTR32(One)\nGOSUB DWORD g\nw?? = CODEPTR(Two)\nGOSUB DWORD w??\nPRINT \"after\"\ng = CODEPTR32(Tail)\nGOTO DWORD g\nPRINT \"never\"\nOne:\nPRINT \"one\"\nRETURN\nTwo:\nPRINT \"two\"\nRETURN\nTail:\nPRINT \"tail\"\n";
+    Assert.That(Run(program), Is.EqualTo("one\ntwo\nafter\ntail"));
+  }
+
+  [Test]
+  public void CodePointers_OfAProcedure_AreItsOwnLabels()
+    => Assert.That(Run("S\nSUB S\ng& = CODEPTR32(L)\nGOSUB DWORD g&\nPRINT \"back\"\nEXIT SUB\nL:\nPRINT \"in\"\nRETURN\nEND SUB\n"), Is.EqualTo("in\nback"));
+
+  [Test]
+  public void GotoDword_OfAnAddressThatIsNoLabel_IsError5()
+    => Assert.That(Run("ON ERROR GOTO H\nGOTO DWORD 123456\nPRINT \"never\"\nEND\nH:\nPRINT ERR\nEND\n"), Is.EqualTo(" 5"));
+
+  [TestCase("x& = CODEPTR32(1)\n", "PLY1202", "CODEPTR32 takes a label")]
+  [TestCase("L:\nx& = CODEPTR(L, 2)\n", "PLY1202", "CODEPTR takes a label")]
+  [TestCase("x& = CODEPTR32(S)\nSUB S\nEND SUB\n", "PLY1201", "CODEPTR32 of 'S', which is no label of this procedure")]
+  [TestCase("L:\nS\nSUB S\nx& = CODEPTR32(L)\nEND SUB\n", "PLY1201", "CODEPTR32 of 'L', which is no label of this procedure")]
   [TestCase("s$ = \"a\"\nx = VARPTR(s$)\n", "PLY1201", "VARPTR of a dynamic STRING")]
   [TestCase("S\nSUB S\nx% = 1\nPRINT VARSEG(x%)\nEND SUB\n", "PLY1201", "VARSEG of a variable of a procedure, a parameter, an EXT or a field of a UNION")]
   [TestCase("x## = 1\nPRINT VARPTR32(x##)\n", "PLY1201", "VARPTR32 of a variable of a procedure")]

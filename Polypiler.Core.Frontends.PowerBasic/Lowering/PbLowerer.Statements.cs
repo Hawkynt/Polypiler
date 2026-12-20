@@ -90,7 +90,7 @@ internal sealed partial class PbLowerer {
   private static bool Jumps(IReadOnlyList<PbStatement> statements, List<string> loops) {
     foreach (var statement in statements) {
       switch (statement) {
-        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump or PbOnError or PbResume or PbExitFar { Label: not null }:
+        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump or PbJumpTo or PbOnError or PbResume or PbExitFar { Label: not null }:
           return true;
         case PbExit { Kind: "FOR" or "DO" } exit when loops.Count == 0 || loops[^1] != exit.Kind:
           return true;
@@ -610,6 +610,10 @@ internal sealed partial class PbLowerer {
         ]);
         break;
       }
+
+      case PbJumpTo jump:
+        this.JumpTo(jump, machine);
+        break;
 
       case PbOnJump jump: {
         var here = machine.Here;

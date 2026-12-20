@@ -1,4 +1,4 @@
-' Pointers: VARPTR, VARPTR32, AS type PTR, @p, @p[i], @p.field, BYVAL overrides
+' Pointers: VARPTR, VARPTR32, AS type PTR, @p, @p[i], @p.field, BYVAL overrides, CODEPTR32
 TYPE Pt
   X AS INTEGER
   Y AS INTEGER
@@ -61,6 +61,17 @@ e%(1, 11) = 21
 e%(2, 11) = 22
 REDIM PRESERVE e%(1 TO 2, 10 TO 13)
 PRINT e%(1, 10); e%(2, 10); e%(1, 11); e%(2, 11); e%(1, 12); e%(2, 13)
+c& = CODEPTR32(One)
+GOSUB DWORD c&
+PRINT "after"
+c& = CODEPTR32(Tail)
+GOTO DWORD c&
+PRINT "never"
+One:
+PRINT "one"
+RETURN
+Tail:
+PRINT "tail"
 END
 
 SUB Bump (v AS INTEGER)

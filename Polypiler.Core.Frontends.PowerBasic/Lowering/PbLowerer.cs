@@ -470,6 +470,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbFor loop => loop.Step is { } step ? [loop.Counter, loop.Start, loop.End, step] : [loop.Counter, loop.Start, loop.End],
     PbDo loop => loop.Condition is { } condition ? [condition] : [],
     PbOnJump jump => [jump.Selector],
+    PbJumpTo jump => [jump.Address],
     PbPrint print => print.Items.OfType<PbPrintValue>().Select(item => item.Value),
     PbIncrement increment => increment.Amount is { } amount ? [increment.Target, amount] : [increment.Target],
     PbSwap swap => [swap.Left, swap.Right],

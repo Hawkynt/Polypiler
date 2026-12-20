@@ -21,6 +21,9 @@ internal sealed partial class PbLowerer {
   /// <summary>The functions that give the address of a place.</summary>
   private static readonly HashSet<string> _addressFunctions = new(StringComparer.OrdinalIgnoreCase) { "VARPTR", "VARSEG", "VARPTR32" };
 
+  /// <summary>The functions that give the address of a label.</summary>
+  private static readonly HashSet<string> _codeFunctions = new(StringComparer.OrdinalIgnoreCase) { "CODEPTR", "CODEPTR32" };
+
   /// <summary>The first segment of the variables whose address is taken, and the first the arrays are allocated from.</summary>
   private const int VariableSegments = 0x1000, ArraySegments = 0x4000;
 
@@ -177,6 +180,40 @@ internal sealed partial class PbLowerer {
     var pointer = inner is PbName name && this._pointees.ContainsKey(this.Variable(name.Name, name.Suffix, name.At))
       || inner is PbCall { Target: PbName { Name: var function } } && function.Equals("VARPTR32", StringComparison.OrdinalIgnoreCase);
     return pointer ? this.Dereferenced(this.Expression(inner), type, null, argument.At) : null;
+  }
+
+  /// <summary>
+  /// <c>CODEPTR</c> and <c>CODEPTR32</c> of a label of the body, or <see langword="null"/> for another name: the
+  /// number of the label's section in the body's state machine, which <c>GOTO DWORD</c> and
+  /// <c>GOSUB DWORD</c> go to. Code has no address in memory here, so the number is no address either.
+  /// </summary>
+  private PbValue? CodePointer(string full, IReadOnlyList<PbExpr> arguments, PbAt at) {
+    if (!_codeFunctions.Contains(full))
+      return null;
+    if (arguments is not [PbName { Name: var label }])
+      throw this.Unresolved(at, $"{full} takes a label");
+    if (this._machine?.Labels.TryGetValue(label, out var id) != true)
+      throw this.Unsupported(at, $"{full} of '{label}', which is no label of this procedure");
+    var type = full.Length == "CODEPTR".Length ? PbType.Word : PbType.Dword;
+    return new(new IrConst(type.Ir, id), type);
+  }
+
+  /// <summary><c>GOTO DWORD</c> and <c>GOSUB DWORD</c>: to the label of the body whose number the address is, error 5 for any other.</summary>
+  private void JumpTo(PbJumpTo jump, PbMachine machine) {
+    var address = this.Converted(this.Expression(jump.Address), PbType.Quad, jump.At);
+    var here = machine.Here;
+    here.AddRange(this.TakePending());
+    var target = this._scope.Temporary(IrType.I64);
+    here.Add(new IrAssign(target, address));
+    var back = jump.GoSub ? machine.NewId() : -1;
+    foreach (var id in machine.Labels.Values.Distinct().Order()) {
+      IrStmt[] go = jump.GoSub ? [.. this.Push(back), .. machine.Goto(id)] : machine.Goto(id);
+      here.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(target), new IrConst(IrType.I64, id)), new IrBlock(go), null));
+    }
+
+    here.Add(new IrExprStmt(this.CallHelper("PlyError", new PbValue(Int32(5), PbType.Long)).Expr));
+    if (jump.GoSub)
+      machine.Place(back);
   }
 
   /// <summary>A place in memory passed by reference: a temporary of its value, which is written back after the call.</summary>

@@ -91,6 +91,9 @@ internal sealed record PbGoSub(string Label, PbAt At) : PbStatement(At);
 internal sealed record PbReturn(PbAt At) : PbStatement(At);
 
 /// <summary><c>ON n GOTO l1, l2, …</c> or <c>ON n GOSUB …</c>.</summary>
+/// <summary><c>GOTO DWORD address</c> and <c>GOSUB DWORD address</c>: a jump to the label whose <c>CODEPTR32</c> the address is.</summary>
+internal sealed record PbJumpTo(PbExpr Address, bool GoSub, PbAt At) : PbStatement(At);
+
 internal sealed record PbOnJump(PbExpr Selector, IReadOnlyList<string> Labels, bool GoSub, PbAt At) : PbStatement(At);
 
 /// <summary><c>ON ERROR GOTO label</c>, <c>ON ERROR GOTO 0</c> (<see cref="Label"/> <see langword="null"/>) or <c>ON ERROR RESUME NEXT</c>.</summary>

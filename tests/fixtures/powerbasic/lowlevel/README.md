@@ -10,7 +10,8 @@ record of two `WORD`s, an array of bytes, a fixed string and a `SINGLE`, a union
 writes through `INTEGER`, `BYTE`, `DOUBLE`, `LONG` and record pointers, with an index and a field, takes
 `VARPTR` of fields and of the elements of an array of two dimensions, passes a pointer `BYVAL` for a
 parameter passed by reference and a variable whose address is taken by reference to a `SUB` and a
-`FUNCTION`, and grows an array of two dimensions with `REDIM PRESERVE`. Each `.expected` is
+`FUNCTION`, grows an array of two dimensions with `REDIM PRESERVE`, and goes to labels by `CODEPTR32`
+with `GOSUB DWORD` and `GOTO DWORD`. Each `.expected` is
 what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76) for Linux with `pbc --platform x64` and
 run in an empty directory.

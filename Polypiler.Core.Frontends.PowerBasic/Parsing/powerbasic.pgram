@@ -87,6 +87,8 @@ Statement[PbStatement]:
     | k='EXIT' t=&&(NAME) { new PbExit(LoopKind(t), At(k)) }
     | k='ITERATE' t=NAME? { new PbIterate(t is null ? "" : LoopKind(t), At(k)) }
     | k='OPTION' &&'BASE' n=&&(Expression) { new PbOptionBase(n, At(k)) }
+    | k='GOTO' 'DWORD' e=&&(Expression) { new PbJumpTo(e, false, At(k)) }
+    | k='GOSUB' 'DWORD' e=&&(Expression) { new PbJumpTo(e, true, At(k)) }
     | k='GOTO' l=&&(LabelRef) { new PbGoTo(l.Text, At(k)) }
     | k='GOSUB' l=&&(LabelRef) { new PbGoSub(l.Text, At(k)) }
     | k='RETURN' ?at_end { new PbReturn(At(k)) }

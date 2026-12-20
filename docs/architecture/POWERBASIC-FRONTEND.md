@@ -311,8 +311,13 @@ what the call wrote. Arrays hold their elements with the first subscript fastest
 which is also what keeps the elements in their places when `REDIM PRESERVE` changes the last dimension. A
 fixed-length string starts as NUL bytes, as PB-Compiler's build starts one. Refused with PLY1201: the
 address of a dynamic string, of a variable of a procedure or a parameter, of an `EXT`, of a field of a
-union, a pointer to a dynamic string, `STRPTR`, `CODEPTR`, and `REDIM PRESERVE` of an array that lies in
-memory for its address.
+union, a pointer to a dynamic string, `STRPTR`, and `REDIM PRESERVE` of an array that lies in memory for
+its address.
+
+Code has no address in memory here. `CODEPTR` and `CODEPTR32` of a label give the number of the label's
+section in the state machine of its body, and `GOTO DWORD` and `GOSUB DWORD` go to the label of the body
+whose number they are given, a `GOSUB` returning after it; any other number is error 5. `CODEPTR` of a
+procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Not imported yet
 
