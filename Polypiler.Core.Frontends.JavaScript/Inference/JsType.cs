@@ -531,13 +531,18 @@ internal sealed record JsType {
 
         return Conflict(first, second);
       case JsKind.Record:
-        // Two shapes are one record only with the same keys in the same order, each value of one kind.
+        // Two shapes are one record with the keys of both, each value of one kind: the keys of the first, then those only the
+        // second has; a key one of them lacks reads undefined on its values (#2385).
         var (a, b) = (first.Shape!, second.Shape!);
-        if (!a.Keys.SequenceEqual(b.Keys))
-          return Conflict(first, second);
-
-        var joined = a.Types.Zip(b.Types, Join).ToList();
-        return joined.Exists(type => type.Kind == JsKind.Conflict) ? Conflict(first, second) : Record(new RecordShape(a.Registry, a.Keys, joined));
+        var keys = a.Keys.Concat(b.Keys.Where(key => !a.Keys.Contains(key))).ToList();
+        var joined = keys.Select(key => (a.TypeOf(key), b.TypeOf(key)) switch {
+          ({ } both, { } other) => Join(both, other),
+          ({ } only, null) => Join(only, UndefinedValue),
+          (null, { } only) => Join(only, UndefinedValue),
+          _ => Unknown
+        }).ToList();
+        var partial = a.IsPartial || b.IsPartial || !a.Keys.SequenceEqual(b.Keys);
+        return joined.Exists(type => type.Kind == JsKind.Conflict) ? Conflict(first, second) : Record(new RecordShape(a.Registry, keys, joined, partial));
       case JsKind.Map:
         return MapOf(Join(first.Key!, second.Key!), Join(first.Element!, second.Element!));
       case JsKind.Set:
