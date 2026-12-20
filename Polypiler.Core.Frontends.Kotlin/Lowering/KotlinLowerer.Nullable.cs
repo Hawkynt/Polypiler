@@ -65,7 +65,26 @@ internal sealed partial class KotlinLowerer {
     var name = $"$safe{this._safeReceivers++}";
     var (bind, local) = this.BoundHere(lowered, "receiver");
     this.Scope.Add(name, new Variable(local, false));
+    var saved = new List<IrStmt>(this._pending);
+    this._pending.Clear();
     var value = this.Expression(access(new KName(name) { At = receiver.At }), expected is { IsOptional: true } ? expected.Underlying : expected);
+    var needed = new List<IrStmt>(this._pending);
+    this._pending.Clear();
+    this._pending.AddRange(saved);
+    if (needed.Count > 0) {
+      // The statements the access needs run only where the receiver holds a value: x?.let { … }.
+      if (value.Type == IrType.Void) {
+        this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([.. needed, new IrExprStmt(value)]), null));
+        return new IrConst(IrType.Bool, 0);
+      }
+
+      var nullable = Nullable(value.Type, receiver);
+      var result = this.NewLocal("safe", nullable);
+      this._pending.Add(new IrDeclare(result, new IrNone(nullable)));
+      this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([.. needed, new IrAssign(result, AsNullable(value, nullable))]), null));
+      return new IrLocalRef(result);
+    }
+
     if (value.Type == IrType.Void) {
       // A call of no value is a statement: it runs where the receiver holds a value.
       this._pending.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(bind)), new IrBlock([new IrExprStmt(value)]), null));

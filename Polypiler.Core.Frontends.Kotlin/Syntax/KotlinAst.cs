@@ -31,7 +31,15 @@ public abstract record KNode {
 /// <param name="Name">The name.</param>
 /// <param name="Arguments">The type arguments.</param>
 /// <param name="Nullable">Whether it is written with <c>?</c>.</param>
-public sealed record KTypeRef(string Name, IReadOnlyList<KTypeRef> Arguments, bool Nullable) : KNode;
+public sealed record KTypeRef(string Name, IReadOnlyList<KTypeRef> Arguments, bool Nullable) : KNode {
+
+  /// <summary>
+  /// Whether this is a function type, <c>(A, B) -&gt; R</c>: its <see cref="Arguments"/> are the types of
+  /// the parameters followed by the type of the result, and its name is <c>-&gt;</c>.
+  /// </summary>
+  public bool IsFunction { get; init; }
+
+}
 
 #region Expressions
 
@@ -145,7 +153,12 @@ public sealed record KWhen(KExpression? Subject, IReadOnlyList<KWhenEntry> Entri
 /// <summary>A lambda, <c>{ a, b -&gt; … }</c>.</summary>
 /// <param name="Parameters">The parameters; empty where the lambda declares none.</param>
 /// <param name="Body">The statements.</param>
-public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList<KStatement> Body) : KExpression;
+public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList<KStatement> Body) : KExpression {
+
+  /// <summary>The label written before the lambda, <c>label@{ … }</c>; <see langword="null"/> where none is.</summary>
+  public string? Label { get; init; }
+
+}
 
 /// <summary><c>throw value</c>.</summary>
 /// <param name="Value">The exception.</param>
@@ -197,7 +210,12 @@ public sealed record KBreak(string? Label) : KStatement;
 public sealed record KContinue(string? Label) : KStatement;
 
 /// <summary><c>return</c>, <c>return value</c>.</summary>
-public sealed record KReturn(KExpression? Value) : KStatement;
+public sealed record KReturn(KExpression? Value) : KStatement {
+
+  /// <summary>The label of <c>return@label</c>, which returns from the lambda of that label; <see langword="null"/> for a plain <c>return</c>.</summary>
+  public string? Label { get; init; }
+
+}
 
 /// <summary>A local function.</summary>
 public sealed record KLocalFunction(KFunction Function) : KStatement;

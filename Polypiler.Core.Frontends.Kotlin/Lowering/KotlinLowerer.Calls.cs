@@ -95,10 +95,9 @@ internal sealed partial class KotlinLowerer {
   }
 
   private IrExpr Call(KCall call, IrType? expected) {
-    if (call.Trailing is not null && !(call.Callee is KName { Name: var array } && array.EndsWith("Array", StringComparison.Ordinal)))
-      throw Refuse(KotlinFrontend.Function, call, "a call with a lambda is outside the imported subset");
-
     switch (call.Callee) {
+      case KName name when this.Scope.Find(name.Name) is { Local.Type: var type } variable && SignatureOf(type) is not null:
+        return this.Invoke(new IrLocalRef(variable.Local), call);
       case KName name:
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
@@ -106,15 +105,23 @@ internal sealed partial class KotlinLowerer {
       case KMember member:
         return this.Method(member, call, expected);
       default:
-        throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function or a member is outside the imported subset");
+        var callee = this.Value(this.Expression(call.Callee, null));
+        return SignatureOf(callee.Type) is not null
+          ? this.Invoke(callee, call)
+          : throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function, a member or a function value is outside the imported subset");
     }
   }
 
   /// <summary>A call of a function by its name: one of the file, an array factory, or a function of the standard library the subset has.</summary>
   private IrExpr Function(string name, KCall call, IrType? expected, bool mathOnly = false) {
     var arguments = call.Arguments;
-    if (!mathOnly && this.ContainerCall(name, call) is { } called)
+    var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
+
+    // A property of a function type, called: Counter(val step: (Int) -> Int) { … step(value) … }.
+    if (!mathOnly && call.Callee is KName callee && this.PropertyName(callee) is { } property && SignatureOf(property.Type) is not null)
+      return this.Invoke(property, call);
 
     if (!mathOnly && this.LibraryCall(name, call, expected) is { } library)
       return library;
@@ -349,6 +356,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A call of a member: a conversion, a bit function, a function of a string or an array.</summary>
   private IrExpr Method(KMember member, KCall call, IrType? expected) {
+    if (this.HigherOrder(member, call, expected) is { } inlined)
+      return inlined;
+
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
@@ -363,6 +373,9 @@ internal sealed partial class KotlinLowerer {
       return staticCall;
 
     var receiver = this.Value(this.Expression(member.Receiver, null));
+    if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
+      return this.Invoke(receiver, call);
+
     if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
       return methodCall;
 

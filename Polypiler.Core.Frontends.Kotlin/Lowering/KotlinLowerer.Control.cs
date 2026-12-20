@@ -53,13 +53,19 @@ internal sealed partial class KotlinLowerer {
       KBreak broke => (broke.Label, true),
       _ => (((KContinue)jump).Label, false)
     };
-    if (this._loops.Count == 0)
+    if (this._loops.All(loop => loop.Hidden))
       throw Refuse(KotlinFrontend.Control, jump, $"'{(isBreak ? "break" : "continue")}' outside every loop");
 
-    var index = label is null ? this._loops.Count - 1 : this._loops.FindLastIndex(loop => loop.Label == label);
+    var index = this._loops.FindLastIndex(loop => !loop.Hidden && (label is null || loop.Label == label));
     if (index < 0)
       throw Refuse(KotlinFrontend.Control, jump, $"there is no loop labelled '{label}'");
 
+    this.JumpTo(index, isBreak, into);
+  }
+
+  /// <summary>A break or a continue of the loop at an index of the loops the statements are inside of: through the flags of the loops between where it is not the innermost.</summary>
+  private void JumpTo(int index, bool isBreak, List<IrStmt> into) {
+    var label = this._loops[index].Label;
     if (index == this._loops.Count - 1) {
       into.Add(isBreak ? new IrBreak() : new IrContinue());
       return;

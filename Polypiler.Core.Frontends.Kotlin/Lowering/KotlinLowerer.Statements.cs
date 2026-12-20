@@ -60,10 +60,10 @@ internal sealed partial class KotlinLowerer {
         this.Jump(statement, into);
         break;
       case KReturn result:
-        if (result.Value is { } value)
-          this.Return(value, into);
-        else
-          into.Add(new IrReturn(null));
+        this.Returned(result, into);
+        break;
+      case Spliced spliced:
+        spliced.Emit(into);
         break;
       default:
         throw Refuse(KotlinFrontend.Function, statement, $"the local function '{((KLocalFunction)statement).Function.Name}' is outside the imported subset");
@@ -151,7 +151,8 @@ internal sealed partial class KotlinLowerer {
     _ => false
   };
 
-  private static bool IsStatements(KNode? branch) => branch is KBlock { Statements.Count: not 1 } || branch is KBlock { Statements: [not KExpressionStatement] };
+  private static bool IsStatements(KNode? branch)
+    => branch is KBlock { Statements.Count: not 1 } or KBlock { Statements: [not KExpressionStatement] } or KReturn or KBreak or KContinue;
 
   /// <summary>The type of the value of a branching <c>if</c> or <c>when</c>: that of its first branch that has one.</summary>
   private IrType? BranchType(KExpression value) {
@@ -347,7 +348,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The return of a value: a branching value returned from each branch.</summary>
   private void Return(KExpression value, List<IrStmt> into) {
-    var result = this._function?.Result ?? IrType.Void;
+    var result = this.ResultType;
     if (result == IrType.Void) {
       this.ExpressionStatement(value, into);
       into.Add(new IrReturn(null));

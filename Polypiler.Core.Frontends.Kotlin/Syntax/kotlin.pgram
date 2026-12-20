@@ -18,7 +18,8 @@
 #     list - so ?same_line and ?statement_ends read it where the parser read its stack, and no rule's
 #     result depends on the path that reached the position.
 #   - ?same_line guards the operators a line break ends; ?:, ||, &&, the member access '.' and '?.',
-#     and 'else' stand at the start of a line.
+#     and 'else' stand at the start of a line; an 'else' before '->' is the entry of the enclosing when, never
+#     the else of an if in the branch before it.
 #   - Constructs outside the imported subset are refused with the message the frontend has always
 #     raised: a generic function, an extension function, a vararg parameter, a function type, a
 #     destructuring for loop, spread arguments, a type test in when, an object, a super or a
@@ -159,8 +160,12 @@ UnsupportedPiece: t=ParenTree { t } | ?not_decl_boundary x=NOTEND { x }
 # ---------------------------------------------------------------- Types (spec: type, userType)
 
 Type[KTypeRef]:
-    | at=HERE ?at_paren { throw new KotlinSyntaxException("a function type is outside the imported subset", at.At) }
+    | ?parenthesized_type at='(' t=&&(Type) &&')' q=[?same_line m='?' { m }] { t with { Nullable = t.Nullable || q is not null } }
+    | at='(' ps=[!')' x=FunctionTypeParameters { x }] &&')' &&'->' r=&&(Type) { new KTypeRef("->", [.. ps ?? [], r], false) { At = at.At, IsFunction = true } }
     | at=HERE n=&&(QualifiedDotName) a=['<' u=&&(TypeArgs) &&'>' { u }] q=[?same_line m='?' { m }] { new KTypeRef(n, a ?? [], q is not null) { At = at.At } }
+# The parameters of a function type, (Int, String) -> Unit, each with a name or without: (index: Int) -> Unit.
+FunctionTypeParameters[List<KTypeRef>]: p=FunctionTypeParameter ps=(',' q=&&(FunctionTypeParameter) { q })* { Gathered(p, ps) }
+FunctionTypeParameter[KTypeRef]: [?named_type_parameter NAME ':'] t=Type { t }
 TypeArgs[List<KTypeRef>]: t=TypeArg ts=(',' t=&&(TypeArg) { t })* { Gathered(t, ts) }
 TypeArg[KTypeRef]: t='*' { new KTypeRef("*", [], true) { At = t.At } } | t=&&(Type) { t }
 
@@ -222,7 +227,7 @@ TypeOperator[KExpression]: l=Prefix r=(?same_line t='as' q=['?'] ty=&&(Type) { n
 
 Prefix[KExpression]:
     | t=('-' | '+' | '!' | '++' | '--') p=&&(Prefix) { new KPrefix(t.Text, p) { At = t.At } }
-    | ?lambda_label_ahead NAME '@' p=&&(Postfix) { p }
+    | ?lambda_label_ahead n=NAME '@' p=&&(Postfix) { p is KLambda lambda ? lambda with { Label = n.Text } : p }
     | p=Postfix { p }
 
 # The postfix chain: the half keeps the receiver being built on a stack, so that the suffixes which
@@ -267,7 +272,7 @@ Primary[KExpression]:
 
 IfExpression[KIf]:
     | at='if' c=&&(Parenthesized) th=&&(Body) es=[IfElse] { new KIf(c, th, es) { At = at.At } }
-IfElse[KNode]: &((';' *) 'else') (';' *) &&'else' b=&&(Body) { b }
+IfElse[KNode]: &((';' *) 'else' !'->') (';' *) &&'else' b=&&(Body) { b }
 
 When[KWhen]:
     | at='when' sub=[WhenSubject] &&'{' sc=SemiList es=WhenEntryList &&'}' { this.ExitWhen(sub, new KWhen(sub, es) { At = at.At }) }
@@ -285,7 +290,7 @@ WhenCondition[KExpression]:
     | e=&&(Expression) { e }
 
 ReturnExpression[KJumpExpression]:
-    | at='return' v=[?return_has_value e=&&(Expression) { e }] { new KJumpExpression(new KReturn(v) { At = at.At }) { At = at.At } }
+    | at='return' lb=[JumpLabel] v=[?return_has_value e=&&(Expression) { e }] { new KJumpExpression(new KReturn(v) { At = at.At, Label = lb }) { At = at.At } }
 JumpExpression[KJumpExpression]:
     | at='break' lb=[JumpLabel] { new KJumpExpression(new KBreak(lb) { At = at.At }) { At = at.At } }
     | at='continue' lb=[JumpLabel] { new KJumpExpression(new KContinue(lb) { At = at.At }) { At = at.At } }

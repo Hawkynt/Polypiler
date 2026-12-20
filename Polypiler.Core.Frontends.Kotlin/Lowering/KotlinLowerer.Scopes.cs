@@ -29,6 +29,9 @@ internal sealed partial class KotlinLowerer {
 
     public string? Label { get; } = label;
 
+    /// <summary>Whether the loop is one of the library's, which a <c>break</c> or <c>continue</c> of the lambda inside it passes by.</summary>
+    public bool Hidden { get; set; }
+
     /// <summary>The flag a <c>break@label</c> of an inner loop sets, once one does.</summary>
     public IrLocal? BreakFlag { get; set; }
 
@@ -76,11 +79,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Runs a step for what it finds out alone: every local, statement and helper it made is forgotten.</summary>
   private T Probe<T>(Func<T> step) {
-    var (locals, names, pending, helpers) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList());
+    var (locals, names, pending, helpers, flags) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count);
     try {
       return step();
     } finally {
       this._locals.RemoveRange(locals, this._locals.Count - locals);
+      this._flags.RemoveRange(flags, this._flags.Count - flags);
       this._localNames.Clear();
       this._localNames.UnionWith(names);
       this._pending.RemoveRange(pending, this._pending.Count - pending);
@@ -125,6 +129,9 @@ internal sealed partial class KotlinLowerer {
   private IrType TypeOf(KTypeRef type) {
     if (type.Nullable)
       return Nullable(this.TypeOf(type with { Nullable = false }), type);
+
+    if (type.IsFunction)
+      return this.FunctionType(type);
 
     var name = type.Name.StartsWith("kotlin.", StringComparison.Ordinal) ? type.Name[7..] : type.Name;
     if (Scalar(name) is { } scalar)
