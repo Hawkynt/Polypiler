@@ -126,6 +126,13 @@ public sealed class FocusSelectionTests {
 
   /// <summary>Test design 2: a project with no test folder of its own, Polypiler.Core.</summary>
   [Test]
+  public void SameNotice_IsGivenOnce() {
+    using var tree = Tree();
+    var result = Select(tree, "tests/fixtures/runner-ruby/a.rb", "tests/fixtures/runner-ruby/b.rb", "Polypiler.Core/A.cs", "Polypiler.Core/B.cs");
+    Assert.That(result.Notices, Has.Count.EqualTo(2));
+  }
+
+  [Test]
   public void ProjectWithoutTestFolder_SelectsNothing_WithANotice() {
     using var tree = Tree();
     var result = Select(tree, "Polypiler.Core/Diagnostic.cs");

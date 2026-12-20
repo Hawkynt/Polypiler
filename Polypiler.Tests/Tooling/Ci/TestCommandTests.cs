@@ -150,6 +150,27 @@ public sealed class TestCommandTests {
     Assert.That(result.Error, Does.Match(@"^polypiler-tooling: notice: 3 changed paths against [0-9a-f]{12}, the merge base of main and HEAD\n"));
   }
 
+  /// <summary>
+  /// A checkout whose line endings git converts - every Windows runner's - is no change: only the file
+  /// whose content changed counts, though every file on disk ends its lines differently from its blob.
+  /// </summary>
+  [Test]
+  public void Git_LineEndingsOfTheCheckout_AreNoChange() {
+    using var tree = Tree();
+    tree.Write("Polypiler.Tests/Backends/Rust/RustTests.cs", "class RustTests {}\n").Write("Polypiler.Core.Frontends.Kotlin/Lexer.cs", "class Lexer {}\n");
+    Git(tree.Root, "init", "--quiet");
+    Git(tree.Root, "config", "core.autocrlf", "true");
+    Git(tree.Root, "add", "--all");
+    Git(tree.Root, "commit", "--quiet", "-m", "base");
+    tree.Delete("Polypiler.Tests/Backends/Rust/RustTests.cs").Delete("Polypiler.Core.Frontends.Kotlin/Lexer.cs");
+    Assert.That(TestCommand.RunInConsole(["git", "checkout", "--", "."], tree.Root), Is.Zero, "with the repository's core.autocrlf, which GitProcess overrides");
+    Assert.That(File.ReadAllText(Path.Combine(tree.Root, "Polypiler.Tests", "Backends", "Rust", "RustTests.cs")), Is.EqualTo("class RustTests {}\r\n"), "checked out as Windows would");
+    tree.Write("Polypiler.Core.Frontends.Kotlin/Lexer.cs", "class Lexer { }\r\n");
+    var result = Invoke(tree.Root, ["focus", "--base", "main", "--print-filter"]);
+    Assert.That(result.Output, Is.EqualTo("(FullyQualifiedName~Polypiler.Tests.Frontends.Kotlin.|FullyQualifiedName~Polypiler.Tests.Architecture.)&TestCategory!=Sweep&TestCategory!=UnderLoad\n"));
+    Assert.That(result.Error, Does.Contain(": notice: 1 changed paths against "));
+  }
+
   /// <summary>Test design 7: an unknown base, a history without a merge base, a folder that is no repository, no git at all.</summary>
   [Test]
   public void Git_UnknownBase_IsAnEnvironmentError() {

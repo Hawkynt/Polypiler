@@ -112,7 +112,12 @@ public static class TestCommand {
     }
   }
 
-  /// <summary>The paths that differ between the merge base of a revision and <c>HEAD</c>, the working tree and the untracked files included.</summary>
+  /// <summary>
+  /// The paths that differ between the merge base of a revision and <c>HEAD</c>, and those the working tree
+  /// changes or adds. The commits are compared as trees; the working tree through <c>git status</c> with
+  /// the repository's own line-ending settings, because <see cref="GitProcess"/> turns
+  /// <c>core.autocrlf</c> off, which on a Windows checkout would count every file as changed.
+  /// </summary>
   private static string[] Changed(GitProcess git, string root, string revision, TextWriter error) {
     GitResult mergeBase;
     try {
@@ -125,14 +130,13 @@ public static class TestCommand {
       throw new CiEnvironmentException(CiDiagnostics.Unreadable(revision, mergeBase.Error.Length == 0 ? "no merge base with HEAD" : mergeBase.Error));
 
     var commit = Encoding.UTF8.GetString(mergeBase.Output).Trim();
-    var diff = git.Run(root, "diff", "--name-only", "--no-renames", "-z", commit);
-    var untracked = git.Run(root, "ls-files", "--others", "--exclude-standard", "-z");
-    string[] paths = [.. Paths(diff), .. Paths(untracked)];
+    var committed = Encoding.UTF8.GetString(git.Run(root, "diff", "--name-only", "--no-renames", "-z", commit, "HEAD").Output);
+    var status = new ProcessRunner().Run([git.Executable, "-C", root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], GitProcess.DefaultTimeout);
+    string[] paths = [.. committed.Split('\0', StringSplitOptions.RemoveEmptyEntries), .. status.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(entry => entry[3..])];
+    paths = [.. paths.Distinct(StringComparer.Ordinal)];
     error.WriteLine($"{Program.Name}: notice: {paths.Length} changed paths against {commit[..Math.Min(12, commit.Length)]}, the merge base of {revision} and HEAD");
     return paths;
   }
-
-  private static IEnumerable<string> Paths(GitResult result) => Encoding.UTF8.GetString(result.Output).Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
   private static string[] ReadChanged(string path, string file) {
     if (!File.Exists(path))

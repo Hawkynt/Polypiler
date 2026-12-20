@@ -103,7 +103,7 @@ public static partial class FocusSelection {
     filter.Append('&').Append(Exclusions);
     foreach (var exclusion in excluded)
       filter.Append('&').Append(exclusion);
-    return new(filter.ToString(), terms, notices);
+    return new(filter.ToString(), terms, [.. notices.Distinct(StringComparer.Ordinal)]);
   }
 
   /// <summary>
