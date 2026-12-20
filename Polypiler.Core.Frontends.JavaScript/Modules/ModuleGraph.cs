@@ -421,7 +421,8 @@ internal sealed class ModuleGraph {
       } else {
         // A file the wrapper requires for what it does when it is loaded, require('../block/kasumi.js'), which
         // registers what the factory looks up by name, comes before the module and binds nothing (#2380).
-        foreach (var (effect, at) in Effects(wrapper.Body).Select((effect, at) => (effect, at)))
+        // So is one whose module the wrapper binds to a name it never gives the factory, const des = require('../block/des.js') of mdc2.js (#2446).
+        foreach (var (effect, at) in Effects(wrapper.Body, true).Select((effect, at) => (effect, at)))
           this.Requests.Add(($"$loaded{at}", new Request(effect, Specifier(effect)!)));
 
         for (var position = 0; position < factory.Params.Count; ++position) {
@@ -627,13 +628,18 @@ internal sealed class ModuleGraph {
     /// <summary>The specifier of a <c>require('…')</c> argument, or <see langword="null"/>.</summary>
     private static string? Specifier(Node node) => Requires(node);
 
-    /// <summary>The calls <c>require('…');</c> that stand as statements of their own anywhere in a node, in source order.</summary>
-    private static IEnumerable<CallExpression> Effects(Node node) {
+    /// <summary>
+    /// The calls <c>require('…');</c> that stand as statements of their own anywhere in a node, in source order; with
+    /// <paramref name="bound"/> those that initialize a declaration as well.
+    /// </summary>
+    private static IEnumerable<CallExpression> Effects(Node node, bool bound = false) {
       if (node is ExpressionStatement { Expression: CallExpression call } && Requires(call) is not null)
         yield return call;
+      if (bound && node is VariableDeclarator { Init: CallExpression loaded } && Requires(loaded) is not null)
+        yield return loaded;
 
       foreach (var child in node.ChildNodes)
-        foreach (var found in Effects(child))
+        foreach (var found in Effects(child, bound))
           yield return found;
     }
 
