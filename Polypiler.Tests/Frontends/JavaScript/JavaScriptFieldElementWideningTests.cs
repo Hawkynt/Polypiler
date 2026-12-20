@@ -30,6 +30,11 @@ public sealed class JavaScriptFieldElementWideningTests {
       run(v) { this.words[0] = (v * 69069) >>> 0; this.words[1] ^= 0xFFFFFFFF; const other = this; other.words[2] = 300; this.bytes[0] = 9; this.typed[0] = 300; return this.words[0] + this.words[1] + this.words[2] + this.bytes[0] + this.typed[0]; }
     }
     export function run(v) { return new State().run(v); }
+    class Registers {
+      constructor() { /** @type {uint8[][]} */ this.lfsr = new Array(2); for (let i = 0; i < 2; i++) this.lfsr[i] = CreateArray(3, 0); }
+      clock(r, v) { const reg = this.lfsr[r]; reg[0] = (v * 65537) >>> 0; return reg[0] + this.lfsr[r].length; }
+    }
+    export function clock(v) { return new Registers().clock(1, v); }
     """;
 
   private static ImportResult _imported = null!;
@@ -51,6 +56,18 @@ public sealed class JavaScriptFieldElementWideningTests {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, "run", [argument])), Is.EqualTo(expected));
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(_imported.Module!, CSharpProfile.Default)[0].Content, false);
     Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [argument])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Equivalence class of e0.js: an Array of the helper's Arrays in a field, one of which a local takes and stores a word
+  /// into - the local, the field's elements and the helper's result all widen.
+  /// </summary>
+  [TestCase(0.0, 3.0)]
+  [TestCase(70000.0, 292622707.0)]
+  public void ElementOfAnArrayOfArraysWritten_WidensWhereItIsRead(double argument, double expected) {
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, "clock", [argument])), Is.EqualTo(expected));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(_imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("clock").Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
   /// <summary>Equivalence classes: the Array the helper makes holds what the fields store, a typed array its own elements.</summary>
