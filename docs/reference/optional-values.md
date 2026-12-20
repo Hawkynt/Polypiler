@@ -88,6 +88,8 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | arithmetic on a `BigInt` both may be | - | `PLY1102`, as node throws a TypeError |
 | a string that `null` reaches (#1370): a field set to `null` and later to a string | `str` that holds `null`; `!s` tests `null` and `""`, `s + 'x'` writes `null`, `s \|\| 'x'` is a string | supported |
 | `null` stored where JSDoc states an array without `null` (#1403): `/** @type {uint8[]} */ let r = null`, a field `this.d = null` later given a list | the array or list that may be `null`: the values, not the JSDoc, decide; `!r` and `r === null` test it, `r.length` of `null` traps with `IrTrap.NullReference`, as node throws a TypeError; a list no absent value reaches stays never `null` | supported |
+| `x === undefined`, `x !== undefined` of an array, `x === null` of one only ever undefined (#2389) | `false`, `true`: an array is `null` where it is absent - JSDoc's `T[]` admits `null`, a test vector's `input: null` is no input left out - so it is undefined only where the program shows it | supported |
+| a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
 | a string that `undefined` alone reaches (`pop`, `get`, a missing argument), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
 | a string both absent values reach (#2029) | `variant`: a reference has one `null`, the variant a tag for each | supported |
