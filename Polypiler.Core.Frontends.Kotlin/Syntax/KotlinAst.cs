@@ -86,6 +86,11 @@ public sealed record KName(string Name) : KExpression;
 /// <param name="Safe">Whether it is <c>?.</c>.</param>
 public sealed record KMember(KExpression Receiver, string Name, bool Safe) : KExpression;
 
+/// <summary>A callable reference, <c>::f</c>, <c>C::f</c> or <c>c::f</c>, or a class literal, <c>C::class</c>.</summary>
+/// <param name="Receiver">What stands before the <c>::</c>; <see langword="null"/> where nothing does.</param>
+/// <param name="Name">The name after it; <c>class</c> for a class literal.</param>
+public sealed record KReference(KExpression? Receiver, string Name) : KExpression;
+
 /// <summary><c>callee(arguments)</c>, with a trailing lambda where one follows.</summary>
 /// <param name="Callee">What is called.</param>
 /// <param name="Arguments">The arguments.</param>

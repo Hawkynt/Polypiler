@@ -15,6 +15,7 @@ public static class KotlinAstWalker {
     return node switch {
       KTemplate template => template.Parts,
       KMember member => [member.Receiver],
+      KReference reference => Optional(reference.Receiver),
       KNamedArgument named => [named.Value],
       KCall call => [call.Callee, .. call.Arguments, .. Optional(call.Trailing)],
       KIndex index => [index.Receiver, index.Index],
