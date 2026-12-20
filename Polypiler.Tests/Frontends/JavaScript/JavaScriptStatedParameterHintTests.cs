@@ -112,6 +112,28 @@ public sealed class JavaScriptStatedParameterHintTests {
       Is.EqualTo(new[] { "@param {uint8} as a hint, widened to what the calls of the file pass" }));
   }
 
+  /// <summary>Boundary: a call that leaves an argument out and one that passes more than the type; undefined is 0 under the mask.</summary>
+  [TestCase(3.0, 48056.0)]
+  [TestCase(-1.0, 71448.0)]
+  [TestCase(0.5, 62708.0)]
+  public void LeftOutAndWider_AreBothTaken(double value, double expected) {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      /** @param {uint8} a @param {uint8} b @returns {number} */
+      function pack(a, b) { return ((a & 0xFF) << 8) | (b & 0xFF); }
+      export function omitted(v) { return pack(v * 1000) + pack(v, v * 1000); }
+      """);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "omitted", [value])), Is.EqualTo(expected));
+  }
+
+  /// <summary>Error path: a spread leaves the parameters behind it undefined, which a wider call does not take away again; the spread is refused.</summary>
+  [Test]
+  public void SpreadAndWiderCall_Terminate()
+    => Assert.That(JavaScriptFrontend.Import("m.mjs", """
+      /** @param {uint8} b0 @param {uint8} b1 @returns {uint32} */
+      function pack(b0, b1) { return (((b0 & 0xFF) << 8) | (b1 & 0xFF)) >>> 0; }
+      export function f(v) { return pack(...[v, 2]) + pack(v * 1000, v); }
+      """).Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'a spread argument' is not supported yet" }));
+
   private static IrFunction Function(string name) => _imported.Module!.Functions.Single(function => function.Name == name);
 
 }
