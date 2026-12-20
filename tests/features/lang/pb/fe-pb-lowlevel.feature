@@ -63,3 +63,19 @@ Feature: PowerBASIC low-level constructs
     Given the program tests/fixtures/powerbasic/programs/LINKDEMO.BAS
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals LINKDEMO.expected after removing trailing blanks
+
+  Scenario: CALL INTERRUPT answers a DOS service in the registers REG reads
+    Given the PowerBASIC line "REG 1, &H3000 : CALL INTERRUPT &H21 : PRINT REG(1) AND &HFF"
+    When it is imported and run
+    Then it prints " 5"
+
+  Scenario: An interrupt with hardware effects is refused
+    Given the PowerBASIC line "CALL INTERRUPT &H13"
+    When it is imported
+    Then the import fails with PLY1201 naming "CALL INTERRUPT"
+
+  @EndToEnd
+  Scenario: DOS and BIOS services translated to C# print what PB-Compiler's build prints
+    Given the program tests/fixtures/powerbasic/lowlevel/INTRPTS.BAS with the input INTRPTS.IN
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals INTRPTS.expected after removing trailing blanks

@@ -149,8 +149,10 @@ Statement[PbStatement]:
     | k='REPLACE' a='ANY'? f=&&(Expression) &&'WITH' w=&&(Expression) &&'IN' t=&&(Target) { new PbReplace(a is not null, f, w, t, At(k)) }
     | k=('LSET' | 'RSET') t=&&(Target) &&'=' v=&&(Expression) { new PbJustify(k.Is("RSET"), t, v, At(k)) }
     | k=('MKDIR' | 'RMDIR' | 'CHDIR') p=&&(Expression) { new PbDirectory(k.Text.ToUpperInvariant(), p, At(k)) }
+    | k='REG' r=&&(Expression) &&',' v=&&(Expression) { new PbRuntimeStatement("REG", [r, v], At(k)) }
+    | k='CALL' 'INTERRUPT' n=&&(Expression) { new PbRuntimeStatement("INTERRUPT", [n], At(k)) }
     | k=UNIMPORTED (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
-    | k='CALL' n=('INTERRUPT' | 'ABSOLUTE') (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
+    | k='CALL' n='ABSOLUTE' (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
     | &&(Subject) t=&&(CallTail) { this.Finish(t) }
 

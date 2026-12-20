@@ -18,7 +18,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The functions of the run-time library's random numbers, clock, process and cursor.</summary>
   private static readonly HashSet<string> _runtimeFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "CSRLIN", "POS", "INSTAT", "FRE"
+    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "CSRLIN", "POS", "INSTAT", "FRE", "REG"
   };
 
   /// <summary>The built-in functions the frontend imports, by name and suffix.</summary>

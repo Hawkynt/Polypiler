@@ -18,13 +18,16 @@ internal sealed partial class PbLowerer {
   /// <summary>The most arguments each statement of the run-time library takes.</summary>
   private static readonly Dictionary<string, int> _runtimeArity = new(StringComparer.Ordinal) {
     ["CLS"] = 1, ["LOCATE"] = 5, ["COLOR"] = 3, ["WIDTH"] = 2, ["PALETTE"] = 2, ["RANDOMIZE"] = 1, ["SLEEP"] = 1, ["DELAY"] = 1,
-    ["BEEP"] = 1, ["SOUND"] = 2
+    ["BEEP"] = 1, ["SOUND"] = 2, ["REG"] = 2, ["INTERRUPT"] = 1
   };
+
+  /// <summary>The interrupts <c>CALL INTERRUPT</c> answers as DOS and the BIOS do: 10h, 16h, 1Ah and 21h.</summary>
+  private static readonly HashSet<long> _interrupts = [0x10, 0x16, 0x1A, 0x21];
 
   /// <summary>Whether the program asks where the cursor is or moves it, so that <c>PRINT</c> keeps its column and row.</summary>
   private static bool UsesCursor(IReadOnlyList<PbStatement> statements)
     => statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement]))
-      .Any(statement => statement is PbRuntimeStatement { Keyword: "CLS" or "LOCATE" } || Expressions(statement).SelectMany(Descendants).Any(ReadsCursor));
+      .Any(statement => statement is PbRuntimeStatement { Keyword: "CLS" or "LOCATE" or "INTERRUPT" } || Expressions(statement).SelectMany(Descendants).Any(ReadsCursor));
 
   /// <summary>Whether an expression is <c>POS</c> or <c>CSRLIN</c>, which read the cursor.</summary>
   private static bool ReadsCursor(PbExpr expression)
@@ -47,6 +50,15 @@ internal sealed partial class PbLowerer {
           this.Helper(into, "PlyRandomizeClock");
         else
           this.Helper(into, "PlyRandomize", Given(0));
+        return;
+      case "REG":
+        this.Helper(into, "PlyRegSet", Given(0), Given(1));
+        return;
+      case "INTERRUPT":
+        // a service of another interrupt reaches the machine, which a translated program has none of
+        if (Given(0).Expr is IrConst { Value: var vector } && !_interrupts.Contains(vector & 0xFF))
+          throw this.Unsupported(at, "CALL INTERRUPT");
+        this.Helper(into, "PlyInterrupt", Given(0));
         return;
       case "SLEEP" when values.Count == 0:
         // SLEEP without a count waits for a key and uses it up.
@@ -119,6 +131,9 @@ internal sealed partial class PbLowerer {
         if (this.Expression(arguments[0]) is { Expr: IrCall advised })
           this._pending.Add(new IrExprStmt(advised));
         return new(Int32(32767), PbType.Long);
+      case "REG":
+        Arity(1);
+        return this.CallHelper("PlyReg", Number(0));
       case "POS":
         Arity(1);
         if (Number(0) is { Expr: IrCall ignored })

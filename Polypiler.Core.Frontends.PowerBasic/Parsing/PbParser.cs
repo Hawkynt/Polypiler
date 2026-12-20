@@ -73,7 +73,7 @@ internal sealed partial class PbParser {
     "NAME", "CHDIR", "MKDIR", "RMDIR", "CHDRIVE", "FILES", "LOCATE", "COLOR", "CLS", "BEEP", "SOUND", "PLAY", "SCREEN", "PSET",
     "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKEI", "POKEL",
     "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
-    "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "REG", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL",
+    "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL",
     "CLEAR", "TRON", "TROFF", "MOUSE"
   };
 

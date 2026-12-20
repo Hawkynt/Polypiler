@@ -291,6 +291,17 @@ it: the segment becomes 0. Refused with PLY1201: an array of strings, records or
 `REDIM` of one, one passed to a procedure, an element of one passed by reference, `POKEI` and `POKEL`
 (which PB-Compiler does not bind either).
 
+`REG n, value` and `REG(n)` set and read the registers `CALL INTERRUPT` passes, kept as DOS keeps them
+for it: 0 the flags, then AX, BX, CX, DX, SI, DI, BP, DS and ES, as words; another number is left alone
+and reads 0. `CALL INTERRUPT` answers the services a program asks for most as PB-Compiler's hosted
+runtime answers them (`PbRuntimeHelpers.cs`, from its `PortableRuntime.Interrupts.cs`), the carry
+cleared: INT 21h with AH 01h, 07h and 08h a key of standard input (01h echoed), 02h a character out, 0Bh
+whether a key waits, 2Ah the date, 2Ch the time, 30h the version 5.0 and 4Ch the end with a return code;
+INT 10h with AH 00h a mode set as a clear screen, 02h and 03h the cursor placed and read, 0Eh a character
+out; INT 16h with AH 00h a key and 01h whether one waits; INT 1Ah with AH 00h the timer ticks since
+midnight. Any other service sets the carry and leaves the registers as they were. A constant interrupt
+other than 10h, 16h, 1Ah and 21h reaches the machine and is refused with PLY1201 (`CALL INTERRUPT &H13`).
+
 ## Unions
 
 A `UNION` (`Lowering/PbLowerer.Unions.cs`) is held as a fixed-length string of its bytes, as many as its
@@ -330,8 +341,8 @@ procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Not imported yet
 
-Devices, event traps, the graphics screen (`SCREEN`), inline assembler, `$LINK` of
-object files, `REG`, and an element of an array field with a subscript that is no constant passed to a
+Devices, event traps, the graphics screen (`SCREEN`), inline assembler, `CALL ABSOLUTE`, a
+`CALL INTERRUPT` of the machine, `$LINK` of object files, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 
 ## Diagnostics
