@@ -135,7 +135,12 @@ def sequence(items, text, natural):
     if text == "bytearray":
         return bytearray(int(item) for item in items)
     element = element_of(text)
-    values = [value(item, element) if isinstance(item, dict) else number(item, element or natural) for item in items]
+    kind = element or natural
+    if kind in ("int", None) and all(type(item) is int for item in items):
+        # Whole numbers where integers are taken, a megabyte of input among them: as they are.
+        values = list(items)
+    else:
+        values = [value(item, element) if isinstance(item, dict) else number(item, kind) for item in items]
     return tuple(values) if text is not None and text.startswith("tuple[") else values
 
 
