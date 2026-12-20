@@ -407,6 +407,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (widened == parameter.Entry.Read || argument.IsExactInteger && argument.Within(parameter.Entry.Ir!))
       return false;
 
+    // A null or an undefined another call passes stays one the parameter takes (#2396, #2407).
+    if (parameter.Entry.MayBeNull)
+      widened = JsType.Join(widened, JsType.Null);
+    if (parameter.Entry.MayBeUndefined)
+      widened = JsType.Join(widened, JsType.UndefinedValue);
+    if (widened == parameter.Entry)
+      return false;
     parameter.Type = parameter.Entry = widened;
     parameter.Reason = $"@param {{{JsType.Spell(parameter.Declared.Ir!)}}} as a hint, widened to what the calls of the file pass";
     this._known.Clear();
