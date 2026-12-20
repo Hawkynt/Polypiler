@@ -110,6 +110,9 @@ internal sealed partial class PbLowerer {
       case PbSeek seek:
         this.Helper(into, "PlySeek", this.FileNumber(seek.File), new(this.Index(seek.Position), PbType.Long));
         return;
+      case PbSetEof end:
+        this.Helper(into, "PlySetEof", this.FileNumber(end.File));
+        return;
       case PbKill kill:
         this.Helper(into, "PlyKill", this.String(kill.Path));
         return;
@@ -168,8 +171,11 @@ internal sealed partial class PbLowerer {
   private void RecordIo(PbRecordIo io, List<IrStmt> into) {
     var file = this.FileNumber(io.File);
     var record = io.Record is { } number ? new PbValue(this.Index(number), PbType.Long) : new PbValue(Int32(0), PbType.Long);
-    if (io.Variable is null)
-      throw this.Unsupported(io.At, io.Put ? "PUT without a variable (FIELD)" : "GET without a variable (FIELD)");
+    if (io.Variable is null) {
+      this.FieldIo(io, file, record, into);
+      return;
+    }
+
     var place = this.Target(io.Variable);
     var leaves = Leaves(place).ToList();
     // An EXT is ten bytes of the 8087's format, which no type of the IR holds.

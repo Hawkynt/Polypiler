@@ -170,6 +170,17 @@ internal sealed record PbArrayStatement(bool Scan, PbName Array, PbExpr? Start, 
 /// <summary>A clause of <c>ARRAY SORT</c> or <c>ARRAY SCAN</c>: <c>FROM a TO b</c>, <c>DESCEND</c>, <c>TAGARRAY t(s)</c>, <c>TO v</c> or a relation and its match.</summary>
 internal sealed record PbArrayOption(string Kind, PbExpr? Value, PbExpr? Other);
 
+/// <summary><c>FIELD #n, width AS name$, ...</c>: windows on the record of a file that a bare <c>GET</c> and <c>PUT</c> move.</summary>
+internal sealed record PbField(PbExpr File, IReadOnlyList<PbFieldItem> Items, PbAt At) : PbStatement(At);
+
+/// <summary>A window of <c>FIELD</c>: its width and the string variable it is.</summary>
+internal sealed class PbFieldItem(PbExpr width, PbExpr target) {
+
+  public PbExpr Width { get; } = width;
+
+  public PbExpr Target { get; } = target;
+}
+
 /// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c> of one bit of an integer.</summary>
 internal sealed record PbBitStatement(string Operation, PbExpr Target, PbExpr Bit, PbAt At) : PbStatement(At);
 
@@ -196,6 +207,9 @@ internal sealed record PbSeek(PbExpr File, PbExpr Position, PbAt At) : PbStateme
 
 /// <summary><c>KILL path</c>.</summary>
 internal sealed record PbKill(PbExpr Path, PbAt At) : PbStatement(At);
+
+/// <summary><c>SETEOF #n</c>: the file ends where the program is in it.</summary>
+internal sealed record PbSetEof(PbExpr File, PbAt At) : PbStatement(At);
 
 /// <summary><c>NAME old AS new</c>.</summary>
 internal sealed record PbRename(PbExpr From, PbExpr To, PbAt At) : PbStatement(At);

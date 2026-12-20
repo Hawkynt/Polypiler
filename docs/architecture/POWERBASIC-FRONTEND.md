@@ -101,6 +101,18 @@ an error close every file. A record is laid out as PowerBASIC lays it out in mem
 little-endian, reals in IEEE 754, `STRING * n` as its characters. A line ends with a line feed;
 `LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
 
+`FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
+on the file's record, the first window of the statement at the start of the record and each next one
+after it; a window reaching past the record's length is cut there. A bare `GET #n, r` reads one record of
+the file's length, zeros past the end of the file, and puts each window into its variable; a bare `PUT`
+gathers the variables, each cut at its window, into a blank record and writes it. Every window of the
+program has a number the frontend gives it, and a bare `GET` or `PUT` reaches the windows of its own
+procedure and those of a variable the main program shares; a variable whose file has no window for it
+stays as it is. Opening a file number again drops its windows. The variables are copies, not views of one
+buffer: windows that overlap are gathered in the order of their `FIELD` statements, and a variable
+assigned with `=` stays a window. `SETEOF #n` ends a `RANDOM` or `BINARY` file where the program is in it,
+cutting it or lengthening it with zeros.
+
 An error the program does not handle writes `Error n` with PowerBASIC's number (52 bad file number,
 53 file not found, 55 already open, 57 any other failure, 62 input past end, 67 too many files, 75
 access denied, 76 path not found) and ends the program with the exit code 3, as PB-Compiler's
@@ -234,7 +246,7 @@ is one variable, `Max.X` being a name like `MaxX`.
 
 ## Not imported yet
 
-`FIELD`, devices, event traps, `DIM AT`, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
+Devices, event traps, `DIM AT`, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
 units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
 that resizes it, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet

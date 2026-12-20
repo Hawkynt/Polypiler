@@ -166,6 +166,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         for (var letter = char.ToUpperInvariant(from); letter <= char.ToUpperInvariant(to); ++letter)
           this._defaults[letter - 'A'] = PbType.OfDefType(def.Type);
 
+    this.CollectFields(statements);
     this._scope = this._main;
     foreach (var equate in statements.OfType<PbEquate>()) {
       var value = this.Expression(equate.Value);
@@ -370,6 +371,10 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbBitStatement bit:
           Mark(bit.Target);
           break;
+        case PbField field:
+          foreach (var item in field.Items)
+            Mark(item.Target);
+          break;
         case PbArrayStatement array:
           foreach (var option in array.Options.Where(option => option.Kind == "TO"))
             Mark(option.Value!);
@@ -430,6 +435,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbAscAssign asc => [asc.Target, asc.Position, asc.Value],
     PbDirectory directory => [directory.Path],
     PbBitStatement bit => [bit.Target, bit.Bit],
+    PbField field => field.Items.SelectMany(item => new[] { item.Width, item.Target }).Prepend(field.File),
     PbArrayStatement array => new PbExpr?[] { array.Start, array.Count }.Concat(array.Options.SelectMany(option => option.Kind == "TAGARRAY" ? [option.Other] : new[] { option.Value, option.Other })).OfType<PbExpr>(),
     PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
     _ => []

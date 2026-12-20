@@ -134,11 +134,13 @@ Statement[PbStatement]:
     | k='LINE' 'INPUT' '#' n=&&(Expression) &&',' t=&&(Target) { new PbInputFile(n, true, [t], At(k)) }
     | k='INPUT' p=InputPrompt? f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(null, false, Gathered(f, r), At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
     | k='LINE' 'INPUT' p=InputPrompt? t=&&(Target) { new PbInputFile(null, true, [t], At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
+    | k='FIELD' n=&&(FileNumber) r=(',' w=&&(Expression) &&'AS' t=&&(Target) { new PbFieldItem(w, t) })+ { new PbField(n, r, At(k)) }
     | k=('GET' | 'PUT') !'(' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
     | ?bytes_get k=ANY n=&&(FileNumber) &&',' c=&&(Expression) &&',' t=&&(Target) { new PbGetBytes(n, c, t, At(k)) }
     | ?bytes_put k=ANY n=&&(FileNumber) &&',' v=&&(Expression) { new PbPutBytes(n, v, At(k)) }
     | k='SEEK' n=&&(FileNumber) &&',' p=&&(Expression) { new PbSeek(n, p, At(k)) }
     | k='KILL' p=&&(Expression) { new PbKill(p, At(k)) }
+    | k='SETEOF' n=&&(FileNumber) { new PbSetEof(n, At(k)) }
     | k='NAME' a=&&(Expression) &&'AS' b=&&(Expression) { new PbRename(a, b, At(k)) }
     | k=('CLS' | 'LOCATE' | 'COLOR' | 'WIDTH' | 'PALETTE' | 'RANDOMIZE' | 'SLEEP' | 'DELAY' | 'BEEP' | 'SOUND') !'#' a=RuntimeArguments? { new PbRuntimeStatement(k.Text.ToUpperInvariant(), Given(a), At(k)) }
     | k='REPLACE' a='ANY'? f=&&(Expression) &&'WITH' w=&&(Expression) &&'IN' t=&&(Target) { new PbReplace(a is not null, f, w, t, At(k)) }

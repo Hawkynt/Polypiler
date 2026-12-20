@@ -256,6 +256,9 @@ internal sealed partial class PbLowerer {
       case PbBitStatement bit:
         this.BitStatement(bit, into);
         break;
+      case PbField field:
+        this.Field(field, into);
+        break;
       case PbArrayStatement array:
         this.ArrayStatement(array, into);
         break;
@@ -270,7 +273,7 @@ internal sealed partial class PbLowerer {
       case PbRaise or PbErrClear:
         this.ErrorStatement(statement, into);
         break;
-      case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbKill or PbRename:
+      case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbSetEof or PbKill or PbRename:
         this.FileStatement(statement, into);
         break;
       case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
