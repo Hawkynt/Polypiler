@@ -1,0 +1,21 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:49, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(Arguments: [
+      KBinary(At: 6:45, Left: KName(At: 6:39, Name: "width"), Operator: "and", Right: KInteger(At: 6:49, Value: 511))
+      KBinary(At: 6:61, Left: KName(At: 6:54, Name: "height"), Operator: "and", Right: KInteger(At: 6:65, Value: 255))], At: 6:38, Callee: KMember(At: 6:32, Name: "tiles", Receiver: KName(At: 6:17, Name: "NeuralUpscaling"))), Name: "tiles")
+    KExpressionStatement(At: 7:5, Expression: KIf(At: 7:5, Condition: KCall(At: 7:22, Callee: KMember(At: 7:14, Name: "isEmpty", Receiver: KName(At: 7:9, Name: "tiles"))), Then: KReturn(At: 7:26, Value: KBinary(At: 7:41, Left: KString(At: 7:33, Value: "none/"), Operator: "+", Right: KCall(Arguments: [
+      KCall(At: 7:84, Callee: KMember(At: 7:75, Name: "toDouble", Receiver: KName(At: 7:70, Name: "width")))], At: 7:69, Callee: KMember(At: 7:58, Name: "fastEnough", Receiver: KName(At: 7:43, Name: "NeuralUpscaling")))))))
+    KVariable(At: 8:5, Initializer: KCall(At: 8:26, Callee: KMember(At: 8:21, Name: "last", Receiver: KName(At: 8:16, Name: "tiles"))), Name: "last")
+    KReturn(At: 9:5, Value: KTemplate(At: 9:12, Parts: [
+      KMember(At: 1:6, Name: "size", Receiver: KName(At: 1:1, Name: "tiles"))
+      KString(At: 9:12, Value: "/")
+      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 0), Receiver: KName(At: 1:1, Name: "tiles"))
+      KString(At: 9:12, Value: "/")
+      KMember(At: 1:5, Name: "coreWidth", Receiver: KName(At: 1:1, Name: "last"))
+      KString(At: 9:12, Value: "x")
+      KMember(At: 1:5, Name: "coreHeight", Receiver: KName(At: 1:1, Name: "last"))
+      KString(At: 9:12, Value: "/")
+      KCall(Arguments: [
+        KBinary(At: 1:35, Left: KName(At: 1:28, Name: "height"), Operator: "/", Right: KFloat(At: 1:37, Value: 10))], At: 1:27, Callee: KMember(At: 1:16, Name: "fastEnough", Receiver: KName(At: 1:1, Name: "NeuralUpscaling")))]))]), Name: "probeTiles", Parameters: [
+    KParameter(At: 5:16, Name: "width", Type: KTypeRef(At: 5:23, Name: "Int"))
+    KParameter(At: 5:28, Name: "height", Type: KTypeRef(At: 5:36, Name: "Int"))], Result: KTypeRef(At: 5:42, Name: "String"))], Package: "com.hawkynt.mediadroyd.player")

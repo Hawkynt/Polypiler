@@ -1,0 +1,21 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:45, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(At: 6:33, Callee: KName(At: 6:20, Name: "BlendTimeline")), Name: "timeline")
+    KAssignment(At: 7:5, Operator: "=", Target: KMember(At: 7:13, Name: "extraFrames", Receiver: KName(At: 7:5, Name: "timeline")), Value: KBinary(At: 7:34, Left: KName(At: 7:28, Name: "extra"), Operator: "and", Right: KInteger(At: 7:38, Value: 3)))
+    KVariable(At: 8:5, Initializer: KCall(Arguments: [
+      KInteger(At: 8:28, Value: 4)], At: 8:27, Callee: KName(At: 8:18, Name: "LongArray")), Name: "steady")
+    KVariable(At: 9:5, Initializer: KInteger(At: 9:14, Long: true, Value: 1000000000), Mutable: true, Name: "at")
+    KVariable(At: 10:5, Initializer: KInteger(At: 10:18, Long: true, Value: 0), Mutable: true, Name: "result")
+    KFor(At: 11:5, Body: KBlock(At: 11:26, Statements: [
+      KAssignment(At: 12:9, Operator: "+=", Target: KName(At: 12:9, Name: "at"), Value: KBinary(At: 12:27, Left: KInteger(At: 12:15, Long: true, Value: 16000000), Operator: "+", Right: KBinary(At: 12:51, Left: KBinary(At: 12:43, Left: KBinary(At: 12:35, Left: KName(At: 12:30, Name: "step"), Operator: "%", Right: KInteger(At: 12:37, Value: 1000)), Operator: "*", Right: KInteger(At: 12:45, Long: true, Value: 1000)), Operator: "*", Right: KName(At: 12:53, Name: "i"))))
+      KAssignment(At: 13:9, Operator: "=", Target: KIndex(At: 13:15, Index: KName(At: 13:16, Name: "i"), Receiver: KName(At: 13:9, Name: "steady")), Value: KCall(Arguments: [
+        KName(At: 13:38, Name: "at")], At: 13:37, Callee: KMember(At: 13:29, Name: "arrived", Receiver: KName(At: 13:21, Name: "timeline"))))
+      KAssignment(At: 14:9, Operator: "=", Target: KName(At: 14:9, Name: "result"), Value: KBinary(At: 14:30, Left: KBinary(At: 14:25, Left: KName(At: 14:18, Name: "result"), Operator: "*", Right: KInteger(At: 14:27, Value: 31)), Operator: "+", Right: KBinary(At: 14:42, Left: KIndex(At: 14:38, Index: KName(At: 14:39, Name: "i"), Receiver: KName(At: 14:32, Name: "steady")), Operator: "%", Right: KInteger(At: 14:44, Value: 1000003))))]), Range: KBinary(At: 11:17, Left: KInteger(At: 11:15, Value: 0), Operator: "until", Right: KInteger(At: 11:23, Value: 4)), Variable: "i")
+    KDestructuring(At: 16:5, Initializer: KCall(Arguments: [
+      KBinary(At: 16:50, Left: KName(At: 16:47, Name: "at"), Operator: "+", Right: KName(At: 16:52, Name: "step"))
+      KName(At: 16:58, Name: "steady")], At: 16:46, Callee: KMember(At: 16:37, Name: "position", Receiver: KName(At: 16:29, Name: "timeline"))), Names: [
+      "index"
+      "fraction"])
+    KReturn(At: 17:5, Value: KBinary(At: 17:66, Left: KBinary(At: 17:38, Left: KBinary(At: 17:23, Left: KBinary(At: 17:19, Left: KName(At: 17:12, Name: "result"), Operator: "*", Right: KInteger(At: 17:21, Value: 7)), Operator: "+", Right: KBinary(At: 17:31, Left: KName(At: 17:25, Name: "index"), Operator: "*", Right: KInteger(At: 17:33, Value: 1000))), Operator: "+", Right: KCall(At: 17:63, Callee: KMember(At: 17:57, Name: "toInt", Receiver: KBinary(At: 17:50, Left: KName(At: 17:41, Name: "fraction"), Operator: "*", Right: KInteger(At: 17:52, Value: 1000))))), Operator: "+", Right: KBinary(At: 17:85, Left: KMember(At: 17:76, Name: "delayNs", Receiver: KName(At: 17:68, Name: "timeline")), Operator: "%", Right: KInteger(At: 17:87, Value: 9973))))]), Name: "probeBlend", Parameters: [
+    KParameter(At: 5:16, Name: "step", Type: KTypeRef(At: 5:22, Name: "Int"))
+    KParameter(At: 5:27, Name: "extra", Type: KTypeRef(At: 5:34, Name: "Int"))], Result: KTypeRef(At: 5:40, Name: "Long"))], Package: "com.hawkynt.mediadroyd.player")
