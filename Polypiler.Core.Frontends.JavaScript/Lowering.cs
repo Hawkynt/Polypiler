@@ -602,6 +602,11 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {
+    if (expression is AssignmentExpression { Operator: Operator.Assignment, Right: AssignmentExpression { Operator: Operator.Assignment } } chain) {
+      this.Chain(chain, into);
+      return;
+    }
+
     if (this.ListEffect(expression, into))
       return;
 
@@ -637,6 +642,73 @@ internal sealed partial class Lowering(TypeInference types) {
         throw this.Unsupported(expression, Describe(expression) ?? $"{types.Text(expression)} as a statement");
     }
   }
+
+  /// <summary>
+  /// A chain of assignments as a statement, <c>x[i] = y[i] = v</c> (#2424), in the order of ECMA-262 §13.15.2:
+  /// the object and the key of every place, outermost first, then the value once, then the stores, innermost
+  /// first, each of the value itself - not of what the place before it stored. An object or a key that the
+  /// value cannot change is read where the store reads it; any other is held from its place in that order.
+  /// </summary>
+  private void Chain(AssignmentExpression chain, List<IrStmt> into) {
+    var links = new List<AssignmentExpression> { chain };
+    while (links[^1].Right is AssignmentExpression { Operator: Operator.Assignment } inner)
+      links.Add(inner);
+
+    var substituted = new List<Node>();
+    void Hold(Node part, IrExpr value) {
+      this._substitutes[part] = value;
+      substituted.Add(part);
+    }
+
+    try {
+      // A variable a nested function writes is copied as well: the value may call that function.
+      foreach (var part in links.SelectMany(link => Parts(link.Left)).Where(part => !this.Settled(part))) {
+        var read = this.Expression(part);
+        var copy = new IrLocal($"$t{this._locals.Count}", read.Type);
+        this._locals.Add(copy);
+        into.Add(new IrDeclare(copy, read));
+        Hold(part, new IrLocalRef(copy));
+      }
+
+      var value = links[^1].Right;
+      var held = this.Once(this.Expression(value), into);
+      Hold(value, held);
+      for (var at = links.Count - 1; at >= 0; --at) {
+        if (!this.ListEffect(links[at], into))
+          this.Assignment(links[at], into);
+
+        Hold(links[at], held);
+      }
+    } finally {
+      foreach (var part in substituted)
+        this._substitutes.Remove(part);
+    }
+  }
+
+  /// <summary>What a place evaluates before the value it takes: the object of a member, and the key of a computed one.</summary>
+  private static IEnumerable<Node> Parts(Node place) => place switch {
+    MemberExpression { Computed: true } element => [element.Object, element.Property],
+    MemberExpression field => [field.Object],
+    _ => []
+  };
+
+  /// <summary>
+  /// Whether an expression reads only what nothing evaluated after it can change (#2424): a variable no nested
+  /// function writes, <c>this</c>, a literal, and arithmetic of them.
+  /// </summary>
+  private bool Settled(Node node) => node switch {
+    Identifier name => this._model.Bindings.GetValueOrDefault(name) is Variable variable && !this.WrittenInside(variable),
+    ThisExpression or Acornima.Ast.Literal => true,
+    BinaryExpression binary => this.Settled(binary.Left) && this.Settled(binary.Right),
+    // ++ and -- are unary expressions of the parser too, and they write.
+    UpdateExpression => false,
+    UnaryExpression unary => this.Settled(unary.Argument),
+    _ => false
+  };
+
+  /// <summary>Whether a nested function of the one being lowered assigns or steps a variable.</summary>
+  private bool WrittenInside(Variable variable)
+    => this._model.Nested.Values.Any(nested => types.ModelOf(nested).Flows.Exists(flow => flow.Target == variable && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step));
 
   private void Assignment(AssignmentExpression assignment, List<IrStmt> into) {
     if (this.CoalescingAssignment(assignment, into) || this.KeyedStore(assignment, into))

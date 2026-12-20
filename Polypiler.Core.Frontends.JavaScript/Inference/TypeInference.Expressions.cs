@@ -181,6 +181,9 @@ internal sealed partial class TypeInference {
       case AssignmentExpression { Left: Identifier target }:
         // An assignment inside an expression yields the variable as it leaves it (#1994).
         return this.Of(target);
+      // A store of an element or a field yields its right-hand side, which a chain of stores hands on (ECMA-262 §13.15.2, #2424).
+      case AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression } stored:
+        return this.Of(stored.Right);
       case SequenceExpression sequence:
         return this.Of(sequence.Expressions[^1], coercion);
       case NewExpression creation when this.Names.ClassNamed(creation.Callee) is { } created:
