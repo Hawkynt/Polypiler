@@ -14,7 +14,8 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// An integer of the other signedness passed where JSDoc states an integer type is checked into it
 /// (#2384), as one of a wider type of the same signedness is (#2340); a parameter whose function starts
 /// with <c>x &amp;= 31</c> sees only <c>ToInt32</c> of what it is called with, and takes any 32-bit
-/// integer wrapped, and a whole double past its range as <c>ToInt32</c> makes it. The expected values are
+/// integer wrapped, and a whole double past its range as <c>ToInt32</c> makes it; one the function only adds
+/// under <c>&gt;&gt;&gt; 0</c>, as <c>Add32</c> does, too. The expected values are
 /// node's on the same source.
 /// </summary>
 [TestFixture]
@@ -33,6 +34,11 @@ public sealed class JavaScriptOtherSignednessTests {
     export function doubled(n) { return twice(n | 0); }
     export function narrowed(n) { return byte(n | 0); }
     export function masked(n) { let v = n >>> 0; v = v + v; return And32(v, 0xFF); }
+    /** @param {uint32} a @param {uint32} b @returns {uint32} */
+    function Add32(a, b) { return (a + b) >>> 0; }
+    export function advanced(n) { return Add32(n | 0, 0x9E3779B9); }
+    function sum(a, b) { return (a + b) | 0; }
+    export function summed(x) { return sum(x, 0.6); }
     """;
 
   private static ImportResult _imported = null!;
@@ -68,10 +74,21 @@ public sealed class JavaScriptOtherSignednessTests {
   [TestCase("masked", -1, null, 254.0)]
   [TestCase("masked", 3, null, 6.0)]
   [TestCase("masked", int.MaxValue, null, 254.0)]
+  [TestCase("advanced", -1, null, 2654435768.0)]
+  [TestCase("advanced", 5, null, 2654435774.0)]
+  [TestCase("advanced", int.MinValue, null, 506952121.0)]
   public void AnIntegerOfTheOtherSignedness_IsCheckedIn(string function, int first, int? second, double expected) {
     var arguments = second is { } given ? Typed(function, first, given) : Typed(function, first);
     Assert.That(Convert.ToDouble(Run(function, arguments)), Is.EqualTo(expected));
     Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, arguments)), Is.EqualTo(expected));
+  }
+
+  /// <summary>Equivalence: a parameter without JSDoc that a sum under <c>| 0</c> reads stays the double it is called with, fraction and all.</summary>
+  [TestCase(2.5, 3.0)]
+  [TestCase(-0.5, 0.0)]
+  public void AnUnstatedParameterOfASum_KeepsItsFraction(double argument, double expected) {
+    Assert.That(Convert.ToDouble(Run("summed", [argument])), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(_compiled.Method("summed").Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
   /// <summary>Boundaries just outside: -1 into a stated uint32 and 256 into a stated uint8 trap where node keeps the value, the deviation js-stated-integer names.</summary>

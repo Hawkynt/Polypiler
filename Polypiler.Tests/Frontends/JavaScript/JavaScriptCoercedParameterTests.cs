@@ -56,12 +56,13 @@ public sealed class JavaScriptCoercedParameterTests {
   }
 
   /// <summary>
-  /// Error path and boundaries: a parameter read without a coercion keeps its contract, which an argument of the other
-  /// signedness is checked into (#2384) - the largest int32 passes, one past it traps as js-stated-integer says.
+  /// Boundaries: a parameter the function only adds to under <c>| 0</c> sees its value modulo 2^32 (#2384), so an
+  /// argument of the other signedness is wrapped into it - the largest int32 and one past it - as node computes.
   /// </summary>
   [TestCase(2147483646u, 2147483647)]
-  [TestCase(2147483648u, null)]
-  public void ParameterReadAsItIs_ChecksAnArgumentOfTheOtherSignedness(uint x, int? expected) {
+  [TestCase(2147483648u, -2147483647)]
+  [TestCase(4294967295u, 0)]
+  public void ParameterOfASumUnderACoercion_TakesTheOtherSignednessWrapped(uint x, int expected) {
     var result = JavaScriptFrontend.Import("m.mjs", """
       /** @param {int32} a @returns {int32} */
       function plus(a) { return a + 1 | 0; }
@@ -69,11 +70,7 @@ public sealed class JavaScriptCoercedParameterTests {
       export function f(x) { return plus(x); }
       """);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
-    Assert.That(result.Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.StatedInteger));
-    if (expected is { } value)
-      Assert.That(IrInterpreter.Call(result.Module!, "f", [x]), Is.EqualTo(value));
-    else
-      Assert.That(() => IrInterpreter.Call(result.Module!, "f", [x]), Throws.InstanceOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.IntegerOverflow));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", [x]), Is.EqualTo(expected));
   }
 
 }

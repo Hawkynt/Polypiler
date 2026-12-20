@@ -42,6 +42,8 @@ public sealed class JavaScriptArbitraryBigIntTests {
     export function half(x) { return Number(BigInt(x / 2)); }
     export function counted(n) { let s = 0n; for (let i = 0n; i < BigInt(n | 0); i++) s += i * i; return Number(s); }
     export function over() { return Number(low(ShiftLn(1n, 64))); }
+    class G { constructor(s) { this._state = BigInt(s) << 64n; } next() { this._state = (this._state * 6364136223846793005n + 1442695040888963407n) & ((1n << 128n) - 1n); return Number(this._state >> 120n); } }
+    export function stepped(n) { const g = new G(n | 0); g.next(); return g.next(); }
     """;
 
   private static ImportResult _imported = null!;
@@ -60,7 +62,7 @@ public sealed class JavaScriptArbitraryBigIntTests {
   /// <summary>
   /// Happy path, boundaries and equivalence classes: a shift past 64 bits and back, a BigInt count handed to
   /// a stated int32, a product modulo a prime of 255 bits, a copy of an array of BigInts, a value cut to 64
-  /// bits, a step of a BigInt, at zero, positive and negative arguments.
+  /// bits, a step of a BigInt, the 128-bit state a field of a class keeps, at zero, positive and negative arguments.
   /// </summary>
   [TestCase("shifted", 0, 0.0)]
   [TestCase("shifted", 5, 20.0)]
@@ -75,6 +77,9 @@ public sealed class JavaScriptArbitraryBigIntTests {
   [TestCase("half", 4.0, 2.0)]
   [TestCase("counted", 0, 0.0)]
   [TestCase("counted", 4, 14.0)]
+  [TestCase("stepped", 0, 6.0)]
+  [TestCase("stepped", 1, 111.0)]
+  [TestCase("stepped", 7, 225.0)]
   public void ABigIntWithoutABound_ComputesWhatNodeComputes(string function, object argument, double expected) {
     Assert.That(IrInterpreter.Call(_module, function, [argument]), Is.EqualTo(expected));
     Assert.That(_compiled.Method(function).Invoke(null, [argument]), Is.EqualTo(expected));
