@@ -501,6 +501,10 @@ internal sealed partial class KotlinLowerer {
     yield return new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
   }
 
+  /// <summary>The data class a type names, or null for any other type.</summary>
+  private Container? DataClassOf(IrType type)
+    => this.ContainerOf(type) is { Class: { } declared } container && declared.Modifiers.Contains("data") ? container : null;
+
   /// <summary>
   /// Whether two instances of a data class are equal as Kotlin's generated <c>equals</c> says: every
   /// property of the primary constructor equal - a floating-point one as <c>Double.equals</c> compares,
@@ -525,8 +529,8 @@ internal sealed partial class KotlinLowerer {
           new IrBinary(IrBinaryOp.Equal, Bits(a), Bits(b))),
         { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
         { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
-        { IsObject: true } when this.ContainerOf(field.Type) is { Class: { } other } nested && other.Modifiers.Contains("data") => new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]),
-        { IsObject: true } or { IsArray: true } => new IrReferenceEquals(a, b),
+        { IsObject: true } => this.DataClassOf(field.Type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
+        { IsArray: true } => new IrReferenceEquals(a, b),
         _ => new IrBinary(IrBinaryOp.Equal, a, b)
       };
       all = all is IrConst ? same : new IrBinary(IrBinaryOp.LogicalAnd, same, all);
