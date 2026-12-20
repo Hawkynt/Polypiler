@@ -21,10 +21,15 @@ internal sealed partial class TypeInference {
   /// lineage has a constructor.
   /// </summary>
   private ClassField? Added(ClassModel owner, string key, AssignmentExpression store) {
-    if (Binder.Compound(store.Operator) is not null || key.StartsWith('#') || owner.HasInstanceMember(key) || owner.Frozen is not null || owner.IsTypedef)
+    // __proto__ is no property of its own: a store into it changes the prototype.
+    if (Binder.Compound(store.Operator) is not null || key.StartsWith('#') || key == "__proto__" || owner.HasInstanceMember(key) || owner.Frozen is not null || owner.IsTypedef)
       return null;
 
     if (owner.Lineage.FirstOrDefault(type => type.Constructor is not null) is not { } starting)
+      return null;
+
+    // The name an error gives itself, this.name = '…', is dropped, as every backend names the class it writes.
+    if (key == "name" && store.Right is StringLiteral && owner.Lineage.Any(type => type.IsLibrary))
       return null;
 
     var field = new ClassField(key, new Variable(ClassModel.IrName(key), store.Left, false), null) {
