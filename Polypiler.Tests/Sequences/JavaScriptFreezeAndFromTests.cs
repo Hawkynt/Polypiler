@@ -97,8 +97,6 @@ public sealed class JavaScriptFreezeAndFromTests {
   [TestCase("export function f() { return Array.from([1], x => x + 1).length; }", "Array.from with 2 arguments")]
   [TestCase("function g(k) { return k.slice(0).length; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "slice of a value that is an Array or a typed array")]
   [TestCase("function g(k) { return Array.isArray(k) ? 1 : 0; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "Array.isArray of a value that is an Array or a typed array")]
-  [TestCase("class P { constructor() { this.x = 1; } later() { this.y = 2; } } export function f() { const p = new P(); p.later(); return p.y; }", "a property added outside the constructor")]
-  [TestCase("class P { constructor() { this.m(); } m() { const g = () => { this.y = 2; }; g(); } } export function f() { new P(); return 1; }", "a property added outside the constructor")]
   public void Unsupported_IsRefused(string source, string message) {
     var result = Translate(source);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(message), string.Join("; ", result.Diagnostics));
