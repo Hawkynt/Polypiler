@@ -69,7 +69,8 @@ public static partial class RustEmitter {
         var minimum = isLeft && !comparison ? precedence : precedence + 1;
         if (operand is RsBinary inner && !IsLogical(op) && !IsLogical(inner.Operator) && !IsComparison(inner.Operator) && IsBitwise(op) != IsBitwise(inner.Operator))
           minimum = 15;
-        if (isLeft && operand is RsCast && op is "<" or "<<" or "<=")
+        // The cast may end a longer operand too, i as f64 + n as f64 < m (#2419): rustc reads the < after its type as generic arguments.
+        if (isLeft && EndsInCast(operand) && op is "<" or "<<" or "<=")
           minimum = 15;
 
         return this.Operand(operand, minimum);
@@ -81,6 +82,14 @@ public static partial class RustEmitter {
 
       return new RsBinary(leftSide, op, Side(right, false)) { Type = type };
     }
+
+    /// <summary>Whether the last token of an expression is the type of a cast: a cast, or an operator whose right operand ends in one.</summary>
+    private static bool EndsInCast(RsExpression expression) => expression switch {
+      RsCast => true,
+      RsBinary binary => EndsInCast(binary.Right),
+      RsUnary unary => EndsInCast(unary.Operand),
+      _ => false
+    };
 
     private static bool IsBitwise(string op) => op is "<<" or ">>" or "&" or "^" or "|";
 
