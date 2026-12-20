@@ -1,0 +1,2 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Lambdas.kt.tree.golden: the tree of the new fixture Lambdas.kt (#2365) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
+- tests/fixtures/kotlin/golden/probes.golden: the probe of a labelled lambda, which now keeps its label, and of a property of a function type, which now parses (#2365) (source: the generated KotlinParser of kotlin.pgram on this branch)
