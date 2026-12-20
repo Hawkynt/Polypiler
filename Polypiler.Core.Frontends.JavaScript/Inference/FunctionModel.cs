@@ -314,6 +314,11 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The type of the result in the IR.</summary>
   public IrType ReturnType {
     get {
+      // A function that only ever returns null - a getter of a seed that cannot be read back - returns the
+      // reference type JSDoc states, of which null is a value (#1365).
+      if (this.Result is { Kind: JsKind.Null } && (this.StatedResult?.Ir ?? this.DeclaredResult) is { IsNullable: true } reference)
+        return reference;
+
       var inferred = this.Result.Ir ?? IrType.Void;
       // A result keeps its own type whatever @returns states: an uncoerced sum is the double node returns (#1416).
       return this.DeclaredResult is { } declared && Holds(declared, inferred) ? declared : inferred;

@@ -163,6 +163,10 @@ internal sealed partial class Lowering {
     else if (value.Type.IsString || value.Type.IsList)
       // A string tells which absent value reaches it as a number does (#1370), and so does a list (#1403).
       test = (strict && !(isNull ? type.MayBeNull : type.MayBeUndefined)) || (value.Type.IsList && !type.IsAbsent) ? this.Never(value, other) : new IrIsNull(value);
+    else if (value.Type.IsArray && strict && (isNull ? !type.MayBeNull && type.MayBeUndefined : !type.MayBeUndefined))
+      // An array is null where it is absent - JSDoc's T[] admits null, and a test vector's input: null is no input left
+      // out - so it is undefined only where the program shows it, and null then only where it may be that too (#1365).
+      test = this.Never(value, other);
     else if (value.Type.IsNullable)
       test = new IrIsNull(value);
     else

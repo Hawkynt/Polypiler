@@ -876,6 +876,11 @@ internal sealed partial class Lowering {
     if (type.IsStruct && node is ObjectExpression record && types.Of(record).Kind == JsKind.Record)
       return this.ObjectLiteral(record, type);
 
+    // A choice of array literals and null takes the type of the place it goes to, as each literal would (#1365).
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && node is ConditionalExpression { Consequent: ArrayExpression or NullLiteral, Alternate: ArrayExpression or NullLiteral } literals
+        && types.Of(literals).Ir != type && !this.Diverges(literals))
+      return new IrConditional(this.Condition(literals.Test), this.Value(literals.Consequent, type), this.Value(literals.Alternate, type));
+
     // An object literal where a typedef is stated is a new object of its class (#1409).
     if (node is ObjectExpression typed && types.Typedefs.Of(type.ClassType) is { } typedef)
       return this.TypedefLiteral(typed, typedef);
