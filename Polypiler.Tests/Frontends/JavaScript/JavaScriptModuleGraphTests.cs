@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -102,6 +103,20 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(module.Name, Is.EqualTo("a"));
     Assert.That(module.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "Add", "Twice", "square", "f" }));
     Assert.That(IrInterpreter.Call(module, "f", [3]), Is.EqualTo(22));
+  }
+
+  /// <summary>
+  /// A file the wrapper requires as a statement of its own, for what it does when it is loaded (#2380), as
+  /// <c>mac/f9.js</c> requires <c>block/kasumi.js</c> to register the cipher it looks up by name: it is linked
+  /// before the module, and what it does at its top level is kept.
+  /// </summary>
+  [Test]
+  public void FileRequiredForItsEffects_IsLinkedBeforeTheModule() {
+    var module = Imported("a.js",
+      ("a.js", Factory("Reg", "require('./reg')", "  function f() { return Reg.count(); }\n  return { f };").Replace("module.exports = factory(", "require('./plugin');\n        module.exports = factory(", StringComparison.Ordinal)),
+      ("plugin.js", Factory("Reg", "require('./reg')", "  Reg.add(5);\n  Reg.add(6);\n  return {};")),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(2.0));
   }
 
   [Test]
