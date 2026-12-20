@@ -20,6 +20,7 @@ namespace Polypiler.Tests.Integer;
 /// overflow' where they do not (<c>js-stated-integer</c>). A result keeps its own type whatever
 /// <c>@returns</c> states: the uncoerced sum is the double node returns. A value that may have a fraction
 /// is refused where it is passed. The expected values are node's on the same source.
+/// JSDoc integer types are taken as contracts here (<c>--jsdoc-contracts</c>); by default they are hints (#2450).
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptStatedIntegerTests {
@@ -98,7 +99,7 @@ public sealed class JavaScriptStatedIntegerTests {
     """;
 
   private static IrModule Import(string source) {
-    var result = JavaScriptFrontend.Import("m.mjs", source);
+    var result = JavaScriptFrontend.Import("m.mjs", source, contracts: true);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
     return result.Module!;
@@ -145,7 +146,7 @@ public sealed class JavaScriptStatedIntegerTests {
   /// <summary>Happy path: the module announces the trap; the places are of the stated types; the JavaScript translation is well-formed.</summary>
   [Test]
   public void StatedPlaces_AreTheStatedIntegers() {
-    var result = JavaScriptFrontend.Import("m.mjs", Source);
+    var result = JavaScriptFrontend.Import("m.mjs", Source, contracts: true);
     Assert.That(result.Caveats.Select(caveat => caveat.Id), Has.Member(JavaScriptFrontend.StatedInteger));
     var text = LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content;
     Assert.That(text, Does.Contain("public int p;").And.Contain("static double twice(int a)").And.Contain("id(checked((int)").And.Contain("List<byte> counts(int n)"));
@@ -156,7 +157,7 @@ public sealed class JavaScriptStatedIntegerTests {
   /// <summary>A sum stored into a place that holds it is no trap: the module has no such caveat.</summary>
   [Test]
   public void SumThatFits_HasNoCaveat() {
-    var result = JavaScriptFrontend.Import("m.mjs", "/** @param {uint8} a @returns {uint16} */ export function f(a) { return a + a; }");
+    var result = JavaScriptFrontend.Import("m.mjs", "/** @param {uint8} a @returns {uint16} */ export function f(a) { return a + a; }", contracts: true);
     Assert.That(result.Caveats.Select(caveat => caveat.Id), Has.No.Member(JavaScriptFrontend.StatedInteger));
     Assert.That(IrInterpreter.Call(result.Module!, "f", [(byte)255]), Is.EqualTo((ushort)510));
   }
@@ -182,7 +183,7 @@ public sealed class JavaScriptStatedIntegerTests {
        * @returns {int}
        */
       export function f(a) { {{body}} }
-      """);
+      """, contracts: true);
     Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
     Assert.That(result.Caveats.Select(caveat => caveat.Id), Has.Member(JavaScriptFrontend.StatedFraction));
   }
@@ -313,7 +314,7 @@ public sealed class JavaScriptStatedIntegerTests {
   /// <summary>Boundary: a remainder by 0 is a NaN, which node returns and the stated parameter traps on (caveat <c>js-nan-store</c>).</summary>
   [Test]
   public void RemainderByZero_Traps() {
-    var result = JavaScriptFrontend.Import("m.mjs", More);
+    var result = JavaScriptFrontend.Import("m.mjs", More, contracts: true);
     Assert.That(result.Caveats.Select(caveat => caveat.Id), Has.Member(JavaScriptFrontend.NaNStore));
     Assert.That(() => IrInterpreter.Call(result.Module!, "zeroDivisor", []), Throws.TypeOf<IrTrapException>().With.Message.Contains("integer overflow"));
   }
@@ -341,7 +342,7 @@ public sealed class JavaScriptStatedIntegerTests {
        * @returns {number}
        */
       export function f(a) { return {{value}}; }
-      """);
+      """, contracts: true);
     Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
     Assert.That(result.Caveats.Select(caveat => caveat.Id), Has.Member(JavaScriptFrontend.StatedFraction));
     if (raises)
@@ -358,7 +359,7 @@ public sealed class JavaScriptStatedIntegerTests {
       function id(v) { return v; }
       /** @param {int} a @returns {number} */
       export function f(a) { return id(Math.abs(a + 1, 2)); }
-      """);
+      """, contracts: true);
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Member("'Math.abs with 2 arguments' is not supported yet"));
   }
@@ -433,7 +434,7 @@ public sealed class JavaScriptStatedIntegerTests {
       function half(v) { return v / 2; }
       /** @param {uint32} a @param {uint32} b @returns {number} */
       export function f(a, b) { return half(a & b); }
-      """);
+      """, contracts: true);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     if (expected is { } value)
       Assert.That(IrInterpreter.Call(result.Module!, "f", [a, b]), Is.EqualTo(value));
@@ -456,7 +457,7 @@ public sealed class JavaScriptStatedIntegerTests {
   [TestCase("field", 255.0, 255.0)]
   [TestCase("field", 256.0, "integer overflow")]
   public void WiderInteger_IsCheckedIntoTheStatedPlace(string function, double argument, object expected) {
-    var result = JavaScriptFrontend.Import("m.mjs", Wider);
+    var result = JavaScriptFrontend.Import("m.mjs", Wider, contracts: true);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     Assert.That(result.Caveats.Select(caveat => caveat.Id), Has.Member(JavaScriptFrontend.StatedInteger));
     object interpreted;
