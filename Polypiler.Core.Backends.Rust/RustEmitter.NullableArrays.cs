@@ -35,7 +35,8 @@ public static partial class RustEmitter {
         case IrBind bind:
           return this.Bound(bind, _ => this.NullableArray(new IrLocalRef(bind.Local), borrowed));
         case var _ when !this.IsNullableArray(value):
-          return new RsCall(new RsPath("Some"), [borrowed ? this.Borrow(value, false) : this.Vector(value, true)]) { Type = value.Type };
+          // An owned variable moves into the Option where nothing reads it again, and is copied where something does.
+          return new RsCall(new RsPath("Some"), [borrowed ? this.Borrow(value, false) : this.Vector(value, value is not IrLocalRef reference || this.IsLastUse(reference))]) { Type = value.Type };
         case IrLocalRef { Local: var local }: {
           var path = new RsPath(this._locals[local]) { Type = value.Type };
           var held = this.IsReference(local);
@@ -46,7 +47,7 @@ public static partial class RustEmitter {
             _ => new RsMethodCall(path, "clone", []) { Type = value.Type }
           };
         }
-        case IrCall when !borrowed:
+        case IrCall or IrMethodCall when !borrowed:
           return this.Expression(value);
         case IrFieldLoad { Target.Type.IsObject: true } load:
           return new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow", []), borrowed ? "as_deref" : "clone", []) { Type = value.Type };
@@ -71,7 +72,7 @@ public static partial class RustEmitter {
 
           return this.IsReference(local) ? new RsUnary("*", nonNull) { Type = value.Type } : new RsMethodCall(nonNull, "as_slice", []) { Type = value.Type };
         }
-        case IrCall: {
+        case IrCall or IrMethodCall: {
           var made = this.Checked(this.Expression(value), IrTrap.NullReference);
           return slice ? new RsReference(false, made) { Type = value.Type } : made;
         }
@@ -81,6 +82,29 @@ public static partial class RustEmitter {
           return this.Refuse("an array that may be null of the form " + value.GetType().Name[2..]);
       }
     }
+
+    /// <summary>
+    /// An array that may be null written through, which traps with <c>NullReference</c> on null:
+    /// <c>ply_non_null_mut(&amp;mut a)</c> of a variable, the <c>Option&lt;&amp;mut [T]&gt;</c> of a
+    /// parameter as much as the <c>Option&lt;Vec&lt;T&gt;&gt;</c> of a local.
+    /// </summary>
+    private RsExpression WrittenNullableArray(IrExpr value) => value switch {
+      IrBind bind => this.Bound(bind, _ => this.WrittenNullableArray(new IrLocalRef(bind.Local))),
+      IrLocalRef { Local: var local } => this.NonNullMut(new RsPath(this._locals[local]) { Type = value.Type }),
+      _ => this.Refuse("an array that may be null and is written")
+    };
+
+    /// <summary>
+    /// An array that may be null where a parameter the callee writes through takes it, <c>Option&lt;&amp;mut [T]&gt;</c>:
+    /// <c>None</c>, <c>Some</c> of an exclusive borrow, the <c>as_deref_mut()</c> of a variable or a field that may be null.
+    /// </summary>
+    private RsExpression WrittenNullableArgument(IrExpr value) => value switch {
+      IrNull => new RsPath("None") { Type = value.Type },
+      _ when !this.IsNullableArray(value) => new RsCall(new RsPath("Some"), [this.Borrow(value, true)]) { Type = value.Type },
+      IrLocalRef { Local: var local } => new RsMethodCall(new RsPath(this._locals[local]) { Type = value.Type }, "as_deref_mut", []) { Type = value.Type },
+      IrFieldLoad { Target.Type.IsObject: true } load => new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow_mut", []), "as_deref_mut", []) { Type = value.Type },
+      _ => this.Refuse("an array that may be null and is written")
+    };
 
     /// <summary>A test of an array for null: <c>a.is_none()</c>, or <c>a.is_some()</c> negated; <c>false</c> of one that never is.</summary>
     private RsExpression ArrayIsNull(IrExpr value, bool negated) {

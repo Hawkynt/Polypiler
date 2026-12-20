@@ -15,6 +15,7 @@ Feature: Rust backend: the Cipher framework
       | checksum/adler.js       | 11     |
       | checksum/check-digit.js | 12     |
       | checksum/isbn.js        | 6      |
+      | block/rijndael.js       | 9      |
 
   Scenario: A registry of objects is module state of each thread with a reader
     Given the C# source "using System.Collections.Generic; public sealed class Item { public int V; public Item(int v) { V = v; } } public static class S { static List<Item> items = new List<Item>(); public static int Add(int v) { items.Add(new Item(v)); return items.Count; } }"

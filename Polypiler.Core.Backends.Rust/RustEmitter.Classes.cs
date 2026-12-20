@@ -312,6 +312,11 @@ public static partial class RustEmitter {
     /// a function rather than <c>x.as_ref().expect(..)</c> in place, which clippy's
     /// <c>unnecessary_unwrap</c> flags after a test of the variable it cannot see the reason for.
     /// </summary>
+    /// <summary>The value of an <c>Option</c> to write through, a null one trapping: <c>ply_non_null_mut(&amp;mut o)</c>.</summary>
+    private RsExpression NonNullMut(RsExpression optional) => this.Results
+      ? this.Checked(new RsMethodCall(this.Operand(optional, 15), "as_mut", []) { Type = optional.Type }, IrTrap.NullReference)
+      : new RsCall(new RsPath(this.StringHelper("ply_non_null_mut")), [new RsReference(true, optional)]) { Type = optional.Type };
+
     private RsExpression NonNull(RsExpression optional) => this.Results
       ? this.Checked(new RsMethodCall(this.Operand(optional, 15), "as_ref", []) { Type = optional.Type }, IrTrap.NullReference)
       : new RsCall(new RsPath(this.StringHelper("ply_non_null")), [new RsReference(false, optional)]) { Type = optional.Type };

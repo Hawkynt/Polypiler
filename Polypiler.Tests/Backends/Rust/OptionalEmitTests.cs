@@ -84,9 +84,21 @@ public sealed class OptionalEmitTests {
     Assert.That(text, Does.Contain("ply_non_null(&made)[0]"));
   }
 
+  /// <summary>An array parameter that may be null and is written is an Option of an exclusive borrow, rebound to be written (#2442).</summary>
   [Test]
-  public void ArrayThatMayBeNull_AndIsWritten_IsRefused()
-    => Assert.That(Problems("public static int F(int[]? a) { if (a != null) a[0] = 1; return a == null ? 0 : 1; }"), Has.Some.Contain("'an array that may be null and is written'"));
+  public void ArrayThatMayBeNull_AndIsWritten_IsAnOptionOfAnExclusiveBorrow() {
+    var text = Methods("static void Clear(int[]? a) { if (a != null) a[0] = 1; } public static int F(int[]? b) { Clear(b); Clear(null); Clear(new int[2]); return b == null ? 0 : b[0]; }");
+    Assert.That(text, Does.Contain("fn clear(a: Option<&mut [i32]>) {\n    let mut a = a;"));
+    Assert.That(text, Does.Contain("ply_non_null_mut(&mut a)[0] = 1;"));
+    Assert.That(text, Does.Contain("clear(b.as_deref_mut());"));
+    Assert.That(text, Does.Contain("clear(None);"));
+    Assert.That(text, Does.Contain("clear(Some(&mut vec![0; 2]));"));
+  }
+
+  /// <summary>An array that may be null and that a call makes cannot be written: nothing would hold it.</summary>
+  [Test]
+  public void ArrayThatMayBeNull_MadeByACall_AndWritten_IsRefused()
+    => Assert.That(Problems("static int[]? Make(int n) => n > 0 ? new int[n] : null; public static int F(int n) { Make(n)[0] = 1; return 0; }"), Has.Some.Contain("'an array that may be null and is written'"));
 
   [Test]
   public void SearchLoopAndALiteralUnwrapped_AllowTheirLints() {

@@ -107,6 +107,11 @@ public static partial class RustEmitter {
           : new RsPath(this._locals[parameter])));
       }
 
+      // A parameter that may be null and is written through is rebound to be written: `let mut a = a;`.
+      foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.IsArray && !this._reassigned.Contains(parameter) && this.IsNullableArray(parameter)
+        && this._arrayFacts.MutableParameters.Contains(function.Parameters.ToList().IndexOf(parameter))))
+        statements.Add(new RsLet(this._locals[parameter], true, null, new RsPath(this._locals[parameter])));
+
       foreach (var parameter in function.Parameters.Where(this._shared.Contains))
         statements.Add(this.SharedDeclaration(parameter, new RsPath(this._locals[parameter]) { Type = parameter.Type }));
       statements.AddRange(this.NestedFunctions());

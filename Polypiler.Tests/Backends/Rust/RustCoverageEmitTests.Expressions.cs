@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
 
 namespace Polypiler.Tests.Backends.Rust;
@@ -120,6 +121,20 @@ public sealed partial class RustCoverageEmitTests {
     Assert.That(text, Does.Contain("&ply_utf16(&format!(\"{:04X}\", x))[..],\n        &ply_utf16(&format!(\"{:x}\", x))[..],\n        &ply_signed_digits(i128::from(x), 3)[..],\n        &ply_utf16(&format!(\"{:b}\", x))[..],\n        &ply_utf16(&format!(\"{:o}\", x))[..],"));
     Assert.That(Emitted("public static string F(float x) => x.ToString();"), Does.Contain("pub fn f(x: f32) -> Vec<u16> {\n    ply_format_f32(x)\n}"));
     Assert.That(Emitted("public static string F(double x) => x.ToString(\"F2\");"), Does.Contain("pub fn f(x: f64) -> Vec<u16> {\n    ply_fixed(x, 2)\n}"));
+  }
+
+  [Test]
+  public void ParseIntEcma_WithAndWithoutRadix_IsItsHelper() {
+    var text = new IrLocal("x", IrType.String);
+    var radix = new IrLocal("r", IrType.I32);
+    IrFunction Parse(string name, params IrExpr[] arguments)
+      => new(name, true, IrType.F64, [text, radix], [], new IrBlock([new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, arguments))]));
+    var emitted = EmittedModule(new IrModule("Parse", [
+      Parse("Decimal", new IrLocalRef(text)), Parse("Given", new IrLocalRef(text), new IrLocalRef(radix)), Parse("Hex", new IrLocalRef(text), new IrConst(IrType.I32, 16))
+    ]));
+    Assert.That(emitted, Does.Contain("pub fn decimal(x: &[u16], _r: i32) -> f64 {\n    ply_parse_int_ecma(x, 0)\n}"));
+    Assert.That(emitted, Does.Contain("ply_parse_int_ecma(x, r)"));
+    Assert.That(emitted, Does.Contain("ply_parse_int_ecma(x, 16)"));
   }
 
   // Module state.

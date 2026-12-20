@@ -106,7 +106,7 @@ public static partial class RustEmitter {
         this._traits.Add(type);
         foreach (var method in type.Methods) {
           this._bodiless.Add(method.Function);
-          this._slots[method] = RustNames.Snake(method.Name, this.Edition);
+          this._slots[method] = this.SlotName(method);
         }
       }
 
@@ -118,13 +118,16 @@ public static partial class RustEmitter {
           else if (!method.IsStatic)
             this._free[method.Function] = type;
           if (method.IsVirtual && method.Overrides is null)
-            this._slots[method] = RustNames.Snake(method.Name, this.Edition);
+            this._slots[method] = this.SlotName(method);
         }
 
         foreach (var constructor in type.Constructors)
           this._free[constructor.Function] = type;
       }
     }
+
+    /// <summary>The name of a slot's method in its trait: the method's own, <c>set_</c> before a setter's, which shares its name with the getter.</summary>
+    private string SlotName(IrMethod method) => RustNames.Snake((method.Kind == IrMethodKind.Setter ? "set_" : "") + method.Name, this.Edition);
 
     /// <summary>The traits a struct implements: its own class's, its base classes', its interfaces' and theirs.</summary>
     private IEnumerable<IrTypeDeclaration> TraitsOf(IrClassType type)
@@ -162,9 +165,18 @@ public static partial class RustEmitter {
       var callee = this._module.Functions.FirstOrDefault(function => function.Name == call.Method.Function);
       arguments.AddRange(call.Arguments.Select((argument, index) => argument.Type.IsObject ? this.ObjectArgument(call.Method.Function, index + 1, argument)
         : argument.Type.IsString ? (this.TakesNullString(call.Method.Function, index + 1) ? this.NullableStringValue(argument) : this.StringArgument(argument))
-        : argument.Type.IsArray ? this.Borrow(argument, callee is not null && this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index + 1))
+        : argument.Type.IsArray ? this.VirtualArrayArgument(callee, index + 1, argument)
         : this.Expression(argument)));
       return new RsCall(new RsPath($"{trait}::{name}"), arguments) { Type = call.Type };
+    }
+
+    /// <summary>An array a method of a slot takes: a borrow, or the <c>Option</c> of one where the parameter may be null.</summary>
+    private RsExpression VirtualArrayArgument(IrFunction? callee, int index, IrExpr argument) {
+      var mutable = callee is not null && this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index);
+      if (callee is null || index >= callee.Parameters.Count || !this._arrayNulls.MayBeNull(callee.Name, callee.Parameters[index]))
+        return this.Borrow(argument, mutable);
+
+      return mutable ? this.WrittenNullableArgument(argument) : this.NullableArray(argument, true);
     }
 
     /// <summary>A field of an object of a trait: through the accessor the trait of the field's class has, <c>Trait::field_f(o)</c>.</summary>
@@ -318,7 +330,7 @@ public static partial class RustEmitter {
     /// <summary>A method of a trait: required, or with a body that calls its function.</summary>
     private RsFunction SlotDeclaration(IrMethod method, string? function) {
       var source = this._module.Functions.FirstOrDefault(candidate => candidate.Name == method.Function);
-      var name = this._slots.GetValueOrDefault(method) ?? RustNames.Snake(method.Name, this.Edition);
+      var name = this._slots.GetValueOrDefault(method) ?? this.SlotName(method);
       if (source is null)
         return new RsFunction(name, "", [new RsParameter("&self", "")], null, Abstract);
 
@@ -395,7 +407,7 @@ public static partial class RustEmitter {
       var callee = function is null ? null : this._functions.FirstOrDefault(pair => pair.Value == function).Key;
       var arguments = new List<RsExpression> { this.SelfFor(slot, callee) };
       arguments.AddRange(parameters.Skip(1).Select(parameter => (RsExpression)new RsPath(parameter.Name)));
-      return new RsFunction(this._slots.GetValueOrDefault(slot.Root) ?? RustNames.Snake(slot.Name, this.Edition), "", parameters, returns,
+      return new RsFunction(this._slots.GetValueOrDefault(slot.Root) ?? this.SlotName(slot), "", parameters, returns,
         new RsBlock([], new RsCall(new RsPath(function ?? method!), arguments)));
     }
 

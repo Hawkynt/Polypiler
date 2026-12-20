@@ -395,8 +395,15 @@ public static partial class KatRustCrate {
     return Unwrapped(new RsMethodCall(new RsPath("instance"), method.Name, arguments), method.Returns, name);
   }
 
-  /// <summary>A property of the instance set through its accessor: <c>instance.field_key().set(v)</c> of a <c>Cell</c>, <c>*instance.field_key().borrow_mut() = v</c> of a <c>RefCell</c>.</summary>
+  /// <summary>
+  /// A property of the instance set as JavaScript sets it: through its setter where it has one, the method <c>instance.set_key(v)</c>
+  /// of a trait or the function of the module; else through the accessor of its field, <c>instance.field_key().set(v)</c> of a
+  /// <c>Cell</c>, <c>*instance.field_key().borrow_mut() = v</c> of a <c>RefCell</c>.
+  /// </summary>
   private static RsExpression Set(KatRustApi api, string type, string name, KatValue value) {
+    if (api.Member(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } method)
+      return Unwrapped(new RsMethodCall(new RsPath("instance"), method.Name, [Value(value, KatRustApi.Arguments(method)[0].TypeName)]), method.Returns, name).Expression;
+
     var accessor = api.Member(type, "field_" + RustNames.Snake(name, api.Edition), 0);
     var cell = accessor?.Returns is { } returns ? KatRustApi.Generic(returns.TrimStart('&'), "Cell") : null;
     var shared = accessor?.Returns is { } held ? KatRustApi.Generic(held.TrimStart('&'), "RefCell") : null;

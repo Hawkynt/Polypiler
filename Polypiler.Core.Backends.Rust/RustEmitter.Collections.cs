@@ -142,10 +142,16 @@ public static partial class RustEmitter {
       return collection is IrLocalRef { Local: var local } && (this._function.Parameters.Contains(local) || this.IsBorrowedCollection(local)) ? place : new RsReference(mutable, place);
     }
 
-    /// <summary>A collection where a function takes it: the borrow its parameter is.</summary>
+    /// <summary>A collection where a function takes it: the borrow its parameter is, of a variable or of the temporary a call or an operation makes.</summary>
     private RsExpression CollectionPassed(IrExpr collection, bool mutable) {
       if (this.IsSharedCollection(collection.Type))
         return this.SharedCollectionValue(collection);
+      // A collection the call makes or a call gives is a temporary the callee borrows for the statement.
+      if (collection is IrCollection or IrCall) {
+        var made = this.CollectionValue(collection);
+        // A list of its elements only read is borrowed as an array, not as a vector (clippy's useless_vec).
+        return new RsReference(mutable, !mutable && made is RsMacro { Bracketed: true } vector ? vector.Arguments[0] : this.Operand(made, 15)) { Type = collection.Type };
+      }
       if (collection is not IrLocalRef)
         return this.Refuse("a collection passed on that no variable holds");
 
@@ -301,8 +307,9 @@ public static partial class RustEmitter {
           return new RsMethodCall(new RsMethodCall(place, "iter", []), "any", [this.SameObjectAs(element, collection.Type, arguments[1])]) { Type = IrType.Bool };
         case IrCollectionOp.ListContains:
           return Call("contains", this.Key(arguments[1]));
-        case IrCollectionOp.ListIndexOfEquals: {
-          var found = new RsMethodCall(new RsMethodCall(place, "iter", []), "position", [element.IsFloat ? this.SameValue(element, arguments[1])
+        case IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict: {
+          // JavaScript's indexOf compares with ==, Rust's == of a float: a NaN is not found, -0 is 0.
+          var found = new RsMethodCall(new RsMethodCall(place, "iter", []), "position", [element.IsFloat && operation.Op == IrCollectionOp.ListIndexOfEquals ? this.SameValue(element, arguments[1])
             : element.IsObject && !this.IsPlain(element) ? this.SameObjectAs(element, collection.Type, arguments[1])
             : new RsClosure(false, [new RsParameter("element", "")], this.Binary(new RsPath("element"), "==", this.Key(arguments[1]), IrType.Bool))]);
           return new RsMethodCall(found, "map_or", [Literal(new IrConst(IrType.I32, -1)), new RsClosure(false, [new RsParameter("at", "")], new RsCast(new RsPath("at"), "i32"))]) { Type = IrType.I32 };

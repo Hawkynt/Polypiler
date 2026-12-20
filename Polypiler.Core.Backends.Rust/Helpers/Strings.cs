@@ -409,6 +409,11 @@ internal static partial class Strings {
           value.as_ref().expect("NullReference")
       }
       """, []),
+    ["ply_non_null_mut"] = ("""
+      fn ply_non_null_mut<T>(value: &mut Option<T>) -> &mut T {
+          value.as_mut().expect("NullReference")
+      }
+      """, []),
     ["ply_cast"] = ("""
       fn ply_cast<T: ?Sized, U: ?Sized>(value: Option<Rc<T>>, cast: fn(Rc<T>) -> Option<Rc<U>>) -> Option<Rc<U>> {
           match value.map(cast) {
@@ -705,6 +710,112 @@ internal static partial class Strings {
           ply_float_text(text).parse().unwrap_or(f32::NAN)
       }
       """, ["ply_float_text"]),
+    ["ply_ecma_space"] = ("""
+      fn ply_ecma_space(unit: u16) -> bool {
+          (9..=13).contains(&unit)
+              || unit == 32
+              || unit == 160
+              || unit == 5760
+              || (8192..=8202).contains(&unit)
+              || unit == 8232
+              || unit == 8233
+              || unit == 8239
+              || unit == 8287
+              || unit == 12288
+              || unit == 65279
+      }
+      """, []),
+    ["ply_ecma_digit"] = ("""
+      fn ply_ecma_digit(unit: u16) -> u32 {
+          if (48..=57).contains(&unit) {
+              u32::from(unit) - 48
+          } else if (97..=122).contains(&unit) {
+              u32::from(unit) - 87
+          } else if (65..=90).contains(&unit) {
+              u32::from(unit) - 55
+          } else {
+              99
+          }
+      }
+      """, []),
+    ["ply_parse_int_ecma"] = ("""
+      fn ply_parse_int_ecma(text: &[u16], radix: i32) -> f64 {
+          let mut at = 0;
+          while at < text.len() && ply_ecma_space(text[at]) {
+              at += 1;
+          }
+          let negative = at < text.len() && text[at] == 45;
+          if at < text.len() && (text[at] == 43 || text[at] == 45) {
+              at += 1;
+          }
+          let mut base = 10;
+          let mut strip = true;
+          if radix != 0 {
+              if !(2..=36).contains(&radix) {
+                  return f64::NAN;
+              }
+              base = radix as u32;
+              strip = radix == 16;
+          }
+          if strip && at + 2 <= text.len() && text[at] == 48 && (text[at + 1] == 120 || text[at + 1] == 88) {
+              at += 2;
+              base = 16;
+          }
+          let first = at;
+          while at < text.len() && ply_ecma_digit(text[at]) < base {
+              at += 1;
+          }
+          if at == first {
+              return f64::NAN;
+          }
+          let mut number = 0.0;
+          if base == 10 {
+              number = String::from_utf16_lossy(&text[first..at]).parse().unwrap_or(f64::NAN);
+          } else if base.is_power_of_two() {
+              let width = base.trailing_zeros();
+              let mut bits: Vec<bool> = Vec::new();
+              for unit in &text[first..at] {
+                  let digit = ply_ecma_digit(*unit);
+                  for bit in (0..width).rev() {
+                      if !bits.is_empty() || (digit >> bit) & 1 == 1 {
+                          bits.push((digit >> bit) & 1 == 1);
+                      }
+                  }
+              }
+              let kept = bits.len().min(53);
+              let mut mantissa: u64 = 0;
+              for bit in &bits[..kept] {
+                  mantissa = mantissa * 2 + u64::from(*bit);
+              }
+              if bits.len() > 53 {
+                  let sticky = bits[54..].iter().any(|bit| *bit);
+                  if bits[53] && (sticky || mantissa & 1 == 1) {
+                      mantissa += 1;
+                  }
+                  let shift = i32::try_from(bits.len() - 53).unwrap_or(i32::MAX).min(2000);
+                  number = mantissa as f64 * 2.0f64.powi(shift);
+              } else {
+                  number = mantissa as f64;
+              }
+          } else {
+              let mut index = first;
+              while index < at && text[index] == 48 {
+                  index += 1;
+              }
+              while index < at {
+                  let mut part: u32 = 0;
+                  let mut multiplier: u32 = 1;
+                  while index < at && multiplier * base <= 119304647 {
+                      part = part * base + ply_ecma_digit(text[index]);
+                      multiplier *= base;
+                      index += 1;
+                  }
+                  number = number * f64::from(multiplier) + f64::from(part);
+              }
+          }
+          if negative { -number } else { number }
+      }
+      """, ["ply_ecma_space", "ply_ecma_digit"]),
     ["ply_upper"] = ("""
       fn ply_upper(unit: u16) -> u16 {
           if (97..=122).contains(&unit) {

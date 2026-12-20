@@ -8,7 +8,7 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 /// <summary>
 /// Which arrays of a module may be <c>null</c>: an array variable, parameter or result that may is an
 /// <c>Option</c> in Rust, every other one the slice or vector it always was. An array may be null where
-/// the module tests it for null (the source's <c>int[]?</c>, its <c>?.</c> and <c>??</c>), where it is
+/// the module tests it for null (the source's <c>int[]?</c>, its <c>?.</c> and <c>??</c>, a function's result too), where it is
 /// given <c>null</c>, or a value that may be null; the facts are computed to their fixed point. Unlike
 /// a reference to an object, an exported array parameter is not taken to be nullable unless the module
 /// tests it: an array a caller passes is one.
@@ -34,6 +34,7 @@ internal sealed class ArrayNullness {
     IrLocalRef reference => this._variables.Contains((function, reference.Local)),
     IrBind bind => this._variables.Contains((function, bind.Local)),
     IrCall call => this._results.Contains(call.Function),
+    IrMethodCall call => this._results.Contains(call.Method.Function),
     IrAwait { Operand: IrCall call } => this._results.Contains(call.Function),
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.FromResult } result } => this.MayBeNull(function, result.Arguments[0]),
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.WhenAll } } => false,
@@ -81,6 +82,13 @@ internal sealed class ArrayNullness {
                 break;
               case IrIsNull { Value: IrFieldLoad { Type.IsArray: true, Target.Type.IsObject: true } tested }:
                 changed |= facts._fields.Add(tested.Field);
+                break;
+              case IrIsNull { Value: IrCall { Type.IsArray: true } tested } when byName.ContainsKey(tested.Function):
+                // The source tests what the function gives for null: it may give null.
+                changed |= facts._results.Add(tested.Function);
+                break;
+              case IrIsNull { Value: IrMethodCall { Type.IsArray: true } tested } when byName.ContainsKey(tested.Method.Function):
+                changed |= facts._results.Add(tested.Method.Function);
                 break;
               case IrBind { Local.Type.IsArray: true } bind when facts.MayBeNull(function.Name, bind.Value):
                 changed |= Add(bind.Local);

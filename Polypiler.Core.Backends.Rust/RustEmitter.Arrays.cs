@@ -59,7 +59,7 @@ public static partial class RustEmitter {
       if (!parameter.Type.IsArray)
         return this.Type(parameter.Type);
       if (this.IsNullableArray(parameter))
-        return this._arrayFacts.MutableParameters.Contains(index) ? ((RsPath)this.Refuse("an array that may be null and is written")).Name : this.NullableArrayType(parameter.Type, true);
+        return this._arrayFacts.MutableParameters.Contains(index) ? $"Option<&mut [{this.ElementType(parameter.Type)}]>" : this.NullableArrayType(parameter.Type, true);
 
       var lifetime = this._arrayFacts.ResultParameters.Contains(index) ? Lifetime(function, this._arrayFacts) : "";
       return $"&{lifetime}{(this._arrayFacts.MutableParameters.Contains(index) ? "mut " : "")}[{this.ElementType(parameter.Type)}]";
@@ -170,6 +170,10 @@ public static partial class RustEmitter {
           return new RsMethodCall(new RsPath(this._locals[local]), "to_vec", []) { Type = array.Type };
         case IrCall call when this._arrays.TryGetValue(call.Function, out var callee) && callee.Result == ArrayHolder.Owned:
           return this.Expression(call);
+        case IrMethodCall when this.IsNullableArray(array):
+          return new RsMethodCall(this.Receiver(this.NonNullArray(array, false)), "to_vec", []) { Type = array.Type };
+        case IrMethodCall:
+          return this.Expression(array);
         case IrFieldLoad { Target.Type.IsObject: true } load:
           return new RsMethodCall(this.FieldArray(load, false), "clone", []) { Type = array.Type };
         case IrFieldLoad { Target.Type.IsStruct: true }:
@@ -205,7 +209,7 @@ public static partial class RustEmitter {
         case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
           return this.FieldAliasSlice(alias, mutable);
         case IrLocalRef or IrBind or IrCall when this.IsNullableArray(array):
-          return mutable ? this.Refuse("an array that may be null and is written") : this.NonNullArray(array, true);
+          return mutable ? this.WrittenNullableArray(array) : this.NonNullArray(array, true);
         case IrFieldLoad { Target.Type.IsObject: true } load when !mutable && this._arrayNulls.MayBeNull(load.Field):
           return this.FieldArray(load, false);
         case IrFieldLoad { Target.Type.IsObject: true } load:
@@ -237,7 +241,7 @@ public static partial class RustEmitter {
     /// <summary>An array as the target of an index or a method: a variable or a table as it is, a literal as an array, anything else borrowed.</summary>
     private RsExpression ArrayTarget(IrExpr array, bool mutable = false) => array switch {
       IrCollection { Op: IrCollectionOp.ListGet } element => this.ListElement(element, mutable),
-      IrLocalRef or IrBind or IrCall when this.IsNullableArray(array) => mutable ? this.Refuse("an array that may be null and is written") : this.NonNullArray(array, false),
+      IrLocalRef or IrBind or IrCall when this.IsNullableArray(array) => mutable ? this.WrittenNullableArray(array) : this.NonNullArray(array, false),
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = array.Type },
       IrFieldLoad { Target.Type.IsObject: true } load => this.FieldArray(load, mutable),
       IrFieldLoad { Target.Type.IsStruct: true } load => this.Place(load, mutable),
@@ -579,7 +583,7 @@ public static partial class RustEmitter {
 
         if (this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } target && index < target.Parameters.Count
           && this._arrayNulls.MayBeNull(call.Function, target.Parameters[index])) {
-          arguments.Add(this.NullableArray(argument, true));
+          arguments.Add(callee.MutableParameters.Contains(index) ? this.WrittenNullableArgument(argument) : this.NullableArray(argument, true));
           continue;
         }
 

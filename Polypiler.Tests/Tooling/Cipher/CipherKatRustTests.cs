@@ -326,6 +326,30 @@ public sealed class CipherKatRustTests {
     Assert.That(api.Function("Concrete", "unrelated", 0), Is.Null, "a function without the object is no method");
   }
 
+  /// <summary>
+  /// Equivalence classes (#2442): a property whose setter is a method of the instance's trait is set through it, as
+  /// JavaScript calls the setter - even where a field of its name has an accessor; a setter that may throw fails the
+  /// test where it does; a property with neither is set through its field.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyThroughTheSetterOfTheTrait_BeforeTheField() {
+    var text = Body(Instance("""
+          fn field_key(&self) -> &RefCell<Option<Vec<u8>>>;
+
+          fn set_key(&self, key_bytes: Option<&[u8]>) -> Result<(), Rc<PlyError>>;
+
+          fn field_rounds(&self) -> &Cell<i32>;
+
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      """), Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"0102"}},{"set":"rounds","value":{"t":"number","v":3}}]"""));
+    Assert.That(text, Does.Contain("match instance.set_key(Some(&[1, 2])) {"));
+    Assert.That(text, Does.Contain("Err(_) => panic!(\"{}\", \"key threw\"),"));
+    Assert.That(text, Does.Not.Contain("field_key"));
+    Assert.That(text, Does.Contain("instance.field_rounds().set(3);"));
+  }
+
   /// <summary>Test design 4: a result that is no sequence of numbers fails its test, which says what it is.</summary>
   [TestCase("fn result(&self) -> i32;", "\"Result gives i32, not a sequence of bytes\"")]
   [TestCase("fn result(&self) -> Vec<Vec<u8>>;", "\"Result gives Vec<Vec<u8>>, not a sequence of bytes\"")]

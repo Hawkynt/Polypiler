@@ -34,6 +34,12 @@ internal sealed class FunctionArrays {
   /// <summary>Who holds the array the function returns.</summary>
   public ArrayHolder Result { get; set; }
 
+  /// <summary>
+  /// Whether the array the function returns may be a copy of a field's or of a list's element, which the IR
+  /// shares with the field: a caller may read it, and refuses to write it.
+  /// </summary>
+  public bool CopiedResult { get; set; }
+
   /// <summary>The indices of the parameters a borrowed result may borrow from.</summary>
   public SortedSet<int> ResultParameters { get; } = [];
 
@@ -60,7 +66,7 @@ internal sealed class FunctionArrays {
   public string? Problem { get; set; }
 
   /// <summary>The same facts, for the fixed point to compare.</summary>
-  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}";
+  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{this.CopiedResult}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}";
 
 }
 
@@ -225,6 +231,8 @@ internal static class ArrayOwnership {
               Link(node, call.Arguments[index]);
           else
             created.Add(node);
+          if (callee.CopiedResult)
+            copies.Add(node);
           break;
         case IrConditional choice:
           foreach (var branch in new[] { choice.WhenTrue, choice.WhenFalse }) {
@@ -239,10 +247,23 @@ internal static class ArrayOwnership {
         case IrCollection { Op: IrCollectionOp.ListCopyToArray }:
           created.Add(node);
           break;
+        case IrMethodCall method:
+          // A method its object's class selects gives the vector its trait returns.
+          created.Add(node);
+          if (facts.TryGetValue(method.Method.Function, out var slot) && slot.CopiedResult)
+            copies.Add(node);
+          break;
         case IrFieldLoad { Target: { Type.IsObject: true } or IrLocalRef { Type.IsStruct: true } } load when node is IrLocal alias:
           // A variable that names a field's array, as `var s = this._s;`: it borrows the field's cell.
           if (!result.FieldAliases.TryAdd(alias, load))
             problems.Add($"the variable '{alias.Name}' given the arrays of two fields");
+          break;
+        case IrFieldLoad { Target.Type.IsObject: true }:
+        case IrCollection { Op: IrCollectionOp.ListGet }:
+          // The field's array or a list's element given back or bound as a whole: a copy, as a read of the field as
+          // a whole is, which no one may write - the IR shares it with the field or the list.
+          created.Add(node);
+          copies.Add(node);
           break;
         case IrNull:
           // Null holds no array: the variable is an Option, which ArrayNullness finds.
@@ -377,8 +398,10 @@ internal static class ArrayOwnership {
     var owned = created.Select(groups.Find).ToHashSet(ReferenceEqualityComparer.Instance);
     var writtenRoots = written.Select(groups.Find).ToHashSet(ReferenceEqualityComparer.Instance);
     // A copy is the field's array only where neither is written: .NET shares it.
+    // Every copy is held by a variable or is the result: a result is written only through a borrowed one, never a copy.
     if (copies.FirstOrDefault(copy => writtenRoots.Contains(groups.Find(copy))) is IrLocal copied)
       problems.Add($"the variable '{copied.Name}' given a field's array or another one, and written");
+
     for (var index = 0; index < function.Parameters.Count; ++index) {
       var parameter = function.Parameters[index];
       if (!parameter.Type.IsArray)
@@ -421,6 +444,7 @@ internal static class ArrayOwnership {
         var root = groups.Find(_result);
         var borrowed = function.Parameters.Select((parameter, index) => (parameter, index)).Where(pair => pair.parameter.Type.IsArray && groups.Find(pair.parameter) == root).ToList();
         result.Result = !owned.Contains(root) && borrowed.Count > 0 ? ArrayHolder.Borrowed : ArrayHolder.Owned;
+        result.CopiedResult = copies.Any(copy => groups.Find(copy) == root);
         if (result.Result == ArrayHolder.Borrowed)
           foreach (var (_, index) in borrowed)
             result.ResultParameters.Add(index);

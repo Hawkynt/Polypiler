@@ -121,9 +121,14 @@ public sealed class CollectionEmitTests {
   [TestCase("public static class S { public static int F() { var list = new List<int> { 1 }; foreach (var v in list) list.Add(v); return list.Count; } }", "'a collection changed in a loop over it'")]
   [TestCase("public static class S { public static int F(bool c) { var a = new List<int>(); var d = new List<int>(); var b = c ? a : d; b.Add(1); return a.Count; } }", "'a collection held by two variables'")]
   [TestCase("public static class S { static int Size(List<int> l) => l.Count; public static int F() { var a = new List<int>(); List<int> b; b = a; b.Add(1); return Size(a) + b.Count; } }", "'a collection held by two variables'")]
-  [TestCase("public static class S { static List<int> Make() => new List<int>(); static int Size(List<int> l) => l.Count; public static int F() => Size(Make()); }", "'a collection passed on that no variable holds'")]
+  [TestCase("public static class S { static List<int> Make() => new List<int>(); static int Size(List<int> l) => l.Count; public static int F(bool c) => Size(c ? Make() : Make()); }", "'a collection passed on that no variable holds'")]
   public void CollectionOutsideTheForm_IsRefused(string source, string construct)
     => Assert.That(Problems(source), Has.Some.Contain(construct));
+
+  /// <summary>A collection a call gives or an operation makes is passed as a borrow of the temporary (#2442).</summary>
+  [Test]
+  public void CollectionNoVariableHolds_IsPassedAsTheBorrowOfATemporary()
+    => Assert.That(Emitted("static List<int> Make() => new List<int>(); static int Size(List<int> l) => l.Count; public static int F() => Size(Make());"), Does.Contain("size(&make())"));
 
   [Test]
   public void CollectionInTheOrderOfInsertion_IsRefused() {
