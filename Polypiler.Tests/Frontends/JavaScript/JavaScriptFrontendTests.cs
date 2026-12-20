@@ -722,18 +722,27 @@ public sealed class JavaScriptFrontendTests {
       new IrReturn(new IrLocalRef(x))
     });
 
-    var loop = new IrBlock([
+    // The counter of a loop its test bounds by an int32 is one (#2398).
+    var counter = new IrLocal("i", IrType.I32);
+    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] {
+      new IrBlock([
+        new IrDeclare(counter, Int(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(counter), A), new IrBlock([
+          new IrStore(D, new IrLocalRef(counter), new IrConst(IrType.U8, 1)),
+          new IrAssign(counter, new IrBinary(IrBinaryOp.Add, new IrLocalRef(counter), Int(1)))
+        ]))
+      ]),
+      new IrReturn(A)
+    });
+
+    // A step against the test proves nothing: the counter is a double.
+    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], new IrBlock([
       new IrDeclare(i, Double(0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), AsDouble(A)), new IrBlock([
         new IrStore(D, new IrConvert(IrType.I32, new IrLocalRef(i), IrConversion.Trap), new IrConst(IrType.U8, 1)),
-        new IrAssign(i, new IrBinary(IrBinaryOp.Add, new IrLocalRef(i), Double(1)))
+        new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))
       ]))
-    ]);
-    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] { loop, new IrReturn(A) });
-    var decrementing = ((IrWhile)loop.Statements[1]) with {
-      Body = new IrBlock([((IrWhile)loop.Statements[1]).Body.Statements[0], new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))])
-    };
-    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], loop with { Statements = [loop.Statements[0], decrementing] });
+    ]));
   }
 
   /// <summary>Test design 6: the loops and jumps the IR has of its own.</summary>

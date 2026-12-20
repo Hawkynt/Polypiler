@@ -27,7 +27,8 @@ public sealed class JavaScriptOptionalImportTests {
   public void Fixture_ImportsIntoWellTypedIr() {
     var module = Imported("find.js");
     Assert.That(IrVerifier.Verify(module), Is.Empty);
-    Assert.That(Function("find").ReturnType, Is.EqualTo(IrType.Optional(IrType.F64)));
+    // The index the loop counts is an int32 (#2398).
+    Assert.That(Function("find").ReturnType, Is.EqualTo(IrType.Optional(IrType.I32)));
     Assert.That(Function("coerced").Locals.Single(local => local.Name == "v").Type, Is.EqualTo(IrType.Optional(IrType.F64)));
   }
 
