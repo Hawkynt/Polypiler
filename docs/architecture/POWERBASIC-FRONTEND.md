@@ -177,7 +177,7 @@ new array into the field, and a procedure that resizes the array takes the field
 one call to the next.
 
 An array field of a `TYPE` (`v(1 TO 3) AS INTEGER`, also of two dimensions or of records) is one
-field per element, named like `v(1)`, in its place among the other fields and row by row, so that a
+field per element, named like `v(1)`, in its place among the other fields and the first subscript fastest, so that a
 copy, `LEN`, `GET`, `PUT` and a record passed to a procedure treat it as the record lays it out. A
 constant subscript names the element's field; one that is no constant selects among them, reading by a
 chain of conditionals and writing by a switch, and is error 9 outside the bounds of its dimension. An

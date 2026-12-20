@@ -39,7 +39,7 @@ internal sealed class PbRecord(string name) {
 
 }
 
-/// <summary>An array field of a record: its element type, its constant bounds, and the names of the fields of its elements, row by row.</summary>
+/// <summary>An array field of a record: its element type, its constant bounds, and the names of the fields of its elements, the first subscript fastest.</summary>
 internal sealed record PbArrayField(PbType Element, IReadOnlyList<(long Lower, long Upper)> Bounds, IReadOnlyList<string> Elements);
 
 /// <summary>

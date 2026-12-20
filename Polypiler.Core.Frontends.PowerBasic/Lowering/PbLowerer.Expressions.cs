@@ -569,6 +569,7 @@ internal sealed partial class PbLowerer {
       throw this.Unresolved(at, $"the array has {array.Bounds.Count} dimension(s), not {subscripts.Count}");
 
     IrExpr? flat = null;
+    var stride = 1L;
     var outside = new List<IrExpr>();
     for (var dimension = 0; dimension < array.Bounds.Count; ++dimension) {
       var (lower, upper) = array.Bounds[dimension];
@@ -587,8 +588,9 @@ internal sealed partial class PbLowerer {
         outside.Add(new IrBinary(IrBinaryOp.Greater, index, Int32(upper)));
       }
 
-      var offset = Subtract(index, Int32(lower));
-      flat = flat is null ? offset : Add(Multiply(flat, Int32(upper - lower + 1)), offset);
+      var offset = Multiply(Subtract(index, Int32(lower)), Int32(stride));
+      flat = flat is null ? offset : Add(flat, offset);
+      stride *= upper - lower + 1;
     }
 
     var elements = array.Elements.Select(name => fields[name]).ToList();

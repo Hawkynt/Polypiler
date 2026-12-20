@@ -279,7 +279,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         continue;
       }
 
-      // an array field: one field per element, row by row
+      // an array field: one field per element, the first subscript fastest, as PowerBASIC lays them out
       if (variable.Bounds.Count == 0)
         throw this.Unresolved(variable.At, $"the array field '{variable.Name}' of the TYPE '{declaration.Name}' has no bounds");
       var bounds = variable.Bounds.Select(bound => (Lower: bound.Lower is { } lower ? this.ConstantInteger(lower, variable.At) : this._optionBase, Upper: this.ConstantInteger(bound.Upper, variable.At))).ToList();
@@ -287,17 +287,17 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       if (count is < 1 or > MaxArrayField)
         throw this.Unsupported(variable.At, $"an array field of {count} elements (a TYPE holds 1 to {MaxArrayField} here)");
       var names = new List<string>();
-      void Elements(int dimension, string prefix) {
-        if (dimension == bounds.Count) {
-          names.Add(variable.Name + "(" + prefix + ")");
+      void Elements(int dimension, string suffix) {
+        if (dimension < 0) {
+          names.Add(variable.Name + "(" + suffix + ")");
           return;
         }
 
         for (var index = bounds[dimension].Lower; index <= bounds[dimension].Upper; ++index)
-          Elements(dimension + 1, prefix.Length == 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : prefix + "," + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+          Elements(dimension - 1, suffix.Length == 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + suffix);
       }
 
-      Elements(0, "");
+      Elements(bounds.Count - 1, "");
       foreach (var name in names) {
         record.Fields[name] = type;
         record.Ordered.Add((name, type));
