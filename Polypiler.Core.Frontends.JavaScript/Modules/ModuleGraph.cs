@@ -441,8 +441,38 @@ internal sealed class ModuleGraph {
       this.Blank(statement.Start, body.Start + 1);
       this.Blank(body.End - 1, this.Source.Length);
       this.Blank(0, statement.Start);
+      var keptBefore = this.Kept.Count;
       foreach (var inner in body.Body)
         this.Statement(inner, true);
+
+      // A file the module requires for what it does when it is loaded from inside a function - try { require('../hash/sha1.js'); }
+      // where the algorithm it registers is not found yet - is loaded before the module as well, which registers it from the start:
+      // the call is gone, and require is the function it is wherever the module probes for it (#2409).
+      // A block only for where require is, if (typeof require !== 'undefined') { require('./x.js'); }, is blanked as a probe; what it requires is loaded all the same.
+      var probed = body.Body.OfType<IfStatement>().Where(inner => RequireProbes(inner.Test).Any());
+      var kept = this.Kept.Skip(keptBefore).ToList();
+      foreach (var inner in kept.Concat(probed.Where(inner => !kept.Contains(inner)))) {
+        var blanked = !kept.Contains(inner);
+        foreach (var effect in Effects(inner)) {
+          this.Requests.Add(($"$required{effect.Start}", new Request(effect, Specifier(effect)!)));
+          if (!blanked)
+            this.Blank(effect.Start, effect.End);
+        }
+
+        if (!blanked)
+          foreach (var probe in RequireProbes(inner))
+            this.Replace(probe.Start, probe.End, "\"function\"");
+      }
+    }
+
+    /// <summary>The probes <c>typeof require</c> anywhere in a node.</summary>
+    private static IEnumerable<UnaryExpression> RequireProbes(Node node) {
+      if (node is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: "require" } } probe)
+        yield return probe;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in RequireProbes(child))
+          yield return found;
     }
 
     /// <summary>An immediately invoked wrapper: its call is blanked around its body, whose parameters are the global object.</summary>
