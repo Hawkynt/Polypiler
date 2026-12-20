@@ -446,6 +446,8 @@ internal sealed record JsType {
     // A stated int|null is an optional value (#1377): its spelling, which a JSDoc reason names, is the one JSDoc writes.
     IrTypeKind.Optional => Spell(type.Underlying!) + "|null",
     IrTypeKind.Function => type.Signature!.ToString(),
+    // A value of any kind (ADR 0300), which a field values of two kinds reach holds.
+    IrTypeKind.Variant => "any value",
     _ => Spell(type.Element!) + "[]"
   };
 
