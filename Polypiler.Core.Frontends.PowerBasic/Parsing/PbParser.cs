@@ -36,7 +36,7 @@ internal sealed record PbSelectShape(List<PbArm> Arms, PbToken? Close);
 internal sealed record PbCallTail(bool Assign, List<PbExpr> Values);
 
 /// <summary>What follows an expression: <c>.member</c> or an argument list.</summary>
-internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments);
+internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "");
 
 /// <summary>A binary operator and its right operand.</summary>
 internal sealed record PbOperation(string Operator, PbExpr Right);
@@ -397,7 +397,7 @@ internal sealed partial class PbParser {
       return primary;
 
     foreach (var suffix in suffixes)
-      primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At) : new PbCall(primary, suffix.Arguments!, primary.At);
+      primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
 
     return primary;
   }

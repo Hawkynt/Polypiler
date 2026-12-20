@@ -221,7 +221,11 @@ internal sealed partial class PbLowerer {
 
   private PbRefusal Mismatch(PbAt at, string operation, PbType type) => this.Unresolved(at, $"type mismatch: '{operation}' does not take a {type}");
 
-  private PbValue Binary(PbBinary binary) => this.Operate(binary.Operator, this.Expression(binary.Left), this.Expression(binary.Right), binary.At);
+  private PbValue Binary(PbBinary binary) {
+    if (binary.Operator is "=" or "<>" && this.RecordPlace(binary.Left) is { } left)
+      return this.RecordComparison(binary, left);
+    return this.Operate(binary.Operator, this.Expression(binary.Left), this.Expression(binary.Right), binary.At);
+  }
 
   /// <summary>A binary operator applied to two values.</summary>
   private PbValue Operate(string written, PbValue left, PbValue right, PbAt at) {
@@ -628,6 +632,8 @@ internal sealed partial class PbLowerer {
         return SlotPlace(this.Variable(name.Name, name.Suffix, name.At));
       case PbCall { Target: PbName name } call when this.ArrayOf(name.Name, name.Suffix) is { } array:
         return this.Element(array, call.Arguments, call.At);
+      case PbMember member when this.Dotted(member) is { } dotted:
+        return this.PlaceOf(dotted);
       case PbMember member: {
         var parent = this.PlaceOf(member.Target);
         if (parent?.Fields is not { } fields)

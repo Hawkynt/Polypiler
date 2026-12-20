@@ -69,7 +69,10 @@ StatementTail[object]: &LINEEND | ':'
 EndStatement[object]: ':' | EOL | &EOF
 
 Statement[PbStatement]:
-    | k='DIM' s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
+    # DIM ... AT places an array at an address of memory
+    | k='DIM' (?more !'AT' ANY)* 'AT' (?more ANY)* { new PbUnsupported("DIM AT", At(k)) }
+    # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see
+    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
     | k='REDIM' p='PRESERVE'? v=&&(VariableList) { Dim(k, PbDeclareKind.ReDim, false, p is not null, v) }
     | k='STATIC' v=&&(VariableList) { Dim(k, PbDeclareKind.Static, false, false, v) }
     | k='LOCAL' v=&&(VariableList) { Dim(k, PbDeclareKind.Local, false, false, v) }
@@ -80,6 +83,7 @@ Statement[PbStatement]:
     | k='FOR' v=&&(Counter) &&'=' a=&&(Expression) &&'TO' b=&&(Expression) s=('STEP' e=&&(Expression) { e })? d=&&(NextBlock) n=(&NAME i=&&(IDENT) { i })? { new PbFor(v, a, b, s, d, At(k)) }
     | k='DO' p=DoTest? b=&&(LoopBlock) q=DoTest? { Do(k, p, b, q) }
     | k='WHILE' c=&&(Expression) b=&&(WendBlock) { new PbDo(true, false, c, b, At(k)) }
+    | k='EXIT' 'FAR' (?more ANY)* { new PbUnsupported("EXIT FAR", At(k)) }
     | k='EXIT' t=&&(NAME) { new PbExit(LoopKind(t), At(k)) }
     | k='ITERATE' t=NAME? { new PbIterate(t is null ? "" : LoopKind(t), At(k)) }
     | k='OPTION' &&'BASE' n=&&(Expression) { new PbOptionBase(n, At(k)) }
@@ -104,6 +108,7 @@ Statement[PbStatement]:
     | k='PRINT' 'USING' f=&&(Expression) &&(UsingSeparator) i=PrintItem* { new PbPrint(i, At(k)) { Using = f } }
     | k='PRINT' i=PrintItem* { new PbPrint(i, At(k)) }
     | k=('INCR' | 'DECR') t=&&(Target) a=(',' e=&&(Expression) { e })? { new PbIncrement(t, a, k.Is("DECR"), At(k)) }
+    | k='BIT' o=('SET' | 'RESET' | 'TOGGLE') t=&&(Target) &&',' n=&&(Expression) { new PbBitStatement(o.Text.ToUpperInvariant(), t, n, At(k)) }
     | k='SWAP' a=&&(Target) &&',' b=&&(Target) { new PbSwap(a, b, At(k)) }
     | k=('SHIFT' | 'ROTATE') d=&&(Direction) t=&&(Target) &&',' n=&&(Expression) { new PbShift(d.Is("LEFT"), k.Is("ROTATE"), t, n, At(k)) }
     | d=DATA { this.Data(d) }
@@ -196,7 +201,7 @@ Dimensions[PbDimensions]:
     | '(' ')' { new PbDimensions([]) }
     | '(' f=&&(Bound) r=(',' b=&&(Bound) { b })* &&')' { new PbDimensions(Gathered(f, r)) }
 
-Bound[PbBound]: a=&&(Expression) b=('TO' e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
+Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
 TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? { new PbTypeRef(t.Text.ToUpperInvariant(), s, At(t)) }
 
@@ -318,7 +323,7 @@ PowOperand[PbExpr]: k='-' o=&&(PowOperand) { new PbUnary("-", o, At(k)) } | '+' 
 
 Postfix[PbExpr]: p=&&(Primary) s=[Suffix+] { Suffixes(p, s) }
 Suffix[PbSuffix]:
-    | '.' n=&&(NAME) { new PbSuffix(n.Text, null) }
+    | '.' n=&&(NAME) { new PbSuffix(n.Text, null, n.Suffix) }
     | '(' ')' { new PbSuffix(null, []) }
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { new PbSuffix(null, Gathered(f, r)) }
 

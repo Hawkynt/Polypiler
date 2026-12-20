@@ -169,7 +169,7 @@ public sealed class PowerBasicRefusalTests {
     new object[] { "DIM f AS STRING * 2\nx = f\n", "PLY1202", "a STRING * 2 is assigned to a SINGLE" },
     new object[] { "DIM a(2)\nPRINT a(1)(2)\n", "PLY1201", "a call of something that is no name" },
     new object[] { "TYPE T\nx AS INTEGER\nEND TYPE\nDIM p AS T\nPRINT p.x(1)\n", "PLY1202", "'x' is no array field of a record" },
-    new object[] { "x = 1\nPRINT x.y\n", "PLY1202", "" },
+    new object[] { "x$ = \"a\"\nPRINT x$.y\n", "PLY1202", "" },
     new object[] { "IF 1 \"x\" THEN\n", "PLY1200", "found '\"x\"'" },
     new object[] { "IF 1\n", "PLY1200", "found 'the end of the line'" },
     new object[] { "DIM 5\n", "PLY1200", "expected" },

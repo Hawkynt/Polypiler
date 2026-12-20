@@ -415,6 +415,10 @@ internal static class PbFileHelpers {
       PlyCv&& = r
     END FUNCTION
 
+    FUNCTION PlyOffset&(BYVAL n AS LONG)
+      IF n > 1 THEN PlyOffset& = n - 1
+    END FUNCTION
+
     FUNCTION PlyCvq&&(BYVAL s AS STRING, BYVAL at AS LONG)
       PlyCvq&& = PlyCv&&(s, at + 4, 4, -1) * 4294967296 + PlyCv&&(s, at, 4, 0)
     END FUNCTION

@@ -180,6 +180,29 @@ internal static class PbStringHelpers {
       IF PLYENVSET(n) THEN PlyEnviron$ = PLYENV$(n)
     END FUNCTION
 
+    ' BIT SET (op 0), BIT RESET (1) and BIT TOGGLE (2) of an integer of a width, the value wrapped to it
+    FUNCTION PlyBit&&(BYVAL v AS QUAD, BYVAL n AS LONG, BYVAL bits AS LONG, BYVAL signed AS LONG, BYVAL op AS LONG)
+      DIM m AS QUAD, w AS QUAD
+      IF n >= 0 AND n < bits THEN
+        m = 1
+        SHIFT LEFT m, n
+        IF op = 0 THEN
+          v = v OR m
+        ELSEIF op = 1 THEN
+          v = v AND NOT m
+        ELSE
+          v = v XOR m
+        END IF
+        IF bits < 64 THEN
+          w = 1
+          SHIFT LEFT w, bits
+          v = v AND (w - 1)
+          IF signed AND v >= w \ 2 THEN v = v - w
+        END IF
+      END IF
+      PlyBit&& = v
+    END FUNCTION
+
     ' MKDIR and RMDIR: the error a failure is
     SUB PlyMkdir(BYVAL p AS STRING)
       p = PlyPath$(p)

@@ -164,6 +164,9 @@ internal sealed record PbJustify(bool Right, PbExpr Target, PbExpr Value, PbAt A
 /// <summary><c>ASC(target, position) = code</c>: one character of a string replaced.</summary>
 internal sealed record PbAscAssign(PbExpr Target, PbExpr Position, PbExpr Value, PbAt At) : PbStatement(At);
 
+/// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c> of a bit of an integer.</summary>
+internal sealed record PbBitStatement(string Operation, PbExpr Target, PbExpr Bit, PbAt At) : PbStatement(At);
+
 /// <summary><c>MKDIR</c>, <c>RMDIR</c> or <c>CHDIR</c> of a path.</summary>
 internal sealed record PbDirectory(string Keyword, PbExpr Path, PbAt At) : PbStatement(At);
 
@@ -258,7 +261,7 @@ internal sealed record PbName(string Name, string Suffix, PbAt At) : PbExpr(At);
 internal sealed record PbCall(PbExpr Target, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbExpr(At);
 
 /// <summary><c>record.field</c>.</summary>
-internal sealed record PbMember(PbExpr Target, string Name, PbAt At) : PbExpr(At);
+internal sealed record PbMember(PbExpr Target, string Name, PbAt At, string Suffix = "") : PbExpr(At);
 
 internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExpr(At);
 

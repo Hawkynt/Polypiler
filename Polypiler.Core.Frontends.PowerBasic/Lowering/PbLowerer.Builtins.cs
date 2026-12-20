@@ -25,7 +25,7 @@ internal sealed partial class PbLowerer {
   private static readonly HashSet<string> _builtinNames = new(StringComparer.OrdinalIgnoreCase) {
     "LEN", "ASC", "CHR$", "SPACE$", "STRING$", "REPEAT$", "LEFT$", "RIGHT$", "MID$", "INSTR", "UCASE$", "LCASE$", "LTRIM$", "RTRIM$",
     "VAL", "STR$", "HEX$", "OCT$", "BIN$", "ABS", "SGN", "INT", "FIX", "CEIL", "FRAC", "CINT", "CLNG", "CQUD", "CBYT", "CWRD", "CDWD",
-    "CSNG", "CDBL", "CEXT", "SQR", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "LBOUND", "UBOUND", "MAX", "MIN", "MAX$", "MIN$", "BIT"
+    "CSNG", "CDBL", "CEXT", "SQR", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "LBOUND", "UBOUND", "MAX", "MIN", "MAX$", "MIN$", "BIT", "SIZEOF"
   };
 
   /// <summary>The bytes a number of a type takes in memory, which <c>LEN</c> of it gives.</summary>
@@ -64,6 +64,9 @@ internal sealed partial class PbLowerer {
     }
 
     switch (full) {
+      case "SIZEOF":
+        Arity(1);
+        return this.SizeOfValue(arguments[0]);
       case "LEN":
         Arity(1);
         if (this.PlaceOf(arguments[0]) is { Fields: not null } record)

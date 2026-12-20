@@ -275,6 +275,17 @@ internal sealed class PbLexer {
         continue;
       }
 
+      if (c is '<' or '>') {
+        var next = at + 1;
+        while (next < line.Length && line[next] is ' ' or '\t')
+          ++next;
+        if (next > at + 1 && next < line.Length && (line[next] == '=' || (c == '<' && line[next] == '>'))) {
+          tokens.Add(Make(PbTokenKind.Symbol, line[next] == '=' ? c + "=" : "<>", at));
+          at = next + 1;
+          continue;
+        }
+      }
+
       if ("()=<>+-*/\\^&,.:;#[]".Contains(c, StringComparison.Ordinal)) {
         tokens.Add(Make(PbTokenKind.Symbol, c.ToString(), at));
         statementStart = c == ':';

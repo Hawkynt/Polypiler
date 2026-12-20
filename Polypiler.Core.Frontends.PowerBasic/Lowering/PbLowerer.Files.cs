@@ -235,9 +235,9 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A built-in function of the files, or <see langword="null"/> for a name that is none.</summary>
   private PbValue? FileFunction(string full, IReadOnlyList<PbExpr> arguments, PbAt at) {
-    void Arity(int count) {
-      if (arguments.Count != count)
-        throw this.Unresolved(at, $"{full} takes {count} argument(s), not {arguments.Count}");
+    void Arity(params int[] counts) {
+      if (!counts.Contains(arguments.Count))
+        throw this.Unresolved(at, $"{full} takes {string.Join(" or ", counts)} argument(s), not {arguments.Count}");
     }
 
     PbValue Number(PbType type) {
@@ -246,15 +246,15 @@ internal sealed partial class PbLowerer {
       return value.Type.IsNumeric ? new(this.Converted(value, type, at), type) : throw this.Unresolved(arguments[0].At, $"type mismatch: {full} takes a number, not a {value.Type}");
     }
 
-    PbValue Text() {
-      Arity(1);
+    PbValue Mk(PbType type) => this.CallHelper("PlyMk", Number(type), new(Int32(SizeOf(type)), PbType.Long));
+    // CVI(s, n) and the rest read from byte n, a position before the string being its first.
+    PbValue Bytes() {
+      Arity(1, 2);
       return this.Text(arguments[0]);
     }
 
-    PbValue Mk(PbType type) => this.CallHelper("PlyMk", Number(type), new(Int32(SizeOf(type)), PbType.Long));
-    PbValue Cv(PbType type, bool signed) => new(this.Converted(this.CallHelper("PlyCv", Text(), new(Int32(0), PbType.Long), new(Int32(SizeOf(type)), PbType.Long), new(Int32(signed ? -1 : 0), PbType.Long)), type, at), type);
-    PbValue Zero() => new(Int32(0), PbType.Long);
-
+    PbValue Zero() => arguments.Count == 2 ? this.CallHelper("PlyOffset", new PbValue(this.Index(arguments[1]), PbType.Long)) : new(Int32(0), PbType.Long);
+    PbValue Cv(PbType type, bool signed) => new(this.Converted(this.CallHelper("PlyCv", Bytes(), Zero(), new(Int32(SizeOf(type)), PbType.Long), new(Int32(signed ? -1 : 0), PbType.Long)), type, at), type);
     switch (full) {
       case "EOF":
         Arity(1);
@@ -303,11 +303,11 @@ internal sealed partial class PbLowerer {
       case "CVDWD":
         return Cv(PbType.Dword, false);
       case "CVQ":
-        return this.CallHelper("PlyCvq", Text(), Zero());
+        return this.CallHelper("PlyCvq", Bytes(), Zero());
       case "CVS":
-        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F32, new IrConvert(IrType.I32, this.CallHelper("PlyCv", Text(), Zero(), new(Int32(4), PbType.Long), new(Int32(-1), PbType.Long)).Expr)), PbType.Single);
+        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F32, new IrConvert(IrType.I32, this.CallHelper("PlyCv", Bytes(), Zero(), new(Int32(4), PbType.Long), new(Int32(-1), PbType.Long)).Expr)), PbType.Single);
       case "CVD" or "CVE":
-        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", Text(), Zero()).Expr), PbType.Double);
+        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", Bytes(), Zero()).Expr), PbType.Double);
       default:
         return null;
     }

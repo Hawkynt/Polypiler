@@ -205,9 +205,23 @@ mask names and `DIR$` goes on with it, matching names without regard to case, `*
 and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
 with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
 
+## Bits, records and the differential battery
+
+`BIT SET v, n`, `BIT RESET v, n` and `BIT TOGGLE v, n` change bit `n` of an integer variable, element or
+field, counted from 0 at the low end; a bit outside the variable's width changes nothing, and the result is
+read back in the variable's own signedness. Two records of one `TYPE` compare with `=` and `<>` byte by
+byte, as PB-Compiler compares them, so a field holding a negative zero differs from one holding zero; a
+record against a value or a record of another `TYPE` is a type mismatch (PLY1202). `SIZEOF` is the bytes a
+variable, a record or a `TYPE` takes, a dynamic string's handle being 2. `CVI`, `CVL` and the other `CV`
+functions take an optional position, 1 being the first byte and 0 read as 1. Bounds may be written
+`lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC`, `DIM HUGE` and `DIM VIRTUAL` declare the
+array as `DIM` does, while `DIM ... AT` is refused. The comparison operators may have blanks between their
+two characters (`> =`, `< =`, `< >`). A name with a period whose part before the first period is no record
+is one variable, `Max.X` being a name like `MaxX`.
+
 ## Not imported yet
 
-`FIELD`, devices, event traps, the graphics screen (`SCREEN`), inline assembler, `$LINK`
+`FIELD`, devices, event traps, `DIM AT`, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
 units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
 that resizes it, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet

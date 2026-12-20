@@ -367,6 +367,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbReplace replace:
           Mark(replace.Target);
           break;
+        case PbBitStatement bit:
+          Mark(bit.Target);
+          break;
         case PbJustify justify:
           Mark(justify.Target);
           break;
@@ -422,6 +425,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbJustify justify => [justify.Target, justify.Value],
     PbAscAssign asc => [asc.Target, asc.Position, asc.Value],
     PbDirectory directory => [directory.Path],
+    PbBitStatement bit => [bit.Target, bit.Bit],
     PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
     _ => []
   };
