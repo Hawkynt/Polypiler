@@ -17,12 +17,23 @@ internal sealed class RecordShape : IEquatable<RecordShape> {
   /// <param name="keys">The keys, in source order.</param>
   /// <param name="types">The type of the value of each key.</param>
   /// <param name="partial">Whether some value of the shape lacks a key or lists the keys in another order (#2385).</param>
-  public RecordShape(Shapes registry, IReadOnlyList<string> keys, IReadOnlyList<JsType> types, bool partial = false) {
+  /// <param name="parts">The shapes of the literals a partial shape joins, one per list of keys (#2406).</param>
+  public RecordShape(Shapes registry, IReadOnlyList<string> keys, IReadOnlyList<JsType> types, bool partial = false, IReadOnlyList<RecordShape>? parts = null) {
     this.Registry = registry;
     this.Keys = keys;
     this.Types = types;
     this.IsPartial = partial;
+    this._parts = parts;
   }
+
+  private readonly IReadOnlyList<RecordShape>? _parts;
+
+  /// <summary>
+  /// The shapes of the literals the shape joins, one per list of keys (#2406): those of a partial shape,
+  /// the shape itself for any other. Where a partial shape meets objects of a class, each is an object of
+  /// the class made for its own keys, as it would be alone.
+  /// </summary>
+  public IReadOnlyList<RecordShape> Parts => this._parts ?? [this];
 
   /// <summary>The shapes of the import.</summary>
   public Shapes Registry { get; }

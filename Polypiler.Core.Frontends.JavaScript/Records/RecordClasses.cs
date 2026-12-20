@@ -67,6 +67,12 @@ internal sealed class RecordClasses {
     if (met.Lineage.Any(type => type.IsLibrary || type.IsValue))
       return null;
 
+    // The literals of a partial shape are objects of the classes made for their own keys (#2406).
+    if (shape.Parts is [_, _, ..] parts) {
+      var classes = parts.Select(part => this.Meet(part, met)).ToList();
+      return classes.Contains(null) ? null : classes[0];
+    }
+
     var root = met.Lineage.First(type => !type.IsSynthesized);
     var signature = Signature(shape.Keys);
     if (this._records.TryGetValue(signature, out var known)) {

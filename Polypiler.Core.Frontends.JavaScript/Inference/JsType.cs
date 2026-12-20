@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
 
@@ -542,7 +543,21 @@ internal sealed record JsType {
           _ => Unknown
         }).ToList();
         var partial = a.IsPartial || b.IsPartial || !a.Keys.SequenceEqual(b.Keys);
-        return joined.Exists(type => type.Kind == JsKind.Conflict) ? Conflict(first, second) : Record(new RecordShape(a.Registry, keys, joined, partial));
+        if (joined.Exists(type => type.Kind == JsKind.Conflict))
+          return Conflict(first, second);
+
+        if (!partial)
+          return Record(new RecordShape(a.Registry, keys, joined));
+
+        // A partial shape keeps the shapes it joins, those of the same keys joined into one (#2406).
+        var parts = new List<RecordShape>();
+        foreach (var part in a.Parts.Concat(b.Parts))
+          if (parts.FindIndex(known => known.Keys.SequenceEqual(part.Keys)) is var index and >= 0)
+            parts[index] = Join(Record(parts[index]), Record(part)).Shape!;
+          else
+            parts.Add(part);
+
+        return Record(new RecordShape(a.Registry, keys, joined, true, parts));
       case JsKind.Map:
         return MapOf(Join(first.Key!, second.Key!), Join(first.Element!, second.Element!));
       case JsKind.Set:
