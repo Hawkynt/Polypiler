@@ -66,6 +66,20 @@ internal sealed partial class Lowering {
     var name = $"$fill{this._fills.Count}";
     this._fills[type] = name;
     var (array, value) = (new IrLocal("a", type), new IrLocal("v", type.Element!));
+    // A span views numbers only: an array of BigInts or of references is filled element by element (#2428).
+    if (!type.Element!.IsNumeric) {
+      var at = new IrLocal("i", IrType.I32);
+      this.Callbacks.Add(new IrFunction(name, false, type, [array, value], [at], new IrBlock([
+        new IrDeclare(at, I32(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(new IrLocalRef(array))), new IrBlock([
+          new IrStore(new IrLocalRef(array), new IrLocalRef(at), new IrLocalRef(value)),
+          new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+        ])),
+        new IrReturn(new IrLocalRef(array))
+      ])));
+      return name;
+    }
+
     this.Callbacks.Add(new IrFunction(name, false, type, [array, value], [], new IrBlock([
       new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(type.Element!), [new IrLocalRef(array)]), new IrLocalRef(value)])),
       new IrReturn(new IrLocalRef(array))
