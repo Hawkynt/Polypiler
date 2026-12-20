@@ -125,6 +125,8 @@ public static partial class RustEmitter {
       IrBoundMethod bound => this.BoundMethod(bound),
       IrNull { Type.IsFunction: true } => new RsPath("None") { Type = expression.Type },
       IrReferenceEquals equality when equality.Left.Type.IsFunction || equality.Right.Type.IsFunction => this.FunctionEquals(equality.Left, equality.Right),
+      // An array or a list is held by value and cloned where it is copied: it has no identity to compare (#2421).
+      IrReferenceEquals { Left: not IrNull, Right: not IrNull } equality when equality.Left.Type.IsArray || equality.Left.Type.IsList => this.Refuse("the identity of an array or a list"),
       IrIsNull test when test.Value.Type.IsFunction => this.FunctionIsNull(test.Value),
       IrIsNull test when test.Value.Type.IsArray => this.ArrayIsNull(test.Value, false),
       IrIsNull test when test.Value.Type.IsString => this.StringIsNull(test.Value, false),

@@ -320,7 +320,7 @@ internal sealed partial class Lowering {
     var type = first is IrNull { Type.Kind: IrTypeKind.Void } ? second.Type : first.Type;
     IrExpr Typed(IrExpr value) => value is IrNull { Type.Kind: IrTypeKind.Void } ? new IrNull(type) : value;
     var same = new IrReferenceEquals(Typed(first), Typed(second));
-    return op == Operator.StrictEquality ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
+    return op is Operator.StrictEquality or Operator.Equality ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
   }
 
 }

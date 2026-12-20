@@ -459,6 +459,10 @@ internal sealed partial class TypeInference {
         return a.Kind == JsKind.Number && b.Kind == JsKind.Number ? new(Plan.Power, JsType.F64, IrType.F64) : new(Plan.Invalid, JsType.Unknown);
       case Operator.StrictEquality or Operator.StrictInequality when a.Kind is JsKind.Object or JsKind.Null && b.Kind is JsKind.Object or JsKind.Null:
         return JsType.Join(a, b).Kind == JsKind.Conflict || a.Kind == b.Kind && a.Kind == JsKind.Null ? new(Plan.Invalid, JsType.Boolean) : new(Plan.Identity, JsType.Boolean);
+      // Two Arrays are equal only where they are one Array (ECMA-262 §7.2.14, §7.2.15), of one representation; a view is no reference (#2421).
+      case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
+        when a is { Kind: JsKind.Array, IsView: false, IsAbsent: false, Ir: { } shared } && b is { Kind: JsKind.Array, IsView: false, IsAbsent: false } && b.Ir == shared:
+        return new(Plan.Identity, JsType.Boolean);
       case Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality when a.Kind == JsKind.Boolean && b.Kind == JsKind.Boolean:
         return new(Plan.Compare, JsType.Boolean, IrType.Bool);
       // Two values of one enum - members, and literals that are members - are compared as the enum.
