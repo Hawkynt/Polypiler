@@ -20,7 +20,7 @@ public sealed class PowerBasicProgramTests {
   private static string Folder(string name) => Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "powerbasic", name);
 
   private static IEnumerable<TestCaseData> Programs()
-    => new[] { "programs", "frontend", "files", "errors", "arrays" }.SelectMany(folder => Directory.GetFiles(Folder(folder), "*.BAS").Order(StringComparer.Ordinal)
+    => new[] { "programs", "frontend", "files", "errors", "arrays", "input" }.SelectMany(folder => Directory.GetFiles(Folder(folder), "*.BAS").Order(StringComparer.Ordinal)
       .Select(file => new TestCaseData(folder, Path.GetFileName(file)).SetName($"{folder}/{Path.GetFileName(file)}")));
 
   [TestCaseSource(nameof(Programs))]
@@ -28,7 +28,9 @@ public sealed class PowerBasicProgramTests {
     var directory = Folder(folder);
     var source = File.ReadAllText(Path.Combine(directory, file));
     var expected = File.ReadAllText(Path.Combine(directory, Path.ChangeExtension(file, ".expected")));
-    var output = PowerBasicRun.Output(file, source, name => File.Exists(Path.Combine(directory, name)) ? File.ReadAllText(Path.Combine(directory, name)) : null);
+    var input = Path.Combine(directory, Path.ChangeExtension(file, ".IN"));
+    var output = PowerBasicRun.Output(file, source, name => File.Exists(Path.Combine(directory, name)) ? File.ReadAllText(Path.Combine(directory, name)) : null,
+      File.Exists(input) ? File.ReadAllText(input) : "");
     Assert.That(PowerBasicRun.Normalized(output), Is.EqualTo(PowerBasicRun.Normalized(expected)));
   }
 
@@ -44,10 +46,10 @@ internal static class PowerBasicRun {
     return result.Module!;
   }
 
-  /// <summary>What a program prints.</summary>
-  public static string Output(string file, string source, Func<string, string?>? include = null) {
+  /// <summary>What a program prints, with a text as its standard input.</summary>
+  public static string Output(string file, string source, Func<string, string?>? include = null, string input = "") {
     var module = Module(file, source, include);
-    var host = new FixedHost([], new Dictionary<string, string>());
+    var host = new FixedHost([], new Dictionary<string, string>()) { StandardInput = input };
     try {
       IrInterpreter.InstantiateHosted(module, host).Call("Main", []);
     } catch (IrExitException) {

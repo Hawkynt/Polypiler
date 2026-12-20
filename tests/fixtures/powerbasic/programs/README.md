@@ -9,6 +9,7 @@ run them on the IR interpreter and, translated to C#, on .NET.
 `MINI` and `WEIRD`, which include `TESTLIB.BI`, have no `.expected` in PB-Compiler; theirs is what
 the program built by the pinned PB-Compiler for Linux (`pbc --platform x64`) prints.
 
+`INPUTS` reads `INPUTS.IN` as its standard input.
+
 The programs of PB-Compiler's `tests` folder that are not here use what the frontend does not import
-yet: `INPUT` (`INPUTS`),
-`REG` (`INTREG`), a `$LINK` unit (`LINKDEMO`) and inline assembler (`LOWLEVEL`); `MATHUNIT` has no expected output.
+yet: `REG` (`INTREG`), a `$LINK` unit (`LINKDEMO`) and inline assembler (`LOWLEVEL`); `MATHUNIT` has no expected output.

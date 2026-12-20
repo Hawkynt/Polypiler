@@ -135,7 +135,18 @@ internal sealed record PbClose(IReadOnlyList<PbExpr> Numbers, PbAt At) : PbState
 internal sealed record PbWrite(PbExpr? File, IReadOnlyList<PbExpr> Items, PbAt At) : PbStatement(At);
 
 /// <summary><c>INPUT #n, targets</c>, or <c>LINE INPUT #n, target</c> with <see cref="Line"/>.</summary>
-internal sealed record PbInputFile(PbExpr File, bool Line, IReadOnlyList<PbExpr> Targets, PbAt At) : PbStatement(At);
+internal sealed record PbInputFile(PbExpr? File, bool Line, IReadOnlyList<PbExpr> Targets, PbAt At) : PbStatement(At) {
+
+  /// <summary>The prompt of a console <c>INPUT</c>, <see langword="null"/> for none.</summary>
+  public string? Prompt { get; init; }
+
+  /// <summary>Whether a semicolon follows the prompt, which adds PowerBASIC's question mark.</summary>
+  public bool Question { get; init; }
+
+}
+
+/// <summary>The prompt of a console <c>INPUT</c> and whether a semicolon follows it.</summary>
+internal sealed record PbInputPrompt(string Text, bool Question);
 
 /// <summary><c>GET #n[, record][, variable]</c> or <c>PUT</c>.</summary>
 internal sealed record PbRecordIo(bool Put, PbExpr File, PbExpr? Record, PbExpr? Variable, PbAt At) : PbStatement(At);

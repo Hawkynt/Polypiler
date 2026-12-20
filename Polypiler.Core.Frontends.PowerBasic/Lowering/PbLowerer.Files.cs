@@ -68,16 +68,21 @@ internal sealed partial class PbLowerer {
         this.Write(write, into);
         return;
       case PbInputFile input:
+        // the console's INPUT prompts once: its prompt, with PowerBASIC's question mark after a semicolon or without a prompt
+        var named = input.File is null ? input.Line ? "LINE INPUT" : "INPUT" : input.Line ? "LINE INPUT #" : "INPUT #";
+        if (input.File is null && (input.Prompt ?? "") + ((input.Prompt is null && !input.Line) || input.Question ? "? " : "") is { Length: > 0 } prompt)
+          this.Print(new PbPrint([new PbPrintValue(new PbString(prompt, input.At)), new PbPrintSeparator(false)], input.At), into);
         foreach (var target in input.Targets) {
           var place = this.Target(target);
           if (place.Fields is not null)
-            throw this.Unresolved(target.At, "INPUT # reads no record");
-          var file = this.FileNumber(input.File);
+            throw this.Unresolved(target.At, $"{named} reads no record");
+          // standard input is the file 0 of the helpers
+          var file = input.File is null ? new PbValue(Int32(0), PbType.Long) : this.FileNumber(input.File);
           PbValue value;
           if (place.Type.IsString) {
             value = this.CallHelper("PlyFField", file, new(Int32(input.Line ? 1 : 0), PbType.Long));
           } else if (input.Line) {
-            throw this.Unresolved(target.At, "type mismatch: LINE INPUT # reads a string");
+            throw this.Unresolved(target.At, $"type mismatch: {named} reads a string");
           } else {
             // A number is converted as a C cast converts it: truncated.
             var read = this.CallHelper("PlyFNumber", file);
@@ -265,6 +270,12 @@ internal sealed partial class PbLowerer {
         return this.CallHelper("PlyFreeFile");
       case "INPUT$" when arguments.Count == 2:
         return this.CallHelper("PlyBytes", this.FileNumber(arguments[1]), new(this.Index(arguments[0]), PbType.Long));
+      case "INPUT$":
+        Arity(1);
+        return this.CallHelper("PlyKeys", new PbValue(this.Index(arguments[0]), PbType.Long));
+      case "INKEY$":
+        Arity(0);
+        return this.CallHelper("PlyKeys", new PbValue(Int32(1), PbType.Long));
       case "MKI$":
         return Mk(PbType.Integer);
       case "MKL$":
@@ -304,7 +315,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The names of <see cref="FileFunction"/>.</summary>
   private static readonly HashSet<string> _fileFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "EOF", "LOF", "LOC", "SEEK", "FREEFILE", "MKI$", "MKL$", "MKQ$", "MKBYT$", "MKWRD$", "MKDWD$", "MKS$", "MKD$", "MKE$", "CVI", "CVL",
+    "EOF", "LOF", "LOC", "SEEK", "FREEFILE", "INPUT$", "INKEY$", "MKI$", "MKL$", "MKQ$", "MKBYT$", "MKWRD$", "MKDWD$", "MKS$", "MKD$", "MKE$", "CVI", "CVL",
     "CVBYT", "CVWRD", "CVDWD", "CVQ", "CVS", "CVD", "CVE"
   };
 
@@ -318,6 +329,7 @@ internal sealed partial class PbLowerer {
     return name switch {
       "PLYEXISTS" => new(new IrConditional(IrHost.Of(IrHostOp.Exists, Argument(0)), Int32(-1), Int32(0)), PbType.Long),
       "PLYLOAD$" => new(new IrCall(this.HostFunction("PlyHostLoad"), IrType.String, [Argument(0)]), PbType.String),
+      "PLYINPUT$" => new(IrHost.Of(IrHostOp.Read, IrHost.Of(IrHostOp.Input)), PbType.String),
       "PLYREPLACE$" => new(Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, Argument(0), Argument(1), Argument(2)), PbType.String),
       "PLYLAST" => new(Intrinsic(IrIntrinsicOp.StrLastIndexOf, IrType.I32, Argument(0), Argument(1)), PbType.Long),
       _ => null

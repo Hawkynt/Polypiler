@@ -97,7 +97,7 @@ public sealed class PowerBasicTranslateTests {
     => Assert.That(this.Translate("PRINT 1 +\n").Status, Is.EqualTo(4));
 
   private static IEnumerable<TestCaseData> Programs()
-    => new[] { "programs", "frontend", "files", "errors", "arrays" }.SelectMany(folder => Directory.GetFiles(Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "powerbasic", folder), "*.BAS").Order(StringComparer.Ordinal)
+    => new[] { "programs", "frontend", "files", "errors", "arrays", "input" }.SelectMany(folder => Directory.GetFiles(Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "powerbasic", folder), "*.BAS").Order(StringComparer.Ordinal)
       .Select(file => new TestCaseData(file).SetName($"CSharp_PrintsWhatPowerBasicPrints({folder}/{Path.GetFileName(file)})")));
 
   /// <summary>The C# of a program, compiled and started as a process, prints what PowerBASIC prints.</summary>
@@ -109,8 +109,13 @@ public sealed class PowerBasicTranslateTests {
     var build = Directory.CreateDirectory(Path.Combine(this._workspace.FullName, Path.GetFileNameWithoutExtension(file))).FullName;
     var program = HostFilesEndToEndTests.BuildProgram(source, build);
     // The program's files are made in the directory it is built in, one of its own.
-    var start = new ProcessStartInfo("dotnet", [program]) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = build };
+    // Its standard input is the .IN file beside it, or empty.
+    var start = new ProcessStartInfo("dotnet", [program]) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = build };
     using var process = Process.Start(start)!;
+    var input = Path.ChangeExtension(file, ".IN");
+    if (File.Exists(input))
+      process.StandardInput.Write(File.ReadAllText(input));
+    process.StandardInput.Close();
     var error = process.StandardError.ReadToEndAsync();
     var output = process.StandardOutput.ReadToEnd();
     process.WaitForExit();

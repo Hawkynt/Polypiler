@@ -16,20 +16,27 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.PowerBasic;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/pb/fe-pb-programs.feature</c> (#2348): a fixture program translated
-/// by the executable, its C# compiled and started, and a line of PowerBASIC imported and run on the IR
-/// interpreter or refused.
+/// The steps of <c>tests/features/lang/pb/fe-pb-programs.feature</c> (#2348) and <c>fe-pb-input.feature</c>
+/// (#2353): a fixture program translated by the executable, its C# compiled and started - with a file as its
+/// standard input - and a line of PowerBASIC imported and run on the IR interpreter or refused.
 /// </summary>
-[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#")]
+[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#"), Scope(Feature = "PowerBASIC keyboard input")]
 public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
 
   private string _program = "";
+  private string _input = "";
   private string _source = "";
   private string _output = "";
   private PowerBasicImportResult? _imported;
 
-  [Given("^the program (.+)$")]
+  [Given("^the program (\\S+)$")]
   public void TheProgram(string path) => this._program = Path.Combine(PrototypeFixture.RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar));
+
+  [Given("^the program (\\S+) with the input (\\S+)$")]
+  public void TheProgramWithInput(string path, string input) {
+    this.TheProgram(path);
+    this._input = File.ReadAllText(Path.Combine(Path.GetDirectoryName(this._program)!, input));
+  }
 
   [Given("^the PowerBASIC line \"(.*)\"$")]
   public void TheLine(string line) => this._source = line.Replace("\\\"", "\"", StringComparison.Ordinal) + "\n";
@@ -40,7 +47,7 @@ public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
     var (exitCode, messages) = Toolchain.RunPolypiler(workspace.Path, "translate", this._program, "--from", "powerbasic", "--to", "csharp", "--output", output);
     Assert.That(exitCode, Is.Zero, messages);
     var source = File.ReadAllText(Directory.EnumerateFiles(output, "*.cs").Single());
-    this._output = Run(source, workspace.Path);
+    this._output = Run(source, workspace.Path, this._input);
   }
 
   [When("^it is imported and run$")]
@@ -74,8 +81,8 @@ public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
   private static string Normalized(string text)
     => string.Join("\n", text.Replace("\r", "", StringComparison.Ordinal).Split('\n').Select(line => line.TrimEnd())).TrimEnd('\n');
 
-  /// <summary>Compiles C# to a console program of the running framework and starts it: what it printed.</summary>
-  private static string Run(string source, string directory) {
+  /// <summary>Compiles C# to a console program of the running framework and starts it with a standard input: what it printed.</summary>
+  private static string Run(string source, string directory, string input) {
     var program = Path.Combine(directory, "program.dll");
     var assemblies = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(file => Path.GetFileName(file).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(file) is "netstandard.dll" or "mscorlib.dll")
@@ -86,7 +93,9 @@ public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()), Is.Empty);
     File.WriteAllText(Path.Combine(directory, "program.runtimeconfig.json"),
       $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
-    using var process = Process.Start(new ProcessStartInfo("dotnet", [program]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+    using var process = Process.Start(new ProcessStartInfo("dotnet", [program]) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+    process.StandardInput.Write(input);
+    process.StandardInput.Close();
     var error = process.StandardError.ReadToEndAsync();
     var output = process.StandardOutput.ReadToEnd();
     process.WaitForExit();

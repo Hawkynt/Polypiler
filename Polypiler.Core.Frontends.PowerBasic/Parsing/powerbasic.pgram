@@ -94,6 +94,8 @@ Statement[PbStatement]:
     | k='RESUME' l=&&(LabelRef) { new PbResume(l.Text == "0" ? PbResumeKind.Same : PbResumeKind.Label, l.Text == "0" ? null : l.Text, At(k)) }
     | k='ERROR' c=&&(Expression) { new PbRaise(c, At(k)) }
     | k='ERRCLEAR' { new PbErrClear(At(k)) }
+    # an event trap - ON KEY(1) GOSUB 10 - is no computed jump
+    | k='ON' n=('KEY' | 'TIMER' | 'COM' | 'PEN' | 'PLAY' | 'STRIG') (?more ANY)* { new PbUnsupported("ON " + n.Text.ToUpperInvariant(), At(k)) }
     | k='ON' ?on_jump s=&&(Expression) g=&&(JumpWord) f=&&(LabelRef) r=(',' l=&&(LabelRef) { l })* { OnJump(k, s, g, Gathered(f, r)) }
     | k='ON' t=&&(ANY) (?more ANY)* { new PbUnsupported("ON " + t.Text.ToUpperInvariant(), At(k)) }
     | k=('END' | 'STOP' | 'SYSTEM') ?at_end { new PbEnd(At(k)) }
@@ -124,6 +126,8 @@ Statement[PbStatement]:
     | k='WRITE' f=('#' n=&&(Expression) &&',' { n })? i=WriteItems? { new PbWrite(f, i ?? [], At(k)) }
     | k='INPUT' '#' n=&&(Expression) &&',' f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(n, false, Gathered(f, r), At(k)) }
     | k='LINE' 'INPUT' '#' n=&&(Expression) &&',' t=&&(Target) { new PbInputFile(n, true, [t], At(k)) }
+    | k='INPUT' p=InputPrompt? f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(null, false, Gathered(f, r), At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
+    | k='LINE' 'INPUT' p=InputPrompt? t=&&(Target) { new PbInputFile(null, true, [t], At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
     | k=('GET' | 'PUT') !'(' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
     | ?bytes_get k=ANY n=&&(FileNumber) &&',' c=&&(Expression) &&',' t=&&(Target) { new PbGetBytes(n, c, t, At(k)) }
     | ?bytes_put k=ANY n=&&(FileNumber) &&',' v=&&(Expression) { new PbPutBytes(n, v, At(k)) }
@@ -146,6 +150,8 @@ FileNumbers[List<PbExpr>]: ?more f=&&(FileNumber) r=(',' x=&&(FileNumber) { x })
 OpenOption[PbToken]: 'ACCESS' | 'LOCK' | 'SHARED' | 'READ' | 'WRITE'
 RecordNumber[PbExpr]: ?more !',' e=&&(Expression) { e }
 OpenLength[PbExpr]: 'LEN' &&'=' e=&&(Expression) { e }
+# The prompt of a console INPUT: a string and ';', which adds PowerBASIC's question mark, or ','.
+InputPrompt[PbInputPrompt]: s=STRING o=(';' | ',') { new PbInputPrompt(s.Text, o.Text == ";") }
 WriteItems[List<PbExpr>]: ?more f=&&(Expression) r=(',' e=&&(Expression) { e })* { Gathered(f, r) }
 
 # PRINT's output list: expressions separated by ';', ',' or nothing, which acts as ';'.

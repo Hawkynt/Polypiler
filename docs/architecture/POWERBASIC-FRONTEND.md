@@ -159,9 +159,20 @@ frontend keeps PowerBASIC's rules: an element of an array field passed to a proc
 written by it, a resize that a procedure forwards to another reaches the caller, and a subscript
 outside an array field is error 9 (PB-Compiler's x64 build reads past the field).
 
+## The keyboard
+
+The keyboard is standard input, read whole the first time the program asks for a key, as the table's
+file 0. `INPUT` prompts once - its prompt, with PowerBASIC's `? ` after a semicolon or without a prompt,
+nothing more after a comma - and then reads a field per variable as `INPUT #` reads a file: up to a
+comma or the end of the line, a quoted field to its closing quote, so a line with too few fields goes on
+to the next, as PB-Compiler's runtime reads it rather than asking again with `?Redo from start`.
+`LINE INPUT` reads the rest of the line, `INPUT$(n)` the next `n` characters and `INKEY$` the next one,
+the end of a line included. At the end of the input a field is empty, a number 0, and `INKEY$` an empty
+string. Event traps - `ON KEY`, `ON TIMER`, `ON COM`, `ON PEN`, `ON PLAY`, `ON STRIG` - are refused.
+
 ## Not imported yet
 
-`FIELD`, devices, keyboard `INPUT`, the screen (`CLS`,
+`FIELD`, devices, event traps, the screen (`CLS`,
 `COLOR`, `LOCATE`), `RND`/`TIMER`, inline assembler, `$LINK`
 units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
 that resizes it, and an element of an array field with a subscript that is no constant passed to a

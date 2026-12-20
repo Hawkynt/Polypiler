@@ -206,8 +206,13 @@ internal static class PbFileHelpers {
     FUNCTION PlyFField$(BYVAL n AS LONG, BYVAL whole AS LONG)
       DIM d AS STRING, t AS STRING, p AS LONG, size AS LONG, c AS LONG, a AS LONG, b AS LONG
       DIM quoted AS LONG, wasQuoted AS LONG, closed AS LONG, started AS LONG
-      n = PlyFile&(n)
-      IF PlySequential&(PLYTMODE&(n)) THEN PlyError 62
+      IF n = 0 THEN
+        ' standard input at its end gives an empty field
+        IF PlyStdin& = 0 THEN EXIT FUNCTION
+      ELSE
+        n = PlyFile&(n)
+        IF PlySequential&(PLYTMODE&(n)) THEN PlyError 62
+      END IF
       d = PLYTDATA$(n)
       p = PLYTPOS&(n)
       size = LEN(d)
@@ -252,6 +257,29 @@ internal static class PbFileHelpers {
         t = PLYSUB$(t, a, b - a)
       END IF
       PlyFField$ = t
+    END FUNCTION
+
+    ' Standard input as the file 0, read whole on its first use; what is left of it
+    FUNCTION PlyStdin&()
+      IF PLYTMODE&(0) = 0 THEN
+        PLYTDATA$(0) = PLYINPUT$()
+        PLYTMODE&(0) = 1
+      END IF
+      PlyStdin& = LEN(PLYTDATA$(0)) - PLYTPOS&(0)
+    END FUNCTION
+
+    ' INPUT$(n) of the keyboard: n characters of standard input, fewer at its end; INKEY$ is INPUT$(1)
+    FUNCTION PlyKeys$(BYVAL n AS LONG)
+      DIM t AS STRING, take AS LONG
+      DO WHILE n > 0
+        take = PlyStdin&
+        IF take = 0 THEN EXIT DO
+        IF take > n THEN take = n
+        t = t + PLYSUB$(PLYTDATA$(0), PLYTPOS&(0), take)
+        PLYTPOS&(0) = PLYTPOS&(0) + take
+        n = n - take
+      LOOP
+      PlyKeys$ = t
     END FUNCTION
 
     ' A number of INPUT #: its field read as VAL reads it
