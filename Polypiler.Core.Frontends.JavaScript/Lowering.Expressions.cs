@@ -869,10 +869,11 @@ internal sealed partial class Lowering {
     if (node is CallExpression from && types.Names.Builtin(from) == "Array.from" && type.Kind is IrTypeKind.Array or IrTypeKind.List)
       return this.ArrayFrom(from, type);
 
-    // new Array(n).fill(v) where an array of a type is expected is an array of that type (#1385).
-    if (type.IsArray && node is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "fill" }, Object: var filled } } fill
-        && types.Of(filled) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } && !this._substitutes.ContainsKey(node))
-      return this.FillValue(fill, type);
+    // new Array(n).fill(v) where an array of a type is expected is an array of that type (#1385), and where a list is, the
+    // list of it: nothing else holds the new array (#2391).
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && node is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "fill" }, Object: var filled } } fill
+        && types.Of(filled) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } && !this._substitutes.ContainsKey(node) && (type.IsArray || this.IsFresh(node)))
+      return type.IsArray ? this.FillValue(fill, type) : ListOp(IrCollectionOp.ListFromArray, type, this.FillValue(fill, IrType.Array(type.Element!)));
 
     if (type.IsStruct && node is ObjectExpression record && types.Of(record).Kind == JsKind.Record)
       return this.ObjectLiteral(record, type);
@@ -968,6 +969,14 @@ internal sealed partial class Lowering {
     }
 
     // A new array where a list is expected is the list of its elements: nothing else holds the array, so no one sees the copy (#2387).
+    // A new array of integers - whole doubles among them - every one of which the expected element type holds is an array of
+    // that type, copied element by element: nothing else holds the array, so no one sees the copy (#2391).
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && type.Element is { IsInteger: true, IsEnum: false } wanted && from.IsArray && from.Element is { IsNumeric: true, IsEnum: false } given
+        && given != wanted && value.Type.Element is { IsExactInteger: true } elements && elements.Within(wanted) && value.Expr is not (IrNull or IrConditional) && this.IsFresh(node)) {
+      var copied = this.Copy(value.Expr, IrType.Array(wanted), element => Convert(element, wanted));
+      return type.IsArray ? copied : ListOp(IrCollectionOp.ListFromArray, type, copied);
+    }
+
     // A choice is the choice of the lists of its branches, and null stays null.
     if (type.IsList && from.IsArray && from.Element == type.Element && this.IsFresh(node))
       return (node, value.Expr) switch {

@@ -70,17 +70,20 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>A new array of the elements of an array, which it copies whole.</summary>
-  private IrBlockValue Copy(IrExpr source) {
+  private IrBlockValue Copy(IrExpr source) => this.Copy(source, source.Type, element => element);
+
+  /// <summary>A new array of a type of the elements of an array, each converted, which it copies whole.</summary>
+  private IrBlockValue Copy(IrExpr source, IrType type, System.Func<IrExpr, IrExpr> convert) {
     var into = new List<IrStmt>();
     var from = this.Once(source, into);
-    var copy = new IrLocal($"$t{this._locals.Count}", source.Type);
+    var copy = new IrLocal($"$t{this._locals.Count}", type);
     this._locals.Add(copy);
-    into.Add(new IrDeclare(copy, new IrNewArray(source.Type, new IrArrayLength(from))));
+    into.Add(new IrDeclare(copy, new IrNewArray(type, new IrArrayLength(from))));
     var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
     this._locals.Add(at);
     into.Add(new IrDeclare(at, I32(0)));
     into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(from)), new IrBlock([
-      new IrStore(new IrLocalRef(copy), new IrLocalRef(at), new IrArrayLoad(from, new IrLocalRef(at))),
+      new IrStore(new IrLocalRef(copy), new IrLocalRef(at), convert(new IrArrayLoad(from, new IrLocalRef(at)))),
       new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
     ])));
     return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
