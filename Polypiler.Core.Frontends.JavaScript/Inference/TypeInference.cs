@@ -373,7 +373,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.FieldStore or FlowKind.FieldStep or FlowKind.MethodArgument:
         return this.ApplyMember(model, flow);
       case FlowKind.Invoke:
-        return this.Invoke((CallExpression)flow.Node);
+        return this.Invoke(model, (CallExpression)flow.Node);
       case FlowKind.Yield:
         return this.Yielded(model, flow);
       case FlowKind.KeyedStore:
@@ -514,6 +514,16 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private static bool Copyable(JsType first, JsType second)
     => first is { Kind: JsKind.Array, IsView: false, Element.Kind: JsKind.Number } && second is { Kind: JsKind.Array, IsView: false, Element.Kind: JsKind.Number }
       && first.IsGrowable != second.IsGrowable;
+
+  /// <summary>Whether its function only reads the elements and the length of a parameter (#2453), see <see cref="OnlyRead"/>.</summary>
+  public bool OnlyReads(Variable parameter) {
+    if (!this._readOnly.TryGetValue(parameter, out var reads))
+      this._readOnly[parameter] = reads = parameter.IsParameter
+        && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter);
+    return reads;
+  }
+
+  private readonly Dictionary<Variable, bool> _readOnly = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>
   /// Whether the function only reads the elements and the length of a parameter (#2431): every use of it takes an element

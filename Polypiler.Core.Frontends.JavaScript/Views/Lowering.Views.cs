@@ -36,9 +36,16 @@ internal sealed partial class Lowering {
 
     var source = this.Expression(member.Object);
     var element = source.Type.Element!;
-    // No view is made of arbitrary-precision integers: slice() copies the whole array, and the rest is refused (#2383).
-    if (element.IsBigInt)
-      return method == "slice" && call.Arguments.Count == 0 ? this.Copy(source) : throw this.Unsupported(call, $"{method} on {receiver.Describe()}");
+    // No view is made of arbitrary-precision integers: slice() copies the whole array (#2383), slice with positions copies the
+    // part as a list does (#2453), and the rest is refused.
+    if (element.IsBigInt) {
+      if (method != "slice" || call.Arguments.Count > 2)
+        throw this.Unsupported(call, $"{method} on {receiver.Describe()}");
+
+      var list = IrType.List(element);
+      return call.Arguments.Count == 0 ? this.Copy(source)
+        : ListOp(IrCollectionOp.ListCopyToArray, list, this.Sliced(call, list, ListOp(IrCollectionOp.ListFromArray, list, source)));
+    }
 
     var view = AsView(source);
     var arguments = call.Arguments;
