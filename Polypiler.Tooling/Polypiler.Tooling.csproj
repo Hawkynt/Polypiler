@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Polypiler.Catalog\Polypiler.Catalog.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Perl\Polypiler.Core.Backends.Perl.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Python\Polypiler.Core.Backends.Python.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Rust\Polypiler.Core.Backends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.BinaryFormats\Polypiler.Core.BinaryFormats.csproj" />

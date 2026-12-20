@@ -64,11 +64,15 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>Python 3.14, the version the toolchain lock pins.</summary>
   public static KatTarget Python { get; } = new("python", "python", "py3.14");
 
+  /// <summary>Perl 5, the default profile.</summary>
+  public static KatTarget Perl { get; } = new("perl", "perl", null);
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
     [Rust.Name] = Rust,
-    [Python.Name] = Python
+    [Python.Name] = Python,
+    [Perl.Name] = Perl
   };
 
 }
@@ -132,6 +136,7 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       "csharp" => this.RunCSharp(folder, target, checkable),
       "rust" => this.RunRust(folder, target, checkable),
       "python" => this.RunPython(folder, target, checkable),
+      "perl" => this.RunPerl(folder, target, checkable),
       _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
   }

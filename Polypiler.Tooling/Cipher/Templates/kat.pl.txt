@@ -1,0 +1,204 @@
+# The known-answer tests of one Cipher algorithm file, run on its translation to Perl: written by
+# polypiler-tooling cipher kat beside the translated modules. Every vector of kats.json is one test.
+# The algorithm comes from the registry of the translation, the instance from its create_instance;
+# the vector's steps set its properties and call its methods by their Perl names, as node did, and
+# what feed and result give must be exactly the recorded bytes. Each outcome is one JSON line of
+# results.jsonl, written as soon as the vector is done.
+use strict;
+use warnings;
+use File::Basename ();
+use File::Find ();
+use File::Spec ();
+use JSON::PP ();
+use Math::BigInt ();
+use Scalar::Util ();
+
+my $here = File::Basename::dirname(File::Spec->rel2abs($0));
+my $library = File::Spec->catdir($here, 'src', 'lib');
+
+# A failure the driver names itself, as opposed to an exception of the translation.
+package KatFailure;
+
+sub new { my ($class, $message) = @_; return bless { message => $message }, $class; }
+
+package main;
+
+sub failure { die KatFailure->new($_[0]); }
+
+# Loads every module of the translation; the first one that fails stops the run.
+sub load {
+    unshift @INC, $library;
+    my @files;
+    File::Find::find({ no_chdir => 1, wanted => sub { push @files, $File::Find::name if /\.pm\z/ } }, $library) if -d $library;
+    my @packages;
+    for my $file (sort @files) {
+        my $relative = File::Spec->abs2rel($file, $library);
+        $relative =~ s/\.pm\z//;
+        my $package = join '::', File::Spec->splitdir($relative);
+        require $file;
+        push @packages, $package;
+    }
+    return @packages;
+}
+
+# The packages of the translation: those of its files and every package declared below them.
+sub packages_below {
+    my ($package) = @_;
+    my @found = ($package);
+    no strict 'refs';
+    for my $name (sort keys %{"${package}::"}) {
+        next unless $name =~ /\A(\w+)::\z/;
+        push @found, packages_below("${package}::$1");
+    }
+    return @found;
+}
+
+sub name_of {
+    my ($item) = @_;
+    return undef unless Scalar::Util::blessed($item);
+    return $item->get_name() if $item->can('get_name');
+    return Scalar::Util::reftype($item) eq 'HASH' ? $item->{name} : undef;
+}
+
+# The registered algorithm of a name: an element of a list held by a package variable whose 'name' is it.
+sub registered {
+    my ($packages, $name) = @_;
+    no strict 'refs';
+    for my $package (map { packages_below($_) } @$packages) {
+        for my $symbol (sort keys %{"${package}::"}) {
+            next if $symbol =~ /::\z/;
+            my $glob = ${"${package}::"}{$symbol};
+            next unless ref(\$glob) eq 'GLOB';
+            my $holder = *{$glob}{SCALAR};
+            next unless defined $holder && ref($$holder) eq 'ARRAY';
+            for my $item (@{$$holder}) {
+                my $named = name_of($item);
+                return $item if defined $named && !ref($named) && $named eq $name;
+            }
+        }
+    }
+    failure("the translation registers no algorithm named '$name'");
+}
+
+# A number of the recording: JSON's, or the text of one JSON has no form for.
+sub raw_number {
+    my ($item) = @_;
+    return $item if ref($item) || !defined $item;
+    return 9**9**9 if $item eq 'Infinity';
+    return -9**9**9 if $item eq '-Infinity';
+    return -0.0 if $item eq '-0';
+    return unpack('d', pack('Q', 9221120237041090560)) if $item eq 'NaN';
+    return $item;
+}
+
+# A recorded value as the translation holds it: numbers as numbers, booleans as 1 and 0, byte arrays
+# and lists as array references, texts as strings, BigInts as Math::BigInt, null and undefined as undef.
+sub value {
+    my ($recorded) = @_;
+    my $kind = $recorded->{t} // '';
+    return undef if $kind eq 'null' || $kind eq 'undefined';
+    return $recorded->{v} ? 1 : 0 if $kind eq 'bool';
+    return $recorded->{v} if $kind eq 'string';
+    return raw_number($recorded->{v}) + 0 if $kind eq 'number';
+    # A BigInt is the translation's arbitrary-precision integer, a Math::BigInt, whatever its magnitude.
+    return Math::BigInt->new($recorded->{v}) if $kind eq 'bigint';
+    return [map { hex } unpack('(A2)*', $recorded->{v})] if $kind eq 'bytes';
+    return [map { raw_number($_) + 0 } @{$recorded->{v}}] if $kind eq 'typed';
+    return [map { ref($_) eq 'HASH' ? value($_) : raw_number($_) + 0 } @{$recorded->{v}}] if $kind eq 'array';
+    failure("a recorded value of the kind '$kind' cannot be given to the translation");
+}
+
+sub call {
+    my ($target, $name, @arguments) = @_;
+    my $method = Scalar::Util::blessed($target) ? $target->can($name) : undef;
+    failure('the translation of ' . (ref($target) || 'a value') . " has no method '$name' of " . scalar(@arguments) . ' arguments') unless $method;
+    return $method->($target, map { value($_) } @arguments);
+}
+
+sub set_property {
+    my ($instance, $setter, $key, $recorded) = @_;
+    if (my $method = $instance->can($setter)) {
+        $method->($instance, value($recorded));
+        return;
+    }
+    failure('the translation of ' . ref($instance) . " has no property '$key' to set")
+        unless Scalar::Util::reftype($instance) eq 'HASH' && exists $instance->{$key};
+    $instance->{$key} = value($recorded);
+}
+
+sub as_bytes {
+    my ($result) = @_;
+    # A byte array of the profile that keeps bytes in a string is a reference to the string.
+    $result = [unpack('C*', $$result)] if ref($result) eq 'SCALAR';
+    failure('result gave ' . (defined $result ? (ref($result) || 'a scalar') : 'nothing') . ', not a sequence of bytes') unless ref($result) eq 'ARRAY';
+    my @bytes;
+    for my $item (@$result) {
+        failure('result gave ' . (defined $item ? $item : 'undef') . ' at ' . scalar(@bytes) . ', which is no byte')
+            if !defined $item || ref($item) || $item !~ /\A\s*[-+]?[0-9.eE+-]+\s*\z/ || $item != int($item) || $item < 0 || $item > 255;
+        push @bytes, int($item);
+    }
+    return \@bytes;
+}
+
+sub compare {
+    my ($result, $expected) = @_;
+    my $length = @$result < @$expected ? scalar(@$result) : scalar(@$expected);
+    for my $index (0 .. $length - 1) {
+        failure(sprintf('first differing byte at %d: expected 0x%02x, got 0x%02x (%d bytes expected, %d given)',
+            $index, $expected->[$index], $result->[$index], scalar(@$expected), scalar(@$result))) if $result->[$index] != $expected->[$index];
+    }
+    failure(sprintf('first differing byte at %d: expected %d bytes, got %d', $length, scalar(@$expected), scalar(@$result))) if @$result != @$expected;
+}
+
+sub check {
+    my ($packages, $vector) = @_;
+    my $algorithm = registered($packages, $vector->{algorithm});
+    my $instance = call($algorithm, 'create_instance', $vector->{inverse});
+    failure('create_instance gave no instance') unless Scalar::Util::blessed($instance);
+    for my $step (@{$vector->{steps}}) {
+        if ($step->{call}) {
+            call($instance, $step->{method}, @{$step->{values}});
+        } else {
+            set_property($instance, $step->{setter}, $step->{key}, $step->{values}[0]);
+        }
+    }
+    call($instance, 'feed', $vector->{input});
+    compare(as_bytes(call($instance, 'result')), [map { hex } unpack('(A2)*', $vector->{answer})]);
+}
+
+# An exception of the translation: its message without the place perl names behind it.
+sub described {
+    my ($error) = @_;
+    my $text = ref($error) && Scalar::Util::blessed($error) && $error->can('message') ? $error->message
+        : ref($error) eq 'HASH' && exists $error->{message} ? $error->{message} : "$error";
+    $text = (split /\n/, $text)[0] // '';
+    return $text;
+}
+
+sub main {
+    # The warnings of the translation say nothing about its bytes, and would hide why it does not load.
+    $SIG{__WARN__} = sub { };
+    my $json = JSON::PP->new->utf8->canonical;
+    open my $in, '<:raw', File::Spec->catfile($here, 'kats.json') or die "kats.json: $!\n";
+    my $vectors = $json->decode(do { local $/; <$in> });
+    close $in;
+    my @packages = load();
+    open my $out, '>:raw', File::Spec->catfile($here, 'results.jsonl') or die "results.jsonl: $!\n";
+    my $previous = select($out);
+    $| = 1;
+    select($previous);
+    for my $index (0 .. $#$vectors) {
+        my $outcome;
+        if (eval { check(\@packages, $vectors->[$index]); 1 }) {
+            $outcome = { index => $index, passed => JSON::PP::true, message => '' };
+        } elsif (ref($@) eq 'KatFailure') {
+            $outcome = { index => $index, passed => JSON::PP::false, message => $@->{message} };
+        } else {
+            $outcome = { index => $index, passed => JSON::PP::false, message => 'the translation threw ' . described($@) };
+        }
+        print {$out} $json->encode($outcome), "\n";
+    }
+    close $out;
+}
+
+main();
