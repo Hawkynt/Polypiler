@@ -94,6 +94,7 @@ internal sealed partial class TypeInference {
         return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && type.Member(MemberKind.Method, name) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
+            | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }

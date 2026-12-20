@@ -34,6 +34,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>The copy of a function each call that the import gave one calls instead of the function, by the callee of the call.</summary>
   public IReadOnlyDictionary<Node, Candidate> Redirects { get; init; } = new Dictionary<Node, Candidate>();
+
+  /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
+  public bool Contracts { get; init; }
   private FunctionModel? _scope;
 
   /// <summary>Makes a function the one whose expressions are typed.</summary>
@@ -382,9 +385,32 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
+          | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent));
     }
+  }
+
+  /// <summary>
+  /// A number a call of the file passes where JSDoc states an integer parameter whose type holds not every value of it (ADR 0300,
+  /// #2450): the stated type is a hint, so the parameter holds what the calls pass - acorn.js hands 32-bit words to <c>_maj8</c>,
+  /// which states bytes and masks them itself. JavaScript passes any Number as it is. A caller from outside passes what the
+  /// stated type holds, which the wider parameter holds as well. With <see cref="Contracts"/> the stated type is checked instead.
+  /// </summary>
+  private bool Hint(Variable parameter, JsType argument) {
+    if (this.Contracts || parameter.Declared is not { Kind: JsKind.Number, IsInteger: true, Enum: null, Ir.IsLong: false } || parameter.IsBigIntOnly
+        || argument is not { Kind: JsKind.Number, IsAbsent: false, Enum: null } || parameter.Entry.Kind != JsKind.Number)
+      return false;
+
+    // One the function only coerces to 32 bits sees the low 32 bits of whatever comes, as one only the file calls does.
+    var widened = parameter.IsCoercedOnly ? (parameter.Declared.Ir!.IsSigned ? JsType.I32 : JsType.U32) : JsType.Join(parameter.Entry.Read, argument.Read);
+    if (widened == parameter.Entry.Read || argument.IsExactInteger && argument.Within(parameter.Entry.Ir!))
+      return false;
+
+    parameter.Type = parameter.Entry = widened;
+    parameter.Reason = $"@param {{{JsType.Spell(parameter.Declared.Ir!)}}} as a hint, widened to what the calls of the file pass";
+    this._known.Clear();
+    return true;
   }
 
   /// <summary>
