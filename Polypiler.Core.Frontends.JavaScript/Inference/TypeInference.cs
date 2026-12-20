@@ -432,8 +432,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
 
     var entry = parameter.IsShaped ? JsType.Join(parameter.Entry, shaped) : shaped;
-    // A null passed before stays one the parameter takes (#2396), and so does an argument a call left out (#2407).
-    if (parameter.Entry.MayBeNull && !entry.MayBeNull)
+    // A null passed before stays one the parameter takes (#2396), as does a null the argument may be (#2427), and so does an argument a call left out (#2407).
+    if ((parameter.Entry.MayBeNull || argument.MayBeNull) && !entry.MayBeNull)
       entry = JsType.Join(entry, JsType.Null);
     if (parameter.Entry.MayBeUndefined && !entry.MayBeUndefined)
       entry = JsType.Join(entry, JsType.UndefinedValue);
