@@ -772,7 +772,7 @@ internal sealed partial class PbLowerer {
     if (length is IrConst { Value: <= 0 })
       return Intrinsic(IrIntrinsicOp.ArrayOf, type);
     this._newStrings ??= this.ModuleName("PlyNewStrings");
-    return new IrCall(this._newStrings, type, [length, new IrStrConst(element.Kind == PbKind.Fixed ? new string(element.Overlaid is null ? ' ' : '\0', element.Length) : "")]);
+    return new IrCall(this._newStrings, type, [length, new IrStrConst(element.Kind == PbKind.Fixed ? new string('\0', element.Length) : "")]);
   }
 
   private string? _newStrings;

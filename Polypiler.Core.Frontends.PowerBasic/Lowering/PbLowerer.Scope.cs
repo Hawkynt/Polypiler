@@ -323,7 +323,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The value a variable of a type starts with: zero, an empty string, a fixed string of spaces, a record of such fields.</summary>
   private IrExpr DefaultValue(PbType type, PbAt at) => type.Kind switch {
-    PbKind.Fixed => new IrStrConst(new string(type.Overlaid is null ? ' ' : '\0', type.Length)),
+    PbKind.Fixed => new IrStrConst(new string('\0', type.Length)),
     PbKind.Asciiz => new IrStrConst(""),
     PbKind.String => new IrStrConst(""),
     _ => new IrConst(type.Ir, 0)

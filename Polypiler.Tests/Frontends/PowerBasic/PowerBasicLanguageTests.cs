@@ -104,8 +104,8 @@ public sealed class PowerBasicLanguageTests {
     new object[] { "OPTION BASE 1\nDIM a(3)\nPRINT LBOUND(a); UBOUND(a)\n", " 1  3 \n" },
     new object[] { "DIM m%(1 TO 2, 0 TO 1, 5)\nm%(2, 1, 5) = 7 : PRINT m%(2, 1, 5); UBOUND(m%, 3); LBOUND(m%, 1); UBOUND(m%)\n", " 7  5  1  2 \n" },
     new object[] { "n = 3\nDIM a(n)\na(3) = 1 : PRINT UBOUND(a); a(3)\nREDIM b(n + 1, 2)\nPRINT UBOUND(b, 1); UBOUND(b, 2)\n", " 3  1 \n 4  2 \n" },
-    new object[] { "DIM s$(2) : s$(2) = \"x\" : REDIM PRESERVE s$(4) : PRINT s$(2); LEN(s$(4))\nREDIM PRESERVE s$(1) : PRINT UBOUND(s$)\nDIM f(2) AS STRING * 2 : PRINT \"[\"; f(1); \"]\"\n", "x 0 \n 1 \n[  ]\n" },
-    new object[] { "DIM a(2) AS LONG, s$(1), f(1) AS STRING * 1\na(2) = 5 : s$(1) = \"q\" : f(0) = \"z\"\nERASE a, s$, f\nPRINT a(2); \"[\"; s$(1); \"][\"; f(0); \"]\"\n", " 0 [][ ]\n" },
+    new object[] { "DIM s$(2) : s$(2) = \"x\" : REDIM PRESERVE s$(4) : PRINT s$(2); LEN(s$(4))\nREDIM PRESERVE s$(1) : PRINT UBOUND(s$)\nDIM f(2) AS STRING * 2 : PRINT \"[\"; f(1); \"]\"\n", "x 0 \n 1 \n[\0\0]\n" },
+    new object[] { "DIM a(2) AS LONG, s$(1), f(1) AS STRING * 1\na(2) = 5 : s$(1) = \"q\" : f(0) = \"z\"\nERASE a, s$, f\nPRINT a(2); \"[\"; s$(1); \"][\"; f(0); \"]\"\n", " 0 [][\0]\n" },
     new object[] { "DIM d() AS INTEGER\nPRINT UBOUND(d)\nREDIM d(2)\nd(2) = 1\nERASE d\nREDIM d(1 TO 1)\nPRINT LBOUND(d); d(1)\n", "-1 \n 1  0 \n" },
     new object[] { "DIM a(5)\nFOR i = 0 TO 5 : a(i) = i * 2 : NEXT\nk = 2 : a(k + 1) = a(k) + a(k * 2) : PRINT a(3)\nINCR a(1) : PRINT a(1)\n", " 12 \n 3 \n" },
     // DATA, READ, RESTORE.
@@ -136,7 +136,7 @@ public sealed class PowerBasicLanguageTests {
     new object[] { "DIM a AS INTEGER\nDIM a AS INTEGER\na = 3 : PRINT a; LEN(a); LEN(1&&); LEN(CBYT(1)); LEN(1##); LEN(1!)\n", " 3  2  8  1  10  4 \n" },
     new object[] { "a@ = 1.5 : b@@ = 2 : c$ = \"w\" : PRINT a@; b@@; c$; &H10#; &H8!\n", " 1.5  2 w 16  8 \n" },
     new object[] { "DIM a((1 + 1) * 2)\nPRINT UBOUND(a)\nPRINT \"\" + \"\"; \"\" + \"a\"; \"b\" + \"\"\n", " 4 \nab\n" },
-    new object[] { "DIM v(2) AS STRING * 2, w(1 TO 2) AS STRING * 1\nTYPE R\ns AS STRING * 2\nEND TYPE\nDIM r(1) AS R\nr(1).s = \"ab\" : v(2) = \"cd\"\nERASE r, v\nPRINT \"[\"; r(1).s; \"][\"; v(2); \"]\"\n", "[  ][  ]\n" },
+    new object[] { "DIM v(2) AS STRING * 2, w(1 TO 2) AS STRING * 1\nTYPE R\ns AS STRING * 2\nEND TYPE\nDIM r(1) AS R\nr(1).s = \"ab\" : v(2) = \"cd\"\nERASE r, v\nPRINT \"[\"; r(1).s; \"][\"; v(2); \"]\"\n", "[\0\0][\0\0]\n" },
     // MAX, MIN and BIT: each argument evaluated once, the first of equals kept.
     new object[] { "PRINT MAX(1, 5, 3); MIN(2.5, -1); MAX$(\"b\", \"a\", \"c\"); MIN$(\"b\", \"a\"); MAX(1, 2.5#); MIN(3&, 3)\n", " 5 -1 ca 2.5  3 \n" },
     new object[] { "DIM SHARED c\nFUNCTION N\nc = c + 1 : N = c\nEND FUNCTION\nPRINT MAX(N, 0); MIN(N, 9); c\n", " 1  2  2 \n" },
