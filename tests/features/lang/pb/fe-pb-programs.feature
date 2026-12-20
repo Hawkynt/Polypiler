@@ -24,3 +24,9 @@ Feature: PowerBASIC 3.5 programs translate to C#
     Given the PowerBASIC line "ON ERROR RESUME NEXT : ERROR 7 : PRINT ERR; : ERRCLEAR : PRINT ERR"
     When it is imported and run
     Then it prints " 7  0"
+
+  @EndToEnd
+  Scenario: EXIT FAR translated to C# goes on at the label of EXIT FAR AT, out of the procedures called since
+    Given the program tests/fixtures/powerbasic/errors/EXITFAR.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals EXITFAR.expected after removing trailing blanks

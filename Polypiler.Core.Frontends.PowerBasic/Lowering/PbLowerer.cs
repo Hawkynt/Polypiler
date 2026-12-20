@@ -225,7 +225,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     this.FindGlobals(main, procedures);
     this.FindAddressed(statements);
     this._usesFiles = OpensFiles(statements);
-    this._traps = HandlesErrors(statements);
+    this._traps = HandlesErrors(statements) || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);
     this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn) || UsesCursor(statements);
     this._main.Declare(main);
     this.CollectData(statements);

@@ -140,6 +140,14 @@ past the last `DATA` item is error 4, and `REDIM PRESERVE` that changes a dimens
 last of an array that has elements is error 9. `$ERROR` metastatements are read and ignored: integer
 arithmetic wraps as without `$ERROR OVERFLOW`.
 
+`EXIT FAR AT label` (#2358) takes the same way, as PB-Compiler's lowering takes it: the body that runs
+it is a state machine that notes the label, and a later `EXIT FAR`, at any depth of calls, sets `ERR` to
+a value no error has (-32768) and throws. Every machine on the way passes it on unhandled, also one
+with a handler armed, until the one that noted a label: there `ERR` is cleared and the program goes on
+at the label, the procedures called since abandoned. A later `EXIT FAR AT` notes another label. An
+`EXIT FAR` with no label noted ends the program as an unhandled error does, `Error-32768`; PB-Compiler's
+build crashes there.
+
 ## PRINT USING
 
 `PRINT USING`, `PRINT #n, USING` and `USING$` hand the format to the helpers of `PbUsingHelpers`,
@@ -308,7 +316,7 @@ memory for its address.
 
 ## Not imported yet
 
-Devices, event traps, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
+Devices, event traps, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
 units, `REG`, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 

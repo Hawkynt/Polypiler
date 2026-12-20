@@ -83,7 +83,7 @@ Statement[PbStatement]:
     | k='FOR' v=&&(Counter) &&'=' a=&&(Expression) &&'TO' b=&&(Expression) s=('STEP' e=&&(Expression) { e })? d=&&(NextBlock) n=(&NAME i=&&(IDENT) { i })? { new PbFor(v, a, b, s, d, At(k)) }
     | k='DO' p=DoTest? b=&&(LoopBlock) q=DoTest? { Do(k, p, b, q) }
     | k='WHILE' c=&&(Expression) b=&&(WendBlock) { new PbDo(true, false, c, b, At(k)) }
-    | k='EXIT' 'FAR' (?more ANY)* { new PbUnsupported("EXIT FAR", At(k)) }
+    | k='EXIT' 'FAR' a=('AT' l=&&(LabelRef) { l })? { new PbExitFar(a?.Text, At(k)) }
     | k='EXIT' t=&&(NAME) { new PbExit(LoopKind(t), At(k)) }
     | k='ITERATE' t=NAME? { new PbIterate(t is null ? "" : LoopKind(t), At(k)) }
     | k='OPTION' &&'BASE' n=&&(Expression) { new PbOptionBase(n, At(k)) }

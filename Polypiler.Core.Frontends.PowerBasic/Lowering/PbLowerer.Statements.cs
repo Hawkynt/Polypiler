@@ -90,7 +90,7 @@ internal sealed partial class PbLowerer {
   private static bool Jumps(IReadOnlyList<PbStatement> statements, List<string> loops) {
     foreach (var statement in statements) {
       switch (statement) {
-        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump or PbOnError or PbResume:
+        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump or PbOnError or PbResume or PbExitFar { Label: not null }:
           return true;
         case PbExit { Kind: "FOR" or "DO" } exit when loops.Count == 0 || loops[^1] != exit.Kind:
           return true;
@@ -273,7 +273,7 @@ internal sealed partial class PbLowerer {
         break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
-      case PbRaise or PbErrClear:
+      case PbRaise or PbErrClear or PbExitFar:
         this.ErrorStatement(statement, into);
         break;
       case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbSetEof or PbKill or PbRename:
@@ -586,7 +586,7 @@ internal sealed partial class PbLowerer {
         machine.Place(this.LabelId(label.Name, at));
         machine.Here.AddRange(this.LineLabel(label.Name));
         break;
-      case PbOnError or PbResume:
+      case PbOnError or PbResume or PbExitFar { Label: not null }:
         this.FlatTrap(statement);
         break;
       case PbGoTo jump:

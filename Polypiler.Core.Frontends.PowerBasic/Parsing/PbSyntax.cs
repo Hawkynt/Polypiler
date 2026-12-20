@@ -96,6 +96,9 @@ internal sealed record PbOnJump(PbExpr Selector, IReadOnlyList<string> Labels, b
 /// <summary><c>ON ERROR GOTO label</c>, <c>ON ERROR GOTO 0</c> (<see cref="Label"/> <see langword="null"/>) or <c>ON ERROR RESUME NEXT</c>.</summary>
 internal sealed record PbOnError(string? Label, bool ResumeNext, PbAt At) : PbStatement(At);
 
+/// <summary><c>EXIT FAR AT label</c>, which sets where a later <c>EXIT FAR</c> goes on, and <c>EXIT FAR</c>, which goes there out of every procedure called since (no label).</summary>
+internal sealed record PbExitFar(string? Label, PbAt At) : PbStatement(At);
+
 /// <summary>Where <c>RESUME</c> goes on: the statement that failed, the one after it, or a label.</summary>
 internal enum PbResumeKind { Same, Next, Label }
 

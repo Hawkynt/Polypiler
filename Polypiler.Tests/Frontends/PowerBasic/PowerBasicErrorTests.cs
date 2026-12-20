@@ -37,6 +37,13 @@ public sealed class PowerBasicErrorTests {
     ["ON ERROR GOTO H\nOPEN \"NONE.DAT\" FOR INPUT AS #1\nPRINT \"x\"\nEND\nH:\nPRINT \"h\"; ERR\nON ERROR GOTO 0\nERROR 61\n", "h 53 \nError 61 \n", 3],
     ["DECLARE SUB Inner()\nON ERROR GOTO Outer\nInner\nPRINT \"main\"; ERR\nEND\nOuter:\nPRINT \"outer\"; ERR\nRESUME NEXT\nSUB Inner\n  ON ERROR GOTO LocalH\n  ERROR 21\n  PRINT \"inner\"; ERR\n  EXIT SUB\nLocalH:\n  PRINT \"local\"; ERR\n  RESUME NEXT\nEND SUB\n", "local 21 \ninner 0 \nmain 0 \n", null],
     ["ON ERROR GOTO H\nn% = 0\n100 n% = n% + 1\n110 IF n% < 3 THEN ERROR 30 + n%\nPRINT \"done\"; n%; ERL\nEND\nH:\nPRINT \"h\"; ERR; ERL\nRESUME 100\n", "h 31  110 \nh 32  110 \ndone 3  110 \n", null],
+    // EXIT FAR (#2358): out of every procedure called since EXIT FAR AT, past their handlers
+    ["EXIT FAR AT U\nNoisy 2\nPRINT \"no\"\nU:\nPRINT \"unwound\"\nEND\nSUB Noisy(n%)\nIF n% = 0 THEN EXIT FAR\nNoisy n% - 1\nPRINT \"after\"; n%\nEND SUB\n", "unwound\n", null],
+    ["S\nPRINT \"back\"\nSUB S\nEXIT FAR AT L\nT\nPRINT \"not\"\nL:\nPRINT \"landed\"; ERR\nEND SUB\nSUB T\nON ERROR GOTO H\nEXIT FAR\nPRINT \"no\"\nEXIT SUB\nH:\nPRINT \"handler\"\nRESUME NEXT\nEND SUB\n", "landed 0 \nback\n", null],
+    ["ON ERROR GOTO H\nEXIT FAR AT L\nERROR 5\nPRINT \"x\"\nEND\nL:\nPRINT \"l\"\nEND\nH:\nPRINT \"h\"; ERR\nRESUME NEXT\n", "h 5 \nx\n", null],
+    ["EXIT FAR AT A\nEXIT FAR AT B\nS\nA:\nPRINT \"a\"\nEND\nB:\nPRINT \"b\"\nEND\nSUB S\nEXIT FAR\nEND SUB\n", "b\n", null],
+    // PB-Compiler's build crashes on an EXIT FAR with nowhere to go; here it ends the program as an error does
+    ["PRINT \"a\"\nEXIT FAR\n", "a\nError-32768 \n", 3],
     ["ON ERROR GOTO H\nx# = 1\nDO\n  x# = x# + 1\n  IF x# > 3 THEN ERROR 40\nLOOP UNTIL x# > 5\nPRINT \"x\"; x#\nEND\nH:\nPRINT \"h\"; ERR; x#\nRESUME NEXT\n", "h 40  4 \nh 40  5 \nh 40  6 \nx 6 \n", null],
   ];
 
