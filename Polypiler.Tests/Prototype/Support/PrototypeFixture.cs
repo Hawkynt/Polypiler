@@ -124,11 +124,23 @@ internal static class PrototypeFixture {
 
   /// <summary>
   /// The trap a library exception the generated code throws itself stands for: an <c>ArgumentException</c>
-  /// the argument out of range, any other class the first trap that throws it.
+  /// the argument out of range, a <c>NullReferenceException</c>, an <c>InvalidOperationException</c>, an
+  /// <c>IndexOutOfRangeException</c> or a <c>KeyNotFoundException</c> the trap that throws its class. Any
+  /// other class - Go's <c>ArithmeticException</c> of a negative shift, say - stays an exception with its
+  /// message, as the frontend's recordings expect.
   /// </summary>
   private static IrTrap? TrapOf(IrClassType type)
     => ReferenceEquals(type, IrExceptionClass.ArgumentException) ? IrTrap.ArgumentOutOfRange
-      : Enum.GetValues<IrTrap>().Select(trap => (IrTrap?)trap).FirstOrDefault(trap => Throws(trap!.Value, type));
+      : TrappingClasses.Any(trapping => ReferenceEquals(trapping, type))
+        ? Enum.GetValues<IrTrap>().Select(trap => (IrTrap?)trap).First(trap => Throws(trap!.Value, type))
+        : null;
+
+  private static readonly IrClassType[] TrappingClasses = [
+    IrExceptionClass.NullReferenceException,
+    IrExceptionClass.InvalidOperationException,
+    IrExceptionClass.IndexOutOfRangeException,
+    IrExceptionClass.KeyNotFoundException,
+  ];
 
   private static bool Throws(IrTrap trap, IrClassType type) {
     try {
