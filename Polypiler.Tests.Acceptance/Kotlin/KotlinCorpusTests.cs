@@ -32,7 +32,8 @@ public sealed class KotlinCorpusTests {
   /// <summary>The files, by the name of the Kotlin file without the extension.</summary>
   public static readonly string[] Files = ["LoadBudget", "LoudnessCurve", "FrameStep", "RefreshPeriod", "Ewa", "FramePacer", "PicturePlacement", "SubtitleLook",
     "ReadBackDemand", "YuvMatrix", "PresentQueue", "PlaybackState", "VideoFormat", "WallMode",
-    "MediaRequest", "PlaybackReport", "BlendTimeline", "NeuralUpscaling", "PictureFit", "BurnInDrift"];
+    "MediaRequest", "PlaybackReport", "BlendTimeline", "NeuralUpscaling", "PictureFit", "BurnInDrift",
+    "PlayStart", "ProgramStream", "ReadbackRing"];
 
   private const string Fixture = "mediadroid.kotlin.player";
 
@@ -71,7 +72,8 @@ public sealed class KotlinCorpusTests {
     var result = KotlinFrontend.Import(file + ".kt", Combined(file));
     var module = result.Module ?? throw new AssertionException(string.Join(Environment.NewLine, result.Diagnostics));
     var only = DriverFunctions(file);
-    return (module, [.. KotlinFixture.Cases(module).Where(call => only.Contains(call.Method))]);
+    // Only the driver's functions are called: a function of the file may take what no call can write, a list or a lambda.
+    return (module, KotlinFixture.Cases(module, function => only.Contains(function.Name)));
   }
 
   /// <summary>
