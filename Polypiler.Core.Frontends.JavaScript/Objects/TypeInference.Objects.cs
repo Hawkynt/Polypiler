@@ -37,6 +37,24 @@ internal sealed partial class TypeInference {
     };
     starting.Fields.Add(field);
     this.Reach(field.Variable, JsType.UndefinedValue, store);
+    // A derived class whose getter and setter of the key no base class has makes the field a virtual property, as at
+    // a field its constructor starts (#1402): the store runs the setter of the object's class (#2412).
+    foreach (var derived in this.Classes.Values.Distinct().Where(type => type.Base?.Lineage.Contains(starting) == true)) {
+      var accessors = derived.Members.Where(member => member.Key == key && !member.IsStatic && member.Member is MemberKind.Getter or MemberKind.Setter && member.Overrides is null).ToList();
+      if (accessors.Count == 0)
+        continue;
+
+      if (accessors.Count != 2 || accessors[0].Member == accessors[1].Member) {
+        derived.Problem ??= accessors[0].Member == MemberKind.Getter ? $"a getter of {key} without a setter over a field of its base class" : $"a setter of {key} without a getter over a field of its base class";
+        continue;
+      }
+
+      foreach (var accessor in accessors) {
+        accessor.OverridesField = field;
+        field.Accessors.Add(accessor);
+      }
+    }
+
     this._known.Clear();
     return field;
   }
