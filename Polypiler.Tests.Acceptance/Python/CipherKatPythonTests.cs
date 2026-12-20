@@ -116,6 +116,7 @@ public sealed class CipherKatPythonTests {
   /// <summary>Files of the corpus through polypiler and CPython: each translates and passes every checked vector of its golden file.</summary>
   [TestCase("checksum/adler.js", 11)]
   [TestCase("hash/sha3.js", 15)]
+  [TestCase("block/rijndael.js", 9)]
   [RequiresToolchain(PythonCommands.Toolchain)]
   public void CorpusFile_PassesEveryVector(string file, int checkable) {
     var root = PrototypeFixture.RepositoryRoot;

@@ -109,7 +109,9 @@ public static partial class PythonEmitter {
           var snake = PythonNaming.Snake(name).Trim('_');
           // An attribute may have the name of a built-in function: only a keyword takes an underscore.
           var bare = snake.Length == 0 ? "member" : PythonNaming.Usable(snake) == snake + "_" && !PythonNaming.Keywords.Contains(snake) ? snake : PythonNaming.Usable(snake);
-          var wanted = (visibility is IrVisibility.Private or IrVisibility.Protected ? "_" : "") + bare;
+          // A leading underscore marks a member as internal where the source has no visibility (JavaScript's
+          // _key beside its accessor key): it stays, so that the member does not take the accessor's name.
+          var wanted = (visibility is IrVisibility.Private or IrVisibility.Protected || name.StartsWith('_') ? "_" : "") + bare;
           var chosen = PythonNaming.Free(wanted, candidate => names.Contains(candidate) || candidate.StartsWith("__", StringComparison.Ordinal));
           names.Add(chosen);
           return chosen;

@@ -49,6 +49,22 @@ public sealed class ObjectEmissionTests {
   }
 
   [Test]
+  public void JavaScriptFieldWithALeadingUnderscore_KeepsIt_AndLeavesItsAccessorTheName() {
+    var text = Python("""
+      class Box {
+        constructor() { /** @type {int32} */ this._key = 0; /** @type {int32} */ this.count = 0; }
+        /** @param {int32} k */
+        set key(k) { this._key = k; this.count = 1; }
+        get key() { return this._key; }
+      }
+      /** @returns {int32} */
+      export function main() { const b = new Box(); b.key = 4; return b.key + b.count; }
+      """, "box.js");
+    Assert.That(text, Does.Contain("    def key(self) -> int:\n        return self._key").And.Contain("b.key = 4").And.Contain("self.count = "));
+    Assert.That(text, Does.Not.Contain("key_2"));
+  }
+
+  [Test]
   public void FieldWrite_IntoAComputedObject_ComputesTheObjectFirst() {
     var text = Python("""
       public sealed class Box { public int Value; }
