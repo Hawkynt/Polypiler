@@ -232,6 +232,8 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       case ExpressionStatement { Expression: AssignmentExpression named } when this.NamesError(named):
         break;
+      case ExpressionStatement { Expression: CallExpression written } when this.Console(written, into):
+        break;
       case ExpressionStatement { Expression: YieldExpression produced }:
         into.Add(this.Yield(produced));
         break;

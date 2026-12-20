@@ -81,6 +81,31 @@ internal sealed partial class Lowering {
     };
   }
 
+  /// <summary>
+  /// <c>console.log</c>, <c>info</c> and <c>debug</c> as a statement write a line to standard output,
+  /// <c>console.warn</c> and <c>error</c> to standard error (#2411): the strings given, separated by a
+  /// space as node writes them. An argument that is no string is refused, as node writes other values
+  /// in its own notation; <see langword="false"/> where the call is none of these.
+  /// </summary>
+  private bool Console(CallExpression call, List<IrStmt> into) {
+    if (call.Callee is not MemberExpression { Computed: false, Object: Identifier { Name: "console" } console, Property: Identifier { Name: var method } }
+        || method is not ("log" or "info" or "debug" or "warn" or "error")
+        || this._model.Bindings.ContainsKey(console))
+      return false;
+
+    var pieces = new List<IrExpr>();
+    foreach (var argument in call.Arguments) {
+      if (pieces.Count > 0)
+        pieces.Add(new IrStrConst(" "));
+      pieces.Add(this.Text(argument, $"what console.{method} writes"));
+    }
+
+    pieces.Add(new IrStrConst("\n"));
+    var line = pieces.Count == 1 ? pieces[0] : Str(IrIntrinsicOp.StrConcat, _str, [.. pieces]);
+    into.Add(new IrExprStmt(IrHost.Of(method is "warn" or "error" ? IrHostOp.WriteError : IrHostOp.WriteOutput, line)));
+    return true;
+  }
+
   /// <summary>A value that has to be a string; a number is refused as the conversion to text it would be.</summary>
   private IrExpr Text(Node node, string role) {
     var value = this.Evaluate(node);
