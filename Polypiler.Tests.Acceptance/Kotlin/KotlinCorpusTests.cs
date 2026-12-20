@@ -31,7 +31,8 @@ public sealed class KotlinCorpusTests {
 
   /// <summary>The files, by the name of the Kotlin file without the extension.</summary>
   public static readonly string[] Files = ["LoadBudget", "LoudnessCurve", "FrameStep", "RefreshPeriod", "Ewa", "FramePacer", "PicturePlacement", "SubtitleLook",
-    "ReadBackDemand", "YuvMatrix", "PresentQueue", "PlaybackState", "VideoFormat", "WallMode"];
+    "ReadBackDemand", "YuvMatrix", "PresentQueue", "PlaybackState", "VideoFormat", "WallMode",
+    "MediaRequest", "PlaybackReport", "BlendTimeline", "NeuralUpscaling", "PictureFit", "BurnInDrift"];
 
   private const string Fixture = "mediadroid.kotlin.player";
 

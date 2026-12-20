@@ -149,7 +149,7 @@ public sealed class ParserBenchTests {
 
   /// <summary>Test design 4: the parsers of this build - Go, Kotlin, Python, Rust and classic Visual Basic - run on their fixtures.</summary>
   [TestCase("go", "go/syntax", 1)]
-  [TestCase("kotlin", "kotlin", 25)]
+  [TestCase("kotlin", "kotlin", 32)]
   [TestCase("python", "python/syntax", 1)]
   [TestCase("rust", "prototype/rust", 19)]
   [TestCase("visualbasic", "visualbasic/classic", 8)]

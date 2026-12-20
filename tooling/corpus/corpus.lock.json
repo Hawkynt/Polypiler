@@ -6780,6 +6780,20 @@
     {
       "repository": "Hawkynt/MediaDroyd",
       "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/BlendTimeline.kt",
+      "sha256": "64ecf6f5bbc8a41958773cb1c6df18d7fcaf79e0d37b2a3b4ba39b4d9008c4b8",
+      "bytes": 3290
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/BurnInDrift.kt",
+      "sha256": "15c1c1deb6e1bae1593fd663a5ec6b833c471350d764f49cc1e281937747b50f",
+      "bytes": 1902
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
       "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Ewa.kt",
       "sha256": "558f5fe4c1e97871e6873bf873e4809145d349c75cdfea4d6983f7a9e035ceee",
       "bytes": 2680
@@ -6815,6 +6829,20 @@
     {
       "repository": "Hawkynt/MediaDroyd",
       "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NeuralUpscaling.kt",
+      "sha256": "d5d664f70cf574b807f4bcdfed6394b17f3d8038f7954ede17dd9ed5e2d3e9c8",
+      "bytes": 1966
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PictureFit.kt",
+      "sha256": "cc81b9aa589a3f4ab726a9131ad05eed88f338ccb6a4dc2f65630d1bd70963d6",
+      "bytes": 3774
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
       "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PicturePlacement.kt",
       "sha256": "0cf69cbc46096a7ef8394836f801282d989ada615b01fb4826b095b3416a257f",
       "bytes": 2652
@@ -6846,6 +6874,20 @@
       "path": "core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/YuvMatrix.kt",
       "sha256": "b0d6781ad05818f48bcf6d54a9c5be7b86204480b8a21dbf340a694a4199864c",
       "bytes": 2373
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/MediaRequest.kt",
+      "sha256": "04ed81030e6ce4660da78b0ec382ea5dcf3502f7fe30b600e54fa697b9138f0d",
+      "bytes": 890
+    },
+    {
+      "repository": "Hawkynt/MediaDroyd",
+      "commit": "7f8b6b995cbe54a6afb290a900748393bf01e272",
+      "path": "engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/PlaybackReport.kt",
+      "sha256": "9c0283ab5a8f39952e1f478f49ebb25a3a6c50e009cef830fa175d69d67fcb77",
+      "bytes": 4126
     },
     {
       "repository": "Hawkynt/MediaDroyd",
