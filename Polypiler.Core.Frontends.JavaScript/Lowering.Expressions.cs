@@ -887,6 +887,13 @@ internal sealed partial class Lowering {
         && (!number.IsWhole || !number.Within(type)))
       return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
 
+    // A typed array passed where a list the function only reads is expected is the list of its elements, copied (#2431).
+    if (parameter.IsCopiedIn && type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } && this.Expression(argument) is { Type.IsArray: true } array) {
+      var element = type.Element!;
+      var copied = array.Type.Element == element ? array : this.Copy(array, IrType.Array(element), value => Convert(value, element));
+      return ListOp(IrCollectionOp.ListFromArray, type, copied);
+    }
+
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
     if (parameter.IsBigIntOnly && types.Of(argument) is { Kind: JsKind.BigInt, IsAbsent: false } big && type.IsInteger && !type.IsEnum) {
       var fits = !big.IsUnbounded && big.Within(type);
@@ -941,7 +948,7 @@ internal sealed partial class Lowering {
       // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
       // for elements no array holds - arrays, objects, collections - the null reference (#2341).
       if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
-        return type.Element!.IsNumeric || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
+        return type.Element!.IsNumeric || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
           ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
           : type.Element.IsNullable ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
           : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");

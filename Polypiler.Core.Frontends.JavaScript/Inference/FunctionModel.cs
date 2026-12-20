@@ -100,6 +100,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>The coercions under which a parameter is read, with the expression that applies each; <see cref="Coercion.None"/> for any other read.</summary>
   public List<(Coercion Coercion, Node Use)> Uses { get; } = [];
 
+  /// <summary>Whether a list and a typed array both reach the parameter, which the function only reads: a typed array passed is the list of its elements (#2431).</summary>
+  public bool IsCopiedIn { get; set; }
+
   /// <summary>The coercion with which the first statements of the function re-assign a parameter to itself, as <c>x = x | 0</c> does.</summary>
   public (Coercion Coercion, Node Use)? Prologue { get; set; }
 

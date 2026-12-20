@@ -14,7 +14,7 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 internal sealed partial class TypeInference {
 
   /// <summary>Makes the array of a flow of <see cref="FlowKind.Grow"/> a list with what it adds; says whether its type changed.</summary>
-  private bool Grow(Flow flow) {
+  private bool Grow(FunctionModel model, Flow flow) {
     // m.set(k, v) and s.add(x) join what they insert into the keys, values and elements (#1328).
     if (flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: var inserting } } } insertion) {
       var arguments = insertion.Arguments;
@@ -39,6 +39,10 @@ internal sealed partial class TypeInference {
       ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
       : this.Of(argument)));
     var changed = this.Reach(flow.Target, JsType.ListOf(element), flow.Node);
+    // An array pushed into a list of lists is a list itself, as one assigned to an element of it is (#2431).
+    if (flow.Target.Type.Element is { Kind: JsKind.Array, IsPlain: true } inner)
+      foreach (var argument in added)
+        changed |= argument is not SpreadElement && this.Alias(model, argument, inner);
     // A parameter that grows takes a list, which its callers' arguments then become (#2372), and one that grows by wider numbers
     // than JSDoc states takes those, which its callers' lists then hold (#2428).
     if (flow.Target is { IsParameter: true, Type.Element: { } holds, Entry: { Kind: JsKind.Array, IsView: false } entry } parameter && (entry.IsPlain || entry.IsStated)
@@ -58,6 +62,10 @@ internal sealed partial class TypeInference {
   /// there. Says whether a type changed.
   /// </summary>
   private bool Alias(FunctionModel model, Node source, JsType place) {
+    // The arrays an Array literal holds are its elements themselves: where it is one of lists, each element is that list (#2431).
+    if (source is ArrayExpression literal && place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array } inner })
+      return literal.Elements.OfType<Expression>().Aggregate(false, (changed, element) => changed | this.Alias(model, element, inner));
+
     // An Array or a list is the one array wherever it goes: one of narrower numbers that reaches a place of wider ones holds those,
     // the numbers JSDoc states for it a hint the values overrule, as JavaScript stores any Number in an Array (ADR 0300, #2428).
     if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } wider } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrower } given

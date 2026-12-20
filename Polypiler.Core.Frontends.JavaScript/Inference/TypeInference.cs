@@ -320,10 +320,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.Assign:
         return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, this.Of(flow.Node)), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
       case FlowKind.Grow:
-        return this.Grow(flow);
+        return this.Grow(model, flow);
       case FlowKind.FieldGrow:
         var member = (MemberExpression)flow.Source!;
-        return this.Of(member.Object).Class?.Field(Binder.KeyOf(member)!) is { } grown && this.Grow(flow with { Kind = FlowKind.Grow, Target = grown.Variable });
+        return this.Of(member.Object).Class?.Field(Binder.KeyOf(member)!) is { } grown && this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable });
       case FlowKind.Entry:
         return this.Entry(flow);
       case FlowKind.Compound:
@@ -339,7 +339,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.Store:
         var store = (AssignmentExpression)flow.Node;
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }
-          && this.Reach(flow.Target, JsType.ArrayOf(Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store), true), flow.Node);
+          && (this.Reach(flow.Target, JsType.ArrayOf(Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store), true), flow.Node)
+            | (flow.Target.Type is { IsGrowable: false } fixedArray && !Bounds.Inside(model, flow.Target, store) && this.Reach(flow.Target, fixedArray.Grown, flow.Node)));
       case FlowKind.StepElement:
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true } stepped
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);
@@ -399,6 +400,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     return true;
   }
 
+  /// <summary>
+  /// A shaped array of the elements the argument's are where those are wider numbers, at any depth of arrays of arrays
+  /// (#2428, #2431): JavaScript stores any Number in an Array, so the stated elements are a hint.
+  /// </summary>
+  private static JsType Fitted(JsType shaped, JsType argument) {
+    if (shaped is not { Kind: JsKind.Array, IsPlain: true, Element: { } element } || argument is not { Kind: JsKind.Array, Element: { } given })
+      return shaped;
+
+    var fitted = element.Kind == JsKind.Number && given.Kind == JsKind.Number ? JsType.Join(element, given) : Fitted(element, given);
+    return fitted == element ? shaped : shaped.IsGrowable ? JsType.ListOf(fitted) : JsType.ArrayOf(fitted, true);
+  }
+
   private bool Absent(Variable parameter) {
     if (parameter.Entry.MayBeUndefined)
       return false;
@@ -425,8 +438,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     // An Array or a list of wider numbers than JSDoc states is that array, which holds what it holds: the stated elements are a hint (ADR 0300, #2428).
-    if (shaped is { IsPlain: true, Element: { Kind: JsKind.Number } elements } && argument.Element is { Kind: JsKind.Number } given && JsType.Join(elements, given) is var wider && wider != elements)
-      shaped = shaped.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true);
+    shaped = Fitted(shaped, argument);
 
     // A list passed is the list the parameter is: where its elements fit the stated ones, it holds the stated elements.
     var stated = parameter.Declared.Element!;
@@ -436,6 +448,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
 
     var entry = parameter.IsShaped ? JsType.Join(parameter.Entry, shaped) : shaped;
+    // A list and a typed array of numbers that reach a parameter the function only reads: the list of the elements of both,
+    // into which a typed array passed is copied - nobody writes the copy, so nobody sees it is one (#2431).
+    if (entry.Kind == JsKind.Conflict && parameter.IsShaped && Copyable(parameter.Entry, shaped)
+        && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)) {
+      entry = JsType.MixedListOf(JsType.Join(parameter.Entry.Element!, shaped.Element!));
+      parameter.IsCopiedIn = true;
+    }
+
     // A null passed before stays one the parameter takes (#2396), as does a null the argument may be (#2427), and so does an argument a call left out (#2407).
     if ((parameter.Entry.MayBeNull || argument.MayBeNull) && !entry.MayBeNull)
       entry = JsType.Join(entry, JsType.Null);
@@ -449,6 +469,45 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
+  }
+
+  /// <summary>Whether one of two arrays of numbers is a list and the other an array of its own, no view.</summary>
+  private static bool Copyable(JsType first, JsType second)
+    => first is { Kind: JsKind.Array, IsView: false, Element.Kind: JsKind.Number } && second is { Kind: JsKind.Array, IsView: false, Element.Kind: JsKind.Number }
+      && first.IsGrowable != second.IsGrowable;
+
+  /// <summary>
+  /// Whether the function only reads the elements and the length of a parameter (#2431): every use of it takes an element
+  /// that nothing writes, or its length. Handing it on, calling a method of it, or writing an element of it is no read.
+  /// </summary>
+  private bool OnlyRead(FunctionModel model, Variable parameter) {
+    // A nested function reads its own names: one it declares itself is another variable.
+    bool Reads(Node node, Node? parent, Node? above, FunctionModel scope) {
+      if (node is IFunction nested && node != model.Candidate.Function && this._binders.Keys.FirstOrDefault(inner => inner.Candidate.Function == nested) is { } inner)
+        scope = inner;
+
+      if (node is Identifier { Name: var name } && name == parameter.Name) {
+        if (parent is MemberExpression { Computed: false } named && named.Property == node || parent is Property { Computed: false, Shorthand: false } key && key.Key == node
+            || scope.Bindings.GetValueOrDefault(node) is Variable other && other != parameter)
+          return true;
+
+        return parent is MemberExpression { Object: var held } read && held == node && (read.Computed || read.Property is Identifier { Name: "length" })
+          && above switch {
+            AssignmentExpression assignment => assignment.Left != parent,
+            UpdateExpression step => step.Argument != parent,
+            CallExpression call => call.Callee != parent,
+            UnaryExpression { Operator: Acornima.Operator.Delete } => false,
+            ForInStatement each => each.Left != parent,
+            ForOfStatement each => each.Left != parent,
+            ArrayPattern or ObjectPattern or Property or AssignmentPattern or RestElement => false,
+            _ => true
+          };
+      }
+
+      return node.ChildNodes.All(child => Reads(child, node, parent, scope));
+    }
+
+    return Reads(model.Candidate.Function.Body, null, null, model);
   }
 
   /// <summary>

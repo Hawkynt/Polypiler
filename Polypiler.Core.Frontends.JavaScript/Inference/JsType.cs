@@ -165,8 +165,12 @@ internal sealed record JsType {
     => this.Kind == JsKind.BigInt ? (argument.Kind == JsKind.Number ? argument : argument.Kind == JsKind.BigInt ? this.Decided : null)
     // An argument that is a stated array nothing has decided either decides nothing.
     : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
-      : argument.IsGrowable ? ListOf(this.Element!)
-      : argument.IsPlain ? ArrayOf(this.Element!, true) : this.Decided;
+      : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
+      : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true) : this.Decided;
+
+  /// <summary>The stated elements of an array of arrays as the kind of array the argument's elements are: a list where they grow (#2431).</summary>
+  private JsType InnerShapedAs(JsType argument)
+    => this.Element is { Kind: JsKind.Array } inner && argument.Element is { Kind: JsKind.Array } given && inner.ShapedAs(given) is { } shaped ? shaped : this.Element!;
 
   /// <summary>The keys and value types of a record.</summary>
   public RecordShape? Shape { get; private init; }
@@ -350,6 +354,14 @@ internal sealed record JsType {
 
   /// <summary>The type of a JavaScript <c>Array</c> that changes its length.</summary>
   public static JsType ListOf(JsType element) => new(JsKind.Array) { Element = element, IsPlain = true, IsGrowable = true };
+
+  /// <summary>
+  /// The list of the elements of both a list and a typed array that reach a place that only reads them (#2431): the typed
+  /// array enters as a copy, which nobody writes, and what tells the two apart is refused of it, as of any place both reach.
+  /// </summary>
+  /// <param name="element">The type of every element.</param>
+  /// <returns>The list type.</returns>
+  public static JsType MixedListOf(JsType element) => ListOf(element) with { IsMixed = true };
 
   /// <summary>The same array as one that changes its length.</summary>
   public JsType Grown => ListOf(this.Element!) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
