@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
@@ -54,16 +55,25 @@ public sealed class JavaScriptCoercedParameterTests {
     Assert.That(module.Functions.Single().Parameters.Single().Type, Is.EqualTo(IrType.U16));
   }
 
-  /// <summary>Error path: a parameter read without a coercion keeps its contract, which a wider argument breaks.</summary>
-  [Test]
-  public void ParameterReadAsItIs_RefusesAWiderArgument() {
+  /// <summary>
+  /// Error path and boundaries: a parameter read without a coercion keeps its contract, which an argument of the other
+  /// signedness is checked into (#2384) - the largest int32 passes, one past it traps as js-stated-integer says.
+  /// </summary>
+  [TestCase(2147483646u, 2147483647)]
+  [TestCase(2147483648u, null)]
+  public void ParameterReadAsItIs_ChecksAnArgumentOfTheOtherSignedness(uint x, int? expected) {
     var result = JavaScriptFrontend.Import("m.mjs", """
       /** @param {int32} a @returns {int32} */
       function plus(a) { return a + 1 | 0; }
       /** @param {uint32} x */
       export function f(x) { return plus(x); }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo("'uint32 where int32 is expected' is not supported yet"));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.StatedInteger));
+    if (expected is { } value)
+      Assert.That(IrInterpreter.Call(result.Module!, "f", [x]), Is.EqualTo(value));
+    else
+      Assert.That(() => IrInterpreter.Call(result.Module!, "f", [x]), Throws.InstanceOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.IntegerOverflow));
   }
 
 }

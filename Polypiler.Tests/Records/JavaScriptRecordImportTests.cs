@@ -92,8 +92,7 @@ public sealed class JavaScriptRecordImportTests {
     Assert.That((refusal.Code, refusal.Message), Is.EqualTo((JavaScriptFrontend.Unsupported, $"'{what}' is not supported yet")));
   }
 
-  /// <summary>Test design 11: one variable reached by two shapes is refused as two kinds.</summary>
-  [TestCase("export function f(a) { let p = { x: a }; p = { y: a }; return 1; }", "'p' holds both { x } and { y }")]
+  /// <summary>Test design 11: one variable reached by two shapes of a key of two kinds, or by a shape and a number, is refused as two kinds; literals of different keys are one record (#2385).</summary>
   [TestCase("export function f(a) { let p = { x: a }; p = { x: true }; return 1; }", "'p' holds both { x } and { x }")]
   [TestCase("export function f(a) { let p = { x: a }; p = 1; return 1; }", "'p' holds both { x } and number")]
   public void TwoShapesInOneVariable_AreRefused(string source, string message) {
