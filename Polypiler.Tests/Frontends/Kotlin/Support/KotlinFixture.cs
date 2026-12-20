@@ -120,12 +120,28 @@ internal static class KotlinFixture {
         continue;
       }
 
-      var tuples = function.Parameters.Aggregate((IEnumerable<object[]>)[[]], (product, parameter) => product.SelectMany(tuple => Values(parameter.Type).Select(value => (object[])[.. tuple, value]))).ToList();
-      var stride = Math.Max(1, (tuples.Count + 159) / 160);
-      calls.AddRange(tuples.Where((_, index) => index % stride == 0).Select(tuple => new PrototypeCall(function.Name, tuple)));
+      var values = function.Parameters.Select(parameter => Values(parameter.Type)).ToArray();
+      var count = values.Aggregate(1L, (product, choices) => product * choices.Length);
+      var stride = Math.Max(1L, (count + 159) / 160);
+      for (var index = 0L; index < count; index += stride)
+        calls.Add(new PrototypeCall(function.Name, Tuple(values, index)));
     }
 
     return calls;
+  }
+
+  /// <summary>
+  /// The tuple at an index of the product of the values, the last parameter varying fastest, without
+  /// building the product: eight parameters of Int are 12^8 tuples, of which 160 are taken.
+  /// </summary>
+  private static object[] Tuple(object[][] values, long index) {
+    var tuple = new object[values.Length];
+    for (var position = values.Length - 1; position >= 0; --position) {
+      tuple[position] = values[position][index % values[position].Length];
+      index /= values[position].Length;
+    }
+
+    return tuple;
   }
 
   /// <summary>An argument as the .NET value of the IR type of its parameter.</summary>
