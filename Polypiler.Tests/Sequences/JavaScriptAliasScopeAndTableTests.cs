@@ -108,9 +108,9 @@ public sealed class JavaScriptAliasScopeAndTableTests {
   [TestCase("viaPlainParameter", 13.0)]
   public void AnArrayThatGrowsElsewhere_IsTheListItGrowsIn(string function, double expected) => Check(Aliases, function, null, expected);
 
-  /// <summary>Exception: a list of other elements stored into a field that holds the stated elements stays refused.</summary>
+  /// <summary>Equivalence class: a list of other elements stored into a field of stated elements makes it a list of those (#2428).</summary>
   [Test]
-  public void AListOfOtherElementsIntoAStatedField_IsRefused() {
+  public void AListOfOtherElementsIntoAStatedField_WidensIt() {
     const string source = """
       class Holder {
         constructor() { this.items = []; }
@@ -119,7 +119,7 @@ public sealed class JavaScriptAliasScopeAndTableTests {
       }
       export function viaField() { const h = new Holder(); h.keep([4]); const l = [6]; h.items = l; h.items.push(7); return l.length; }
       """;
-    Assert.That(Refusal(source), Does.Contain("int32 list where uint8 list is expected"));
+    Check(source, "viaField", null, 2.0);
   }
 
   /// <summary>

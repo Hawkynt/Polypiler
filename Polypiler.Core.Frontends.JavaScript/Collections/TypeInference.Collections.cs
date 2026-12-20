@@ -39,9 +39,12 @@ internal sealed partial class TypeInference {
       ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
       : this.Of(argument)));
     var changed = this.Reach(flow.Target, JsType.ListOf(element), flow.Node);
-    // A parameter that grows takes a list, which its callers' arguments then become (#2372).
-    if (flow.Target is { IsParameter: true, Entry: { Kind: JsKind.Array, IsGrowable: false, IsView: false } entry } parameter && (entry.IsPlain || entry.IsStated)) {
-      parameter.Entry = JsType.ListOf(entry.Element!);
+    // A parameter that grows takes a list, which its callers' arguments then become (#2372), and one that grows by wider numbers
+    // than JSDoc states takes those, which its callers' lists then hold (#2428).
+    if (flow.Target is { IsParameter: true, Type.Element: { } holds, Entry: { Kind: JsKind.Array, IsView: false } entry } parameter && (entry.IsPlain || entry.IsStated)
+        && (holds.Kind == JsKind.Number && entry.Element is { Kind: JsKind.Number } entered && JsType.Join(entered, holds) is var wider && wider != entered ? JsType.ListOf(wider) : JsType.ListOf(entry.Element!)) is var list
+        && (!entry.IsGrowable || list.Element != entry.Element)) {
+      parameter.Entry = entry.MayBeNull ? JsType.Join(list, JsType.Null) : list;
       this._known.Clear();
       changed = true;
     }
@@ -55,6 +58,12 @@ internal sealed partial class TypeInference {
   /// there. Says whether a type changed.
   /// </summary>
   private bool Alias(FunctionModel model, Node source, JsType place) {
+    // An Array or a list is the one array wherever it goes: one of narrower numbers that reaches a place of wider ones holds those,
+    // the numbers JSDoc states for it a hint the values overrule, as JavaScript stores any Number in an Array (ADR 0300, #2428).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } wider } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrower } given
+        && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
+      return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true));
+
     if (!place.IsGrowable)
       return false;
 
@@ -94,6 +103,42 @@ internal sealed partial class TypeInference {
       return false;
 
     return this.Reach(variable, array.Grown, source);
+  }
+
+  /// <summary>
+  /// Makes the place an array is read from - a variable, a field, the result of a function or a method of the file - the
+  /// given array of wider numbers (#2428). Says whether a type changed.
+  /// </summary>
+  private bool Widen(FunctionModel model, Node source, JsType list) {
+    switch (source) {
+      case Identifier named when model.Bindings.GetValueOrDefault(named) is Variable variable:
+        if (variable.IsParameter && JsType.Join(variable.Entry, list) is var entry && entry != variable.Entry) {
+          variable.Entry = entry;
+          this._known.Clear();
+          return this.Reach(variable, list, source) | true;
+        }
+
+        return this.Reach(variable, list, source);
+      case MemberExpression { Computed: false } read when this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { } field:
+        return this.Reach(field.Variable, list, source);
+      case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
+        return this.Widened(this.ModelOf(callee), list);
+      case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
+          && type.Member(MemberKind.Method, name) is { } method:
+        return this.Widened(this.ModelOf(method), list);
+      default:
+        return false;
+    }
+  }
+
+  private bool Widened(FunctionModel called, JsType list) {
+    var result = JsType.Join(called.Result, list);
+    if (result == called.Result)
+      return false;
+
+    called.Result = result;
+    this._known.Clear();
+    return true;
   }
 
   /// <summary>

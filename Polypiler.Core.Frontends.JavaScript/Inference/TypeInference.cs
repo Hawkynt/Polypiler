@@ -424,6 +424,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (parameter.Declared!.ShapedAs(argument) is not { } shaped)
       return false;
 
+    // An Array or a list of wider numbers than JSDoc states is that array, which holds what it holds: the stated elements are a hint (ADR 0300, #2428).
+    if (shaped is { IsPlain: true, Element: { Kind: JsKind.Number } elements } && argument.Element is { Kind: JsKind.Number } given && JsType.Join(elements, given) is var wider && wider != elements)
+      shaped = shaped.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true);
+
     // A list passed is the list the parameter is: where its elements fit the stated ones, it holds the stated elements.
     var stated = parameter.Declared.Element!;
     if (argument.IsGrowable && node is Identifier name && this._scope?.Bindings.GetValueOrDefault(name) is Variable { Type.IsGrowable: true } list
@@ -432,8 +436,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
 
     var entry = parameter.IsShaped ? JsType.Join(parameter.Entry, shaped) : shaped;
-    // A null passed before stays one the parameter takes (#2396), and so does an argument a call left out (#2407).
-    if (parameter.Entry.MayBeNull && !entry.MayBeNull)
+    // A null passed before stays one the parameter takes (#2396), as does a null the argument may be (#2427), and so does an argument a call left out (#2407).
+    if ((parameter.Entry.MayBeNull || argument.MayBeNull) && !entry.MayBeNull)
       entry = JsType.Join(entry, JsType.Null);
     if (parameter.Entry.MayBeUndefined && !entry.MayBeUndefined)
       entry = JsType.Join(entry, JsType.UndefinedValue);
@@ -491,6 +495,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       variable.Evidence = evidence;
 
     variable.Type = joined;
+    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428).
+    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } entered } entry
+        && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
+      var widened = joined.IsGrowable ? JsType.ListOf(holds) : JsType.ArrayOf(holds, true);
+      variable.Entry = entry.MayBeNull ? JsType.Join(widened, JsType.Null) : widened;
+    }
+
     this._known.Clear();
     return true;
   }

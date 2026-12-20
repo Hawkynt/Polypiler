@@ -106,6 +106,12 @@ internal sealed record JsType {
   /// <param name="mayBeNaN">Whether a NaN is among the values; an exact integer by construction - a sum, a difference, a product of integers below 2^53 (#1416) - is never one.</param>
   public static JsType Whole(Int128 low, Int128 high, bool mayBeNaN = true) => new(JsKind.Number) { Float = 64, Low = low, High = high, IsWhole = true, MayBeNaN = mayBeNaN };
 
+  /// <summary>A Number that is an integer of a range of 32 bits.</summary>
+  /// <param name="low">The smallest integer.</param>
+  /// <param name="high">The largest integer.</param>
+  /// <returns>The type.</returns>
+  public static JsType Integer(Int128 low, Int128 high) => new(JsKind.Number) { Low = low, High = high };
+
   /// <summary>Whether a whole double may be a NaN; one that is never a NaN is an integer a double holds exactly (#1416).</summary>
   public bool MayBeNaN { get; private init; }
 

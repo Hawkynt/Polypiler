@@ -9,8 +9,8 @@ JavaScript and checked on the known-answer tests the file itself carries (#1365)
 
 | Target | Files | Translated | Built and run | Every checked KAT passes | KATs failing in translated files |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| csharp | 933 | 394 | 374 | 357 | 60 |
-| rust | 933 | 42 | 26 | 24 | 7 |
+| csharp | 933 | 478 | 456 | 437 | 64 |
+| rust | 933 | 45 | 29 | 27 | 7 |
 
 4958 known-answer tests in 933 files, 4840 of them checkable on a translation (node passes it, every value is data and the result is bytes; without an expected result node's own, where it is the same on every run).
 
@@ -22,43 +22,43 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 
 | Files | First diagnostic |
 | ---: | --- |
-| 67 | PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| 20 | PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| 19 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| 21 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| 17 | PLY1102: 'Infinity' is not supported yet |
 | 17 | PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
-| 16 | PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
-| 15 | PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
-| 13 | PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| 17 | PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | 12 | PLY1102: 'new RangeError' is not supported yet |
-| 11 | PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
-| 9 | PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
-| 9 | PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
+| 10 | PLY1102: 'an array of the length uint8[] or null' is not supported yet |
 | 9 | PLY1102: 'new OpCodes._BitStream' is not supported yet |
-| 9 | PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
+| 9 | PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
 | 8 | PLY1102: 'an array of the length a list of number' is not supported yet |
-| 8 | PLY1102: 'an array of the length uint8[] or null' is not supported yet |
-| 297 | 172 other reasons |
+| 8 | PLY1102: 'boolean where float64 is expected' is not supported yet |
+| 8 | PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
+| 8 | PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
+| 7 | PLY1102: 'a static accessor' is not supported yet |
+| 7 | PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
+| 7 | PLY1102: 'the accessor outputSize of the type int32 over a field of the type float64\|null' is not supported yet |
+| 290 | 189 other reasons |
 
 ### rust
 
 | Files | First diagnostic |
 | ---: | --- |
-| 132 | PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile '…' (in the function '…') |
-| 118 | PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile '…' (in the function '…') |
-| 67 | PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| 30 | PLY1550: 'Null' cannot be expressed in Rust profile '…' (in the function '…') |
-| 20 | PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| 19 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| 163 | PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile '…' (in the function '…') |
+| 143 | PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile '…' (in the function '…') |
+| 36 | PLY1550: 'Null' cannot be expressed in Rust profile '…' (in the function '…') |
+| 21 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| 17 | PLY1102: 'Infinity' is not supported yet |
 | 17 | PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
-| 16 | PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
-| 15 | PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
-| 13 | PLY1102: 'int32[] where float64[] is expected' is not supported yet |
-| 13 | PLY1550: 'a global with a computed first value' cannot be expressed in Rust profile '…' (in the global '…') |
+| 17 | PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
+| 14 | PLY1550: 'a global with a computed first value' cannot be expressed in Rust profile '…' (in the global '…') |
 | 12 | PLY1102: 'new RangeError' is not supported yet |
-| 11 | PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
-| 9 | PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
-| 9 | PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
-| 390 | 212 other reasons |
+| 10 | PLY1102: 'an array of the length uint8[] or null' is not supported yet |
+| 9 | PLY1102: 'new OpCodes._BitStream' is not supported yet |
+| 9 | PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
+| 8 | PLY1102: 'an array of the length a list of number' is not supported yet |
+| 8 | PLY1102: 'boolean where float64 is expected' is not supported yet |
+| 8 | PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
+| 396 | 243 other reasons |
 
 ## Files
 
@@ -90,14 +90,14 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `aead/oribatida.js` | 10 / 10 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
 | `aead/paef-forkskinny.js` | 8 / 8 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
 | `aead/photon-beetle.js` | 10 / 10 | refused: PLY1102: 'the property LAST_THREE_BITS_OFFSET of Algorithm, which it does not have' is not supported yet | refused: PLY1102: 'the property LAST_THREE_BITS_OFFSET of Algorithm, which it does not have' is not supported yet |
-| `aead/pyjamask96.js` | 5 / 5 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
+| `aead/pyjamask96.js` | 5 / 5 | 5 / 5 pass | refused: PLY0102: 'encryptBlock': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `aead/romulus.js` | 7 / 7 | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet |
 | `aead/saturnin.js` | 7 / 7 | refused: PLY1102: 'a call of an overridden method on 'this' during construction' is not supported yet | refused: PLY1102: 'a call of an overridden method on 'this' during construction' is not supported yet |
-| `aead/skinny-aead.js` | 8 / 8 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
+| `aead/skinny-aead.js` | 8 / 8 | 8 / 8 pass | refused: PLY1550: 'a global array of the type u8[] without a first value of a known length' cannot be expressed in Rust profile 'rust2024' (in the global 'SKINNY128_SBOX_INV') |
 | `aead/sparkle.js` | 20 / 20 | 20 / 20 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `aead/spix.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `aead/spix.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `aead/spoc.js` | 11 / 11 | refused: PLY1102: 'a call of an overridden method on 'this' during construction' is not supported yet | refused: PLY1102: 'a call of an overridden method on 'this' during construction' is not supported yet |
-| `aead/spook.js` | 24 / 24 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `aead/spook.js` | 24 / 24 | 24 / 24 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `aead/subterranean.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `aead/sundae-gift.js` | 8 / 8 | refused: PLY1102: 'uint8 view where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint8 view where uint8[] is expected' is not supported yet |
 | `aead/tiaoxin.js` | 9 / 9 | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet |
@@ -110,13 +110,13 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `asymmetric/diffie-hellman.js` | 12 / 12 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
 | `asymmetric/dilithium.js` | 14 / 14 | refused: PLY1102: 'the accessor outputSize of the type int32 over a field of the type float64\|null' is not supported yet | refused: PLY1102: 'the accessor outputSize of the type int32 over a field of the type float64\|null' is not supported yet |
 | `asymmetric/dsa.js` | 11 / 11 | refused: PLY1102: 'uint32 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where float64 list is expected' is not supported yet |
-| `asymmetric/ecdsa.js` | 12 / 12 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `asymmetric/ed25519.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| `asymmetric/ecdsa.js` | 12 / 12 | refused: PLY1102: 'toString with a radix of a number with a fraction' is not supported yet | refused: PLY1102: 'toString with a radix of a number with a fraction' is not supported yet |
+| `asymmetric/ed25519.js` | 3 / 3 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
 | `asymmetric/elgamal.js` | 0 / 3 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
-| `asymmetric/esign.js` | 4 / 4 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
+| `asymmetric/esign.js` | 4 / 4 | refused: PLY1102: 'toString with a radix of a number with a fraction' is not supported yet | refused: PLY1102: 'toString with a radix of a number with a fraction' is not supported yet |
 | `asymmetric/faest.js` | 40 / 40 | refused: PLY1102: 'an array of the length uint32[]' is not supported yet | refused: PLY1102: 'an array of the length uint32[]' is not supported yet |
 | `asymmetric/falcon.js` | 9 / 9 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
-| `asymmetric/frodokem.js` | 0 / 3 | refused: PLY1102: 'int32[] where uint16[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint16[] is expected' is not supported yet |
+| `asymmetric/frodokem.js` | 0 / 3 | refused: PLY1102: 'uint8[] where float64 is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64 is expected' is not supported yet |
 | `asymmetric/hawk.js` | 27 / 27 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
 | `asymmetric/hqc.js` | 15 / 15 | refused: PLY1102: 'HQC_128' is not supported yet | refused: PLY1102: 'HQC_128' is not supported yet |
 | `asymmetric/luc.js` | 0 / 2 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
@@ -129,17 +129,17 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `asymmetric/rabin.js` | 0 / 2 | refused: PLY1102: 'Math.random' is not supported yet | refused: PLY1102: 'Math.random' is not supported yet |
 | `asymmetric/rainbow.js` | 7 / 7 | refused: PLY1105: 'FindSha' holds both Algorithm and number | refused: PLY1105: 'FindSha' holds both Algorithm and number |
 | `asymmetric/rsa.js` | 0 / 2 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
-| `asymmetric/schnorr.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `asymmetric/schnorr.js` | 4 / 4 | refused: PLY1102: '[t, newT]' is not supported yet | refused: PLY1102: '[t, newT]' is not supported yet |
 | `asymmetric/sike.js` | 18 / 18 | refused: PLY1102: 'the accessor outputSize of the type int32 over a field of the type float64\|null' is not supported yet | refused: PLY1102: 'the accessor outputSize of the type int32 over a field of the type float64\|null' is not supported yet |
 | `asymmetric/slh-dsa.js` | 12 / 12 | refused: PLY1102: 'the accessor outputSize of the type int32 over a field of the type float64\|null' is not supported yet | refused: PLY1102: 'the accessor outputSize of the type int32 over a field of the type float64\|null' is not supported yet |
 | `asymmetric/sphincs-plus.js` | 12 / 12 | refused: PLY1102: 'the name 'DeriveParameters', which 'slh-dsa.js' declares as well' is not supported yet | refused: PLY1102: 'the name 'DeriveParameters', which 'slh-dsa.js' declares as well' is not supported yet |
 | `asymmetric/sqisign.js` | 26 / 26 | refused: PLY1102: '** on bigint and bigint' is not supported yet | refused: PLY1102: '** on bigint and bigint' is not supported yet |
-| `asymmetric/x25519.js` | 18 / 18 | refused: PLY1102: 'an array of the length uint8[]' is not supported yet | refused: PLY1102: 'an array of the length uint8[]' is not supported yet |
+| `asymmetric/x25519.js` | 18 / 18 | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet |
 | `block/3des.js` | 8 / 8 | refused: PLY1105: '_subKeys' holds both TripleDESSubKeys and { k1, k2, k3 } | refused: PLY1105: '_subKeys' holds both TripleDESSubKeys and { k1, k2, k3 } |
 | `block/anubis.js` | 10 / 10 | 10 / 10 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/aria.js` | 6 / 6 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `block/baseking.js` | 3 / 3 | refused: PLY1102: 'state.reverse of a list' is not supported yet | refused: PLY1102: 'state.reverse of a list' is not supported yet |
-| `block/bassomatic.js` | 4 / 4 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
+| `block/bassomatic.js` | 4 / 4 | refused: PLY1102: 'boolean where float64 is expected' is not supported yet | refused: PLY1102: 'boolean where float64 is expected' is not supported yet |
 | `block/blowfish.js` | 8 / 8 | refused: PLY1102: 'a destructuring declaration' is not supported yet | refused: PLY1102: 'a destructuring declaration' is not supported yet |
 | `block/camellia.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/cascade.js` | 6 / 6 | refused: PLY1102: 'the property cipher1Name of Algorithm, which it does not have' is not supported yet | refused: PLY1102: 'the property cipher1Name of Algorithm, which it does not have' is not supported yet |
@@ -165,10 +165,10 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/darkcrypt-curupira2.js` | 3 / 3 | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
 | `block/darkcrypt-daginda.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-deal.js` | 3 / 3 | refused: PLY1102: 'this._subKeys.slice().reverse of a list' is not supported yet | refused: PLY1102: 'this._subKeys.slice().reverse of a list' is not supported yet |
-| `block/darkcrypt-desx.js` | 3 / 3 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `block/darkcrypt-desx.js` | 3 / 3 | refused: PLY1102: 'an initializer that calls buildSP, which reads or writes a variable of the module' is not supported yet | refused: PLY1102: 'an initializer that calls buildSP, which reads or writes a variable of the module' is not supported yet |
 | `block/darkcrypt-dfc.js` | 4 / 4 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
 | `block/darkcrypt-diamond2.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `block/darkcrypt-e2.js` | 4 / 4 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `block/darkcrypt-e2.js` | 4 / 4 | refused: PLY1102: 'slice on bigint[]' is not supported yet | refused: PLY1102: 'slice on bigint[]' is not supported yet |
 | `block/darkcrypt-eksloki89.js` | 3 / 3 | refused: PLY1102: 'an initializer that calls buildS12, which reads or writes a variable of the module' is not supported yet | refused: PLY1102: 'an initializer that calls buildS12, which reads or writes a variable of the module' is not supported yet |
 | `block/darkcrypt-enrupt.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'a global with a computed first value' cannot be expressed in Rust profile 'rust2024' (in the global 'STEPS') |
 | `block/darkcrypt-fcrypt.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
@@ -179,15 +179,15 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/darkcrypt-gtea.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-gtea21.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-gtea21ks.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/darkcrypt-hierocrypt-l1.js` | 3 / 3 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
-| `block/darkcrypt-hierocrypt3.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
-| `block/darkcrypt-hpc.js` | 3 / 3 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `block/darkcrypt-hierocrypt-l1.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| `block/darkcrypt-hierocrypt3.js` | 4 / 4 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| `block/darkcrypt-hpc.js` | 3 / 3 | refused: PLY1102: 'bigint[] where uint64[] is expected' is not supported yet | refused: PLY1102: 'bigint[] where uint64[] is expected' is not supported yet |
 | `block/darkcrypt-idea.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-ideanxt.js` | 3 / 3 | refused: PLY1102: 'PAD' is not supported yet | refused: PLY1102: 'PAD' is not supported yet |
 | `block/darkcrypt-iraqi.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-ixchel.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-kairakan.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/darkcrypt-kameko.js` | 3 / 3 | refused: PLY1102: 'float64[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'float64[] where uint8[] is expected' is not supported yet |
+| `block/darkcrypt-kameko.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-karla.js` | 3 / 3 | refused: PLY1102: 'a spread argument' is not supported yet | refused: PLY1102: 'a spread argument' is not supported yet |
 | `block/darkcrypt-keeloq.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-khufu512.js` | 3 / 3 | refused: PLY1105: 'arr' holds both uint8[] and a list of number | refused: PLY1105: 'arr' holds both uint8[] and a list of number |
@@ -219,7 +219,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/darkcrypt-newdes.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-newdes96.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-newtea.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/darkcrypt-noekeon-indirect.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint32[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint32[] is expected' is not supported yet |
+| `block/darkcrypt-noekeon-indirect.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-nsea.js` | 3 / 3 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
 | `block/darkcrypt-nush.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-paranoia.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
@@ -239,7 +239,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/darkcrypt-rtea.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-safer-sk128.js` | 3 / 3 | refused: PLY1102: '[a, b]' is not supported yet | refused: PLY1102: '[a, b]' is not supported yet |
 | `block/darkcrypt-saferpp.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/darkcrypt-sc2000.js` | 3 / 3 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `block/darkcrypt-sc2000.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-sc6b.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-seed.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-serpent.js` | 4 / 4 | refused: PLY1102: '[X0, X1, X2, X3]' is not supported yet | refused: PLY1102: '[X0, X1, X2, X3]' is not supported yet |
@@ -254,9 +254,9 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/darkcrypt-sobbikashi.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'a global array of the type i32[] without a first value of a known length' cannot be expressed in Rust profile 'rust2024' (in the global 'ROUND_STEPS') |
 | `block/darkcrypt-sonjitege.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-speed.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/darkcrypt-tc18.js` | 3 / 3 | refused: PLY1102: 'uint32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where float64[] is expected' is not supported yet |
-| `block/darkcrypt-threefish1024.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `block/darkcrypt-threefish512tw.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `block/darkcrypt-tc18.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
+| `block/darkcrypt-threefish1024.js` | 3 / 3 | refused: PLY1102: 'bigint list where bigint[] is expected' is not supported yet | refused: PLY1102: 'bigint list where bigint[] is expected' is not supported yet |
+| `block/darkcrypt-threefish512tw.js` | 3 / 3 | refused: PLY1102: 'int64 where uint64 is expected' is not supported yet | refused: PLY1102: 'int64 where uint64 is expected' is not supported yet |
 | `block/darkcrypt-twopes.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-umchak.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/darkcrypt-unicorn-a.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
@@ -284,7 +284,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/feal.js` | 1 / 1 | 0 / 1 pass; FEAL-8 #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TestCase.ctor') |
 | `block/ff.js` | 28 / 28 | refused: PLY1105: 'IAlgorithmInstance.Result' holds both a list of number and uint8[] | refused: PLY1105: 'IAlgorithmInstance.Result' holds both a list of number and uint8[] |
 | `block/forkskinny.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/frog.js` | 10 / 10 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `block/frog.js` | 10 / 10 | refused: PLY1102: 'the property SupportedKeySizes of Algorithm, which it does not have' is not supported yet | refused: PLY1102: 'the property SupportedKeySizes of Algorithm, which it does not have' is not supported yet |
 | `block/gift128.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/gost.js` | 5 / 5 | refused: PLY1105: '_key' holds both uint8[] and number | refused: PLY1105: '_key' holds both uint8[] and number |
 | `block/grand-cru.js` | 4 / 4 | refused: PLY1102: 'an array of the length uint8[]' is not supported yet | refused: PLY1102: 'an array of the length uint8[]' is not supported yet |
@@ -294,8 +294,8 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/hpc.js` | 5 / 5 | refused: PLY1102: 'a call of OpCodes.RotL64n' is not supported yet | refused: PLY1102: 'a call of OpCodes.RotL64n' is not supported yet |
 | `block/hurricane.js` | 4 / 4 | refused: PLY1102: 'boolean where float64 is expected' is not supported yet | refused: PLY1102: 'boolean where float64 is expected' is not supported yet |
 | `block/ice.js` | 3 / 3 | refused: PLY1102: 'the property SupportedKeySizes of Algorithm, which it does not have' is not supported yet | refused: PLY1102: 'the property SupportedKeySizes of Algorithm, which it does not have' is not supported yet |
-| `block/idea.js` | 6 / 6 | refused: PLY1102: 'float64[] where uint16[] is expected' is not supported yet | refused: PLY1102: 'float64[] where uint16[] is expected' is not supported yet |
-| `block/kalyna.js` | 2 / 2 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `block/idea.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
+| `block/kalyna.js` | 2 / 2 | refused: PLY1102: 'bigint list list where uint64[] list is expected' is not supported yet | refused: PLY1102: 'bigint list list where uint64[] list is expected' is not supported yet |
 | `block/kasumi.js` | 11 / 11 | 11 / 11 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/keeloq.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/khazad.js` | 9 / 9 | 9 / 9 pass | refused: PLY1550: 'a global array of the type u32[] without a first value of a known length' cannot be expressed in Rust profile 'rust2024' (in the global 'ROUND_CONSTANTS_HI') |
@@ -312,13 +312,13 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/mantis.js` | 1 / 1 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
 | `block/mars.js` | 10 / 10 | 10 / 10 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/mercy.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'a global array of the type u8[] without a first value of a known length' cannot be expressed in Rust profile 'rust2024' (in the global 'MERCY_SBOX') |
-| `block/midori.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `block/midori.js` | 4 / 4 | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet | refused: PLY1102: 'an array of the length uint8[] or null' is not supported yet |
 | `block/misty.js` | 8 / 8 | 8 / 8 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/multi2.js` | 2 / 2 | refused: PLY1102: 'a switch on number' is not supported yet | refused: PLY1102: 'a switch on number' is not supported yet |
 | `block/newdes.js` | 3 / 3 | refused: PLY1102: 'uint8[] where float64 is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64 is expected' is not supported yet |
 | `block/noekeon.js` | 6 / 6 | refused: PLY1102: 'the value of this.inputBuffer.splice(0, this.BlockSize)' is not supported yet | refused: PLY1102: 'the value of this.inputBuffer.splice(0, this.BlockSize)' is not supported yet |
 | `block/present.js` | 8 / 8 | 8 / 8 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/pride.js` | 5 / 5 | refused: PLY1102: 'int32[] where uint16[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint16[] is expected' is not supported yet |
+| `block/pride.js` | 5 / 5 | refused: PLY1102: 'P_INV' is not supported yet | refused: PLY1102: 'P_INV' is not supported yet |
 | `block/pyjamask128.js` | 1 / 1 | refused: PLY1102: '[s0, s1, s2, s3]' is not supported yet | refused: PLY1102: '[s0, s1, s2, s3]' is not supported yet |
 | `block/rc.js` | 11 / 11 | refused: PLY1102: 'a static accessor' is not supported yet | refused: PLY1102: 'a static accessor' is not supported yet |
 | `block/redoc.js` | 13 / 13 | refused: PLY1102: ''redoc2Tables', a { perm, sub, inv, encl } that may be null' is not supported yet | refused: PLY1102: ''redoc2Tables', a { perm, sub, inv, encl } that may be null' is not supported yet |
@@ -326,7 +326,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/rijndael.js` | 9 / 9 | 9 / 9 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/safer.js` | 8 / 8 | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet |
 | `block/saferp.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `block/sc2000.js` | 7 / 7 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `block/sc2000.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/seed.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/serpent.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `block/shacal-1.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
@@ -357,7 +357,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `checksum/bsd-checksum.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
 | `checksum/check-digit.js` | 12 / 12 | 12 / 12 pass | 12 / 12 pass |
 | `checksum/complement.js` | 8 / 8 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
-| `checksum/constant-weight.js` | 4 / 4 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `checksum/constant-weight.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'ConstantWeightCodeInstance.Result') |
 | `checksum/crc.js` | 60 / 60 | 60 / 60 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `checksum/cusip-checksum.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | `checksum/damm.js` | 3 / 3 | 3 / 3 pass | does not build: E0606: casting `&std::cmp::Ordering` as `i32` is invalid |
@@ -377,7 +377,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `checksum/modulo.js` | 9 / 9 | 9 / 9 pass | does not build: E0606: casting `&std::cmp::Ordering` as `i32` is invalid |
 | `checksum/nmea-0183.js` | 3 / 3 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
 | `checksum/npi-checksum.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'a collection passed on that no variable holds' cannot be expressed in Rust profile 'rust2024' (in the function 'NPIChecksumInstance.Result') |
-| `checksum/parity.js` | 12 / 12 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `checksum/parity.js` | 12 / 12 | 12 / 12 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `checksum/planet-checksum.js` | 3 / 3 | 3 / 3 pass | does not build: E0606: casting `&std::cmp::Ordering` as `i32` is invalid |
 | `checksum/postnet-checksum.js` | 3 / 3 | 3 / 3 pass | does not build: E0606: casting `&std::cmp::Ordering` as `i32` is invalid |
 | `checksum/sedol-checksum.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
@@ -389,7 +389,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `checksum/verhoeff.js` | 3 / 3 | 3 / 3 pass | does not build: E0606: casting `&std::cmp::Ordering` as `i32` is invalid |
 | `checksum/vin-checksum.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
 | `checksum/xor-checksum.js` | 3 / 3 | refused: PLY1102: 'int32 where bigint is expected' is not supported yet | refused: PLY1102: 'int32 where bigint is expected' is not supported yet |
-| `classical/affine.js` | 3 / 3 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `classical/affine.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'AffineCipherInstance.set_key') |
 | `classical/al-kindi-frequency.js` | 2 / 2 | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet |
 | `classical/autokey.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | `classical/bazeries.js` | 3 / 3 | refused: PLY1102: 'replace with a regular expression' is not supported yet | refused: PLY1102: 'replace with a regular expression' is not supported yet |
@@ -415,17 +415,17 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `classical/trifid.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | `classical/twosquare.js` | 2 / 2 | refused: PLY1101: parameter 'data' of 'TwoSquareInstance.Feed' has no supported JSDoc type | refused: PLY1101: parameter 'data' of 'TwoSquareInstance.Feed' has no supported JSDoc type |
 | `classical/vigenere.js` | 5 / 5 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
-| `compression/ace-archiver.js` | 4 / 4 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/ace-archiver.js` | 4 / 4 | 4 / 4 pass | refused: PLY0102: 'readHuffmanTree': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/adaptive-huffman.js` | 7 / 7 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
-| `compression/ans.js` | 9 / 9 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `compression/ans.js` | 9 / 9 | refused: PLY1102: 'tail.reverse() on a list' is not supported yet | refused: PLY1102: 'tail.reverse() on a list' is not supported yet |
 | `compression/aplib.js` | 5 / 5 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
-| `compression/arithmetic.js` | 4 / 4 | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet |
-| `compression/arj.js` | 4 / 4 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
-| `compression/balz.js` | 6 / 6 | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet |
+| `compression/arithmetic.js` | 4 / 4 | 4 / 4 pass | 4 / 4 pass |
+| `compression/arj.js` | 4 / 4 | refused: PLY1102: 'float64\|null where int32 is expected' is not supported yet | refused: PLY1102: 'float64\|null where int32 is expected' is not supported yet |
+| `compression/balz.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'a global with a computed first value' cannot be expressed in Rust profile 'rust2024' (in the global 'TABLE_MASK') |
 | `compression/bcj-arm-thumb.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
 | `compression/bcj-arm.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
 | `compression/bcj-arm64.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
-| `compression/bcj-ia64.js` | 2 / 2 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `compression/bcj-ia64.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
 | `compression/bcj-powerpc.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
 | `compression/bcj-riscv.js` | 5 / 5 | 5 / 5 pass | 5 / 5 pass |
 | `compression/bcj-sparc.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
@@ -435,15 +435,15 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/brieflz.js` | 8 / 8 | refused: PLY1102: 'a call of Array(256).fill' is not supported yet | refused: PLY1102: 'a call of Array(256).fill' is not supported yet |
 | `compression/brotli-dictionary.data.js` | 0 / 0 (registers no algorithm) | refused: PLY1102: 'string where float64 is expected' is not supported yet | refused: PLY1102: 'string where float64 is expected' is not supported yet |
 | `compression/brotli.js` | 8 / 8 | refused: PLY1102: 'the module 'BrotliDictionary' as a value' is not supported yet | refused: PLY1102: 'the module 'BrotliDictionary' as a value' is not supported yet |
-| `compression/bsc.js` | 5 / 5 | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet |
-| `compression/bwt-advanced.js` | 6 / 6 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `compression/bsc.js` | 5 / 5 | 5 / 5 pass | refused: PLY0102: 'sortRotations': rust has no form yet for a statement inside an expression that does not run first in its statement |
+| `compression/bwt-advanced.js` | 6 / 6 | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
 | `compression/bwt.js` | 6 / 6 | refused: PLY1102: 'a callback of Array.from that returns float64 where uint8 is expected' is not supported yet | refused: PLY1102: 'a callback of Array.from that returns float64 where uint8 is expected' is not supported yet |
 | `compression/bzip2.js` | 6 / 6 | refused: PLY1101: parameter 'inUse' of 'MoveToFront.encode' has no supported JSDoc type | refused: PLY1101: parameter 'inUse' of 'MoveToFront.encode' has no supported JSDoc type |
 | `compression/cmix.js` | 4 / 4 | refused: PLY1102: 'a static accessor' is not supported yet | refused: PLY1102: 'a static accessor' is not supported yet |
 | `compression/crush.js` | 6 / 6 | 6 / 6 pass | refused: PLY0102: 'CrushInstance._findAllMatches': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/csc.js` | 4 / 4 | refused: PLY1102: 'a static accessor' is not supported yet | refused: PLY1102: 'a static accessor' is not supported yet |
 | `compression/ctw-willems.js` | 7 / 7 | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
-| `compression/ctw.js` | 8 / 8 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
+| `compression/ctw.js` | 8 / 8 | 8 / 8 pass | refused: PLY0102: 'CTWInstance.decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/deflate-simple.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'a global array of the type i32[] without a first value of a known length' cannot be expressed in Rust profile 'rust2024' (in the global 'POW2') |
 | `compression/deflate.js` | 3 / 3 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
 | `compression/deflate64.js` | 3 / 3 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
@@ -451,7 +451,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/delta.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
 | `compression/density.js` | 6 / 6 | 6 / 6 pass | 6 / 6 pass |
 | `compression/dmc.js` | 3 / 3 | 3 / 3 pass | refused: PLY0102: 'DMCInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
-| `compression/dna-compression.js` | 4 / 4 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
+| `compression/dna-compression.js` | 4 / 4 | 4 / 4 pass | 4 / 4 pass |
 | `compression/doublespace.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'a global with a computed first value' cannot be expressed in Rust profile 'rust2024' (in the global 'HASH_SIZE') |
 | `compression/dpcm.js` | 4 / 4 | 4 / 4 pass | 4 / 4 pass |
 | `compression/drivespace.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'a global with a computed first value' cannot be expressed in Rust profile 'rust2024' (in the global 'HASH_SIZE') |
@@ -462,13 +462,13 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/exp-golomb.js` | 7 / 7 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
 | `compression/fastlz.js` | 6 / 6 | 6 / 6 pass | refused: PLY0102: 'FastLZInstance._outputLiterals': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/fibonacci.js` | 8 / 8 | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet |
-| `compression/fse.js` | 10 / 10 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `compression/fse.js` | 10 / 10 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `compression/golomb-bitstream.js` | 5 / 5 | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet |
 | `compression/golomb.js` | 9 / 9 | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet |
 | `compression/huffman-code-lengths.data.js` | 0 / 0 (registers no algorithm) | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'the parameter 'leafWeight' and a new array in one variable' cannot be expressed in Rust profile 'rust2024' (in the function 'sortLeaves') |
-| `compression/huffman.js` | 2 / 2 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `compression/huffman.js` | 2 / 2 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `compression/ibm842.js` | 5 / 5 | refused: PLY1102: 'boolean where float64 is expected' is not supported yet | refused: PLY1102: 'boolean where float64 is expected' is not supported yet |
-| `compression/implode.js` | 5 / 5 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/implode.js` | 5 / 5 | refused: PLY1102: 'USE_LITERAL_TREE' is not supported yet | refused: PLY1102: 'USE_LITERAL_TREE' is not supported yet |
 | `compression/levenshtein-coding.js` | 4 / 4 | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet |
 | `compression/lizard.js` | 5 / 5 | 5 / 5 pass | refused: PLY0102: 'LizardInstance._decompressBlock': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/lz4-frame.js` | 7 / 7 | 7 / 7 pass | refused: PLY0102: 'decompressBlock': rust has no form yet for a statement inside an expression that does not run first in its statement |
@@ -479,18 +479,18 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/lzap.js` | 7 / 7 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
 | `compression/lzav.js` | 5 / 5 | 5 / 5 pass | refused: PLY0102: 'LZAVInstance._findMatch': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/lzf.js` | 11 / 11 | 11 / 11 pass | refused: PLY0102: 'LZFInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
-| `compression/lzfse.js` | 7 / 7 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/lzfse.js` | 7 / 7 | refused: PLY1102: 'a call of statesForSymbol[decTable.symbol[state]].push' is not supported yet | refused: PLY1102: 'a call of statesForSymbol[decTable.symbol[state]].push' is not supported yet |
 | `compression/lzfx.js` | 6 / 6 | 6 / 6 pass | refused: PLY0102: 'LZFXInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/lzg.js` | 9 / 9 | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
-| `compression/lzh.js` | 8 / 8 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
-| `compression/lzham.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `compression/lzh.js` | 8 / 8 | refused: PLY1102: 'a call of symbolsByLength[len].push' is not supported yet | refused: PLY1102: 'a call of symbolsByLength[len].push' is not supported yet |
+| `compression/lzham.js` | 5 / 5 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `compression/lzjb.js` | 6 / 6 | 6 / 6 pass | refused: PLY0102: 'LZJBInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/lzma.js` | 9 / 9 | refused: PLY1102: 'the property LC of Algorithm, which it does not have' is not supported yet | refused: PLY1102: 'the property LC of Algorithm, which it does not have' is not supported yet |
 | `compression/lzmat.js` | 6 / 6 | 6 / 6 pass | refused: PLY0102: 'LZMATInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
-| `compression/lzms.js` | 6 / 6 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/lzms.js` | 6 / 6 | refused: PLY0100: ill-typed IR in 'LzmsDecompressor.Decompress': the arguments of the call of '$step1' do not match its parameters | refused: PLY0100: ill-typed IR in 'LzmsDecompressor.Decompress': the arguments of the call of '$step1' do not match its parameters |
 | `compression/lzmw.js` | 7 / 7 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
 | `compression/lzo.js` | 4 / 4 | refused: PLY1102: 'an array of the length a list of number' is not supported yet | refused: PLY1102: 'an array of the length a list of number' is not supported yet |
-| `compression/lzp.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `compression/lzp.js` | 5 / 5 | 5 / 5 pass | refused: PLY0102: 'LZPInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/lzrle.js` | 3 / 3 | 3 / 3 pass | refused: PLY0102: 'LZRLEInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/lzrw1.js` | 4 / 4 | 4 / 4 pass | refused: PLY0102: 'LZRW1Instance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/lzrw3.js` | 8 / 8 | refused: PLY1102: 'pending.shift of a list' is not supported yet | refused: PLY1102: 'pending.shift of a list' is not supported yet |
@@ -500,9 +500,9 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/lzvn.js` | 9 / 9 | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
 | `compression/lzw.js` | 6 / 6 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
 | `compression/lzwl.js` | 6 / 6 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
-| `compression/lzx.js` | 8 / 8 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/lzx.js` | 8 / 8 | refused: PLY1102: 'sortedFreq.shift of a list' is not supported yet | refused: PLY1102: 'sortedFreq.shift of a list' is not supported yet |
 | `compression/mcm.js` | 4 / 4 | refused: PLY1102: 'a static accessor' is not supported yet | refused: PLY1102: 'a static accessor' is not supported yet |
-| `compression/ms-lzh.js` | 8 / 8 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/ms-lzh.js` | 8 / 8 | refused: PLY1102: 'a call of this.symbolsByLength[len].push' is not supported yet | refused: PLY1102: 'a call of this.symbolsByLength[len].push' is not supported yet |
 | `compression/mtf.js` | 7 / 7 | refused: PLY1102: 'alphabet.unshift(symbol) on a list' is not supported yet | refused: PLY1102: 'alphabet.unshift(symbol) on a list' is not supported yet |
 | `compression/neural-compression.js` | 4 / 4 | refused: PLY1102: 'an initializer that calls buildSquashTable, which reads or writes a variable of the module' is not supported yet | refused: PLY1102: 'an initializer that calls buildSquashTable, which reads or writes a variable of the module' is not supported yet |
 | `compression/nrv2d.js` | 3 / 3 | 3 / 3 pass | refused: PLY0102: 'NRV2DInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
@@ -516,15 +516,15 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/ppmd.js` | 4 / 4 | refused: PLY1101: parameter 'excluded' of 'PpmdContext.buildCodingTable' has no supported JSDoc type | refused: PLY1101: parameter 'excluded' of 'PpmdContext.buildCodingTable' has no supported JSDoc type |
 | `compression/quantum.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'a variable that names a field's array where the function touches the field otherwise while it lives' cannot be expressed in Rust profile 'rust2024' (in the function 'AdaptiveModel.update') |
 | `compression/quicklz.js` | 8 / 8 | refused: PLY1102: 'pending.shift of a list' is not supported yet | refused: PLY1102: 'pending.shift of a list' is not supported yet |
-| `compression/range-coding.js` | 7 / 7 | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet |
+| `compression/range-coding.js` | 7 / 7 | 7 / 7 pass | refused: PLY0102: 'RangeCodingInstance.decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/rans.js` | 9 / 9 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
-| `compression/rar.js` | 4 / 4 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
-| `compression/rar5.js` | 7 / 7 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/rar.js` | 4 / 4 | 4 / 4 pass | refused: PLY0102: 'readTableLengths': rust has no form yet for a statement inside an expression that does not run first in its statement |
+| `compression/rar5.js` | 7 / 7 | refused: PLY1102: 'boolean where float64 is expected' is not supported yet | refused: PLY1102: 'boolean where float64 is expected' is not supported yet |
 | `compression/reduce.js` | 5 / 5 | 5 / 5 pass | refused: PLY0102: 'ReduceInstance._dleDecode': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/repair.js` | 4 / 4 | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet |
 | `compression/rle.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
 | `compression/rolz.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'an array of the form Collection' cannot be expressed in Rust profile 'rust2024' (in the function 'ROLZInstance.compress') |
-| `compression/rzip.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `compression/rzip.js` | 7 / 7 | refused: PLY1102: 'boolean where float64 is expected' is not supported yet | refused: PLY1102: 'boolean where float64 is expected' is not supported yet |
 | `compression/salvador.js` | 4 / 4 | refused: PLY1102: 'INVERT_MODE' is not supported yet | refused: PLY1102: 'INVERT_MODE' is not supported yet |
 | `compression/sequitur.js` | 8 / 8 | refused: PLY1102: 'this.referrers.length = this.referrers.length - 1, a length other than 0' is not supported yet | refused: PLY1102: 'this.referrers.length = this.referrers.length - 1, a length other than 0' is not supported yet |
 | `compression/shannon-fano.js` | 3 / 3 | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet |
@@ -537,12 +537,12 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/tunstall.js` | 4 / 4 | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet |
 | `compression/ucl.js` | 6 / 6 | 6 / 6 pass | refused: PLY0102: 'UCLInstance._decompress': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/unary.js` | 4 / 4 | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet | refused: PLY1102: 'new OpCodes._BitStream' is not supported yet |
-| `compression/xpress.js` | 3 / 3 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/xpress.js` | 3 / 3 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `compression/xz-lzma2.js` | 7 / 7 | refused: PLY1102: '& on bigint and number' is not supported yet | refused: PLY1102: '& on bigint and number' is not supported yet |
-| `compression/zling.js` | 6 / 6 | refused: PLY1102: 'float64[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'float64[] where uint8[] is expected' is not supported yet |
+| `compression/zling.js` | 6 / 6 | 6 / 6 pass | refused: PLY0102: 'ZlingLz.decode': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `compression/zopfli.js` | 3 / 3 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
-| `compression/zpaq.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `compression/zstd.js` | 6 / 6 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
+| `compression/zpaq.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'an array of the form Collection' cannot be expressed in Rust profile 'rust2024' (in the function 'ContextMixingModel.update') |
+| `compression/zstd.js` | 6 / 6 | refused: PLY1102: 'float64[] list where int32[] list is expected' is not supported yet | refused: PLY1102: 'float64[] list where int32[] list is expected' is not supported yet |
 | `compression/zx0.js` | 4 / 4 | refused: PLY1102: 'INVERT_MODE' is not supported yet | refused: PLY1102: 'INVERT_MODE' is not supported yet |
 | `crypto/aeswrap.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `crypto/aeswrappad.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
@@ -550,114 +550,114 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `crypto/ariawrappad.js` | 2 / 2 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `crypto/camelliawrap.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `crypto/camelliawrappad.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `crypto/cryptoprowrap.js` | 1 / 1 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `crypto/cryptoprowrap.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `crypto/desedewrap.js` | 1 / 1 | refused: PLY1105: '_subKeys' holds both TripleDESSubKeys and { k1, k2, k3 } | refused: PLY1105: '_subKeys' holds both TripleDESSubKeys and { k1, k2, k3 } |
 | `crypto/gost28147wrap.js` | 1 / 1 | refused: PLY1102: 'the accessor key of the type uint8[] over a field of the type float64' is not supported yet | refused: PLY1102: 'the accessor key of the type uint8[] over a field of the type float64' is not supported yet |
 | `crypto/kalynawrap.js` | 4 / 4 | refused: PLY1102: 'the accessor blockSize of the type int32 over a field of the type float64\|null' is not supported yet | refused: PLY1102: 'the accessor blockSize of the type int32 over a field of the type float64\|null' is not supported yet |
 | `crypto/rfc3211wrap.js` | 2 / 2 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
 | `crypto/seedwrap.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `crypto/seedwrappad.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `ecc/2d-parity.js` | 4 / 4 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
-| `ecc/alamouti-code.js` | 8 / 8 | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet |
-| `ecc/algebraic-geometry-code.js` | 8 / 8 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `ecc/2d-parity.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TwoDParityInstance.ctor') |
+| `ecc/alamouti-code.js` | 8 / 8 | 8 / 8 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `ecc/algebraic-geometry-code.js` | 8 / 8 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/bacon-shor-code.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `ecc/batched-sparse-code.js` | 4 / 4 | refused: PLY1102: 'a call of performance.now' is not supported yet | refused: PLY1102: 'a call of performance.now' is not supported yet |
 | `ecc/bch-code.js` | 3 / 3 | refused: PLY1102: 'syndrome.join of a list' is not supported yet | refused: PLY1102: 'syndrome.join of a list' is not supported yet |
 | `ecc/bch.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `ecc/berger-code.js` | 8 / 8 | 8 / 8 pass | refused: PLY1550: 'a variable that names a field's array where the function touches the field otherwise while it lives' cannot be expressed in Rust profile 'rust2024' (in the function 'BergerCodeInstance.Result') |
-| `ecc/bicycle-code.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `ecc/bicycle-code.js` | 4 / 4 | refused: PLY1102: 'a call of A[i].concat' is not supported yet | refused: PLY1102: 'a call of A[i].concat' is not supported yet |
 | `ecc/biorthogonal-code.js` | 4 / 4 | refused: PLY1102: 'Algorithm where BiorthogonalCodeAlgorithm is expected' is not supported yet | refused: PLY1102: 'Algorithm where BiorthogonalCodeAlgorithm is expected' is not supported yet |
 | `ecc/cat-code.js` | 9 / 9 | refused: PLY1102: 'float64 list where float64 list list is expected' is not supported yet | refused: PLY1102: 'float64 list where float64 list list is expected' is not supported yet |
 | `ecc/color-code.js` | 2 / 2 | refused: PLY1102: 'int32[] list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'int32[] list where uint8[] list is expected' is not supported yet |
 | `ecc/concatenated.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'ConcatenatedCodeInstance.ctor') |
 | `ecc/constant-weight-balanced.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'ConstantWeightCodeInstance.Result') |
-| `ecc/convolutional-viterbi.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
-| `ecc/cortex-code.js` | 3 / 3 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| `ecc/css-quantum-code.js` | 2 / 2 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| `ecc/dna-storage-code.js` | 6 / 6 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| `ecc/dual-hamming.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/convolutional-viterbi.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
+| `ecc/cortex-code.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array a shared list holds written in place' cannot be expressed in Rust profile 'rust2024' (in the function 'CortexCodeInstance._createSparseMatrix') |
+| `ecc/css-quantum-code.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'CSSQuantumCodeInstance.ctor') |
+| `ecc/dna-storage-code.js` | 6 / 6 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
+| `ecc/dual-hamming.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/even-weight-code.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'EvenWeightCodeInstance.ctor') |
-| `ecc/expander-code.js` | 4 / 4 | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet |
+| `ecc/expander-code.js` | 4 / 4 | refused: PLY1102: 'a call of row.push' is not supported yet | refused: PLY1102: 'a call of row.push' is not supported yet |
 | `ecc/extended-golay.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'ExtendedGolayInstance.Result') |
-| `ecc/extended-self-dual.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/extended-self-dual.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'ExtendedSelfDualInstance.Result') |
 | `ecc/fire-code.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'FireCodeInstance.ctor') |
-| `ecc/folded-reed-solomon.js` | 5 / 5 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/folded-reed-solomon.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'FoldedReedSolomonInstance.Result') |
 | `ecc/fountain-foundation.data.js` | 0 / 0 (registers no algorithm) | refused: PLY1102: 'a call of OpCodes.And32' is not supported yet | refused: PLY1102: 'a call of OpCodes.And32' is not supported yet |
-| `ecc/gabidulin-code.js` | 6 / 6 | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet |
+| `ecc/gabidulin-code.js` | 6 / 6 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/gkp-code.js` | 10 / 10 | 10 / 10 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'GKPCodeInstance.Result') |
 | `ecc/golay.js` | 4 / 4 | refused: PLY0100: ill-typed IR in 'GolayCodeInstance._decode': a conversion from u32? to i32 with the contract Wrap | refused: PLY0100: ill-typed IR in 'GolayCodeInstance._decode': a conversion from u32? to i32 with the contract Wrap |
 | `ecc/goppa-code.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'GoppaCodeInstance.Result') |
-| `ecc/hadamard-code.js` | 4 / 4 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
-| `ecc/hamming.js` | 7 / 7 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
-| `ecc/hermitian-code.js` | 6 / 6 | refused: PLY1102: 'uint32 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where float64 list is expected' is not supported yet |
+| `ecc/hadamard-code.js` | 4 / 4 | refused: PLY1102: 'Algorithm where HadamardCodeAlgorithm is expected' is not supported yet | refused: PLY1102: 'Algorithm where HadamardCodeAlgorithm is expected' is not supported yet |
+| `ecc/hamming.js` | 7 / 7 | refused: PLY1102: 'uint32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8 list is expected' is not supported yet |
+| `ecc/hermitian-code.js` | 6 / 6 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/hsiao-code.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'HsiaoCodeInstance.Result') |
 | `ecc/interleaver.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'InterleaverInstance.ctor') |
 | `ecc/justesen-code.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'JustesenCodeInstance.ctor') |
-| `ecc/kerdock-code.js` | 4 / 4 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
+| `ecc/kerdock-code.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/ldpc.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'LDPCInstance.Result') |
 | `ecc/levenshtein-code.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'LevenshteinCodeInstance.ctor') |
 | `ecc/lexicographic-code.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
-| `ecc/locally-recoverable-code.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/locally-recoverable-code.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'LocallyRecoverableCodeInstance.Result') |
 | `ecc/lrc-pyramid-code.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'LRCPyramidCodeInstance.Result') |
 | `ecc/lt-codes.js` | 2 / 2 | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet |
 | `ecc/luby-transform-enhanced.js` | 3 / 3 | refused: PLY1102: 'a call of columns.indexOf' is not supported yet | refused: PLY1102: 'a call of columns.indexOf' is not supported yet |
-| `ecc/multi-edge-ldpc.js` | 5 / 5 | refused: PLY1102: 'float64 list where uint32[] list is expected' is not supported yet | refused: PLY1102: 'float64 list where uint32[] list is expected' is not supported yet |
+| `ecc/multi-edge-ldpc.js` | 5 / 5 | refused: PLY1102: 'float64 list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'float64 list where uint8[] list is expected' is not supported yet |
 | `ecc/nordstrom-robinson.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/online-code.js` | 4 / 4 | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet |
-| `ecc/parvaresh-vardy-code.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/parvaresh-vardy-code.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
 | `ecc/plotkin-code.js` | 14 / 14 | refused: PLY1102: 'Algorithm where PlotkinCodeAlgorithm is expected' is not supported yet | refused: PLY1102: 'Algorithm where PlotkinCodeAlgorithm is expected' is not supported yet |
-| `ecc/polar-code.js` | 5 / 5 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
-| `ecc/preparata-code.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/polar-code.js` | 5 / 5 | refused: PLY1102: 'null as a condition' is not supported yet | refused: PLY1102: 'null as a condition' is not supported yet |
+| `ecc/preparata-code.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/product-code.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'ProductCodeInstance.Result') |
-| `ecc/protograph-ldpc.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/protograph-ldpc.js` | 4 / 4 | 0 / 4 pass; Protograph LDPC Code #1: CreateInstance threw IndexOutOfRangeException: Index was outside the bounds of the array. | refused: PLY1550: 'an array a shared list holds written in place' cannot be expressed in Rust profile 'rust2024' (in the function 'ProtographLDPCInstance.expandProtograph') |
 | `ecc/quadratic-residue-code.js` | 4 / 4 | refused: PLY1102: 'validPrimes.join of a list' is not supported yet | refused: PLY1102: 'validPrimes.join of a list' is not supported yet |
 | `ecc/quantum-ldpc.js` | 2 / 2 | refused: PLY1102: 'int32[] list where uint32[] list is expected' is not supported yet | refused: PLY1102: 'int32[] list where uint32[] list is expected' is not supported yet |
 | `ecc/raptor-codes.js` | 2 / 2 | refused: PLY1102: 'a call of columns.indexOf' is not supported yet | refused: PLY1102: 'a call of columns.indexOf' is not supported yet |
 | `ecc/raptor-enhanced.js` | 3 / 3 | refused: PLY1102: 'a call of columns.indexOf' is not supported yet | refused: PLY1102: 'a call of columns.indexOf' is not supported yet |
 | `ecc/raptorq-codes.js` | 2 / 2 | refused: PLY1102: 'a call of columns.indexOf' is not supported yet | refused: PLY1102: 'a call of columns.indexOf' is not supported yet |
 | `ecc/reed-muller.js` | 3 / 3 | refused: PLY1102: 'Algorithm where ReedMullerAlgorithm is expected' is not supported yet | refused: PLY1102: 'Algorithm where ReedMullerAlgorithm is expected' is not supported yet |
-| `ecc/reed-solomon.js` | 3 / 3 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| `ecc/repeat-accumulate-code.js` | 5 / 5 | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet |
+| `ecc/reed-solomon.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'ReedSolomonInstance.Result') |
+| `ecc/repeat-accumulate-code.js` | 5 / 5 | 0 / 5 pass; Repeat-Accumulate Code #1: Result threw IndexOutOfRangeException: Index was outside the bounds of the array. | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'RepeatAccumulateCodeInstance.ctor') |
 | `ecc/repetition-code.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'RepetitionCodeInstance.ctor') |
 | `ecc/repetition.js` | 4 / 4 | 4 / 4 pass | 4 / 4 pass |
 | `ecc/secded.js` | 4 / 4 | refused: PLY1102: 'a destructuring declaration' is not supported yet | refused: PLY1102: 'a destructuring declaration' is not supported yet |
 | `ecc/simplex-code.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/single-parity-check.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'SingleParityCheckInstance.ctor') |
-| `ecc/singleton-bound-code.js` | 5 / 5 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| `ecc/space-time-block-code.js` | 0 / 8 | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet |
-| `ecc/spatially-coupled-ldpc.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/singleton-bound-code.js` | 5 / 5 | refused: PLY1102: 'surviving.length = this.k, a length other than 0' is not supported yet | refused: PLY1102: 'surviving.length = this.k, a length other than 0' is not supported yet |
+| `ecc/space-time-block-code.js` | 0 / 8 | translated; no known-answer test a translation can be checked on | refused: PLY0102: 'SpaceTimeBlockCodeInstance.Result': rust has no form yet for a statement inside an expression that does not run first in its statement |
+| `ecc/spatially-coupled-ldpc.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'one array shared by the variables 'row' and 'row'' cannot be expressed in Rust profile 'rust2024' (in the function 'SpatiallyCoupledLDPCInstance.buildCoupledParityMatrix') |
 | `ecc/spinal-code.js` | 4 / 4 | refused: PLY1102: 'candidates.splice(this.maxBubbles) on a list' is not supported yet | refused: PLY1102: 'candidates.splice(this.maxBubbles) on a list' is not supported yet |
 | `ecc/stabilizer-quantum-code.js` | 3 / 3 | refused: PLY1102: 'NO_ERROR_5_1_3' is not supported yet | refused: PLY1102: 'NO_ERROR_5_1_3' is not supported yet |
 | `ecc/surface-code.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TopologicalSurfaceCodeInstance.ctor') |
-| `ecc/tail-biting-convolutional.js` | 4 / 4 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `ecc/ternary-golay.js` | 4 / 4 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `ecc/tail-biting-convolutional.js` | 4 / 4 | refused: PLY1102: 'float64[] where float64 list is expected' is not supported yet | refused: PLY1102: 'float64[] where float64 list is expected' is not supported yet |
+| `ecc/ternary-golay.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'TernaryGolayInstance.Result') |
 | `ecc/tornado-code.js` | 4 / 4 | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet | refused: PLY1102: 'int32[] where int32 list is expected' is not supported yet |
 | `ecc/trellis-coded-modulation.js` | 4 / 4 | refused: PLY1102: 'float64 list list where TrellisTransition list list is expected' is not supported yet | refused: PLY1102: 'float64 list list where TrellisTransition list list is expected' is not supported yet |
 | `ecc/triple-modular-redundancy.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TripleModularRedundancyInstance.ctor') |
-| `ecc/turbo-code.js` | 4 / 4 | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet |
+| `ecc/turbo-code.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TurboCodeInstance.ctor') |
 | `ecc/varshamov-tenengolts.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'VarshamovTenengoltsInstance.Result') |
-| `ecc/wozencraft-ensemble.js` | 4 / 4 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `ecc/wozencraft-ensemble.js` | 4 / 4 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
 | `ecc/zigzag-code.js` | 5 / 5 | 0 / 5 pass; Zigzag Code #1: Result threw IndexOutOfRangeException: Index was outside the bounds of the array. | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'ZigzagCodeInstance.ctor') |
 | `encoding/atbash.js` | 3 / 3 | 3 / 3 pass | 0 / 3 pass; Atbash Cipher #1: the translation of AtbashCipherInstance has no property 'key' to set |
 | `encoding/base16.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'Base16Instance.ctor') |
-| `encoding/base32.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `encoding/base32.js` | 7 / 7 | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet |
 | `encoding/base58.js` | 7 / 7 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
 | `encoding/base62.js` | 6 / 6 | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet |
-| `encoding/base64.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `encoding/base64.js` | 7 / 7 | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet |
 | `encoding/base85.js` | 9 / 9 | 9 / 9 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'Base85Instance.ctor') |
 | `encoding/base91.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'Base91Instance.ctor') |
-| `encoding/baudot.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `encoding/binhex.js` | 2 / 2 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `encoding/bubblebabble.js` | 6 / 6 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `encoding/baudot.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'BaudotInstance.ctor') |
+| `encoding/binhex.js` | 2 / 2 | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet |
+| `encoding/bubblebabble.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'BubbleBabbleInstance.ctor') |
 | `encoding/koremutake.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'KoremutakeAlgorithm.ctor') |
 | `encoding/manchester.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'ManchesterInstance.ctor') |
 | `encoding/morse.js` | 5 / 5 | refused: PLY0100: ill-typed IR in 'MorseAlgorithm.init': an array of strings is created without its elements, which no string could be | refused: PLY0100: ill-typed IR in 'MorseAlgorithm.init': an array of strings is created without its elements, which no string could be |
-| `encoding/pem.js` | 2 / 2 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `encoding/pem.js` | 2 / 2 | refused: PLY1102: 'replace with a regular expression' is not supported yet | refused: PLY1102: 'replace with a regular expression' is not supported yet |
 | `encoding/rot.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'ROTInstance.ctor') |
 | `encoding/uuencode.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'UUEncodeInstance.ctor') |
-| `encoding/xxencode.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `encoding/xxencode.js` | 7 / 7 | refused: PLY1102: 'charCodeAt of an operand with an effect, which its translation reads twice' is not supported yet | refused: PLY1102: 'charCodeAt of an operand with an effect, which its translation reads twice' is not supported yet |
 | `encoding/yenc.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'YEncInstance.ctor') |
-| `encoding/z85.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `encoding/z85.js` | 4 / 4 | refused: PLY0100: ill-typed IR in 'Z85Instance.encode': GreaterOrEqual is applied to u32 and i32 | refused: PLY0100: ill-typed IR in 'Z85Instance.encode': GreaterOrEqual is applied to u32 and i32 |
 | `hash/ascon-hash.js` | 21 / 21 | refused: PLY1102: 'uint32 list where uint32[] is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint32[] is expected' is not supported yet |
 | `hash/blake.js` | 11 / 11 | refused: PLY1102: 'an initializer that calls generateTBL512, which reads or writes a variable of the module' is not supported yet | refused: PLY1102: 'an initializer that calls generateTBL512, which reads or writes a variable of the module' is not supported yet |
 | `hash/blake2.js` | 16 / 16 | refused: PLY1102: 'BigInt of string' is not supported yet | refused: PLY1102: 'BigInt of string' is not supported yet |
@@ -684,10 +684,10 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `hash/hamsi.js` | 24 / 24 | refused: PLY1105: 'test' holds both { text, uri, variant, input, expected } and { text, uri, variant, input, expected } | refused: PLY1105: 'test' holds both { text, uri, variant, input, expected } and { text, uri, variant, input, expected } |
 | `hash/haraka.js` | 2 / 2 | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
 | `hash/haval.js` | 19 / 19 | refused: PLY1102: 'an array of the length a list of number' is not supported yet | refused: PLY1102: 'an array of the length a list of number' is not supported yet |
-| `hash/highway-hash.js` | 24 / 24 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `hash/highway-hash.js` | 24 / 24 | 24 / 24 pass | refused: PLY0102: 'HighwayHashState.copyFrom': rust has no form yet for a statement inside an expression that does not run first in its statement |
 | `hash/isap-hash.js` | 6 / 6 | refused: PLY1102: 'uint32 list where uint32[] is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint32[] is expected' is not supported yet |
 | `hash/jh.js` | 28 / 28 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `hash/kangaroo.js` | 21 / 21 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `hash/kangaroo.js` | 21 / 21 | refused: PLY1102: 'fill on bigint[]' is not supported yet | refused: PLY1102: 'fill on bigint[]' is not supported yet |
 | `hash/keccak.js` | 16 / 16 | refused: PLY1102: 'replace with a regular expression' is not supported yet | refused: PLY1102: 'replace with a regular expression' is not supported yet |
 | `hash/knot-hash.js` | 36 / 36 | 36 / 36 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `hash/kupyna.js` | 12 / 12 | 12 / 12 pass | refused: PLY0102: 'KupynaInstanceBase.processBlock': rust has no form yet for a statement inside an expression that does not run first in its statement |
@@ -719,33 +719,33 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `hash/whirlpool.js` | 10 / 10 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
 | `hash/xoodyak-hash.js` | 10 / 10 | 10 / 10 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `hash/xxhash.js` | 17 / 17 | 17 / 17 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `hash/xxhash3.js` | 30 / 30 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `hash/xxhash3.js` | 30 / 30 | refused: PLY1102: 'uint64[] where bigint[] is expected' is not supported yet | refused: PLY1102: 'uint64[] where bigint[] is expected' is not supported yet |
 | `hash/xxhash32.js` | 16 / 16 | 16 / 16 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `kdf/argon2.js` | 9 / 9 | refused: PLY1102: 'BigInt of string' is not supported yet | refused: PLY1102: 'BigInt of string' is not supported yet |
 | `kdf/balloon.js` | 9 / 9 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `kdf/bcrypt-pbkdf.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `kdf/bcrypt-pbkdf.js` | 7 / 7 | refused: PLY1102: 'a call of salt.concat' is not supported yet | refused: PLY1102: 'a call of salt.concat' is not supported yet |
 | `kdf/bcrypt.js` | 15 / 15 | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet |
-| `kdf/concat-kdf.js` | 6 / 6 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `kdf/hkdf.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `kdf/kdf1.js` | 10 / 10 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `kdf/kdf2.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `kdf/concat-kdf.js` | 6 / 6 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `kdf/hkdf.js` | 3 / 3 | refused: PLY1102: 'uint8[] where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64 list is expected' is not supported yet |
+| `kdf/kdf1.js` | 10 / 10 | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet |
+| `kdf/kdf2.js` | 3 / 3 | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet |
 | `kdf/pbkdf1.js` | 11 / 11 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `kdf/pbkdf2.js` | 8 / 8 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
 | `kdf/scrypt.js` | 3 / 3 | refused: PLY1102: 'typeof of module, whose kind is not known' is not supported yet | refused: PLY1102: 'typeof of module, whose kind is not known' is not supported yet |
 | `kdf/sp800-108-counter.js` | 10 / 10 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
 | `kdf/sp800-108-feedback.js` | 6 / 6 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
 | `kdf/sp800-108-pipeline.js` | 6 / 6 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
-| `kdf/sp800-56a.js` | 15 / 15 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `kdf/sp800-56a.js` | 15 / 15 | refused: PLY1102: '&& on uint8[] and boolean' is not supported yet | refused: PLY1102: '&& on uint8[] and boolean' is not supported yet |
 | `kdf/sp800-56c.js` | 3 / 3 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
 | `kdf/tls-prf.js` | 18 / 18 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
-| `kdf/x963kdf.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `kdf/x963kdf.js` | 7 / 7 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `mac/blake2bmac.js` | 9 / 9 | refused: PLY1102: 'BigInt of string' is not supported yet | refused: PLY1102: 'BigInt of string' is not supported yet |
 | `mac/blake3mac.js` | 9 / 9 | refused: PLY1102: 'float64 list where uint32[] list is expected' is not supported yet | refused: PLY1102: 'float64 list where uint32[] list is expected' is not supported yet |
-| `mac/cbcmac.js` | 4 / 4 | 0 / 4 pass; CBC-MAC #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'IAlgorithmInstance.ctor') |
+| `mac/cbcmac.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'IAlgorithmInstance.ctor') |
 | `mac/cfbmac.js` | 2 / 2 | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
 | `mac/cmac.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `mac/dmac.js` | 1 / 1 | refused: PLY1102: 'IAlgorithmInstance where IBlockCipherInstance is expected' is not supported yet | refused: PLY1102: 'IAlgorithmInstance where IBlockCipherInstance is expected' is not supported yet |
-| `mac/dstu7624mac.js` | 1 / 1 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `mac/dstu7624mac.js` | 1 / 1 | refused: PLY1102: 'bigint list list where uint64[] list is expected' is not supported yet | refused: PLY1102: 'bigint list list where uint64[] list is expected' is not supported yet |
 | `mac/f9.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `mac/gmac.js` | 5 / 5 | refused: PLY1102: 'typeof of module, whose kind is not known' is not supported yet | refused: PLY1102: 'typeof of module, whose kind is not known' is not supported yet |
 | `mac/gost28147mac.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
@@ -760,9 +760,9 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `mac/siphash128.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `mac/skeinmac512.js` | 9 / 9 | refused: PLY1102: 'int64[] where bigint[] is expected' is not supported yet | refused: PLY1102: 'int64[] where bigint[] is expected' is not supported yet |
 | `mac/ttmac.js` | 8 / 8 | refused: PLY1102: 'the value of this.buffer.splice(0, BLOCK_SIZE)' is not supported yet | refused: PLY1102: 'the value of this.buffer.splice(0, BLOCK_SIZE)' is not supported yet |
-| `mac/vmac.js` | 16 / 16 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `mac/vmac.js` | 16 / 16 | 16 / 16 pass | refused: PLY1550: 'a global of the type bigint' cannot be expressed in Rust profile 'rust2024' (in the global 'P127') |
 | `mac/vmpcmac.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `mac/x919-mac.js` | 6 / 6 | 0 / 6 pass; X9.19-MAC #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'IAlgorithmInstance.ctor') |
+| `mac/x919-mac.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'IAlgorithmInstance.ctor') |
 | `mac/xcbc.js` | 5 / 5 | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
 | `mac/zuc128mac.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `modes/cbc.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
@@ -777,7 +777,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `modes/eee.js` | 0 / 3 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/eme.js` | 0 / 1 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/f8.js` | 0 / 1 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TestCase.ctor') |
-| `modes/ffx.js` | 0 / 5 | refused: PLY1102: 'uint8 list where int32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where int32 list is expected' is not supported yet |
+| `modes/ffx.js` | 0 / 5 | refused: PLY1102: '** on bigint and bigint' is not supported yet | refused: PLY1102: '** on bigint and bigint' is not supported yet |
 | `modes/fpe.js` | 0 / 5 | refused: PLY1102: 'string list where string[] is expected' is not supported yet | refused: PLY1102: 'string list where string[] is expected' is not supported yet |
 | `modes/gcm-siv.js` | 0 / 8 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `modes/gcm.js` | 0 / 5 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
@@ -789,9 +789,9 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `modes/ofb.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TestCase.ctor') |
 | `modes/pcbc.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/siv.js` | 0 / 2 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
-| `modes/xex.js` | 0 / 1 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
+| `modes/xex.js` | 0 / 1 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'IsNull' cannot be expressed in Rust profile 'rust2024' (in the function 'IAlgorithmInstance.Feed') |
 | `modes/xts.js` | 0 / 5 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `padding/ansi-x923.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `padding/ansi-x923.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `padding/bit-padding.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `padding/iso10126.js` | 1 / 1 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
 | `padding/iso7816-4.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
@@ -799,18 +799,18 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `padding/oaep.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `padding/oneandzeros.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `padding/pkcs.js` | 8 / 8 | 8 / 8 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `padding/pss.js` | 2 / 2 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
+| `padding/pss.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `padding/random.js` | 1 / 1 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
 | `padding/zero.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `permutation/simpira-v2.js` | 6 / 6 | refused: PLY1102: 'float64[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'float64[] where uint8[] is expected' is not supported yet |
 | `pqc/ml-kem.js` | 2 / 2 | refused: PLY1102: 'ML_KEM_512' is not supported yet | refused: PLY1102: 'ML_KEM_512' is not supported yet |
-| `random/acrng.js` | 6 / 6 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/ars.js` | 3 / 3 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| `random/biski64.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/acrng.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/ars.js` | 3 / 3 | 0 / 3 pass; ARS (AES-based Random Stream) #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/biski64.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/blum-micali.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/blumblumshub.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/chacha.js` | 8 / 8 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
-| `random/cmwc.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/chacha.js` | 8 / 8 | refused: PLY1102: '++ of the field _counter of the type bigint' is not supported yet | refused: PLY1102: '++ of the field _counter of the type bigint' is not supported yet |
+| `random/cmwc.js` | 5 / 5 | does not build: CS0136: Eine lokale Variable oder ein Parameter namens "value" kann in diesem Bereich nicht deklariert werden, da der Name in einem einschließenden lokalen Bereich zur Definition einer lokalen Variablen oder eines Parameters verwendet wird. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/combined-lcg.js` | 5 / 5 | refused: PLY1102: 'Object.freeze of CombinationModes' is not supported yet | refused: PLY1102: 'Object.freeze of CombinationModes' is not supported yet |
 | `random/dsfmt.js` | 3 / 3 | refused: PLY1102: 'new ArrayBuffer' is not supported yet | refused: PLY1102: 'new ArrayBuffer' is not supported yet |
 | `random/fcsr.js` | 7 / 7 | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet |
@@ -822,30 +822,30 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `random/kiss.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/knuth-b.js` | 3 / 3 | 0 / 3 pass; Knuth-B #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/lagged-fibonacci.js` | 5 / 5 | refused: PLY1102: 'toLowerCase, which is case mapping' is not supported yet | refused: PLY1102: 'toLowerCase, which is case mapping' is not supported yet |
-| `random/lcg.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/lcg.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/lehmer.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/lehmer128.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/lehmer64.js` | 4 / 4 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
-| `random/lfib4.js` | 5 / 5 | refused: PLY1102: 'uint8[] where uint32[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint32[] is expected' is not supported yet |
+| `random/lfib4.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/lfsr.js` | 7 / 7 | refused: PLY1102: 'concat of uint8[] with uint8[] or null' is not supported yet | refused: PLY1102: 'concat of uint8[] with uint8[] or null' is not supported yet |
 | `random/lfsr113.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/lfsr258.js` | 6 / 6 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
+| `random/lfsr258.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/lfsr88.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/mersenne-twister-64.js` | 3 / 3 | refused: PLY1102: 'float64 list where uint8[] is expected' is not supported yet | refused: PLY1102: 'float64 list where uint8[] is expected' is not supported yet |
 | `random/mersenne-twister.js` | 3 / 3 | 0 / 3 pass; Mersenne Twister (MT19937) #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'an array of the form Collection' cannot be expressed in Rust profile 'rust2024' (in the function 'ConcatArrays') |
 | `random/middle-square.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/mixmax.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/mlcg.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/mixmax.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/mlcg.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/mrg32k3a.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'an array of the form Collection' cannot be expressed in Rust profile 'rust2024' (in the function 'ConcatArrays') |
-| `random/msws.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/msws.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/mulberry32.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/mwc.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/mwc256.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/mwc256.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/mwc64x.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/pcg-rxs-m-xs.js` | 2 / 2 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/pcg-rxs-m-xs.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/pcg-xsh-rs.js` | 2 / 2 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/pcg-xsl-rr.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/pcg.js` | 1 / 1 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/pcg.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/pcg64-dxsm.js` | 1 / 1 | refused: PLY1102: 'a call of stateBytes.unshift' is not supported yet | refused: PLY1102: 'a call of stateBytes.unshift' is not supported yet |
 | `random/philox.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/ran0.js` | 5 / 5 | refused: PLY1102: 'new ArrayBuffer' is not supported yet | refused: PLY1102: 'new ArrayBuffer' is not supported yet |
@@ -854,45 +854,45 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `random/ran3.js` | 4 / 4 | refused: PLY1102: 'new ArrayBuffer' is not supported yet | refused: PLY1102: 'new ArrayBuffer' is not supported yet |
 | `random/ranlux.js` | 4 / 4 | refused: PLY0100: ill-typed IR in 'LUXURY_LEVELS': the initializer holds a IrNew, which is not static | refused: PLY0100: ill-typed IR in 'LUXURY_LEVELS': the initializer holds a IrNew, which is not static |
 | `random/ranlux24.js` | 4 / 4 | 0 / 4 pass; RANLUX24 #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | 0 / 4 pass; RANLUX24 #1: the translation panicked: IntegerOverflow: TryFromIntError(PosOverflow) |
-| `random/ranlux48.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/ranlux48.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'a collection held by two variables' cannot be expressed in Rust profile 'rust2024' (in the function 'Ranlux48Instance.Result') |
 | `random/ranshi.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/romu.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/romuduo.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/romumono.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/romuquad.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/romu.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/romuduo.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/romumono.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/romuquad.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/self-shrinking-generator.js` | 5 / 5 | refused: PLY1105: '_state' holds both bigint and uint8[] | refused: PLY1105: '_state' holds both bigint and uint8[] |
 | `random/sfc.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/sfc64.js` | 6 / 6 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/sfc64.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/sfmt.js` | 2 / 2 | 0 / 2 pass; SFMT-19937 (SIMD-oriented Fast Mersenne Twister) #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'a global with a computed first value' cannot be expressed in Rust profile 'rust2024' (in the global 'N') |
-| `random/shioi128.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/shioi128.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/shishua.js` | 3 / 3 | refused: PLY1102: 'int64[] where bigint[] is expected' is not supported yet | refused: PLY1102: 'int64[] where bigint[] is expected' is not supported yet |
 | `random/splitmix32.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/splitmix64.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/splitmix64.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/squares.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/swb.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/swb.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/tea-prng.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/threefry.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/threefry.js` | 3 / 3 | 1 / 3 pass; Threefry2x64-20 #2: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/tinymt.js` | 3 / 3 | 0 / 3 pass; TinyMT (Tiny Mersenne Twister) #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'an array of the form Collection' cannot be expressed in Rust profile 'rust2024' (in the function 'ConcatArrays') |
 | `random/well.js` | 4 / 4 | 0 / 4 pass; WELL512a #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/wichmann-hill.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/wyrand.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/wichmann-hill.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/wyrand.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xor4096.js` | 5 / 5 | 0 / 5 pass; XOR4096 #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/xoroshiro128plus.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/xoroshiro128plusplus.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/xoroshiro128starstar.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/xoroshiro256plusplus.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/xoroshiro256starstar.js` | 4 / 4 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/xoroshiro128plus.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/xoroshiro128plusplus.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/xoroshiro128starstar.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/xoroshiro256plusplus.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/xoroshiro256starstar.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xorshift-plus.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xorshift-star.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xorshift.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/xorshift1024star.js` | 6 / 6 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/xorshift1024star.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xorshift32.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/xorshift64.js` | 5 / 5 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/xorshift64.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xorwow.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/xoshiro-plusplus.js` | 7 / 7 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/xoshiro-plusplus.js` | 7 / 7 | 7 / 7 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xoshiro128starstar.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `random/xoshiro256plus.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `random/xoshiro256starstar.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `random/xoshiro256plus.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `random/xoshiro256starstar.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/xxhash32.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `random/yarrow.js` | 1 / 1 | refused: PLY1102: 'the accessor key of the type uint8 list over a field of the type float64' is not supported yet | refused: PLY1102: 'the accessor key of the type uint8 list over a field of the type float64' is not supported yet |
 | `special/3way.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TestCase.ctor') |
@@ -902,12 +902,12 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `special/gimli.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
 | `special/hotp.js` | 5 / 5 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
 | `special/rc2wrap.js` | 1 / 1 | refused: PLY1102: 'the accessor effectiveBits of the type int32 over a field of the type float64\|null' is not supported yet | refused: PLY1102: 'the accessor effectiveBits of the type int32 over a field of the type float64\|null' is not supported yet |
-| `special/shamir-secret-sharing.js` | 2 / 2 | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet |
+| `special/shamir-secret-sharing.js` | 2 / 2 | refused: PLY1102: 'Math.random' is not supported yet | refused: PLY1102: 'Math.random' is not supported yet |
 | `special/time-lock-puzzle.js` | 1 / 1 | refused: PLY1102: 'Math.random' is not supported yet | refused: PLY1102: 'Math.random' is not supported yet |
 | `special/totp.js` | 5 / 5 | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet | refused: PLY1102: 'the accessor hashFunction of the type string over a field of the type any value' is not supported yet |
 | `special/xchacha20-poly1305.js` | 2 / 2 | refused: PLY1102: 'the value of msg.splice(0, blockSize)' is not supported yet | refused: PLY1102: 'the value of msg.splice(0, blockSize)' is not supported yet |
-| `stream/a5.js` | 5 / 5 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
-| `stream/achterbahn.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint32 list is expected' is not supported yet |
+| `stream/a5.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `stream/achterbahn.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `stream/acorn.js` | 3 / 3 | 0 / 3 pass; ACORN-128 #1: Result threw OverflowException: Arithmetic operation resulted in an overflow. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/aegis-128.js` | 2 / 2 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `stream/aes-gcm-siv.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
@@ -918,20 +918,20 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `stream/darkcrypt-a5.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-chacha8.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-cryptmt3.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `stream/darkcrypt-decim.js` | 3 / 3 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
-| `stream/darkcrypt-dicing.js` | 3 / 3 | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
+| `stream/darkcrypt-decim.js` | 3 / 3 | refused: PLY1102: 'lfsr.shift() on a list' is not supported yet | refused: PLY1102: 'lfsr.shift() on a list' is not supported yet |
+| `stream/darkcrypt-dicing.js` | 3 / 3 | refused: PLY1102: 'uint32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8 list is expected' is not supported yet |
 | `stream/darkcrypt-dragon.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-edon80.js` | 3 / 3 | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
 | `stream/darkcrypt-ffcsr.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-fubuki.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `stream/darkcrypt-hermes.js` | 3 / 3 | refused: PLY1102: 'float64 where int32 is expected' is not supported yet | refused: PLY1102: 'float64 where int32 is expected' is not supported yet |
 | `stream/darkcrypt-isaac.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `stream/darkcrypt-konton.js` | 2 / 2 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `stream/darkcrypt-konton.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-lex2.js` | 3 / 3 | 0 / 3 pass; LEX2 (DarkCrypt) #1: System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation. | refused: PLY1550: 'a global array of the type u8[] without a first value of a known length' cannot be expressed in Rust profile 'rust2024' (in the global 'SBOX') |
 | `stream/darkcrypt-lili.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `stream/darkcrypt-lili2.js` | 3 / 3 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
+| `stream/darkcrypt-lili2.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-mdc.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `stream/darkcrypt-mickey.js` | 3 / 3 | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
+| `stream/darkcrypt-mickey.js` | 3 / 3 | refused: PLY1102: 'uint32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8 list is expected' is not supported yet |
 | `stream/darkcrypt-mir.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'a global of the type bigint' cannot be expressed in Rust profile 'rust2024' (in the global 'MASK64') |
 | `stream/darkcrypt-moustique.js` | 6 / 6 | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32 list where uint8 list is expected' is not supported yet |
 | `stream/darkcrypt-nls2.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
@@ -960,7 +960,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `stream/darkcrypt-wake.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-wg.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-yamb.js` | 3 / 3 | refused: PLY1102: 'a call of this._keystreamBuffer.shift' is not supported yet | refused: PLY1102: 'a call of this._keystreamBuffer.shift' is not supported yet |
-| `stream/darkcrypt-zkcrypt3.js` | 2 / 2 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `stream/darkcrypt-zkcrypt3.js` | 2 / 2 | refused: PLY1102: 'an assignment inside an expression' is not supported yet | refused: PLY1102: 'an assignment inside an expression' is not supported yet |
 | `stream/dragon.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/e0.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/e2.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
@@ -983,13 +983,13 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `stream/salsa20.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/seal.js` | 3 / 3 | refused: PLY1102: 'concat of TestCaseLiteral[] where TestCase list is joined' is not supported yet | refused: PLY1102: 'concat of TestCaseLiteral[] where TestCase list is joined' is not supported yet |
 | `stream/shrinking-generator.js` | 3 / 3 | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet |
-| `stream/snow3g.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
+| `stream/snow3g.js` | 4 / 4 | refused: PLY1102: 'SNOW3GAlgorithm.S1' is not supported yet | refused: PLY1102: 'SNOW3GAlgorithm.S1' is not supported yet |
 | `stream/sober128.js` | 4 / 4 | refused: PLY1105: 'iv' holds both a list of number and uint8[] | refused: PLY1105: 'iv' holds both a list of number and uint8[] |
 | `stream/sosemanuk.js` | 1 / 1 | refused: PLY1102: 'SOSEMANUKAlgorithm.SBOX' is not supported yet | refused: PLY1102: 'SOSEMANUKAlgorithm.SBOX' is not supported yet |
 | `stream/spritz.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/trivium.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/tsc-4.js` | 2 / 2 | refused: PLY1102: 'a switch on number' is not supported yet | refused: PLY1102: 'a switch on number' is not supported yet |
-| `stream/vest.js` | 27 / 27 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
+| `stream/vest.js` | 27 / 27 | refused: PLY1102: 'this.keystream.shift of a list' is not supported yet | refused: PLY1102: 'this.keystream.shift of a list' is not supported yet |
 | `stream/vmpc.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/vmpcksa3.js` | 6 / 6 | 6 / 6 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/wake.js` | 2 / 2 | refused: PLY1102: 'the property isBigEndian of Algorithm, which it does not have' is not supported yet | refused: PLY1102: 'the property isBigEndian of Algorithm, which it does not have' is not supported yet |

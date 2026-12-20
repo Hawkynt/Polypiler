@@ -24,9 +24,9 @@ internal sealed partial class TypeInference {
       // parseInt of a short text of proven digits is a whole double (#1413).
       case CallExpression call when this.IsGlobal(call, "parseInt") && this.ParsedRange(call) is { } range:
         return range;
-      // Number of a BigInt is the nearest double.
+      // Number of a BigInt is the nearest double; of one proven a 32-bit integer - masked, BigInt.asUintN(32, x) - that integer, exactly (#2430).
       case CallExpression { Arguments: [var big] } call when this.IsGlobal(call, "Number") && this.Of(big).Kind == JsKind.BigInt:
-        return JsType.F64;
+        return this.BigRange(big) is var (low, high) && low >= int.MinValue && high <= uint.MaxValue ? JsType.Integer(low, high) : JsType.F64;
       case CallExpression call when this.IsGlobal(call, "Number") || this.IsGlobal(call, "parseFloat") || this.IsGlobal(call, "parseInt"):
         return call.Arguments.Count > 0 && this.Of(call.Arguments[0]).Kind == JsKind.String ? JsType.F64 : null;
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "toString" or "toFixed" or "toPrecision" or "toExponential" or "toLocaleString" } } callee }
@@ -34,6 +34,23 @@ internal sealed partial class TypeInference {
         return JsType.String;
       default:
         return null;
+    }
+  }
+
+  /// <summary>
+  /// The range of a <c>BigInt</c>, or <see langword="null"/> for one without a bound (#2430): <c>x &amp; m</c> of a mask
+  /// <c>m &gt;= 0</c> is from 0 to <c>m</c> whatever <c>x</c> is, <c>BigInt.asUintN(w, x)</c> from 0 to 2^w - 1 and
+  /// <c>asIntN</c> from -2^(w-1) to 2^(w-1) - 1; any other one has the range its type has.
+  /// </summary>
+  private (System.Int128 Low, System.Int128 High)? BigRange(Expression big) {
+    switch (big) {
+      case BinaryExpression { Operator: Acornima.Operator.BitwiseAnd } masked when (masked.Left as BigIntLiteral ?? masked.Right as BigIntLiteral) is { Value: var mask } && mask >= 0 && mask <= ulong.MaxValue:
+        return (0, (System.Int128)(ulong)mask);
+      case CallExpression { Arguments: [NumericLiteral { Value: >= 1 and <= 64 and var width }, _] } call when width == System.Math.Floor(width) && this.Names.Builtin(call) is "BigInt.asUintN" or "BigInt.asIntN" && call.Callee is MemberExpression { Property: Identifier { Name: var cut } }:
+        var bits = (int)width;
+        return cut == "asUintN" ? (0, (System.Int128.One << bits) - 1) : (-(System.Int128.One << (bits - 1)), (System.Int128.One << (bits - 1)) - 1);
+      default:
+        return this.Of(big) is { IsUnbounded: false, Low: var low, High: var high } ? (low, high) : null;
     }
   }
 

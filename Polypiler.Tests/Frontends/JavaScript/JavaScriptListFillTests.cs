@@ -52,4 +52,15 @@ public sealed class JavaScriptListFillTests {
     Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'a.fill(0, 1) on a list' is not supported yet"));
   }
 
+  /// <summary>
+  /// Equivalence class and boundaries (#2429): <c>new Array(n).fill(v)</c> of a BigInt without a bound fills element by element,
+  /// as a span views numbers only; an empty array and arrays of one and of several elements.
+  /// </summary>
+  [TestCase(0, 0.0)]
+  [TestCase(1, 427.0)]
+  [TestCase(4, 1708.0)]
+  public void FillOfAnArrayOfBigInts_StoresEveryElement(int n, double expected)
+    => Check(Imported("export function f(n) { const a = new Array(n).fill(3n); for (let i = 0; i < a.length; i++) { for (let k = 0; k < 5; k++) a[i] = a[i] * a[i] * 1000003n; } let s = 0n; for (let i = 0; i < a.length; i++) s += a[i] % 1000n; return Number(s); }"), n, expected);
+
+
 }
