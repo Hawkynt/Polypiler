@@ -251,7 +251,7 @@ public static partial class PowerBasicEmitter {
         case IrUnaryOp.NegateChecked when type.Kind == IrTypeKind.I32:
           return this.CallHelper(PowerBasicHelpers.Check32, new PbUnary("-", operand));
         default:
-          return this.Inexpressible($"'{unary.Op}' of '{type}'");
+          return this.Inexpressible($"{unary.Op} of {type}");
       }
     }
 
@@ -319,7 +319,7 @@ public static partial class PowerBasicEmitter {
       if (type.IsWord)
         return this.IntegerBinary(binary);
 
-      return this.Inexpressible($"'{binary.Op}' of '{type}'");
+      return this.Inexpressible($"{binary.Op} of {type}");
     }
 
     /// <summary>A floating-point operation: a comparison as it is, an arithmetic result kept in a temporary of its type, which rounds it.</summary>
@@ -331,7 +331,7 @@ public static partial class PowerBasicEmitter {
 
       var symbol = binary.Op == IrBinaryOp.Divide ? "/" : Arithmetic(binary.Op);
       if (symbol is null)
-        return this.Inexpressible($"'{binary.Op}' of '{type}'");
+        return this.Inexpressible($"{binary.Op} of {type}");
 
       return this.Kept(type, new PbBinary(operands[0], symbol, operands[1]));
     }
@@ -450,7 +450,7 @@ public static partial class PowerBasicEmitter {
       if (from.IsFloat && IsInteger(to))
         return this.FromFloat(to, value, convert.Contract);
       if (!IsInteger(from) || !IsInteger(to))
-        return this.Inexpressible($"the conversion of '{from}' to '{to}'");
+        return this.Inexpressible($"the conversion of {from} to {to}");
 
       var fits = IrOperators.Minimum(to) <= IrOperators.Minimum(from) && IrOperators.Maximum(from) <= IrOperators.Maximum(to);
       if (fits && IsNarrow(from) && value is not PbInteger) {

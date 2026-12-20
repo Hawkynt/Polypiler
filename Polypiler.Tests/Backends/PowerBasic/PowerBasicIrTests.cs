@@ -76,9 +76,9 @@ public sealed class PowerBasicIrTests {
   [Test]
   public void Binary_WhatPowerBasicHasNoOperatorOf_IsRefused() {
     var (a, b) = (new IrLocal("a", IrType.F64), new IrLocal("b", IrType.F64));
-    Assert.That(Problems(Returning(IrType.F64, [a, b], new IrBinary(IrBinaryOp.Remainder, Ref(a), Ref(b)))), Does.Contain("PLY1251: ''Remainder' of 'f64''"));
+    Assert.That(Problems(Returning(IrType.F64, [a, b], new IrBinary(IrBinaryOp.Remainder, Ref(a), Ref(b)))), Does.Contain("PLY1251: 'Remainder of f64' cannot be expressed"));
     var (s, n) = (new IrLocal("s", IrType.I64), new IrLocal("n", IrType.I32));
-    Assert.That(Problems(Returning(IrType.I64, [s, n], new IrBinary(IrBinaryOp.ShiftLeft, Ref(s), Ref(n)))), Does.Contain("PLY1251: ''ShiftLeft' of 'i64''"));
+    Assert.That(Problems(Returning(IrType.I64, [s, n], new IrBinary(IrBinaryOp.ShiftLeft, Ref(s), Ref(n)))), Does.Contain("PLY1251: 'ShiftLeft of i64' cannot be expressed"));
   }
 
   [TestCase(-1, "PlyDiv32&(a, -1)")]
@@ -100,7 +100,7 @@ public sealed class PowerBasicIrTests {
   public void Unary_FoldsTheNegationOfAFloatLiteral_AndRefusesWhatItHasNoFormOf() {
     Assert.That(Emitted(Returning(IrType.F64, [], new IrUnary(IrUnaryOp.Negate, F64(2.5)))), Does.Contain("F# = -2.5#"));
     var s = new IrLocal("s", IrType.I64);
-    Assert.That(Problems(Returning(IrType.I64, [s], new IrUnary(IrUnaryOp.Negate, Ref(s)))), Does.Contain("PLY1251: ''Negate' of 'i64''"));
+    Assert.That(Problems(Returning(IrType.I64, [s], new IrUnary(IrUnaryOp.Negate, Ref(s)))), Does.Contain("PLY1251: 'Negate of i64' cannot be expressed"));
   }
 
   [TestCase("f64", "f32", IrConversion.Wrap, "tmp = a")]
@@ -129,7 +129,7 @@ public sealed class PowerBasicIrTests {
   [Test]
   public void Convert_OfA64BitInteger_IsRefused() {
     var s = new IrLocal("s", IrType.I64);
-    Assert.That(Problems(Returning(IrType.I32, [s], new IrConvert(IrType.I32, Ref(s), IrConversion.Wrap))), Does.Contain("the conversion of 'i64' to 'i32'"));
+    Assert.That(Problems(Returning(IrType.I32, [s], new IrConvert(IrType.I32, Ref(s), IrConversion.Wrap))), Does.Contain("'the conversion of i64 to i32' cannot be expressed"));
   }
 
   [TestCase("bool", 1, "F% = -1")]
