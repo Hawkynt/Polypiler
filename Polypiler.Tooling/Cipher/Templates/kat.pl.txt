@@ -92,7 +92,8 @@ sub raw_number {
 }
 
 # A recorded value as the translation holds it: numbers as numbers, booleans as 1 and 0, byte arrays
-# and lists as array references, texts as strings, BigInts as Math::BigInt, null and undefined as undef.
+# and lists as array references, texts as strings, BigInts as perl integers below 10^18 and as
+# Math::BigInt beyond, null and undefined as undef.
 sub value {
     my ($recorded) = @_;
     my $kind = $recorded->{t} // '';
@@ -100,8 +101,11 @@ sub value {
     return $recorded->{v} ? 1 : 0 if $kind eq 'bool';
     return $recorded->{v} if $kind eq 'string';
     return raw_number($recorded->{v}) + 0 if $kind eq 'number';
-    # A BigInt is the translation's arbitrary-precision integer, a Math::BigInt, whatever its magnitude.
-    return Math::BigInt->new($recorded->{v}) if $kind eq 'bigint';
+    # A BigInt is held as the translation holds it: a perl integer while it fits, a Math::BigInt beyond.
+    if ($kind eq 'bigint') {
+        my $big = Math::BigInt->new($recorded->{v});
+        return $big->length() < 19 ? 0 + $recorded->{v} : $big;
+    }
     return [map { hex } unpack('(A2)*', $recorded->{v})] if $kind eq 'bytes';
     return [map { raw_number($_) + 0 } @{$recorded->{v}}] if $kind eq 'typed';
     return [map { ref($_) eq 'HASH' ? value($_) : raw_number($_) + 0 } @{$recorded->{v}}] if $kind eq 'array';

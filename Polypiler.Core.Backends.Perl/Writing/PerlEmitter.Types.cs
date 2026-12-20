@@ -16,10 +16,6 @@ public static partial class PerlEmitter {
         return "undef";
       if (type.Representation == IrType.Bool)
         return "0";
-      if (type.IsBigInt) {
-        this._usesBigInt = true;
-        return "Math::BigInt->bzero()";
-      }
       if (type.IsFloat)
         return "0.0";
       if (type.IsInteger)

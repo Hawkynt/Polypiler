@@ -353,6 +353,9 @@ public sealed class PerlEcmaOperationsTests {
     BigInteger big = BigInteger.Pow(2, 70) + 5;
     var module = new IrModule("Bigs", [
       Function("mul", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), R(b)))),
+      Function("plus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("exclusive", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Xor, R(a), R(b)))),
+      Function("small", IrType.BigInt, [], new IrReturn(Bin(IrBinaryOp.Add, new IrBigConst(-7), new IrBigConst(long.MaxValue)))),
       Function("sum", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, Bin(IrBinaryOp.Add, R(a), R(b)), new IrBigConst(big)))),
       Function("div", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Divide, R(a), R(b)))),
       Function("rem", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), R(b)))),
@@ -395,6 +398,52 @@ public sealed class PerlEcmaOperationsTests {
       is(Bigs::to_f64(B('9007199254740993')), '9.00719925474099e+15', 'to a float');
       is(Bigs::from_f64(-2.5), '-2', 'from a float truncates');
       dies(sub { Bigs::from_f64(9**9**9) }, '.', 'from infinity');
+      sub plain { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: a Math::BigInt\n" if ref $got; }
+      sub big { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: no Math::BigInt\n" unless ref $got; }
+      plain(Bigs::mul(3, 4), '12', 'a small product stays native');
+      big(Bigs::mul(4611686018427387904, 4), '18446744073709551616', 'a product beyond 64 bits');
+      big(Bigs::mul(-3037000500, 3037000500), '-9223372037000250000', 'a negative product beyond 64 bits');
+      plain(Bigs::plus(9223372036854775806, 1), '9223372036854775807', 'the largest sum that fits');
+      plain(Bigs::plus(9223372036854775807, 1), '9223372036854775808', 'a sum beyond 2^63 is an unsigned integer');
+      big(Bigs::plus(18446744073709551615, 1), '18446744073709551616', 'a sum beyond 2^64');
+      big(Bigs::plus(-9223372036854775807, -2), '-9223372036854775809', 'a sum below');
+      plain(Bigs::plus(B('18446744073709551616'), B('-18446744073709551615')), '1', 'a Math::BigInt that fits again');
+      plain(Bigs::plus(B('5'), 6), '11', 'a small Math::BigInt and a plain value');
+      plain(Bigs::sum(B('1180591620717411303429'), 0), '0', 'a constant beyond 64 bits cancelled');
+      plain(Bigs::small(), '9223372036854775800', 'constants that fit are plain');
+      plain(Bigs::bits(-6, 3), '-7', 'native bitwise');
+      plain(Bigs::shl(1, 62), '4611686018427387904', 'a shift that fits');
+      plain(Bigs::shl(1, 63), '9223372036854775808', 'a shift to 2^63');
+      big(Bigs::shl(1, 64), '18446744073709551616', 'a shift beyond');
+      big(Bigs::shl(-1, 70), '-1180591620717411303424', 'a long shift');
+      plain(Bigs::shr(-5, 1), '-3', 'a native shift right floors');
+      plain(Bigs::shr(-5, 80), '-1', 'a long shift right of a negative number');
+      plain(Bigs::shr(5, 80), '0', 'a long shift right');
+      plain(Bigs::div(-7, 2), '-3', 'a native division truncates');
+      plain(Bigs::rem(-7, 2), '-1', 'a native remainder');
+      plain(Bigs::div(-9223372036854775807 - 1, -1), '9223372036854775808', 'the one quotient beyond 2^63');
+      plain(Bigs::div(18446744073709551615, 5), '3689348814741910323', 'an unsigned quotient');
+      dies(sub { Bigs::rem(5, 0) }, 'DivideByZero', 'a native division by zero');
+      plain(Bigs::neg(5), '-5', 'a native negation');
+      plain(Bigs::neg(-9223372036854775807 - 1), '9223372036854775808', 'the negation of the smallest');
+      big(Bigs::neg(18446744073709551615), '-18446744073709551615', 'the negation of an unsigned integer');
+      big(Bigs::complement(9223372036854775808), '-9223372036854775809', 'the complement of 2^63');
+      big(Bigs::exclusive(-1, 9223372036854775808), '-9223372036854775809', 'xor of a negative and 2^63');
+      plain(Bigs::exclusive(-1, 5), '-6', 'xor of a negative and a positive');
+      plain(Bigs::exclusive(-1, -6), '5', 'xor of two negatives');
+      plain(Bigs::exclusive(18446744073709551615, 1), '18446744073709551614', 'xor of unsigned integers');
+      big(Bigs::bits(-1, 18446744073709551615), '-18446744073709551616', 'and, or and xor of -1 and 2^64 - 1');
+      is(Bigs::to_u64(18446744073709551615), '18446744073709551615', 'u64 of 2^64 - 1');
+      is(Bigs::to_i8(18446744073709551615), '-1', 'i8 of 2^64 - 1');
+      plain(Bigs::complement(5), '-6', 'a native complement');
+      is(Bigs::to_u64(-1), '18446744073709551615', 'u64 of a native -1');
+      is(Bigs::to_i8(200), '-56', 'i8 of a native 200');
+      dies(sub { Bigs::to_i8_trap(128) }, 'Overflow', 'a native value out of i8');
+      is(Bigs::to_i8_trap(-128), '-128', 'a native value in i8');
+      is(Bigs::to_f64(9007199254740993), '9.00719925474099e+15', 'a native value to a float');
+      plain(Bigs::from_f64(-2.5), '-2', 'a float in 64 bits');
+      plain(Bigs::from_f64(1e19), '10000000000000000000', 'a float below 2^64');
+      big(Bigs::from_f64(1e20), '100000000000000000000', 'a float beyond');
       """);
   }
 
@@ -407,8 +456,8 @@ public sealed class PerlEcmaOperationsTests {
       Function("TestTwice", IrType.Void, [], new IrExprStmt(new IrCall("twice", IrType.BigInt, [new IrBigConst(BigInteger.Pow(2, 64))])), new IrReturn(null))
     ]);
     var files = EmitAll(module, options: new PerlEmitOptions { TestFunctions = new HashSet<string> { "TestTwice" } });
-    Assert.That(files[0].Content, Does.Contain("my $_ply_big_0 = Math::BigInt->new('2');"));
-    Assert.That(files[1].Content, Does.Contain("use Math::BigInt ();\nmy $_ply_big_0 = Math::BigInt->new('2');\nmy $_ply_big_1 = Math::BigInt->new('18446744073709551616');\n"), files[1].Content);
+    Assert.That(files[0].Content, Does.Not.Contain("$_ply_big_"), "a constant that fits 64 bits is a plain integer");
+    Assert.That(files[1].Content, Does.Contain("use Math::BigInt ();\nmy $_ply_big_0 = Math::BigInt->new('18446744073709551616');\n"), files[1].Content);
   }
 
   /// <summary>

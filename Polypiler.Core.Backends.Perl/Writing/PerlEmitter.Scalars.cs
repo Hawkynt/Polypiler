@@ -127,7 +127,7 @@ public static partial class PerlEmitter {
     private string EmitUnary(IrUnary unary) {
       var operand = this.EmitExpr(unary.Operand);
       if (unary.Type.IsBigInt)
-        return unary.Op == IrUnaryOp.BitNot ? $"(~({operand}))" : $"(-({operand}))";
+        return this.EmitBigUnary(unary.Op, operand);
       var type = unary.Type.Integral;
       return unary.Op switch {
         IrUnaryOp.LogicalNot => $"(({operand}) ? 0 : 1)",
@@ -398,6 +398,8 @@ public static partial class PerlEmitter {
       var delta = step.Increment ? "+" : "-";
       var one = type.IsFloat ? "1.0" : "1";
       string nextExpr(string cur) {
+        if (type.IsBigInt)
+          return $"{this.HelperCall(step.Increment ? PerlHelpers.BigAdd : PerlHelpers.BigSubtract)}({cur}, 1)";
         if (type.IsFloat)
           return this.RoundFloat(type, $"({cur} {delta} {one})");
         if (step.Trap) {
@@ -550,7 +552,7 @@ public static partial class PerlEmitter {
         case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma: {
           var argType = intrinsic.Arguments[0].Type;
           if (argType.IsBigInt)
-            return $"({args[0]})->bstr()";
+            return $"{this.HelperCall(PerlHelpers.BigText)}({args[0]})";
           if (argType.IsFloat) {
             var dotnet = intrinsic.Op == IrIntrinsicOp.FormatDotNet ? "1" : "0";
             var isF32 = argType.Representation == IrType.F32 ? "1" : "0";

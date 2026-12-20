@@ -49,6 +49,17 @@ internal static class PerlHelpers {
   public const string BigShift = "_ply_big_shift";
   public const string BigToInteger = "_ply_big_to_integer";
   public const string FloatToBig = "_ply_float_to_big";
+  public const string BigNormal = "_ply_bi_norm";
+  public const string BigAdd = "_ply_bi_add";
+  public const string BigSubtract = "_ply_bi_sub";
+  public const string BigMultiply = "_ply_bi_mul";
+  public const string BigAnd = "_ply_bi_and";
+  public const string BigOr = "_ply_bi_or";
+  public const string BigXor = "_ply_bi_xor";
+  public const string BigNegate = "_ply_bi_neg";
+  public const string BigNot = "_ply_bi_not";
+  public const string BigText = "_ply_bi_str";
+  public const string BigToFloat = "_ply_bi_to_f64";
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
@@ -61,6 +72,7 @@ internal static class PerlHelpers {
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
+    BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform
   ];
 
@@ -520,27 +532,160 @@ internal static class PerlHelpers {
           return $negative ? '-' . $text : $text;
       }
       """,
+    [BigNormal] = """
+      sub _ply_bi_norm {
+          my ($value) = @_;
+          return $value if $value->length() > 20 || $value < -9223372036854775807 || $value > 18446744073709551615;
+          return 0 + $value->bstr();
+      }
+      """,
+    [BigAdd] = """
+      sub _ply_bi_add {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              my $sum = $left + $right;
+              return $sum if $sum > -9223372036854775808 && $sum < 18446744073709549568;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) + $right);
+      }
+      """,
+    [BigSubtract] = """
+      sub _ply_bi_sub {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              my $difference = $left - $right;
+              return $difference if $difference > -9223372036854775808 && $difference < 18446744073709549568;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) - $right);
+      }
+      """,
+    [BigMultiply] = """
+      sub _ply_bi_mul {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              my $product = $left * $right;
+              return $product if $product > -9223372036854775808 && $product < 18446744073709549568;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) * $right);
+      }
+      """,
+    [BigAnd] = """
+      sub _ply_bi_and {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              return $left & $right unless $left < 0 && $right < 0;
+              use integer;
+              return $left & $right;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) & $right);
+      }
+      """,
+    [BigOr] = """
+      sub _ply_bi_or {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              return $left | $right unless $left < 0 || $right < 0;
+              use integer;
+              return $left | $right;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) | $right);
+      }
+      """,
+    [BigXor] = """
+      sub _ply_bi_xor {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              return $left ^ $right unless ($left < 0) != ($right < 0);
+              if ($left <= 9223372036854775807 && $right <= 9223372036854775807) {
+                  use integer;
+                  return $left ^ $right;
+              }
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) ^ $right);
+      }
+      """,
+    [BigNegate] = """
+      sub _ply_bi_neg {
+          my ($value) = @_;
+          return -$value if !ref($value) && $value > -9223372036854775808 && $value <= 9223372036854775807;
+          return _ply_bi_norm(-Math::BigInt->new($value));
+      }
+      """,
+    [BigNot] = """
+      sub _ply_bi_not {
+          my ($value) = @_;
+          unless (ref($value) || $value > 9223372036854775807) {
+              use integer;
+              return ~$value;
+          }
+          return _ply_bi_norm(~Math::BigInt->new($value));
+      }
+      """,
+    [BigText] = """
+      sub _ply_bi_str {
+          my ($value) = @_;
+          return ref($value) ? $value->bstr() : "$value";
+      }
+      """,
+    [BigToFloat] = """
+      sub _ply_bi_to_f64 {
+          my ($value) = @_;
+          return unpack('d', pack('d', ref($value) ? $value->numify() : $value));
+      }
+      """,
     [BigDivide] = """
       sub _ply_big_divide {
           my ($left, $right, $remainder) = @_;
-          die "DivideByZero: division by zero\n" if $right->is_zero();
+          die "DivideByZero: division by zero\n" if $right == 0;
+          unless (ref($left) || ref($right) || $left > 9223372036854775807 || $right > 9223372036854775807
+              || ($left == -9223372036854775808 && $right == -1)) {
+              use integer;
+              return $remainder ? $left % $right : $left / $right;
+          }
+          ($left, $right) = (Math::BigInt->new($left), Math::BigInt->new($right));
           # Math::BigInt floors; the IR truncates towards zero, as the quotient of the magnitudes does.
           my ($quotient, $rest) = $left->copy()->babs()->bdiv($right->copy()->babs());
           if ($remainder) {
-              return $left->is_negative() ? $rest->bneg() : $rest;
+              return _ply_bi_norm($left->is_negative() ? $rest->bneg() : $rest);
           }
-          return $left->is_negative() != $right->is_negative() ? $quotient->bneg() : $quotient;
+          return _ply_bi_norm($left->is_negative() != $right->is_negative() ? $quotient->bneg() : $quotient);
       }
       """,
     [BigShift] = """
       sub _ply_big_shift {
           my ($value, $count) = @_;
-          return $count >= 0 ? $value->copy()->blsft($count) : $value->copy()->brsft(-$count);
+          unless (ref($value)) {
+              if ($count < 0) {
+                  return $value < 0 ? -1 : 0 if $count <= -64;
+                  return $value >> -$count if $value >= 0;
+                  use integer;
+                  return $value >> -$count;
+              }
+              return $value << $count if $value >= 0 && $count < 64 && $value < (1 << (63 - $count)) * 2;
+              if ($value < 0 && $count < 63 && $value >= -(1 << (62 - $count))) {
+                  use integer;
+                  return $value << $count;
+              }
+          }
+          $value = Math::BigInt->new($value);
+          return _ply_bi_norm($count >= 0 ? $value->blsft($count) : $value->brsft(-$count));
       }
       """,
     [BigToInteger] = """
       sub _ply_big_to_integer {
           my ($value, $bits, $signed, $trap, $type) = @_;
+          if (!ref($value) && $bits == 64) {
+              die "Overflow: conversion outside $type\n" if $trap && ($signed ? $value > 9223372036854775807 : $value < 0);
+              return $value if $signed ? $value <= 9223372036854775807 : $value >= 0;
+              return $signed ? unpack('q', pack('Q', $value)) : unpack('Q', pack('q', $value));
+          }
+          if (!ref($value)) {
+              my $limit = 1 << $bits;
+              my $low = $signed ? -($limit >> 1) : 0;
+              die "Overflow: conversion outside $type\n" if $trap && ($value < $low || $value >= $low + $limit);
+              my $bits_of = $value & ($limit - 1);
+              return $signed && $bits_of >= ($limit >> 1) ? $bits_of - $limit : $bits_of;
+          }
           my $limit = Math::BigInt->new(2)->bpow($bits);
           if ($trap) {
               my $low = $signed ? $limit->copy()->brsft(1)->bneg() : Math::BigInt->bzero();
@@ -556,7 +701,8 @@ internal static class PerlHelpers {
       sub _ply_float_to_big {
           my ($value) = @_;
           die "Overflow: conversion outside bigint\n" if $value != $value || $value == 9**9**9 || $value == -9**9**9;
-          return Math::BigInt->new(sprintf('%.0f', $value < 0 ? POSIX::ceil($value) : POSIX::floor($value)));
+          my $whole = sprintf('%.0f', $value < 0 ? POSIX::ceil($value) : POSIX::floor($value));
+          return $value > -9223372036854775808 && $value < 18446744073709551616 ? 0 + $whole : Math::BigInt->new($whole);
       }
       """,
     [FormatFloat] = """

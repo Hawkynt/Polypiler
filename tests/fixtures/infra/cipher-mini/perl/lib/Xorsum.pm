@@ -48,7 +48,7 @@ sub _register_algorithm {
     sub take_numbers {
         my ($this, $integer, $fraction, $flag, $text, $small, $large, $undefined, $null) = @_;
         _expect($integer == 3 && $fraction == 1.5 && $flag eq '1' && $text eq 'abc', 'a number, a flag or a text');
-        _expect(ref($small) eq 'Math::BigInt' && $small == 258, 'a BigInt in 64 bits');
+        _expect(!ref($small) && $small == 258, 'a BigInt in 64 bits');
         _expect(ref($large) eq 'Math::BigInt' && "$large" eq '18446744073709551616', 'a BigInt beyond 64 bits');
         _expect(!defined($undefined) && !defined($null) && @_ == 9, 'undefined and null');
         return;
