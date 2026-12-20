@@ -401,6 +401,8 @@ internal sealed partial class PbLowerer {
       return this.IoStatus;
     if (this._helper && name.Equals("PLYERR", StringComparison.OrdinalIgnoreCase))
       return this.ErrorCode;
+    if (this._helper && name.StartsWith("PLYG", StringComparison.OrdinalIgnoreCase))
+      return this.HelperGlobal(name, suffix);
 
     var key = this.KeyOf(scope, name, suffix);
     if (scope.Variables.TryGetValue(key, out var variable))

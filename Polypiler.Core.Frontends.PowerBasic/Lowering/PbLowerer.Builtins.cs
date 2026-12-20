@@ -12,7 +12,7 @@ internal sealed partial class PbLowerer {
   private static readonly HashSet<string> _unimportedFunctions = new(StringComparer.OrdinalIgnoreCase) {
     "RND", "TIMER", "DATE$", "TIME$", "INKEY$", "INPUT$", "COMMAND$", "ENVIRON$", "PEEK", "INP", "FRE", "CSRLIN", "POS",
     "ERDEV", "ERDEV$", "VARPTR", "VARSEG", "STRPTR", "STRSEG", "CODEPTR", "CODESEG", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
-    "STICK", "STRIG", "TAB", "SPC", "USING$", "EXTRACT$", "REMOVE$", "REPLACE$", "TALLY", "VERIFY", "INSTAT", "BITS%",
+    "STICK", "STRIG", "TAB", "SPC", "EXTRACT$", "REMOVE$", "REPLACE$", "TALLY", "VERIFY", "INSTAT", "BITS%",
     "LEN.", "ATTRIB", "DIR$", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
   };
 
@@ -33,7 +33,7 @@ internal sealed partial class PbLowerer {
   };
 
   /// <summary>Whether a name with its suffix is a built-in function, which never writes its arguments.</summary>
-  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _unimportedFunctions.Contains(name);
+  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || name.Equals("USING$", StringComparison.OrdinalIgnoreCase) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _unimportedFunctions.Contains(name);
 
   /// <summary>A call of a built-in function, or <see langword="null"/> for a name that is none.</summary>
   private PbValue? Builtin(string name, string suffix, IReadOnlyList<PbExpr> arguments, PbAt at) {
@@ -250,6 +250,8 @@ internal sealed partial class PbLowerer {
       return file;
     if (this.ErrorFunction(full, arguments, at) is { } error)
       return error;
+    if (full == "USING$")
+      return this.UsingFunction(arguments, at);
     if (_unimportedFunctions.Contains(full) || _unimportedFunctions.Contains(name))
       throw this.Unsupported(at, $"the function {full}");
     return null;
@@ -291,7 +293,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }
@@ -346,6 +348,19 @@ internal sealed partial class PbLowerer {
   private PbSlot Column => this._column ??= this.NewGlobal("PlyColumn", PbType.Long, Int32(0));
 
   private PbSlot? _column;
+
+  /// <summary>A global of the helpers, named <c>PLYG…</c> with its suffix, made on its first use.</summary>
+  private PbSlot HelperGlobal(string name, string suffix) {
+    var key = name.ToUpperInvariant() + suffix;
+    if (this._helperGlobals.TryGetValue(key, out var slot))
+      return slot;
+    var type = PbType.OfSuffix(suffix)!;
+    slot = this.NewGlobal("Ply" + name[4..], type, Zero(type.Ir));
+    this._helperGlobals[key] = slot;
+    return slot;
+  }
+
+  private readonly Dictionary<string, PbSlot> _helperGlobals = new(StringComparer.Ordinal);
 
   private PbSlot NewGlobal(string name, PbType type, IrExpr initializer) {
     var global = new IrGlobal(this.ModuleName(name), type.Ir, initializer);

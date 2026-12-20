@@ -23,6 +23,11 @@ internal sealed partial class PbLowerer {
   private static bool IsColumnFunction(string name) => name.Equals("TAB", StringComparison.OrdinalIgnoreCase) || name.Equals("SPC", StringComparison.OrdinalIgnoreCase);
 
   private void Print(PbPrint print, List<IrStmt> into) {
+    if (print.Using is { } format) {
+      this.PrintUsing(print, format, into);
+      return;
+    }
+
     var pieces = new List<IrExpr>();
     var output = new List<IrStmt>();
     // PRINT # writes through the helpers of the file, which keep its column always.

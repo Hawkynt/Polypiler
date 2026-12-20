@@ -97,9 +97,9 @@ Statement[PbStatement]:
     | k='ON' ?on_jump s=&&(Expression) g=&&(JumpWord) f=&&(LabelRef) r=(',' l=&&(LabelRef) { l })* { OnJump(k, s, g, Gathered(f, r)) }
     | k='ON' t=&&(ANY) (?more ANY)* { new PbUnsupported("ON " + t.Text.ToUpperInvariant(), At(k)) }
     | k=('END' | 'STOP' | 'SYSTEM') ?at_end { new PbEnd(At(k)) }
-    | k='PRINT' '#' &&(Expression) ',' 'USING' (?more ANY)* { new PbUnsupported("PRINT USING", At(k)) }
+    | k='PRINT' '#' n=&&(Expression) ',' 'USING' f=&&(Expression) &&(UsingSeparator) i=PrintItem* { new PbPrint(i, At(k)) { File = n, Using = f } }
     | k='PRINT' '#' n=&&(Expression) i=(',' x=PrintItem* { x })? { new PbPrint(i ?? [], At(k)) { File = n } }
-    | k='PRINT' 'USING' (?more ANY)* { new PbUnsupported("PRINT USING", At(k)) }
+    | k='PRINT' 'USING' f=&&(Expression) &&(UsingSeparator) i=PrintItem* { new PbPrint(i, At(k)) { Using = f } }
     | k='PRINT' i=PrintItem* { new PbPrint(i, At(k)) }
     | k=('INCR' | 'DECR') t=&&(Target) a=(',' e=&&(Expression) { e })? { new PbIncrement(t, a, k.Is("DECR"), At(k)) }
     | k='SWAP' a=&&(Target) &&',' b=&&(Target) { new PbSwap(a, b, At(k)) }
@@ -149,6 +149,7 @@ OpenLength[PbExpr]: 'LEN' &&'=' e=&&(Expression) { e }
 WriteItems[List<PbExpr>]: ?more f=&&(Expression) r=(',' e=&&(Expression) { e })* { Gathered(f, r) }
 
 # PRINT's output list: expressions separated by ';', ',' or nothing, which acts as ';'.
+UsingSeparator[PbToken]: ';' | ','
 PrintItem[PbPrintItem]:
     | ';' { new PbPrintSeparator(false) }
     | ',' { new PbPrintSeparator(true) }

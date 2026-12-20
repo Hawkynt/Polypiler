@@ -124,10 +124,23 @@ past the last `DATA` item is error 4, and `REDIM PRESERVE` that changes a dimens
 last of an array that has elements is error 9. `$ERROR` metastatements are read and ignored: integer
 arithmetic wraps as without `$ERROR OVERFLOW`.
 
+## PRINT USING
+
+`PRINT USING`, `PRINT #n, USING` and `USING$` hand the format to the helpers of `PbUsingHelpers`,
+converted from FreeBASIC's runtime (`src/rtlib/io_printusg.c`, LGPL-2.1-or-later), which read it as the
+program runs, so a format may be any string expression. Each value writes the text of the format up to
+its field, the field and the text after it; the format starts again after its last field. The string
+fields are `!`, `&` and `\ \`; the numeric field has `#`, `.`, `,`, `**`, `$$`, `**$`, a leading or
+trailing `+`, a trailing `-`, `^^^` to `^^^^^`, `&` for a number in its shortest form, and `%` in front
+of a number too wide for it; `_` writes the character after it. A real in a field without an exponent
+is rounded as PB-Compiler rounds it: the value times ten to the decimals, to the nearest integer, a
+tie to the even one. The values are evaluated before the format is handed over, so that a `USING$`
+among them does not disturb it.
+
 ## Not imported yet
 
 `FIELD`, devices, keyboard `INPUT`, the screen (`CLS`,
-`COLOR`, `LOCATE`), `PRINT USING`, `RND`/`TIMER`, inline assembler, `$LINK`
+`COLOR`, `LOCATE`), `RND`/`TIMER`, inline assembler, `$LINK`
 units, `REG`, array parameters, array fields of a `TYPE`, `STATIC` arrays and shared dynamic arrays.
 Each is refused with PLY1201 naming the construct.
 

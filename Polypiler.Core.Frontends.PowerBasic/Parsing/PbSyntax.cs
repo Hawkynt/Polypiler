@@ -111,6 +111,9 @@ internal sealed record PbPrint(IReadOnlyList<PbPrintItem> Items, PbAt At) : PbSt
 
   public PbExpr? File { get; init; }
 
+  /// <summary>The format of <c>PRINT USING</c>, <see langword="null"/> for a plain <c>PRINT</c>.</summary>
+  public PbExpr? Using { get; init; }
+
 }
 
 /// <summary>The modes of <c>OPEN</c>, numbered as the file table keeps them: 0 is a number that is not open.</summary>

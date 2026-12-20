@@ -11,4 +11,4 @@ the program built by the pinned PB-Compiler for Linux (`pbc --platform x64`) pri
 
 The programs of PB-Compiler's `tests` folder that are not here use what the frontend does not import
 yet: `INPUT` (`INPUTS`),
-`REG` (`INTREG`), a `$LINK` unit (`LINKDEMO`), inline assembler (`LOWLEVEL`) and `PRINT USING` (`PRTUSING`); `MATHUNIT` has no expected output.
+`REG` (`INTREG`), a `$LINK` unit (`LINKDEMO`) and inline assembler (`LOWLEVEL`); `MATHUNIT` has no expected output.
