@@ -270,7 +270,7 @@ public sealed class PowerBasicIrTests {
     Assert.That(Problems(Module(new IrFunction("F", true, IrType.Void, [array], [other], new IrBlock([new IrDeclare(other, Ref(array))])))), Does.Contain("assigned from another array"));
     Assert.That(Problems(Module(Function(IrType.Void, [array], new IrAssign(array, made)))), Does.Contain("the array parameter 'arr' is assigned"));
     Assert.That(Problems(Module(Function(IrType.Void, [array], new IrIf(Const(IrType.Bool, 1), new IrBlock([new IrAssign(array, made)]), null)))), Does.Contain("the array parameter 'arr' is assigned"));
-    Assert.That(Problems(Module(Function(IrType.Array(IrType.I32), [], new IrReturn(made)))), Does.Contain(PowerBasicEmitter.SignatureUnsupported));
+    Assert.That(Problems(Module(Function(IrType.Array(IrType.I32), [], new IrReturn(made)))), Is.Empty);
   }
 
   [Test]

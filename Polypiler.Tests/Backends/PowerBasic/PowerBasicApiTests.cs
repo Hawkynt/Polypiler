@@ -166,8 +166,8 @@ public sealed class PowerBasicApiTests {
 
   [Test]
   public void Diagnostics_AreRegistered() {
-    Assert.That(new[] { PowerBasicEmitter.TypeUnsupportedDescriptor, PowerBasicEmitter.InexpressibleDescriptor, PowerBasicEmitter.ControlUnsupportedDescriptor, PowerBasicEmitter.NameCollisionDescriptor, PowerBasicEmitter.SignatureDescriptor }
-      .Select(descriptor => descriptor.Code), Is.EqualTo(new[] { "PLY1250", "PLY1251", "PLY1255", "PLY1265", "PLY1267" }));
+    Assert.That(new[] { PowerBasicEmitter.TypeUnsupportedDescriptor, PowerBasicEmitter.InexpressibleDescriptor, PowerBasicEmitter.ControlUnsupportedDescriptor, PowerBasicEmitter.NameCollisionDescriptor }
+      .Select(descriptor => descriptor.Code), Is.EqualTo(new[] { "PLY1250", "PLY1251", "PLY1255", "PLY1265" }));
     Assert.That(PowerBasicEmitter.ErrorNumbers.Values, Is.EquivalentTo(new[] { 6, 11, 9, 5 }));
     Assert.That(PowerBasicEmitter.HelperOrigins.Keys, Has.Member("PlyWrap32&"));
     Assert.That(PowerBasicEmitter.Runtime, Is.EqualTo("pb-compiler"));

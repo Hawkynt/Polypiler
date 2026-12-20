@@ -1688,6 +1688,7 @@ codes:
     area: powerbasic
     owner: "#2349"
     surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+    retired: true
   - code: PLY1291
     severity: error
     exit: TargetBuildFailure

@@ -139,7 +139,7 @@ public sealed class PowerBasicEmitterTests {
   }
 
   [TestCase("public struct P { public int X; } public static void F(P p) { }", PowerBasicEmitter.TypeUnsupported)]
-  [TestCase("public static int[] F(int n) => new int[n];", PowerBasicEmitter.SignatureUnsupported)]
+  [TestCase("public static int[] F(int[] a) => a;", PowerBasicEmitter.Inexpressible)]
   public void Unsupported_IsRefusedWithItsCode(string methods, string code)
     => Assert.That(Refused(methods), Does.Contain(code));
 

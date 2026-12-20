@@ -84,8 +84,8 @@ public static partial class PowerBasicEmitter {
 
     /// <summary>
     /// The arguments of a call: an array, which PowerBASIC passes by reference, as the variable that
-    /// holds it. Every array is a variable: the IR has no arrays of arrays, and a function that returns
-    /// one is refused.
+    /// holds it. Every array is a variable: the IR has no arrays of arrays, and the array a function
+    /// returns is written into a temporary.
     /// </summary>
     private List<PbExpression> Arguments(IrCall call) {
       var written = this.Sequence(call.Arguments);
@@ -129,6 +129,10 @@ public static partial class PowerBasicEmitter {
           var fresh = new PbName(this.Temporary(created.Type, "made"));
           this.ArrayStore(fresh, created.Type, created);
           return fresh;
+        case IrCall call when this.ReturnsArray(call.Function):
+          var into = new PbName(this.Temporary(call.Type, "made"));
+          this.CallInto(into, call.Type, call);
+          return into;
         case IrCall call:
           var arguments = this.Arguments(call);
           var name = this.FunctionName(call.Function);

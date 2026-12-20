@@ -41,9 +41,6 @@ public static partial class PowerBasicEmitter {
   /// <summary>The code for exports whose PowerBASIC names collide.</summary>
   public const string NameCollision = "PLY1265";
 
-  /// <summary>The code for a signature that no PowerBASIC procedure has.</summary>
-  public const string SignatureUnsupported = "PLY1267";
-
   /// <summary>The registered diagnostic of <see cref="TypeUnsupported"/>.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor TypeUnsupportedDescriptor = new(TypeUnsupported, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "powerbasic.backend.type");
@@ -59,10 +56,6 @@ public static partial class PowerBasicEmitter {
   /// <summary>The registered diagnostic of <see cref="NameCollision"/>.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor NameCollisionDescriptor = new(NameCollision, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "powerbasic.backend.names");
-
-  /// <summary>The registered diagnostic of <see cref="SignatureUnsupported"/>.</summary>
-  [Diagnostic]
-  public static readonly DiagnosticDescriptor SignatureDescriptor = new(SignatureUnsupported, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "powerbasic.backend.signature");
 
   /// <summary>The runtime that runs the output, as <c>tooling/toolchains.lock</c> keys it.</summary>
   public const string Runtime = "pb-compiler";
