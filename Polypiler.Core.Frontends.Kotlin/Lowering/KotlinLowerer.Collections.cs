@@ -434,20 +434,21 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The elements of a construction, each of the element type: the expected one, else the first element's.</summary>
   private (List<IrExpr> Values, IrType? Element) Elements(IEnumerable<KExpression> arguments, IrType? element) {
-    var values = new List<IrExpr>();
+    var lowered = new List<(IrExpr Value, KExpression Argument)>();
     foreach (var argument in arguments) {
       if (argument is KNamedArgument)
         throw Refuse(KotlinFrontend.Function, argument, "a named argument of a collection's construction is outside the imported subset");
 
-      var value = this.Expression(argument, element);
+      var value = this.Expression(argument, element ?? lowered.FirstOrDefault().Value?.Type);
       if (this.IsChar(value))
         throw Refuse(KotlinFrontend.Type, argument, "a collection of Char is outside the imported subset: its elements would be numbers");
 
-      element ??= value.Type;
-      values.Add(this.Coerce(value, element, argument));
+      lowered.Add((value, argument));
     }
 
-    return (values, element);
+    // Objects of several classes have the first supertype of the first that all of them are of.
+    element ??= lowered.Count == 0 ? null : this.CommonType([.. lowered.Select(pair => pair.Value.Type)]);
+    return ([.. lowered.Select(pair => this.Coerce(pair.Value, element!, pair.Argument))], element);
   }
 
   /// <summary>

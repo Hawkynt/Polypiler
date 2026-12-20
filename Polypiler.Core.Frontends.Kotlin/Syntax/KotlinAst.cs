@@ -150,6 +150,15 @@ public sealed record KWhenEntry(IReadOnlyList<KExpression> Conditions, KNode Bod
 /// <param name="Negated">Whether it is <c>!in</c>.</param>
 public sealed record KWhenRange(KExpression Range, bool Negated) : KExpression;
 
+/// <summary>A condition of a <c>when</c> with a subject, <c>is T -&gt;</c> or <c>!is T -&gt;</c>: whether the subject is of a type.</summary>
+/// <param name="Type">The type.</param>
+/// <param name="Negated">Whether it is <c>!is</c>.</param>
+public sealed record KWhenIs(KTypeRef Type, bool Negated) : KExpression;
+
+/// <summary><c>super</c>, or <c>super&lt;T&gt;</c>, as the receiver of a member of a supertype.</summary>
+/// <param name="Qualifier">The supertype named, or <see langword="null"/>.</param>
+public sealed record KSuper(KTypeRef? Qualifier) : KExpression;
+
 /// <summary><c>when (subject) { … }</c> or <c>when { … }</c>.</summary>
 /// <param name="Subject">The subject, or <see langword="null"/>.</param>
 /// <param name="Entries">The branches.</param>
@@ -314,6 +323,9 @@ public sealed record KClass(string Name, IReadOnlyList<string> TypeParameters, I
 
   /// <summary>The names of the annotations of the primary constructor, before its keyword.</summary>
   public IReadOnlyList<string> ConstructorAnnotations { get; init; } = [];
+
+  /// <summary>Whether the declaration is an interface, <c>interface I { … }</c>, rather than a class.</summary>
+  public bool IsInterface { get; init; }
 
 }
 

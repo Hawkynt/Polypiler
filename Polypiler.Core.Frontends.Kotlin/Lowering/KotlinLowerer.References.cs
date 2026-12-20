@@ -84,7 +84,7 @@ internal sealed partial class KotlinLowerer {
     if (reference.Receiver is null) {
       var callee = new KName(name) { At = at };
       foreach (var container in this.Containers) {
-        if (container.Methods.TryGetValue(name, out var methods) && this.ThisOf(container) is not null)
+        if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is not null)
           return new Referent(methods, null, null, (_, arguments) => Call(callee, arguments));
 
         if (container.Functions.TryGetValue(name, out var functions))
@@ -96,7 +96,7 @@ internal sealed partial class KotlinLowerer {
         if (container.Properties.TryGetValue(name, out var property))
           return new Referent([], property.Type, null, (_, _) => callee);
 
-        if (container.Members.TryGetValue(name, out var member) && this.ThisOf(container) is not null)
+        if (MemberOf(container, name) is { } member && this.ThisOf(container) is not null)
           return new Referent([], member.Type, null, (_, _) => callee);
       }
 
@@ -113,11 +113,11 @@ internal sealed partial class KotlinLowerer {
       if (owner.Properties.TryGetValue(name, out var property))
         return new Referent([], property.Type, null, (_, _) => Member(reference.Receiver));
 
-      var self = owner.Type is { } classType ? IrType.Object(classType) : null;
-      if (self is not null && owner.Methods.TryGetValue(name, out var methods))
+      var self = owner.Type is not null || owner.Interface is not null ? ReferenceOf(owner) : null;
+      if (self is not null && this.MethodsOf(owner, name) is { } methods)
         return new Referent(methods, null, self, (receiver, arguments) => Call(Member(receiver!), arguments));
 
-      if (self is not null && owner.Members.TryGetValue(name, out var member))
+      if (self is not null && MemberOf(owner, name) is { } member)
         return new Referent([], member.Type, self, (receiver, _) => Member(receiver!));
 
       throw Refuse(KotlinFrontend.Function, reference, $"'{owner.Name}' has no member '{name}' to reference");
@@ -128,7 +128,7 @@ internal sealed partial class KotlinLowerer {
 
     // A bound reference: its receiver evaluated now, into a variable of its own the lambda reads.
     var value = this.Value(this.Expression(reference.Receiver, null));
-    if (this.ContainerOf(value.Type) is not { } type || !type.Methods.ContainsKey(name) && !type.Members.ContainsKey(name))
+    if (this.ContainerOf(value.Type) is not { } type || this.MethodsOf(type, name) is null && MemberOf(type, name) is null)
       throw Refuse(KotlinFrontend.Function, reference, $"a reference to the member '{name}' of a {value.Type} is outside the imported subset");
 
     var bound = this.NewLocal("receiver", value.Type);
@@ -136,9 +136,9 @@ internal sealed partial class KotlinLowerer {
     var key = $"receiver@{++this._boundReceivers}";
     this.Scope.Add(key, new Variable(bound, false));
     var target = new KName(key) { At = at };
-    return type.Methods.TryGetValue(name, out var overloads)
+    return this.MethodsOf(type, name) is { } overloads
       ? new Referent(overloads, null, null, (_, arguments) => Call(Member(target), arguments))
-      : new Referent([], type.Members[name].Type, null, (_, _) => Member(target));
+      : new Referent([], MemberOf(type, name)!.Type, null, (_, _) => Member(target));
   }
 
   /// <summary><c>C::class.simpleName</c> and <c>x::class.simpleName</c>: the name of the class, which a class of the subset - final - fixes where the code is compiled.</summary>

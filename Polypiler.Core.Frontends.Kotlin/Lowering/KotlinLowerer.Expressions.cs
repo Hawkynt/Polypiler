@@ -48,6 +48,10 @@ internal sealed partial class KotlinLowerer {
     if (value.Type.IsOptional && !type.IsOptional)
       return this.Coerce(this.Value(value), type, at);
 
+    // A class to a supertype, or to the subtype a smart cast proved it is of.
+    if (value.Type.IsObject && type.IsObject && (value.Type.IsAssignableTo(type) || type.IsAssignableTo(value.Type)))
+      return new IrCast(type, value);
+
     if (value is IrConst constant && constant.Type.IsInteger && type.IsInteger && Fits(IrOperators.Number(constant.Type, constant.Value), type))
       return new IrConst(type, IrOperators.Wrap(type, (long)IrOperators.Number(constant.Type, constant.Value)));
 
@@ -100,6 +104,12 @@ internal sealed partial class KotlinLowerer {
         return this.LambdaValue(lambda, expected);
       case KReference reference:
         return this.ReferenceValue(reference, expected);
+      case KIs test:
+        return this.TypeTest(this.Expression(test.Value, null), test.Type, test.Negated, test);
+      case KAs cast:
+        return this.Cast(cast);
+      case KSuper super:
+        throw Refuse(KotlinFrontend.Function, super, "super is no value: it reaches a member of a supertype");
       case KNamedArgument named:
         throw Refuse(KotlinFrontend.Function, named, $"the named argument '{named.Name}' of a function of the library is outside the imported subset");
       default:
@@ -160,13 +170,16 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KReference { Name: "class" } literal)
       return this.ClassName(literal, member);
 
+    if (member.Receiver is KSuper super)
+      return this.SuperRead(super, member);
+
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
     if (this.StaticMemberRead(member) is { } staticRead)
       return staticRead;
 
-    var receiver = this.Value(this.Expression(member.Receiver, null));
+    var receiver = this.Narrow(member.Receiver, this.Value(this.Expression(member.Receiver, null)), member.Name);
     if (this.InstanceMemberRead(receiver, member) is { } read)
       return read;
 
@@ -509,7 +522,7 @@ internal sealed partial class KotlinLowerer {
     var left = this.Condition(binary.Left);
     var saved = new List<IrStmt>(this._pending);
     this._pending.Clear();
-    var right = this.Condition(binary.Right);
+    var right = this.Narrowed(this.Proven(binary.Left, and), () => this.Condition(binary.Right));
     if (this._pending.Count == 0) {
       this._pending.AddRange(saved);
       return new IrBinary(and ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, left, right);
@@ -566,22 +579,31 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Control, conditional, "an if whose branches hold statements has a value only as an initializer, an assignment or a return");
 
     var condition = this.Condition(conditional.Condition);
-    var (a, b) = this.Branches(then, otherwise, expected, conditional);
+    var (a, b) = this.Branches(then, otherwise, expected, conditional, this.Proven(conditional.Condition, true), this.Proven(conditional.Condition, false));
     return new IrConditional(condition, a, b);
   }
 
   /// <summary>Two branch values of one type: a literal of one takes the other's type.</summary>
-  private (IrExpr First, IrExpr Second) Branches(KExpression first, KExpression second, IrType? expected, KNode at) {
+  private (IrExpr First, IrExpr Second) Branches(KExpression first, KExpression second, IrType? expected, KNode at,
+    IReadOnlyList<(string Name, IrType Type)>? firstProven = null, IReadOnlyList<(string Name, IrType Type)>? secondProven = null) {
+    IrExpr First(IrType? type) => this.Narrowed(firstProven ?? [], () => this.Expression(first, type));
+    IrExpr Second(IrType? type) => this.Narrowed(secondProven ?? [], () => this.Expression(second, type));
     if (first is KNull && expected is null) {
-      var value = this.Expression(second, null);
+      var value = Second(null);
       var type = Nullable(value.Type, at);
       return (new IrNone(type), AsNullable(value, type));
     }
 
-    var a = this.Expression(first, expected);
-    var b = this.Expression(second, expected ?? (second is KNull ? Nullable(a.Type, at) : a.Type));
+    var a = First(expected);
+    var b = Second(expected ?? (second is KNull ? Nullable(a.Type, at) : a.Type));
     if (a.Type != b.Type && first is KInteger)
-      a = this.Expression(first, b.Type);
+      a = First(b.Type);
+
+    // Two classes have the class or interface expected in common.
+    if (expected is { IsObject: true } or { IsOptional: true, Underlying.IsObject: true } && a.Type != b.Type) {
+      a = this.Coerce(a, expected, first);
+      b = this.Coerce(b, expected, second);
+    }
 
     // A value and a nullable value of its type have the nullable type in common.
     if (a.Type.IsOptional && a.Type.Underlying == b.Type)

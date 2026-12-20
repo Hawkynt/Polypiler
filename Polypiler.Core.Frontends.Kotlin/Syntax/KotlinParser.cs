@@ -279,7 +279,14 @@ public sealed partial class KotlinParser {
   /// <summary>Where the conditions of a <c>when</c> read it: the line state decides at the entry, not at the bang.</summary>
   private bool bang_in_next() => this.Is("!") && this.TokenAt(this.Mark + 1).Text == "in";
 
-  private bool when_is_ahead() => this.Is("is") || this.Is("!") && this.TokenAt(this.Mark + 1).Text == "is";
+  private bool bang_is_next() => this.Is("!") && this.TokenAt(this.Mark + 1).Text == "is";
+
+  /// <summary>Where <c>fun interface</c> starts a functional interface rather than a function.</summary>
+  private bool fun_interface_ahead() => this.Is("fun") && this.TokenAt(this.Mark + 1).Text == "interface";
+
+  /// <summary>Where a function ends without a body: an abstract function or one of an interface.</summary>
+  private bool bodiless_end() => !this.Is("=") && !this.Is("{");
+
 
   private bool infix_name_ahead()
     => this.Peek().Kind == KTokenKind.Name && !this.OnNewLine(this.Mark) && !_keywords.Contains(this.Peek().Text)
