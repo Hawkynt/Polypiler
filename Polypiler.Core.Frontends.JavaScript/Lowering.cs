@@ -743,12 +743,28 @@ internal sealed partial class Lowering(TypeInference types) {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
+    // A local JSDoc states an integer takes the step checked, as it takes x += 1 (#2394).
+    if (read.Type.IsInteger) {
+      into.Add(Write(variable, this.StatedStep(step, read)));
+      return;
+    }
+
     var op = step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract;
     IrExpr one = read.Type.IsBigInt ? new IrBigConst(1) : new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
     // A variant is stepped as the number ToNumber makes of it, which it then holds (#1593).
     into.Add(Write(variable, read.Type == IrType.Variant
       ? new IrVariantOf(IrVariantTag.F64, new IrBinary(op, this.Unboxed(read, IrType.F64, step), one))
       : new IrBinary(op, read, one)));
+  }
+
+  /// <summary>
+  /// The value <c>++</c> or <c>--</c> leaves in a local JSDoc states an integer (#2394): the sum in doubles,
+  /// an exact integer, converted back into the local with a check, as <c>x += 1</c> is.
+  /// </summary>
+  private IrExpr StatedStep(UpdateExpression step, IrExpr read) {
+    var type = types.Of(step.Argument);
+    var sum = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, Convert(read, IrType.F64), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)));
+    return this.To(new Typed(sum, JsType.Whole(type.Low - 1, type.High + 1, false)), read.Type, step);
   }
 
   /// <summary>A step of an array element: the IR's step, which reads and writes the element once and yields the value from before.</summary>

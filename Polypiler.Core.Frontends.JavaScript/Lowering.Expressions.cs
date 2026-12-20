@@ -166,13 +166,14 @@ internal sealed partial class Lowering {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {target.Name}");
 
-    if (!read.Type.IsBigInt)
+    if (!read.Type.IsBigInt && !read.Type.IsInteger)
       return new IrStep(read, step.Operator == Operator.Increment, !step.Prefix, false);
 
-    // A BigInt is stepped by 1n: the value from before kept aside, the new one written (#2383).
-    var before = new IrLocal($"$t{this._locals.Count}", IrType.BigInt);
+    // A BigInt is stepped by 1n (#2383), a local JSDoc states an integer checked (#2394): the value from before kept aside, the new one written.
+    var before = new IrLocal($"$t{this._locals.Count}", read.Type);
     this._locals.Add(before);
-    var stepped = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, new IrLocalRef(before), new IrBigConst(1));
+    var stepped = read.Type.IsInteger ? this.StatedStep(step, new IrLocalRef(before))
+      : new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, new IrLocalRef(before), new IrBigConst(1));
     return new IrBlockValue(new IrBlock([new IrDeclare(before, read), Write(variable, stepped)]), step.Prefix ? Read(variable) : new IrLocalRef(before));
   }
 

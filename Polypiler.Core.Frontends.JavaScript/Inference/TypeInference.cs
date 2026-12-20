@@ -315,6 +315,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.Entry(flow);
       case FlowKind.Compound:
         return this.Reach(flow.Target!, this.Combined((AssignmentExpression)flow.Node), flow.Node);
+      // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
+      case FlowKind.Step when flow.Target!.Stated is { IsInteger: true } && flow.Target.Type is { IsExactInteger: true, Low: var low, High: var high }:
+        return this.Reach(flow.Target, JsType.Whole(low - 1, high + 1, false), flow.Node);
       case FlowKind.Step:
         return this.Reach(flow.Target!, Stepped(flow.Target!.Type), flow.Node);
       case FlowKind.Store:
