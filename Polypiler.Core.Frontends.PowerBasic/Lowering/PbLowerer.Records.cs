@@ -45,7 +45,7 @@ internal sealed partial class PbLowerer {
     var right = this.RecordPlace(binary.Right) ?? throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a record and a value");
     if (!ReferenceEquals(left.Type.Record, right.Type.Record))
       throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type.Record!.Name} and a {right.Type.Record!.Name}");
-    IrExpr Image(PbPlace record) => Leaves(record).Select(this.Bytes).Aggregate(Concat);
+    IrExpr Image(PbPlace record) => Leaves(record).Select(leaf => this.Bytes(leaf)).Aggregate(Concat);
     var same = new IrBinary(IrBinaryOp.Equal, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Image(left), Image(right)), Int32(0));
     return Comparison(binary.Operator == "=" ? same : new IrUnary(IrUnaryOp.LogicalNot, same));
   }

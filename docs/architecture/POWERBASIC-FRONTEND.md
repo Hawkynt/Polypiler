@@ -259,9 +259,24 @@ array as `DIM` does, while `DIM ... AT` is refused. The comparison operators may
 two characters (`> =`, `< =`, `< >`). A name with a period whose part before the first period is no record
 is one variable, `Max.X` being a name like `MaxX`.
 
+## Memory by segment and offset
+
+A translated program reaches no absolute memory, so it gets a megabyte of its own standing in for DOS's,
+as PB-Compiler's hosted builds do (`Lowering/PbLowerer.Memory.cs`, `PbMemoryHelpers.cs`): the byte at
+segment * 16 + offset, both taken as unsigned words, wrapped to twenty address lines. It starts zeroed
+and is made only by a program that uses it. `DEF SEG = segment` sets the segment `PEEK`, `PEEKI`,
+`PEEKL`, `PEEK$`, `POKE` and `POKE$` reach, `DEF SEG` alone segment 0, the segment before the first
+`DEF SEG` too. `POKE` keeps the low byte of its value; `PEEKI` and `PEEKL` read two and four bytes
+little-endian with a sign. `DIM a(bounds) AT segment` lays an array of numbers over memory at offset 0
+of the segment it evaluates at the `DIM`, its elements first subscript fastest, as PowerBASIC lays them
+out, so that `PEEK` and a second array laid over the same segment see what it stores. `ERASE` unmaps
+it: the segment becomes 0. Refused with PLY1201: an array of strings, records or `EXT` laid over memory,
+`REDIM` of one, one passed to a procedure, an element of one passed by reference, `POKEI` and `POKEL`
+(which PB-Compiler does not bind either).
+
 ## Not imported yet
 
-Devices, event traps, `DIM AT`, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
+Devices, event traps, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
 units, `REG`, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet
 and is a syntax error (PLY1200).

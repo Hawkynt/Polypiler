@@ -69,8 +69,8 @@ StatementTail[object]: &LINEEND | ':'
 EndStatement[object]: ':' | EOL | &EOF
 
 Statement[PbStatement]:
-    # DIM ... AT places an array at an address of memory
-    | k='DIM' (?more !'AT' ANY)* 'AT' (?more ANY)* { new PbUnsupported("DIM AT", At(k)) }
+    # DIM ... AT lays an array over memory at a segment
+    | k='DIM' &((?more !'AT' ANY)* 'AT') ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(Variable) &&'AT' e=&&(Expression) { DimAt(k, s is not null, v, e) }
     # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see
     | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
     | k='REDIM' p='PRESERVE'? v=&&(VariableList) { Dim(k, PbDeclareKind.ReDim, false, p is not null, v) }
@@ -120,7 +120,7 @@ Statement[PbStatement]:
     | a=ASM { new PbUnsupported("inline assembler", At(a)) }
     | k='SUB' n=&&(IDENT) p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
     | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
-    | k='DEF' 'SEG' (?more ANY)* { new PbUnsupported("DEF SEG", At(k)) }
+    | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
     | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }

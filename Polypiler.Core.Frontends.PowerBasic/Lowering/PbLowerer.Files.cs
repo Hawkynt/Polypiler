@@ -182,7 +182,7 @@ internal sealed partial class PbLowerer {
     if (leaves.Any(leaf => leaf.Type.Kind == PbKind.Ext))
       throw this.Unsupported(io.At, "GET or PUT of an EXT");
     if (io.Put) {
-      var bytes = leaves.Select(this.Bytes).Aggregate(Concat);
+      var bytes = leaves.Select(leaf => this.Bytes(leaf)).Aggregate(Concat);
       this.Helper(into, "PlyPut", file, record, new(bytes, PbType.String));
       return;
     }
@@ -207,14 +207,16 @@ internal sealed partial class PbLowerer {
   private static int SizeOfStored(PbType type) => type.IsSized ? type.Length : SizeOf(type);
 
   /// <summary>The bytes of a value as a record holds them, as a string of one character per byte.</summary>
-  private IrExpr Bytes(PbPlace leaf) {
-    var value = new PbValue(leaf.Load(), leaf.Type);
-    return leaf.Type.Kind switch {
+  private IrExpr Bytes(PbPlace leaf) => this.Bytes(new PbValue(leaf.Load(), leaf.Type));
+
+  /// <summary>The bytes of a value of its type as a record holds them.</summary>
+  private IrExpr Bytes(PbValue value) {
+    return value.Type.Kind switch {
       PbKind.String or PbKind.Fixed => value.Expr,
-      PbKind.Asciiz => this.CallHelper("PlyFixNul", value, new(Int32(leaf.Type.Length), PbType.Long)).Expr,
+      PbKind.Asciiz => this.CallHelper("PlyFixNul", value, new(Int32(value.Type.Length), PbType.Long)).Expr,
       PbKind.Single => this.CallHelper("PlyMk", new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I32, value.Expr)), PbType.Quad), new(Int32(4), PbType.Long)).Expr,
       PbKind.Double => this.CallHelper("PlyMk", new(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, value.Expr), PbType.Quad), new(Int32(8), PbType.Long)).Expr,
-      _ => this.CallHelper("PlyMk", value, new(Int32(SizeOf(leaf.Type)), PbType.Long)).Expr
+      _ => this.CallHelper("PlyMk", value, new(Int32(SizeOf(value.Type)), PbType.Long)).Expr
     };
   }
 

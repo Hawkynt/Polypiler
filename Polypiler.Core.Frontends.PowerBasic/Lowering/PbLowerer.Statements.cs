@@ -268,6 +268,9 @@ internal sealed partial class PbLowerer {
       case PbRuntimeStatement runtime:
         this.RuntimeStatement(runtime, into);
         break;
+      case PbDefSeg defSeg:
+        this.DefSeg(defSeg, into);
+        break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
       case PbRaise or PbErrClear:
@@ -327,6 +330,9 @@ internal sealed partial class PbLowerer {
       return;
     }
 
+    if (this.Poke(call, into))
+      return;
+
     if (this.ProcedureOf(call.Name) is not { } procedure)
       throw _unimportedStatements.Contains(call.Name) ? this.Unsupported(call.At, call.Name.ToUpperInvariant()) : this.Unresolved(call.At, $"the SUB '{call.Name}' is not defined");
     var value = this.Call(procedure, call.Arguments, call.At);
@@ -337,7 +343,7 @@ internal sealed partial class PbLowerer {
   /// <summary>Statements of PowerBASIC's screen, sound and machine that the frontend does not import yet.</summary>
   private static readonly HashSet<string> _unimportedStatements = new(StringComparer.OrdinalIgnoreCase) {
     "CLS", "COLOR", "LOCATE", "BEEP", "SOUND", "PLAY", "SCREEN", "WIDTH", "VIEW", "WINDOW", "PALETTE", "PSET", "PRESET", "CIRCLE",
-    "DRAW", "PAINT", "KEY", "DELAY", "SLEEP", "POKE", "OUT", "WAIT", "SHELL", "CHDIR", "MKDIR", "RMDIR", "NAME", "FILES", "RANDOMIZE",
+    "DRAW", "PAINT", "KEY", "DELAY", "SLEEP", "OUT", "WAIT", "SHELL", "CHDIR", "MKDIR", "RMDIR", "NAME", "FILES", "RANDOMIZE",
     "MTIMER", "PCOPY", "BLOAD", "BSAVE", "CHAIN", "RUN", "LPRINT", "TRON", "TROFF", "ARRAY", "STRIG", "PEN", "COM", "TIMER"
   };
 
@@ -816,6 +822,8 @@ internal sealed partial class PbLowerer {
       var array = (variable.Type is null ? this.ArrayOf(variable.Name, variable.Suffix) : this._scope.Arrays.GetValueOrDefault(PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)))) ?? throw this.Unresolved(variable.At, $"the array '{variable.Name}' is not declared");
       if (array.Variables is not { } bounds)
         continue;
+      if (array.Segment is not null && dim.Segment is null)
+        throw this.Unsupported(variable.At, "REDIM of an array laid over memory with DIM AT");
       if (variable.Bounds.Count != array.Rank)
         throw this.Unresolved(variable.At, $"the array '{variable.Name}' has {array.Rank} dimension(s), not {variable.Bounds.Count}");
 
@@ -828,6 +836,13 @@ internal sealed partial class PbLowerer {
           (lower, upper) = this.KeptBounds(array, bounds[dimension], lower, upper, into);
         into.Add(bounds[dimension].Lower.Store(lower));
         into.Add(bounds[dimension].Upper.Store(upper));
+      }
+
+      if (array.Segment is { } segment) {
+        var at = this.Converted(this.Expression(dim.Segment!), PbType.Long, dim.At);
+        into.AddRange(this.TakePending());
+        into.Add(segment.Store(at));
+        continue;
       }
 
       var length = array.Bounds.Select(pair => Length(pair.Lower, pair.Upper)).Aggregate(Multiply);
@@ -877,6 +892,11 @@ internal sealed partial class PbLowerer {
   private void Erase(PbErase erase, List<IrStmt> into) {
     foreach (var name in erase.Names) {
       var array = this.ArrayOf(name.Name, name.Suffix) ?? throw this.Unresolved(erase.At, $"ERASE names '{name.Name}{name.Suffix}', which is no array");
+      // ERASE of an array laid over memory unmaps it: the memory is not the program's to free or to zero
+      if (array.Segment is { } segment) {
+        into.Add(segment.Store(Int32(0)));
+        continue;
+      }
       if (array.Variables is { } bounds) {
         foreach (var leaf in array.Leaves)
           into.Add(leaf.Storage.Store(this.NewStorage(leaf.Element, Int32(0))));

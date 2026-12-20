@@ -72,6 +72,9 @@ internal sealed class PbArray(PbSlot? storage, PbType element, int rank, IReadOn
   /// <summary>The variables of the bounds of a dynamic array, <see langword="null"/> for one of constant bounds.</summary>
   public IReadOnlyList<(PbSlot Lower, PbSlot Upper)>? Variables { get; } = variables;
 
+  /// <summary>The variable of the segment of an array laid over memory with <c>DIM ... AT</c>, <see langword="null"/> for one with elements of its own.</summary>
+  public PbSlot? Segment { get; init; }
+
 }
 
 /// <summary>A procedure's signature, which calls are checked against.</summary>
@@ -464,7 +467,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbBitStatement bit => [bit.Target, bit.Bit],
     PbField field => field.Items.SelectMany(item => new[] { item.Width, item.Target }).Prepend(field.File),
     PbArrayStatement array => new PbExpr?[] { array.Start, array.Count }.Concat(array.Options.SelectMany(option => option.Kind == "TAGARRAY" ? [option.Other] : new[] { option.Value, option.Other })).OfType<PbExpr>(),
-    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
+    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }).Concat(dim.Segment is { } segment ? [segment] : []),
+    PbDefSeg { Segment: { } segment } => [segment],
     _ => []
   };
 

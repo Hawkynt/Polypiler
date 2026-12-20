@@ -71,8 +71,8 @@ internal sealed partial class PbParser {
   private static readonly HashSet<string> _unimported = new(StringComparer.OrdinalIgnoreCase) {
     "OPEN", "CLOSE", "KILL", "INPUT", "LINE", "WRITE", "GET", "PUT", "GET$", "PUT$", "SEEK", "LOCK", "UNLOCK", "FIELD", "LSET", "RSET", "RESET",
     "NAME", "CHDIR", "MKDIR", "RMDIR", "CHDRIVE", "FILES", "LOCATE", "COLOR", "CLS", "BEEP", "SOUND", "PLAY", "SCREEN", "PSET",
-    "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKE", "POKEI", "POKEL",
-    "POKE$", "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
+    "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKEI", "POKEL",
+    "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
     "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "REG", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL", "UNION",
     "CLEAR", "TRON", "TROFF", "MOUSE"
   };
@@ -235,6 +235,8 @@ internal sealed partial class PbParser {
   private static PbProgram Program(List<List<PbStatement>> lines) => new(Flatten(lines));
 
   private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables) => new(kind, shared, preserve, variables, At(keyword));
+
+  private static PbDim DimAt(PbToken keyword, bool shared, PbVariable variable, PbExpr segment) => new(PbDeclareKind.Dim, shared, false, [variable], At(keyword)) { Segment = segment };
 
   private static PbVariable Variable(PbToken name, PbDimensions? dimensions, PbAsClause? type)
     => new(name.Text, name.Suffix, dimensions?.Bounds ?? [], dimensions is not null, type?.Type, type?.Shared == true, At(name));

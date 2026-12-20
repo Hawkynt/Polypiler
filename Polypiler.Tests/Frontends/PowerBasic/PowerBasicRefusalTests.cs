@@ -69,7 +69,7 @@ public sealed class PowerBasicRefusalTests {
     new object[] { "PRINT MKI$(\"a\")\n", "PLY1202", "MKI$ takes a number, not a STRING" },
     new object[] { "PRINT CVI(1)\n", "PLY1202", "type mismatch" },
     new object[] { "SCREEN 12\n", "PLY1201", "SCREEN" },
-    new object[] { "x = PEEK(0)\n", "PLY1201", "PEEK" },
+    new object[] { "x = INP(0)\n", "PLY1201", "INP" },
     new object[] { "x = VARPTR(y)\n", "PLY1201", "VARPTR" },
     new object[] { "! mov ax, 1\n", "PLY1201", "inline assembler" },
     new object[] { "PRINT USING$()\n", "PLY1202", "USING$ takes a format" },

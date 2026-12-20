@@ -204,6 +204,13 @@ internal sealed partial class PbLowerer {
         return;
 
       var element = variable.Type.Stored;
+      if (dim.Segment is not null) {
+        this.Arrays[key] = this.LaidOverMemory(source, element, this.IsMain && owner._globalKeys.Contains("()" + key));
+        if (source.Type is not null)
+          this.DeclaredArrays[source.Name] = key;
+        return;
+      }
+
       var rank = Math.Max(Walk(body).OfType<PbDim>().SelectMany(other => other.Variables)
         .Where(other => string.Equals(other.Name, source.Name, StringComparison.OrdinalIgnoreCase)).Max(other => other.Bounds.Count), 1);
       // a STATIC array of a procedure and a shared one of the main program live in globals, a dynamic one with globals of its bounds
@@ -234,6 +241,21 @@ internal sealed partial class PbLowerer {
       this.Arrays[key] = array;
       if (source.Type is not null)
         this.DeclaredArrays[source.Name] = key;
+    }
+
+    /// <summary>An array laid over memory with <c>DIM ... AT</c>: variables of its bounds and of its segment, which the <c>DIM</c> sets; globals for a shared one.</summary>
+    private PbArray LaidOverMemory(Parsing.PbVariable source, PbType element, bool global) {
+      if (!element.IsNumeric || element.Kind == PbKind.Ext)
+        throw owner.Unsupported(source.At, $"an array of {element} laid over memory with DIM AT");
+      if (source.Bounds.Count == 0)
+        throw owner.Unresolved(source.At, $"DIM AT lays the array '{source.Name}' over memory without its bounds");
+      var name = source.Name;
+      var variables = new List<(PbSlot, PbSlot)>();
+      for (var dimension = 1; dimension <= source.Bounds.Count; ++dimension)
+        variables.Add((this.NewBound(name + "_lb" + dimension, 0, global), this.NewBound(name + "_ub" + dimension, -1, global)));
+      return new PbArray(null, element, variables.Count, [.. variables.Select(pair => ((IrExpr)pair.Item1.Load(), (IrExpr)pair.Item2.Load()))], variables) {
+        Segment = this.NewBound(name + "_seg", 0, global)
+      };
     }
 
     /// <summary>The arrays that hold the elements: one of scalars, or one per field of a record, of a length.</summary>

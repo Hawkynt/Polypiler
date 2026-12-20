@@ -16,9 +16,9 @@ Feature: PowerBASIC 3.5 programs translate to C#
     Then it prints " 90000"
 
   Scenario: An unimported statement is named
-    Given the PowerBASIC line "DEF SEG = &HB800"
+    Given the PowerBASIC line "OUT &H3F8, 65"
     When it is imported
-    Then the import fails with PLY1201 naming "DEF SEG"
+    Then the import fails with PLY1201 naming "OUT"
 
   Scenario: ON ERROR RESUME NEXT goes on after the statement that failed, with its error in ERR
     Given the PowerBASIC line "ON ERROR RESUME NEXT : ERROR 7 : PRINT ERR; : ERRCLEAR : PRINT ERR"

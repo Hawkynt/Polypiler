@@ -10,7 +10,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The built-in functions the frontend does not import yet: a call of one is refused by name rather than taken for an array.</summary>
   private static readonly HashSet<string> _unimportedFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "PEEK", "INP", "FRE",
+    "INP", "FRE",
     "ERDEV", "ERDEV$", "VARPTR", "VARSEG", "STRPTR", "STRSEG", "CODEPTR", "CODESEG", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
     "STICK", "STRIG", "TAB", "SPC", "REPLACE$", "BITS%",
     "LEN.", "ATTRIB", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
@@ -38,7 +38,7 @@ internal sealed partial class PbLowerer {
   };
 
   /// <summary>Whether a name with its suffix is a built-in function, which never writes its arguments.</summary>
-  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || name.Equals("USING$", StringComparison.OrdinalIgnoreCase) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _runtimeFunctions.Contains(name) || _stringFunctions.Contains(name) || _unimportedFunctions.Contains(name);
+  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || name.Equals("USING$", StringComparison.OrdinalIgnoreCase) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _runtimeFunctions.Contains(name) || _stringFunctions.Contains(name) || _memoryFunctions.Contains(name) || _unimportedFunctions.Contains(name);
 
   /// <summary>A call of a built-in function, or <see langword="null"/> for a name that is none.</summary>
   private PbValue? Builtin(string name, string suffix, IReadOnlyList<PbExpr> arguments, PbAt at) {
@@ -266,6 +266,8 @@ internal sealed partial class PbLowerer {
       return error;
     if (full == "USING$")
       return this.UsingFunction(arguments, at);
+    if (this.MemoryFunction(full, arguments, at) is { } memory)
+      return memory;
     if (this.RuntimeFunction(full, arguments, at) is { } runtime)
       return runtime;
     if (this.StringFunction(full, arguments, at) is { } text)
@@ -319,7 +321,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbMemoryHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }

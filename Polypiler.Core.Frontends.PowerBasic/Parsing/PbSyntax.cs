@@ -37,7 +37,15 @@ internal abstract record PbStatement(PbAt At) : PbNode(At);
 internal enum PbDeclareKind { Dim, Static, Local, Shared, ReDim }
 
 /// <summary>A declaration of variables; <see cref="Shared"/> is <c>DIM SHARED</c>, <see cref="Preserve"/> <c>REDIM PRESERVE</c>.</summary>
-internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IReadOnlyList<PbVariable> Variables, PbAt At) : PbStatement(At);
+internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IReadOnlyList<PbVariable> Variables, PbAt At) : PbStatement(At) {
+
+  /// <summary>The segment of memory <c>DIM ... AT</c> lays the array over, <see langword="null"/> for an array of its own.</summary>
+  public PbExpr? Segment { get; init; }
+
+}
+
+/// <summary><c>DEF SEG [= segment]</c>: the segment <c>PEEK</c> and <c>POKE</c> reach, 0 without one.</summary>
+internal sealed record PbDefSeg(PbExpr? Segment, PbAt At) : PbStatement(At);
 
 /// <summary>An equate, <c>%NAME = value</c>.</summary>
 internal sealed record PbEquate(string Name, PbExpr Value, PbAt At) : PbStatement(At);

@@ -117,7 +117,6 @@ public sealed class PowerBasicGapTests {
   public void AFieldThatIsNotThere_IsUnresolved()
     => Refused("TYPE T\nX AS INTEGER\nEND TYPE\nDIM r AS T\nr.Y = 1\n", "PLY1202", "has no field 'Y'");
 
-  [TestCase("DIM a(2) AT &HB800\n", "DIM AT")]
   [TestCase("SUB S\nEXIT FAR AT Done\nEND SUB\n", "EXIT FAR")]
   public void Refusals_NameTheConstruct(string program, string construct)
     => Refused(program, "PLY1201", construct);

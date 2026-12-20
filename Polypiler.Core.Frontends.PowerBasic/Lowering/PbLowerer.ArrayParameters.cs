@@ -122,6 +122,8 @@ internal sealed partial class PbLowerer {
       PbName name => this.ArrayOf(name.Name, name.Suffix),
       _ => null
     } ?? throw this.Unresolved(argument.At, $"'{procedure.Name}' takes an array as its argument {index + 1}");
+    if (passed.Segment is not null)
+      throw this.Unsupported(argument.At, "an array laid over memory with DIM AT, passed to a procedure");
     if (passed.Element.Stored != type.Stored)
       throw this.Unresolved(argument.At, $"type mismatch: '{procedure.Name}' takes an array of {type} as its argument {index + 1}, not one of {passed.Element}");
     var rank = this._arrayRanks[source];

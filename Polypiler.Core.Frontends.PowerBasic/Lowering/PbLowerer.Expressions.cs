@@ -473,6 +473,8 @@ internal sealed partial class PbLowerer {
     // The arrays of the file table: PLYTMODE&, PLYTDATA$ and the like.
     if (this._helper && name.StartsWith("PLYT", StringComparison.Ordinal))
       return this.FileTable(name, suffix);
+    if (this._helper && name.Equals("PLYMEM", StringComparison.Ordinal))
+      return this.Memory;
     var scope = this._scope;
     var key = suffix.Length == 0 && scope.DeclaredArrays.TryGetValue(name, out var declared) ? declared : PbScope.Key(name, PbType.OfSuffix(suffix) ?? this.Default(name));
     if (scope.Arrays.TryGetValue(key, out var array))
@@ -536,6 +538,8 @@ internal sealed partial class PbLowerer {
   private PbPlace Element(PbArray array, IReadOnlyList<PbExpr> subscripts, PbAt at) {
     if (subscripts.Count != array.Rank)
       throw this.Unresolved(at, $"the array has {array.Rank} dimension(s), not {subscripts.Count}");
+    if (array.Segment is { } segment)
+      return this.MemoryElement(array, segment, subscripts);
 
     IrExpr? flat = null;
     for (var dimension = 0; dimension < array.Rank; ++dimension) {
@@ -708,6 +712,8 @@ internal sealed partial class PbLowerer {
       if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && !place.Type.IsSized) {
         if (place is PbSelectPlace)
           throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
+        if (place is PbMemoryPlace)
+          throw this.Unsupported(argument.At, "an element of an array laid over memory, passed by reference");
         lowered.Add(place.Reference());
         continue;
       }
