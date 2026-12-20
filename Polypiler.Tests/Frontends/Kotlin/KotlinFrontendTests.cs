@@ -227,7 +227,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f() = \"${\"", "PLY1600")]
   [TestCase("fun f() = 1 §", "PLY1600")]
   [TestCase("val x = 1 2", "PLY1600")]
-  [TestCase("class C", "PLY1640")]
+  [TestCase("interface I", "PLY1640")]
   [TestCase("data class P(val x: Int)", "PLY1640")]
   [TestCase("enum class E { A }", "PLY1640")]
   [TestCase("fun f(a: Int?) {}", "PLY1640")]
@@ -353,7 +353,7 @@ public sealed class KotlinFrontendTests {
     Assert.Multiple(() => {
       Assert.That(file.Package, Is.EqualTo("a.b"));
       Assert.That(file.Imports, Is.EqualTo(new[] { "kotlin.math.*", "kotlin.math.abs as absolute" }));
-      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KUnsupportedDeclaration", "KUnsupportedDeclaration", "KUnsupportedDeclaration", "KProperty", "KFunction" }));
+      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KUnsupportedDeclaration", "KObject", "KUnsupportedDeclaration", "KProperty", "KFunction" }));
       Assert.That(file.Declarations[0].Modifiers, Is.EqualTo(new[] { "private", "inline" }));
       Assert.That(KotlinAstWalker.Descendants(file).Count(), Is.GreaterThan(5));
       Assert.Throws<KotlinSyntaxException>(() => KotlinParser.ParseExpression("1 2", default));

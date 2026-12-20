@@ -21,7 +21,9 @@ public sealed record KotlinImportResult(IrModule? Module, IReadOnlyList<Diagnost
 /// <c>Long</c> wrap, <c>/</c> truncates and throws on a zero divisor, the smallest value divided by
 /// -1 wraps, shifts mask the count), the unsigned types, conversions, <c>if</c>, <c>when</c>,
 /// <c>while</c>, <c>do</c>-<c>while</c>, <c>for</c> over ranges, progressions, arrays and strings,
-/// labelled jumps, top-level functions, constants and properties, primitive arrays and strings. A
+/// labelled jumps, top-level functions, constants and properties, primitive arrays and strings,
+/// objects and companions, final classes with their properties, constructors and methods, and the
+/// <c>kotlin.math</c> functions. A
 /// construct outside it is refused with a code of its family: <c>PLY1600</c> a syntax error,
 /// <c>PLY1601</c> a number or operator, <c>PLY1610</c> control flow, <c>PLY1620</c> arrays and
 /// strings, <c>PLY1630</c> functions and names, <c>PLY1640</c> declared types.

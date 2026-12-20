@@ -31,6 +31,69 @@ internal sealed partial class KotlinLowerer {
     ["round"] = IrIntrinsicOp.RoundEven
   };
 
+  /// <summary>
+  /// The functions of <c>kotlin.math</c> with a tolerance, with the IR operation of each: <c>java.lang.Math</c>'s on a
+  /// <c>Double</c>, which the function of a <c>Float</c> calls on the widened value and narrows the result of.
+  /// </summary>
+  private static readonly Dictionary<string, IrIntrinsicOp> _transcendental = new(StringComparer.Ordinal) {
+    ["exp"] = IrIntrinsicOp.Exp, ["expm1"] = IrIntrinsicOp.ExpM1, ["ln"] = IrIntrinsicOp.Log, ["ln1p"] = IrIntrinsicOp.Log1P, ["log10"] = IrIntrinsicOp.Log10,
+    ["sin"] = IrIntrinsicOp.Sin, ["cos"] = IrIntrinsicOp.Cos, ["tan"] = IrIntrinsicOp.Tan, ["asin"] = IrIntrinsicOp.Asin, ["acos"] = IrIntrinsicOp.Acos,
+    ["atan"] = IrIntrinsicOp.Atan, ["sinh"] = IrIntrinsicOp.Sinh, ["cosh"] = IrIntrinsicOp.Cosh, ["tanh"] = IrIntrinsicOp.Tanh, ["cbrt"] = IrIntrinsicOp.Cbrt
+  };
+
+  /// <summary>The functions of two arguments of <c>kotlin.math</c> with a tolerance.</summary>
+  private static readonly Dictionary<string, IrIntrinsicOp> _transcendental2 = new(StringComparer.Ordinal) {
+    ["hypot"] = IrIntrinsicOp.Hypot, ["atan2"] = IrIntrinsicOp.Atan2
+  };
+
+  /// <summary><c>ln(2.0)</c> as <c>java.lang.Math.log</c> gives it, which Kotlin's <c>log2</c> divides by.</summary>
+  private const double Ln2 = 0.6931471805599453;
+
+  /// <summary>An operation of <c>java.lang.Math</c> on a <c>Double</c>, for a <c>Float</c> on the widened values and narrowed back, as <c>kotlin.math</c> computes it.</summary>
+  private static IrExpr InDouble(IrType type, Func<IReadOnlyList<IrExpr>, IrExpr> operation, params IrExpr[] values) {
+    var result = operation([.. values.Select(value => Widen(value, IrType.F64))]);
+    return type == IrType.F32 ? new IrConvert(IrType.F32, result) : result;
+  }
+
+  /// <summary>A function of <c>kotlin.math</c> with a tolerance or of two arguments; <see langword="null"/> for any other name.</summary>
+  private IrExpr? MathFunction(string name, KCall call) {
+    var arguments = call.Arguments;
+    if (_transcendental.TryGetValue(name, out var op) && arguments.Count == 1) {
+      var value = this.FloatArgument(name, arguments[0], null);
+      return InDouble(value.Type, values => new IrIntrinsic(op, IrType.F64, values), value);
+    }
+
+    if (name == "log2" && arguments.Count == 1) {
+      var value = this.FloatArgument(name, arguments[0], null);
+      return InDouble(value.Type, values => new IrBinary(IrBinaryOp.Divide, new IrIntrinsic(IrIntrinsicOp.Log, IrType.F64, values), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, Ln2))), value);
+    }
+
+    if ((_transcendental2.TryGetValue(name, out op) || name is "min" or "max") && arguments.Count == 2) {
+      var first = this.Expression(arguments[0], null);
+      var second = this.Expression(arguments[1], first.Type);
+      if (arguments[0] is KInteger)
+        first = this.Coerce(first, second.Type, arguments[0]);
+
+      second = this.Coerce(second, first.Type, arguments[1]);
+      if (name is "min" or "max")
+        return first.Type.IsNumeric && first.Type != IrType.I8 && first.Type != IrType.I16 && first.Type != IrType.U8 && first.Type != IrType.U16
+          ? Extreme(name == "min" ? IrIntrinsicOp.Min : IrIntrinsicOp.Max, first, second)
+          : throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {first.Type}: kotlin.math takes Int, Long, UInt, ULong, Float and Double");
+
+      if (!first.Type.IsFloat)
+        throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {first.Type}: kotlin.math takes Float and Double");
+
+      return InDouble(first.Type, values => new IrIntrinsic(op, IrType.F64, values), first, second);
+    }
+
+    return null;
+  }
+
+  private IrExpr FloatArgument(string name, KExpression argument, IrType? expected) {
+    var value = this.Expression(argument, expected);
+    return value.Type.IsFloat ? value : throw Refuse(KotlinFrontend.Scalar, argument, $"{name} of a {value.Type}: kotlin.math takes Float and Double");
+  }
+
   private IrExpr Call(KCall call, IrType? expected) {
     if (call.Trailing is not null && !(call.Callee is KName { Name: var array } && array.EndsWith("Array", StringComparison.Ordinal)))
       throw Refuse(KotlinFrontend.Function, call, "a call with a lambda is outside the imported subset");
@@ -50,8 +113,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a function by its name: one of the file, an array factory, or a function of the standard library the subset has.</summary>
   private IrExpr Function(string name, KCall call, IrType? expected, bool mathOnly = false) {
     var arguments = call.Arguments;
-    if (!mathOnly && this._functions.TryGetValue(name, out var overloads))
-      return this.UserCall(name, overloads, call);
+    if (!mathOnly && this.ContainerCall(name, call) is { } called)
+      return called;
 
     if (_math.TryGetValue(name, out var op) && arguments.Count == 1) {
       var value = this.Expression(arguments[0], null);
@@ -63,6 +126,9 @@ internal sealed partial class KotlinLowerer {
 
     if (name == "abs" && arguments.Count == 1)
       return Absolute(this.Expression(arguments[0], null), call);
+
+    if (this.MathFunction(name, call) is { } math)
+      return math;
 
     if (mathOnly)
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
@@ -146,15 +212,15 @@ internal sealed partial class KotlinLowerer {
   /// A call of a function of the file: the overload whose parameters take the arguments, the missing
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
-  private IrExpr UserCall(string name, List<Signature> overloads, KCall call) {
+  private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
     var candidates = overloads.Where(candidate => candidate.Parameters.Count >= call.Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
     if (candidates is [var only] && this.Arguments(only, call, strict: true) is { } fitting)
-      return new IrCall(only.IrName, only.Result, fitting);
+      return this.Invoke(only, receiver, fitting, call);
 
     foreach (var signature in candidates)
       if (this.Probe(() => this.Arguments(signature, call)) is not null)
-        return new IrCall(signature.IrName, signature.Result, this.Arguments(signature, call)!);
+        return this.Invoke(signature, receiver, this.Arguments(signature, call)!, call);
 
     throw Refuse(KotlinFrontend.Function, call, $"no function '{name}' takes these {call.Arguments.Count} arguments");
   }
@@ -217,7 +283,13 @@ internal sealed partial class KotlinLowerer {
       return new IrIntrinsic(IrIntrinsicOp.BitsFloat, floating, [this.Coerce(this.Expression(arguments[0], integer), integer, arguments[0])]);
     }
 
+    if (this.StaticMemberCall(member, call) is { } staticCall)
+      return staticCall;
+
     var receiver = this.Expression(member.Receiver, null);
+    if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
+      return methodCall;
+
     var type = receiver.Type;
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)
       return this.Conversion(receiver, target, member, member.Name == "toChar");
@@ -231,7 +303,7 @@ internal sealed partial class KotlinLowerer {
         "isInfinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsInfinity, IrType.Bool, [receiver]),
         "isFinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [receiver]),
         "toRawBits" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.FloatBits, type == IrType.F64 ? IrType.I64 : IrType.I32, [receiver]),
-        _ => throw Refuse(KotlinFrontend.Scalar, call, $"the member '{member.Name}' of a {type} is outside the imported subset")
+        _ => this.FloatMethod(member.Name, receiver, arguments, call)
       };
 
     if (type.IsString)
@@ -291,9 +363,10 @@ internal sealed partial class KotlinLowerer {
       case "shl" or "shr" or "ushr" or "and" or "or" or "xor" when arguments.Count == 1:
         return this.Operator(receiver, name, this.Expression(arguments[0], name.StartsWith("sh", StringComparison.Ordinal) || name == "ushr" ? IrType.I32 : type), call);
       case "coerceIn" when arguments.Count == 2: {
-        var low = Argument(type);
-        var high = this.Coerce(this.Expression(arguments[1], type), type, arguments[1]);
-        return Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, receiver, high), low);
+        var value = this.Once(receiver, "value");
+        var low = this.Once(Argument(type), "low");
+        var high = this.Once(this.Coerce(this.Expression(arguments[1], type), type, arguments[1]), "high");
+        return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low));
       }
       case "coerceAtLeast" when arguments.Count == 1:
         return Extreme(IrIntrinsicOp.Max, receiver, Argument(type));
@@ -302,6 +375,59 @@ internal sealed partial class KotlinLowerer {
       default:
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
+  }
+
+  /// <summary>
+  /// The functions of a <c>Float</c> and a <c>Double</c> besides the tests and the bits: <c>pow</c> computed in
+  /// <c>Double</c>, the rounding to <c>Int</c> and <c>Long</c> and the coercion into bounds, with the exceptions
+  /// Kotlin throws.
+  /// </summary>
+  private IrExpr FloatMethod(string name, IrExpr receiver, IReadOnlyList<KExpression> arguments, KCall call) {
+    var type = receiver.Type;
+    IrExpr Argument(int index) => this.Coerce(this.Expression(arguments[index], type), type, arguments[index]);
+    switch (name) {
+      case "pow" when arguments.Count == 1: {
+        var exponent = this.Expression(arguments[0], type);
+        if (exponent.Type != IrType.I32)
+          exponent = this.Coerce(exponent, type, arguments[0]);
+
+        return InDouble(type, values => new IrIntrinsic(IrIntrinsicOp.Pow, IrType.F64, values), receiver, exponent);
+      }
+      case "roundToInt" or "roundToLong" when arguments.Count == 0: {
+        // kotlin.math: NaN throws; any other value is Math.round, which ties towards positive infinity and saturates.
+        var value = this.Once(receiver, "value");
+        var target = name == "roundToInt" ? IrType.I32 : IrType.I64;
+        var rounded = new IrConvert(target, new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, type, [value]), IrConversion.Saturate);
+        return new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+          new IrThrowExpression(target, this.NewException(IrExceptionClass.ArgumentException, "Cannot round NaN value.")), rounded);
+      }
+      case "coerceIn" when arguments.Count == 2: {
+        var value = this.Once(receiver, "value");
+        var low = this.Once(Argument(0), "low");
+        var high = this.Once(Argument(1), "high");
+        return this.EmptyRangeCheck(low, high, new IrConditional(new IrBinary(IrBinaryOp.Less, value, low), low,
+          new IrConditional(new IrBinary(IrBinaryOp.Greater, value, high), high, value)));
+      }
+      case "coerceAtLeast" or "coerceAtMost" when arguments.Count == 1: {
+        var value = this.Once(receiver, "value");
+        var bound = this.Once(Argument(0), "bound");
+        return new IrConditional(new IrBinary(name == "coerceAtLeast" ? IrBinaryOp.Less : IrBinaryOp.Greater, value, bound), bound, value);
+      }
+      default:
+        throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
+    }
+  }
+
+  /// <summary>
+  /// The coercion of a value into bounds as Kotlin's <c>coerceIn</c> has it: a lower bound above the upper one throws
+  /// an <c>IllegalArgumentException</c>; bounds that are constants in order need no test.
+  /// </summary>
+  private IrExpr EmptyRangeCheck(IrExpr low, IrExpr high, IrExpr coerced) {
+    if (low is IrConst { Type.IsFloat: false } first && high is IrConst second && IrOperators.Number(first.Type, first.Value) <= IrOperators.Number(second.Type, second.Value))
+      return coerced;
+
+    return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
+      new IrThrowExpression(coerced.Type, this.NewException(IrExceptionClass.ArgumentException, "Cannot coerce value to an empty range.")), coerced);
   }
 
   /// <summary>The functions of a string the subset has.</summary>

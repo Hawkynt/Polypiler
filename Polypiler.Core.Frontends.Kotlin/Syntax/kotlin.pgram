@@ -22,8 +22,9 @@
 #   - Constructs outside the imported subset are refused with the message the frontend has always
 #     raised: a generic function, an extension function, a vararg parameter, a function type, a
 #     destructuring for loop, named and spread arguments, a type test in when, an object, a super or a
-#     try expression; a class, interface, object or type alias becomes a KUnsupportedDeclaration named
-#     by its keyword, read as far as is needed to skip it.
+#     try expression; an interface or type alias becomes a KUnsupportedDeclaration named by its
+#     keyword, and a secondary constructor one of its class, read as far as is needed to skip it.
+#     Classes and objects are read whole (KClass, KObject), the lowering deciding what of them it takes.
 #   - The template of a string is the half's: the lexer holds the literal whole, and the action of
 #     STRING or RAW_STRING splits it and parses its ${…} with a parse of this grammar in which no line
 #     breaks matter.
@@ -61,10 +62,12 @@ TopDeclaration[KDeclaration]: !END d=&&(Declaration) sc=SemiList { d }
 
 # ---------------------------------------------------------------- Annotations
 
-Annotations: a=Annotation* { a }
-Annotation: '@' n=&&(NAME) u=[AnnotationUseSite] ds=('.' m=&&(NAME) { m })* args=[AnnotationArgs]
-AnnotationUseSite: ':' &&(QualifiedDotName)
-AnnotationArgs: ?no_newline_before &&(ParenTree)
+# An annotation is read for its name - the use-site target's annotation where one is given - which the
+# lowering checks: the ones without an effect on what the program computes pass, any other is refused.
+Annotations[List<string>]: a=Annotation* { a }
+Annotation[string]: '@' n=&&(NAME) u=[AnnotationUseSite] ds=('.' m=&&(NAME) { m })* args=[AnnotationArgs] { u ?? this.Dotted(n, ds) }
+AnnotationUseSite[string]: ':' q=&&(QualifiedDotName) { q }
+AnnotationArgs: ?no_newline_before ParenTree
 
 # A balanced pair with everything between: the pair delimits, anything else passes.
 ParenTree[KToken]: o='(' t=ParenInner* &&')' { o }
@@ -74,12 +77,14 @@ BraceInner[KToken]: t=BraceTree { t } | ?not_brace_close x=NOTEND { x }
 
 # ---------------------------------------------------------------- Declarations (spec: topLevelObject)
 
-Declaration[KDeclaration]: an=Annotations at=HERE r=ResetModifiers ms=ModifierList d=&&(DeclRest) { this.WithModifiers(d, this.ModifierTexts(ms), at.At) }
+Declaration[KDeclaration]: an=Annotations at=HERE r=ResetModifiers ms=ModifierList d=&&(DeclRest) { this.WithModifiers(d, ms, an, at.At) }
 ResetModifiers[object]: &HERE { this.BeginModifiers() }
-ModifierList[List<KToken>]: (?decl_modifier m=&&(NAME) an=Annotations { m })*
+ModifierList[List<Modifier>]: (?decl_modifier m=&&(NAME) an=Annotations { new Modifier(m, an) })*
 DeclRest[KDeclaration]:
     | Function
     | Property
+    | ObjectDeclaration
+    | ClassDeclaration
     | Unsupported
     | h=HERE { throw this.Error("a declaration expected, found " + this.Found()) }
 
@@ -95,13 +100,59 @@ Param[KParameter]:
     | at=HERE an=Annotations ?at_vararg { throw new KotlinSyntaxException("a vararg parameter is outside the imported subset", at.At) }
     | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, d) { At = at.At } }
 
+# A property of a file, an object or a class (spec: propertyDeclaration) with its getter and setter
+# (spec: getter, setter); a local variable is the same without accessors (LocalProperty).
 Property[KProperty]:
+    | p=LocalProperty g=Accessors { this.WithAccessors(p, g) }
+LocalProperty[KProperty]:
     | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, i) { At = at.At } }
+Accessors[List<KAccessor>]: a=(?accessor_ahead x=&&(Accessor) { x })* { a }
+Accessor[KAccessor]:
+    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' ')' r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KAccessor(k.Text, ms, null, null, e) { At = at.At, Annotations = an } }
+    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' ')' r=[':' x=&&(Type) { x }] b=&&(Block) { new KAccessor(k.Text, ms, null, b, null) { At = at.At, Annotations = an } }
+    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' p=&&(NAME) t=[':' x=&&(Type) { x }] [','] &&')' '=' e=&&(Expression) { new KAccessor(k.Text, ms, p.Text, null, e) { At = at.At, Annotations = an } }
+    | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' p=&&(NAME) t=[':' x=&&(Type) { x }] [','] &&')' b=&&(Block) { new KAccessor(k.Text, ms, p.Text, b, null) { At = at.At, Annotations = an } }
+    | an=Annotations at=HERE ms=AccessorModifiers k=NAME { new KAccessor(k.Text, ms, null, null, null) { At = at.At, Annotations = an } }
+AccessorModifiers[List<string>]: ms=(?accessor_modifier m=NAME { m })* { Texts(ms) }
 
-# A class, interface, object or type alias: read to its body, which is skipped, and refused by name.
+# ---------------------------------------------------------------- Objects and classes (spec: objectDeclaration, classDeclaration)
+
+ObjectDeclaration[KDeclaration]:
+    | at='object' n=[?same_line x=NAME { x }] st=[Supertypes] b=[ClassBody] { new KObject(n?.Text, false, st ?? [], b?.Members ?? []) { At = at.At } }
+
+ClassDeclaration[KDeclaration]:
+    | at='class' n=&&(NAME) tp=[TypeParameters] pc=[PrimaryConstructor] st=[Supertypes] b=[ClassBody] { this.Class(n.Text, tp, pc, st, b, at.At) }
+
+TypeParameters[List<string>]: '<' t=&&(TypeParameter) ts=(',' x=&&(TypeParameter) { x })* &&'>' { Gathered(t, ts) }
+TypeParameter[string]: v=[?variance_ahead x=NAME { x }] n=&&(NAME) b=[':' x=&&(Type) { x }] { n.Text }
+
+PrimaryConstructor[PrimaryConstructorParts]:
+    | ?same_line '(' ps=&&(ClassParameters) { new PrimaryConstructorParts(ps, []) }
+    | ?constructor_ahead an=Annotations ms=(?constructor_modifier m=NAME { m })* 'constructor' &&'(' ps=&&(ClassParameters) { new PrimaryConstructorParts(ps, an) }
+ClassParameters[List<KClassParameter>]: ')' { [] } | ps=ClassParameterSeq [','] &&')' { ps }
+ClassParameterSeq[List<KClassParameter>]: p=&&(ClassParameter) ps=(',' !')' q=&&(ClassParameter) { q })* { Gathered(p, ps) }
+ClassParameter[KClassParameter]:
+    | an=Annotations at=HERE ms=(?parameter_modifier m=NAME { m })* b=[('val' | 'var')] n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KClassParameter(n.Text, b?.Text, t, d) { At = at.At, Modifiers = Texts(ms), Annotations = an } }
+
+Supertypes[List<KSupertype>]: ':' s=&&(Supertype) ss=(',' x=&&(Supertype) { x })* { Gathered(s, ss) }
+Supertype[KSupertype]: at=HERE t=&&(Type) a=[?same_line '(' x=&&(Arguments) { x }] d=[?same_line 'by' e=&&(Expression) { e }] { new KSupertype(t, a, d is not null) { At = at.At } }
+
+# The body of a class or object; that of an enum class lists its entries first (spec: enumClassBody).
+ClassBody[ClassBodyParts]:
+    | ?is_enum '{' sc=SemiList es=[EnumEntrySeq] ms=[';' sc2=SemiList m=ClassMember* { m }] &&'}' { new ClassBodyParts(es ?? [], ms ?? []) }
+    | '{' sc=SemiList ms=ClassMember* &&'}' { new ClassBodyParts([], ms) }
+ClassMember[KDeclaration]: !'}' !END d=&&(MemberDeclaration) sc=SemiList { d }
+MemberDeclaration[KDeclaration]:
+    | ?init_ahead at='init' b=&&(Block) { new KInit(b) { At = at.At } }
+    | ?secondary_constructor_ahead at=HERE an=Annotations ms=(?constructor_modifier m=NAME { m })* 'constructor' p=&&(ParenTree) r=UnsupportedRest body=[BraceTree] { new KUnsupportedDeclaration("secondary constructor", "") { At = at.At } }
+    | d=Declaration { d }
+EnumEntrySeq[List<KEnumEntry>]: e=EnumEntry es=(',' !';' !'}' x=&&(EnumEntry) { x })* tc=[','] { Gathered(e, es) }
+EnumEntry[KEnumEntry]: an=Annotations at=HERE n=NAME a=[?same_line '(' x=&&(Arguments) { x }] b=[BraceTree] { new KEnumEntry(n.Text, a ?? [], b is not null) { At = at.At } }
+
+# An interface or type alias: read to its body, which is skipped, and refused by name.
 Unsupported[KDeclaration]:
-    | at=('class' | 'interface' | 'object' | 'typealias') n=[NAME] r=UnsupportedRest body=[BraceTree] { new KUnsupportedDeclaration(this.UnsupportedKind(at.Text), n?.Text ?? "") { At = at.At } }
-UnsupportedRest: (!'{' !END u=UnsupportedPiece)*
+    | at=('interface' | 'typealias') n=[NAME] r=UnsupportedRest body=[BraceTree] { new KUnsupportedDeclaration(this.UnsupportedKind(at.Text), n?.Text ?? "") { At = at.At } }
+UnsupportedRest: (!'{' !'}' !END u=UnsupportedPiece)*
 UnsupportedPiece: t=ParenTree { t } | ?not_decl_boundary x=NOTEND { x }
 
 # ---------------------------------------------------------------- Types (spec: type, userType)
@@ -135,7 +186,7 @@ LoopBody[KNode]: &';' { new KBlock([]) { At = this.Peek().At } } | b=Body { b }
 Statement[KStatement]: an=Annotations at=HERE lb=[LoopLabel] s=&&(StatementRest) { this.TakeStatement(s, lb) with { At = at.At } }
 LoopLabel[string]: ?loop_label_ahead n=&&(NAME) '@' { n.Text }
 StatementRest[KStatement]:
-    | p=Property { new KVariable(p.Mutable, p.Name, p.Type, p.Initializer) { At = p.At } }
+    | p=LocalProperty { new KVariable(p.Mutable, p.Name, p.Type, p.Initializer) { At = p.At } }
     | &'fun' f=&&(Function) { new KLocalFunction(f) }
     | 'while' c=&&(Parenthesized) b=&&(LoopBody) { new KWhile(null, c, b) }
     | 'do' b=&&(Body) 'while' c=&&(Parenthesized) { new KDoWhile(null, b, c) }

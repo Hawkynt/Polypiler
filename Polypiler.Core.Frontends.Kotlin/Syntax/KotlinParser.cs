@@ -38,7 +38,8 @@ public sealed partial class KotlinParser {
 
   private static readonly HashSet<string> _modifiers = new(StringComparer.Ordinal) {
     "private", "public", "internal", "protected", "const", "inline", "tailrec", "operator", "infix", "external", "suspend", "data", "open",
-    "abstract", "sealed", "final", "override", "lateinit", "annotation", "inner", "value", "enum", "expect", "actual", "noinline", "crossinline"
+    "abstract", "sealed", "final", "override", "lateinit", "annotation", "inner", "value", "enum", "expect", "actual", "noinline", "crossinline",
+    "companion"
   };
 
   /// <summary>The hard keywords of Kotlin and the soft ones that end an expression, none of which names an infix function.</summary>
@@ -49,7 +50,7 @@ public sealed partial class KotlinParser {
 
   /// <summary>The words a line break before which the skipped part of an unsupported declaration ends.</summary>
   private static readonly HashSet<string> _declarationStarts = new(StringComparer.Ordinal) {
-    "fun", "val", "var", "class", "object", "interface", "typealias"
+    "fun", "val", "var", "class", "object", "interface", "typealias", "init", "constructor"
   };
 
   static KotlinParser() => _declarationStarts.UnionWith(_modifiers);
@@ -245,6 +246,65 @@ public sealed partial class KotlinParser {
   private bool return_has_value()
     => !this.OnNewLine(this.Mark) && !this.Is("}") && !this.Is(";") && !this.Is(")") && this.Peek().Kind != KTokenKind.End;
 
+  /// <summary>Where a getter or setter of a property starts: <c>get</c> or <c>set</c>, after modifiers, before a parenthesis, an <c>=</c> or the end of the line.</summary>
+  /// <summary>The index after the annotations that start at an index: <c>@</c>, a dotted name and its arguments on the same line.</summary>
+  private int SkipAnnotations(int index) {
+    while (this.TokenAt(index).Text == "@" && this.TokenAt(index + 1).Kind == KTokenKind.Name) {
+      index += 2;
+      while (this.TokenAt(index).Text == "." && this.TokenAt(index + 1).Kind == KTokenKind.Name)
+        index += 2;
+
+      if (this.TokenAt(index) is { Text: "(", NewlineBefore: false })
+        for (var depth = 0; this.TokenAt(index).Kind != KTokenKind.End;) {
+          var text = this.TokenAt(index++).Text;
+          depth += text == "(" ? 1 : text == ")" ? -1 : 0;
+          if (depth == 0)
+            break;
+        }
+    }
+
+    return index;
+  }
+
+  private bool accessor_ahead() {
+    var index = this.SkipAnnotations(this.Mark);
+    while (this.TokenAt(index) is { Kind: KTokenKind.Name } modifier && _modifiers.Contains(modifier.Text) && this.TokenAt(index + 1).Text is "get" or "set")
+      ++index;
+
+    if (this.TokenAt(index) is not { Kind: KTokenKind.Name, Text: "get" or "set" })
+      return false;
+
+    var next = this.TokenAt(index + 1);
+    return next.Text is "(" or "=" or "}" or ";" || next.NewlineBefore || next.Kind == KTokenKind.End;
+  }
+
+  private bool accessor_modifier() => this.Peek() is { Kind: KTokenKind.Name } token && _modifiers.Contains(token.Text) && this.TokenAt(this.Mark + 1).Text is "get" or "set";
+
+  private bool variance_ahead() => this.Peek().Text is "in" or "out" or "reified" && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name;
+
+  /// <summary>Where a primary constructor with the keyword starts: <c>constructor</c>, after modifiers and annotations.</summary>
+  private bool constructor_ahead() {
+    var index = this.SkipAnnotations(this.Mark);
+    while (this.TokenAt(index) is { Kind: KTokenKind.Name } modifier && _modifiers.Contains(modifier.Text))
+      ++index;
+
+    return this.TokenAt(index).Text == "constructor" && this.TokenAt(index + 1).Text == "(";
+  }
+
+  private bool constructor_modifier() => this.Peek() is { Kind: KTokenKind.Name } token && _modifiers.Contains(token.Text);
+
+  private bool secondary_constructor_ahead() {
+    var index = this.SkipAnnotations(this.Mark);
+    return this.TokenAt(index).Text == "constructor" || _modifiers.Contains(this.TokenAt(index).Text) && this.TokenAt(index + 1).Text == "constructor";
+  }
+
+  /// <summary>Where a modifier of a constructor parameter stands: a modifier before <c>val</c>, <c>var</c> or the name.</summary>
+  private bool parameter_modifier() => this.Peek() is { Kind: KTokenKind.Name } token && _modifiers.Contains(token.Text) && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name;
+
+  private bool is_enum() => this._declModifiers.Contains("enum");
+
+  private bool init_ahead() => this.Is("init") && this.TokenAt(this.Mark + 1).Text == "{";
+
   private bool not_decl_boundary()
     => !(this.Peek().NewlineBefore && this.Peek().Kind == KTokenKind.Name && _declarationStarts.Contains(this.Peek().Text));
 
@@ -295,16 +355,51 @@ public sealed partial class KotlinParser {
   // ---------------------------------------------------------------------------------------------
   // The helpers the actions build with
 
-  private KDeclaration WithModifiers(KDeclaration declaration, IReadOnlyList<string> modifiers, KPosition at)
-    => declaration with { Modifiers = modifiers, At = at };
+  /// <summary>A modifier of a declaration and the annotations after it.</summary>
+  private sealed record Modifier(KToken Token, List<string> Annotations);
 
-  private List<string> ModifierTexts(IReadOnlyList<KToken> modifiers) {
+  /// <summary>The body of a class or object: the entries of an enum class, then the members.</summary>
+  /// <summary>The primary constructor of a class: its parameters and the annotations before its keyword.</summary>
+  private sealed record PrimaryConstructorParts(List<KClassParameter> Parameters, List<string> Annotations);
+
+  private sealed record ClassBodyParts(List<KEnumEntry> Entries, List<KDeclaration> Members);
+
+  private KDeclaration WithModifiers(KDeclaration declaration, IReadOnlyList<Modifier> modifiers, List<string> annotations, KPosition at) {
     var texts = new List<string>(modifiers.Count);
-    foreach (var token in modifiers)
-      texts.Add(token.Text);
+    var names = new List<string>(annotations);
+    foreach (var modifier in modifiers) {
+      texts.Add(modifier.Token.Text);
+      names.AddRange(modifier.Annotations);
+    }
 
-    return texts;
+    if (declaration is KObject named && texts.Contains("companion"))
+      declaration = named with { Companion = true };
+
+    return declaration with { Modifiers = texts, Annotations = names, At = at };
   }
+
+  private KProperty WithAccessors(KProperty property, List<KAccessor> accessors) {
+    KAccessor? getter = null;
+    KAccessor? setter = null;
+    foreach (var accessor in accessors) {
+      if (accessor.Kind == "get" ? getter is not null : setter is not null)
+        throw new KotlinSyntaxException($"the property '{property.Name}' has a second {accessor.Kind}ter", accessor.At);
+
+      if (accessor.Kind == "get")
+        getter = accessor;
+      else
+        setter = accessor;
+    }
+
+    return property with { Getter = getter, Setter = setter };
+  }
+
+  private static List<string> Texts(List<KToken> tokens) => tokens.ConvertAll(token => token.Text);
+
+  private KDeclaration Class(string name, List<string>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
+    => new KClass(name, typeParameters ?? [], constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
+      At = at, ConstructorAnnotations = constructor?.Annotations ?? []
+    };
 
   private string Dotted(KToken head, List<KToken> tail) {
     var name = new StringBuilder(head.Text);

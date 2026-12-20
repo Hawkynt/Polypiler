@@ -237,13 +237,15 @@ fun f() = try { 1 } catch (e: Exception) { 2 }
 data class Point(val x: Int)
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KUnsupportedDeclaration(At: 1:1, Kind: "data class", Modifiers: [
+  KClass(At: 1:1, Constructor: [
+    KClassParameter(At: 1:18, Binding: "val", Name: "x", Type: KTypeRef(At: 1:25, Name: "Int"))], Modifiers: [
     "data"], Name: "Point")])
 @@@ source
 enum class Color { RED }
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KUnsupportedDeclaration(At: 1:1, Kind: "enum class", Modifiers: [
+  KClass(At: 1:1, Entries: [
+    KEnumEntry(At: 1:20, Name: "RED")], Modifiers: [
     "enum"], Name: "Color")])
 @@@ source
 class C {
@@ -253,9 +255,9 @@ object O
 typealias A = Int
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KUnsupportedDeclaration(At: 1:1, Kind: "class", Name: "C")
+  KClass(At: 1:1, Name: "C")
   KUnsupportedDeclaration(At: 3:1, Kind: "interface", Name: "I")
-  KUnsupportedDeclaration(At: 4:1, Kind: "object", Name: "O")
+  KObject(At: 4:1, Name: "O")
   KUnsupportedDeclaration(At: 5:1, Kind: "typealias", Name: "A")])
 @@@ source
 val s = "unterminated
