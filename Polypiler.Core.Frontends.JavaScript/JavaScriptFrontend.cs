@@ -331,7 +331,12 @@ public static partial class JavaScriptFrontend {
     // The class of every typedef JSDoc names is a class of the module (#1409).
     classes = [.. classes, .. inference.Typedefs.Used];
     Classes.Declare(classes, inference, diagnostics);
-    var lowering = new Lowering(inference) { ModuleInitializer = collector.Initializer };
+    // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
+    var made = Made(program);
+    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && (other.IsPublic || made is null || made.Contains(other.Name)));
+    var lowering = new Lowering(inference) {
+      ModuleInitializer = collector.Initializer, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
+    };
     // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
     var initializer = collector.Initializer;
     if (initializer is not null && !classes.Any(owner => owner.Statics.Count > 0)
@@ -464,4 +469,25 @@ public static partial class JavaScriptFrontend {
     }
   }
 
+  /// <summary>
+  /// The names of the classes a file makes with <c>new C(…)</c>; <see langword="null"/> where it also makes
+  /// objects of a class it computes, <c>new this.constructor()</c>, so that any class may have objects.
+  /// </summary>
+  private static HashSet<string>? Made(Node node) {
+    var made = new HashSet<string>();
+    var nodes = new Stack<Node>([node]);
+    while (nodes.TryPop(out var current)) {
+      if (current is NewExpression creation) {
+        if (creation.Callee is not Identifier { Name: var name })
+          return null;
+
+        made.Add(name);
+      }
+
+      foreach (var child in current.ChildNodes)
+        nodes.Push(child);
+    }
+
+    return made;
+  }
 }

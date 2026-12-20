@@ -252,7 +252,7 @@ internal sealed partial class Lowering {
     var statements = new List<IrStmt>();
     var collection = this.Once(this.Expression(loop.Right), statements);
     var element = collection.Type.Element!;
-    var local = new IrLocal(name, this.Storable(variable.Type, id));
+    var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, id));
     variable.Local = local;
     this._locals.Add(local);
     var item = local.Type == element ? local : new IrLocal($"$t{this._locals.Count}", element);

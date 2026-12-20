@@ -149,7 +149,7 @@ internal sealed partial class Lowering {
 
       var field = source.Type.StructType!.Field(key) ?? throw this.Unsupported(name, $"the property {key}, which {shape} does not have");
       var variable = (Variable)this._model.Bindings[name];
-      var local = new IrLocal(name.Name, this.Storable(variable.Type, name));
+      var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, name));
       variable.Local = local;
       this._locals.Add(local);
       into.Add(new IrDeclare(local, this.To(new Typed(new IrFieldLoad(source, field), shape.TypeOf(key)!), local.Type, name)));

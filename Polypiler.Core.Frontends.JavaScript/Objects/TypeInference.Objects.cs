@@ -27,11 +27,14 @@ internal sealed partial class TypeInference {
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source
             && this.Reach(source, value.Stored(), store.Right);
-          return this.Reach(field.Variable, value.Stored(), store.Right) | origin | this.Fit(model, store.Right, field.Variable.Type);
+          // An array stored into a field that is a list is that list where it comes from as well (#2372).
+          return this.Reach(field.Variable, value.Stored(), store.Right) | origin | this.Fit(model, store.Right, field.Variable.Type)
+            | this.Alias(model, store.Right, field.Variable.Type);
         }
 
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
-          && (parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right));
+          && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
+            | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
         var stepped = (MemberExpression)step.Argument;
@@ -44,7 +47,8 @@ internal sealed partial class TypeInference {
 
         return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && type.Member(MemberKind.Method, name) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
-          && (argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node));
+          && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
+            | this.Alias(model, flow.Node, argument.Type));
     }
   }
 

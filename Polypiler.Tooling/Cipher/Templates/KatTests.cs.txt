@@ -93,6 +93,12 @@ public sealed class KatTests {
       return;
     }
 
+    // A setter that takes another type than its getter reads is a method of its own.
+    if (type.GetMethod("set_" + name, Members) is { } setter && setter.GetParameters() is [var parameter]) {
+      setter.Invoke(target, [Value(value, parameter.ParameterType)]);
+      return;
+    }
+
     Assert.Fail($"the translation of {type.Name} has no property '{name}' to set");
   }
 

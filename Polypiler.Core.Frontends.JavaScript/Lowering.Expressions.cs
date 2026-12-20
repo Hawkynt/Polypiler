@@ -474,6 +474,9 @@ internal sealed partial class Lowering {
       case "Array.isArray":
         Takes(1);
         return this.IsArray(arguments[0]);
+      case "ArrayBuffer.isView":
+        Takes(1);
+        return this.IsArray(arguments[0], true);
       case "Object.freeze":
         return this.Expression(this.Frozen(call));
       case "Array.from":
@@ -716,26 +719,31 @@ internal sealed partial class Lowering {
   /// <summary>
   /// <c>Array.isArray</c> of a value whose type says what it is (#1365): an <c>Array</c> - a list - is
   /// one where it is not null, a typed array, a string, a number or an object never is. The value is
-  /// read only where it may be null, and it may have no effect where it is not read.
+  /// read only where it may be null, and it may have no effect where it is not read. <c>ArrayBuffer.isView</c>
+  /// is the same of a typed array or a view (#2373).
   /// </summary>
-  private IrExpr IsArray(Node node) {
+  private IrExpr IsArray(Node node, bool view = false) {
+    var name = view ? "ArrayBuffer.isView" : "Array.isArray";
     var value = this.Evaluate(node);
     // A typed array is no Array, but JSDoc's uint8[] that nothing decided may have meant one (#1374); a place both reach may hold either (#2344).
     if (value.Type.IsMixed)
-      throw this.Unsupported(node, value.Type.IsStated ? $"Array.isArray of {value.Type.Describe()}, which JSDoc may have meant as an Array" : "Array.isArray of a value that is an Array or a typed array");
+      throw this.Unsupported(node, value.Type.IsStated ? $"{name} of {value.Type.Describe()}, which JSDoc may have meant as an Array" : $"{name} of a value that is an Array or a typed array");
 
-    if (value.Type.Kind == JsKind.Array && value.Type.IsPlain && value.Expr.Type.IsNullable && !(value.Expr.Type.IsList && !value.Type.IsAbsent))
+    // Of a typed array or a view ArrayBuffer.isView is what Array.isArray is of an Array (#2373).
+    var tested = value.Type is { Kind: JsKind.Array } array && array.IsPlain != view;
+    if (tested && value.Expr.Type.IsNullable && !(value.Expr.Type.IsList && !value.Type.IsAbsent))
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
 
     if (IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection))
-      throw this.Unsupported(node, "Array.isArray of an operand with an effect");
+      throw this.Unsupported(node, $"{name} of an operand with an effect");
 
     // A typed array is no Array, but JSDoc's uint8[] that nothing decided may have meant one (#1374).
     if (value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: true })
-      throw this.Unsupported(node, $"Array.isArray of {value.Type.Describe()}, which JSDoc may have meant as an Array");
+      throw this.Unsupported(node, $"{name} of {value.Type.Describe()}, which JSDoc may have meant as an Array");
 
-    return new IrConst(IrType.Bool, value.Type.Kind == JsKind.Array && value.Type.IsPlain ? 1 : 0);
+    return new IrConst(IrType.Bool, tested ? 1 : 0);
   }
+
 
   /// <summary>A number as a double: an integer of up to 32 bits and a binary32 number are doubles exactly.</summary>
   private IrExpr Float(Typed value, Node node) {

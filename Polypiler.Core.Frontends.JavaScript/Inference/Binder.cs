@@ -26,6 +26,12 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// <summary>The variables of the functions around that a declaration of the body hides, by name, until its block ends.</summary>
   private readonly Dictionary<string, Variable> _hidden = [];
 
+  /// <summary>The declarations of the function that hid another so far.</summary>
+  private int _shadowCount;
+
+  /// <summary>The variables of the function each inner block's declarations hide, by the list of names the block declares (#2374).</summary>
+  private readonly Dictionary<List<string>, List<(string Name, Variable Hidden)>> _shadows = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The callee of the call being read, which is no use of a function as a value.</summary>
   private Node? _callee;
 
@@ -101,9 +107,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   public void Bind() {
     // The fields a class declares with a value get it when its constructor starts, before its parameters are seen.
     if (model.Candidate is { Member: MemberKind.Constructor, Class: { } owner })
-      foreach (var field in owner.Fields.Where(field => field.Initializer is not null)) {
-        this.Expression(field.Initializer!);
-        model.Flows.Add(new Flow(FlowKind.Assign, field.Initializer!, field.Variable));
+      foreach (var field in owner.Fields.Where(field => field.Start is not null)) {
+        this.Expression(field.Start!);
+        model.Flows.Add(new Flow(FlowKind.Assign, field.Start!, field.Variable));
       }
 
     // A nested function sees the variables of the functions around it, which its own may hide.
@@ -208,6 +214,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         this._inherited.Add(name);
       }
     }
+
+    // A variable of the function that a declaration of an inner block hid is visible again after the block (#2374).
+    if (this._shadows.Remove(this._declared, out var shadowed))
+      foreach (var (name, visible) in shadowed)
+        this._scope[name] = visible;
 
     this._declared = outer;
   }
@@ -360,7 +371,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   /// <summary>Declares a local, or records that the scoping rules refuse a second declaration of its name.</summary>
   private Variable? Declare(Identifier id, VariableDeclaration declaration, Node? initializer) {
-    var variable = this.Declare(id, declaration.Kind == VariableDeclarationKind.Const, initializer is null);
+    var variable = this.Declare(id, declaration.Kind == VariableDeclarationKind.Const, initializer is null, declaration.Kind != VariableDeclarationKind.Var);
     // The type a /** @type {T} */ before a declaration of one name states (#1416).
     if (variable is not null && declaration.Declarations.Count == 1 && this.Documentation(declaration) is { } comment)
       variable.Spelling = JsDoc.TypeSpelling(comment);
@@ -380,19 +391,28 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// Declares a local, or records that the scoping rules refuse a second declaration of its name. A
   /// variable of a function around a nested one is hidden until the block of the declaration ends.
   /// </summary>
-  private Variable? Declare(Identifier id, bool constant, bool uninitialized) {
+  private Variable? Declare(Identifier id, bool constant, bool uninitialized, bool blockScoped = false) {
+    var shadow = 0;
     if (this._scope.TryGetValue(id.Name, out var visible)) {
-      if (!this._inherited.Remove(id.Name)) {
+      if (this._inherited.Remove(id.Name)) {
+        this._hidden[id.Name] = visible;
+      } else if (this._declared.Contains(id.Name) || !blockScoped) {
         model.Refused[id] = $"a second declaration of {id.Name}";
         return null;
-      }
+      } else {
+        // A let or const of an inner block hides a variable or a parameter of the function until the block ends (#2374).
+        if (!this._shadows.TryGetValue(this._declared, out var shadowed))
+          this._shadows[this._declared] = shadowed = [];
 
-      this._hidden[id.Name] = visible;
+        shadowed.Add((id.Name, visible));
+        shadow = ++this._shadowCount;
+      }
     }
 
     var variable = new Variable(id.Name, id, false) {
       IsConstant = constant,
-      IsUninitialized = uninitialized
+      IsUninitialized = uninitialized,
+      Shadow = shadow
     };
     model.Locals.Add(variable);
     model.Bindings[id] = variable;
@@ -794,6 +814,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       => $"{library.Name}.{property.Name}",
     { Computed: false, Object: Identifier { Name: "Array" } array, Property: Identifier { Name: "isArray" or "from" } name } when !model.Bindings.ContainsKey(array) => $"Array.{name.Name}",
     { Computed: false, Object: Identifier { Name: "Object" } holder, Property: Identifier { Name: "freeze" } } when !model.Bindings.ContainsKey(holder) => "Object.freeze",
+    { Computed: false, Object: Identifier { Name: "ArrayBuffer" } buffer, Property: Identifier { Name: "isView" } } when !model.Bindings.ContainsKey(buffer) => "ArrayBuffer.isView",
     _ => null
   };
 

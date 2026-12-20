@@ -20,8 +20,9 @@ internal static class Classes {
       if (owner.Problem is { } problem)
         diagnostics.Add(Unsupported(owner.Declaration, problem));
 
-      if (owner.Constructor is null && owner.Fields.Any(field => field.Initializer is not null))
-        diagnostics.Add(Unsupported(owner.Declaration, "a class field with a value in a class without a constructor"));
+      // A derived class without a constructor passes its arguments on to its base class's (#2375).
+      if (owner.Constructor is null && owner.Fields.Any(field => field.Start is not null))
+        diagnostics.Add(Unsupported(owner.Declaration, "a declared class field in a derived class without a constructor"));
 
       owner.Ir.Inherit(owner.Base?.Ir, []);
 

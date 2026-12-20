@@ -34,6 +34,15 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// <summary>The type the JSDoc <c>@type</c> in front of the statement that first assigns the field states, as it is spelled; <see langword="null"/> for none.</summary>
   public string? Stated { get; init; }
 
+  /// <summary>
+  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375),
+  /// or <see langword="null"/> for a field with a value or none declared.
+  /// </summary>
+  public Node? Undefined { get; set; }
+
+  /// <summary>What the constructor stores into the field first: its value, <c>undefined</c> where it has none, or <see langword="null"/>.</summary>
+  public Node? Start => this.Initializer ?? this.Undefined;
+
   /// <summary>Whether the field is private, <c>#name</c>.</summary>
   public bool IsPrivate => this.Key.StartsWith('#');
 

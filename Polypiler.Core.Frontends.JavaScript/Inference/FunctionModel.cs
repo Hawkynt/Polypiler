@@ -51,6 +51,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>Whether the variable is declared without a value, so that an assignment must precede every read.</summary>
   public bool IsUninitialized { get; init; }
 
+  /// <summary>
+  /// The number of a <c>let</c> or <c>const</c> of an inner block that hides a variable of the same name
+  /// (#2374), which its local carries to be one of its own; 0 for any other variable.
+  /// </summary>
+  public int Shadow { get; init; }
+
   /// <summary>The spelling of the type a <c>@type</c> tag states before the declaration of a local, or <see langword="null"/> (#1416).</summary>
   public string? Spelling { get; set; }
 
