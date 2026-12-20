@@ -29,6 +29,7 @@ public static partial class PerlEmitter {
     private IrModule _module = null!;
     private IrFunction? _currentFunction;
     private RangeAnalysis? _ranges;
+    private IrLocal? _receiver;
     private ProgramPoint _point;
     private bool _integerFunction;
     private bool _isIterator;
@@ -37,6 +38,7 @@ public static partial class PerlEmitter {
     private bool _usesPosix;
     private bool _usesCarp;
     private bool _usesBigInt;
+    private readonly Dictionary<string, string> _bigConstants = new(StringComparer.Ordinal);
     private int _tempCounter;
     private int _labelCounter;
 
@@ -146,6 +148,7 @@ public static partial class PerlEmitter {
 
       this.AppendEnums(text, module);
       this.AppendConstants(text, module);
+      this.AppendBigConstants(text);
       if (declarations.Length > 0)
         text.Append(declarations).Append('\n');
 
@@ -190,7 +193,11 @@ public static partial class PerlEmitter {
         }
         this._currentFunction = null;
         this._ranges = null;
-        var testSource = PerlTestWriter.Emit(package, exports, testBodies);
+        var constants = new StringBuilder();
+        if (this._bigConstants.Count > 0)
+          constants.Append("use Math::BigInt ();\n");
+        this.AppendBigConstants(constants);
+        var testSource = PerlTestWriter.Emit(package, exports, testBodies, constants.ToString());
         files.Add(new(PerlNaming.TestPath(package), testSource));
       }
 
@@ -501,9 +508,11 @@ public static partial class PerlEmitter {
       if (name is PerlHelpers.FloatDivide or PerlHelpers.FloatRemainder or PerlHelpers.FloatRemainder56
           or PerlHelpers.FloatTrunc or PerlHelpers.FloatRoundAway or PerlHelpers.FloatRoundEven or PerlHelpers.FloatToBig or PerlHelpers.RoundHalfUp)
         this._usesPosix = true;
-      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat)
+      if (name == PerlHelpers.FixedEcma)
+        this._usedHelpers.Add(PerlHelpers.FormatFloat);
+      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat or PerlHelpers.FixedEcma)
         this._usedHelpers.Add(PerlHelpers.FloatSignBit);
-      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigToInteger or PerlHelpers.FloatToBig)
+      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigToInteger or PerlHelpers.FloatToBig or PerlHelpers.FixedEcma)
         this._usesBigInt = true;
       if (name == PerlHelpers.TrapMatches)
         this._usedHelpers.Add(PerlHelpers.TrapKind);

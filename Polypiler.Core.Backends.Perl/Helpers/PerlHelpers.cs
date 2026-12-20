@@ -50,6 +50,7 @@ internal static class PerlHelpers {
   public const string BigToInteger = "_ply_big_to_integer";
   public const string FloatToBig = "_ply_float_to_big";
   public const string RoundHalfUp = "_ply_round_half_up";
+  public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
   public const string HostPlatform = "_ply_host_platform";
 
@@ -60,7 +61,7 @@ internal static class PerlHelpers {
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
-    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, HostWrite, HostPlatform
+    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -358,6 +359,34 @@ internal static class PerlHelpers {
           my $f = POSIX::floor($v);
           my $r = $v - $f >= 0.5 ? $f + 1 : $f;
           return $r == 0 && ($v < 0 || ($v == 0 && sprintf('%g', $v) eq '-0')) ? unpack('d', pack('Q', 9223372036854775808)) : $r;
+      }
+      """,
+    [FixedEcma] = """
+      sub _ply_fixed_ecma {
+          my ($v, $digits) = @_;
+          return _ply_format_float($v, 0, 0) if $v != $v || $v >= 1e21 || $v <= -1e21;
+          my $sign = $v < 0 ? '-' : '';
+          my $bits = unpack('Q', pack('d', abs($v)));
+          my $exponent = $bits >> 52;
+          my $mantissa = $bits & 4503599627370495;
+          if ($exponent == 0) {
+              $exponent = 1;
+          } else {
+              $mantissa += 4503599627370496;
+          }
+          my $shift = $exponent - 1075;
+          my $n = Math::BigInt->new($mantissa)->bmul(Math::BigInt->new(10)->bpow($digits));
+          if ($shift >= 0) {
+              $n->blsft($shift);
+          } else {
+              my $q = $n->copy()->brsft(-$shift);
+              my $r = $n->copy()->bsub($q->copy()->blsft(-$shift));
+              $q->binc() if $r->blsft(1)->bcmp(Math::BigInt->new(1)->blsft(-$shift)) >= 0;
+              $n = $q;
+          }
+          my $text = $n->bstr();
+          $text = ('0' x ($digits + 1 - length($text))) . $text if length($text) <= $digits;
+          return $sign . ($digits == 0 ? $text : substr($text, 0, length($text) - $digits) . '.' . substr($text, -$digits));
       }
       """,
     [HostWrite] = """

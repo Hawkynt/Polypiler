@@ -1,4 +1,7 @@
+using System;
 using System.Globalization;
+using System.Linq;
+using System.Text;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Perl;
@@ -7,10 +10,28 @@ public static partial class PerlEmitter {
 
   private sealed partial class Writer {
 
-    /// <summary>A constant of the arbitrary-precision integer: a <c>Math::BigInt</c> of its decimal digits.</summary>
+    /// <summary>
+    /// A constant of the arbitrary-precision integer: a lexical of the file that holds the
+    /// <c>Math::BigInt</c> of its decimal digits, made once when the module loads rather than parsed
+    /// wherever a loop reaches it. Nothing changes it: every operator written makes a new value.
+    /// </summary>
     private string BigConstant(IrBigConst big) {
       this._usesBigInt = true;
-      return $"Math::BigInt->new('{big.Value.ToString(CultureInfo.InvariantCulture)}')";
+      var digits = big.Value.ToString(CultureInfo.InvariantCulture);
+      if (!this._bigConstants.TryGetValue(digits, out var name)) {
+        name = "$_ply_big_" + this._bigConstants.Count.ToString(CultureInfo.InvariantCulture);
+        this._bigConstants.Add(digits, name);
+      }
+
+      return name;
+    }
+
+    /// <summary>The lexicals of the constants <see cref="BigConstant"/> named, in the order they were first written.</summary>
+    private void AppendBigConstants(StringBuilder text) {
+      foreach (var (digits, name) in this._bigConstants.OrderBy(pair => pair.Value.Length).ThenBy(pair => pair.Value, StringComparer.Ordinal))
+        text.Append("my ").Append(name).Append(" = Math::BigInt->new('").Append(digits).Append("');\n");
+      if (this._bigConstants.Count > 0)
+        text.Append('\n');
     }
 
     /// <summary>

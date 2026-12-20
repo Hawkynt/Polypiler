@@ -416,17 +416,30 @@ public static partial class PerlEmitter {
       text.Append("    }\n\n");
 
       // 2. Initializer body `_init_ctor_N($self, @args)` (also callable by derived constructors / `this(...)` chaining!)
-      this.EmitClassSubBody(initSub, function, text);
+      this.EmitClassSubBody(initSub, function, text, true);
     }
 
     private void EmitClassMethod(IrClassType cls, IrMethod method, IrFunction function, StringBuilder text) {
       _ = cls;
       var subName = this.MethodPerlName(method);
-      this.EmitClassSubBody(subName, function, text);
+      this.EmitClassSubBody(subName, function, text, !method.IsStatic);
     }
 
-    private void EmitClassSubBody(string subName, IrFunction function, StringBuilder text) {
+    /// <summary>
+    /// The receiver of an instance method or a constructor's initializer, which the calls the module
+    /// makes never pass undefined - a method call dispatches on it, a direct call checks it first - and
+    /// which the IR never assigns (<see cref="IrVerifier"/>): a field and a method of it are reached
+    /// without the check of null.
+    /// </summary>
+    private static IrLocal? Receiver(IrFunction function, bool hasReceiver)
+      => hasReceiver && function.Parameters.Count > 0 && function.Parameters[0].Type.IsObject ? function.Parameters[0] : null;
+
+    /// <summary>Whether an expression is the receiver of the sub written now, which is never undefined.</summary>
+    private bool IsReceiver(IrExpr expression) => this._receiver is { } receiver && expression is IrLocalRef reference && reference.Local == receiver;
+
+    private void EmitClassSubBody(string subName, IrFunction function, StringBuilder text, bool hasReceiver) {
       this._currentFunction = function;
+      this._receiver = Receiver(function, hasReceiver);
       this._locals.Clear();
       this._loops.Clear();
       this._tryFrames.Clear();
@@ -465,6 +478,7 @@ public static partial class PerlEmitter {
       this._asyncResultVar = null;
       this._seqReturnFrame = null;
       this._ranges = null;
+      this._receiver = null;
     }
 
     private string EmitClassFieldLoad(IrFieldLoad load) {
@@ -474,6 +488,9 @@ public static partial class PerlEmitter {
 
       var cls = load.Target.Type.ClassType!;
       var owner = cls.OwnerOf(load.Field)!;
+      if (this.IsReceiver(load.Target))
+        return this.CopyIfStruct(load.Type, this.FormatObjectFieldRead(owner, load.Field, target));
+
       var access = this.FormatObjectFieldRead(owner, load.Field, "$_o");
       return $"do {{ my $_o = {target}; die \"NullReference: null object\\n\" unless defined $_o; {this.CopyIfStruct(load.Type, access)} }}";
     }
@@ -484,6 +501,11 @@ public static partial class PerlEmitter {
       var value = this.CopyIfStruct(store.Field.Type, this.EmitExpr(store.Value));
       var cls = store.Target.Type.ClassType!;
       var owner = cls.OwnerOf(store.Field)!;
+      if (this.IsReceiver(store.Target)) {
+        text.Append(pad).Append(this.FormatObjectFieldWrite(owner, store.Field, target, value)).Append(";\n");
+        return;
+      }
+
       var write = this.FormatObjectFieldWrite(owner, store.Field, "$_o", "$_v");
       text.Append(pad).Append("do { my ($_o, $_v) = (").Append(target).Append(", ").Append(value)
         .Append("); die \"NullReference: null object\\n\" unless defined $_o; ").Append(write).Append("; };\n");
@@ -549,6 +571,9 @@ public static partial class PerlEmitter {
         var allArgs = string.Join(", ", evalArgs.Prepend("$_r"));
         return $"do {{ my $_r = {receiver}; die \"NullReference: null receiver\\n\" unless defined $_r; {owner}::{methodName}({allArgs}) }}";
       }
+
+      if (this.IsReceiver(call.Target))
+        return $"{receiver}->{methodName}({argsJoined})";
 
       return $"do {{ my $_r = {receiver}; die \"NullReference: null receiver\\n\" unless defined $_r; $_r->{methodName}({argsJoined}) }}";
     }

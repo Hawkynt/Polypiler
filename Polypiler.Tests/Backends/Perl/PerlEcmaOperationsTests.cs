@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
@@ -262,6 +263,83 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// ECMA-262's <c>toFixed</c>: the exact value of the double rounded, a tie to the larger magnitude,
+  /// the sign of a negative number kept where it rounds to zero, from 1e21 on the text of the number.
+  /// The results are node's.
+  /// </summary>
+  [TestCase(1.005, 2, "1.00")]
+  [TestCase(2.5, 0, "3")]
+  [TestCase(-2.5, 0, "-3")]
+  [TestCase(0.5, 0, "1")]
+  [TestCase(1.45, 1, "1.4")]
+  [TestCase(-0.0001, 2, "-0.00")]
+  [TestCase(-0.0, 2, "0.00")]
+  [TestCase(123.456, 10, "123.4560000000")]
+  [TestCase(1e21, 2, "1e+21")]
+  [TestCase(999.995, 2, "1000.00")]
+  [TestCase(0.000001, 7, "0.0000010")]
+  [TestCase(5e-324, 3, "0.000")]
+  [TestCase(9.995, 2, "9.99")]
+  [TestCase(99.5, 0, "100")]
+  [TestCase(1.23e20, 1, "123000000000000000000.0")]
+  [TestCase(double.NaN, 2, "NaN")]
+  public void Fixed_IsToFixed(double value, int digits, string expected) {
+    var module = new IrModule("Fixed", [
+      Function("fixed", IrType.String, [], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FixedEcma, IrType.String, [F64(value), I(digits)])))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Fixed", $$"""
+      my $got = Fixed::fixed();
+      die "got $got\n" unless $got eq '{{expected}}';
+      """);
+  }
+
+  /// <summary>
+  /// Perl adds and multiplies integers exactly, where IEEE 754 rounds a result beyond 2^53: a sum or a
+  /// product of <c>f64</c> whose bound is not known, and a 64-bit integer converted, are rounded to a
+  /// double as JavaScript rounds them (node's results). A product of bytes needs no rounding.
+  /// </summary>
+  [Test]
+  public void FloatArithmetic_BeyondTwoToTheFiftyThree_RoundsAsIeee() {
+    var a = L("a", IrType.F64);
+    var b = L("b", IrType.F64);
+    var u = L("u", IrType.U64);
+    var x = L("x", IrType.U8);
+    var module = new IrModule("Floats", [
+      Function("mul", IrType.U32, [a, b], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [Bin(IrBinaryOp.Multiply, R(a), R(b))]))),
+      Function("add", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("minus", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), R(b)))),
+      Function("wide", IrType.F64, [u], new IrReturn(new IrConvert(IrType.F64, R(u), IrConversion.Wrap))),
+      Function("square", IrType.F64, [x], new IrReturn(Bin(IrBinaryOp.Multiply, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, R(x), IrConversion.Wrap)))),
+      Function("bounded", IrType.F64, [x], new IrReturn(Bin(IrBinaryOp.Multiply,
+        new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [new IrConvert(IrType.F64, R(x), IrConversion.Wrap)]),
+        new IrConditional(Bin(IrBinaryOp.Greater, new IrConvert(IrType.I32, R(x), IrConversion.Wrap), I(3)),
+          new IrIntrinsic(IrIntrinsicOp.Max, IrType.F64, [new IrConvert(IrType.F64, R(x), IrConversion.Wrap), F64(-2.5)]),
+          F64(1.5)))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("my $_f = "));
+    var square = source[source.IndexOf("sub square", StringComparison.Ordinal)..];
+    Assert.That(square[..square.IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("pack"), "a product of bytes is exact");
+    var bounded = source[source.IndexOf("sub bounded", StringComparison.Ordinal)..];
+    Assert.That(bounded[..bounded.IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("$_f"), "roundings, choices and maxima of bytes are bounded");
+    RunPerl(source, "Floats", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+      is(Floats::mul(1099087573, 4160548829), 4206073856, 'a product beyond 2^53');
+      is(Floats::mul(3, 5), 15, 'a small product');
+      is(Floats::add(9007199254740992, 1), 9007199254740992, '2^53 + 1');
+      is(Floats::minus(-9007199254740992, 1), -9007199254740992, '-2^53 - 1');
+      is(Floats::add(0.5, 0.25), 0.75, 'fractions');
+      is(Floats::wide(1152921504606846977), 1152921504606846976, '2^60 + 1 converted');
+      is(Floats::wide(5), 5, 'a small integer converted');
+      is(Floats::square(255), 65025, 'bytes');
+      is(Floats::bounded(200), 40000, 'a bounded product');
+      is(Floats::bounded(2), 3, 'the other choice');
+      """);
+  }
+
+  /// <summary>
   /// The arbitrary-precision integer is a <c>Math::BigInt</c>: the operators work on the two's
   /// complement, the division and the remainder truncate towards zero, a shift to the right floors, a
   /// conversion to a fixed width wraps or traps and one from a float truncates and traps on a NaN.
@@ -292,6 +370,8 @@ public sealed class PerlEcmaOperationsTests {
     Assert.That(PerlEmitter.Check(module), Is.Empty);
     var source = Emit(module);
     Assert.That(source, Does.Contain("use Math::BigInt ();"));
+    Assert.That(source, Does.Contain("my $_ply_big_0 = Math::BigInt->new('1180591620717411303429');\n"), "a constant is made once");
+    Assert.That(source, Does.Not.Contain("$_ply_big_1"), "and once only");
     RunPerl(source, "Bigs", """
       sub B { Math::BigInt->new($_[0]) }
       sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
@@ -316,6 +396,19 @@ public sealed class PerlEcmaOperationsTests {
       is(Bigs::from_f64(-2.5), '-2', 'from a float truncates');
       dies(sub { Bigs::from_f64(9**9**9) }, '.', 'from infinity');
       """);
+  }
+
+  /// <summary>A test file declares the BigInt constants its tests use, which the module's lexicals do not reach.</summary>
+  [Test]
+  public void BigIntConstantsOfATest_AreDeclaredInTheTestFile() {
+    var a = L("a", IrType.BigInt);
+    var module = new IrModule("Bigs", [
+      Function("twice", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), new IrBigConst(2)))),
+      Function("TestTwice", IrType.Void, [], new IrExprStmt(new IrCall("twice", IrType.BigInt, [new IrBigConst(BigInteger.Pow(2, 64))])), new IrReturn(null))
+    ]);
+    var files = EmitAll(module, options: new PerlEmitOptions { TestFunctions = new HashSet<string> { "TestTwice" } });
+    Assert.That(files[0].Content, Does.Contain("my $_ply_big_0 = Math::BigInt->new('2');"));
+    Assert.That(files[1].Content, Does.Contain("use Math::BigInt ();\nmy $_ply_big_0 = Math::BigInt->new('2');\nmy $_ply_big_1 = Math::BigInt->new('18446744073709551616');\n"), files[1].Content);
   }
 
   /// <summary>
@@ -353,7 +446,10 @@ public sealed class PerlEcmaOperationsTests {
         new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, new IrFieldLoad(R(c), size), new IrFieldLoad(R(c), hidden)), new IrFieldLoad(R(c), own))))
     ]) { Types = [box, crate] };
     Assert.That(PerlEmitter.Check(module), Is.Empty);
-    RunPerl(Emit(module), "Boxes", """
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("$self->{key_size} = 1;"), "the receiver of a constructor is never undefined");
+    Assert.That(source, Does.Contain("die \"NullReference: null object\\n\" unless defined $_o; $_o->{key_size}"), "a variable may be");
+    RunPerl(source, "Boxes", """
       die "total\n" unless Boxes::total() == 321;
       """);
   }

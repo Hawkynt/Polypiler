@@ -152,8 +152,12 @@ public static partial class PerlEmitter {
       }
 
       var type = binary.Type.Integral;
-      if (type.IsFloat)
-        return this.EmitFloatBinary(binary.Op, type, left, right);
+      if (type.IsFloat) {
+        var value = this.EmitFloatBinary(binary.Op, type, left, right);
+        return type.Representation == IrType.F64 && binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply && this.FloatBound(binary) > ExactIntegers
+          ? $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}"
+          : value;
+      }
 
       if (type.IsBigInt)
         return this.EmitBigBinary(binary.Op, left, right);
@@ -202,6 +206,42 @@ public static partial class PerlEmitter {
     private string EmitFloatRemainder(IrType type, string left, string right) {
       var helper = this._profile.HasC99Posix ? PerlHelpers.FloatRemainder : PerlHelpers.FloatRemainder56;
       return this.RoundFloat(type, $"{this.HelperCall(helper)}({left}, {right})");
+    }
+
+    /// <summary>2^53: up to it every integer is a double, and perl's exact integer arithmetic agrees with IEEE 754's.</summary>
+    private const double ExactIntegers = 9007199254740992;
+
+    /// <summary>
+    /// A number as a double: perl computes with integers wherever both operands are integers - an
+    /// <c>NV</c> without a fraction among them - so a sum or a product beyond 2^53 is exact where
+    /// IEEE 754 rounds, and converting it through <c>pack</c> rounds it once, as JavaScript and C# do.
+    /// </summary>
+    private static string ToDouble(string expression) => $"unpack('d', pack('d', {expression}))";
+
+    /// <summary>
+    /// A bound of the magnitude of a number, <see cref="double.PositiveInfinity"/> where none is known:
+    /// constants, integers converted - their range where the analysis knows it - and the sums,
+    /// differences, products and roundings of those. The arithmetic of <c>f64</c> is checked for 2^53
+    /// only beyond <see cref="ExactIntegers"/>.
+    /// </summary>
+    private double FloatBound(IrExpr expression) => expression switch {
+      IrConst { Type.IsFloat: true } constant => Math.Abs(IrOperators.Float(constant.Type, constant.Value)),
+      IrConvert { Operand.Type.IsInteger: true } convert => this.IntegerBound(convert.Operand),
+      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } sum when sum.Type.IsFloat => this.FloatBound(sum.Left) + this.FloatBound(sum.Right),
+      IrBinary { Op: IrBinaryOp.Multiply } product when product.Type.IsFloat => this.FloatBound(product.Left) * this.FloatBound(product.Right),
+      IrIntrinsic { Op: IrIntrinsicOp.Abs or IrIntrinsicOp.Floor or IrIntrinsicOp.Ceiling or IrIntrinsicOp.Truncate or IrIntrinsicOp.RoundEven or IrIntrinsicOp.RoundAway or IrIntrinsicOp.RoundHalfUp } rounded
+        => this.FloatBound(rounded.Arguments[0]),
+      IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } chosen => Math.Max(this.FloatBound(chosen.Arguments[0]), this.FloatBound(chosen.Arguments[1])),
+      IrConditional choice => Math.Max(this.FloatBound(choice.WhenTrue), this.FloatBound(choice.WhenFalse)),
+      _ => double.PositiveInfinity
+    };
+
+    /// <summary>The largest magnitude of an integer: its range where the analysis knows it, else its type's.</summary>
+    private double IntegerBound(IrExpr expression) {
+      var range = ValueRange.Of(expression.Type.Integral);
+      if (this._ranges is not null)
+        range = RangeDomain.Instance.Meet(this._ranges.At(expression, this._point), range);
+      return range.IsEmpty ? 0 : Math.Max(Math.Abs((double)range.Min), Math.Abs((double)range.Max));
     }
 
     private string RoundFloat(IrType type, string expr) {
@@ -324,7 +364,7 @@ public static partial class PerlEmitter {
       if (target == IrType.F32)
         return this.RoundFloat(IrType.F32, $"({operand} + 0.0)");
       if (target == IrType.F64)
-        return $"({operand} + 0.0)";
+        return source.IsLong && this.FloatBound(convert) > ExactIntegers ? ToDouble(operand) : $"({operand} + 0.0)";
 
       if (source.IsFloat) {
         var upper = target.IsSigned
@@ -518,6 +558,9 @@ public static partial class PerlEmitter {
           }
           return argType.Representation == IrType.U64 ? $"sprintf('%u', {args[0]})" : $"sprintf('%d', {args[0]})";
         }
+        case IrIntrinsicOp.FixedEcma:
+          // The exact value of the double, mantissa times a power of two, scaled by Math::BigInt and rounded with a tie to the larger magnitude.
+          return $"{this.HelperCall(PerlHelpers.FixedEcma)}({args[0]}, {NumberTextOperations.DigitsOf(intrinsic)!.Value.ToString(CultureInfo.InvariantCulture)})";
         case IrIntrinsicOp.FormatBoolDotNet:
           return $"(({args[0]}) ? 'True' : 'False')";
         case IrIntrinsicOp.FormatVisualBasic: {
