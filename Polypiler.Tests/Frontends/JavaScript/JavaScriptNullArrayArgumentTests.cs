@@ -27,11 +27,17 @@ public sealed class JavaScriptNullArrayArgumentTests {
       only(output) { return output ? 1 : 0; }
       /** @param {uint8[]} output @returns {number} */
       never(output) { return output ? output.length : -1; }
+      /** @param {uint8[]} output @returns {number} */
+      list(output) { return output ? output.length : -1; }
+      /** @param {uint8[]} output @returns {number} */
+      array(output) { return output ? output.length : -1; }
     }
     export function nullFirst(n) { const p = new P(); const out = []; p.it(null, null); p.it(n > 0 ? [1, 2] : null, out); p.it(null, out); return out.length * 100 + out[0] * 10 + out[1]; }
     export function listFirst(n) { const p = new P(); const out = []; p.it([3], out); p.it(null, null); return out[0] + n; }
     export function onlyNull(n) { return new P().only(null) + n; }
     export function neverNull(n) { const p = new P(); return p.never([1, 2, 3]) + n; }
+    export function listOrNull(n) { let a = null; if (n > 0) { a = []; a.push(1); a.push(2); } return new P().list(a); }
+    export function arrayOrNull(n) { return new P().array(n > 0 ? [1, 2, 3] : null); }
     """;
 
   private static ImportResult _imported = null!;
@@ -55,6 +61,21 @@ public sealed class JavaScriptNullArrayArgumentTests {
   [TestCase("onlyNull", 0.0, 0.0)]
   [TestCase("neverNull", 0.0, 3.0)]
   public void NullWhereJsDocStatesAnArray_IsTested(string function, double argument, double expected) {
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, [argument])), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Equivalence classes and boundaries (#2427): a list or null, and an Array or null, passed where JSDoc
+  /// states an array, null on one side of the boundary and the reference on the other. The argument that may
+  /// be null makes the parameter one that may be, so that the test of it is kept rather than folded to true
+  /// (the DES setter of <c>cbcmac.js</c>, <c>x919-mac.js</c> and <c>mdc2.js</c>).
+  /// </summary>
+  [TestCase("listOrNull", 0.0, -1.0)]
+  [TestCase("listOrNull", 1.0, 2.0)]
+  [TestCase("arrayOrNull", 0.0, -1.0)]
+  [TestCase("arrayOrNull", 1.0, 3.0)]
+  public void ReferenceOrNullWhereJsDocStatesAnArray_IsTested(string function, double argument, double expected) {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, [argument])), Is.EqualTo(expected));
     Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
   }
