@@ -130,7 +130,7 @@ public sealed class PowerBasicApiTests {
 
   [Test]
   public void Emit_RefusesAModuleThatCheckRefuses() {
-    var module = Legalized("public static long F(long a) => a;");
+    var module = Legalized("public struct P { public int X; } public static void F(P p) { }");
     Assert.That(PowerBasicEmitter.Check(module, PowerBasicProfile.Default).Select(problem => problem.Code), Has.All.EqualTo(PowerBasicEmitter.TypeUnsupported));
     Assert.That(() => PowerBasicEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("cannot be emitted"));
   }

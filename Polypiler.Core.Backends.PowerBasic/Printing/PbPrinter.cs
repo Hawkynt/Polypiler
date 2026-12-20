@@ -50,7 +50,7 @@ public static class PbPrinter {
   /// <exception cref="ArgumentException">The text is no binary operator.</exception>
   public static int Precedence(string text) => _binary.TryGetValue(text, out var value) ? value : throw new ArgumentException($"'{text}' is no binary operator.", nameof(text));
 
-  /// <summary>Prints a module: its header comment, its metastatements, the <c>DECLARE</c> line of every procedure, then every declaration.</summary>
+  /// <summary>Prints a module: its header comment, its metastatements, its types, the <c>DECLARE</c> line of every procedure, then every other declaration.</summary>
   /// <param name="module">The module.</param>
   /// <returns>Its text, ending with a line break.</returns>
   public static string Print(PbModule module) {
@@ -62,13 +62,17 @@ public static class PbPrinter {
     foreach (var meta in module.Declarations.OfType<PbMeta>())
       Declaration(text, meta);
 
+    // A type comes before the DECLARE lines, which may name it.
+    foreach (var record in module.Declarations.OfType<PbRecord>())
+      Declaration(text, record);
+
     var procedures = module.Declarations.OfType<PbProcedure>().ToList();
     if (procedures.Count > 0)
       text.Append('\n');
     foreach (var procedure in procedures)
       text.Append(Declare(procedure)).Append('\n');
 
-    foreach (var declaration in module.Declarations.Where(declaration => declaration is not PbMeta))
+    foreach (var declaration in module.Declarations.Where(declaration => declaration is not (PbMeta or PbRecord)))
       Declaration(text, declaration);
 
     return text.ToString();
@@ -134,6 +138,13 @@ public static class PbPrinter {
         break;
       case PbShared shared:
         text.Append("DIM ").Append(shared.Variable.Name).Append(Dimensions(shared.Variable)).Append(" AS SHARED ").Append(shared.Variable.Type.Name).Append('\n');
+        break;
+      case PbRecord record:
+        var kind = record.IsUnion ? "UNION" : "TYPE";
+        text.Append(kind).Append(' ').Append(record.Name).Append('\n');
+        foreach (var field in record.Fields)
+          Line(text, 1, Variable(field));
+        text.Append("END ").Append(kind).Append('\n');
         break;
       case PbProcedure procedure:
         text.Append(Header(procedure)).Append('\n');

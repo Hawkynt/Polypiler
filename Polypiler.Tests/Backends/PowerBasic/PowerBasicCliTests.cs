@@ -44,7 +44,7 @@ public sealed class PowerBasicCliTests {
 
   [Test]
   public void WhatPowerBasicCannotCarry_IsRefused_AndNoFileIsWritten() {
-    var result = Translate("public static class Wide { public static long Twice(long a) { return a * 2; } }\n");
+    var result = Translate("public static class Shapes { public struct P { public int X; } public static void Take(P p) { } }\n");
     Assert.That(result.Status, Is.Not.Zero);
     Assert.That(result.Errors, Does.Contain("PLY1250"));
     Assert.That(result.File, Is.Null);

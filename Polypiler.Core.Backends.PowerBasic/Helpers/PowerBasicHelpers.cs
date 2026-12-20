@@ -88,6 +88,15 @@ internal static class PowerBasicHelpers {
   /// <summary>The first position of a needle at or after a start, or -1; error 5 for a start outside the string.</summary>
   public const string IndexOf = "PlyIndexOf&";
 
+  /// <summary>The high 32 bits of a <c>QUAD</c> as a <c>DWORD</c>: the IR's <c>HighWord</c>.</summary>
+  public const string High64 = "PlyHi???";
+
+  /// <summary>The low 32 bits of a <c>QUAD</c> as a <c>DWORD</c>: the conversion of a 64-bit integer to <c>u32</c>.</summary>
+  public const string Low64 = "PlyLo???";
+
+  /// <summary>The <c>QUAD</c> of a high and a low <c>DWORD</c>: the IR's <c>JoinWords</c>.</summary>
+  public const string Join64 = "PlyJoin&&";
+
   private const string Source = """
     FUNCTION PlyWrapU32???(BYVAL x AS EXT)
       LOCAL d AS DWORD
@@ -277,13 +286,46 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
+  /// <summary>
+  /// The halves of a <c>QUAD</c> through an <c>EXT</c>, which holds every 64-bit integer exactly: the
+  /// high half is the quotient by 2^32 rounded down, stored into a <c>DWORD</c>, which keeps the low 32
+  /// bits of an exact value; the low half is the value so stored; a join adds the halves and takes 2^64
+  /// off a value whose high half has its top bit set.
+  /// </summary>
+  private const string ExtendedSource = """
+    FUNCTION PlyHi???(BYVAL q AS QUAD)
+      LOCAL e AS EXT, d AS DWORD
+      e = q
+      d = INT(e / 4294967296##)
+      PlyHi??? = d
+    END FUNCTION
+
+    FUNCTION PlyLo???(BYVAL q AS QUAD)
+      LOCAL e AS EXT, d AS DWORD
+      e = q
+      d = e
+      PlyLo??? = d
+    END FUNCTION
+
+    FUNCTION PlyJoin&&(BYVAL h AS DWORD, BYVAL l AS DWORD)
+      LOCAL e AS EXT, q AS QUAD
+      e = h * 4294967296## + l
+      IF h > 2147483647 THEN
+        e = e - 4294967296## * 4294967296##
+      END IF
+      q = e
+      PlyJoin&& = q
+    END FUNCTION
+    """;
+
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
-    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf
+    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
+    High64, Low64, Join64
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>

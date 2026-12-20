@@ -142,12 +142,33 @@ public static partial class PowerBasicEmitter {
           // assignment before the expression and the variable in it.
           this.Assign(bind.Local, bind.Value);
           return new PbName(this.LocalName(bind.Local));
+        case IrInvoke { Callee: IrLambda { Parameters.Count: 0 } lambda, Arguments.Count: 0 } when IsInPlace(lambda):
+          return this.InPlace(lambda);
         case IrThrowExpression thrown when StorageOf(thrown.Type) is not null:
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new PbString("") : this.Literal(thrown.Type, 0);
         default:
           return this.Inexpressible(expression.GetType().Name[2..]);
       }
+    }
+
+    /// <summary>
+    /// Whether a lambda can be written where it is called: it takes nothing - what it captures are the
+    /// variables of the procedure, which it names as they are - and its body is straight-line
+    /// statements ending in the return of a value, as the step of a 64-bit variable whose value is
+    /// used becomes (<c>WideIntegerLibrary</c>).
+    /// </summary>
+    private static bool IsInPlace(IrLambda lambda)
+      => lambda.Body.Statements.Count > 0 && lambda.Body.Statements[^1] is IrReturn { Value: not null }
+        && lambda.Body.Statements.SkipLast(1).All(statement => statement is IrDeclare or IrAssign or IrGlobalAssign or IrStore);
+
+    /// <summary>A lambda called in place: its variables as temporaries of the procedure, its statements before the expression, the value it returns.</summary>
+    private PbExpression InPlace(IrLambda lambda) {
+      foreach (var local in lambda.Locals)
+        this._locals[local] = this.Temporary(local.Type, PowerBasicNaming.Valid(local.Name, "value"));
+      foreach (var statement in lambda.Body.Statements.SkipLast(1))
+        this.Statement(statement, false);
+      return this.Expression(((IrReturn)lambda.Body.Statements[^1]).Value!);
     }
 
     #region Literals
@@ -164,6 +185,10 @@ public static partial class PowerBasicEmitter {
           return (int)value == int.MinValue ? new PbInteger(int.MinValue) { Hex = true, Suffix = "&" } : new PbInteger((int)value);
         case IrTypeKind.U32:
           return new PbInteger((uint)value) { Suffix = (uint)value > int.MaxValue ? "???" : "" };
+        case IrTypeKind.I64 or IrTypeKind.U64:
+          // A QUAD takes a LONG as it is; any other value is joined from its halves, which no decimal QUAD literal spells exactly.
+          return value is >= int.MinValue and <= int.MaxValue ? this.Literal(IrType.I32, value)
+            : this.CallHelper(PowerBasicHelpers.Join64, this.Literal(IrType.U32, (long)((ulong)value >> 32)), this.Literal(IrType.U32, (uint)value));
         case IrTypeKind.F32 or IrTypeKind.F64:
           var number = type.Kind == IrTypeKind.F32 ? BitConverter.Int32BitsToSingle((int)value) : BitConverter.Int64BitsToDouble(value);
           if (!double.IsFinite(number))
@@ -449,6 +474,14 @@ public static partial class PowerBasicEmitter {
         return to.Kind == IrTypeKind.F64 ? value : this.Kept(to, value);
       if (from.IsFloat && IsInteger(to))
         return this.FromFloat(to, value, convert.Contract);
+      // The two 64-bit types share their bits; the narrower integer of a 64-bit one is its low half, wrapped further down.
+      if (from.IsLong && to.IsLong)
+        return value;
+      if (from.IsLong && IsInteger(to)) {
+        var low = this.CallHelper(PowerBasicHelpers.Low64, value);
+        return to.Kind == IrTypeKind.U32 ? low : this.CallHelper(WrapHelper(to), low);
+      }
+
       if (!IsInteger(from) || !IsInteger(to))
         return this.Inexpressible($"the conversion of {from} to {to}");
 
@@ -508,6 +541,10 @@ public static partial class PowerBasicEmitter {
       }
 
       switch (op) {
+        case IrIntrinsicOp.HighWord:
+          return this.CallHelper(PowerBasicHelpers.High64, arguments[0]);
+        case IrIntrinsicOp.JoinWords:
+          return this.CallHelper(PowerBasicHelpers.Join64, arguments[0], arguments[1]);
         case IrIntrinsicOp.StrConcat:
           return arguments.Aggregate((left, right) => new PbBinary(left, "+", right));
         case IrIntrinsicOp.StrLength:

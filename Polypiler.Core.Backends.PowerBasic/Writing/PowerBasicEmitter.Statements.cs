@@ -60,7 +60,7 @@ public static partial class PowerBasicEmitter {
     private string Temporary(IrType type, string stem = "tmp") {
       var name = PowerBasicNaming.Free(stem, this._localNames.Contains);
       this._localNames.Add(name);
-      this._temps.Add(this.Variable(name, type));
+      this._temps.Add(this.LocalVariable(name, type));
       return name;
     }
 
@@ -113,6 +113,7 @@ public static partial class PowerBasicEmitter {
 
       var changed = Changed(function.Body);
       var parameters = new List<PbParameter>();
+      var entry = new List<PbStatement>();
       foreach (var parameter in function.Parameters) {
         var name = this.LocalName(parameter);
         var type = this.TypeName(parameter.Type);
@@ -120,6 +121,13 @@ public static partial class PowerBasicEmitter {
           if (changed.Contains(parameter))
             this.Refuse(InexpressibleDescriptor, $"the array parameter '{parameter.Name}' is assigned, which a PowerBASIC array passed by reference would carry back to the caller");
           parameters.Add(new(false, name, type) { IsArray = true });
+        } else if (parameter.Type.IsLong && changed.Contains(parameter)) {
+          // The body changes the parameter: it works on a local, which the parameter's value starts.
+          var passed = PowerBasicNaming.Free(name + "In", this._localNames.Contains);
+          this._localNames.Add(passed);
+          parameters.Add(new(true, passed, type));
+          this._temps.Add(this.LocalVariable(name, parameter.Type));
+          entry.Add(new PbAssign(new PbName(name), new PbName(passed)));
         } else {
           parameters.Add(new(true, name, type));
         }
@@ -141,7 +149,7 @@ public static partial class PowerBasicEmitter {
       }
 
       var variables = new List<PbVariable>();
-      variables.AddRange(function.Locals.Where(local => !function.Parameters.Contains(local)).Distinct().Select(local => this.Variable(this._locals[local], local.Type)));
+      variables.AddRange(function.Locals.Where(local => !function.Parameters.Contains(local)).Distinct().Select(local => this.LocalVariable(this._locals[local], local.Type)));
       variables.AddRange(this._temps);
       var declarations = new List<PbStatement>();
       if (variables.Count > 0)
@@ -150,7 +158,7 @@ public static partial class PowerBasicEmitter {
         declarations.Add(new PbIf([new(new PbUnary("NOT", new PbName(ReadyName)), [new PbCallStatement(InitName, [])])], null));
 
       var returns = this._isFunction && !function.ReturnType.IsArray ? this.TypeName(function.ReturnType) : this._isFunction ? new PbTypeName("LONG") : null;
-      return new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. touches, .. body]);
+      return new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. entry, .. touches, .. body]);
     }
 
     /// <summary>The locals a body assigns, and the targets of its steps.</summary>
@@ -263,14 +271,17 @@ public static partial class PowerBasicEmitter {
       return null;
     }
 
-    /// <summary>A throw of a new library exception without a message: <c>ERROR</c> with its number.</summary>
+    /// <summary>
+    /// A throw of a new library exception whose arguments - a message - are constants: <c>ERROR</c> with
+    /// its number. Nothing in a PowerBASIC module catches it, so the message is never read.
+    /// </summary>
     private void Throw(IrExpr exception) {
-      if (exception is IrNew { Type.Declaration: IrClassType type, Arguments.Count: 0 } && NumberOf(type) is { } number) {
+      if (exception is IrNew { Type.Declaration: IrClassType type } created && NumberOf(type) is { } number && created.Arguments.All(Pure)) {
         this._out.Add(new PbError(new PbInteger(number)));
         return;
       }
 
-      this.Refuse(InexpressibleDescriptor, "the throw of an exception other than a new library exception without a message");
+      this.Refuse(InexpressibleDescriptor, "the throw of an exception other than a new library exception with constant arguments");
     }
 
     /// <summary>An assignment of a local.</summary>
@@ -400,22 +411,40 @@ public static partial class PowerBasicEmitter {
     /// <summary>The negation of a condition, without a double <c>NOT</c>.</summary>
     private static PbExpression Negate(PbExpression condition) => condition is PbUnary { Operator: "NOT" } not ? not.Operand : new PbUnary("NOT", condition);
 
+    /// <summary>
+    /// A <c>switch</c>: <c>SELECT CASE</c> with a <c>CASE</c> per section. PB-Compiler takes no <c>QUAD</c>
+    /// as the subject of a <c>SELECT CASE</c>, so a switch on a 64-bit integer compares its halves, held
+    /// once, with those of each label in an <c>IF</c> chain.
+    /// </summary>
     private void Switch(IrSwitch choice) {
+      var type = choice.Value.Type;
       var value = this.Expression(choice.Value);
+      var halves = type.IsLong ? (High: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.High64, value)), Low: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.Low64, value))) : default;
+      PbExpression Matches(long label) => new PbBinary(
+        new PbBinary(halves.High!, "=", this.Literal(IrType.U32, (long)((ulong)label >> 32))), "AND", new PbBinary(halves.Low!, "=", this.Literal(IrType.U32, (uint)label)));
+
       var frame = new Frame(false);
       this._frames.Push(frame);
       var cases = new List<PbCase>();
+      var branches = new List<PbIfBranch>();
       List<PbStatement>? otherwise = null;
       foreach (var section in choice.Sections) {
         var body = this.Statements(WithoutTrailingBreak(section.Body));
         if (section.IsDefault)
           otherwise = body;
+        else if (type.IsLong)
+          branches.Add(new(section.Labels.Select(Matches).Aggregate((left, right) => new PbBinary(left, "OR", right)), body));
         else
-          cases.Add(new([.. section.Labels.Select(label => new PbCaseClause(this.Literal(choice.Value.Type, label)))], body));
+          cases.Add(new([.. section.Labels.Select(label => new PbCaseClause(this.Literal(type, label)))], body));
       }
 
       this._frames.Pop();
-      this._out.Add(new PbSelect(value, cases, otherwise));
+      if (!type.IsLong)
+        this._out.Add(new PbSelect(value, cases, otherwise));
+      else if (branches.Count > 0)
+        this._out.Add(new PbIf(branches, otherwise));
+      else
+        this._out.AddRange(otherwise ?? []);
       if (frame.Label is { } label)
         this._out.Add(new PbLabel(label));
     }

@@ -18,21 +18,27 @@ public static class PbSyntaxReader {
   /// <param name="text">The text: procedures separated by blank lines.</param>
   /// <returns>The procedures, in order.</returns>
   /// <exception cref="FormatException">The text is not what the printer writes; the message names the line.</exception>
-  public static IReadOnlyList<PbProcedure> Procedures(string text) {
+  public static IReadOnlyList<PbProcedure> Procedures(string text) => [.. Declarations(text).Select(declaration => declaration as PbProcedure ?? throw new FormatException($"expected FUNCTION or SUB, found the type '{((PbRecord)declaration).Name}'"))];
+
+  /// <summary>Reads the types and procedures of a text.</summary>
+  /// <param name="text">The text: <c>TYPE</c>, <c>UNION</c>, <c>FUNCTION</c> and <c>SUB</c> blocks separated by blank lines.</param>
+  /// <returns>The declarations, in order.</returns>
+  /// <exception cref="FormatException">The text is not what the printer writes; the message names the line.</exception>
+  public static IReadOnlyList<PbDeclaration> Declarations(string text) {
     ArgumentNullException.ThrowIfNull(text);
     var lines = Lines(text);
     var position = 0;
-    var procedures = new List<PbProcedure>();
+    var declarations = new List<PbDeclaration>();
     while (position < lines.Count) {
       if (lines[position].Length == 0) {
         ++position;
         continue;
       }
 
-      procedures.Add(Procedure(lines, ref position));
+      declarations.Add(OpensRecord(lines[position]) ? Record(lines, ref position) : Procedure(lines, ref position));
     }
 
-    return procedures;
+    return declarations;
   }
 
   /// <summary>Reads a module as <see cref="PbPrinter.Print(PbModule)"/> writes it: the header comment, the metastatements, the <c>DECLARE</c> lines, which the procedures imply, and the declarations.</summary>
@@ -72,6 +78,8 @@ public static class PbSyntaxReader {
       } else if (Starts(line, "DIM")) {
         declarations.Add(new PbShared(Shared(lines, position)) { Leading = leading });
         ++position;
+      } else if (OpensRecord(line)) {
+        declarations.Add(Record(lines, ref position) with { Leading = leading });
       } else {
         declarations.Add(Procedure(lines, ref position) with { Leading = leading });
       }
@@ -122,6 +130,34 @@ public static class PbSyntaxReader {
   private static FormatException Error(IReadOnlyList<string> lines, int position, string expected)
     => new($"line {position + 1}: expected {expected}, found '{(position < lines.Count ? lines[position] : "the end")}'");
 
+  /// <summary>Whether a line opens a <c>TYPE</c> or a <c>UNION</c>.</summary>
+  private static bool OpensRecord(string line) => Starts(line, "TYPE") || Starts(line, "UNION");
+
+  /// <summary><c>TYPE name</c> or <c>UNION name</c>, a field <c>name AS type</c> per line, then <c>END TYPE</c> or <c>END UNION</c>.</summary>
+  private static PbRecord Record(List<string> lines, ref int position) {
+    var isUnion = Starts(lines[position], "UNION");
+    var kind = isUnion ? "UNION" : "TYPE";
+    var tokens = new Tokens(After(lines[position], kind));
+    var name = tokens.Name();
+    tokens.End();
+    ++position;
+    var fields = new List<PbVariable>();
+    while (position < lines.Count && lines[position] != "END " + kind && !string.IsNullOrWhiteSpace(lines[position])) {
+      var field = new Tokens(lines[position]);
+      var fieldName = field.Name();
+      field.Expect("AS");
+      fields.Add(new PbVariable(fieldName, new(field.Name())));
+      field.End();
+      ++position;
+    }
+
+    if (position >= lines.Count || lines[position] != "END " + kind)
+      throw Error(lines, position, "END " + kind);
+
+    ++position;
+    return new PbRecord(name, isUnion, fields);
+  }
+
   private static PbProcedure Procedure(List<string> lines, ref int position) {
     var header = lines[position];
     var kind = header.StartsWith("FUNCTION ", StringComparison.Ordinal) ? "FUNCTION" : header.StartsWith("SUB ", StringComparison.Ordinal) ? "SUB" : throw Error(lines, position, "FUNCTION or SUB");
@@ -144,7 +180,7 @@ public static class PbSyntaxReader {
     tokens.End();
     ++position;
     var body = Block(lines, ref position, line => line == "END " + kind);
-    if (position >= lines.Count)
+    if (position >= lines.Count || lines[position] != "END " + kind)
       throw Error(lines, position, "END " + kind);
 
     ++position;

@@ -47,6 +47,7 @@ internal static class PowerBasicDriver {
     { Kind: IrTypeKind.U16 } => ("WORD", 2),
     { Kind: IrTypeKind.I32 } => ("LONG", 4),
     { Kind: IrTypeKind.U32 } => ("DWORD", 4),
+    { Kind: IrTypeKind.I64 or IrTypeKind.U64 } => ("QUAD", 8),
     { Kind: IrTypeKind.F32 } => ("SINGLE", 4),
     { Kind: IrTypeKind.F64 } => ("DOUBLE", 8),
     { IsString: true } => ("STRING", 0),
@@ -305,6 +306,8 @@ internal static class PowerBasicDriver {
       IrTypeKind.U16 => BitConverter.GetBytes(argument is char unit ? unit : Convert.ToUInt16(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.I32 => BitConverter.GetBytes(Convert.ToInt32(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.U32 => BitConverter.GetBytes(Convert.ToUInt32(argument, CultureInfo.InvariantCulture)),
+      IrTypeKind.I64 => BitConverter.GetBytes(Convert.ToInt64(argument, CultureInfo.InvariantCulture)),
+      IrTypeKind.U64 => BitConverter.GetBytes(Convert.ToUInt64(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.F32 => BitConverter.GetBytes(Convert.ToSingle(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.F64 => BitConverter.GetBytes(Convert.ToDouble(argument, CultureInfo.InvariantCulture)),
       _ => throw new ArgumentException($"no image of type '{type}'", nameof(type))
@@ -354,6 +357,8 @@ internal static class PowerBasicDriver {
       IrTypeKind.U16 => BitConverter.ToUInt16(bytes),
       IrTypeKind.I32 => BitConverter.ToInt32(bytes),
       IrTypeKind.U32 => BitConverter.ToUInt32(bytes),
+      IrTypeKind.I64 => BitConverter.ToInt64(bytes),
+      IrTypeKind.U64 => BitConverter.ToUInt64(bytes),
       IrTypeKind.F32 => BitConverter.ToSingle(bytes),
       IrTypeKind.F64 => BitConverter.ToDouble(bytes),
       _ => throw new ArgumentException($"no value of type '{type}'", nameof(type))
