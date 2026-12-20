@@ -24,7 +24,7 @@ internal sealed class KotlinRefusal(DiagnosticDescriptor descriptor, KPosition a
 /// remainder go through a function of the module that gives the smallest value divided by -1 (and 0
 /// as its remainder) where the IR's division would trap.
 /// </summary>
-internal sealed partial class KotlinLowerer(string file, string moduleName) {
+internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string moduleName) {
 
   private readonly List<Diagnostic> _diagnostics = [];
 
@@ -77,14 +77,16 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   }
 
   private void Report(DiagnosticDescriptor descriptor, KPosition at, string message)
-    => this._diagnostics.Add(Diagnostic.Create(descriptor, new SourceRange(file, at.Line, at.Column, at.Line, at.Column), message));
+    => this._diagnostics.Add(Diagnostic.Create(descriptor, new SourceRange(files[at.Source], at.Line, at.Column, at.Line, at.Column), message));
 
   private static KotlinRefusal Refuse(DiagnosticDescriptor descriptor, KNode node, string message) => new(descriptor, node.At, message);
 
-  /// <summary>Lowers the file.</summary>
-  /// <param name="kotlin">The parsed file.</param>
+  /// <summary>Lowers files together: their declarations are those of one file, in the order of the files.</summary>
+  /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
-  public IrModule Lower(KFile kotlin) {
+  public IrModule Lower(IReadOnlyList<KFile> parsed) {
+    var kotlin = parsed.Count == 1 ? parsed[0]
+      : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
     this._imports = kotlin.Imports;
     if (kotlin.Declarations.Any(declaration => declaration is KClass { Name: var name } && name == this._moduleName
@@ -117,7 +119,7 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
     foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
 
-    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values], this._constants) { Globals = this._globals, Types = this._types };
+    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors], this._constants) { Globals = this._globals, Types = this._types };
   }
 
   /// <summary>Runs a step of the lowering, a refusal reported where it stands.</summary>

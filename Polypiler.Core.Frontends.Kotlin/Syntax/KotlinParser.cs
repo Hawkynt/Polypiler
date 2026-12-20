@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Polypiler.Core.Syntax;
 
@@ -67,7 +68,27 @@ public sealed partial class KotlinParser {
   /// <param name="text">The source.</param>
   /// <returns>The tree.</returns>
   /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
-  public static KFile Parse(string text) => new KotlinParser(KotlinLexer.Tokens(text)).ParseFile();
+  public static KFile Parse(string text) => Parse(text, 0);
+
+  /// <summary>Parses a file that is one of several imported together.</summary>
+  /// <param name="text">The source.</param>
+  /// <param name="source">Which of the sources it is, which every position of the tree carries.</param>
+  /// <returns>The tree.</returns>
+  /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
+  public static KFile Parse(string text, int source) {
+    IReadOnlyList<KToken> tokens;
+    try {
+      tokens = KotlinLexer.Tokens(text);
+    } catch (KotlinSyntaxException exception) {
+      throw new KotlinSyntaxException(exception.Reason, exception.At with { Source = source });
+    }
+
+    return new KotlinParser(InSource(tokens, source)).ParseFile();
+  }
+
+  /// <summary>The tokens with the source in their positions.</summary>
+  private static IReadOnlyList<KToken> InSource(IReadOnlyList<KToken> tokens, int source)
+    => source == 0 ? tokens : [.. tokens.Select(token => token with { At = token.At with { Source = source } })];
 
   /// <summary>Parses one expression, as the inside of <c>${…}</c> of a string template is.</summary>
   /// <param name="text">The expression.</param>
@@ -82,13 +103,16 @@ public sealed partial class KotlinParser {
       throw new KotlinSyntaxException(exception.Reason, at);
     }
 
-    var parser = new KotlinParser(tokens, linesNever: true);
+    var parser = new KotlinParser(InSource(tokens, at.Source), linesNever: true);
     var expression = parser.ParseExpression();
     if (parser.Peek().Kind != KTokenKind.End)
       throw new KotlinSyntaxException("a template holds one expression", at);
 
     return expression;
   }
+
+  /// <summary>The type arguments of a call and the parenthesis after them, where the arguments start.</summary>
+  private sealed record TypeCall(KToken Paren, List<KTypeRef> Types);
 
   /// <summary>The tokens of the lexer, the last one, the end, again after it.</summary>
   private sealed class ListSource(IReadOnlyList<KToken> tokens) : ITokenSource<KToken> {

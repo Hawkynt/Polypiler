@@ -11,6 +11,9 @@ namespace Polypiler.Core.Frontends.Kotlin.Syntax;
 /// <param name="Column">The column, in UTF-16 code units.</param>
 public readonly record struct KPosition(int Line, int Column) {
 
+  /// <summary>Which of the sources imported together the position is in, 0 for the first.</summary>
+  public int Source { get; init; }
+
   /// <summary>The position as a diagnostic writes it, <c>line:column</c>.</summary>
   public override string ToString() => $"{this.Line}:{this.Column}";
 
@@ -79,7 +82,12 @@ public sealed record KMember(KExpression Receiver, string Name, bool Safe) : KEx
 /// <param name="Callee">What is called.</param>
 /// <param name="Arguments">The arguments.</param>
 /// <param name="Trailing">The lambda after the parentheses, or <see langword="null"/>.</param>
-public sealed record KCall(KExpression Callee, IReadOnlyList<KExpression> Arguments, KLambda? Trailing) : KExpression;
+public sealed record KCall(KExpression Callee, IReadOnlyList<KExpression> Arguments, KLambda? Trailing) : KExpression {
+
+  /// <summary>The type arguments written after the callee, <c>emptyList&lt;Int&gt;()</c>.</summary>
+  public IReadOnlyList<KTypeRef> TypeArguments { get; init; } = [];
+
+}
 
 /// <summary>A named argument of a call, <c>name = value</c>.</summary>
 /// <param name="Name">The name of the parameter.</param>

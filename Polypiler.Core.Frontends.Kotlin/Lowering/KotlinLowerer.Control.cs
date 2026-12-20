@@ -115,6 +115,9 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
+    if (this.ForEach(loop, into))
+      return;
+
     var sequence = this.Expression(loop.Range, null);
     if (!sequence.Type.IsArray && !sequence.Type.IsString)
       throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over a {sequence.Type} is outside the imported subset");
@@ -342,8 +345,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>value in range</c>: <c>first &lt;= value &amp;&amp; value &lt;= last</c> of a range, the end exclusive for <c>until</c> and <c>..&lt;</c>.</summary>
   private IrExpr Contains(KExpression range, IrExpr value, KNode at) {
-    if (this.RangeOf(range) is not { Step: null } bounds)
-      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range is outside the imported subset");
+    if (this.RangeOf(range) is not { Step: null } bounds) {
+      if (this.RangeOf(range) is null && this.Value(this.Expression(range, null)) is { Type.IsCollection: true } collection)
+        return this.CollectionContains(collection, value, at);
+
+      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range or a collection is outside the imported subset");
+    }
 
     var (low, high) = bounds.Down ? (bounds.End, bounds.First) : (bounds.First, bounds.End);
     var lower = this.Operator(this.Expression(low, value.Type), "<=", value, at);

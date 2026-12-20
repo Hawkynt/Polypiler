@@ -154,6 +154,9 @@ internal sealed partial class KotlinLowerer {
       return container.Enum is { } enumeration ? IrType.Enum(enumeration) : IrType.Object(container.Type!);
     }
 
+    if (this.LibraryType(type) is { } library)
+      return library;
+
     throw Refuse(KotlinFrontend.Type, type, $"the type '{type.Name}' is outside the imported subset");
   }
 

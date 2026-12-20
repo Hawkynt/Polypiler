@@ -19,7 +19,11 @@ internal sealed partial class KotlinLowerer {
     return expression;
   }
 
-  private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local);
+  private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
+    || expression is IrFieldLoad load && this._charFields.Contains(load.Field);
+
+  /// <summary>The fields of properties declared <c>Char</c> or <c>Char?</c>, whose values are characters, not numbers.</summary>
+  private readonly HashSet<IrField> _charFields = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Marks a local as a <c>Char</c> where its declared type, or else its value, is one.</summary>
   private void MarkChar(IrLocal local, KTypeRef? type, KExpression? value = null) {
@@ -161,6 +165,9 @@ internal sealed partial class KotlinLowerer {
     if (this.InstanceMemberRead(receiver, member) is { } read)
       return read;
 
+    if (receiver.Type.IsCollection && this.CollectionProperty(receiver, member) is { } property)
+      return property;
+
     switch (member.Name) {
       case "size" when receiver.Type.IsArray:
         return new IrArrayLength(receiver);
@@ -288,6 +295,8 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Control, binary, $"a range '{binary.Operator}' outside a for loop or an in test is outside the imported subset");
       case "?:":
         return this.Elvis(binary, expected);
+      case "to":
+        return this.NewTuple([binary.Left, binary.Right], expected, binary);
     }
 
     var equality = binary.Operator is "==" or "!=" or "===" or "!==";
@@ -301,7 +310,7 @@ internal sealed partial class KotlinLowerer {
     var operand = left.Type.IsOptional ? left.Type.Underlying! : left.Type;
     var right = binary.Right is KNull
       ? left.Type.IsOptional ? new IrNone(left.Type) : new IrNone(IrType.Optional(IrType.Bool))
-      : this.Expression(binary.Right, binary.Operator is "shl" or "shr" or "ushr" ? IrType.I32 : operand.IsNumeric ? operand : null);
+      : this.Expression(binary.Right, binary.Operator is "shl" or "shr" or "ushr" ? IrType.I32 : operand.IsNumeric || operand.IsObject ? operand : null);
     if (!equality && !(left.Type.IsString && binary.Operator == "+"))
       right = this.Value(right);
     // A literal on the left takes the type of the operand on the right.
@@ -346,6 +355,14 @@ internal sealed partial class KotlinLowerer {
       return operation is "==" or "!=" or "<" or "<=" or ">" or ">="
         ? new IrBinary(Comparison(operation), Ordinal(left), Ordinal(right))
         : throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of a {left.Type} and a {right.Type}, which Kotlin does not have");
+    }
+
+    if (left.Type.IsCollection && op is "==" or "!=" or "===" or "!==") {
+      if (left.Type != right.Type)
+        throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {Spelled(left.Type)} and a {Spelled(right.Type)}, which are never equal");
+
+      IrExpr same = op is "==" or "!=" ? new IrCall(this.CollectionEquals(left.Type), IrType.Bool, [left, right]) : new IrReferenceEquals(left, right);
+      return op is "==" or "===" ? same : Not(same);
     }
 
     if (left.Type.IsObject && right.Type.IsObject && op is "==" or "!=" or "===" or "!==") {
@@ -497,6 +514,11 @@ internal sealed partial class KotlinLowerer {
     if (value.Type.IsInteger)
       return new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [value]);
 
+    if (value.Type.IsCollection)
+      return this.CollectionText(value, at);
+
+    if (this.DataClassOf(value.Type) is { } data)
+      return this.DataText(data, value, at);
 
     throw Refuse(KotlinFrontend.Memory, at, $"the text of a {value.Type} is the JVM's, which the imported subset does not write");
   }

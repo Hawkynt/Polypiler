@@ -85,6 +85,18 @@ internal sealed partial class KotlinLowerer {
       if (destructuring.Names[index] == "_")
         continue;
 
+      if (this.IsTuple(container)) {
+        if (index >= container.Fields.Count)
+          throw Refuse(KotlinFrontend.Function, destructuring, $"a {container.Name} has no component{index + 1}()");
+
+        var field = container.Fields[index];
+        var named = this.NewLocal(destructuring.Names[index], field.Type);
+        this.Flush(into);
+        into.Add(new IrDeclare(named, new IrFieldLoad(whole, field)));
+        this.Scope.Add(destructuring.Names[index], new Variable(named, destructuring.Mutable));
+        continue;
+      }
+
       var component = $"component{index + 1}";
       if (!container.Methods.TryGetValue(component, out var methods))
         throw Refuse(KotlinFrontend.Function, destructuring, $"the class '{container.Name}' has no function '{component}'");
@@ -370,6 +382,9 @@ internal sealed partial class KotlinLowerer {
 
   private void Assignment(KAssignment assignment, List<IrStmt> into) {
     var op = assignment.Operator == "=" ? null : assignment.Operator[..^1];
+    if (op is not null && this.CollectionAdd(assignment, into))
+      return;
+
     switch (assignment.Target) {
       case KName name: {
         var (type, store) = this.Place(name);
@@ -388,6 +403,11 @@ internal sealed partial class KotlinLowerer {
       }
       case KIndex index: {
         var array = this.Expression(index.Receiver, null);
+        if (array.Type.IsCollection) {
+          this.CollectionStore(assignment, index, array, op, into);
+          return;
+        }
+
         if (array.Type.IsString)
           throw Refuse(KotlinFrontend.Memory, index, "a string cannot be changed: Kotlin's String has no set operator");
 

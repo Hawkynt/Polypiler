@@ -116,6 +116,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && this.ContainerCall(name, call) is { } called)
       return called;
 
+    if (!mathOnly && this.LibraryCall(name, call, expected) is { } library)
+      return library;
+
     if (_math.TryGetValue(name, out var op) && arguments.Count == 1) {
       var value = this.Value(this.Expression(arguments[0], null));
       if (!value.Type.IsFloat)
@@ -129,6 +132,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.MathFunction(name, call) is { } math)
       return math;
+
+    if (mathOnly && name is "floorDiv" or "floorMod" && arguments.Count == 2)
+      return this.Floored(name == "floorDiv", this.Value(this.Expression(arguments[0], null)), this.Value(this.Expression(arguments[1], null)), call);
 
     if (mathOnly)
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
@@ -385,7 +391,45 @@ internal sealed partial class KotlinLowerer {
         _ => throw Refuse(KotlinFrontend.Memory, call, $"the member '{member.Name}' of a {type} is outside the imported subset")
       };
 
+    if (type.IsCollection)
+      return this.CollectionMethod(member.Name, receiver, arguments, call);
+
     throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of a {type} is outside the imported subset");
+  }
+
+  /// <summary>
+  /// The quotient rounded towards negative infinity (<c>Math.floorDiv</c>, <c>floorDiv</c>) or the
+  /// remainder with the sign of the divisor (<c>Math.floorMod</c>, <c>mod</c>) of two signed integers,
+  /// through a function of the module: the smallest value divided by -1 wraps, a zero divisor throws
+  /// <c>ArithmeticException</c>. The quotient has the type of the operands' arithmetic, the remainder
+  /// the divisor's, as Kotlin's <c>Long.mod(Int)</c> is an <c>Int</c>.
+  /// </summary>
+  private IrExpr Floored(bool divide, IrExpr dividend, IrExpr divisor, KNode at) {
+    var type = Arithmetic(dividend.Type, divisor.Type) is { IsSigned: true, IsInteger: true } arithmetic && !this.IsChar(dividend) && !this.IsChar(divisor) ? arithmetic
+      : throw Refuse(KotlinFrontend.Scalar, at, $"{(divide ? "floorDiv" : "mod")} of a {dividend.Type} by a {divisor.Type}: Kotlin floors Int and Long");
+    var name = $"kotlin_floor{(divide ? "Div" : "Mod")}_{type}";
+    if (!this._helpers.ContainsKey(name)) {
+      var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
+      var result = new IrLocal(divide ? "quotient" : "remainder", type);
+      IrExpr zero = new IrConst(type, 0);
+      IrExpr SignsDiffer(IrExpr value) => new IrBinary(IrBinaryOp.Less, new IrBinary(IrBinaryOp.Xor, value, new IrLocalRef(b)), zero);
+      var body = new List<IrStmt> {
+        new IrIf(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(b), new IrConst(type, -1)),
+          new IrBlock([new IrReturn(divide ? new IrUnary(IrUnaryOp.Negate, new IrLocalRef(a)) : zero)]), null),
+        new IrDeclare(result, new IrBinary(divide ? IrBinaryOp.Divide : IrBinaryOp.Remainder, new IrLocalRef(a), new IrLocalRef(b))),
+        divide
+          ? new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.NotEqual, new IrBinary(IrBinaryOp.Remainder, new IrLocalRef(a), new IrLocalRef(b)), zero), SignsDiffer(new IrLocalRef(a))),
+            new IrBlock([new IrAssign(result, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(result), new IrConst(type, 1)))]), null)
+          : new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(result), zero), SignsDiffer(new IrLocalRef(result))),
+            new IrBlock([new IrAssign(result, new IrBinary(IrBinaryOp.Add, new IrLocalRef(result), new IrLocalRef(b)))]), null),
+        new IrReturn(new IrLocalRef(result))
+      };
+      this._irNames.Add(name);
+      this._helpers[name] = new IrFunction(name, false, type, [a, b], [result], new IrBlock(body));
+    }
+
+    IrExpr value = new IrCall(name, type, [Widen(dividend, type), Widen(divisor, type)]);
+    return !divide && divisor.Type != type ? new IrConvert(divisor.Type, value) : value;
   }
 
   /// <summary>
@@ -438,6 +482,8 @@ internal sealed partial class KotlinLowerer {
         var high = this.Once(this.Coerce(this.Expression(arguments[1], type), type, arguments[1]), "high");
         return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low));
       }
+      case "floorDiv" or "mod" when arguments.Count == 1 && type.IsSigned:
+        return this.Floored(name == "floorDiv", receiver, this.Value(this.Expression(arguments[0], null)), call);
       case "coerceAtLeast" when arguments.Count == 1:
         return Extreme(IrIntrinsicOp.Max, receiver, Argument(type));
       case "coerceAtMost" when arguments.Count == 1:
@@ -527,9 +573,15 @@ internal sealed partial class KotlinLowerer {
   /// <summary><c>array[index]</c>, or the <c>Char</c> of a string at an index.</summary>
   private IrExpr Index(KIndex index) {
     var receiver = this.Value(this.Expression(index.Receiver, null));
+    if (receiver.Type.IsMap())
+      return this.MapValue(receiver, this.Expression(index.Index, receiver.Type.Key), index.Index);
+
     var position = this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index);
     if (receiver.Type.IsString)
       return this.Char(new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [receiver, position]));
+
+    if (receiver.Type.IsList)
+      return this.ListElement(receiver, position);
 
     if (!receiver.Type.IsArray)
       throw Refuse(KotlinFrontend.Memory, index, $"the index of a {receiver.Type}");
