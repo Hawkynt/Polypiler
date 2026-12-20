@@ -157,7 +157,7 @@ internal sealed partial class KotlinLowerer {
         this.Statement(statement, scratch);
 
       return lambda.Body.LastOrDefault() switch {
-        KExpressionStatement { Expression: var last } when Branching(last) => this.BranchType(last) ?? IrType.Void,
+        KExpressionStatement { Expression: KIf { Else: not null } or KWhen } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
         KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
         KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
         _ => IrType.Void

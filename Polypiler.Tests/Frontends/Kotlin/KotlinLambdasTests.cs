@@ -73,6 +73,30 @@ public sealed class KotlinLambdasTests {
   [TestCase("fun f(a: Int): Int { val g: (Int) -> Int = g@{ if (it > 0) it * 2 else return@g -it }; return g(a) }", -3, "3")]
   [TestCase("fun f(a: Int): Int { val g: (Int) -> Int = g@{ return@g it + 1 }; return g(a) }", 3, "4")]
   [TestCase("fun f(a: Int): Int = if (a > 0) a else return 7", -1, "7")]
+  [TestCase("fun f(a: Int): Int { val g: () -> Unit = { }; g(); return a }", 4, "4")]
+  [TestCase("fun f(a: Int): String = listOf(1, 2, a).map { if (it > 1) \"a\" else \"b\" }.toString()", 0, "[b, a, b]")]
+  [TestCase("fun f(a: Int): Int { var n = 0; a.let { n = it * 2 }; return n }", 4, "8")]
+  [TestCase("fun f(a: Int): Int { listOf(1).forEach { return@f 5 }; return a }", 4, "5")]
+  [TestCase("fun f(a: Int): Int { val g: (Int) -> Int = { x: Int -> x + a }; return g(1) }", 4, "5")]
+  [TestCase("fun f(a: Int): String = listOf(1, 2, a).mapNotNull { if (it > 1) it else null }.toString()", 3, "[2, 3]")]
+  [TestCase("fun f(a: Int): String = listOf(1, 2, a).mapNotNull { it * 2 }.toString()", 3, "[2, 4, 6]")]
+  [TestCase("fun f(a: Int): String = listOf(5, 6, a).filterIndexed { i, v -> i != 1 && v > 0 }.toString()", 7, "[5, 7]")]
+  [TestCase("fun f(a: Int): Int = listOf(1, 2, a).last { it < 3 }", 3, "2")]
+  [TestCase("fun f(a: Int): Int = listOf(1, 2, a).last { it > 5 }", 3, "trap: key not found")]
+  [TestCase("fun f(a: Int): String = (if (a > 0) listOf(\"ab\") else emptyList()).maxByOrNull { it.length } ?: \"none\"", 0, "none")]
+  [TestCase("fun f(a: Int): Long = listOf(3L, a.toLong()).minOf { it }", 1, "1")]
+  [TestCase("fun f(a: Int): String = listOf(1, a).joinToString { \"$it\" }", 2, "1, 2")]
+  [TestCase("fun f(a: Int): Int { val s: String? = if (a > 0) \"ab\" else null; var n = 0; s?.also { n = it.length }; return n }", 1, "2")]
+  [TestCase("fun f(a: Int): Int { val s: String? = if (a > 0) \"ab\" else null; var n = 0; s?.also { n = it.length }; return n }", 0, "0")]
+  [TestCase("fun f(a: Int): Boolean = a < 0 || listOf(1, 2).any { it == a }", 2, "true")]
+  [TestCase("fun f(a: Int): Boolean = a < 0 || listOf(1, 2).any { it == a }", 3, "false")]
+  [TestCase("fun f(a: Int): Boolean = a > 0 && listOf(1, 2).all { it < a }", 0, "false")]
+  [TestCase("fun g(a: Int): (Int) -> Int = { it + a }\nfun f(a: Int): Int = g(a)(10)", 4, "14")]
+  [TestCase("class C(val h: (Int) -> Int) {\n  fun run(x: Int): Int = h(x)\n}\nfun f(a: Int): Int = C { it * 3 }.run(a)", 4, "12")]
+  [TestCase("fun f(a: Int): Int = setOf(1, 2, a).sumOf { it }", 2, "3")]
+  [TestCase("fun f(a: Int): Int = intArrayOf(4, a).indexOfFirst { it == a }", 9, "1")]
+  [TestCase("fun f(a: Int): Int = listOf(\"x\", \"yy\").minByOrNull { it.length * a }?.length ?: 0", -1, "2")]
+  [TestCase("fun f(a: Int): Int { var n = 0; val g: (Int) -> Unit = { n = it; listOf(it).size }; g(a); return n }", 4, "4")]
   public void Lambdas_HaveKotlinsMeaning(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
@@ -116,6 +140,9 @@ public sealed class KotlinLambdasTests {
   [TestCase("fun f() { val x: String? = null; x?.let { println(it) } }", "")]
   [TestCase("fun f(): Int { var n = 0; for (i in 0 until 3) { listOf(1).forEach { if (i == 1) continue; n += it } }; return n }", "")]
   [TestCase("fun f(): Int { listOf(1).forEach { break }; return 1 }", "PLY1610")]
+  [TestCase("fun f(): Int = listOf(1).filter { return@filter }.size", "PLY1630")]
+  [TestCase("fun f(a: Int): Int = (a)(1)", "PLY1630")]
+  [TestCase("fun f(): Int { val g: (Int, Int) -> Int = { 1 }; return 1 }", "PLY1630")]
   public void UseOutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     if (code.Length == 0) {
