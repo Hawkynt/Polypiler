@@ -129,6 +129,9 @@ internal sealed partial class TypeInference {
         return this.Reach(variable, list, source);
       case MemberExpression { Computed: false } read when this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { } field:
         return this.Reach(field.Variable, list, source);
+      // An element of an Array of arrays widens the elements of the Array it is read of (#2438).
+      case MemberExpression { Computed: true, Object: var outer } when this.Of(outer) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: JsKind.Array } held:
+        return this.Widen(model, outer, held.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
