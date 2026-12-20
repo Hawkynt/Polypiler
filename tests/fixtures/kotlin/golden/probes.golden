@@ -228,7 +228,12 @@ fun f() = when (val x = 1) { else -> 1 }
 @@@ source
 fun f(x: Any) = when (x) { is Int -> 1 else -> 2 }
 @@@ outcome
-1:28: a type test in when is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:28, Body: KExpressionStatement(At: 1:38, Expression: KInteger(At: 1:38, Value: 1)), Conditions: [
+      KWhenIs(At: 1:28, Type: KTypeRef(At: 1:31, Name: "Int"))])
+    KWhenEntry(At: 1:40, Body: KExpressionStatement(At: 1:48, Expression: KInteger(At: 1:48, Value: 2)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Any"))])])
 @@@ source
 val x = object { }
 @@@ outcome
@@ -236,7 +241,8 @@ val x = object { }
 @@@ source
 fun f() = super.toString()
 @@@ outcome
-1:11: 'super' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(At: 1:25, Callee: KMember(At: 1:16, Name: "toString", Receiver: KSuper(At: 1:11))), Name: "f")])
 @@@ source
 fun f() = try { 1 } catch (e: Exception) { 2 }
 @@@ outcome
@@ -264,7 +270,7 @@ typealias A = Int
 @@@ outcome
 KFile(At: 0:0, Declarations: [
   KClass(At: 1:1, Name: "C")
-  KUnsupportedDeclaration(At: 3:1, Kind: "interface", Name: "I")
+  KClass(At: 3:1, IsInterface: true, Name: "I")
   KObject(At: 4:1, Name: "O")
   KUnsupportedDeclaration(At: 5:1, Kind: "typealias", Name: "A")])
 @@@ source
@@ -333,4 +339,9 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f(x: Any) = when (x) { ! is Int -> 1 else -> 2 }
 @@@ outcome
-1:28: a type test in when is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:28, Body: KExpressionStatement(At: 1:40, Expression: KInteger(At: 1:40, Value: 1)), Conditions: [
+      KWhenIs(At: 1:28, Negated: true, Type: KTypeRef(At: 1:33, Name: "Int"))])
+    KWhenEntry(At: 1:42, Body: KExpressionStatement(At: 1:50, Expression: KInteger(At: 1:50, Value: 2)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Any"))])])
