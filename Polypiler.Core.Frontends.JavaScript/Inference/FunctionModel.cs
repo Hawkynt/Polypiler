@@ -69,6 +69,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>The literal a parameter takes when a call leaves it out, <c>f(a = 1)</c>, or <see langword="null"/> (#1365).</summary>
   public Expression? Default { get; init; }
 
+  /// <summary>
+  /// The default of a parameter that is no literal, <c>f(a, n = a.length)</c>, which the function evaluates
+  /// where the argument is <c>undefined</c>, or <see langword="null"/> (#2422).
+  /// </summary>
+  public Expression? Computed { get; init; }
+
   /// <summary>The type of every value that reaches the variable.</summary>
   public JsType Type { get; set; } = JsType.Unknown;
 

@@ -123,6 +123,12 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       this._inherited.Remove(parameter.Name);
     }
 
+    // A computed default is a value the parameter takes, in the scope of the parameters (#2422).
+    foreach (var parameter in model.Parameters.Where(parameter => parameter.Computed is not null)) {
+      this.Expression(parameter.Computed!);
+      model.Flows.Add(new Flow(FlowKind.Assign, parameter.Computed!, parameter));
+    }
+
     // The concise body of an arrow is the value it returns.
     if (model.Candidate.Function.Body is Expression concise) {
       model.Flows.Add(new Flow(FlowKind.Return, concise));
@@ -810,9 +816,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     for (var index = 0; index < call.Arguments.Count; ++index)
       model.Flows.Add(new Flow(FlowKind.Argument, call.Arguments[index], null, callee, index, call));
 
-    // A parameter no argument is given for is undefined, unless it has a default.
+    // A parameter no argument is given for is undefined, unless it has a literal default; a computed one replaces undefined in the function (#2422).
     for (var index = call.Arguments.Count; index < callee.Function.Params.Count; ++index)
-      if (callee.Function.Params[index] is not AssignmentPattern)
+      if (callee.Function.Params[index] is not AssignmentPattern { Right: var given } || !TypeInference.IsLiteral(given))
         model.Flows.Add(new Flow(FlowKind.Argument, call, null, callee, index, call) { Missing = true });
   }
 

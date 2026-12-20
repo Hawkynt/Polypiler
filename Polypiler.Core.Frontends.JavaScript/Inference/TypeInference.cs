@@ -105,8 +105,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     foreach (var declared in function.Params) {
       // A default that is a literal is what a call that leaves the parameter out passes (#1365).
       var (parameter, defaultValue) = declared is AssignmentPattern { Left: Identifier left, Right: var right } && IsLiteral(right) ? ((Node)left, (Expression?)right) : (declared, null);
+      // Any other default the function evaluates where the argument is undefined (#2422).
+      var initializer = declared is AssignmentPattern { Left: Identifier computed, Right: var start } && !IsLiteral(start) ? start : null;
+      if (initializer is not null)
+        parameter = ((AssignmentPattern)declared).Left;
       if (parameter is not Identifier { Name: var name })
-        return Unsupported(declared, declared is RestElement ? "a rest parameter" : declared is AssignmentPattern ? "a default parameter value that is no literal" : "a destructured parameter");
+        return Unsupported(declared, declared is RestElement ? "a rest parameter" : "a destructured parameter");
 
       if (name.Contains('$'))
         return Unsupported(parameter, $"the name {name}");
@@ -119,7 +123,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (stated && type is null && !isFunction)
         return this.Diagnose(parameter, JavaScriptFrontend.MissingTypeDescriptor, $"parameter '{name}' of '{candidate.Name}' has no supported JSDoc type");
 
-      var variable = new Variable(name, parameter, true) { Declared = type, Default = defaultValue, StatesFunction = isFunction };
+      var variable = new Variable(name, parameter, true) { Declared = type, Default = defaultValue, Computed = initializer, StatesFunction = isFunction };
       model.Parameters.Add(variable);
       model.Bindings[parameter] = variable;
     }
@@ -130,7 +134,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   /// <summary>Whether an expression is a literal: a number, a string, a truth value or <c>null</c>, negated or not.</summary>
-  private static bool IsLiteral(Expression expression)
+  internal static bool IsLiteral(Expression expression)
     => expression is NumericLiteral or StringLiteral or BooleanLiteral or NullLiteral or UnaryExpression { Operator: Acornima.Operator.UnaryNegation, Argument: NumericLiteral };
 
   /// <summary>
@@ -174,9 +178,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
     // A nested function is called through its values only: its parameters take what those calls pass.
     foreach (var model in models)
-      foreach (var parameter in model.Parameters)
-        this.Seed(model, parameter, !model.Candidate.IsNested && (model.IsPublic || !called.Contains(model.Candidate)),
+      foreach (var parameter in model.Parameters) {
+        var external = !model.Candidate.IsNested && (model.IsPublic || !called.Contains(model.Candidate));
+        this.Seed(model, parameter, external,
           model.Candidate.IsNested || model.Candidate.Class is not null || called.Contains(model.Candidate) || values.Contains(model.Candidate));
+        // A caller from outside may leave out a parameter with a computed default (#2422).
+        if (external && parameter.Computed is not null)
+          this.Omitted(parameter);
+      }
 
     do {
       for (var changed = true; changed;) {
@@ -191,6 +200,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         changed |= this.RecordFields();
       }
     } while (this.Promote([.. this.Flowing(models)]));
+
+    // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
+    foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
+      parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
 
     // Nothing in the file says what array a parameter is that no call passes one to; calls that pass arrays of two kinds say two.
     foreach (var model in models)
@@ -357,6 +370,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.KeyedStore(flow);
       default:
         var called = this.ModelOf(flow.Callee!).Parameters.ElementAtOrDefault(flow.Index);
+        if (called is { Computed: not null } && flow.Missing)
+          return this.Omitted(called);
+
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
@@ -369,6 +385,20 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// passes, and it is the stated type or undefined from then on. A function called from outside keeps the
   /// contract it states.
   /// </summary>
+  /// <summary>
+  /// A parameter with a computed default that a call leaves out (#2422): undefined enters it, which the body
+  /// never sees, as the default replaces it first. Says whether the entry changed.
+  /// </summary>
+  private bool Omitted(Variable parameter) {
+    if (parameter.Entry.MayBeUndefined)
+      return false;
+
+    parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    parameter.EntryEvidence ??= parameter.Declaration;
+    this._known.Clear();
+    return true;
+  }
+
   private bool Absent(Variable parameter) {
     if (parameter.Entry.MayBeUndefined)
       return false;

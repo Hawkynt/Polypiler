@@ -87,6 +87,9 @@ internal sealed partial class Lowering(TypeInference types) {
       var entry = new List<IrStmt>();
       foreach (var parameter in model.Parameters) {
         parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(parameter.Entry, parameter.Declaration));
+        if (Initializes(parameter))
+          continue;
+
         var type = this.Storable(parameter.Type, parameter.Declaration);
         if (type == parameter.Parameter.Type)
           continue;
@@ -98,6 +101,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
       this._returnType = model.ReturnType;
       var (receiver, prologue) = this.Member(model);
+      entry.AddRange(this.Initialized(model));
       this._bound.Clear();
       var statements = this.Block(((FunctionBody)model.Candidate.Function.Body).Body).Statements;
       var inherited = model.Candidate is { Member: MemberKind.Constructor, Class.Base: { } @base } ? @base : null;
