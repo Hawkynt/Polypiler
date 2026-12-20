@@ -130,6 +130,10 @@ internal sealed partial class Lowering {
         if (variable.IsUninitialized && !this._assigned.Contains(variable))
           throw this.Refuse(identifier, JavaScriptFrontend.ReadBeforeAssignmentDescriptor, $"'{identifier.Name}' may be read before it is assigned");
 
+        // A variable of the module whose initializer is refused has no global to read (#2413): the read is refused with it.
+        if (variable.IsGlobal && variable.Global is null)
+          throw this.Unsupported(identifier, $"the variable {identifier.Name} of the module, whose initializer is refused");
+
         return Read(variable);
       case ModuleConstant constant:
         // A table never comes here: one that is used as a value is no constant.

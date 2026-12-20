@@ -415,6 +415,10 @@ internal sealed partial class Lowering {
       throw this.Unsupported(call, $"join with {call.Arguments.Count} arguments");
 
     var parts = this.Array(callee.Object);
+    // A list of strings, an Array that grows by push, is joined as the array of its elements (#2413).
+    if (parts.Type.Kind == IrTypeKind.List)
+      parts = ListOp(IrCollectionOp.ListCopyToArray, parts.Type, parts);
+
     var separator = call.Arguments.Count == 0 ? new IrStrConst(",") : this.Text(call.Arguments[0], "the separator of join");
     return Str(IrIntrinsicOp.StrJoin, _str, separator, parts);
   }
