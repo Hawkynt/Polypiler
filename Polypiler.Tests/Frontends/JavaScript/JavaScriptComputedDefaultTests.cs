@@ -25,7 +25,7 @@ public sealed class JavaScriptComputedDefaultTests {
     return imported;
   }
 
-  private static void Check(ImportResult imported, string function, object?[] given, double expected) {
+  private static void Check(ImportResult imported, string function, object[] given, double expected) {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, function, given)), Is.EqualTo(expected));
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
     Assert.That(Convert.ToDouble(compiled.Method(function).Invoke(null, given)), Is.EqualTo(expected));
@@ -77,7 +77,7 @@ public sealed class JavaScriptComputedDefaultTests {
   public void ExportedFunction_MayBeCalledWithoutTheArgument() {
     var imported = Imported("/** @param {float64[]} a */\nexport function g(a, n = a.length) { return n; }");
     Assert.That(imported.Module!.Functions.Single(candidate => candidate.Name == "g").Parameters[1].Type.IsOptional, Is.True);
-    Check(imported, "g", [new[] { 1.0, 2.0, 3.0 }, null], 3.0);
+    Check(imported, "g", [new[] { 1.0, 2.0, 3.0 }, null!], 3.0);
     Check(imported, "g", [new[] { 1.0 }, 0.0], 0.0);
   }
 
