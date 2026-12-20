@@ -84,7 +84,7 @@ internal sealed partial class Lowering {
       case CallExpression call when this.IsGlobal(call, "Number") && call.Arguments.Count == 1 && types.Of(call.Arguments[0]).Kind == JsKind.String:
         return new IrIntrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, [this.Expression(call.Arguments[0])]);
       case CallExpression { Arguments: [var big] } call when this.IsGlobal(call, "Number") && types.Of(big).Kind == JsKind.BigInt:
-        return new IrConvert(IrType.F64, this.Expression(big));
+        return new IrConvert(types.Of(call).Ir!, this.Expression(big));
       case CallExpression call when this.IsGlobal(call, "parseFloat"):
         return call.Arguments.Count == 1
           ? new IrIntrinsic(IrIntrinsicOp.ParseFloatEcma, IrType.F64, [this.Parsed(call.Arguments[0], "parseFloat")])
