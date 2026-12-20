@@ -32,7 +32,8 @@ public static partial class JavaScriptFrontend {
         .DistinctBy(entry => entry.Call)
         .Select(entry => {
           inference.Enter(entry.Caller);
-          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => inference.Of(argument).Describe())));
+          // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => Kind(inference.Of(argument)))));
         })
         .ToList();
       var kinds = calls.Select(call => call.Kinds).Distinct().ToList();
@@ -45,6 +46,9 @@ public static partial class JavaScriptFrontend {
 
     return wanted;
   }
+
+  /// <summary>The kind of a value a call passes, as the copies tell them apart: what it is when it is present.</summary>
+  private static string Kind(JsType type) => type.Kind != JsKind.Null && type.IsAbsent ? type.Present.Describe() : type.Describe();
 
   /// <summary>
   /// Replaces every function that calls need copies of by its copies, named after it with the number

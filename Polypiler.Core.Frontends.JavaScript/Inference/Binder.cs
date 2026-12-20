@@ -792,7 +792,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   public string? Library(MemberExpression member) => member switch {
     { Computed: false, Object: Identifier { Name: "Math" or "Number" or "BigInt" or "String" } library, Property: Identifier property } when !model.Bindings.ContainsKey(library)
       => $"{library.Name}.{property.Name}",
-    { Computed: false, Object: Identifier { Name: "Array" } array, Property: Identifier { Name: "isArray" } } when !model.Bindings.ContainsKey(array) => "Array.isArray",
+    { Computed: false, Object: Identifier { Name: "Array" } array, Property: Identifier { Name: "isArray" or "from" } name } when !model.Bindings.ContainsKey(array) => $"Array.{name.Name}",
+    { Computed: false, Object: Identifier { Name: "Object" } holder, Property: Identifier { Name: "freeze" } } when !model.Bindings.ContainsKey(holder) => "Object.freeze",
     _ => null
   };
 

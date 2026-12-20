@@ -298,6 +298,13 @@ internal sealed record JsType {
   public bool IsView { get; private init; }
 
   /// <summary>
+  /// Whether an Array and a typed array of one array type of the IR both reach the place (#2344): it is the
+  /// Array, and what tells the two apart - <c>Array.isArray</c>, a method whose result is of the receiver's
+  /// kind or that only one of them has - is refused of it.
+  /// </summary>
+  public bool IsMixed { get; private init; }
+
+  /// <summary>
   /// Whether a view escapes the stack of the function that holds it: it is stored into a field, or reaches a
   /// place a stored view reaches. Such a view is a <c>Memory</c> of the IR (#1325), every other one a <c>Span</c>.
   /// </summary>
@@ -497,11 +504,11 @@ internal sealed record JsType {
           var (stated, given) = first.IsStated ? (first, second) : (second, first);
           var fits = given.IsPlain && given.Element!.IsWhole && stated.Element!.AdmitsWhole && Join(stated.Element, given.Element) == stated.Element;
           return given.Element!.Kind != JsKind.Unknown && !fits ? given
-            : (given.IsGrowable ? ListOf(stated.Element!) : ArrayOf(stated.Element!, true)) with { MayBeNull = given.MayBeNull, MayBeUndefined = given.MayBeUndefined };
+            : (given.IsGrowable ? ListOf(stated.Element!) : ArrayOf(stated.Element!, true)) with { MayBeNull = given.MayBeNull, MayBeUndefined = given.MayBeUndefined, IsMixed = given.IsMixed };
         }
 
         if (first.IsPlain && second.IsPlain)
-          return first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true);
+          return (first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true)) with { IsMixed = first.IsMixed || second.IsMixed };
 
         // A list and a typed array: no type of the IR is both.
         if (first.IsGrowable || second.IsGrowable)
@@ -511,7 +518,15 @@ internal sealed record JsType {
         if (first.IsView && second.IsView && first.ViewedElement == second.ViewedElement)
           return first.IsMemory ? first : second;
 
-        return first.IsPlain == second.IsPlain && first.Ir == second.Ir ? first : Conflict(first, second);
+        if (first.Ir == second.Ir && first.IsPlain == second.IsPlain)
+          return first;
+
+        // An Array and a typed array of one array type of the IR: the Array, which reads and stores of its
+        // elements as the typed array does; a store of a value no element holds widens the Array apart (#2344).
+        if (first.Ir == second.Ir && !first.IsView && !second.IsView)
+          return (first.IsPlain ? first : second) with { IsMixed = true };
+
+        return Conflict(first, second);
       case JsKind.Record:
         // Two shapes are one record only with the same keys in the same order, each value of one kind.
         var (a, b) = (first.Shape!, second.Shape!);
