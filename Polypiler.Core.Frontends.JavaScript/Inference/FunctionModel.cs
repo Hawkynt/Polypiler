@@ -120,6 +120,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public bool IsCoercedOnly { get; set; }
 
+  /// <summary>
+  /// Whether a parameter <see cref="IsCoercedOnly"/> also stands alone as a test, which sees whether it is
+  /// zero: an integer wrapped into 32 bits is zero where it was, a fraction cut to an integer may not be.
+  /// </summary>
+  public bool IsTested { get; set; }
+
   /// <summary>For a <c>const</c> declared with <c>new C(…)</c>, that expression: the one object the variable holds (#1388); <see langword="null"/> for any other variable.</summary>
   public NewExpression? Creation { get; set; }
 
@@ -282,6 +288,9 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
+
+  /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
+  public HashSet<Identifier> Tests { get; } = [];
 
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];

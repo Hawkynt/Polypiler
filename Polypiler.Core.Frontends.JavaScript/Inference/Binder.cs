@@ -253,19 +253,19 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         this.Expression(expression.Expression);
         break;
       case IfStatement conditional:
-        this.Expression(conditional.Test);
+        this.Test(conditional.Test);
         this.Body(conditional.Consequent);
         if (conditional.Alternate is not null)
           this.Body(conditional.Alternate);
 
         break;
       case WhileStatement loop:
-        this.Expression(loop.Test);
+        this.Test(loop.Test);
         this.Body(loop.Body);
         break;
       case DoWhileStatement loop:
         this.Body(loop.Body);
-        this.Expression(loop.Test);
+        this.Test(loop.Test);
         break;
       case ForStatement loop:
         var outer = this._declared;
@@ -276,7 +276,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           this.Expression(loop.Init);
 
         if (loop.Test is not null)
-          this.Expression(loop.Test);
+          this.Test(loop.Test);
 
         this.Body(loop.Body);
         if (loop.Update is not null)
@@ -425,6 +425,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     this._scope[id.Name] = variable;
     this._declared.Add(id.Name);
     return variable;
+  }
+
+  /// <summary>Reads the test of a statement, noting a variable that stands alone there.</summary>
+  private void Test(Expression test) {
+    if (test is Identifier tested)
+      model.Tests.Add(tested);
+
+    this.Expression(test);
   }
 
   /// <summary>Reads an expression. <paramref name="coercion"/> is what the place it stands in applies to its value.</summary>

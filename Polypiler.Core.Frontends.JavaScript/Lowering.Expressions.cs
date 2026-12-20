@@ -842,7 +842,8 @@ internal sealed partial class Lowering {
 
     // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it:
     // a fraction is cut and a whole number outside the parameter's range wrapped, as JavaScript does (#2384).
-    if (parameter.IsCoercedOnly && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0 } number
+    // One the function tests takes no fraction cut: 0.5 is true where 0 is not.
+    if (parameter is { IsCoercedOnly: true, IsTested: false } && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0 } number
         && (!number.IsWhole || !number.Within(type)))
       return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
 
