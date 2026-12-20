@@ -364,6 +364,15 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbIncrement increment:
           Mark(increment.Target);
           break;
+        case PbReplace replace:
+          Mark(replace.Target);
+          break;
+        case PbJustify justify:
+          Mark(justify.Target);
+          break;
+        case PbAscAssign asc:
+          Mark(asc.Target);
+          break;
         case PbSwap swap:
           Mark(swap.Left);
           Mark(swap.Right);
@@ -409,6 +418,10 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbMidAssign mid => mid.Length is { } length ? [mid.Target, mid.Start, length, mid.Value] : [mid.Target, mid.Start, mid.Value],
     PbRead read => read.Targets,
     PbRuntimeStatement runtime => runtime.Arguments.OfType<PbExpr>(),
+    PbReplace replace => [replace.Find, replace.With, replace.Target],
+    PbJustify justify => [justify.Target, justify.Value],
+    PbAscAssign asc => [asc.Target, asc.Position, asc.Value],
+    PbDirectory directory => [directory.Path],
     PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
     _ => []
   };
@@ -422,6 +435,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       PbUnary unary => [unary.Operand],
       PbBinary binary => [binary.Left, binary.Right],
       PbParenthesized parenthesized => [parenthesized.Inner],
+      PbAny any => [any.Value],
       _ => []
     };
     foreach (var child in children)

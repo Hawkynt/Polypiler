@@ -253,6 +253,9 @@ internal sealed partial class PbLowerer {
       case PbErase erase:
         this.Erase(erase, into);
         break;
+      case PbReplace or PbJustify or PbAscAssign or PbDirectory:
+        this.StringStatement(statement, into);
+        break;
       case PbRuntimeStatement runtime:
         this.RuntimeStatement(runtime, into);
         break;

@@ -190,6 +190,21 @@ graphics are refused. A program that reads the cursor with `POS` or `CSRLIN` or 
 `CLS` homes the cursor and `LOCATE row, column` moves it without writing anything, a left-out argument
 keeping its place. Inside a `PRINT` the items before `POS` or `CSRLIN` are written before it is read.
 
+## Strings, the environment and the directories
+
+`TALLY`, `EXTRACT$`, `REMOVE$`, `VERIFY` and `INSTR` with `ANY` search as PB-Compiler's runtime searches:
+occurrences do not overlap, an empty match occurs nowhere, `ANY set` stands for any one character of the
+set, and a start before the string is its first character. `REMOVE$(s, ANY set)` takes the characters of
+the set out. `REPLACE find WITH replacement IN target` replaces every occurrence in a string variable,
+an array element or a field; `REPLACE ANY` is refused. `LSET` and `RSET` write a value into the length
+the target has, blank-padded or cut, `ASC(s, n) = code` replaces one character and changes nothing outside
+the string, and `ASC(s, n)` reads one, 0 past the end. `TRIM$` takes the blanks off both ends, `CHR$(a,
+b, ...)` is the characters of the codes one after the other. `ENVIRON$(name)` is the host's variable,
+empty where it is not set; `ENVIRON$(n)` is refused. `DIR$(mask)` starts a search of the directory the
+mask names and `DIR$` goes on with it, matching names without regard to case, `*` any run of characters
+and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
+with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
+
 ## Not imported yet
 
 `FIELD`, devices, event traps, the graphics screen (`SCREEN`), inline assembler, `$LINK`

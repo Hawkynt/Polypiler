@@ -135,6 +135,9 @@ Statement[PbStatement]:
     | k='KILL' p=&&(Expression) { new PbKill(p, At(k)) }
     | k='NAME' a=&&(Expression) &&'AS' b=&&(Expression) { new PbRename(a, b, At(k)) }
     | k=('CLS' | 'LOCATE' | 'COLOR' | 'WIDTH' | 'PALETTE' | 'RANDOMIZE' | 'SLEEP' | 'DELAY' | 'BEEP' | 'SOUND') !'#' a=RuntimeArguments? { new PbRuntimeStatement(k.Text.ToUpperInvariant(), Given(a), At(k)) }
+    | k='REPLACE' a='ANY'? f=&&(Expression) &&'WITH' w=&&(Expression) &&'IN' t=&&(Target) { new PbReplace(a is not null, f, w, t, At(k)) }
+    | k=('LSET' | 'RSET') t=&&(Target) &&'=' v=&&(Expression) { new PbJustify(k.Is("RSET"), t, v, At(k)) }
+    | k=('MKDIR' | 'RMDIR' | 'CHDIR') p=&&(Expression) { new PbDirectory(k.Text.ToUpperInvariant(), p, At(k)) }
     | k=UNIMPORTED (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=('INTERRUPT' | 'ABSOLUTE') (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
@@ -177,7 +180,7 @@ CallArguments[List<PbExpr>]:
 
 # An argument; BYVAL in front passes a variable by value, which the lowering does anyway for an expression.
 # A file number of INPUT$(n, #f) has its '#'.
-Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At) } | '#' e=&&(Expression) { e } | &&(Expression)
+Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At) } | k='ANY' !',' !')' e=&&(Expression) { new PbAny(e, At(k)) } | '#' e=&&(Expression) { e } | &&(Expression)
 
 # A variable, an element or a field, as INCR, SWAP, READ and FOR name it.
 Target[PbExpr]: &&(Postfix)

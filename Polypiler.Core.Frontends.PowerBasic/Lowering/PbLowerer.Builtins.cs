@@ -10,10 +10,10 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The built-in functions the frontend does not import yet: a call of one is refused by name rather than taken for an array.</summary>
   private static readonly HashSet<string> _unimportedFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "ENVIRON$", "PEEK", "INP", "FRE",
+    "PEEK", "INP", "FRE",
     "ERDEV", "ERDEV$", "VARPTR", "VARSEG", "STRPTR", "STRSEG", "CODEPTR", "CODESEG", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
-    "STICK", "STRIG", "TAB", "SPC", "EXTRACT$", "REMOVE$", "REPLACE$", "TALLY", "VERIFY", "BITS%",
-    "LEN.", "ATTRIB", "DIR$", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
+    "STICK", "STRIG", "TAB", "SPC", "REPLACE$", "BITS%",
+    "LEN.", "ATTRIB", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
   };
 
   /// <summary>The functions of the run-time library's random numbers, clock, process and cursor.</summary>
@@ -38,7 +38,7 @@ internal sealed partial class PbLowerer {
   };
 
   /// <summary>Whether a name with its suffix is a built-in function, which never writes its arguments.</summary>
-  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || name.Equals("USING$", StringComparison.OrdinalIgnoreCase) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _runtimeFunctions.Contains(name) || _unimportedFunctions.Contains(name);
+  private static bool IsBuiltinName(string name) => _builtinNames.Contains(name) || name.Equals("USING$", StringComparison.OrdinalIgnoreCase) || _fileFunctions.Contains(name) || _errorFunctions.Contains(name) || _runtimeFunctions.Contains(name) || _stringFunctions.Contains(name) || _unimportedFunctions.Contains(name);
 
   /// <summary>A call of a built-in function, or <see langword="null"/> for a name that is none.</summary>
   private PbValue? Builtin(string name, string suffix, IReadOnlyList<PbExpr> arguments, PbAt at) {
@@ -75,11 +75,13 @@ internal sealed partial class PbLowerer {
           return new(Int32(SizeOf(measured.Type)), PbType.Long);
         return new(Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, measured.Expr), PbType.Long);
       case "ASC":
-        Arity(1);
-        return this.CallHelper("PlyAsc", Text(0));
+        Arity(1, 2);
+        return arguments.Count == 1 ? this.CallHelper("PlyAsc", Text(0)) : this.CallHelper("PlyAscAt", Text(0), Count(1));
       case "CHR$":
-        Arity(1);
-        return new(Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, this.Index(arguments[0]))), PbType.String);
+        // CHR$(a, b, ...) is the characters of the codes one after the other.
+        if (arguments.Count == 0)
+          Arity(1);
+        return new(arguments.Select(code => (IrExpr)Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, this.Index(code)))).Aggregate(Concat), PbType.String);
       case "SPACE$":
         Arity(1);
         return new(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(Count(0).Expr)), PbType.String);
@@ -107,6 +109,8 @@ internal sealed partial class PbLowerer {
         return this.CallHelper("PlyMid", Text(0), Count(1), arguments.Count == 3 ? Count(2) : new(Int32(-1), PbType.Long));
       case "INSTR":
         Arity(2, 3);
+        if (arguments[^1] is PbAny any)
+          return this.CallHelper("PlyScan", arguments.Count == 2 ? new(Int32(1), PbType.Long) : Count(0), Text(arguments.Count - 2), this.Text(any.Value), new(Int32(-1), PbType.Long));
         return arguments.Count == 2 ? this.CallHelper("PlyInstr", new(Int32(1), PbType.Long), Text(0), Text(1)) : this.CallHelper("PlyInstr", Count(0), Text(1), Text(2));
       case "UCASE$":
         Arity(1);
@@ -261,6 +265,8 @@ internal sealed partial class PbLowerer {
       return this.UsingFunction(arguments, at);
     if (this.RuntimeFunction(full, arguments, at) is { } runtime)
       return runtime;
+    if (this.StringFunction(full, arguments, at) is { } text)
+      return text;
     if (_unimportedFunctions.Contains(full) || _unimportedFunctions.Contains(name))
       throw this.Unsupported(at, $"the function {full}");
     return null;
@@ -295,6 +301,10 @@ internal sealed partial class PbLowerer {
       "PLYUTCOFFSET&&" => new(IrHost.Of(IrHostOp.LocalOffset, this.Converted(this.Expression(arguments[0]), PbType.Quad, at)), PbType.Quad),
       "PLYARGC" => new(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [IrHost.Of(IrHostOp.Arguments)]), PbType.Long),
       "PLYARG$" => new(new IrCollection(IrCollectionOp.ListGet, IrType.String, [IrHost.Of(IrHostOp.Arguments), this.Index(arguments[0])]), PbType.String),
+      "PLYENVSET" => new(new IrConditional(new IrIsNull(IrHost.Of(IrHostOp.Environment, Argument(0))), Int32(0), Int32(-1)), PbType.Long),
+      "PLYENV$" => new(IrHost.Of(IrHostOp.Environment, Argument(0)), PbType.String),
+      "PLYDIRCOUNT" => new(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [IrHost.Of(IrHostOp.List, Argument(0))]), PbType.Long),
+      "PLYDIRNAME$" => new(new IrCollection(IrCollectionOp.ListGet, IrType.String, [IrHost.Of(IrHostOp.List, Argument(0)), this.Index(arguments[1])]), PbType.String),
       _ => this.FilePrimitive(name, arguments)
     };
   }
@@ -306,7 +316,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }

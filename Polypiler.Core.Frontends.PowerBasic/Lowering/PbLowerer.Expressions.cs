@@ -121,6 +121,7 @@ internal sealed partial class PbLowerer {
     PbMember member => this.PlaceOf(member) is { Fields: null } place ? new(place.Load(), place.Type) : throw this.Unresolved(member.At, "a record is no value here"),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
+    PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
   };
 

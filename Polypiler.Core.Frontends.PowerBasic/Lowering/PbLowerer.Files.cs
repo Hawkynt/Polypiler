@@ -349,6 +349,9 @@ internal sealed partial class PbLowerer {
       case "PLYSLEEP":
         into.Add(new IrExprStmt(IrHost.Of(IrHostOp.Sleep, this.Converted(this.Expression(call.Arguments[0]), PbType.Quad, call.At))));
         return true;
+      case "PLYMAKEDIR" or "PLYREMOVEDIR":
+        into.Add(new IrExprStmt(new IrCall(this.HostFunction(call.Name.Equals("PLYMAKEDIR", StringComparison.OrdinalIgnoreCase) ? "PlyHostMkdir" : "PlyHostRmdir"), IrType.Void, [Argument(0)])));
+        return true;
       case "PLYEXIT":
         into.Add(new IrExprStmt(IrHost.Of(IrHostOp.Exit, this.Index(call.Arguments[0]))));
         return true;
@@ -365,7 +368,9 @@ internal sealed partial class PbLowerer {
     var function = wanted switch {
       "PlyHostLoad" => this.HostLoad(name),
       "PlyHostSave" => this.HostSave(name),
-      _ => this.HostRemove(name)
+      "PlyHostMkdir" => this.HostRemove(name, IrHostOp.MakeDirectory),
+      "PlyHostRmdir" => this.HostRemove(name, IrHostOp.RemoveDirectory),
+      _ => this.HostRemove(name, IrHostOp.Remove)
     };
     this._hostFunctions[wanted] = function;
     return name;
@@ -411,12 +416,12 @@ internal sealed partial class PbLowerer {
     ]));
   }
 
-  /// <summary><c>PlyHostRemove(path)</c>: the file removed, or the error in <see cref="IoStatus"/>.</summary>
-  private IrFunction HostRemove(string name) {
+  /// <summary><c>PlyHostRemove(path)</c> and the directories' <c>PlyHostMkdir</c> and <c>PlyHostRmdir</c>: the operation of the host on a path, or the error in <see cref="IoStatus"/>.</summary>
+  private IrFunction HostRemove(string name, IrHostOp op) {
     var path = new IrLocal("path", IrType.String);
     var error = new IrLocal("error", IrType.Object(IrExceptionClass.IoError));
     return new IrFunction(name, false, IrType.Void, [path], [error], new IrBlock([
-      new IrTry(new IrBlock([new IrExprStmt(IrHost.Of(IrHostOp.Remove, new IrLocalRef(path)))]), [this.Failed(error)], null)
+      new IrTry(new IrBlock([new IrExprStmt(IrHost.Of(op, new IrLocalRef(path)))]), [this.Failed(error)], null)
     ]));
   }
 

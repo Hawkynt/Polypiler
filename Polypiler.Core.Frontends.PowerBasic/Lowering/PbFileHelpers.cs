@@ -58,7 +58,12 @@ internal static class PbFileHelpers {
 
     ' A DOS path as the host's: a backslash is a slash
     FUNCTION PlyPath$(BYVAL p AS STRING)
-      PlyPath$ = PLYREPLACE$(p, "\", "/")
+      p = PLYREPLACE$(p, "\", "/")
+      ' a relative path is in the directory CHDIR went to
+      IF LEN(PLYGCWD$) > 0 AND LEN(p) > 0 THEN
+        IF PLYCODE(p, 0) <> 47 THEN p = PLYGCWD$ + "/" + p
+      END IF
+      PlyPath$ = p
     END FUNCTION
 
     ' The number of a file that is open, else error 52

@@ -20,6 +20,9 @@ The PowerBASIC frontend converts from Hawkynt's PB-Compiler, commit `0d73acbea18
   the clock (`TIMER`, `TIME$`, `DATE$`, `DELAY`, `SLEEP`), `COMMAND$` and the cursor (`CLS`, `LOCATE`,
   `CSRLIN`) of `PortableRuntime.Random.cs`, `PortableRuntime.Clock.cs` and `PortableRuntime.Process.cs`,
   written again in PowerBASIC;
+- `Lowering/PbStringHelpers.cs` and `Lowering/PbLowerer.Strings.cs`: `TALLY`, `EXTRACT$`, `REMOVE$`, `VERIFY`,
+  `INSTR ANY`, `REPLACE`, `LSET`, `RSET`, the `ASC` statement and the mask of `DIR$` of `PortableRuntime.Text.cs`,
+  `PortableRuntime.Strings.cs` and `PortableRuntime.Directory.cs`, written again in PowerBASIC;
 - `Lowering/PbLowerer.Errors.cs`: `ON ERROR`, `RESUME`, `ERRCLEAR` and `ERL` as `Ir/IrLowering.cs` and
   `Runtime/DosRuntime.LowLevel.cs` (`rt_raise`) have them;
 - `Parsing/powerbasic.pgram` and `Parsing/PbLexer.cs`: the statement forms and the lexical rules (type suffixes,

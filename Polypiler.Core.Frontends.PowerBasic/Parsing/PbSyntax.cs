@@ -152,6 +152,21 @@ internal sealed record PbInputFile(PbExpr? File, bool Line, IReadOnlyList<PbExpr
 /// </summary>
 internal sealed record PbRuntimeStatement(string Keyword, IReadOnlyList<PbExpr?> Arguments, PbAt At) : PbStatement(At);
 
+/// <summary><c>ANY set</c>: the characters of a set, as an argument of <c>INSTR</c>, <c>TALLY</c>, <c>EXTRACT$</c> and <c>REMOVE$</c>.</summary>
+internal sealed record PbAny(PbExpr Value, PbAt At) : PbExpr(At);
+
+/// <summary><c>REPLACE [ANY] find WITH replacement IN target</c>.</summary>
+internal sealed record PbReplace(bool Any, PbExpr Find, PbExpr With, PbExpr Target, PbAt At) : PbStatement(At);
+
+/// <summary><c>LSET target = value</c>, or <c>RSET</c> with <see cref="Right"/>: the value in the length of the target.</summary>
+internal sealed record PbJustify(bool Right, PbExpr Target, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary><c>ASC(target, position) = code</c>: one character of a string replaced.</summary>
+internal sealed record PbAscAssign(PbExpr Target, PbExpr Position, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary><c>MKDIR</c>, <c>RMDIR</c> or <c>CHDIR</c> of a path.</summary>
+internal sealed record PbDirectory(string Keyword, PbExpr Path, PbAt At) : PbStatement(At);
+
 /// <summary>An argument of a statement of the run-time library, <see langword="null"/> where it is left out.</summary>
 internal sealed record PbArgument(PbExpr? Value);
 

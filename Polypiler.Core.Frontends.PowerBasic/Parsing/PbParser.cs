@@ -367,6 +367,9 @@ internal sealed partial class PbParser {
       // MID$(target, start[, length]) = value replaces characters of the target.
       if (subject is PbCall { Target: PbName { Name: var mid, Suffix: "$" }, Arguments: { Count: 2 or 3 } arguments } && string.Equals(mid, "MID", StringComparison.OrdinalIgnoreCase))
         return new PbMidAssign(arguments[0], arguments[1], arguments.Count == 3 ? arguments[2] : null, tail.Values[0], at);
+      // ASC(target, position) = code replaces one character of the target.
+      if (subject is PbCall { Target: PbName { Name: var asc, Suffix: "" }, Arguments: [var target, var position] } && string.Equals(asc, "ASC", StringComparison.OrdinalIgnoreCase))
+        return new PbAscAssign(target, position, tail.Values[0], at);
       return new PbAssign(subject, tail.Values[0], at);
     }
 
