@@ -366,6 +366,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// calls of two kinds make a conflict, which the lowering refuses. The elements stay the stated ones.
   /// </summary>
   private bool Shape(Variable parameter, JsType argument, Node node) {
+    // null passed where JSDoc states an array is the absent reference, which JSDoc's array types admit unless they say `!` (#2396).
+    if (argument is { Kind: JsKind.Null, MayBeNull: true } && parameter.Declared!.Kind == JsKind.Array && !parameter.Entry.MayBeNull) {
+      parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.Null);
+      this._known.Clear();
+      return true;
+    }
+
     if (parameter.Declared!.ShapedAs(argument) is not { } shaped)
       return false;
 
@@ -377,6 +384,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
 
     var entry = parameter.IsShaped ? JsType.Join(parameter.Entry, shaped) : shaped;
+    // A null passed before stays one the parameter takes (#2396).
+    if (parameter.Entry.MayBeNull && !entry.MayBeNull)
+      entry = JsType.Join(entry, JsType.Null);
+
     parameter.IsShaped = true;
     if (entry == parameter.Entry)
       return false;
