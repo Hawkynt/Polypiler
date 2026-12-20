@@ -469,9 +469,10 @@ public static partial class KatRustCrate {
   /// <exception cref="KatRustException">The value cannot be one of the type.</exception>
   public static RsExpression Value(KatValue value, string type) {
     type = type.Trim();
-    var json = value.Json.GetProperty("v");
     if (KatRustApi.Generic(type, "Option") is { } optional)
       return value.Kind is "null" or "undefined" ? new RsPath("None") : new RsCall(new RsPath("Some"), [Value(value, optional)]);
+    // An absent value - undefined - may record no "v"; no type but an Option takes it.
+    var json = value.Json.TryGetProperty("v", out var recorded) ? recorded : default;
     if (type.StartsWith("&mut ", StringComparison.Ordinal))
       return new RsReference(true, Owned(value, type[5..].Trim(), json));
     if (type.StartsWith('&'))

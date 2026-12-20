@@ -400,6 +400,8 @@ public sealed class CipherKatRustTests {
   [TestCase("""{"t":"string","v":"x"}""", "&[u8]", "a recorded value of the kind 'string' cannot be given as [u8]")]
   [TestCase("""{"t":"string","v":"x"}""", "i32", "a recorded value of the kind 'string' cannot be given as i32")]
   [TestCase("""{"t":"null","v":null}""", "i32", "a recorded value of the kind 'null' cannot be given as i32")]
+  [TestCase("""{"t":"undefined"}""", "i32", "a recorded value of the kind 'undefined' cannot be given as i32")]
+  [TestCase("""{"t":"undefined"}""", "&[u8]", "a recorded value of the kind 'undefined' cannot be given as [u8]")]
   [TestCase("""{"t":"bytes","v":"01"}""", "Rc<dyn Key>", "a recorded value of the kind 'bytes' cannot be given as Rc<dyn Key>")]
   [TestCase("""{"t":"object","v":"X"}""", "i32", "a recorded value of the kind 'object' cannot be given as i32")]
   public void Value_ThatCannotBeOfTheType_IsRefused(string json, string type, string reason)
