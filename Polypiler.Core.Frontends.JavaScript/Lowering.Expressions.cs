@@ -737,6 +737,11 @@ internal sealed partial class Lowering {
     if (IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection))
       throw this.Unsupported(node, $"{name} of an operand with an effect");
 
+    // A field of a class of a required file that no array reaches holds null alone, which no Array is (#2379).
+    if (value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: true } && node is MemberExpression { Computed: false } read
+        && types.Of(read.Object).Class is { IsHelper: true } && value.Expr.Type.IsNullable)
+      return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
+
     // A typed array is no Array, but JSDoc's uint8[] that nothing decided may have meant one (#1374).
     if (value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: true })
       throw this.Unsupported(node, $"{name} of {value.Type.Describe()}, which JSDoc may have meant as an Array");

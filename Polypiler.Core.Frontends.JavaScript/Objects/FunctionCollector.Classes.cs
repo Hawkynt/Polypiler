@@ -124,7 +124,7 @@ internal sealed partial class FunctionCollector {
 
   /// <summary>An ECMAScript 2015 class: its constructor, methods, accessors, fields and static fields.</summary>
   private void Class(ClassDeclaration declaration, Node statement, bool isPublic) {
-    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic };
+    var owner = new ClassModel(declaration.Id!.Name, declaration) { IsPublic = isPublic, IsHelper = declaration.Location.Start.Line < this.EntryLine };
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     if (declaration.SuperClass is Identifier { Name: var inherited })

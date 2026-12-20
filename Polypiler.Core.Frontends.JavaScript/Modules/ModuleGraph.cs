@@ -419,6 +419,11 @@ internal sealed class ModuleGraph {
       if (required is null) {
         this.Problem = this.Refuse(wrapper, "a factory that its wrapper does not call with the files it requires");
       } else {
+        // A file the wrapper requires for what it does when it is loaded, require('../block/kasumi.js'), which
+        // registers what the factory looks up by name, comes before the module and binds nothing (#2380).
+        foreach (var (effect, at) in Effects(wrapper.Body).Select((effect, at) => (effect, at)))
+          this.Requests.Add(($"$loaded{at}", new Request(effect, Specifier(effect)!)));
+
         for (var position = 0; position < factory.Params.Count; ++position) {
           if (factory.Params[position] is not Identifier { Name: var name } bound) {
             this.Problem = this.Refuse(factory.Params[position], "a factory parameter that is no name");
@@ -586,6 +591,16 @@ internal sealed class ModuleGraph {
 
     /// <summary>The specifier of a <c>require('…')</c> argument, or <see langword="null"/>.</summary>
     private static string? Specifier(Node node) => Requires(node);
+
+    /// <summary>The calls <c>require('…');</c> that stand as statements of their own anywhere in a node, in source order.</summary>
+    private static IEnumerable<CallExpression> Effects(Node node) {
+      if (node is ExpressionStatement { Expression: CallExpression call } && Requires(call) is not null)
+        yield return call;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in Effects(child))
+          yield return found;
+    }
 
     /// <summary>The calls of a named function anywhere in a node.</summary>
     private static IEnumerable<CallExpression> Calls(Node node, string name) {

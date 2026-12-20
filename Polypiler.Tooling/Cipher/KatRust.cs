@@ -33,6 +33,7 @@ public sealed class KatRustApi {
 
   private readonly Dictionary<string, RsTrait> _traits = new(StringComparer.Ordinal);
   private readonly List<RsImpl> _impls = [];
+  private readonly Dictionary<string, RsFunction> _functions = new(StringComparer.Ordinal);
 
   private KatRustApi(string crate, int edition) {
     this.Crate = crate;
@@ -93,6 +94,9 @@ public sealed class KatRustApi {
           case RsFunction { Name: "algorithms", Visibility: "pub", Parameters.Count: 0 } function:
             registry ??= (path, function);
             break;
+          case RsFunction { Visibility: "pub", Parameters: [{ Name: "this" }, ..] } function:
+            api._functions.TryAdd(function.Name, function);
+            break;
         }
       }
     }
@@ -147,6 +151,41 @@ public sealed class KatRustApi {
     }
 
     return null;
+  }
+
+  /// <summary>
+  /// A method or an accessor of a type that the translation writes as a function of the module,
+  /// <c>owner_name(this, …)</c>: a method no class overrides, the getter or the setter of a property
+  /// (#2381); of the type itself, or of a trait it implements, its own or one of their supertraits.
+  /// </summary>
+  /// <param name="type">The trait or the struct.</param>
+  /// <param name="name">The method in <c>snake_case</c>, <c>feed</c> or <c>set_key</c>.</param>
+  /// <param name="arguments">The number of parameters besides the object.</param>
+  /// <returns>The function, or <see langword="null"/> where there is none of the name with that many parameters.</returns>
+  public RsFunction? Function(string type, string name, int arguments) {
+    foreach (var owner in this.Lineage(type))
+      if (this._functions.GetValueOrDefault(RustNames.Snake(owner, this.Edition) + "_" + name) is { } function && function.Parameters.Count == arguments + 1)
+        return function;
+
+    return null;
+  }
+
+  /// <summary>A type and the traits it implements, then their supertraits, nearest first.</summary>
+  private IEnumerable<string> Lineage(string type) {
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    var pending = new Queue<string>();
+    pending.Enqueue(type);
+    while (pending.TryDequeue(out var next)) {
+      if (!seen.Add(next))
+        continue;
+
+      yield return next;
+      foreach (var impl in this._impls.Where(impl => impl.TypeName == next && impl.Trait is not null))
+        pending.Enqueue(impl.Trait!);
+      if (this._traits.TryGetValue(next, out var trait))
+        foreach (var super in trait.Supertraits)
+          pending.Enqueue(super);
+    }
   }
 
   /// <summary>The type of the objects a type of the translation holds: <c>T</c> of <c>Rc&lt;dyn T&gt;</c> or <c>Rc&lt;T&gt;</c>; <see langword="null"/> of any other.</summary>
@@ -322,6 +361,12 @@ public static partial class KatRustCrate {
       type = optional;
     }
 
+    // A list the translation shares, Rc<RefCell<Vec<T>>>, is read as a copy of its elements (#2381).
+    if (KatRustApi.Generic(type, "Rc") is { } shared && KatRustApi.Generic(shared, "RefCell") is { } held) {
+      result = new RsMethodCall(new RsMethodCall(result is RsMatch ? new RsParenthesized(result) : result, "borrow", []), "clone", []);
+      type = held;
+    }
+
     var element = KatRustApi.Generic(type, "Vec") ?? KatRustApi.Generic(type.TrimStart('&'), "Vec") ?? Slice(type.TrimStart('&').Trim());
     return element is not null && Scalar(element)
       ? result is RsMatch ? new RsParenthesized(result) : result
@@ -340,6 +385,9 @@ public static partial class KatRustCrate {
 
   /// <summary>A call of a method of the instance by its JavaScript name, with its value and the type of that value.</summary>
   private static (RsExpression Expression, string Type) Call(KatRustApi api, string type, string name, IReadOnlyList<KatValue> values) {
+    if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && api.Function(type, RustNames.Snake(name, api.Edition), values.Count) is { } function)
+      return Unwrapped(Free(function, values), function.Returns, name);
+
     var method = api.Member(type, RustNames.Snake(name, api.Edition), values.Count)
       ?? throw new KatRustException($"the translation of {type} has no method '{name}' of {values.Count} arguments");
     var parameters = KatRustApi.Arguments(method);
@@ -352,6 +400,10 @@ public static partial class KatRustCrate {
     var accessor = api.Member(type, "field_" + RustNames.Snake(name, api.Edition), 0);
     var cell = accessor?.Returns is { } returns ? KatRustApi.Generic(returns.TrimStart('&'), "Cell") : null;
     var shared = accessor?.Returns is { } held ? KatRustApi.Generic(held.TrimStart('&'), "RefCell") : null;
+    // A property of accessors is a function of the module that its setter is (#2381).
+    if (accessor is null && api.Function(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } setter)
+      return Free(setter, [value]);
+
     if (accessor is null || (cell ?? shared) is null)
       throw new KatRustException($"the translation of {type} has no property '{name}' to set");
 
@@ -360,6 +412,13 @@ public static partial class KatRustCrate {
       ? new RsMethodCall(field, "set", [Value(value, cell)])
       : new RsAssign(new RsUnary("*", new RsMethodCall(field, "borrow_mut", [])), "=", Value(value, shared!));
   }
+
+  /// <summary>A call of a function of the module on the instance, <c>f(&amp;*instance, …)</c>, which takes the object behind the <c>Rc</c>.</summary>
+  private static RsExpression Free(RsFunction function, IReadOnlyList<KatValue> values)
+    => new RsCall(new RsPath(function.Name), [
+      new RsReference(false, new RsUnary("*", new RsPath("instance"))),
+      .. values.Select((value, index) => Value(value, function.Parameters[index + 1].TypeName))
+    ]);
 
   /// <summary>The value of a call whose method may hand back an exception as a <c>Result</c>, which fails the test.</summary>
   private static (RsExpression Expression, string Type) Unwrapped(RsExpression call, string? returns, string name) {
