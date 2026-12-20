@@ -64,8 +64,9 @@ public static partial class IrVerifier {
     IrConst or IrBigConst or IrStrConst or IrNull or IrNone or IrConstRef or IrGlobalRef or IrUnary or IrBinary or IrConvert or IrConditional or IrNewArray or IrVariantOf or IrVariantTagOf or IrVariantValue or IrUnionOf or IrUnionTagOf or IrUnionValue => true,
     IrIntrinsic intrinsic => intrinsic.Op == IrIntrinsicOp.ArrayOf || StringOperations.IsString(intrinsic.Op) || Strings.StringOpcodes.Handles(intrinsic) || NumberTextOperations.IsNumberText(intrinsic.Op) || EnumOperations.IsEnum(intrinsic.Op)
       || RegexOperations.IsRegex(intrinsic.Op),
-    // A new collection, empty or of static elements, observes nothing (#1365).
-    IrCollection collection => IrCollections.Constructs(collection.Op),
+    // A new collection, empty or of static elements, observes nothing (#1365); an element or the count of a list
+    // reads a global declared before, which no function has changed yet (#2377).
+    IrCollection collection => IrCollections.Constructs(collection.Op) || collection.Op is IrCollectionOp.ListGet or IrCollectionOp.ListCount,
     IrCall call => !impure.Contains(call.Function),
     _ => false
   };

@@ -287,7 +287,7 @@ internal sealed partial class TypeInference {
     switch (builtin) {
       case "Math.imul" or "Math.clz32":
         return JsType.I32;
-      case "Array.isArray":
+      case "Array.isArray" or "ArrayBuffer.isView":
         return JsType.Boolean;
       // Object.freeze yields the Array it is handed; Array.from of an array or a list a new Array of its elements.
       case "Object.freeze" when call.Arguments is [not SpreadElement and var frozen] && this.Of(frozen) is { Kind: JsKind.Array, IsPlain: true } array:

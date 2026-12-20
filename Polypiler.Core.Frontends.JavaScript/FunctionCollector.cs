@@ -49,6 +49,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// <summary>The method of a base class this method replaces, or <see langword="null"/>.</summary>
   public Candidate? Overrides { get; set; }
 
+  /// <summary>
+  /// The method of a base class of the same key this method hides, as it takes another number of parameters
+  /// (#2371): a call that may reach it through the base class is refused where it is lowered, or <see langword="null"/>.
+  /// </summary>
+  public Candidate? Hides { get; set; }
+
   /// <summary>Whether a method of a class derived from this one's replaces it.</summary>
   public bool IsOverridden { get; set; }
 
@@ -337,13 +343,25 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   private static bool IsArray(Node? value)
     => value is ArrayExpression || value is NewExpression { Callee: Identifier { Name: var constructor } } && TypeInference.TypedArrays.ContainsKey(constructor);
 
+  /// <summary>
+  /// The string a literal text spells: a string literal, a template without substitutions, or the
+  /// concatenation of such texts with <c>+</c>, as a long table is written over several lines (#2377);
+  /// <see langword="null"/> for any other node.
+  /// </summary>
+  private static string? Text(Node node) => node switch {
+    StringLiteral literal => literal.Value,
+    TemplateLiteral { Expressions.Count: 0, Quasis: [{ Value.Cooked: { } cooked }] } => cooked,
+    BinaryExpression { Operator: Operator.Addition } sum when Text(sum.Left) is { } left && Text(sum.Right) is { } right => left + right,
+    _ => null
+  };
+
   private static ModuleConstant? ConstantOf(string name, Node value) {
     // A string, and a list of strings, which is a table of strings.
-    if (value is StringLiteral text)
-      return new ModuleConstant(name, JsType.String, IrModuleConst.OfStrings(name, IrType.String, [text.Value]));
+    if (Text(value) is { } text)
+      return new ModuleConstant(name, JsType.String, IrModuleConst.OfStrings(name, IrType.String, [text]));
 
-    if (value is ArrayExpression { Elements.Count: > 0 } texts && texts.Elements.All(item => item is StringLiteral))
-      return new ModuleConstant(name, JsType.ArrayOf(JsType.String, true), IrModuleConst.OfStrings(name, IrType.Array(IrType.String), [.. texts.Elements.Select(item => ((StringLiteral)item!).Value)]));
+    if (value is ArrayExpression { Elements.Count: > 0 } texts && texts.Elements.Select(item => item is null ? null : Text(item)).ToList() is var strings && !strings.Contains(null))
+      return new ModuleConstant(name, JsType.ArrayOf(JsType.String, true), IrModuleConst.OfStrings(name, IrType.Array(IrType.String), [.. strings.Select(item => item!)]));
 
     if (Literal(value) is { } scalar)
       return scalar.Type.Ir is { } type ? new ModuleConstant(name, scalar.Type, new IrModuleConst(name, type, [Encode(scalar, type)!.Value])) : null;

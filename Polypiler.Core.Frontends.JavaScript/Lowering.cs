@@ -55,6 +55,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>The function of the statements the module runs when it is loaded, or <see langword="null"/>.</summary>
   public Candidate? ModuleInitializer { get; init; }
 
+  /// <summary>The methods that hide an inherited method of the same key with another number of parameters (#2371).</summary>
+  public IReadOnlyList<Candidate> Hiders { get; init; } = [];
+
   /// <summary>Every statement of the body of <see cref="ModuleInitializer"/> as lowered, with the statement of the source it comes from.</summary>
   public Dictionary<IrStmt, Node> ModuleSites { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -299,7 +302,9 @@ internal sealed partial class Lowering(TypeInference types) {
   private IrStmt If(IfStatement conditional) {
     var condition = this.Condition(conditional.Test);
     // A test of the key of a key loop is decided as the loop is written out (#1373): only the branch taken is lowered.
-    if (this._keys.Count > 0 && Decided(condition) is { } taken)
+    // So is a test of what typeof says of a value whose type decides it (#2373): the branch for a kind the value never is
+    // cannot run, and is not lowered, as the string branch of a key setter whose key is always an array.
+    if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && Decided(condition) is { } taken)
       return (taken ? conditional.Consequent : conditional.Alternate) is { } branch ? this.Body(branch) : new IrBlock([]);
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
@@ -318,6 +323,18 @@ internal sealed partial class Lowering(TypeInference types) {
       : afterThen.Intersect(afterElse).ToHashSet();
     return new IrIf(condition, then, otherwise);
   }
+
+  /// <summary>The name of a variable's local: its own, and of one that hides another of its name in an inner block a number as well (#2374).</summary>
+  private static string LocalName(Variable variable) => variable.Shadow == 0 ? variable.Name : $"{variable.Name}${variable.Shadow}";
+
+  /// <summary>Whether a test is a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
+  private static bool TestsKind(Node test) => test switch {
+    BinaryExpression { Left: UnaryExpression { Operator: Operator.TypeOf } } or BinaryExpression { Right: UnaryExpression { Operator: Operator.TypeOf } } => true,
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" }, Property: Identifier { Name: "isArray" or "isView" } } } => true,
+    UnaryExpression { Operator: Operator.LogicalNot } not => TestsKind(not.Argument),
+    LogicalExpression both => TestsKind(both.Left) && TestsKind(both.Right),
+    _ => false
+  };
 
   /// <summary>
   /// A conditional expression whose value is dropped (#1699): ECMA-262 evaluates the test and then the
@@ -566,7 +583,7 @@ internal sealed partial class Lowering(TypeInference types) {
       if (this.View(declarator, variable, into))
         continue;
 
-      var local = new IrLocal(name, this.Storable(variable.Type, declarator.Init ?? id));
+      var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, declarator.Init ?? id));
       if (this.KeyedDeclaration(declarator.Init, local, into)) {
         variable.Local = local;
         this._locals.Add(local);

@@ -158,8 +158,11 @@ public static partial class CSharpEmitter {
         members.Add(new CsField([type.PropertyOf(field) is null ? Visibility(field.Visibility) : "private", .. field.IsReadOnly ? (string[])["readonly"] : []],
           new CsType(this.TypeName(field.Type)), names[field], this.EmptyMemory(field.Type)));
 
-      foreach (var property in type.Properties.Where(property => positional is null || property.BackingField is null))
+      foreach (var property in type.Properties.Where(property => positional is null || property.BackingField is null)) {
         members.Add(this.Property(type, property, functions));
+        if (property.Setter is { } apart && this.SetsApart(apart, type))
+          members.Add(this.SetterMethod(type, property, apart, functions[apart.Function]));
+      }
 
       if (positional is null)
         foreach (var constructor in type.Constructors)
@@ -259,8 +262,30 @@ public static partial class CSharpEmitter {
 
       return new CsProperty(modifiers, propertyType, names[property], [
         .. property.Getter is { } getter ? (CsAccessor[])[Accessor(getter, "get")] : [],
-        .. property.Setter is { } set ? (CsAccessor[])[Accessor(set, "set")] : []
+        .. property.Setter is { } set && !this.SetsApart(set, type) ? (CsAccessor[])[Accessor(set, "set")] : []
       ], null);
+    }
+
+    /// <summary>
+    /// Whether a setter takes a value of another type than its property reads, as a JavaScript setter
+    /// that copies a list into the typed array its getter returns: a C# property has one type for both
+    /// accessors, so such a setter becomes a method of its own, <c>set_name(value)</c> (#2376).
+    /// </summary>
+    private bool SetsApart(IrMethod setter, IrClassType owner)
+      => owner.PropertyOf(setter) is { Getter: not null } property && this._module.Functions.First(function => function.Name == setter.Function).Parameters[1].Type != property.Type;
+
+    /// <summary>The name of the method a setter apart from its property becomes (see <see cref="SetsApart"/>).</summary>
+    private string SetterName(IrMethod setter, IrClassType owner) => "set_" + this.MethodName(setter, owner);
+
+    /// <summary>The method of a setter apart from its property, of the property's modifiers (see <see cref="SetsApart"/>).</summary>
+    private CsMethod SetterMethod(IrClassType type, IrProperty property, IrMethod setter, IrFunction function) {
+      this._receiver = function.Parameters[0];
+      var (parameters, body, _) = this.Body(function, 1, function.Body, false);
+      this._receiver = null;
+      if (setter.Dispatch == IrDispatch.Abstract)
+        body = null;
+
+      return new CsMethod(Unsafe(this.MethodModifiers(setter, !type.IsAbstract && !this.Derived(type)), function), new CsType("void"), this.SetterName(setter, type), [], parameters, body, null);
     }
 
     /// <summary>
@@ -351,6 +376,8 @@ public static partial class CSharpEmitter {
           var member = new CsMemberAccess(target, owner is null ? this.InterfaceMemberName(call.Method) : this.MethodName(call.Method, owner)) { Type = call.Type };
           return call.Method.Kind switch {
             IrMethodKind.Getter => (member, Primary),
+            IrMethodKind.Setter when owner is not null && this.SetsApart(call.Method, owner)
+              => (new CsInvocation(member with { Member = this.SetterName(call.Method, owner) }, [this.Stored(call.Arguments[0])]), Primary),
             IrMethodKind.Setter => (new CsAssignment(member, "=", this.Stored(call.Arguments[0])), Loose),
             _ => (new CsInvocation(member, [.. call.Arguments.Select(this.Stored)]), Primary)
           };

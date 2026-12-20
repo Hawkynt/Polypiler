@@ -38,7 +38,15 @@ internal sealed partial class TypeInference {
     var element = added.Aggregate(held.Element!, (type, argument) => JsType.Join(type, argument is SpreadElement spread
       ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
       : this.Of(argument)));
-    return this.Reach(flow.Target, JsType.ListOf(element), flow.Node);
+    var changed = this.Reach(flow.Target, JsType.ListOf(element), flow.Node);
+    // A parameter that grows takes a list, which its callers' arguments then become (#2372).
+    if (flow.Target is { IsParameter: true, Entry: { Kind: JsKind.Array, IsGrowable: false, IsView: false } entry } parameter && (entry.IsPlain || entry.IsStated)) {
+      parameter.Entry = JsType.ListOf(entry.Element!);
+      this._known.Clear();
+      changed = true;
+    }
+
+    return changed;
   }
 
   /// <summary>
@@ -61,7 +69,28 @@ internal sealed partial class TypeInference {
       return true;
     }
 
-    if (source is not Identifier name || model.Bindings.GetValueOrDefault(name) is not Variable { Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } array } variable)
+    // The array a method of a class returns, and the array a field holds, are the list as well (#2372).
+    if (source is CallExpression { Callee: MemberExpression { Computed: false } invoked } && this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
+        && type.Member(MemberKind.Method, name) is { } method && this.ModelOf(method) is { Result: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } yielded } called) {
+      called.Result = yielded.Grown;
+      this._known.Clear();
+      return true;
+    }
+
+    if (source is MemberExpression { Computed: false } read && this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { Variable: { Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } held } field })
+      return this.Reach(field, held.Grown, source);
+
+    // A parameter takes the list from its callers, whose arguments are the list in turn; one JSDoc states as T[] that
+    // nothing decided is that list (#2372).
+    if (source is Identifier parameterName && model.Bindings.GetValueOrDefault(parameterName) is Variable { IsParameter: true, Type: { Kind: JsKind.Array, IsGrowable: false, IsView: false } stated } parameter
+        && (stated.IsPlain || stated.IsStated) && parameter.Entry is { Kind: JsKind.Array, IsGrowable: false, IsView: false } entry && (entry.IsPlain || entry.IsStated)) {
+      parameter.Entry = JsType.ListOf(entry.Element!);
+      parameter.Type = JsType.ListOf(stated.Element!);
+      this._known.Clear();
+      return true;
+    }
+
+    if (source is not Identifier named || model.Bindings.GetValueOrDefault(named) is not Variable { Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } array } variable)
       return false;
 
     return this.Reach(variable, array.Grown, source);
