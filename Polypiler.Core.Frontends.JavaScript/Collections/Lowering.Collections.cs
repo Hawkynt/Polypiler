@@ -72,6 +72,8 @@ internal sealed partial class Lowering {
           return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
         }
         return new IrCall(this.ListSlice(list), list, [this.Expression(member.Object), Position(0, 0), Position(1, int.MaxValue)]);
+      case "concat":
+        return this.Concatenated(call)!;
       default:
         throw this.Unsupported(call, method is "push" or "pop" or "splice" ? $"the value of {types.Text(call)}" : $"{types.Text(call.Callee)} of a list");
     }

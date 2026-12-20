@@ -334,9 +334,10 @@ internal sealed partial class TypeInference {
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } member
         && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } copied:
         return JsType.ArrayOf(copied.Element!, true);
+      // A list joined, or joined to, is a new Array of the elements as well (#2410).
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
-        && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } first:
-        return call.Arguments.Select(argument => this.Of(argument)).Aggregate(first, (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false }
+        && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsView: false } first:
+        return call.Arguments.Select(argument => this.Of(argument)).Aggregate(JsType.ArrayOf(first.Element!, true), (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsPlain: true, IsView: false }
           ? JsType.ArrayOf(JsType.Join(joined.Element!, next.Element!), true) : JsType.Unknown);
       // A field of the object is the function value it holds, which hides a method of the same key (#1408).
       case null when call.Callee is MemberExpression { Computed: false } invoked && this.Of(invoked.Object).Class is { } owner && (Binder.KeyOf(invoked) is not { } field || owner.Field(field) is null):
