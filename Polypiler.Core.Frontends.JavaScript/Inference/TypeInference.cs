@@ -318,6 +318,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
       case FlowKind.Step when flow.Target!.Stated is { IsInteger: true } && flow.Target.Type is { IsExactInteger: true, Low: var low, High: var high }:
         return this.Reach(flow.Target, JsType.Whole(low - 1, high + 1, false), flow.Node);
+      // The counter of a for loop whose start and bound are 32-bit integers is one: the test holds before every step (#2398).
+      case FlowKind.Step when this.Counts(model, (UpdateExpression)flow.Node):
+        return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Step:
         return this.Reach(flow.Target!, Stepped(flow.Target!.Type), flow.Node);
       case FlowKind.Store:
@@ -414,6 +417,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The type of the value a compound assignment stores.</summary>
   private JsType Combined(AssignmentExpression assignment)
     => this.Decide(Binder.Compound(assignment.Operator)!.Value, assignment.Left, assignment.Right, Coercion.None).Result;
+
+  /// <summary>
+  /// Whether a step is the update of a loop counter that stays a 32-bit integer (#2398): its start and its
+  /// bound are integers of 32 bits, and a step from a value the test admitted cannot leave them - an
+  /// inclusive bound is no extreme of the range.
+  /// </summary>
+  public bool Counts(FunctionModel model, UpdateExpression step) {
+    if (!model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Start) is not { IsInteger: true } start || !start.Within(IrType.I32)
+        || this.Of(counter.Bound) is not { IsExactInteger: true } bound || !bound.Within(IrType.I32))
+      return false;
+
+    return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
+  }
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;

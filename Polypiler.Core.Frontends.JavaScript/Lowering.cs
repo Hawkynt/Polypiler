@@ -743,6 +743,12 @@ internal sealed partial class Lowering(TypeInference types) {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
+    // The counter of a for loop steps inside its 32 bits, which the test proves (#2398).
+    if (read.Type == IrType.I32 && types.Counts(this._model, step)) {
+      into.Add(Write(variable, new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, read, new IrConst(IrType.I32, 1))));
+      return;
+    }
+
     // A local JSDoc states an integer takes the step checked, as it takes x += 1 (#2394).
     if (read.Type.IsInteger) {
       into.Add(Write(variable, this.StatedStep(step, read)));

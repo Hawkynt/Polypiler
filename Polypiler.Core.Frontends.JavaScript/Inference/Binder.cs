@@ -282,6 +282,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         if (loop.Update is not null)
           this.Expression(loop.Update);
 
+        if (this.Counter(loop) is var (update, counter))
+          model.Counters[update] = counter;
+
         this.Leave(outer);
         break;
       case SwitchStatement choice:
@@ -811,6 +814,41 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     for (var index = call.Arguments.Count; index < callee.Function.Params.Count; ++index)
       if (callee.Function.Params[index] is not AssignmentPattern)
         model.Flows.Add(new Flow(FlowKind.Argument, call, null, callee, index, call) { Missing = true });
+  }
+
+  /// <summary>
+  /// The counter of a <c>for (let i = s; i &lt; b; i++)</c> - also <c>&lt;=</c>, <c>++i</c>, and <c>&gt;</c> or
+  /// <c>&gt;=</c> with <c>i--</c> or <c>--i</c> - whose variable nothing in the function writes but its
+  /// declaration and the update, nested functions included (#2398); <see langword="null"/> for any other loop.
+  /// </summary>
+  private (UpdateExpression Update, LoopCounter Counter)? Counter(ForStatement loop) {
+    if (loop is not {
+      Init: VariableDeclaration { Declarations: [{ Id: Identifier declared, Init: { } start } declaration] },
+      Test: BinaryExpression { Operator: Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual, Left: Identifier tested, Right: var bound } test,
+      Update: UpdateExpression { Argument: Identifier stepped } update
+    })
+      return null;
+
+    var up = update.Operator == Operator.Increment;
+    if (up != test.Operator is Operator.LessThan or Operator.LessThanOrEqual)
+      return null;
+
+    var bindings = model.Bindings;
+    if (bindings.GetValueOrDefault(declared) is not Variable counter || bindings.GetValueOrDefault(tested) != counter || bindings.GetValueOrDefault(stepped) != counter)
+      return null;
+
+    // A pattern counts as a write of every name in it, and a nested function as part of the body.
+    bool Writes(Node target) => target is Identifier { Name: var name } ? name == declared.Name
+      : target is not MemberExpression && target.ChildNodes.Any(Writes);
+    bool Written(Node node) => (node != update && node switch {
+      AssignmentExpression assignment => Writes(assignment.Left),
+      UpdateExpression step => Writes(step.Argument),
+      ForInStatement each => Writes(each.Left),
+      ForOfStatement each => Writes(each.Left),
+      VariableDeclarator other => other != declaration && other.Init is not null && Writes(other.Id),
+      _ => false
+    }) || node.ChildNodes.Any(Written);
+    return Written(model.Candidate.Function.Body) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual));
   }
 
   /// <summary>

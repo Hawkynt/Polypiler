@@ -292,6 +292,12 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
   public HashSet<Identifier> Tests { get; } = [];
 
+  /// <summary>
+  /// The counters of the <c>for</c> loops of the body, by their update (#2398): <c>for (let i = s; i &lt; b; i++)</c>
+  /// and the forms that count down, whose variable nothing but the update writes.
+  /// </summary>
+  public Dictionary<UpdateExpression, LoopCounter> Counters { get; } = [];
+
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
 
@@ -341,3 +347,13 @@ internal sealed class FunctionModel(Candidate candidate) {
       || (inferred.IsInteger && !inferred.IsLong && (declared == IrType.F64 || (declared.IsInteger && !declared.IsLong && IrOperators.Contains(declared, inferred))));
 
 }
+
+/// <summary>
+/// The counter of a <c>for</c> loop (#2398): the variable its declaration starts at <paramref name="Start"/>,
+/// its test bounds by <paramref name="Bound"/> before every pass and its update alone steps by one.
+/// </summary>
+/// <param name="Start">The value the declaration gives the counter.</param>
+/// <param name="Bound">The other operand of the test.</param>
+/// <param name="Up">Whether the update increments; the test is then <c>&lt;</c> or <c>&lt;=</c>, otherwise <c>&gt;</c> or <c>&gt;=</c>.</param>
+/// <param name="Inclusive">Whether the test admits the bound itself: <c>&lt;=</c> or <c>&gt;=</c>.</param>
+internal sealed record LoopCounter(Expression Start, Expression Bound, bool Up, bool Inclusive);
