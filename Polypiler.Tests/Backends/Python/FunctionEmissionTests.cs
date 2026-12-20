@@ -25,6 +25,22 @@ public sealed class FunctionEmissionTests {
   private static IrFunction Private(IrFunction function) => function with { IsPublic = false };
 
   [Test]
+  public void WritesToTheStreams_AreHelperCallsOnSys_AndAnotherHostOperationIsRefused() {
+    var text = L("text", IrType.String);
+    var module = new IrModule("Log", [
+      Function("Log", IrType.Void, [text],
+        new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, R(text))),
+        new IrExprStmt(IrHost.Of(IrHostOp.WriteError, new IrStrConst("warning\n"))),
+        new IrReturn(null))
+    ]);
+    var content = PythonEmitter.Emit(module).Single().Content;
+    Assert.That(content, Does.Contain("\nimport sys\n").And.Contain("    _ply_write(sys.stdout, text)\n    _ply_write(sys.stderr, \"warning\\n\")\n"));
+    Assert.That(content, Does.Contain("def _ply_write(stream: object, text: str) -> None:\n    if text is not None:\n        stream.write(text)\n"));
+    var exit = new IrModule("Quit", [Function("Quit", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.Exit, I(3))), new IrReturn(null))]);
+    Assert.That(() => PythonEmitter.Emit(exit), Throws.ArgumentException.With.Message.Contains("Host"));
+  }
+
+  [Test]
   public void Module_IsTyped_AndListsItsPublicFunctionsInAll() {
     var data = L("data", IrType.Array(IrType.U8));
     var module = new IrModule("Hawkynt.Checksums.Adler32", [
