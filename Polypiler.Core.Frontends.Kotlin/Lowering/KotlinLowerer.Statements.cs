@@ -413,7 +413,7 @@ internal sealed partial class KotlinLowerer {
 
   private void Assignment(KAssignment assignment, List<IrStmt> into) {
     var op = assignment.Operator == "=" ? null : assignment.Operator[..^1];
-    if (op is not null && this.CollectionAdd(assignment, into))
+    if (op is not null && (this.CollectionAdd(assignment, into) || this.OperatorAssign(assignment, op, into)))
       return;
 
     switch (assignment.Target) {
@@ -434,6 +434,12 @@ internal sealed partial class KotlinLowerer {
       }
       case KIndex index: {
         var array = this.Expression(index.Receiver, null);
+        if (this.OperatorStore(index, array, op, assignment, into))
+          return;
+
+        if (index.Rest.Count > 0)
+          throw Refuse(KotlinFrontend.Memory, index, $"{index.Rest.Count + 1} indices of a {array.Type}, which takes one");
+
         if (array.Type.IsCollection) {
           this.CollectionStore(assignment, index, array, op, into);
           return;
@@ -491,7 +497,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>x op= value</c>: <c>x = x op value</c>, whose type must be the variable's - Kotlin has no narrowing compound assignment.</summary>
   private IrExpr Compound(string op, IrExpr current, KExpression value, IrType type, KNode at) {
-    var combined = this.Operator(current, op, this.Expression(value, type), at);
+    var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, type), at);
     if (combined.Type != type)
       throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives a {combined.Type}, which the {type} it assigns cannot hold without a conversion");
 

@@ -98,6 +98,9 @@ internal sealed partial class KotlinLowerer {
     switch (call.Callee) {
       case KName name when this.Scope.Find(name.Name) is { Local.Type: var type } variable && SignatureOf(type) is not null:
         return this.Invoke(new IrLocalRef(variable.Local), call);
+      case KName name when this.Scope.Find(name.Name) is { Local.Type.IsObject: true } variable:
+        return this.OperatorInvoke(new IrLocalRef(variable.Local), call)
+          ?? throw Refuse(KotlinFrontend.Function, call, $"the call of '{name.Name}', a {variable.Local.Type} whose class has no operator function invoke of {call.Arguments.Count + (call.Trailing is null ? 0 : 1)} parameters");
       case KName name:
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
@@ -108,7 +111,7 @@ internal sealed partial class KotlinLowerer {
         var callee = this.Value(this.Expression(call.Callee, null));
         return SignatureOf(callee.Type) is not null
           ? this.Invoke(callee, call)
-          : throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function, a member or a function value is outside the imported subset");
+          : this.OperatorInvoke(callee, call) ?? throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function, a member or a function value is outside the imported subset");
     }
   }
 
@@ -598,8 +601,16 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>array[index]</c>, or the <c>Char</c> of a string at an index.</summary>
-  private IrExpr Index(KIndex index) {
-    var receiver = this.Value(this.Expression(index.Receiver, null));
+  private IrExpr Index(KIndex index) => this.Index(index, this.Value(this.Expression(index.Receiver, null)));
+
+  /// <summary>An index of a receiver already lowered: an <c>operator fun get</c> of its class, an element of an array, a list, a map or a string.</summary>
+  private IrExpr Index(KIndex index, IrExpr receiver) {
+    if (this.OperatorIndex(index, receiver) is { } got)
+      return got;
+
+    if (index.Rest.Count > 0)
+      throw Refuse(KotlinFrontend.Memory, index, $"{index.Rest.Count + 1} indices of a {receiver.Type}, which takes one");
+
     if (receiver.Type.IsMap())
       return this.MapValue(receiver, this.Expression(index.Index, receiver.Type.Key), index.Index);
 

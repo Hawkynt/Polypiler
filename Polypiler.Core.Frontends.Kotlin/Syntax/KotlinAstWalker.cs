@@ -18,7 +18,7 @@ public static class KotlinAstWalker {
       KReference reference => Optional(reference.Receiver),
       KNamedArgument named => [named.Value],
       KCall call => [call.Callee, .. call.Arguments, .. Optional(call.Trailing)],
-      KIndex index => [index.Receiver, index.Index],
+      KIndex index => [index.Receiver, index.Index, .. index.Rest],
       KPrefix prefix => [prefix.Operand],
       KPostfix postfix => [postfix.Operand],
       KBinary binary => [binary.Left, binary.Right],

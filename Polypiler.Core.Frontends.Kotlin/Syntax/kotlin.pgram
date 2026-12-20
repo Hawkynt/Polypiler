@@ -254,7 +254,7 @@ PostfixSuffix[object]:
     | ?same_line t='(' a=&&(Arguments) l=[Lambda] { this.Replace(new KCall(this.Top(), a, l) { At = t.At }) }
     | ?same_line ?fold_is_name_or_member ta=TypeCallArgs a=&&(Arguments) l=[Lambda] { this.Replace(new KCall(this.Top(), a, l) { At = ta.Paren.At, TypeArguments = ta.Types }) }
     | ?same_line ?fold_is_name_or_member l=Lambda { this.Replace(new KCall(this.Top(), [], l) { At = l.At }) }
-    | ?same_line t='[' e=&&(Expression) &&']' { this.Replace(new KIndex(this.Top(), e) { At = t.At }) }
+    | ?same_line t='[' e=&&(Expression) r=(',' !']' x=&&(Expression) { x })* tc=[','] &&']' { this.Replace(new KIndex(this.Top(), e) { At = t.At, Rest = r }) }
     | ?same_line t=('++' | '--' | '!!') { this.Replace(new KPostfix(this.Top(), t.Text) { At = t.At }) }
     | ?same_line t='::' n=&&(ReferenceName) { this.Replace(new KReference(this.Top(), n.Text) { At = t.At }) }
 ReferenceName[KToken]: n=NAME { n } | n='class' { n }

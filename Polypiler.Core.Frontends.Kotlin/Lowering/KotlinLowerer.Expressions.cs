@@ -260,6 +260,8 @@ internal sealed partial class KotlinLowerer {
 
   private IrExpr Prefix(KPrefix prefix, IrType? expected) {
     switch (prefix.Operator) {
+      case "!" when this.ProbedType(prefix.Operand) is { IsObject: true }:
+        return this.OperatorUnary(prefix, this.Value(this.Expression(prefix.Operand, null)));
       case "!":
         return new IrUnary(IrUnaryOp.LogicalNot, this.Condition(prefix.Operand));
       case "++" or "--":
@@ -267,6 +269,9 @@ internal sealed partial class KotlinLowerer {
     }
 
     var operand = this.Value(this.Expression(prefix.Operand, expected));
+    if (operand.Type.IsObject)
+      return this.OperatorUnary(prefix, operand);
+
     if (!operand.Type.IsNumeric || operand.Type.IsInteger && !operand.Type.IsSigned)
       throw Refuse(KotlinFrontend.Scalar, prefix, $"the operator '{prefix.Operator}' of a {operand.Type}, which Kotlin does not have");
 
@@ -294,11 +299,26 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>x++</c>, <c>++x</c>: a step of a variable or an array element, which wraps as Kotlin's <c>inc</c> does; a <c>Char</c> stays one.</summary>
   private IrExpr Step(KExpression target, bool increment, bool postfix) {
-    IrExpr place = target switch {
-      KName name => this.Assignable(name),
-      KIndex index => this.Index(index),
-      _ => throw Refuse(KotlinFrontend.Scalar, target, "the step of anything but a variable or an array element")
-    };
+    IrExpr place;
+    switch (target) {
+      case KName name:
+        place = this.Assignable(name);
+        if (this.OperatorStep(name, place, increment, postfix) is { } stepped)
+          return stepped;
+
+        break;
+      case KIndex index: {
+        var receiver = this.Value(this.Expression(index.Receiver, null));
+        if (this.OperatorStep(index, receiver, increment, postfix) is { } element)
+          return element;
+
+        place = this.Index(index, receiver);
+        break;
+      }
+      default:
+        throw Refuse(KotlinFrontend.Scalar, target, "the step of anything but a variable or an array element");
+    }
+
     if (place is IrIntrinsic)
       throw Refuse(KotlinFrontend.Memory, target, "a string cannot be changed: Kotlin's String has no set operator");
 
@@ -324,7 +344,7 @@ internal sealed partial class KotlinLowerer {
         return this.ShortCircuit(binary);
       case "in" or "!in": {
         var value = this.Once(this.Expression(binary.Left, null), "value");
-        var inside = this.Contains(binary.Right, value, binary);
+        var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
         return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
       }
       case ".." or "..<" or "until" or "downTo" or "step":
@@ -342,6 +362,9 @@ internal sealed partial class KotlinLowerer {
     var left = this.Expression(binary.Left, expected is { IsNumeric: true } ? expected : null);
     if (!equality)
       left = this.Value(left);
+
+    if (!equality && left.Type.IsObject && this.OperatorBinary(left, binary.Operator, binary.Right, binary) is { } called)
+      return called;
 
     var operand = left.Type.IsOptional ? left.Type.Underlying! : left.Type;
     var right = binary.Right is KNull

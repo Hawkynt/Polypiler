@@ -110,7 +110,12 @@ public sealed record KNamedArgument(string Name, KExpression Value) : KExpressio
 /// <summary><c>receiver[index]</c>.</summary>
 /// <param name="Receiver">The indexed value.</param>
 /// <param name="Index">The index.</param>
-public sealed record KIndex(KExpression Receiver, KExpression Index) : KExpression;
+public sealed record KIndex(KExpression Receiver, KExpression Index) : KExpression {
+
+  /// <summary>The indices after the first, <c>a[i, j]</c>, which only an <c>operator fun get</c> of several parameters takes.</summary>
+  public IReadOnlyList<KExpression> Rest { get; init; } = [];
+
+}
 
 /// <summary>A prefix operator: <c>-</c>, <c>+</c>, <c>!</c>, <c>++</c>, <c>--</c>.</summary>
 /// <param name="Operator">The operator.</param>
