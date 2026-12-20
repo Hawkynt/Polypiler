@@ -517,7 +517,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         }
         break;
       case BinaryExpression binary:
-        var (left, right) = Operands(binary.Operator);
+        // The operands of a sum or a difference under ToInt32 or ToUint32 matter only modulo 2^32 (#2384).
+        var (left, right) = binary.Operator is Operator.Addition or Operator.Subtraction && coercion is Coercion.Int32 or Coercion.Uint32 or Coercion.Modulo32 or Coercion.ModuloU32
+          ? (TypeInference.Modulo(coercion), TypeInference.Modulo(coercion))
+          : Operands(binary.Operator);
         this.Expression(binary.Left, left, binary);
         this.Expression(binary.Right, right, binary);
         break;

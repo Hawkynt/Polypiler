@@ -251,11 +251,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
       // A stated T[] that the function tests with Array.isArray is an Array, unless a call of the file passes another (#1374).
       parameter.Type = parameter.Entry = declared is { IsStated: true } && parameter.TestedAsArray is not null ? declared.ShapedAs(JsType.ArrayOf(declared.Element!, true))! : declared;
-      // An integer the function only coerces to 32 bits sees the low 32 bits of any integer. A 32-bit one takes the other
+      // An integer the function only coerces to 32 bits - or adds or subtracts under such a coercion - sees the low 32 bits of any integer. A 32-bit one takes the other
       // 32-bit integer wrapped; a narrower one of a function only the file calls is widened to the 32 bits the coercion sees,
       // while one called from outside keeps the contract it states.
       if (declared is { IsInteger: true, IsAbsent: false, Enum: null } && declared.Ir is { IsInteger: true, IsLong: false } stated
-          && (parameter.Prologue is { Coercion: Coercion.Int32 or Coercion.Uint32 } || parameter.Prologue is null && parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is Coercion.Int32 or Coercion.Uint32))) {
+          && (parameter.Prologue is { Coercion: Coercion.Int32 or Coercion.Uint32 } || parameter.Prologue is null && parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is Coercion.Int32 or Coercion.Uint32 or Coercion.Modulo32 or Coercion.ModuloU32))) {
         parameter.IsCoercedOnly = true;
         if (!external)
           parameter.Type = parameter.Entry = stated.IsSigned ? JsType.I32 : JsType.U32;
@@ -280,7 +280,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (!external || parameter.IsArrayByCall)
       return;
 
-    var coerced = parameter.Prologue ?? (parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion != Coercion.None)
+    var coerced = parameter.Prologue ?? (parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is not (Coercion.None or Coercion.Modulo32 or Coercion.ModuloU32))
       ? (parameter.Uses.TrueForAll(use => use.Coercion == Coercion.Uint32) ? Coercion.Uint32 : Coercion.Int32, parameter.Uses[0].Use)
       : null);
     if (coerced is { } integer) {
