@@ -180,17 +180,23 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   /// <summary>
   /// Whether a statement at the start of the body re-assigns a parameter to itself coerced,
-  /// <c>x = x | 0</c> or <c>x = x &gt;&gt;&gt; 0</c>: from there on the parameter is that integer.
+  /// <c>x = x | 0</c> or <c>x = x &gt;&gt;&gt; 0</c>, or computes it with a literal under <c>ToInt32</c>,
+  /// <c>x &amp;= 31</c> (#2384): from there on the parameter is that integer, and only <c>ToInt32</c> or
+  /// <c>ToUint32</c> of the value it was called with matters.
   /// </summary>
   private bool IsPrologue(Statement statement) {
-    if (statement is not ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: Identifier { Name: var name }, Right: var right } }
-        || right is not BinaryExpression { Operator: Operator.BitwiseOr or Operator.UnsignedRightShift, Left: Identifier { Name: var read }, Right: NumericLiteral { Value: 0 } } coercion
-        || name != read
-        || !this._scope.TryGetValue(name, out var parameter)
-        || parameter.Prologue is not null)
+    var (name, coercion) = statement switch {
+      ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: Identifier { Name: var target },
+        Right: BinaryExpression { Operator: Operator.BitwiseOr or Operator.UnsignedRightShift, Left: Identifier { Name: var read }, Right: NumericLiteral { Value: 0 } } coerced } }
+        when target == read => (target, (Node)coerced),
+      ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.BitwiseAndAssignment or Operator.BitwiseOrAssignment or Operator.BitwiseXorAssignment, Left: Identifier { Name: var target }, Right: NumericLiteral } compound }
+        => (target, compound),
+      _ => (null, null)
+    };
+    if (name is null || !this._scope.TryGetValue(name, out var parameter) || parameter.Prologue is not null)
       return false;
 
-    parameter.Prologue = (coercion.Operator == Operator.BitwiseOr ? Coercion.Int32 : Coercion.Uint32, coercion);
+    parameter.Prologue = (coercion is BinaryExpression { Operator: Operator.UnsignedRightShift } ? Coercion.Uint32 : Coercion.Int32, coercion!);
     return true;
   }
 

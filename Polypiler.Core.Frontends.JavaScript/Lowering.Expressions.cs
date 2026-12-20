@@ -840,8 +840,10 @@ internal sealed partial class Lowering {
     if (parameter.IsCoercedOnly && type.IsWord && types.Of(argument) is { IsWord: true, Enum: null } given && !given.Within(type))
       return new IrConvert(type, this.Expression(argument), IrConversion.Wrap);
 
-    // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it.
-    if (parameter.IsCoercedOnly && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0, IsWhole: false })
+    // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it:
+    // a fraction is cut and a whole number outside the parameter's range wrapped, as JavaScript does (#2384).
+    if (parameter.IsCoercedOnly && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0 } number
+        && (!number.IsWhole || !number.Within(type)))
       return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
 
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
@@ -944,9 +946,9 @@ internal sealed partial class Lowering {
       return new IrConvert(type, value.Expr, IrConversion.Trap);
     }
 
-    // An integer outside the range JSDoc states is that integer where it fits and traps where it does not, as an exact whole double is (#2340);
-    // one of which no value fits, a literal past the range, is refused.
-    if (value.Type is { IsInteger: true, IsAbsent: false, Enum: null } integer && !integer.Within(type) && type.IsInteger && !type.IsEnum && from.IsInteger && from.IsLong == type.IsLong && from.IsSigned == type.IsSigned
+    // An integer outside the range JSDoc states is that integer where it fits and traps where it does not, as an exact whole double is (#2340),
+    // whichever its signedness (#2384); one of which no value fits, a literal past the range, is refused.
+    if (value.Type is { IsInteger: true, IsAbsent: false, Enum: null } integer && !integer.Within(type) && type.IsInteger && !type.IsEnum && from.IsInteger && from.IsLong == type.IsLong
         && integer.High >= IrOperators.Minimum(type) && integer.Low <= IrOperators.Maximum(type)) {
       this.TrapsRange = true;
       return new IrConvert(type, value.Expr, IrConversion.Trap);
