@@ -4,7 +4,9 @@ Programs for the low-level constructs of #2358. `PEEKPOKE` reaches memory by seg
 `PEEK` of memory nothing wrote, `POKE` of values outside a byte, `PEEKI` and `PEEKL` of bytes with the
 sign bit set, the same byte through two segments, an address past the first megabyte and an offset of
 -1, `POKE$` and `PEEK$`, and arrays laid over memory with `DIM ... AT` - of two dimensions, of `SINGLE`,
-`QUAD`, `DOUBLE` and `WORD`, erased, and one in a `SUB`. `PEEKPOKE.expected` is what the program
-prints when it is built by the pinned PB-Compiler
+`QUAD`, `DOUBLE` and `WORD`, erased, and one in a `SUB`. `UNIONS` overlays fields: a `DWORD` with a
+record of two `WORD`s, an array of bytes, a fixed string and a `SINGLE`, a union inside a `TYPE`, a
+`DOUBLE` with a `QUAD`, an array of unions, a copy and a union passed to a `SUB`. Each `.expected` is
+what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76) for Linux with `pbc --platform x64` and
 run in an empty directory.

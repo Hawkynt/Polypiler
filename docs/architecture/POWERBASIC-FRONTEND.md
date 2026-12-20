@@ -274,12 +274,21 @@ it: the segment becomes 0. Refused with PLY1201: an array of strings, records or
 `REDIM` of one, one passed to a procedure, an element of one passed by reference, `POKEI` and `POKEL`
 (which PB-Compiler does not bind either).
 
+## Unions
+
+A `UNION` (`Lowering/PbLowerer.Unions.cs`) is held as a fixed-length string of its bytes, as many as its
+largest field takes and NULs at first, so that a copy, `LEN`, `SIZEOF`, `GET`, `PUT` and a field of a
+`TYPE` see it as PowerBASIC lays it out. Every field starts at offset 0, an element of an array field at
+its place in the array, the first subscript fastest. A field is read from the bytes at its offset as a
+record field is read, and written by replacing those bytes; a record or a union inside a union is reached
+the same way, field by field. A union passed to a procedure is passed by reference, a field of one that
+is a union or a record by value.
+
 ## Not imported yet
 
 Devices, event traps, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
 units, `REG`, and an element of an array field with a subscript that is no constant passed to a
-procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet
-and is a syntax error (PLY1200).
+procedure that writes it. Each is refused with PLY1201 naming the construct.
 
 ## Diagnostics
 

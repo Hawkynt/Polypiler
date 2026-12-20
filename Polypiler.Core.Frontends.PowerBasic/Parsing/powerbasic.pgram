@@ -123,6 +123,7 @@ Statement[PbStatement]:
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
     | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
+    | k='UNION' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(UnionEnd) { this.UnionDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
     | k='OPEN' p=&&(Expression) 'FOR' m=&&(NAME) OpenOption* &&'AS' n=&&(FileNumber) l=OpenLength? { Open(k, p, m, n, l) }
@@ -227,6 +228,9 @@ Parameter[PbParameter]: h=&&(HERE) v=('BYVAL' | 'BYREF')? n=&&(IDENT) a=('(' INT
 TypeField[PbVariable]: Blanks? !'END' !EOF v=&&(Variable) &&(EndStatement) { v }
 TypeEnd[PbToken]:
     | Blanks? k='END' &&'TYPE' { k }
+    | Blanks? t=&&(HERE) { t }
+UnionEnd[PbToken]:
+    | Blanks? k='END' &&'UNION' { k }
     | Blanks? t=&&(HERE) { t }
 
 DefBody[PbDefBody]:

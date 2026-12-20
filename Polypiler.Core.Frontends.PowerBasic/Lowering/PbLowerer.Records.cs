@@ -37,7 +37,7 @@ internal sealed partial class PbLowerer {
     if (target is not PbName { Suffix: "" } root || root.Name.StartsWith('%'))
       return null;
     var declared = this.IsVariable(root) || !this._scope.IsMain && this._main.Variables.ContainsKey(this.KeyOf(this._main, root.Name, root.Suffix));
-    return declared && this.PlaceOf(root) is { Fields: not null } ? null : new PbName(root.Name + "." + name, member.Suffix, root.At);
+    return declared && this.PlaceOf(root) is { Fields: not null } or { Type.Overlaid: not null } ? null : new PbName(root.Name + "." + name, member.Suffix, root.At);
   }
 
   /// <summary><c>a = b</c> or <c>a &lt;&gt; b</c> of two records of one <c>TYPE</c>: whether their bytes are the same.</summary>
@@ -61,7 +61,9 @@ internal sealed partial class PbLowerer {
   }
 
   private static int SizeOfRecord(PbRecord record)
-    => record.Ordered.Sum(field => field.Type.Record is { } inner ? SizeOfRecord(inner) : SizeOfStored(field.Type));
+    => record.Union?.Length ?? record.Ordered.Sum(field => SizeOfField(field.Type));
+
+  private static int SizeOfField(PbType type) => type.Record is { } inner ? SizeOfRecord(inner) : SizeOfStored(type);
 
   /// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c>: one bit of an integer; a bit outside its width changes nothing.</summary>
   private void BitStatement(PbBitStatement bit, List<IrStmt> into) {

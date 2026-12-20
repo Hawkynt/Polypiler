@@ -653,6 +653,8 @@ internal sealed partial class PbLowerer {
         return this.PlaceOf(dotted);
       case PbMember member: {
         var parent = this.PlaceOf(member.Target);
+        if (parent is { Type.Overlaid: { } union })
+          return this.UnionField(parent, union, member);
         if (parent?.Fields is not { } fields)
           return null;
         if (parent.Type.Record!.Arrays.ContainsKey(member.Name))
@@ -662,6 +664,8 @@ internal sealed partial class PbLowerer {
 
       case PbCall { Target: PbMember member } call: {
         var parent = this.PlaceOf(member.Target);
+        if (parent is { Type.Overlaid: { } union } && union.Arrays.TryGetValue(member.Name, out var overlaid))
+          return this.UnionElement(parent, overlaid, call.Arguments, call.At);
         if (parent?.Fields is not { } fields || !parent.Type.Record!.Arrays.TryGetValue(member.Name, out var array))
           throw this.Unresolved(call.At, $"'{member.Name}' is no array field of a record");
         return this.FieldElement(fields, array, call.Arguments, call.At);
@@ -711,7 +715,8 @@ internal sealed partial class PbLowerer {
         continue;
       }
 
-      if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && !place.Type.IsSized) {
+      // a union is passed by reference as the string of its bytes; another fixed-length string is a copy
+      if (this.PlaceOf(argument) is { } place && place.Type.Stored == type.Stored && (!place.Type.IsSized || place.Type.Overlaid is not null && place is not PbOverlayPlace)) {
         if (place is PbSelectPlace)
           throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
         if (place is PbMemoryPlace)

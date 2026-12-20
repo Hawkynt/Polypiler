@@ -37,6 +37,12 @@ internal sealed class PbRecord(string name) {
   /// <summary>The array fields by name: each element of one is a field of its own, named like <c>v(1)</c>, among the others in order.</summary>
   public Dictionary<string, PbArrayField> Arrays { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+  /// <summary>The type of a <c>UNION</c>: a fixed-length string of its bytes that knows its fields, <see langword="null"/> for a <c>TYPE</c>.</summary>
+  public PbType? Union { get; set; }
+
+  /// <summary>The byte each field starts at: 0 for a field of a <c>UNION</c>, its place among the elements for an element of an array field.</summary>
+  public Dictionary<string, int> Offsets { get; } = new(StringComparer.OrdinalIgnoreCase);
+
 }
 
 /// <summary>An array field of a record: its element type, its constant bounds, and the names of the fields of its elements, the first subscript fastest.</summary>
@@ -78,6 +84,9 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
 
   /// <summary>The record of a <c>TYPE</c>.</summary>
   public PbRecord? Record { get; init; }
+
+  /// <summary>The <c>UNION</c> whose bytes a fixed-length string of this type holds, <see langword="null"/> for any other type.</summary>
+  public PbRecord? Overlaid { get; init; }
 
   public bool IsInteger => this.Kind <= PbKind.Dword;
 
@@ -167,7 +176,7 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   };
 
   public override string ToString() => this.Kind switch {
-    PbKind.Fixed => $"STRING * {this.Length}",
+    PbKind.Fixed => this.Overlaid is { } union ? union.Name : $"STRING * {this.Length}",
     PbKind.Asciiz => $"ASCIIZ * {this.Length}",
     PbKind.Record => this.Record!.Name,
     _ => this.Kind.ToString().ToUpperInvariant()

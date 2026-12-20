@@ -306,6 +306,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       record.Arrays[variable.Name] = new PbArrayField(type, [.. bounds.Select(bound => ((long)bound.Lower, (long)bound.Upper))], names);
     }
 
+    if (declaration.IsUnion)
+      this.Overlay(record);
     this._records[declaration.Name] = record;
   }
 
@@ -325,7 +327,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       if (PbType.OfKeyword(declared.Name) is { } keyword)
         return keyword;
       if (this._records.TryGetValue(declared.Name, out var record))
-        return PbType.Of(record);
+        return record.Union ?? PbType.Of(record);
       throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
     }
 

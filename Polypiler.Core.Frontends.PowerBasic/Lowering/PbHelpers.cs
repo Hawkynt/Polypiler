@@ -116,6 +116,11 @@ internal static class PbHelpers {
       IF LEN(s) >= n THEN PlyFix$ = PLYSUB$(s, 0, n) ELSE PlyFix$ = s + SPACE$(n - LEN(s))
     END FUNCTION
 
+    ' the bytes of a union with b written over them at offset o
+    FUNCTION PlyOverlay$(BYVAL s AS STRING, BYVAL o AS LONG, BYVAL b AS STRING)
+      PlyOverlay$ = PLYSUB$(s, 0, o) + b + PLYSUB$(s, o + LEN(b), LEN(s) - o - LEN(b))
+    END FUNCTION
+
     ' ASCIIZ * n: the characters before the first NUL, at most n - 1 of them
     FUNCTION PlyAsciiz$(BYVAL s AS STRING, BYVAL n AS LONG)
       DIM e AS LONG

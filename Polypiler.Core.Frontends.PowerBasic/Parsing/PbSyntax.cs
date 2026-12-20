@@ -260,7 +260,12 @@ internal sealed record PbUnsupported(string Construct, PbAt At) : PbStatement(At
 internal sealed record PbProcedure(bool IsFunction, bool IsDefFn, string Name, string Suffix, IReadOnlyList<PbParameter> Parameters, PbTypeRef? Returns, bool IsStatic, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
 
 /// <summary><c>TYPE name … END TYPE</c>.</summary>
-internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At);
+internal sealed record PbTypeDeclaration(string Name, IReadOnlyList<PbVariable> Fields, PbAt At) : PbStatement(At) {
+
+  /// <summary>Whether it is a <c>UNION</c>, whose fields all start at its first byte.</summary>
+  public bool IsUnion { get; init; }
+
+}
 
 /// <summary><c>DECLARE SUB|FUNCTION …</c>: nothing the lowering needs, the procedure itself is in the source.</summary>
 internal sealed record PbDeclare(string Name, PbAt At) : PbStatement(At);
