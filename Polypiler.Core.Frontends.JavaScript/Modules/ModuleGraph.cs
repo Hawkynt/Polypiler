@@ -397,7 +397,7 @@ internal sealed class ModuleGraph {
         return null;
       }
 
-      if (!program.Body.Any(statement => Requires(statement) is not null) && !Exported(program))
+      if (!program.Body.Any(statement => Requires(statement) is not null || Loads(statement) is not null) && !Exported(program))
         return null;
 
       foreach (var statement in program.Body)
@@ -508,6 +508,11 @@ internal sealed class ModuleGraph {
             when IsExports(target) || target.Object is Identifier { Name: var owner } && (globals ?? []).Contains(owner):
           if (IsExports(target))
             this.Export(value);
+          this.Blank(statement.Start, statement.End);
+          return;
+        // A file required for what it does when it is loaded, require('./gcm.js'); at the top level, comes before the module and binds nothing (#2439).
+        case ExpressionStatement when !factory && Loads(statement) is { } loaded:
+          this.Requests.Add(($"$loaded{loaded.Start}", new Request(loaded, Specifier(loaded)!)));
           this.Blank(statement.Start, statement.End);
           return;
         case VariableDeclaration declaration when declaration.Declarations.All(declarator => Requires(declarator.Init) is not null || IsTaken(declarator, modules)):
@@ -641,6 +646,10 @@ internal sealed class ModuleGraph {
         foreach (var found in Calls(child, name))
           yield return found;
     }
+
+    /// <summary>The call of a statement that is only <c>require('…');</c>, or <see langword="null"/>.</summary>
+    private static CallExpression? Loads(Statement statement)
+      => statement is ExpressionStatement { Expression: CallExpression call } && Requires(call) is not null ? call : null;
 
     /// <summary>Whether a statement requires a file at the top level.</summary>
     public static string? Requires(Statement statement)
