@@ -300,6 +300,8 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Type, parameter, $"the modifier '{modifier}' of the property '{parameter.Name}' is outside the imported subset");
 
       this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter);
+      if (Unqualified(parameter.Type.Name) == "Char")
+        this._charFields.Add(container.Fields[^1]);
     }
 
     foreach (var property in type.Members.OfType<KProperty>()) {
@@ -332,6 +334,8 @@ internal sealed partial class KotlinLowerer {
 
       var fieldType = property.Type is { } explicitType ? this.TypeOf(explicitType) : this.InitializerType(container, type, property);
       this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property);
+      if (property.Type is { Name: var typeName } && Unqualified(typeName) == "Char")
+        this._charFields.Add(container.Fields[^1]);
     }
 
     container.Type!.Define(container.Fields);
@@ -522,37 +526,33 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private string DataEquals(Container container) {
     var key = container.Type!.Name + ".equals";
-    if (this._enumHelpers.TryGetValue(key, out var name))
-      return name;
+    if (this._enumHelpers.TryGetValue(key, out var name)) {
+      // Made before, or being made: a class of a property of a list of its own class compares through itself.
+      if (this._helpers.ContainsKey(name) || this._building.Contains(name))
+        return name;
+    } else {
+      name = this.TakeName(key);
+      this._enumHelpers[key] = name;
+    }
 
-    name = this.TakeName(key);
-    this._enumHelpers[key] = name;
+    this._building.Add(name);
     var type = IrType.Object(container.Type);
     var (left, right) = (new IrLocal("a", type), new IrLocal("b", type));
     IrExpr all = new IrConst(IrType.Bool, 1);
     foreach (var parameter in container.Class!.Constructor!.Reverse()) {
       var field = container.Members[parameter.Name].Field!;
       IrExpr a = new IrFieldLoad(new IrLocalRef(left), field), b = new IrFieldLoad(new IrLocalRef(right), field);
-      var same = Same(a, b, field.Type);
+      var same = this.Same(a, b, field.Type);
       all = all is IrConst ? same : new IrBinary(IrBinaryOp.LogicalAnd, same, all);
     }
 
+    this._building.Remove(name);
     this._helpers[name] = new IrFunction(name, false, IrType.Bool, [left, right], [], new IrBlock([new IrReturn(all)]));
     return name;
-
-    // Two values of a property as equals compares them; a and b are loads, which may be read twice.
-    IrExpr Same(IrExpr a, IrExpr b, IrType type) => type switch {
-      { IsOptional: true } => new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Equal, new IrIsNone(a), new IrIsNone(b)),
-        new IrBinary(IrBinaryOp.LogicalOr, new IrIsNone(a), Same(new IrUnwrap(a) { IsTested = true }, new IrUnwrap(b) { IsTested = true }, type.Underlying!))),
-      { IsFloat: true } => new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [a]), new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [b]),
-        new IrBinary(IrBinaryOp.Equal, Bits(a), Bits(b))),
-      { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
-      { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
-      { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
-      { IsArray: true } => new IrReferenceEquals(a, b),
-      _ => new IrBinary(IrBinaryOp.Equal, a, b)
-    };
   }
+
+  /// <summary>The helper functions whose bodies are being made, which a call inside them names before they exist.</summary>
+  private readonly HashSet<string> _building = new(StringComparer.Ordinal);
 
   /// <summary>The bits of a floating-point value, as an integer of its width.</summary>
   private static IrExpr Bits(IrExpr value)

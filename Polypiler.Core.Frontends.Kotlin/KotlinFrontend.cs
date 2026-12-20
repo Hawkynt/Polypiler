@@ -13,6 +13,19 @@ namespace Polypiler.Core.Frontends.Kotlin;
 /// <param name="Diagnostics">The diagnostics, in source order.</param>
 public sealed record KotlinImportResult(IrModule? Module, IReadOnlyList<Diagnostic> Diagnostics);
 
+/// <summary>A Kotlin file to import: its name, which the diagnostics name, and its text.</summary>
+/// <param name="FileName">The name.</param>
+/// <param name="Text">The text.</param>
+public sealed record KotlinSource(string FileName, string Text) {
+
+  /// <summary>The name.</summary>
+  public string FileName { get; } = FileName ?? throw new ArgumentNullException(nameof(FileName));
+
+  /// <summary>The text.</summary>
+  public string Text { get; } = Text ?? throw new ArgumentNullException(nameof(Text));
+
+}
+
 /// <summary>
 /// The Kotlin frontend (#414): imports a Kotlin file for the JVM into the IR. The parser is this
 /// repository's recursive-descent parser after the grammar of the Kotlin language specification, so
@@ -86,15 +99,36 @@ public static class KotlinFrontend {
   public static KotlinImportResult Import(string fileName, string source) {
     ArgumentNullException.ThrowIfNull(fileName);
     ArgumentNullException.ThrowIfNull(source);
-    KFile file;
-    try {
-      file = KotlinParser.Parse(source);
-    } catch (KotlinSyntaxException exception) {
-      return new(null, [Diagnostic.Create(SyntaxError, new SourceRange(fileName, exception.At.Line, exception.At.Column, exception.At.Line, exception.At.Column), exception.Reason)]);
+    return Import([new KotlinSource(fileName, source)]);
+  }
+
+  /// <summary>
+  /// Imports Kotlin files together, as one compilation of a package: a declaration of each is visible
+  /// in every other, and all of them are lowered into one module, named after the first file.
+  /// </summary>
+  /// <param name="sources">The files, the one that names the module first.</param>
+  /// <returns>The module with the warnings of its import, or the diagnostics of why there is none.</returns>
+  public static KotlinImportResult Import(IReadOnlyList<KotlinSource> sources) {
+    ArgumentNullException.ThrowIfNull(sources);
+    if (sources.Count == 0)
+      throw new ArgumentException("an import needs a source", nameof(sources));
+
+    var files = new List<KFile>();
+    var syntax = new List<Diagnostic>();
+    for (var index = 0; index < sources.Count; ++index) {
+      var (fileName, text) = sources[index];
+      try {
+        files.Add(KotlinParser.Parse(text, index));
+      } catch (KotlinSyntaxException exception) {
+        syntax.Add(Diagnostic.Create(SyntaxError, new SourceRange(fileName, exception.At.Line, exception.At.Column, exception.At.Line, exception.At.Column), exception.Reason));
+      }
     }
 
-    var lowerer = new KotlinLowerer(fileName, ModuleName(fileName));
-    var module = lowerer.Lower(file);
+    if (syntax.Count > 0)
+      return new(null, syntax);
+
+    var lowerer = new KotlinLowerer([.. sources.Select(source => source.FileName)], ModuleName(sources[0].FileName));
+    var module = lowerer.Lower(files);
     if (lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
       return new(null, lowerer.Diagnostics);
 

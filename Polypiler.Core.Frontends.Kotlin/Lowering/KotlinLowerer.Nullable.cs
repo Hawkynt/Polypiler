@@ -163,6 +163,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The text of a nullable value: <c>null</c> where it holds none, else the text of its value.</summary>
   private IrExpr NullableText(IrExpr value, KNode at) {
+    // A local or a field of one reads the same twice, and needs no local of the function being lowered - a helper's body has none.
+    if (value is IrLocalRef or IrFieldLoad { Target: IrLocalRef })
+      return new IrConditional(new IrIsNone(value), new IrStrConst("null"), this.Text(this.IsChar(value) ? this.Char(new IrUnwrap(value) { IsTested = true }) : new IrUnwrap(value) { IsTested = true }, at));
+
     var (bind, local) = this.BoundHere(value, "text");
     IrExpr held = new IrUnwrap(new IrLocalRef(local)) { IsTested = true };
     if (this._charLocals.Contains(local))
