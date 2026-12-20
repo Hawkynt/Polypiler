@@ -55,7 +55,8 @@ public sealed class IrGlobalTests {
       "the initializer holds a IrCollection, which is not static");
     yield return Case("initializer reading a later list", Module([new IrGlobal("g", IrType.I32, new IrCollection(IrCollectionOp.ListCount, IrType.I32, [Ref(items)])), items]),
       "the global 'items' is not among the globals it may read");
-    yield return Case("initializer with an operation of the library", Module([new IrGlobal("g", IrType.I32, new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.I32, [I(3)]))]),
+    // A numeric operation is static (#2413); one of a view is not.
+    yield return Case("initializer with an operation of a view", Module([table, new IrGlobal("g", IrType.I32, new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(IrType.U8), [Ref(table)])]))]),
       "the initializer holds a IrIntrinsic, which is not static");
     yield return Case("initializer calling a function that reads a global", Module([counter, new IrGlobal("g", IrType.I32, new IrCall("reader", IrType.I32, []))], reader),
       "the initializer calls 'reader', which reads or writes a global");
@@ -92,8 +93,10 @@ public sealed class IrGlobalTests {
     var items = new IrGlobal("items", IrType.List(IrType.I32), new IrCollection(IrCollectionOp.ListOf, IrType.List(IrType.I32), [I(4), I(9)]));
     var element = new IrGlobal("element", IrType.I32, new IrBinary(IrBinaryOp.Add, new IrCollection(IrCollectionOp.ListGet, IrType.I32, [Ref(items), I(1)]),
       new IrCollection(IrCollectionOp.ListCount, IrType.I32, [Ref(items)])));
+    // A numeric operation of the library computes from its operands alone (#2413).
+    var counted = new IrGlobal("counted", IrType.I32, new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.I32, [Ref(literal)]));
     var module = new IrModule("M", [pure, Function("F", IrType.I32, new IrReturn(new IrBinary(IrBinaryOp.Add, Ref(call), Ref(element))))], [constant]) {
-      Globals = [none, literal, expression, earlier, call, list, created, big, empty, items, element]
+      Globals = [none, literal, expression, earlier, call, list, created, big, empty, items, element, counted]
     };
     Assert.That(IrVerifier.Verify(module), Is.Empty);
 
