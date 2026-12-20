@@ -102,10 +102,39 @@ public static class IrBlockValues {
   /// <param name="module">The module, as legalization left it.</param>
   /// <param name="target">The name of the target language.</param>
   /// <returns>The refusals; empty when no function holds a block value.</returns>
-  public static IReadOnlyList<Diagnostic> Refusals(IrModule module, string target) {
+  public static IReadOnlyList<Diagnostic> Refusals(IrModule module, string target) => Refusals(module, target, IrBlockValueForms.None);
+
+  /// <summary>One refusal per function of a module that holds a block value none of the forms the target has writes where it stands.</summary>
+  /// <param name="module">The module, as legalization left it.</param>
+  /// <param name="target">The name of the target language.</param>
+  /// <param name="forms">The forms the target writes a block value in where it stands.</param>
+  /// <returns>The refusals; empty when every block value left is one the forms write.</returns>
+  public static IReadOnlyList<Diagnostic> Refusals(IrModule module, string target, IrBlockValueForms forms) {
     ArgumentNullException.ThrowIfNull(module);
-    return [.. module.Functions.Where(Holds).Select(function => Diagnostic.Create(Unwritten, null, function.Name, target, BlockValueConstruct))];
+    return [.. module.Functions.Where(function => IrTree.Nodes(function.Body).OfType<IrBlockValue>().Any(value => !Writes(value, forms)))
+      .Select(function => Diagnostic.Create(Unwritten, null, function.Name, target, BlockValueConstruct))];
   }
+
+  /// <summary>Whether a form writes a block value where it stands; the lambda form writes every one, legalization made them lambdas.</summary>
+  private static bool Writes(IrBlockValue value, IrBlockValueForms forms)
+    => forms.HasFlag(IrBlockValueForms.Assignments) && IsAssignments(value);
+
+  /// <summary>
+  /// Whether the body of a block value only declares variables, assigns them and evaluates expressions, in
+  /// nested blocks too: what <see cref="IrBlockValueForms.Assignments"/> writes as one expression.
+  /// </summary>
+  /// <param name="value">The block value.</param>
+  /// <returns><see langword="true"/> when every statement of its body is one of those.</returns>
+  public static bool IsAssignments(IrBlockValue value) {
+    ArgumentNullException.ThrowIfNull(value);
+    return value.Body.Statements.All(Assigns);
+  }
+
+  private static bool Assigns(IrStmt statement) => statement switch {
+    IrBlock block => block.Statements.All(Assigns),
+    IrDeclare or IrAssign or IrExprStmt => true,
+    _ => false
+  };
 
   private sealed class Lowering(IrBlockValueForms forms) {
 

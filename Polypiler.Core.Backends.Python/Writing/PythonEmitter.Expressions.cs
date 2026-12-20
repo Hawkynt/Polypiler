@@ -208,6 +208,8 @@ public static partial class PythonEmitter {
           return this.StepValue(step);
         case IrIntrinsic intrinsic:
           return this.Intrinsic(intrinsic);
+        case IrBlockValue block when IrBlockValues.IsAssignments(block):
+          return this.BlockValue(block);
         case IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError } host:
           // console.log and console.warn of JavaScript: the text as it is, flushed with the stream.
           return this.Helper(PythonHelpers.Write, new PyAttribute(Name("sys"), host.Op == IrHostOp.WriteOutput ? "stdout" : "stderr"), this.Expression(host.Arguments[0]));
@@ -364,6 +366,41 @@ public static partial class PythonEmitter {
     /// <c>(x, (x := new))[0]</c>, whose tuple is evaluated left to right. A step of an array element
     /// as a value has no expression in Python.
     /// </summary>
+    /// <summary>
+    /// A block value whose body only declares and assigns variables and evaluates expressions (#1994): a
+    /// tuple evaluated left to right of an assignment expression per declaration and assignment, the
+    /// expressions as they are and the value last, which the subscript picks. A cell is written through
+    /// its helper, a declaration without a value only names the variable.
+    /// </summary>
+    private PyExpression BlockValue(IrBlockValue block) {
+      var items = new List<PyExpression>();
+      foreach (var statement in Flattened(block.Body.Statements)) {
+        switch (statement) {
+          case IrDeclare declaration when this.IsCell(declaration.Local):
+            items.Add(new PyNamedExpression(this.LocalName(declaration.Local), new PyList([declaration.Initializer is { } initial ? this.Expression(initial) : this.FieldDefault(declaration.Local.Type)])));
+            break;
+          case IrDeclare { Initializer: null } declaration:
+            this.LocalName(declaration.Local);
+            break;
+          case IrDeclare declaration:
+            items.Add(new PyNamedExpression(this.LocalName(declaration.Local), this.Expression(declaration.Initializer!)));
+            break;
+          case IrAssign assignment when this.IsCell(assignment.Local):
+            items.Add(this.Helper(PythonHelpers.Put, Name(this.LocalName(assignment.Local)), this.Expression(assignment.Value)));
+            break;
+          case IrAssign assignment:
+            items.Add(new PyNamedExpression(this.LocalName(assignment.Local), this.Expression(assignment.Value)));
+            break;
+          default:
+            items.Add(this.Expression(((IrExprStmt)statement).Expression));
+            break;
+        }
+      }
+
+      var value = this.Expression(block.Value);
+      return items.Count == 0 ? value : new PySubscript(new PyTuple([.. items, value]), Integer(items.Count));
+    }
+
     private PyExpression StepValue(IrStep step) {
       if (step.Target is IrArrayLoad load)
         return this.ElementStepValue(load, step);

@@ -219,6 +219,26 @@ public sealed class IrBlockValueTests {
     Assert.That(IrInterpreter.Call(lowered, "F", [true]), Is.EqualTo(IrInterpreter.Call(module, "F", [true])));
   }
 
+  /// <summary>The body of <c>u = 0; while (u &lt; 3) u = u + 1;</c> with the value <c>u</c>, which no form but the lambda writes as an expression.</summary>
+  private static IrBlockValue Counted(IrLocal u)
+    => new(new IrBlock([new IrAssign(u, I(0)), new IrWhile(new IrBinary(IrBinaryOp.Less, R(u), I(3)), new IrBlock([new IrAssign(u, Add(R(u), I(1)))]))]), R(u));
+
+  /// <summary>#2444: the assignments form writes a block value of declarations, assignments and expressions; one with a loop is refused.</summary>
+  [Test]
+  public void AssignmentsForm_WritesABodyOfAssignments_AndRefusesALoop() {
+    Assert.That(IrBlockValues.IsAssignments(PostIncrement()), Is.True);
+    Assert.That(IrBlockValues.IsAssignments(new IrBlockValue(new IrBlock([new IrBlock([new IrDeclare(T, null), new IrExprStmt(R(X))])]), R(T))), Is.True);
+    Assert.That(IrBlockValues.IsAssignments(Counted(T)), Is.False);
+    Assert.That(() => IrBlockValues.IsAssignments(null!), Throws.ArgumentNullException);
+    var step = Module([T], new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, PostIncrement(), I(2))), new IrBlock([new IrAssign(Y, I(1))]), null));
+    var lowered = IrBlockValues.Lower(step, IrBlockValueForms.Assignments);
+    Assert.That(lowered.Functions.Any(IrBlockValues.Holds), Is.True, "the form keeps the block value for the target");
+    Assert.That(IrBlockValues.Refusals(lowered, "python", IrBlockValueForms.Assignments), Is.Empty);
+    Assert.That(IrBlockValues.Refusals(lowered, "python", IrBlockValueForms.None), Has.Count.EqualTo(1));
+    var loop = Module([T], new IrDeclare(T, I(0)), new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, Counted(T), I(2))), new IrBlock([new IrAssign(Y, I(1))]), null));
+    Assert.That(IrBlockValues.Refusals(IrBlockValues.Lower(loop, IrBlockValueForms.Assignments), "python", IrBlockValueForms.Assignments).Single().Code, Is.EqualTo(IrBlockValues.Code));
+  }
+
   /// <summary>The variables a function's block values read or write, whatever statement of the body writes them.</summary>
   [Test]
   public void Named_TheVariablesOfTheBlockValues_AndNoOthers() {

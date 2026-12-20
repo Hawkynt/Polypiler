@@ -603,7 +603,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     var rungs = FallbackRungs.Of(module, record?.Recovered ?? false);
 
     // A statement inside an expression that the target has no form for stays a block value (#1994).
-    var unwritten = IrBlockValues.Refusals(module, backend.Name);
+    var unwritten = IrBlockValues.Refusals(module, backend.Name, backend.BlockValueForms);
     if (unwritten.Count > 0) {
       foreach (var refusal in unwritten)
         context.Report(refusal);
@@ -1301,7 +1301,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true };
+    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms };
 
   /// <summary>The Kotlin backend; <c>--profile</c> names the language version and, after <c>-jvm</c>, the JVM target (<c>kotlin2.4-jvm17</c>).</summary>
   private static Backend Kotlin(Func<IrModule> implementations) => new("kotlin",
@@ -1545,6 +1545,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }
+
+    /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
+    public IrBlockValueForms BlockValueForms { get; init; }
 
   }
 

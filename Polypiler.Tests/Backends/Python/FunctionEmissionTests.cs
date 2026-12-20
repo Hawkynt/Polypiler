@@ -24,6 +24,39 @@ public sealed class FunctionEmissionTests {
 
   private static IrFunction Private(IrFunction function) => function with { IsPublic = false };
 
+  /// <summary>#2444: a block value of assignments under <c>and</c> is a tuple of assignment expressions whose last element is its value; a cell is written through its helper.</summary>
+  [Test]
+  public void BlockValueOfAssignments_IsATupleOfAssignmentExpressions() {
+    var (flag, x, t, n, c, d, e) = (L("flag", IrType.Bool), L("x", IrType.I32), L("t", IrType.I32), L("n", IrType.I32), L("c", IrType.I32), L("d", IrType.I32), L("e", IrType.I32));
+    var m = L("m", IrType.I32);
+    IrExpr Address(IrLocal local) => new IrIntrinsic(IrIntrinsicOp.AddressOf, IrType.Pointer(IrType.I32), [R(local)]);
+    var step = new IrBlockValue(new IrBlock([new IrDeclare(t, R(x)), new IrAssign(x, Bin(IrBinaryOp.Add, R(x), I(1)))]), R(t));
+    var cells = new IrBlockValue(new IrBlock([
+      new IrDeclare(n, null),
+      new IrBlock([new IrAssign(n, I(3))]),
+      new IrAssign(c, Bin(IrBinaryOp.Add, R(c), I(1))),
+      new IrDeclare(d, R(c)),
+      new IrDeclare(e, null),
+      new IrExprStmt(IrHost.Of(IrHostOp.WriteError, new IrStrConst("x"))),
+      new IrExprStmt(Address(d)),
+      new IrExprStmt(Address(e))
+    ]), Bin(IrBinaryOp.Add, R(n), R(d)));
+    var bare = new IrBlockValue(new IrBlock([new IrDeclare(m, null)]), I(9));
+    var module = new IrModule("Steps", [
+      new IrFunction("F", true, IrType.I32, [flag], [x, t, n, c, d, e, m], new IrBlock([
+        new IrDeclare(x, I(5)),
+        new IrDeclare(c, I(1)),
+        new IrExprStmt(Address(c)),
+        new IrIf(Bin(IrBinaryOp.LogicalAnd, R(flag), Bin(IrBinaryOp.Greater, step, I(2))), new IrBlock([new IrReturn(new IrConditional(Bin(IrBinaryOp.LogicalAnd, R(flag), Bin(IrBinaryOp.Greater, cells, bare)), I(1), I(0)))]), null),
+        new IrReturn(R(x))
+      ]))
+    ]);
+    var content = PythonEmitter.Emit(module).Single().Content;
+    Assert.That(content, Does.Contain("((t := x), (x := ").And.Contain(", t)[2] > 2"));
+    Assert.That(content, Does.Contain("(n := 3), _ply_put(c, ").And.Contain("(d := [c[0]]), (e := [0]), _ply_write(sys.stderr, \"x\"), ").And.Contain("n + d[0]").And.Contain(")[7]"));
+    Assert.That(content, Does.Contain(" > 9 "), "a body that only names a variable is its value alone");
+  }
+
   [Test]
   public void WritesToTheStreams_AreHelperCallsOnSys_AndAnotherHostOperationIsRefused() {
     var text = L("text", IrType.String);

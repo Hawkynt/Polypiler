@@ -32,6 +32,13 @@ public static partial class PythonEmitter {
   /// <summary>The code for an IR construct that cannot be written as Python in the chosen profile.</summary>
   public const string Inexpressible = "PLY1851";
 
+  /// <summary>
+  /// The forms a block value is written in where it does not run first in its statement (#1994): a body
+  /// that only declares and assigns variables and evaluates expressions as a tuple of assignment
+  /// expressions. Python's lambda holds no statement, so it has no lambda form.
+  /// </summary>
+  public const IrBlockValueForms BlockValueForms = IrBlockValueForms.Assignments;
+
   /// <summary>The code for a control construct that has no Python form.</summary>
   public const string ControlUnsupported = "PLY1858";
 
@@ -219,7 +226,7 @@ public static partial class PythonEmitter {
     var table = capabilities ?? PythonCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = PythonLibrary.Rewrite(profile, table);
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(module), IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(module), BlockValueForms)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>
@@ -232,7 +239,7 @@ public static partial class PythonEmitter {
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule LegalizeHelpers(IrModule module, Func<IrModule> implementations, PythonProfile profile, PythonCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, BlockValueForms)), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
 
   /// <summary>
   /// The Python name of every function of a module, by its name in the IR: a public function's is
