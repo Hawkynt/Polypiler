@@ -137,6 +137,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     if (this._newStrings is { } newStrings)
       functions.Add(this.NewStringsFunction(newStrings));
+    functions.AddRange(this._hostFunctions.Values);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
     return new IrModule(name, functions, constants) {
       Globals = [.. this._globals]
@@ -165,22 +166,12 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         for (var letter = char.ToUpperInvariant(from); letter <= char.ToUpperInvariant(to); ++letter)
           this._defaults[letter - 'A'] = PbType.OfDefType(def.Type);
 
-    foreach (var type in statements.OfType<PbTypeDeclaration>())
-      this.DeclareRecord(type);
-
     this._scope = this._main;
     foreach (var equate in statements.OfType<PbEquate>()) {
       var value = this.Expression(equate.Value);
       if (value.Expr is not (IrConst or IrStrConst))
         throw this.Unresolved(equate.At, $"the equate {equate.Name} is not a constant");
       this._equates[equate.Name] = value;
-    }
-
-    var procedures = statements.OfType<PbProcedure>().ToList();
-    foreach (var procedure in procedures) {
-      if (this._procedures.ContainsKey(procedure.Name))
-        throw this.Unresolved(procedure.At, $"the procedure '{procedure.Name}' is declared twice");
-      this._procedures[procedure.Name] = this.Signature(procedure);
     }
 
     var bases = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbOptionBase>()
@@ -193,12 +184,25 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       this._optionBase = (int)bases[0].Base;
     }
 
+    // a TYPE's array fields take their lower bounds from OPTION BASE, and its bounds may be equates
+    foreach (var type in statements.OfType<PbTypeDeclaration>())
+      this.DeclareRecord(type);
+
+    var procedures = statements.OfType<PbProcedure>().ToList();
+    foreach (var procedure in procedures) {
+      if (this._procedures.ContainsKey(procedure.Name))
+        throw this.Unresolved(procedure.At, $"the procedure '{procedure.Name}' is declared twice");
+      this._procedures[procedure.Name] = this.Signature(procedure);
+    }
+
     var main = MainBody(statements);
     foreach (var dim in Walk(main).OfType<PbDim>())
       foreach (var variable in dim.Variables.Where(variable => variable.Type is not null))
         this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
     this.FindGlobals(main, procedures);
-    this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn);
+    this._usesFiles = OpensFiles(statements);
+    this._traps = HandlesErrors(statements);
+    this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn) || UsesCursor(statements);
     this._main.Declare(main);
     this.CollectData(statements);
   }
@@ -230,17 +234,48 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     }
   }
 
+  /// <summary>The most elements an array field of a <c>TYPE</c> has: each is a field of its own, which a subscript that is no constant selects among.</summary>
+  private const int MaxArrayField = 1024;
+
   private void DeclareRecord(PbTypeDeclaration declaration) {
     if (this._records.ContainsKey(declaration.Name))
       throw this.Unresolved(declaration.At, $"the TYPE '{declaration.Name}' is declared twice");
     var record = new PbRecord(declaration.Name);
     foreach (var variable in declaration.Fields) {
-      if (variable.IsArray)
-        throw this.Unsupported(variable.At, "an array field of a TYPE");
       var type = this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At).Stored;
-      if (!record.Fields.TryAdd(variable.Name, type))
+      if (record.Fields.ContainsKey(variable.Name) || record.Arrays.ContainsKey(variable.Name))
         throw this.Unresolved(variable.At, $"the TYPE '{declaration.Name}' has the field '{variable.Name}' twice");
-      record.Ordered.Add((variable.Name, type));
+      if (!variable.IsArray) {
+        record.Fields[variable.Name] = type;
+        record.Ordered.Add((variable.Name, type));
+        continue;
+      }
+
+      // an array field: one field per element, row by row
+      if (variable.Bounds.Count == 0)
+        throw this.Unresolved(variable.At, $"the array field '{variable.Name}' of the TYPE '{declaration.Name}' has no bounds");
+      var bounds = variable.Bounds.Select(bound => (Lower: bound.Lower is { } lower ? this.ConstantInteger(lower, variable.At) : this._optionBase, Upper: this.ConstantInteger(bound.Upper, variable.At))).ToList();
+      var count = bounds.Aggregate(1L, (product, bound) => product * Math.Max(bound.Upper - bound.Lower + 1, 0));
+      if (count is < 1 or > MaxArrayField)
+        throw this.Unsupported(variable.At, $"an array field of {count} elements (a TYPE holds 1 to {MaxArrayField} here)");
+      var names = new List<string>();
+      void Elements(int dimension, string prefix) {
+        if (dimension == bounds.Count) {
+          names.Add(variable.Name + "(" + prefix + ")");
+          return;
+        }
+
+        for (var index = bounds[dimension].Lower; index <= bounds[dimension].Upper; ++index)
+          Elements(dimension + 1, prefix.Length == 0 ? index.ToString(System.Globalization.CultureInfo.InvariantCulture) : prefix + "," + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+      }
+
+      Elements(0, "");
+      foreach (var name in names) {
+        record.Fields[name] = type;
+        record.Ordered.Add((name, type));
+      }
+
+      record.Arrays[variable.Name] = new PbArrayField(type, [.. bounds.Select(bound => ((long)bound.Lower, (long)bound.Upper))], names);
     }
 
     this._records[declaration.Name] = record;
@@ -291,9 +326,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     var written = Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {
-      if (parameter.IsArray)
-        throw this.Unsupported(parameter.At, $"the array parameter '{parameter.Name}()'");
       var type = this.TypeOf(parameter.Name, parameter.Suffix, parameter.Type, parameter.At);
+      if (parameter.IsArray)
+        this._arrayRanks[parameter] = ArrayRank(procedure.Body, parameter.Name);
       // A DEF FN takes its arguments by value.
       parameters.Add((parameter, type, parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name)));
     }
@@ -312,6 +347,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbCall { Target: PbName name }:
           written.Add(name.Name);
           break;
+        case PbCall { Target: PbMember element }:
+          Mark(element.Target);
+          break;
         case PbMember member:
           Mark(member.Target);
           break;
@@ -325,6 +363,22 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
           break;
         case PbIncrement increment:
           Mark(increment.Target);
+          break;
+        case PbReplace replace:
+          Mark(replace.Target);
+          break;
+        case PbBitStatement bit:
+          Mark(bit.Target);
+          break;
+        case PbArrayStatement array:
+          foreach (var option in array.Options.Where(option => option.Kind == "TO"))
+            Mark(option.Value!);
+          break;
+        case PbJustify justify:
+          Mark(justify.Target);
+          break;
+        case PbAscAssign asc:
+          Mark(asc.Target);
           break;
         case PbSwap swap:
           Mark(swap.Left);
@@ -370,6 +424,13 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbShift shift => [shift.Target, shift.Count],
     PbMidAssign mid => mid.Length is { } length ? [mid.Target, mid.Start, length, mid.Value] : [mid.Target, mid.Start, mid.Value],
     PbRead read => read.Targets,
+    PbRuntimeStatement runtime => runtime.Arguments.OfType<PbExpr>(),
+    PbReplace replace => [replace.Find, replace.With, replace.Target],
+    PbJustify justify => [justify.Target, justify.Value],
+    PbAscAssign asc => [asc.Target, asc.Position, asc.Value],
+    PbDirectory directory => [directory.Path],
+    PbBitStatement bit => [bit.Target, bit.Bit],
+    PbArrayStatement array => new PbExpr?[] { array.Start, array.Count }.Concat(array.Options.SelectMany(option => option.Kind == "TAGARRAY" ? [option.Other] : new[] { option.Value, option.Other })).OfType<PbExpr>(),
     PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }),
     _ => []
   };
@@ -383,6 +444,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       PbUnary unary => [unary.Operand],
       PbBinary binary => [binary.Left, binary.Right],
       PbParenthesized parenthesized => [parenthesized.Inner],
+      PbAny any => [any.Value],
       _ => []
     };
     foreach (var child in children)
@@ -415,16 +477,24 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (body is [.., PbEnd] && !NeedsMachine(body))
       body.RemoveAt(body.Count - 1);
     var lowered = this.Body(body, null);
+    // A state machine closes the files where its last section returns.
+    if (!NeedsMachine(body))
+      lowered.AddRange(this.CloseAll());
     this._main.Prologue.AddRange(this._mainPrologue);
-    return this._main.Function(name, true, IrType.Void, [], lowered);
+    return this._main.Function(name, true, IrType.Void, [], this.Unhandled(lowered));
   }
 
   private IrFunction LowerProcedure(PbSignature signature) {
     var scope = new PbScope(this, signature, isMain: false);
     this._scope = scope;
     var parameters = new List<IrLocal>();
-    foreach (var (source, type, byVal) in signature.Parameters)
-      scope.AddParameter(source, type.Stored, this.ParameterSlot(scope, source.Name, type.Stored, byVal, parameters));
+    for (var index = 0; index < signature.Parameters.Count; ++index) {
+      var (source, type, byVal) = signature.Parameters[index];
+      if (source.IsArray)
+        scope.AddArrayParameter(source, type.Stored, this.ArrayParameter(scope, source.Name, type.Stored, this._arrayRanks[source], this.Resizes(signature, index), parameters));
+      else
+        scope.AddParameter(source, type.Stored, this.ParameterSlot(scope, source.Name, type.Stored, byVal, parameters));
+    }
 
     scope.Declare(signature.Source.Body);
     this._loops.Clear();

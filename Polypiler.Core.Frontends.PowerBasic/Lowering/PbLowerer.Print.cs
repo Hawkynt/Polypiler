@@ -23,20 +23,28 @@ internal sealed partial class PbLowerer {
   private static bool IsColumnFunction(string name) => name.Equals("TAB", StringComparison.OrdinalIgnoreCase) || name.Equals("SPC", StringComparison.OrdinalIgnoreCase);
 
   private void Print(PbPrint print, List<IrStmt> into) {
+    if (print.Using is { } format) {
+      this.PrintUsing(print, format, into);
+      return;
+    }
+
     var pieces = new List<IrExpr>();
     var output = new List<IrStmt>();
+    // PRINT # writes through the helpers of the file, which keep its column always.
+    PbValue? file = print.File is { } number ? this.FileNumber(number) : null;
 
     void Flush() {
       if (pieces.Count == 0)
         return;
-      var text = pieces.Aggregate(Concat);
+      var text = new PbValue(pieces.Aggregate(Concat), PbType.String);
       pieces.Clear();
-      output.Add(this._tracksColumn ? new IrExprStmt(this.CallHelper("PlyOut", new PbValue(text, PbType.String)).Expr) : new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, text)));
+      output.Add(file is { } target ? new IrExprStmt(this.CallHelper("PlyFOut", target, text).Expr)
+        : this._tracksColumn ? new IrExprStmt(this.CallHelper("PlyOut", text).Expr) : new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, text.Expr)));
     }
 
     void Helper(string name, params PbValue[] arguments) {
       Flush();
-      output.Add(new IrExprStmt(this.CallHelper(name, arguments).Expr));
+      output.Add(new IrExprStmt(this.CallHelper(file is null ? name : "PlyF" + name[3..], file is { } target ? [target, .. arguments] : arguments).Expr));
     }
 
     foreach (var item in print.Items) {
@@ -53,13 +61,16 @@ internal sealed partial class PbLowerer {
             pieces.Add(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(this.Index(argument))));
           break;
         case PbPrintValue value:
+          // POS and CSRLIN read the cursor the items before them moved.
+          if (Descendants(value.Value).Any(ReadsCursor))
+            Flush();
           pieces.Add(this.PrintText(this.Expression(value.Value)));
           break;
       }
     }
 
     if (print.Items.Count == 0 || print.Items[^1] is not PbPrintSeparator) {
-      if (this._tracksColumn) {
+      if (this._tracksColumn && file is null) {
         Helper("PlyLine");
       } else {
         pieces.Add(new IrStrConst("\n"));

@@ -80,6 +80,21 @@ internal sealed record PbReturn(PbAt At) : PbStatement(At);
 /// <summary><c>ON n GOTO l1, l2, …</c> or <c>ON n GOSUB …</c>.</summary>
 internal sealed record PbOnJump(PbExpr Selector, IReadOnlyList<string> Labels, bool GoSub, PbAt At) : PbStatement(At);
 
+/// <summary><c>ON ERROR GOTO label</c>, <c>ON ERROR GOTO 0</c> (<see cref="Label"/> <see langword="null"/>) or <c>ON ERROR RESUME NEXT</c>.</summary>
+internal sealed record PbOnError(string? Label, bool ResumeNext, PbAt At) : PbStatement(At);
+
+/// <summary>Where <c>RESUME</c> goes on: the statement that failed, the one after it, or a label.</summary>
+internal enum PbResumeKind { Same, Next, Label }
+
+/// <summary><c>RESUME</c>, <c>RESUME 0</c>, <c>RESUME NEXT</c> or <c>RESUME label</c>.</summary>
+internal sealed record PbResume(PbResumeKind Kind, string? Label, PbAt At) : PbStatement(At);
+
+/// <summary><c>ERROR n</c>: raises the error of that number.</summary>
+internal sealed record PbRaise(PbExpr Code, PbAt At) : PbStatement(At);
+
+/// <summary><c>ERRCLEAR</c> as a statement: <c>ERR</c> is 0 again.</summary>
+internal sealed record PbErrClear(PbAt At) : PbStatement(At);
+
 /// <summary><c>END</c>, <c>STOP</c> or <c>SYSTEM</c>: the end of the program.</summary>
 internal sealed record PbEnd(PbAt At) : PbStatement(At);
 
@@ -91,7 +106,99 @@ internal sealed record PbPrintValue(PbExpr Value) : PbPrintItem;
 /// <summary><c>;</c>, which writes nothing, or <c>,</c>, which advances to the next print zone.</summary>
 internal sealed record PbPrintSeparator(bool Zone) : PbPrintItem;
 
-internal sealed record PbPrint(IReadOnlyList<PbPrintItem> Items, PbAt At) : PbStatement(At);
+/// <summary><c>PRINT</c> to the screen, or with <see cref="File"/> to the file of that number (<c>PRINT #n, …</c>).</summary>
+internal sealed record PbPrint(IReadOnlyList<PbPrintItem> Items, PbAt At) : PbStatement(At) {
+
+  public PbExpr? File { get; init; }
+
+  /// <summary>The format of <c>PRINT USING</c>, <see langword="null"/> for a plain <c>PRINT</c>.</summary>
+  public PbExpr? Using { get; init; }
+
+}
+
+/// <summary>The modes of <c>OPEN</c>, numbered as the file table keeps them: 0 is a number that is not open.</summary>
+internal enum PbFileMode {
+  Input = 1,
+  Output,
+  Append,
+  Random,
+  Binary
+}
+
+/// <summary><c>OPEN path FOR mode AS #n [LEN = length]</c>, or the older <c>OPEN mode$, #n, path[, length]</c>.</summary>
+internal sealed record PbOpen(PbExpr Path, PbFileMode Mode, PbExpr Number, PbExpr? Length, PbAt At) : PbStatement(At);
+
+/// <summary><c>CLOSE</c> or <c>RESET</c> of the files of the numbers, all of them for none.</summary>
+internal sealed record PbClose(IReadOnlyList<PbExpr> Numbers, PbAt At) : PbStatement(At);
+
+/// <summary><c>WRITE [#n,] items</c>: strings quoted, numbers without blanks, separated by commas.</summary>
+internal sealed record PbWrite(PbExpr? File, IReadOnlyList<PbExpr> Items, PbAt At) : PbStatement(At);
+
+/// <summary><c>INPUT #n, targets</c>, or <c>LINE INPUT #n, target</c> with <see cref="Line"/>.</summary>
+internal sealed record PbInputFile(PbExpr? File, bool Line, IReadOnlyList<PbExpr> Targets, PbAt At) : PbStatement(At) {
+
+  /// <summary>The prompt of a console <c>INPUT</c>, <see langword="null"/> for none.</summary>
+  public string? Prompt { get; init; }
+
+  /// <summary>Whether a semicolon follows the prompt, which adds PowerBASIC's question mark.</summary>
+  public bool Question { get; init; }
+
+}
+
+/// <summary>
+/// A statement of the run-time library that takes its arguments as they come, a left-out one
+/// <see langword="null"/>: <c>CLS</c>, <c>LOCATE</c>, <c>COLOR</c>, <c>WIDTH</c>, <c>PALETTE</c>,
+/// <c>RANDOMIZE</c>, <c>SLEEP</c>, <c>DELAY</c>, <c>BEEP</c> and <c>SOUND</c>.
+/// </summary>
+internal sealed record PbRuntimeStatement(string Keyword, IReadOnlyList<PbExpr?> Arguments, PbAt At) : PbStatement(At);
+
+/// <summary><c>ANY set</c>: the characters of a set, as an argument of <c>INSTR</c>, <c>TALLY</c>, <c>EXTRACT$</c> and <c>REMOVE$</c>.</summary>
+internal sealed record PbAny(PbExpr Value, PbAt At) : PbExpr(At);
+
+/// <summary><c>REPLACE [ANY] find WITH replacement IN target</c>.</summary>
+internal sealed record PbReplace(bool Any, PbExpr Find, PbExpr With, PbExpr Target, PbAt At) : PbStatement(At);
+
+/// <summary><c>LSET target = value</c>, or <c>RSET</c> with <see cref="Right"/>: the value in the length of the target.</summary>
+internal sealed record PbJustify(bool Right, PbExpr Target, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary><c>ASC(target, position) = code</c>: one character of a string replaced.</summary>
+internal sealed record PbAscAssign(PbExpr Target, PbExpr Position, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary><c>ARRAY SORT a(start) FOR n, ...</c> or <c>ARRAY SCAN</c>: the array from its start element on, and the clauses.</summary>
+internal sealed record PbArrayStatement(bool Scan, PbName Array, PbExpr? Start, PbExpr? Count, IReadOnlyList<PbArrayOption> Options, PbAt At) : PbStatement(At);
+
+/// <summary>A clause of <c>ARRAY SORT</c> or <c>ARRAY SCAN</c>: <c>FROM a TO b</c>, <c>DESCEND</c>, <c>TAGARRAY t(s)</c>, <c>TO v</c> or a relation and its match.</summary>
+internal sealed record PbArrayOption(string Kind, PbExpr? Value, PbExpr? Other);
+
+/// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c> of one bit of an integer.</summary>
+internal sealed record PbBitStatement(string Operation, PbExpr Target, PbExpr Bit, PbAt At) : PbStatement(At);
+
+/// <summary><c>MKDIR</c>, <c>RMDIR</c> or <c>CHDIR</c> of a path.</summary>
+internal sealed record PbDirectory(string Keyword, PbExpr Path, PbAt At) : PbStatement(At);
+
+/// <summary>An argument of a statement of the run-time library, <see langword="null"/> where it is left out.</summary>
+internal sealed record PbArgument(PbExpr? Value);
+
+/// <summary>The prompt of a console <c>INPUT</c> and whether a semicolon follows it.</summary>
+internal sealed record PbInputPrompt(string Text, bool Question);
+
+/// <summary><c>GET #n[, record][, variable]</c> or <c>PUT</c>.</summary>
+internal sealed record PbRecordIo(bool Put, PbExpr File, PbExpr? Record, PbExpr? Variable, PbAt At) : PbStatement(At);
+
+/// <summary><c>GET$ #n, count, target</c>.</summary>
+internal sealed record PbGetBytes(PbExpr File, PbExpr Count, PbExpr Target, PbAt At) : PbStatement(At);
+
+/// <summary><c>PUT$ #n, value</c>.</summary>
+internal sealed record PbPutBytes(PbExpr File, PbExpr Value, PbAt At) : PbStatement(At);
+
+/// <summary><c>SEEK #n, position</c>.</summary>
+internal sealed record PbSeek(PbExpr File, PbExpr Position, PbAt At) : PbStatement(At);
+
+/// <summary><c>KILL path</c>.</summary>
+internal sealed record PbKill(PbExpr Path, PbAt At) : PbStatement(At);
+
+/// <summary><c>NAME old AS new</c>.</summary>
+internal sealed record PbRename(PbExpr From, PbExpr To, PbAt At) : PbStatement(At);
 
 /// <summary><c>INCR target[, amount]</c> or <c>DECR</c>.</summary>
 internal sealed record PbIncrement(PbExpr Target, PbExpr? Amount, bool Decrement, PbAt At) : PbStatement(At);
@@ -160,7 +267,7 @@ internal sealed record PbName(string Name, string Suffix, PbAt At) : PbExpr(At);
 internal sealed record PbCall(PbExpr Target, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbExpr(At);
 
 /// <summary><c>record.field</c>.</summary>
-internal sealed record PbMember(PbExpr Target, string Name, PbAt At) : PbExpr(At);
+internal sealed record PbMember(PbExpr Target, string Name, PbAt At, string Suffix = "") : PbExpr(At);
 
 internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExpr(At);
 

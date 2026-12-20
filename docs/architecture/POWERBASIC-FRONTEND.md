@@ -33,7 +33,7 @@ bits their digits span, which picks their type: `&HFFFF` is the `INTEGER` -1.
 
 The parser is generated from `Parsing/powerbasic.pgram` ([ADR 1000](../adr/1000-grammar-described-frontends.md),
 [grammars](GRAMMARS.md)); `Parsing/PbParser.cs` holds its hooks, its nodes and its messages. A
-statement of a family the frontend does not import yet - files, devices, the screen, error trapping -
+statement of a family the frontend does not import yet - devices, the screen, error trapping -
 is parsed to a marker the lowering refuses with PLY1201, so a program reports every such statement.
 
 ## Types and values
@@ -86,12 +86,159 @@ from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this - `LEFT$`, `
 the number layout, the zones - are written in PowerBASIC in `Lowering/PbHelpers.cs`, after
 PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it calls them.
 
+## Files
+
+`OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with its `LEN`, `BINARY`, and the older
+`OPEN "O", #1, path`), `CLOSE`, `RESET`, `PRINT #`, `WRITE [#]`, `INPUT #`, `LINE INPUT #`, `GET` and
+`PUT` of a variable, an element or a whole record, `GET$`, `PUT$`, `SEEK`, `KILL` and `NAME`, and the
+functions `EOF`, `LOF`, `LOC`, `SEEK`, `FREEFILE`, `INPUT$(n, #f)` and `MKI$` to `CVD`, are calls of
+the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. They keep a
+table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
+is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
+with nothing translated - and written back whole when it is closed if the program wrote to it; one
+written in sequence is appended to the host's file in pieces. `END`, the end of the main program and
+an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
+little-endian, reals in IEEE 754, `STRING * n` as its characters. A line ends with a line feed;
+`LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
+
+An error the program does not handle writes `Error n` with PowerBASIC's number (52 bad file number,
+53 file not found, 55 already open, 57 any other failure, 62 input past end, 67 too many files, 75
+access denied, 76 path not found) and ends the program with the exit code 3, as PB-Compiler's
+runtime does.
+
+## Errors
+
+`ON ERROR GOTO label` arms a handler, `ON ERROR RESUME NEXT` goes on after a statement that fails,
+`ON ERROR GOTO 0` disarms; each clears `ERR`. `RESUME` and `RESUME 0` run the statement that failed
+again, `RESUME NEXT` the one after it, `RESUME label` goes to the label; each clears `ERR`, and one
+where no error happened is error 20. `ERROR n` raises error `n`, `ERRCLEAR` clears `ERR` and as a
+function answers it first, `ERL` is the last numeric label passed. A body with `ON ERROR` or `RESUME`
+is a state machine in which every statement, also inside blocks and loops, starts a section and
+records it and the section after it; the machine's loop catches what a statement throws. Without a
+handler armed in the procedure the error goes on to its caller, as it does from a procedure without
+`ON ERROR`; what reaches the main program unhandled is written as `Error n` and ends the program with
+the exit code 3. A handler stays armed while it runs, so an error in it goes to it again. In a program
+with `ON ERROR` the runtime's errors throw; in one without, they end the program where they happen. A
+division by zero, an index outside an array and an overflow of the IR are errors 11, 9 and 6; `READ`
+past the last `DATA` item is error 4, and `REDIM PRESERVE` that changes a dimension other than the
+last of an array that has elements is error 9. `$ERROR` metastatements are read and ignored: integer
+arithmetic wraps as without `$ERROR OVERFLOW`.
+
+## PRINT USING
+
+`PRINT USING`, `PRINT #n, USING` and `USING$` hand the format to the helpers of `PbUsingHelpers`,
+converted from FreeBASIC's runtime (`src/rtlib/io_printusg.c`, LGPL-2.1-or-later), which read it as the
+program runs, so a format may be any string expression. Each value writes the text of the format up to
+its field, the field and the text after it; the format starts again after its last field. The string
+fields are `!`, `&` and `\ \`; the numeric field has `#`, `.`, `,`, `**`, `$$`, `**$`, a leading or
+trailing `+`, a trailing `-`, `^^^` to `^^^^^`, `&` for a number in its shortest form, and `%` in front
+of a number too wide for it; `_` writes the character after it. A real in a field without an exponent
+is rounded as PB-Compiler rounds it: the value times ten to the decimals, to the nearest integer, a
+tie to the even one. The values are evaluated before the format is handed over, so that a `USING$`
+among them does not disturb it.
+
+## Array parameters and array fields
+
+A procedure takes an array (`SUB S (a() AS INTEGER)`, called `S x()`) as a parameter of the IR for
+each bound, lower and upper of every dimension, then one for each array that holds the elements - one,
+or one per field of an array of records. Its rank is the most subscripts the procedure gives it, or the
+dimension `LBOUND`, `UBOUND`, `DIM` or `REDIM` names. A procedure that resizes the array - `REDIM`,
+`ERASE`, or a procedure it passes the array on to that resizes it - takes them by reference, so the
+caller sees the new array and its bounds; one that does not takes them by value, which shares the
+elements all the same. A shared array passed to a procedure that resizes it is refused: the IR never
+replaces the array of a global. An array of another element type or rank is a type mismatch. A
+`STATIC` array of a procedure with constant bounds is a global of the module.
+
+An array field of a `TYPE` (`v(1 TO 3) AS INTEGER`, also of two dimensions or of records) is one
+field per element, named like `v(1)`, in its place among the other fields and row by row, so that a
+copy, `LEN`, `GET`, `PUT` and a record passed to a procedure treat it as the record lays it out. A
+constant subscript names the element's field; one that is no constant selects among them, reading by a
+chain of conditionals and writing by a switch, and is error 9 outside the bounds of its dimension. An
+array field holds 1 to 1024 elements here. PB-Compiler's runtime differs in three places, where the
+frontend keeps PowerBASIC's rules: an element of an array field passed to a procedure by reference is
+written by it, a resize that a procedure forwards to another reaches the caller, and a subscript
+outside an array field is error 9 (PB-Compiler's x64 build reads past the field).
+
+## The keyboard
+
+The keyboard is standard input, read whole the first time the program asks for a key, as the table's
+file 0. `INPUT` prompts once - its prompt, with PowerBASIC's `? ` after a semicolon or without a prompt,
+nothing more after a comma - and then reads a field per variable as `INPUT #` reads a file: up to a
+comma or the end of the line, a quoted field to its closing quote, so a line with too few fields goes on
+to the next, as PB-Compiler's runtime reads it rather than asking again with `?Redo from start`.
+`LINE INPUT` reads the rest of the line, `INPUT$(n)` the next `n` characters and `INKEY$` the next one,
+the end of a line included. At the end of the input a field is empty, a number 0, and `INKEY$` an empty
+string. Event traps - `ON KEY`, `ON TIMER`, `ON COM`, `ON PEN`, `ON PLAY`, `ON STRIG` - are refused.
+
+## The run-time library
+
+`RND` is PowerBASIC's own generator, as PB-Compiler's runtime has it: `seed = seed * 1103515245 + 12345`
+in 32 bits from the first seed `&H12345678`, the answer the high word's low fifteen bits over 32768, a
+`SINGLE`, so a program draws the numbers it draws under DOS. `RND(n)` draws the next number whatever `n`
+is, `RND(a, b)` is the `LONG` `a + FIX((b - a + 1) * RND)`. `RANDOMIZE n` stores `CLNG(n)` as the seed;
+`RANDOMIZE` alone seeds from the clock, the days since 1970 times 8640000 XOR the hundredths since
+midnight. The clock is the host's wall clock in its local zone: `TIMER` the seconds since midnight in
+hundredths, `TIME$` `HH:MM:SS`, `DATE$` `MM-DD-YYYY` by Howard Hinnant's days-to-civil algorithm.
+`DELAY n` and `SLEEP n` wait `n` seconds rounded to hundredths; `SLEEP` and `SLEEP 0` wait for a key and use
+it up, and `INSTAT` is -1 while standard input has a key left. `COMMAND$` is the program's arguments a
+space apart.
+
+The screen is the text the program writes, as PowerBASIC writes it to a file or a pipe. `COLOR`, `WIDTH`,
+`PALETTE`, `BEEP` and `SOUND` do nothing, though their arguments are still evaluated; `SCREEN` and the
+graphics are refused. A program that reads the cursor with `POS` or `CSRLIN` or moves it with `CLS` or
+`LOCATE` keeps `PRINT`'s column and row: a line end moves the row down to the bottom of a 25-line screen,
+`CLS` homes the cursor and `LOCATE row, column` moves it without writing anything, a left-out argument
+keeping its place. Inside a `PRINT` the items before `POS` or `CSRLIN` are written before it is read.
+
+## Strings, the environment and the directories
+
+`TALLY`, `EXTRACT$`, `REMOVE$`, `VERIFY` and `INSTR` with `ANY` search as PB-Compiler's runtime searches:
+occurrences do not overlap, an empty match occurs nowhere, `ANY set` stands for any one character of the
+set, and a start before the string is its first character. `REMOVE$(s, ANY set)` takes the characters of
+the set out. `REPLACE find WITH replacement IN target` replaces every occurrence in a string variable,
+an array element or a field; `REPLACE ANY` is refused. `LSET` and `RSET` write a value into the length
+the target has, blank-padded or cut, `ASC(s, n) = code` replaces one character and changes nothing outside
+the string, and `ASC(s, n)` reads one, 0 past the end. `TRIM$` takes the blanks off both ends, `CHR$(a,
+b, ...)` is the characters of the codes one after the other. `ENVIRON$(name)` is the host's variable,
+empty where it is not set; `ENVIRON$(n)` is refused. `DIR$(mask)` starts a search of the directory the
+mask names and `DIR$` goes on with it, matching names without regard to case, `*` any run of characters
+and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
+with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
+
+## ARRAY SORT and ARRAY SCAN
+
+`ARRAY SORT a(start) FOR n` sorts the `n` elements from `start` on, by default the array's lower bound
+and every element from there to its upper bound, with PB-Compiler's insertion sort: it is stable, so equal
+elements keep their order, and `TAGARRAY t(s)` moves the elements of `t` from `s` on as the keys move.
+`DESCEND` reverses the order. `ARRAY SCAN a(start) FOR n, relation match, TO v` puts into `v` the position,
+counted from 1 at the start element, of the first element the relation holds for, or 0; the match takes
+the element's type first, so an integer array is scanned for `6.6` as for 7. `FROM x TO y` compares a
+string over its characters `x` to `y`, the match of a scan as a whole. The statements are written out as
+loops in the frontend's own PowerBASIC before they are lowered. An array of more than one dimension or of
+records, `FROM` on numbers and a clause that does not belong to the statement are refused with PLY1202;
+`COLLATE` with PLY1201.
+
+## Bits, records and the differential battery
+
+`BIT SET v, n`, `BIT RESET v, n` and `BIT TOGGLE v, n` change bit `n` of an integer variable, element or
+field, counted from 0 at the low end; a bit outside the variable's width changes nothing, and the result is
+read back in the variable's own signedness. Two records of one `TYPE` compare with `=` and `<>` byte by
+byte, as PB-Compiler compares them, so a field holding a negative zero differs from one holding zero; a
+record against a value or a record of another `TYPE` is a type mismatch (PLY1202). `SIZEOF` is the bytes a
+variable, a record or a `TYPE` takes, a dynamic string's handle being 2. `CVI`, `CVL` and the other `CV`
+functions take an optional position, 1 being the first byte and 0 read as 1. Bounds may be written
+`lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC`, `DIM HUGE` and `DIM VIRTUAL` declare the
+array as `DIM` does, while `DIM ... AT` is refused. The comparison operators may have blanks between their
+two characters (`> =`, `< =`, `< >`). A name with a period whose part before the first period is no record
+is one variable, `Max.X` being a name like `MaxX`.
+
 ## Not imported yet
 
-File and device I/O (`OPEN`, `PRINT #`, `INPUT #`, `CLOSE`, …), keyboard `INPUT`, the screen (`CLS`,
-`COLOR`, `LOCATE`), `ON ERROR`/`RESUME`, `PRINT USING`, `RND`/`TIMER`, inline assembler, `$LINK`
-units, `REG`, array parameters, array fields of a `TYPE`, `STATIC` arrays and shared dynamic arrays.
-Each is refused with PLY1201 naming the construct.
+`FIELD`, devices, event traps, `DIM AT`, `EXIT FAR`, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
+units, `REG`, `STATIC` and shared dynamic arrays, a shared array passed to a procedure
+that resizes it, and an element of an array field with a subscript that is no constant passed to a
+procedure that writes it. Each is refused with PLY1201 naming the construct. `UNION` is not read yet
+and is a syntax error (PLY1200).
 
 ## Diagnostics
 

@@ -69,7 +69,10 @@ StatementTail[object]: &LINEEND | ':'
 EndStatement[object]: ':' | EOL | &EOF
 
 Statement[PbStatement]:
-    | k='DIM' s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
+    # DIM ... AT places an array at an address of memory
+    | k='DIM' (?more !'AT' ANY)* 'AT' (?more ANY)* { new PbUnsupported("DIM AT", At(k)) }
+    # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see
+    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
     | k='REDIM' p='PRESERVE'? v=&&(VariableList) { Dim(k, PbDeclareKind.ReDim, false, p is not null, v) }
     | k='STATIC' v=&&(VariableList) { Dim(k, PbDeclareKind.Static, false, false, v) }
     | k='LOCAL' v=&&(VariableList) { Dim(k, PbDeclareKind.Local, false, false, v) }
@@ -80,6 +83,7 @@ Statement[PbStatement]:
     | k='FOR' v=&&(Counter) &&'=' a=&&(Expression) &&'TO' b=&&(Expression) s=('STEP' e=&&(Expression) { e })? d=&&(NextBlock) n=(&NAME i=&&(IDENT) { i })? { new PbFor(v, a, b, s, d, At(k)) }
     | k='DO' p=DoTest? b=&&(LoopBlock) q=DoTest? { Do(k, p, b, q) }
     | k='WHILE' c=&&(Expression) b=&&(WendBlock) { new PbDo(true, false, c, b, At(k)) }
+    | k='EXIT' 'FAR' (?more ANY)* { new PbUnsupported("EXIT FAR", At(k)) }
     | k='EXIT' t=&&(NAME) { new PbExit(LoopKind(t), At(k)) }
     | k='ITERATE' t=NAME? { new PbIterate(t is null ? "" : LoopKind(t), At(k)) }
     | k='OPTION' &&'BASE' n=&&(Expression) { new PbOptionBase(n, At(k)) }
@@ -87,14 +91,25 @@ Statement[PbStatement]:
     | k='GOSUB' l=&&(LabelRef) { new PbGoSub(l.Text, At(k)) }
     | k='RETURN' ?at_end { new PbReturn(At(k)) }
     | k='RETURN' (?more ANY)* { new PbUnsupported("RETURN label", At(k)) }
-    | k='ON' 'ERROR' (?more ANY)* { new PbUnsupported("ON ERROR", At(k)) }
+    | k='ON' 'ERROR' 'RESUME' &&'NEXT' { new PbOnError(null, true, At(k)) }
+    | k='ON' 'ERROR' &&'GOTO' l=&&(LabelRef) { new PbOnError(l.Text == "0" ? null : l.Text, false, At(k)) }
+    | k='RESUME' ?at_end { new PbResume(PbResumeKind.Same, null, At(k)) }
+    | k='RESUME' 'NEXT' { new PbResume(PbResumeKind.Next, null, At(k)) }
+    | k='RESUME' l=&&(LabelRef) { new PbResume(l.Text == "0" ? PbResumeKind.Same : PbResumeKind.Label, l.Text == "0" ? null : l.Text, At(k)) }
+    | k='ERROR' c=&&(Expression) { new PbRaise(c, At(k)) }
+    | k='ERRCLEAR' { new PbErrClear(At(k)) }
+    # an event trap - ON KEY(1) GOSUB 10 - is no computed jump
+    | k='ON' n=('KEY' | 'TIMER' | 'COM' | 'PEN' | 'PLAY' | 'STRIG') (?more ANY)* { new PbUnsupported("ON " + n.Text.ToUpperInvariant(), At(k)) }
     | k='ON' ?on_jump s=&&(Expression) g=&&(JumpWord) f=&&(LabelRef) r=(',' l=&&(LabelRef) { l })* { OnJump(k, s, g, Gathered(f, r)) }
     | k='ON' t=&&(ANY) (?more ANY)* { new PbUnsupported("ON " + t.Text.ToUpperInvariant(), At(k)) }
     | k=('END' | 'STOP' | 'SYSTEM') ?at_end { new PbEnd(At(k)) }
-    | k='PRINT' '#' (?more ANY)* { new PbUnsupported("PRINT #", At(k)) }
-    | k='PRINT' 'USING' (?more ANY)* { new PbUnsupported("PRINT USING", At(k)) }
+    | k='PRINT' '#' n=&&(Expression) ',' 'USING' f=&&(Expression) &&(UsingSeparator) i=PrintItem* { new PbPrint(i, At(k)) { File = n, Using = f } }
+    | k='PRINT' '#' n=&&(Expression) i=(',' x=PrintItem* { x })? { new PbPrint(i ?? [], At(k)) { File = n } }
+    | k='PRINT' 'USING' f=&&(Expression) &&(UsingSeparator) i=PrintItem* { new PbPrint(i, At(k)) { Using = f } }
     | k='PRINT' i=PrintItem* { new PbPrint(i, At(k)) }
     | k=('INCR' | 'DECR') t=&&(Target) a=(',' e=&&(Expression) { e })? { new PbIncrement(t, a, k.Is("DECR"), At(k)) }
+    | k='BIT' o=('SET' | 'RESET' | 'TOGGLE') t=&&(Target) &&',' n=&&(Expression) { new PbBitStatement(o.Text.ToUpperInvariant(), t, n, At(k)) }
+    | k='ARRAY' o=('SORT' | 'SCAN') n=&&(IDENT) &&'(' s=(!')' e=&&(Expression) { new PbArgument(e) })? &&')' c=('FOR' e=&&(Expression) { e })? x=(',' p=&&(ArrayOption) { p })* { ArrayStatement(k, o, n, s?.Value, c, x) }
     | k='SWAP' a=&&(Target) &&',' b=&&(Target) { new PbSwap(a, b, At(k)) }
     | k=('SHIFT' | 'ROTATE') d=&&(Direction) t=&&(Target) &&',' n=&&(Expression) { new PbShift(d.Is("LEFT"), k.Is("ROTATE"), t, n, At(k)) }
     | d=DATA { this.Data(d) }
@@ -110,6 +125,25 @@ Statement[PbStatement]:
     | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
+    | k='OPEN' p=&&(Expression) 'FOR' m=&&(NAME) OpenOption* &&'AS' n=&&(FileNumber) l=OpenLength? { Open(k, p, m, n, l) }
+    | k='OPEN' p=&&(Expression) 'AS' n=&&(FileNumber) l=OpenLength? { new PbOpen(p, PbFileMode.Random, n, l, At(k)) }
+    | k='OPEN' m=&&(Expression) &&',' n=&&(FileNumber) &&',' p=&&(Expression) l=(',' e=&&(Expression) { e })? { LegacyOpen(k, m, n, p, l) }
+    | k=('CLOSE' | 'RESET') n=FileNumbers? { new PbClose(n ?? [], At(k)) }
+    | k='WRITE' f=('#' n=&&(Expression) &&',' { n })? i=WriteItems? { new PbWrite(f, i ?? [], At(k)) }
+    | k='INPUT' '#' n=&&(Expression) &&',' f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(n, false, Gathered(f, r), At(k)) }
+    | k='LINE' 'INPUT' '#' n=&&(Expression) &&',' t=&&(Target) { new PbInputFile(n, true, [t], At(k)) }
+    | k='INPUT' p=InputPrompt? f=&&(Target) r=(',' t=&&(Target) { t })* { new PbInputFile(null, false, Gathered(f, r), At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
+    | k='LINE' 'INPUT' p=InputPrompt? t=&&(Target) { new PbInputFile(null, true, [t], At(k)) { Prompt = p?.Text, Question = p?.Question ?? false } }
+    | k=('GET' | 'PUT') !'(' n=&&(FileNumber) a=(',' x=RecordNumber? { x })? b=(',' t=&&(Target) { t })? { new PbRecordIo(k.Is("PUT"), n, a, b, At(k)) }
+    | ?bytes_get k=ANY n=&&(FileNumber) &&',' c=&&(Expression) &&',' t=&&(Target) { new PbGetBytes(n, c, t, At(k)) }
+    | ?bytes_put k=ANY n=&&(FileNumber) &&',' v=&&(Expression) { new PbPutBytes(n, v, At(k)) }
+    | k='SEEK' n=&&(FileNumber) &&',' p=&&(Expression) { new PbSeek(n, p, At(k)) }
+    | k='KILL' p=&&(Expression) { new PbKill(p, At(k)) }
+    | k='NAME' a=&&(Expression) &&'AS' b=&&(Expression) { new PbRename(a, b, At(k)) }
+    | k=('CLS' | 'LOCATE' | 'COLOR' | 'WIDTH' | 'PALETTE' | 'RANDOMIZE' | 'SLEEP' | 'DELAY' | 'BEEP' | 'SOUND') !'#' a=RuntimeArguments? { new PbRuntimeStatement(k.Text.ToUpperInvariant(), Given(a), At(k)) }
+    | k='REPLACE' a='ANY'? f=&&(Expression) &&'WITH' w=&&(Expression) &&'IN' t=&&(Target) { new PbReplace(a is not null, f, w, t, At(k)) }
+    | k=('LSET' | 'RSET') t=&&(Target) &&'=' v=&&(Expression) { new PbJustify(k.Is("RSET"), t, v, At(k)) }
+    | k=('MKDIR' | 'RMDIR' | 'CHDIR') p=&&(Expression) { new PbDirectory(k.Text.ToUpperInvariant(), p, At(k)) }
     | k=UNIMPORTED (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=('INTERRUPT' | 'ABSOLUTE') (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
@@ -120,7 +154,34 @@ Direction[PbToken]: 'LEFT' | 'RIGHT'
 Modifier[PbToken]: 'STATIC' | 'PUBLIC' | 'PRIVATE'
 LetterRange[PbLetters]: a=&&(NAME) b=('-' z=&&(NAME) { z })? { Letters(a, b) }
 
+# The files: a number with an optional '#' in front, OPEN's sharing and locking, which a single program ignores, and its record length.
+FileNumber[PbExpr]: '#'? e=&&(Expression) { e }
+FileNumbers[List<PbExpr>]: ?more f=&&(FileNumber) r=(',' x=&&(FileNumber) { x })* { Gathered(f, r) }
+OpenOption[PbToken]: 'ACCESS' | 'LOCK' | 'SHARED' | 'READ' | 'WRITE'
+RecordNumber[PbExpr]: ?more !',' e=&&(Expression) { e }
+OpenLength[PbExpr]: 'LEN' &&'=' e=&&(Expression) { e }
+# The arguments of a statement of the run-time library, any of which may be left out: LOCATE , 10.
+RuntimeArguments[List<PbArgument>]: ?more f=RuntimeArgument r=(',' x=RuntimeArgument { x })* { Gathered(f, r) }
+RuntimeArgument[PbArgument]:
+    | &',' { new PbArgument(null) }
+    | e=Expression { new PbArgument(e) }
+
+# What follows the array of ARRAY SORT and ARRAY SCAN: a range of characters, the order, a TAGARRAY, the
+# relation and the match of a scan, and the variable it answers in.
+ArrayOption[PbArrayOption]:
+    | 'FROM' f=&&(Expression) &&'TO' t=&&(Expression) { new PbArrayOption("FROM", f, t) }
+    | 'COLLATE' e=&&(Expression) { new PbArrayOption("COLLATE", e, null) }
+    | k=('ASCEND' | 'DESCEND') { new PbArrayOption(k.Text.ToUpperInvariant(), null, null) }
+    | 'TAGARRAY' n=&&(IDENT) s=('(' e=(!')' v=&&(Expression) { v })? &&')' { new PbArgument(e) })? { new PbArrayOption("TAGARRAY", new PbName(n.Text, n.Suffix, At(n)), s?.Value) }
+    | 'TO' t=&&(Target) { new PbArrayOption("TO", t, null) }
+    | r=('=' | '<>' | '<=' | '>=' | '<' | '>') e=&&(Expression) { new PbArrayOption(r.Text, e, null) }
+
+# The prompt of a console INPUT: a string and ';', which adds PowerBASIC's question mark, or ','.
+InputPrompt[PbInputPrompt]: s=STRING o=(';' | ',') { new PbInputPrompt(s.Text, o.Text == ";") }
+WriteItems[List<PbExpr>]: ?more f=&&(Expression) r=(',' e=&&(Expression) { e })* { Gathered(f, r) }
+
 # PRINT's output list: expressions separated by ';', ',' or nothing, which acts as ';'.
+UsingSeparator[PbToken]: ';' | ','
 PrintItem[PbPrintItem]:
     | ';' { new PbPrintSeparator(false) }
     | ',' { new PbPrintSeparator(true) }
@@ -134,7 +195,8 @@ CallArguments[List<PbExpr>]:
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { Gathered(f, r) }
 
 # An argument; BYVAL in front passes a variable by value, which the lowering does anyway for an expression.
-Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At) } | &&(Expression)
+# A file number of INPUT$(n, #f) has its '#'.
+Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At) } | k='ANY' !',' !')' e=&&(Expression) { new PbAny(e, At(k)) } | '#' e=&&(Expression) { e } | &&(Expression)
 
 # A variable, an element or a field, as INCR, SWAP, READ and FOR name it.
 Target[PbExpr]: &&(Postfix)
@@ -150,7 +212,7 @@ Dimensions[PbDimensions]:
     | '(' ')' { new PbDimensions([]) }
     | '(' f=&&(Bound) r=(',' b=&&(Bound) { b })* &&')' { new PbDimensions(Gathered(f, r)) }
 
-Bound[PbBound]: a=&&(Expression) b=('TO' e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
+Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
 TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? { new PbTypeRef(t.Text.ToUpperInvariant(), s, At(t)) }
 
@@ -272,7 +334,7 @@ PowOperand[PbExpr]: k='-' o=&&(PowOperand) { new PbUnary("-", o, At(k)) } | '+' 
 
 Postfix[PbExpr]: p=&&(Primary) s=[Suffix+] { Suffixes(p, s) }
 Suffix[PbSuffix]:
-    | '.' n=&&(NAME) { new PbSuffix(n.Text, null) }
+    | '.' n=&&(NAME) { new PbSuffix(n.Text, null, n.Suffix) }
     | '(' ')' { new PbSuffix(null, []) }
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { new PbSuffix(null, Gathered(f, r)) }
 

@@ -282,15 +282,28 @@ internal static class PbHelpers {
       PlyVal# = PLYPARSE#(t)
     END FUNCTION
 
-    ' PRINT's output and its column, which a comma and TAB move to
+    ' PRINT's output, its column, which a comma and TAB move to, and its row, which stops at the
+    ' bottom of a 25-line screen
     SUB PlyOut(BYVAL s AS STRING)
+      DIM i AS LONG
       PLYWRITE s
-      PLYCOL = PLYCOL + LEN(s)
+      i = PLYLAST(s, PLYCHAR$(10))
+      IF i < 0 THEN
+        PLYCOL = PLYCOL + LEN(s)
+      ELSE
+        PLYCOL = LEN(s) - i - 1
+        i = PLYFIND(s, PLYCHAR$(10), 0)
+        DO WHILE i >= 0
+          IF PLYGROW& < 24 THEN INCR PLYGROW&
+          i = PLYFIND(s, PLYCHAR$(10), i + 1)
+        LOOP
+      END IF
     END SUB
 
     SUB PlyLine
       PLYWRITE PLYCHAR$(10)
       PLYCOL = 0
+      IF PLYGROW& < 24 THEN INCR PLYGROW&
     END SUB
 
     SUB PlyZone

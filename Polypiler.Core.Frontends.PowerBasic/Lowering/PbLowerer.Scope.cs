@@ -71,6 +71,14 @@ internal sealed partial class PbLowerer {
         this.Declared[parameter.Name] = key;
     }
 
+    public void AddArrayParameter(PbParameter parameter, PbType type, PbArray array) {
+      var key = Key(parameter.Name, type);
+      if (!this.Arrays.TryAdd(key, array))
+        throw owner.Unresolved(parameter.At, $"the parameter '{parameter.Name}()' is declared twice");
+      if (parameter.Type is not null)
+        this.DeclaredArrays[parameter.Name] = key;
+    }
+
     /// <summary>A new scalar variable of the scope: a local, or a global for a <c>STATIC</c> one and for one of the main program that is shared.</summary>
     public PbSlot NewVariable(string name, PbType type, bool isStatic, PbAt at) {
       type = type.Stored;
@@ -176,13 +184,13 @@ internal sealed partial class PbLowerer {
         .Where(other => string.Equals(other.Name, source.Name, StringComparison.OrdinalIgnoreCase)).Max(other => other.Bounds.Count), 1);
       var dynamic = dim.Kind == PbDeclareKind.ReDim || source.Bounds.Count == 0
         || Walk(body).OfType<PbDim>().Any(other => other.Kind == PbDeclareKind.ReDim && other.Variables.Any(redim => string.Equals(redim.Name, source.Name, StringComparison.OrdinalIgnoreCase)))
-        || source.Bounds.Any(bound => !IsConstant(bound.Upper) || bound.Lower is { } lower && !IsConstant(lower));
-      if (dim.Kind == PbDeclareKind.Static && !this.IsMain)
-        throw owner.Unsupported(source.At, "a STATIC array");
-
-      var global = this.IsMain && owner._globalKeys.Contains("()" + key);
+        || source.Bounds.Any(bound => !IsConstant(bound.Upper) || bound.Lower is { } lower && !IsConstant(lower))
+        || owner.PassesToResizer(body, source.Name);
+      // a STATIC array of a procedure and a shared one of the main program live in globals, which the IR never resizes
+      var global = dim.Kind == PbDeclareKind.Static && !this.IsMain || this.IsMain && owner._globalKeys.Contains("()" + key);
       if (global && dynamic)
-        throw owner.Unsupported(source.At, "a SHARED dynamic array");
+        throw owner.Unsupported(source.At, dim.Kind == PbDeclareKind.Static ? "a STATIC dynamic array" : "a SHARED dynamic array");
+      var name = global && !this.IsMain ? this.Signature!.IrName + "_" + source.Name : source.Name;
 
       PbArray array;
       if (dynamic) {
@@ -197,7 +205,7 @@ internal sealed partial class PbLowerer {
         var length = bounds.Aggregate(1L, (product, bound) => product * Math.Max(((IrConst)bound.Item2).Value - ((IrConst)bound.Item1).Value + 1, 0));
         if (length > int.MaxValue)
           throw owner.Unresolved(source.At, $"the array '{source.Name}' has more elements than an array holds");
-        array = this.NewArray(source.Name, element, rank, bounds, null, global, (int)length);
+        array = this.NewArray(name, element, rank, bounds, null, global, (int)length);
       }
 
       this.Arrays[key] = array;

@@ -36,7 +36,7 @@ internal sealed record PbSelectShape(List<PbArm> Arms, PbToken? Close);
 internal sealed record PbCallTail(bool Assign, List<PbExpr> Values);
 
 /// <summary>What follows an expression: <c>.member</c> or an argument list.</summary>
-internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments);
+internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "");
 
 /// <summary>A binary operator and its right operand.</summary>
 internal sealed record PbOperation(string Operator, PbExpr Right);
@@ -72,7 +72,7 @@ internal sealed partial class PbParser {
     "OPEN", "CLOSE", "KILL", "INPUT", "LINE", "WRITE", "GET", "PUT", "GET$", "PUT$", "SEEK", "LOCK", "UNLOCK", "FIELD", "LSET", "RSET", "RESET",
     "NAME", "CHDIR", "MKDIR", "RMDIR", "CHDRIVE", "FILES", "LOCATE", "COLOR", "CLS", "BEEP", "SOUND", "PLAY", "SCREEN", "PSET",
     "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKE", "POKEI", "POKEL",
-    "POKE$", "OUT", "WAIT", "BLOAD", "BSAVE", "RESUME", "ERROR", "ERRCLEAR", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
+    "POKE$", "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
     "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "REG", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL", "UNION",
     "CLEAR", "TRON", "TROFF", "MOUSE"
   };
@@ -92,6 +92,12 @@ internal sealed partial class PbParser {
   public static PbProgram Parse(List<PbToken> tokens) => new PbParser(new PbTokenSource(tokens)).ParseProgram();
 
   private static PbAt At(PbToken token) => new(token.File, token.Line);
+
+  /// <summary>The arguments of a statement of the run-time library, a left-out one <see langword="null"/>.</summary>
+  private static PbArrayStatement ArrayStatement(PbToken keyword, PbToken operation, PbToken array, PbExpr? start, PbExpr? count, List<PbArrayOption>? options)
+    => new(operation.Is("SCAN"), new PbName(array.Text, array.Suffix, At(array)), start, count, options ?? [], At(keyword));
+
+  private static List<PbExpr?> Given(List<PbArgument>? arguments) => arguments is null ? [] : [.. arguments.Select(argument => argument.Value)];
 
   // ---------------------------------------------------------------------------------------------
   // Tokens
@@ -191,8 +197,40 @@ internal sealed partial class PbParser {
     return false;
   }
 
+  /// <summary>Whether <c>GET$</c> starts the statement.</summary>
+  private bool bytes_get() => this.Peek() is { Kind: PbTokenKind.Name, Suffix: "$" } token && token.Text.Equals("GET", StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>Whether <c>PUT$</c> starts the statement.</summary>
+  private bool bytes_put() => this.Peek() is { Kind: PbTokenKind.Name, Suffix: "$" } token && token.Text.Equals("PUT", StringComparison.OrdinalIgnoreCase);
+
   // ---------------------------------------------------------------------------------------------
   // Nodes
+
+  private static PbOpen Open(PbToken keyword, PbExpr path, PbToken mode, PbExpr number, PbExpr? length) {
+    var named = mode.Text.ToUpperInvariant() switch {
+      "INPUT" => PbFileMode.Input,
+      "OUTPUT" => PbFileMode.Output,
+      "APPEND" => PbFileMode.Append,
+      "RANDOM" => PbFileMode.Random,
+      "BINARY" => PbFileMode.Binary,
+      _ => throw new PbSyntaxException(mode.File, mode.Line, $"unknown file mode '{mode.Text}'")
+    };
+    return new(path, named, number, length, At(keyword));
+  }
+
+  /// <summary><c>OPEN mode$, #n, path[, length]</c>: the mode is a string constant whose first letter names it.</summary>
+  private static PbOpen LegacyOpen(PbToken keyword, PbExpr mode, PbExpr number, PbExpr path, PbExpr? length) {
+    var letter = mode is PbString { Value: var text } && text.Trim().Length > 0 ? char.ToUpperInvariant(text.Trim()[0]) : ' ';
+    var named = letter switch {
+      'I' => PbFileMode.Input,
+      'O' => PbFileMode.Output,
+      'A' => PbFileMode.Append,
+      'R' => PbFileMode.Random,
+      'B' => PbFileMode.Binary,
+      _ => throw new PbSyntaxException(keyword.File, keyword.Line, "the mode of OPEN is a string constant of I, O, A, R or B")
+    };
+    return new(path, named, number, length, At(keyword));
+  }
 
   private static PbProgram Program(List<List<PbStatement>> lines) => new(Flatten(lines));
 
@@ -332,6 +370,9 @@ internal sealed partial class PbParser {
       // MID$(target, start[, length]) = value replaces characters of the target.
       if (subject is PbCall { Target: PbName { Name: var mid, Suffix: "$" }, Arguments: { Count: 2 or 3 } arguments } && string.Equals(mid, "MID", StringComparison.OrdinalIgnoreCase))
         return new PbMidAssign(arguments[0], arguments[1], arguments.Count == 3 ? arguments[2] : null, tail.Values[0], at);
+      // ASC(target, position) = code replaces one character of the target.
+      if (subject is PbCall { Target: PbName { Name: var asc, Suffix: "" }, Arguments: [var target, var position] } && string.Equals(asc, "ASC", StringComparison.OrdinalIgnoreCase))
+        return new PbAscAssign(target, position, tail.Values[0], at);
       return new PbAssign(subject, tail.Values[0], at);
     }
 
@@ -359,7 +400,7 @@ internal sealed partial class PbParser {
       return primary;
 
     foreach (var suffix in suffixes)
-      primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At) : new PbCall(primary, suffix.Arguments!, primary.At);
+      primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
 
     return primary;
   }

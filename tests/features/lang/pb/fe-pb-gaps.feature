@@ -1,0 +1,32 @@
+@Layer.basic
+Feature: PowerBASIC statements and operators of the differential battery
+  BIT SET, BIT RESET and BIT TOGGLE, records compared with = and <>, SIZEOF, CVI at a position, bounds
+  written with a colon, the DIM modifiers, comparison operators written with a blank and names with a
+  period read as PB-Compiler reads them (#2408), and ARRAY SORT and ARRAY SCAN (#2356).
+
+  Scenario: BIT SET and BIT RESET change one bit
+    Given the PowerBASIC line "w% = 0 : BIT SET w%, 3 : BIT SET w%, 0 : BIT RESET w%, 0 : PRINT w%"
+    When it is imported and run
+    Then it prints " 8"
+
+  Scenario: A name with a period is one variable
+    Given the PowerBASIC line "Max.X = 319 : Max.Y = 199 : PRINT Max.X + Max.Y"
+    When it is imported and run
+    Then it prints " 518"
+
+  Scenario: ARRAY SORT orders the elements and ARRAY SCAN finds one
+    Given the PowerBASIC line "DIM a%(3) : a%(0) = 4 : a%(1) = 1 : a%(2) = 3 : ARRAY SORT a%() : ARRAY SCAN a%(), = 3, TO f% : PRINT a%(0); a%(3); f%"
+    When it is imported and run
+    Then it prints " 0  4  3"
+
+  @EndToEnd
+  Scenario: ARRAY SORT and ARRAY SCAN translated to C# print what PB-Compiler's build prints
+    Given the program tests/fixtures/powerbasic/arrays/SORTSCAN.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals SORTSCAN.expected after removing trailing blanks
+
+  @EndToEnd
+  Scenario: The statements translated to C# print what PB-Compiler's build prints
+    Given the program tests/fixtures/powerbasic/gaps/GAPS.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals GAPS.expected after removing trailing blanks

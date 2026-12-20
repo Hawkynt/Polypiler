@@ -36,6 +36,9 @@ internal sealed partial class PbLowerer {
     /// <summary>The section being written, <see langword="null"/> after a jump until the next label.</summary>
     public List<IrStmt>? Current { get; private set; }
 
+    /// <summary>The id of the section placed last.</summary>
+    public int CurrentId { get; private set; }
+
     /// <summary>The stack of the sections <c>RETURN</c> goes back to, and its depth.</summary>
     public (IrLocal Stack, IrLocal Depth)? Returns { get; set; }
 
@@ -58,6 +61,7 @@ internal sealed partial class PbLowerer {
     public void Place(int id) {
       this.Current?.AddRange(this.Goto(id));
       this.Current = [];
+      this.CurrentId = id;
       this.Sections.Add((id, this.Current));
     }
 
@@ -86,7 +90,7 @@ internal sealed partial class PbLowerer {
   private static bool Jumps(IReadOnlyList<PbStatement> statements, List<string> loops) {
     foreach (var statement in statements) {
       switch (statement) {
-        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump:
+        case PbLabel or PbGoTo or PbGoSub or PbReturn or PbOnJump or PbOnError or PbResume:
           return true;
         case PbExit { Kind: "FOR" or "DO" } exit when loops.Count == 0 || loops[^1] != exit.Kind:
           return true;
@@ -130,20 +134,28 @@ internal sealed partial class PbLowerer {
     var state = this._scope.NewLocal("PlyState", IrType.I32, Int32(0));
     var machine = new PbMachine(state, labels);
     var saved = this._machine;
+    var savedTrap = this._trap;
+    var trap = this.TrapState(statements);
     this._machine = machine;
+    this._trap = trap;
     try {
       machine.Place(0);
       foreach (var statement in statements)
         this.Flat(statement);
       // The last section returns, unless it ends with a return already or no section is left open.
-      if (machine.Current is { } last && last is not [.., IrReturn])
+      if (machine.Current is { } last && last is not [.., IrReturn]) {
+        if (this._scope.IsMain)
+          last.AddRange(this.CloseAll());
         last.Add(this.Leave(signature));
+      }
     } finally {
       this._machine = saved;
+      this._trap = savedTrap;
     }
 
     var sections = machine.Sections.Select(section => new IrSwitchSection([section.Id], false, new IrBlock(section.Body))).ToList();
-    return [new IrWhile(Truth(true), new IrBlock([new IrSwitch(new IrLocalRef(state), sections)]))];
+    var dispatch = new IrSwitch(new IrLocalRef(state), sections);
+    return [trap is null ? new IrWhile(Truth(true), new IrBlock([dispatch])) : this.TrapLoop(trap, state, dispatch)];
   }
 
   /// <summary>The return from the procedure being lowered, with a function's result.</summary>
@@ -185,6 +197,7 @@ internal sealed partial class PbLowerer {
         into.AddRange(this.Iterate(iterate));
         break;
       case PbEnd:
+        into.AddRange(this.CloseAll());
         into.Add(this._scope.IsMain ? new IrReturn(null) : new IrExprStmt(IrHost.Of(IrHostOp.Exit, Int32(0))));
         break;
       case PbPrint print:
@@ -240,8 +253,26 @@ internal sealed partial class PbLowerer {
       case PbErase erase:
         this.Erase(erase, into);
         break;
+      case PbBitStatement bit:
+        this.BitStatement(bit, into);
+        break;
+      case PbArrayStatement array:
+        this.ArrayStatement(array, into);
+        break;
+      case PbReplace or PbJustify or PbAscAssign or PbDirectory:
+        this.StringStatement(statement, into);
+        break;
+      case PbRuntimeStatement runtime:
+        this.RuntimeStatement(runtime, into);
+        break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
+      case PbRaise or PbErrClear:
+        this.ErrorStatement(statement, into);
+        break;
+      case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbKill or PbRename:
+        this.FileStatement(statement, into);
+        break;
       case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
         break;
       default:
@@ -282,6 +313,14 @@ internal sealed partial class PbLowerer {
       var text = this.Text(call.Arguments[0]);
       into.AddRange(this.TakePending());
       into.Add(new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, text.Expr)));
+      return;
+    }
+
+    if (this._helper && this.HostStatement(call, into))
+      return;
+
+    if (this._helper && call.Name.Equals("PLYRAISE", StringComparison.OrdinalIgnoreCase)) {
+      this.Raise(call, into);
       return;
     }
 
@@ -517,8 +556,14 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A statement of a state machine: lowered structured in the current section unless a jump leaves or enters it.</summary>
   private void Flat(PbStatement statement) {
+    if (!this.TrapStatement(statement))
+      this.FlatStatement(statement);
+  }
+
+  /// <summary>A statement of a state machine, without the record of where it starts; in a body that handles errors every block is taken apart, so that each statement in it is recorded.</summary>
+  private void FlatStatement(PbStatement statement) {
     var machine = this._machine!;
-    if (!MustFlatten(statement)) {
+    if (!MustFlatten(statement) && !(this._trap is not null && statement is PbIf or PbSelect or PbFor or PbDo)) {
       this.Lower(statement, machine.Here);
       return;
     }
@@ -528,6 +573,10 @@ internal sealed partial class PbLowerer {
     switch (statement) {
       case PbLabel label:
         machine.Place(this.LabelId(label.Name, at));
+        machine.Here.AddRange(this.LineLabel(label.Name));
+        break;
+      case PbOnError or PbResume:
+        this.FlatTrap(statement);
         break;
       case PbGoTo jump:
         machine.Jump(this.LabelId(jump.Label, at));
@@ -772,6 +821,8 @@ internal sealed partial class PbLowerer {
         var lower = bound.Lower is { } written ? this.Index(written) : Int32(this._optionBase);
         var upper = this.Index(bound.Upper);
         into.AddRange(this.TakePending());
+        if (dim.Preserve && dimension < array.Rank - 1)
+          (lower, upper) = this.KeptBounds(array, bounds[dimension], lower, upper, into);
         into.Add(bounds[dimension].Lower.Store(lower));
         into.Add(bounds[dimension].Upper.Store(upper));
       }
@@ -780,6 +831,23 @@ internal sealed partial class PbLowerer {
       foreach (var leaf in array.Leaves)
         this.Allocate(leaf, length, dim.Preserve, variable.At, into);
     }
+  }
+
+  /// <summary>
+  /// The bounds <c>REDIM PRESERVE</c> gives a dimension that is not the last, in temporaries: an array that
+  /// has elements keeps them, else it is error 9, as PowerBASIC lets <c>PRESERVE</c> change the last
+  /// dimension only.
+  /// </summary>
+  private (IrExpr Lower, IrExpr Upper) KeptBounds(PbArray array, (PbSlot Lower, PbSlot Upper) old, IrExpr lower, IrExpr upper, List<IrStmt> into) {
+    var (newLower, newUpper) = (this._scope.Temporary(IrType.I32), this._scope.Temporary(IrType.I32));
+    into.Add(new IrAssign(newLower, lower));
+    into.Add(new IrAssign(newUpper, upper));
+    var changed = new IrBinary(IrBinaryOp.LogicalOr,
+      new IrBinary(IrBinaryOp.NotEqual, old.Lower.Load(), new IrLocalRef(newLower)), new IrBinary(IrBinaryOp.NotEqual, old.Upper.Load(), new IrLocalRef(newUpper)));
+    var filled = new IrBinary(IrBinaryOp.Greater, new IrArrayLength(array.Leaves.First().Storage.Load()), Int32(0));
+    into.Add(new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, filled, changed),
+      new IrBlock([new IrExprStmt(this.CallHelper("PlyError", new PbValue(Int32(9), PbType.Long)).Expr)]), null));
+    return (new IrLocalRef(newLower), new IrLocalRef(newUpper));
   }
 
   private void Allocate(PbArray array, IrExpr length, bool preserve, PbAt at, List<IrStmt> into) {
@@ -858,6 +926,9 @@ internal sealed partial class PbLowerer {
     var table = this._dataTable ?? throw this.Unresolved(read.At, "READ without DATA");
     foreach (var target in read.Targets) {
       var place = this.Target(target);
+      // past the last item is error 4, and the target keeps its value
+      into.Add(new IrIf(new IrBinary(IrBinaryOp.GreaterOrEqual, this.DataPointer.Load(), Int32(this._data.Count)),
+        new IrBlock([new IrExprStmt(this.CallHelper("PlyError", new PbValue(Int32(4), PbType.Long)).Expr)]), null));
       var item = new PbValue(new IrArrayLoad(new IrConstRef(table), this.DataPointer.Load()), PbType.String);
       var value = place.Type.IsString ? item : this.CallHelper("PlyVal", item);
       this.Store(place, value, read.At, into);

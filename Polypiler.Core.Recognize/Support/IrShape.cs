@@ -189,6 +189,7 @@ public static class IrShape {
     IrUnionTagOf => new IrUnionTagOf(operands[0]),
     IrUnionValue value => value with { Value = operands[0] },
     IrRef => new IrRef(operands[0]),
+    IrHost operation => operation with { Arguments = operands },
     IrAlternative => new IrAlternative(operands[0], operands[1]),
     _ => expression
   };

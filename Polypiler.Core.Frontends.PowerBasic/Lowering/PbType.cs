@@ -33,7 +33,13 @@ internal sealed class PbRecord(string name) {
 
   public List<(string Name, PbType Type)> Ordered { get; } = [];
 
+  /// <summary>The array fields by name: each element of one is a field of its own, named like <c>v(1)</c>, among the others in order.</summary>
+  public Dictionary<string, PbArrayField> Arrays { get; } = new(StringComparer.OrdinalIgnoreCase);
+
 }
+
+/// <summary>An array field of a record: its element type, its constant bounds, and the names of the fields of its elements, row by row.</summary>
+internal sealed record PbArrayField(PbType Element, IReadOnlyList<(long Lower, long Upper)> Bounds, IReadOnlyList<string> Elements);
 
 /// <summary>
 /// A PowerBASIC type and the IR type that holds it. A variable's type holds its kind in the IR type of
