@@ -109,6 +109,7 @@ Statement[PbStatement]:
     | k='PRINT' i=PrintItem* { new PbPrint(i, At(k)) }
     | k=('INCR' | 'DECR') t=&&(Target) a=(',' e=&&(Expression) { e })? { new PbIncrement(t, a, k.Is("DECR"), At(k)) }
     | k='BIT' o=('SET' | 'RESET' | 'TOGGLE') t=&&(Target) &&',' n=&&(Expression) { new PbBitStatement(o.Text.ToUpperInvariant(), t, n, At(k)) }
+    | k='ARRAY' o=('SORT' | 'SCAN') n=&&(IDENT) &&'(' s=(!')' e=&&(Expression) { new PbArgument(e) })? &&')' c=('FOR' e=&&(Expression) { e })? x=(',' p=&&(ArrayOption) { p })* { ArrayStatement(k, o, n, s?.Value, c, x) }
     | k='SWAP' a=&&(Target) &&',' b=&&(Target) { new PbSwap(a, b, At(k)) }
     | k=('SHIFT' | 'ROTATE') d=&&(Direction) t=&&(Target) &&',' n=&&(Expression) { new PbShift(d.Is("LEFT"), k.Is("ROTATE"), t, n, At(k)) }
     | d=DATA { this.Data(d) }
@@ -164,6 +165,16 @@ RuntimeArguments[List<PbArgument>]: ?more f=RuntimeArgument r=(',' x=RuntimeArgu
 RuntimeArgument[PbArgument]:
     | &',' { new PbArgument(null) }
     | e=Expression { new PbArgument(e) }
+
+# What follows the array of ARRAY SORT and ARRAY SCAN: a range of characters, the order, a TAGARRAY, the
+# relation and the match of a scan, and the variable it answers in.
+ArrayOption[PbArrayOption]:
+    | 'FROM' f=&&(Expression) &&'TO' t=&&(Expression) { new PbArrayOption("FROM", f, t) }
+    | 'COLLATE' e=&&(Expression) { new PbArrayOption("COLLATE", e, null) }
+    | k=('ASCEND' | 'DESCEND') { new PbArrayOption(k.Text.ToUpperInvariant(), null, null) }
+    | 'TAGARRAY' n=&&(IDENT) s=('(' e=(!')' v=&&(Expression) { v })? &&')' { new PbArgument(e) })? { new PbArrayOption("TAGARRAY", new PbName(n.Text, n.Suffix, At(n)), s?.Value) }
+    | 'TO' t=&&(Target) { new PbArrayOption("TO", t, null) }
+    | r=('=' | '<>' | '<=' | '>=' | '<' | '>') e=&&(Expression) { new PbArrayOption(r.Text, e, null) }
 
 # The prompt of a console INPUT: a string and ';', which adds PowerBASIC's question mark, or ','.
 InputPrompt[PbInputPrompt]: s=STRING o=(';' | ',') { new PbInputPrompt(s.Text, o.Text == ";") }

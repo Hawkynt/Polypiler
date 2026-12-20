@@ -205,6 +205,19 @@ mask names and `DIR$` goes on with it, matching names without regard to case, `*
 and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
 with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
 
+## ARRAY SORT and ARRAY SCAN
+
+`ARRAY SORT a(start) FOR n` sorts the `n` elements from `start` on, by default the array's lower bound
+and every element from there to its upper bound, with PB-Compiler's insertion sort: it is stable, so equal
+elements keep their order, and `TAGARRAY t(s)` moves the elements of `t` from `s` on as the keys move.
+`DESCEND` reverses the order. `ARRAY SCAN a(start) FOR n, relation match, TO v` puts into `v` the position,
+counted from 1 at the start element, of the first element the relation holds for, or 0; the match takes
+the element's type first, so an integer array is scanned for `6.6` as for 7. `FROM x TO y` compares a
+string over its characters `x` to `y`, the match of a scan as a whole. The statements are written out as
+loops in the frontend's own PowerBASIC before they are lowered. An array of more than one dimension or of
+records, `FROM` on numbers and a clause that does not belong to the statement are refused with PLY1202;
+`COLLATE` with PLY1201.
+
 ## Bits, records and the differential battery
 
 `BIT SET v, n`, `BIT RESET v, n` and `BIT TOGGLE v, n` change bit `n` of an integer variable, element or

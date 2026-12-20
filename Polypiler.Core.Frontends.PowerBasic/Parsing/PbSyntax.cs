@@ -164,7 +164,13 @@ internal sealed record PbJustify(bool Right, PbExpr Target, PbExpr Value, PbAt A
 /// <summary><c>ASC(target, position) = code</c>: one character of a string replaced.</summary>
 internal sealed record PbAscAssign(PbExpr Target, PbExpr Position, PbExpr Value, PbAt At) : PbStatement(At);
 
-/// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c> of a bit of an integer.</summary>
+/// <summary><c>ARRAY SORT a(start) FOR n, ...</c> or <c>ARRAY SCAN</c>: the array from its start element on, and the clauses.</summary>
+internal sealed record PbArrayStatement(bool Scan, PbName Array, PbExpr? Start, PbExpr? Count, IReadOnlyList<PbArrayOption> Options, PbAt At) : PbStatement(At);
+
+/// <summary>A clause of <c>ARRAY SORT</c> or <c>ARRAY SCAN</c>: <c>FROM a TO b</c>, <c>DESCEND</c>, <c>TAGARRAY t(s)</c>, <c>TO v</c> or a relation and its match.</summary>
+internal sealed record PbArrayOption(string Kind, PbExpr? Value, PbExpr? Other);
+
+/// <summary><c>BIT SET</c>, <c>BIT RESET</c> or <c>BIT TOGGLE</c> of one bit of an integer.</summary>
 internal sealed record PbBitStatement(string Operation, PbExpr Target, PbExpr Bit, PbAt At) : PbStatement(At);
 
 /// <summary><c>MKDIR</c>, <c>RMDIR</c> or <c>CHDIR</c> of a path.</summary>

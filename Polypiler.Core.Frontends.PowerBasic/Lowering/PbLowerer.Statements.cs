@@ -256,6 +256,9 @@ internal sealed partial class PbLowerer {
       case PbBitStatement bit:
         this.BitStatement(bit, into);
         break;
+      case PbArrayStatement array:
+        this.ArrayStatement(array, into);
+        break;
       case PbReplace or PbJustify or PbAscAssign or PbDirectory:
         this.StringStatement(statement, into);
         break;

@@ -94,6 +94,9 @@ internal sealed partial class PbParser {
   private static PbAt At(PbToken token) => new(token.File, token.Line);
 
   /// <summary>The arguments of a statement of the run-time library, a left-out one <see langword="null"/>.</summary>
+  private static PbArrayStatement ArrayStatement(PbToken keyword, PbToken operation, PbToken array, PbExpr? start, PbExpr? count, List<PbArrayOption>? options)
+    => new(operation.Is("SCAN"), new PbName(array.Text, array.Suffix, At(array)), start, count, options ?? [], At(keyword));
+
   private static List<PbExpr?> Given(List<PbArgument>? arguments) => arguments is null ? [] : [.. arguments.Select(argument => argument.Value)];
 
   // ---------------------------------------------------------------------------------------------
