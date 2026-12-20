@@ -51,7 +51,8 @@ value, which `PRINT` shows with 7 or 15 digits. `\` and `MOD` round their operan
 are -1 and 0; `AND` and `OR` of relations whose right side calls nothing are the logical operators of
 the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length. `ASCIIZ * n` holds the
 characters before the first NUL of what is stored into it, at most n - 1 of them; `LEN` is that
-length and `SIZEOF` is n.
+length and `SIZEOF` is n. `HEX$`, `OCT$` and `BIN$` take the low 32 bits of their number and show a
+value from -32768 to -1 at sixteen bits, as PB-Compiler's runtime does: `HEX$(-1&)` is `FFFF`.
 
 The IR's structs hold no strings, so a `TYPE` record is one variable per field, an array of records
 one array per field, and a record parameter one parameter per field; assignment and `SWAP` copy field

@@ -135,12 +135,18 @@ internal sealed partial class PbLowerer {
         return this.NumberText(Number(0));
       case "HEX$" or "OCT$" or "BIN$": {
         Arity(1, 2);
-        var value = AsInteger(Number(0));
+        // The low 32 bits of the number, and a value from -32768 to -1 at sixteen bits, as PB-Compiler's
+        // runtime renders it (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+        // Runtime/Portable/PortableRuntime.Numbers.cs, Radix; LGPL-3.0-or-later): HEX$(-1&) is FFFF.
+        var low = this._scope.Temporary(IrType.I32);
+        this._pending.Add(new IrAssign(low, new IrConvert(IrType.I32, Widen(AsInteger(Number(0)), IrType.I64), IrConversion.Wrap)));
+        var word = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, new IrLocalRef(low), Int32(-32768)), new IrBinary(IrBinaryOp.Less, new IrLocalRef(low), Int32(0)));
+        var value = new IrConditional(word, new IrBinary(IrBinaryOp.And, new IrLocalRef(low), Int32(0xFFFF)), new IrLocalRef(low));
         var digits = arguments.Count == 2 ? this.Index(arguments[1]) : Int32(0);
         if (digits is not IrConst constant)
           throw this.Unsupported(at, $"{full} with a number of digits that is no constant");
         var radix = full switch { "HEX$" => 16, "OCT$" => 8, _ => 2 };
-        return new(Intrinsic(IrIntrinsicOp.FormatRadix, IrType.String, value.Expr, Int32(radix), Int32(Math.Clamp(constant.Value, 0, 64)), Truth(true), Int32((int)RadixMode.TwoComplement)), PbType.String);
+        return new(Intrinsic(IrIntrinsicOp.FormatRadix, IrType.String, value, Int32(radix), Int32(Math.Clamp(constant.Value, 0, 64)), Truth(true), Int32((int)RadixMode.TwoComplement)), PbType.String);
       }
 
       case "ABS": {
