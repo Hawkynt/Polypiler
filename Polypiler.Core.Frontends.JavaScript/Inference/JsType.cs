@@ -539,9 +539,9 @@ internal sealed record JsType {
         var (a, b) = (first.Shape!, second.Shape!);
         var keys = a.Keys.Concat(b.Keys.Where(key => !a.Keys.Contains(key))).ToList();
         var joined = keys.Select(key => (a.TypeOf(key), b.TypeOf(key)) switch {
-          ({ } both, { } other) => Join(both, other),
-          ({ } only, null) => Join(only, UndefinedValue),
-          (null, { } only) => Join(only, UndefinedValue),
+          (JsType both, JsType other) => Join(both, other),
+          (JsType only, null) => Join(only, UndefinedValue),
+          (null, JsType only) => Join(only, UndefinedValue),
           _ => Unknown
         }).ToList();
         var partial = a.IsPartial || b.IsPartial || !a.Keys.SequenceEqual(b.Keys);

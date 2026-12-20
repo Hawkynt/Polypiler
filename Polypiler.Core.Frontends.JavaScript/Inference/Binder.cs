@@ -192,8 +192,12 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// </summary>
   private bool IsPrologue(Statement statement) {
     var (name, coercion) = statement switch {
-      ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: Identifier { Name: var target },
-        Right: BinaryExpression { Operator: Operator.BitwiseOr or Operator.UnsignedRightShift, Left: Identifier { Name: var read }, Right: NumericLiteral { Value: 0 } } coerced } }
+      ExpressionStatement {
+        Expression: AssignmentExpression {
+          Operator: Operator.Assignment, Left: Identifier { Name: var target },
+          Right: BinaryExpression { Operator: Operator.BitwiseOr or Operator.UnsignedRightShift, Left: Identifier { Name: var read }, Right: NumericLiteral { Value: 0 } } coerced
+        }
+      }
         when target == read => (target, (Node)coerced),
       ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.BitwiseAndAssignment or Operator.BitwiseOrAssignment or Operator.BitwiseXorAssignment, Left: Identifier { Name: var target }, Right: NumericLiteral } compound }
         => (target, compound),
