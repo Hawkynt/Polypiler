@@ -45,6 +45,9 @@ internal enum Plan {
   /// <summary><c>/</c> or <c>%</c> under a wrapper: of two bounded <c>BigInt</c>s of one type, or of arbitrary-precision integers, then cut.</summary>
   BigDivide,
 
+  /// <summary><c>**</c> of two <c>BigInt</c>s (#2443): of arbitrary-precision integers, then cut under a wrapper; a negative exponent raises a <c>RangeError</c>.</summary>
+  BigPower,
+
   /// <summary><c>**</c> of two numbers: ECMA-262's exponentiation of doubles, which is <c>Math.pow</c>.</summary>
   Power,
 
@@ -543,6 +546,9 @@ internal sealed partial class TypeInference {
         return new(Plan.BigShiftRight, wide!, shifted);
       case Operator.LeftShift or Operator.RightShift:
         return new(Plan.BigShiftRight, wide!, IrType.BigInt);
+      // BigInt::exponentiate (ECMA-262 §6.1.6.2.3): exact, so under a wrapper computed exactly and cut.
+      case Operator.Exponentiation:
+        return new(Plan.BigPower, wide ?? JsType.UnboundedBigInt, IrType.BigInt);
       case Operator.Division or Operator.Remainder:
         return wide is null ? new(Plan.Big, JsType.UnboundedBigInt, IrType.BigInt)
           : new(Plan.BigDivide, wide, Unify(this.Of(left), this.Of(right), IrType.I64, IrType.U64) ?? IrType.BigInt);

@@ -69,6 +69,36 @@ internal sealed partial class Lowering {
     }
   }
 
+  /// <summary>
+  /// <c>b ** e</c> of two <c>BigInt</c>s (ECMA-262 §6.1.6.2.3, BigInt::exponentiate): a negative exponent raises a <c>RangeError</c>,
+  /// the IR's <see cref="IrExceptionClass.ArithmeticException"/> as the frontend models it, and any other is the exact power, by
+  /// squaring and multiplying; <c>0n ** 0n</c> is <c>1n</c>.
+  /// </summary>
+  private IrBlockValue Power(IrExpr power, IrExpr exponent) {
+    var into = new List<IrStmt>();
+    IrLocal Declared(IrExpr value) {
+      var local = new IrLocal($"$t{this._locals.Count}", IrType.BigInt);
+      this._locals.Add(local);
+      into.Add(new IrDeclare(local, value));
+      return local;
+    }
+
+    var squared = Declared(power);
+    var left = Declared(exponent);
+    var result = Declared(new IrBigConst(1));
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    IrExpr Positive() => new IrBinary(IrBinaryOp.Greater, Ref(left), new IrBigConst(0));
+    into.Add(new IrIf(new IrBinary(IrBinaryOp.Less, Ref(left), new IrBigConst(0)), new IrBlock([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException),
+      IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst("a negative exponent of a BigInt")]))]), null));
+    into.Add(new IrWhile(Positive(), new IrBlock([
+      new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrBinary(IrBinaryOp.And, Ref(left), new IrBigConst(1)), new IrBigConst(0)),
+        new IrBlock([new IrAssign(result, new IrBinary(IrBinaryOp.Multiply, Ref(result), Ref(squared)))]), null),
+      new IrAssign(left, new IrBinary(IrBinaryOp.ShiftRight, Ref(left), I32(1))),
+      new IrIf(Positive(), new IrBlock([new IrAssign(squared, new IrBinary(IrBinaryOp.Multiply, Ref(squared), Ref(squared)))]), null)
+    ])));
+    return new IrBlockValue(new IrBlock(into), Ref(result));
+  }
+
   /// <summary>A new array of the elements of an array, which it copies whole.</summary>
   private IrBlockValue Copy(IrExpr source) => this.Copy(source, source.Type, element => element);
 

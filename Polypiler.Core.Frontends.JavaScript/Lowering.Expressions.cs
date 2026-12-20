@@ -292,6 +292,9 @@ internal sealed partial class Lowering {
         this.Divides |= operation.Plan != Plan.BigShiftRight && quotient is null;
         expression = Convert(quotient ?? new IrBinary(Operation(op), dividend, divisor), operation.Result.Ir!);
         break;
+      case Plan.BigPower:
+        expression = Convert(this.Power(this.To(this.Evaluate(left), IrType.BigInt, left), this.To(this.Evaluate(right), IrType.BigInt, right)), operation.Result.Ir!);
+        break;
       case Plan.Float or Plan.CompareFloat:
         expression = new IrBinary(Operation(op), this.Float(left), this.Float(right));
         break;
