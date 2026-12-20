@@ -9,8 +9,8 @@ JavaScript and checked on the known-answer tests the file itself carries (#1365)
 
 | Target | Files | Translated | Built and run | Every checked KAT passes | KATs failing in translated files |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| csharp | 933 | 147 | 143 | 142 | 5 |
-| rust | 933 | 35 | 20 | 7 | 41 |
+| csharp | 933 | 162 | 150 | 149 | 5 |
+| rust | 933 | 36 | 21 | 21 | 0 |
 
 4958 known-answer tests in 933 files, 4840 of them checkable on a translation (node passes it, every value is data and the result is bytes; without an expected result node's own, where it is the same on every run).
 
@@ -22,43 +22,43 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 
 | Files | First diagnostic |
 | ---: | --- |
-| 61 | PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| 79 | PLY1101: parameter '…' of '…' has no supported JSDoc type |
 | 60 | PLY1102: 'uint32 where int32 is expected' is not supported yet |
-| 54 | PLY1102: 'int32 where uint32 is expected' is not supported yet |
-| 53 | PLY1102: 'a property added outside the constructor' is not supported yet |
-| 42 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| 38 | PLY1101: parameter '…' of '…' has no supported JSDoc type |
-| 23 | PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| 18 | PLY1102: 'int32 where uint8 is expected' is not supported yet |
+| 59 | PLY1102: 'int32 where uint32 is expected' is not supported yet |
+| 51 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| 24 | PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| 22 | PLY1102: 'null' is not supported yet |
+| 19 | PLY1102: 'int32 where uint8 is expected' is not supported yet |
+| 14 | PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | 13 | PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } |
+| 12 | PLY1102: 'Array.from with 2 arguments' is not supported yet |
 | 12 | PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } |
-| 11 | PLY1102: 'Array.from with 2 arguments' is not supported yet |
 | 11 | PLY1102: 'typeof of require, whose kind is not known' is not supported yet |
 | 10 | PLY1102: '!== on float64[] and float64[]' is not supported yet |
 | 10 | PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
-| 9 | PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
-| 361 | 197 other reasons |
+| 10 | PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
+| 365 | 200 other reasons |
 
 ### rust
 
 | Files | First diagnostic |
 | ---: | --- |
-| 62 | PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile '…' (in the function '…') |
-| 61 | PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| 79 | PLY1101: parameter '…' of '…' has no supported JSDoc type |
+| 67 | PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile '…' (in the function '…') |
 | 60 | PLY1102: 'uint32 where int32 is expected' is not supported yet |
-| 54 | PLY1102: 'int32 where uint32 is expected' is not supported yet |
-| 53 | PLY1102: 'a property added outside the constructor' is not supported yet |
-| 42 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| 38 | PLY1101: parameter '…' of '…' has no supported JSDoc type |
-| 33 | PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile '…' (in the function '…') |
-| 23 | PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| 18 | PLY1102: 'int32 where uint8 is expected' is not supported yet |
+| 59 | PLY1102: 'int32 where uint32 is expected' is not supported yet |
+| 51 | PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| 39 | PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile '…' (in the function '…') |
+| 24 | PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| 22 | PLY1102: 'null' is not supported yet |
+| 19 | PLY1102: 'int32 where uint8 is expected' is not supported yet |
+| 14 | PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | 13 | PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } |
+| 12 | PLY1102: 'Array.from with 2 arguments' is not supported yet |
 | 12 | PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } |
-| 11 | PLY1102: 'Array.from with 2 arguments' is not supported yet |
 | 11 | PLY1102: 'typeof of require, whose kind is not known' is not supported yet |
 | 10 | PLY1102: '!== on float64[] and float64[]' is not supported yet |
-| 397 | 203 other reasons |
+| 405 | 206 other reasons |
 
 ## Files
 
@@ -280,8 +280,8 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/diamond2.js` | 25 / 25 | refused: PLY1102: 'the property SupportedKeySizes of Algorithm, which it does not have' is not supported yet | refused: PLY1102: 'the property SupportedKeySizes of Algorithm, which it does not have' is not supported yet |
 | `block/doubleking.js` | 3 / 3 | refused: PLY1102: 'a call of state.reverse' is not supported yet | refused: PLY1102: 'a call of state.reverse' is not supported yet |
 | `block/enrupt.js` | 3 / 3 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
-| `block/feal-nx.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `block/feal.js` | 1 / 1 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `block/feal-nx.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| `block/feal.js` | 1 / 1 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `block/ff.js` | 28 / 28 | refused: PLY1105: 'IAlgorithmInstance.Result' holds both a list of number and uint8[] | refused: PLY1105: 'IAlgorithmInstance.Result' holds both a list of number and uint8[] |
 | `block/forkskinny.js` | 4 / 4 | refused: PLY1102: 'outputLeft.concat of a list' is not supported yet | refused: PLY1102: 'outputLeft.concat of a list' is not supported yet |
 | `block/frog.js` | 10 / 10 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
@@ -302,7 +302,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `block/khufu.js` | 8 / 8 | refused: PLY1105: 'test' holds both { text, uri, input, key, expected } and { text, uri, input, key, rounds, expected } | refused: PLY1105: 'test' holds both { text, uri, input, key, expected } and { text, uri, input, key, rounds, expected } |
 | `block/kuznyechik.js` | 2 / 2 | refused: PLY1102: 'a statement at the top level of the module' is not supported yet | refused: PLY1102: 'a statement at the top level of the module' is not supported yet |
 | `block/lblock.js` | 2 / 2 | refused: PLY1102: 'a call of [...keyBytes].reverse' is not supported yet | refused: PLY1102: 'a call of [...keyBytes].reverse' is not supported yet |
-| `block/lea.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `block/lea.js` | 3 / 3 | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet |
 | `block/lion.js` | 1 / 1 | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet |
 | `block/loki.js` | 4 / 4 | refused: PLY1102: 'the value of this.inputBuffer.splice(0, this.BlockSize)' is not supported yet | refused: PLY1102: 'the value of this.inputBuffer.splice(0, this.BlockSize)' is not supported yet |
 | `block/lucifer.js` | 6 / 6 | refused: PLY1102: 'an initializer that calls buildDiffusion, which reads or writes a variable of the module' is not supported yet | refused: PLY1102: 'an initializer that calls buildDiffusion, which reads or writes a variable of the module' is not supported yet |
@@ -391,30 +391,30 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `checksum/xor-checksum.js` | 3 / 3 | refused: PLY1101: parameter 'a' of 'XorN' has no supported JSDoc type | refused: PLY1101: parameter 'a' of 'XorN' has no supported JSDoc type |
 | `classical/affine.js` | 3 / 3 | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where float64[] is expected' is not supported yet |
 | `classical/al-kindi-frequency.js` | 2 / 2 | refused: PLY1105: 'test' holds both { text, uri, input, expected, language } and { text, uri, input, key, expected } | refused: PLY1105: 'test' holds both { text, uri, input, expected, language } and { text, uri, input, key, expected } |
-| `classical/autokey.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/bazeries.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/beaufort.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/bifid.js` | 4 / 4 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/cadaenus.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/caesar.js` | 5 / 5 | 5 / 5 pass | 0 / 5 pass; Caesar Cipher #1: the translation of CaesarCipherInstance has no property 'shift' to set |
-| `classical/columnar.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/enigma.js` | 4 / 4 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/foursquare.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/gronsfeld.js` | 5 / 5 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/hill.js` | 4 / 4 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `classical/autokey.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
+| `classical/bazeries.js` | 3 / 3 | refused: PLY1102: 'replace with a regular expression' is not supported yet | refused: PLY1102: 'replace with a regular expression' is not supported yet |
+| `classical/beaufort.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
+| `classical/bifid.js` | 4 / 4 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
+| `classical/cadaenus.js` | 3 / 3 | refused: PLY1102: 'replace with a regular expression' is not supported yet | refused: PLY1102: 'replace with a regular expression' is not supported yet |
+| `classical/caesar.js` | 5 / 5 | 5 / 5 pass | 5 / 5 pass |
+| `classical/columnar.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
+| `classical/enigma.js` | 4 / 4 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
+| `classical/foursquare.js` | 3 / 3 | refused: PLY1101: parameter 'data' of 'FourSquareInstance.Feed' has no supported JSDoc type | refused: PLY1101: parameter 'data' of 'FourSquareInstance.Feed' has no supported JSDoc type |
+| `classical/gronsfeld.js` | 5 / 5 | refused: PLY1102: 'replace with a regular expression' is not supported yet | refused: PLY1102: 'replace with a regular expression' is not supported yet |
+| `classical/hill.js` | 4 / 4 | refused: PLY1102: 'float64[] list where float64 list list is expected' is not supported yet | refused: PLY1102: 'float64[] list where float64 list list is expected' is not supported yet |
 | `classical/jefferson-wheel.js` | 2 / 2 | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet |
-| `classical/nihilist.js` | 4 / 4 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `classical/nihilist.js` | 4 / 4 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | `classical/phillips.js` | 2 / 2 | refused: PLY1102: 'string[] where string list is expected' is not supported yet | refused: PLY1102: 'string[] where string list is expected' is not supported yet |
 | `classical/pigpen.js` | 2 / 2 | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet | refused: PLY1102: 'a call with 2 arguments for 1 parameters' is not supported yet |
-| `classical/playfair.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `classical/playfair.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | `classical/polybius.js` | 3 / 3 | refused: PLY1102: 'string[] list where string list list is expected' is not supported yet | refused: PLY1102: 'string[] list where string list list is expected' is not supported yet |
 | `classical/porta.js` | 3 / 3 | refused: PLY1102: 'replace with a regular expression' is not supported yet | refused: PLY1102: 'replace with a regular expression' is not supported yet |
-| `classical/railfence.js` | 5 / 5 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/scytale.js` | 2 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `classical/railfence.js` | 5 / 5 | refused: PLY1102: 'a call of railArrays[currentRail].push' is not supported yet | refused: PLY1102: 'a call of railArrays[currentRail].push' is not supported yet |
+| `classical/scytale.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'ScytaleInstance.set_key') |
 | `classical/solitaire.js` | 3 / 3 | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input, key, expected } | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input, key, expected } |
 | `classical/trifid.js` | 3 / 3 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
-| `classical/twosquare.js` | 2 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `classical/vigenere.js` | 5 / 5 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `classical/twosquare.js` | 2 / 2 | refused: PLY1101: parameter 'data' of 'TwoSquareInstance.Feed' has no supported JSDoc type | refused: PLY1101: parameter 'data' of 'TwoSquareInstance.Feed' has no supported JSDoc type |
+| `classical/vigenere.js` | 5 / 5 | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet | refused: PLY1102: 'toUpperCase, which is case mapping' is not supported yet |
 | `compression/ace-archiver.js` | 4 / 4 | refused: PLY1102: '!== on float64[] and float64[]' is not supported yet | refused: PLY1102: '!== on float64[] and float64[]' is not supported yet |
 | `compression/adaptive-huffman.js` | 7 / 7 | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet |
 | `compression/ans.js` | 9 / 9 | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet |
@@ -422,14 +422,14 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/arithmetic.js` | 4 / 4 | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet |
 | `compression/arj.js` | 4 / 4 | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet | refused: PLY1102: 'int32[] where float64[] is expected' is not supported yet |
 | `compression/balz.js` | 6 / 6 | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet |
-| `compression/bcj-arm-thumb.js` | 2 / 2 | 2 / 2 pass | 0 / 2 pass; BCJ ARM-Thumb #1: the translation of BcjArmThumbInstance has no method 'Feed' of 1 arguments |
-| `compression/bcj-arm.js` | 2 / 2 | 2 / 2 pass | 0 / 2 pass; BCJ ARM #1: the translation of BcjArmInstance has no method 'Feed' of 1 arguments |
-| `compression/bcj-arm64.js` | 3 / 3 | 3 / 3 pass | 0 / 3 pass; BCJ ARM64 #1: the translation of BcjArm64Instance has no method 'Feed' of 1 arguments |
+| `compression/bcj-arm-thumb.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
+| `compression/bcj-arm.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
+| `compression/bcj-arm64.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
 | `compression/bcj-ia64.js` | 2 / 2 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
-| `compression/bcj-powerpc.js` | 2 / 2 | 2 / 2 pass | 0 / 2 pass; BCJ PowerPC #1: the translation of BcjPowerPcInstance has no method 'Feed' of 1 arguments |
-| `compression/bcj-riscv.js` | 5 / 5 | 5 / 5 pass | 0 / 5 pass; BCJ RISC-V #1: the translation of BcjRiscVInstance has no method 'Feed' of 1 arguments |
-| `compression/bcj-sparc.js` | 2 / 2 | 2 / 2 pass | 0 / 2 pass; BCJ SPARC #1: the translation of BcjSparcInstance has no method 'Feed' of 1 arguments |
-| `compression/bcj-x86.js` | 3 / 3 | 3 / 3 pass | 0 / 3 pass; BCJ x86 #1: the translation of BcjX86Instance has no method 'Feed' of 1 arguments |
+| `compression/bcj-powerpc.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
+| `compression/bcj-riscv.js` | 5 / 5 | 5 / 5 pass | 5 / 5 pass |
+| `compression/bcj-sparc.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
+| `compression/bcj-x86.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
 | `compression/bcm.js` | 6 / 6 | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } |
 | `compression/bpe.js` | 3 / 3 | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet |
 | `compression/brieflz.js` | 8 / 8 | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } |
@@ -450,10 +450,10 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/delta-filter.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
 | `compression/delta.js` | 3 / 3 | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet |
 | `compression/density.js` | 6 / 6 | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet |
-| `compression/dmc.js` | 3 / 3 | 3 / 3 pass | 0 / 3 pass; DMC #1: the translation of DmcInstance has no method 'Feed' of 1 arguments |
+| `compression/dmc.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
 | `compression/dna-compression.js` | 4 / 4 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
 | `compression/doublespace.js` | 5 / 5 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
-| `compression/dpcm.js` | 4 / 4 | 4 / 4 pass | 0 / 4 pass; DPCM #1: the translation of DpcmInstance has no method 'Feed' of 1 arguments |
+| `compression/dpcm.js` | 4 / 4 | 4 / 4 pass | 4 / 4 pass |
 | `compression/drivespace.js` | 5 / 5 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `compression/ds-lz77-doublespace.js` | 7 / 7 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `compression/ds-lz77.js` | 3 / 3 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
@@ -474,7 +474,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `compression/lz4-frame.js` | 7 / 7 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `compression/lz4.js` | 5 / 5 | refused: PLY1102: 'int32 where uint16 is expected' is not supported yet | refused: PLY1102: 'int32 where uint16 is expected' is not supported yet |
 | `compression/lz77-optimal.js` | 7 / 7 | refused: PLY1102: 'Infinity' is not supported yet | refused: PLY1102: 'Infinity' is not supported yet |
-| `compression/lz77.js` | 5 / 5 | 5 / 5 pass | 0 / 5 pass; LZ77 #1: the translation of Lz77Instance has no method 'Feed' of 1 arguments |
+| `compression/lz77.js` | 5 / 5 | 5 / 5 pass | 5 / 5 pass |
 | `compression/lz78.js` | 7 / 7 | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet |
 | `compression/lzap.js` | 7 / 7 | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet |
 | `compression/lzav.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } | refused: PLY1105: 'test' holds both { text, uri, input, expected } and { text, uri, input } |
@@ -552,10 +552,10 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `crypto/camelliawrappad.js` | 2 / 2 | refused: PLY1102: 'an assignment inside an expression' is not supported yet | refused: PLY1102: 'an assignment inside an expression' is not supported yet |
 | `crypto/cryptoprowrap.js` | 1 / 1 | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8[] is expected' is not supported yet |
 | `crypto/desedewrap.js` | 1 / 1 | refused: PLY1102: 'a call of temp2.slice().reverse' is not supported yet | refused: PLY1102: 'a call of temp2.slice().reverse' is not supported yet |
-| `crypto/gost28147wrap.js` | 1 / 1 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `crypto/gost28147wrap.js` | 1 / 1 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `crypto/kalynawrap.js` | 4 / 4 | refused: PLY1105: 'test' holds both { text, uri, key, blockSize, input, expected } and { text, uri, key, blockSize, input } | refused: PLY1105: 'test' holds both { text, uri, key, blockSize, input, expected } and { text, uri, key, blockSize, input } |
 | `crypto/rfc3211wrap.js` | 2 / 2 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
-| `crypto/seedwrap.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `crypto/seedwrap.js` | 3 / 3 | refused: PLY1102: 'a call of ConstantTimeCompare with 2 arguments for 3 parameters' is not supported yet | refused: PLY1102: 'a call of ConstantTimeCompare with 2 arguments for 3 parameters' is not supported yet |
 | `crypto/seedwrappad.js` | 2 / 2 | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet |
 | `ecc/2d-parity.js` | 4 / 4 | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint32 list where uint8 list is expected' is not supported yet |
 | `ecc/alamouti-code.js` | 8 / 8 | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet | refused: PLY1102: 'float64 list where int32 list is expected' is not supported yet |
@@ -619,7 +619,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `ecc/reed-solomon.js` | 3 / 3 | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint32[] where uint8[] is expected' is not supported yet |
 | `ecc/repeat-accumulate-code.js` | 5 / 5 | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet | refused: PLY1102: 'float64[] where int32[] is expected' is not supported yet |
 | `ecc/repetition-code.js` | 4 / 4 | refused: PLY1102: 'a call of console.log' is not supported yet | refused: PLY1102: 'a call of console.log' is not supported yet |
-| `ecc/repetition.js` | 4 / 4 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `ecc/repetition.js` | 4 / 4 | 4 / 4 pass | 4 / 4 pass |
 | `ecc/secded.js` | 4 / 4 | refused: PLY1102: 'a destructuring declaration' is not supported yet | refused: PLY1102: 'a destructuring declaration' is not supported yet |
 | `ecc/simplex-code.js` | 4 / 4 | refused: PLY1102: 'uint8[] where uint32[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint32[] is expected' is not supported yet |
 | `ecc/single-parity-check.js` | 4 / 4 | refused: PLY1102: 'a call of console.warn' is not supported yet | refused: PLY1102: 'a call of console.warn' is not supported yet |
@@ -694,10 +694,10 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `hash/lsh.js` | 20 / 20 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
 | `hash/luffa.js` | 20 / 20 | refused: PLY1102: 'an array of the length uint32[]' is not supported yet | refused: PLY1102: 'an array of the length uint32[]' is not supported yet |
 | `hash/md.js` | 13 / 13 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `hash/mdc2.js` | 2 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `hash/mdc2.js` | 2 / 2 | refused: PLY1102: 'this.h.concat of a list' is not supported yet | refused: PLY1102: 'this.h.concat of a list' is not supported yet |
 | `hash/murmurhash3.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `hash/panama.js` | 12 / 12 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `hash/parallelhash.js` | 8 / 8 | refused: PLY1105: 'test' holds both { text, uri, input, blockSize, customization, outputSize, expected } and { text, uri, input, blockSize, customization, outputSize, xofMode, expected } | refused: PLY1105: 'test' holds both { text, uri, input, blockSize, customization, outputSize, expected } and { text, uri, input, blockSize, customization, outputSize, xofMode, expected } |
+| `hash/parallelhash.js` | 8 / 8 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `hash/photon-beetle-hash.js` | 7 / 7 | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet |
 | `hash/radiogatun.js` | 3 / 3 | refused: PLY1102: 'an assignment inside an expression' is not supported yet | refused: PLY1102: 'an assignment inside an expression' is not supported yet |
 | `hash/ripemd.js` | 23 / 23 | refused: PLY1102: 'an array of the length uint8[]' is not supported yet | refused: PLY1102: 'an array of the length uint8[]' is not supported yet |
@@ -725,20 +725,20 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `kdf/balloon.js` | 9 / 9 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `kdf/bcrypt-pbkdf.js` | 7 / 7 | refused: PLY1102: 'a call of salt.concat' is not supported yet | refused: PLY1102: 'a call of salt.concat' is not supported yet |
 | `kdf/bcrypt.js` | 15 / 15 | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet | refused: PLY1102: 'charAt of an operand with an effect, which its translation reads twice' is not supported yet |
-| `kdf/concat-kdf.js` | 6 / 6 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `kdf/hkdf.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `kdf/kdf1.js` | 10 / 10 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `kdf/kdf2.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `kdf/concat-kdf.js` | 6 / 6 | refused: PLY1102: 'a call of counterBytes.concat(sharedSecret).concat' is not supported yet | refused: PLY1102: 'a call of counterBytes.concat(sharedSecret).concat' is not supported yet |
+| `kdf/hkdf.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| `kdf/kdf1.js` | 10 / 10 | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet |
+| `kdf/kdf2.js` | 3 / 3 | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint8[] is expected' is not supported yet |
 | `kdf/pbkdf1.js` | 11 / 11 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `kdf/pbkdf2.js` | 8 / 8 | refused: PLY1105: 'test' holds both { text, uri, input, salt, iterations, outputSize, expected } and { text, uri, input, salt, hashFunction, iterations, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, salt, iterations, outputSize, expected } and { text, uri, input, salt, hashFunction, iterations, outputSize, expected } |
 | `kdf/scrypt.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `kdf/sp800-108-counter.js` | 10 / 10 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `kdf/sp800-108-feedback.js` | 6 / 6 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `kdf/sp800-108-pipeline.js` | 6 / 6 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `kdf/sp800-56a.js` | 15 / 15 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `kdf/sp800-56a.js` | 15 / 15 | refused: PLY1102: '&& on uint8[] and boolean' is not supported yet | refused: PLY1102: '&& on uint8[] and boolean' is not supported yet |
 | `kdf/sp800-56c.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `kdf/tls-prf.js` | 18 / 18 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
-| `kdf/x963kdf.js` | 7 / 7 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `kdf/x963kdf.js` | 7 / 7 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `mac/blake2bmac.js` | 9 / 9 | refused: PLY1102: 'BigInt of string that is no proven integer' is not supported yet | refused: PLY1102: 'BigInt of string that is no proven integer' is not supported yet |
 | `mac/blake3mac.js` | 9 / 9 | refused: PLY1105: 'test' holds both { text, uri, input, key, expected } and { text, uri, input, key, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, key, expected } and { text, uri, input, key, outputSize, expected } |
 | `mac/cbcmac.js` | 4 / 4 | refused: PLY1105: 'test' holds both { text, uri, input, key, macSize, expected } and { text, uri, input, key, iv, macSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, key, macSize, expected } and { text, uri, input, key, iv, macSize, expected } |
@@ -746,7 +746,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `mac/cmac.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `mac/dmac.js` | 1 / 1 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `mac/dstu7624mac.js` | 1 / 1 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
-| `mac/f9.js` | 2 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `mac/f9.js` | 2 / 2 | refused: PLY1102: 'int32 where uint16 is expected' is not supported yet | refused: PLY1102: 'int32 where uint16 is expected' is not supported yet |
 | `mac/gmac.js` | 5 / 5 | refused: PLY1102: 'BigInt of number that is no proven integer' is not supported yet | refused: PLY1102: 'BigInt of number that is no proven integer' is not supported yet |
 | `mac/gost28147mac.js` | 1 / 1 | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet |
 | `mac/hmac-sha256.js` | 6 / 6 | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet |
@@ -761,145 +761,145 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `mac/skeinmac512.js` | 9 / 9 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
 | `mac/ttmac.js` | 8 / 8 | refused: PLY1102: 'the value of this.buffer.splice(0, BLOCK_SIZE)' is not supported yet | refused: PLY1102: 'the value of this.buffer.splice(0, BLOCK_SIZE)' is not supported yet |
 | `mac/vmac.js` | 16 / 16 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
-| `mac/vmpcmac.js` | 1 / 1 | refused: PLY1102: 'Array.isArray of uint8[], which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[], which JSDoc may have meant as an Array' is not supported yet |
-| `mac/x919-mac.js` | 6 / 6 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `mac/vmpcmac.js` | 1 / 1 | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet | refused: PLY1102: 'Array.from with 2 arguments' is not supported yet |
+| `mac/x919-mac.js` | 6 / 6 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `mac/xcbc.js` | 5 / 5 | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet | refused: PLY1102: 'uint8 list list where uint8[] list is expected' is not supported yet |
 | `mac/zuc128mac.js` | 4 / 4 | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet |
-| `modes/cbc.js` | 0 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `modes/cbc.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/ccm.js` | 0 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
-| `modes/cfb.js` | 0 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `modes/cmc.js` | 0 / 1 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `modes/ctr.js` | 0 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `modes/cts.js` | 0 / 6 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `modes/cfb.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TestCase.ctor') |
+| `modes/cmc.js` | 0 / 1 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
+| `modes/ctr.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TestCase.ctor') |
+| `modes/cts.js` | 0 / 6 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `modes/eax.js` | 0 / 5 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
-| `modes/ecb.js` | 0 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `modes/ecb.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/ede.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/eee.js` | 0 / 3 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/eme.js` | 0 / 1 | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet | refused: PLY1102: 'uint32 where int32 is expected' is not supported yet |
-| `modes/f8.js` | 0 / 1 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `modes/f8.js` | 0 / 1 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `modes/ffx.js` | 0 / 5 | refused: PLY1103: the result of 'value * radix + BigInt(numerals[i])' has no bounded type | refused: PLY1103: the result of 'value * radix + BigInt(numerals[i])' has no bounded type |
 | `modes/fpe.js` | 0 / 5 | refused: PLY1102: 'string list where string[] is expected' is not supported yet | refused: PLY1102: 'string list where string[] is expected' is not supported yet |
 | `modes/gcm-siv.js` | 0 / 8 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
 | `modes/gcm.js` | 0 / 5 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
-| `modes/ige.js` | 0 / 4 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `modes/ige.js` | 0 / 4 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/kw.js` | 0 / 6 | refused: PLY1102: 'A.concat of a list' is not supported yet | refused: PLY1102: 'A.concat of a list' is not supported yet |
 | `modes/kwp.js` | 0 / 2 | refused: PLY1102: 'concat of uint8[] with a list of number' is not supported yet | refused: PLY1102: 'concat of uint8[] with a list of number' is not supported yet |
 | `modes/lrw.js` | 0 / 7 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `modes/ocb.js` | 0 / 9 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `modes/ofb.js` | 0 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `modes/pcbc.js` | 0 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `modes/ocb.js` | 0 / 9 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
+| `modes/ofb.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'Null' cannot be expressed in Rust profile 'rust2024' (in the function 'TestCase.ctor') |
+| `modes/pcbc.js` | 0 / 2 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
 | `modes/siv.js` | 0 / 2 | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet | refused: PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet |
 | `modes/xex.js` | 0 / 1 | translated; no known-answer test a translation can be checked on | refused: PLY1550: 'an array of the form FieldLoad' cannot be expressed in Rust profile 'rust2024' (in the function 'IBlockCipherInstance.get_key') |
-| `modes/xts.js` | 0 / 5 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `padding/ansi-x923.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `padding/bit-padding.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `modes/xts.js` | 0 / 5 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
+| `padding/ansi-x923.js` | 3 / 3 | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where float64 list is expected' is not supported yet |
+| `padding/bit-padding.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `padding/iso10126.js` | 1 / 1 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
-| `padding/iso7816-4.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `padding/no-padding.js` | 2 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `padding/oaep.js` | 1 / 1 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `padding/iso7816-4.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `padding/no-padding.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `padding/oaep.js` | 1 / 1 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `padding/oneandzeros.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `padding/pkcs.js` | 8 / 8 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `padding/pss.js` | 2 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `padding/pkcs.js` | 8 / 8 | 8 / 8 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
+| `padding/pss.js` | 2 / 2 | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet | refused: PLY1102: 'uint8 list where uint32 list is expected' is not supported yet |
 | `padding/random.js` | 1 / 1 | refused: PLY1102: 'new RangeError' is not supported yet | refused: PLY1102: 'new RangeError' is not supported yet |
-| `padding/zero.js` | 3 / 3 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `padding/zero.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `permutation/simpira-v2.js` | 6 / 6 | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet | refused: PLY1102: 'int32 where uint8 is expected' is not supported yet |
-| `pqc/ml-kem.js` | 2 / 2 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
-| `random/acrng.js` | 6 / 6 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `pqc/ml-kem.js` | 2 / 2 | refused: PLY1102: 'ML_KEM_512' is not supported yet | refused: PLY1102: 'ML_KEM_512' is not supported yet |
+| `random/acrng.js` | 6 / 6 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/ars.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint32[] is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint32[] is expected' is not supported yet |
-| `random/biski64.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/blum-micali.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/blumblumshub.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/chacha.js` | 8 / 8 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/biski64.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/blum-micali.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/blumblumshub.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/chacha.js` | 8 / 8 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/cmwc.js` | 5 / 5 | refused: PLY1105: '_carry' holds both bigint and number | refused: PLY1105: '_carry' holds both bigint and number |
-| `random/combined-lcg.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/combined-lcg.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/dsfmt.js` | 3 / 3 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize } and { text, uri, input, seed, skipBytes, outputSize } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize } and { text, uri, input, seed, skipBytes, outputSize } |
-| `random/fcsr.js` | 7 / 7 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/fortuna.js` | 2 / 2 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/gfsr.js` | 6 / 6 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/icg.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/isaac.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/jsf.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/fcsr.js` | 7 / 7 | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet |
+| `random/fortuna.js` | 2 / 2 | refused: PLY1105: 'data' holds both a list of number and uint8[] | refused: PLY1105: 'data' holds both a list of number and uint8[] |
+| `random/gfsr.js` | 6 / 6 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/icg.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/isaac.js` | 4 / 4 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
+| `random/jsf.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/kiss.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } |
 | `random/knuth-b.js` | 3 / 3 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, count, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, count, outputSize, expected } |
-| `random/lagged-fibonacci.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/lagged-fibonacci.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/lcg.js` | 4 / 4 | refused: PLY1105: 'test' holds both { text, uri, input, seed, multiplier, increment, modulo, outputSize, expected } and { text, uri, input, seed, multiplier, increment, modulo, count, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, multiplier, increment, modulo, outputSize, expected } and { text, uri, input, seed, multiplier, increment, modulo, count, outputSize, expected } |
 | `random/lehmer.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, count, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, count, outputSize, expected } |
 | `random/lehmer128.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, state, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, state, outputSize, expected } |
 | `random/lehmer64.js` | 4 / 4 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, state, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, state, outputSize, expected } |
-| `random/lfib4.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/lfsr.js` | 7 / 7 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/lfib4.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/lfsr.js` | 7 / 7 | refused: PLY1102: 'concat of uint8[] with uint8[] or null' is not supported yet | refused: PLY1102: 'concat of uint8[] with uint8[] or null' is not supported yet |
 | `random/lfsr113.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } |
 | `random/lfsr258.js` | 6 / 6 | refused: PLY1105: '_z0' holds both bigint and number | refused: PLY1105: '_z0' holds both bigint and number |
 | `random/lfsr88.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } |
-| `random/mersenne-twister-64.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/mersenne-twister.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/middle-square.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/mixmax.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/mersenne-twister-64.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/mersenne-twister.js` | 3 / 3 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/middle-square.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/mixmax.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/mlcg.js` | 4 / 4 | refused: PLY1105: 'test' holds both { text, uri, input, seed, multiplier, modulo, outputSize, expected } and { text, uri, input, seed, multiplier, modulo, count, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, multiplier, modulo, outputSize, expected } and { text, uri, input, seed, multiplier, modulo, count, outputSize, expected } |
-| `random/mrg32k3a.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/msws.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/mulberry32.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/mrg32k3a.js` | 3 / 3 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/msws.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/mulberry32.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/mwc.js` | 6 / 6 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, multiplier, expected } and { text, uri, input, seed, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, multiplier, expected } and { text, uri, input, seed, outputSize, expected } |
-| `random/mwc256.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/mwc64x.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/mwc256.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/mwc64x.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftRn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftRn' has no supported JSDoc type |
 | `random/pcg-rxs-m-xs.js` | 2 / 2 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, sequence, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, sequence, outputSize, expected } |
-| `random/pcg-xsh-rs.js` | 2 / 2 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/pcg-xsl-rr.js` | 1 / 1 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/pcg-xsh-rs.js` | 2 / 2 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/pcg-xsl-rr.js` | 1 / 1 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/pcg.js` | 1 / 1 | refused: PLY1105: '_state' holds both bigint and number | refused: PLY1105: '_state' holds both bigint and number |
-| `random/pcg64-dxsm.js` | 1 / 1 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/pcg64-dxsm.js` | 1 / 1 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/philox.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/ran0.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, count, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, count, outputSize, expected } |
-| `random/ran1.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/ran2.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/ran3.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/ranlux.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/ranlux24.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/ran1.js` | 4 / 4 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/ran2.js` | 4 / 4 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/ran3.js` | 4 / 4 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/ranlux.js` | 4 / 4 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/ranlux24.js` | 4 / 4 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/ranlux48.js` | 4 / 4 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, skipBytes, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, skipBytes, outputSize, expected } |
 | `random/ranshi.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } |
-| `random/romu.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/romuduo.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/romumono.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/romuquad.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/romu.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/romuduo.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/romumono.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/romuquad.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
 | `random/self-shrinking-generator.js` | 5 / 5 | refused: PLY1105: '_state' holds both bigint and uint8[] | refused: PLY1105: '_state' holds both bigint and uint8[] |
-| `random/sfc.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/sfc.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/sfc64.js` | 6 / 6 | refused: PLY1105: 'test' holds both { text, uri, input, seed, skip, outputSize, expected } and { text, uri, input, seed, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, skip, outputSize, expected } and { text, uri, input, seed, outputSize, expected } |
 | `random/sfmt.js` | 2 / 2 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, skipBytes, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, skipBytes, outputSize, expected } |
-| `random/shioi128.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/shishua.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/splitmix32.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/splitmix64.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/shioi128.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/shishua.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/splitmix32.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/splitmix64.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/squares.js` | 6 / 6 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
-| `random/swb.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/tea-prng.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/swb.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/tea-prng.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftRn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftRn' has no supported JSDoc type |
 | `random/threefry.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
 | `random/tinymt.js` | 3 / 3 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, skipBytes, outputSize, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, skipBytes, outputSize, expected } |
-| `random/well.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/wichmann-hill.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/wyrand.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/well.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/wichmann-hill.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/wyrand.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
 | `random/xor4096.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } |
-| `random/xoroshiro128plus.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xoroshiro128plusplus.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xoroshiro128starstar.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xoroshiro256plusplus.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/xoroshiro128plus.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/xoroshiro128plusplus.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/xoroshiro128starstar.js` | 4 / 4 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/xoroshiro256plusplus.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
 | `random/xoroshiro256starstar.js` | 4 / 4 | refused: PLY1105: '_s0' holds both bigint and number | refused: PLY1105: '_s0' holds both bigint and number |
-| `random/xorshift-plus.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xorshift-star.js` | 6 / 6 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/xorshift-plus.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/xorshift-star.js` | 6 / 6 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/xorshift.js` | 5 / 5 | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } | refused: PLY1105: 'test' holds both { text, uri, input, seed, outputSize, expected } and { text, uri, input, seed, outputSize, skip, expected } |
-| `random/xorshift1024star.js` | 6 / 6 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xorshift32.js` | 6 / 6 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xorshift64.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xorwow.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xoshiro-plusplus.js` | 7 / 7 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xoshiro128starstar.js` | 4 / 4 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xoshiro256plus.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xoshiro256starstar.js` | 3 / 3 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
-| `random/xxhash32.js` | 5 / 5 | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet | refused: PLY1102: 'Array.isArray of uint8[] or null, which JSDoc may have meant as an Array' is not supported yet |
+| `random/xorshift1024star.js` | 6 / 6 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/xorshift32.js` | 6 / 6 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/xorshift64.js` | 5 / 5 | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'ShiftLn' has no supported JSDoc type |
+| `random/xorwow.js` | 4 / 4 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
+| `random/xoshiro-plusplus.js` | 7 / 7 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/xoshiro128starstar.js` | 4 / 4 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
+| `random/xoshiro256plus.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/xoshiro256starstar.js` | 3 / 3 | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type | refused: PLY1101: parameter 'value' of 'RotL64n' has no supported JSDoc type |
+| `random/xxhash32.js` | 5 / 5 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
 | `random/yarrow.js` | 1 / 1 | refused: PLY1102: 'a call of this.pools[current].push' is not supported yet | refused: PLY1102: 'a call of this.pools[current].push' is not supported yet |
 | `special/3way.js` | 2 / 2 | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'int32[] where uint8 list is expected' is not supported yet |
 | `special/aes-siv.js` | 2 / 2 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
 | `special/fiat-shamir.js` | 1 / 1 | refused: PLY1102: 'null' is not supported yet | refused: PLY1102: 'null' is not supported yet |
-| `special/fish.js` | 3 / 3 | 3 / 3 pass | 0 / 3 pass; FISH Stream Cipher #1: the translation of FishAlgorithmInstance has no property 'key' to set |
-| `special/gimli.js` | 2 / 2 | 2 / 2 pass | 0 / 2 pass; Gimli #1: the translation of GimliAlgorithmInstance has no method 'Feed' of 1 arguments |
+| `special/fish.js` | 3 / 3 | 3 / 3 pass | 3 / 3 pass |
+| `special/gimli.js` | 2 / 2 | 2 / 2 pass | 2 / 2 pass |
 | `special/hotp.js` | 5 / 5 | refused: PLY1105: '_counter' holds both number and bigint | refused: PLY1105: '_counter' holds both number and bigint |
 | `special/rc2wrap.js` | 1 / 1 | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet | refused: PLY1102: 'typeof of require, whose kind is not known' is not supported yet |
 | `special/shamir-secret-sharing.js` | 2 / 2 | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet | refused: PLY1102: 'int32 list where float64 list is expected' is not supported yet |
@@ -924,7 +924,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `stream/darkcrypt-edon80.js` | 3 / 3 | refused: PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } | refused: PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } |
 | `stream/darkcrypt-ffcsr.js` | 3 / 3 | refused: PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } | refused: PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } |
 | `stream/darkcrypt-fubuki.js` | 3 / 3 | refused: PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } | refused: PLY1105: 'test' holds both { text, uri, key, iv, input, expected } and { text, uri, input, key, iv, expected } |
-| `stream/darkcrypt-hermes.js` | 3 / 3 | refused: PLY1102: '>>> on bigint and number' is not supported yet | refused: PLY1102: '>>> on bigint and number' is not supported yet |
+| `stream/darkcrypt-hermes.js` | 3 / 3 | refused: PLY1102: 'float64 where int32 is expected' is not supported yet | refused: PLY1102: 'float64 where int32 is expected' is not supported yet |
 | `stream/darkcrypt-isaac.js` | 2 / 2 | 2 / 2 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/darkcrypt-konton.js` | 2 / 2 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `stream/darkcrypt-lex2.js` | 3 / 3 | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet | refused: PLY1102: 'uint8[] where uint8 list is expected' is not supported yet |
@@ -973,7 +973,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `stream/miller.js` | 1 / 1 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `stream/morus.js` | 2 / 2 | refused: PLY1102: 'int32[] where uint32[] is expected' is not supported yet | refused: PLY1102: 'int32[] where uint32[] is expected' is not supported yet |
 | `stream/mugi.js` | 1 / 1 | 1 / 1 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
-| `stream/norx.js` | 4 / 4 | refused: PLY1102: 'a property added outside the constructor' is not supported yet | refused: PLY1102: 'a property added outside the constructor' is not supported yet |
+| `stream/norx.js` | 4 / 4 | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet | refused: PLY1102: 'int32 where uint32 is expected' is not supported yet |
 | `stream/phelix-simple.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/pike.js` | 4 / 4 | 4 / 4 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') |
 | `stream/pomaranch.js` | 4 / 4 | 4 / 4 pass | does not build: E0716: temporary value dropped while borrowed |
