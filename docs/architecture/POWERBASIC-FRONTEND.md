@@ -54,7 +54,8 @@ characters before the first NUL of what is stored into it, at most n - 1 of them
 length and `SIZEOF` is n. `HEX$`, `OCT$` and `BIN$` take the low 32 bits of their number and show a
 value from -32768 to -1 at sixteen bits, as PB-Compiler's runtime does: `HEX$(-1&)` is `FFFF`. A
 comparison with a `DWORD` runs unsigned on 32 bits unless the other side is a `QUAD`, a real or the
-result of arithmetic, which the x87 holds: `4000000000 > l&` is false for `l& = -1`.
+result of arithmetic, which the x87 holds: `4000000000 > l&` is false for `l& = -1`. `SHIFT RIGHT` is
+logical, `ROTATE` moves the bits of the variable's own width.
 
 The IR's structs hold no strings, so a `TYPE` record is one variable per field, an array of records
 one array per field, and a record parameter one parameter per field; assignment and `SWAP` copy field

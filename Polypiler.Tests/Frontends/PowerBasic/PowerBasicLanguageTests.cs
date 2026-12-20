@@ -80,8 +80,8 @@ public sealed class PowerBasicLanguageTests {
     // SWAP, INCR, DECR, SHIFT, ROTATE, MID$ =.
     new object[] { "a$ = \"x\" : b$ = \"y\" : SWAP a$, b$ : PRINT a$; b$\nDIM v(1) : v(0) = 1 : v(1) = 2 : SWAP v(0), v(1) : PRINT v(0); v(1)\n", "yx\n 2  1 \n" },
     new object[] { "x! = 1.5 : INCR x! : DECR x!, .5 : PRINT x!\nDIM b AS BYTE : DECR b : PRINT b\n", " 2 \n 255 \n" },
-    new object[] { "DIM b AS BYTE, w AS WORD, d AS DWORD, l AS LONG, q AS QUAD\nb = 129 : ROTATE LEFT b, 1 : w = 1 : ROTATE RIGHT w, 1 : d = 1 : ROTATE RIGHT d, 1 : l = -8 : SHIFT RIGHT l, 1 : q = 1 : ROTATE RIGHT q, 1\nPRINT b; w; d; l; q\n", " 3  32768  2147483648 -4 -9223372036854775808 \n" },
-    new object[] { "DIM b AS BYTE : b = 255 : SHIFT RIGHT b, 4 : PRINT b\ni% = -1 : SHIFT RIGHT i%, 1 : PRINT i%\nDIM v(2) AS INTEGER : v(1) = 3 : SHIFT LEFT v(1), 2 : PRINT v(1)\n", " 15 \n-1 \n 12 \n" },
+    new object[] { "DIM b AS BYTE, w AS WORD, d AS DWORD, l AS LONG, q AS QUAD\nb = 129 : ROTATE LEFT b, 1 : w = 1 : ROTATE RIGHT w, 1 : d = 1 : ROTATE RIGHT d, 1 : l = -8 : SHIFT RIGHT l, 1 : q = 1 : ROTATE RIGHT q, 1\nPRINT b; w; d; l; q\n", " 3  32768  2147483648  2147483644 -9223372036854775808 \n" },
+    new object[] { "DIM b AS BYTE : b = 255 : SHIFT RIGHT b, 4 : PRINT b\ni% = -1 : SHIFT RIGHT i%, 1 : PRINT i%\nDIM v(2) AS INTEGER : v(1) = 3 : SHIFT LEFT v(1), 2 : PRINT v(1)\nz& = &H80000000 : SHIFT RIGHT z&, 4 : PRINT z&\nm% = -2 : SHIFT RIGHT m%, 20 : PRINT m%\nk% = -2 : SHIFT RIGHT k%, 0 : PRINT k%\nq&& = -8 : SHIFT RIGHT q&&, 60 : PRINT q&&\n", " 15 \n 32767 \n 12 \n 134217728 \n 0 \n-2 \n 15 \n" },
     new object[] { "s$ = \"hello\" : MID$(s$, 1) = \"J\" : PRINT s$\nMID$(s$, 4, 9) = \"pXYZ\" : PRINT s$\nMID$(s$, 0) = \"q\" : PRINT s$\nDIM a$(1) : a$(1) = \"abc\" : MID$(a$(1), 2, 1) = \"_\" : PRINT a$(1)\n", "Jello\nJelpX\nqelpX\na_c\n" },
     // Procedures.
     new object[] { "DECLARE FUNCTION f (a, b)\nPRINT f(1, 2)\nFUNCTION f (a, b)\nf = a * 10 + b\nEND FUNCTION\n", " 12 \n" },

@@ -546,13 +546,17 @@ internal sealed partial class PbLowerer {
     var count = this.Index(shift.Count);
     var value = new PbValue(place.Load(), type);
     IrExpr result;
-    if (!shift.Rotate) {
-      var wide = IsNarrow(type) ? IrType.I32 : IrType.I64;
-      result = new IrBinary(shift.Left ? IrBinaryOp.ShiftLeft : IrBinaryOp.ShiftRight, Widen(value, wide), count);
+    var bits = type.Ir.Bits;
+    var unsigned = bits switch { 8 => IrType.U8, 16 => IrType.U16, 32 => IrType.U32, _ => IrType.I64 };
+    // the bits of the variable as an unsigned number, which SHIFT RIGHT and ROTATE move
+    var pattern = Widen(new(type.Ir == unsigned ? value.Expr : new IrConvert(unsigned, value.Expr), type), IrType.I64);
+    if (shift.Left && !shift.Rotate) {
+      result = new IrBinary(IrBinaryOp.ShiftLeft, Widen(value, IsNarrow(type) ? IrType.I32 : IrType.I64), count);
+    } else if (!shift.Rotate) {
+      // SHIFT RIGHT is logical whatever the variable's sign, as PowerBASIC's SHR is
+      // (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Ir/IrLowering.cs, LowerShift; LGPL-3.0-or-later)
+      result = new IrBinary(IrBinaryOp.ShiftRightLogical, pattern, count);
     } else {
-      var bits = type.Ir.Bits;
-      var unsigned = bits switch { 8 => IrType.U8, 16 => IrType.U16, 32 => IrType.U32, _ => IrType.I64 };
-      var pattern = Widen(new(type.Ir == unsigned ? value.Expr : new IrConvert(unsigned, value.Expr), type), IrType.I64);
       var amount = new IrBinary(IrBinaryOp.Remainder, count, Int32(bits));
       var back = new IrBinary(IrBinaryOp.Subtract, Int32(bits), amount);
       var (first, second) = shift.Left ? (amount, (IrExpr)back) : (back, amount);
