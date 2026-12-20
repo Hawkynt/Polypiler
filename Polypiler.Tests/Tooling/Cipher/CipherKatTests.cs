@@ -205,8 +205,8 @@ public sealed class CipherKatTests {
 
   [Test]
   public void TargetWithoutATestProject_IsTranslatedAndNotRun() {
-    var result = this.Harness(new FakeRunner(), ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [new KatTarget("python", "python", null)]).Targets[0];
-    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for python yet")));
+    var result = this.Harness(new FakeRunner(), ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [new KatTarget("go", "go", null)]).Targets[0];
+    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for go yet")));
   }
 
   /// <summary>Test design 3 and 4: one vector passes, an altered one fails with its first differing byte, one that never ran fails too.</summary>
