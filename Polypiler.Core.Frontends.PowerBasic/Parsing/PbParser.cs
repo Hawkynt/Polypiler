@@ -72,7 +72,7 @@ internal sealed partial class PbParser {
     "OPEN", "CLOSE", "KILL", "INPUT", "LINE", "WRITE", "GET", "PUT", "GET$", "PUT$", "SEEK", "LOCK", "UNLOCK", "FIELD", "LSET", "RSET", "RESET",
     "NAME", "CHDIR", "MKDIR", "RMDIR", "CHDRIVE", "FILES", "LOCATE", "COLOR", "CLS", "BEEP", "SOUND", "PLAY", "SCREEN", "PSET",
     "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKE", "POKEI", "POKEL",
-    "POKE$", "OUT", "WAIT", "BLOAD", "BSAVE", "RESUME", "ERROR", "ERRCLEAR", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
+    "POKE$", "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
     "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "REG", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL", "UNION",
     "CLEAR", "TRON", "TROFF", "MOUSE"
   };

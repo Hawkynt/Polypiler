@@ -200,6 +200,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
     this.FindGlobals(main, procedures);
     this._usesFiles = OpensFiles(statements);
+    this._traps = HandlesErrors(statements);
     this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn);
     this._main.Declare(main);
     this.CollectData(statements);
@@ -421,7 +422,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (!NeedsMachine(body))
       lowered.AddRange(this.CloseAll());
     this._main.Prologue.AddRange(this._mainPrologue);
-    return this._main.Function(name, true, IrType.Void, [], lowered);
+    return this._main.Function(name, true, IrType.Void, [], this.Unhandled(lowered));
   }
 
   private IrFunction LowerProcedure(PbSignature signature) {

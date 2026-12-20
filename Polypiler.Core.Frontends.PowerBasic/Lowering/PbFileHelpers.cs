@@ -22,12 +22,24 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 internal static class PbFileHelpers {
 
   public const string Source = """
-    ' An error the program does not handle: the files closed, its number written, the program over
+    ' An error: thrown to a handler in a program that handles errors, else the end of the program
     SUB PlyError(BYVAL n AS LONG)
+      PLYRAISE n
+      PlyFatal n
+    END SUB
+
+    ' An error the program does not handle: the files closed, its number written, the program over
+    SUB PlyFatal(BYVAL n AS LONG)
       PlyCloseAll
       PLYWRITE "Error" + PlyStrInt$(n) + " " + PLYCHAR$(10)
       PLYEXIT 3
     END SUB
+
+    ' ERRCLEAR: ERR, and ERR cleared
+    FUNCTION PlyErrClear%()
+      PlyErrClear% = PLYERR
+      PLYERR = 0
+    END FUNCTION
 
     ' The error of a host operation that failed: 53 for a file that is not there is 76 when its
     ' directory is not there either

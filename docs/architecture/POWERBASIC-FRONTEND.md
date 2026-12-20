@@ -106,10 +106,28 @@ An error the program does not handle writes `Error n` with PowerBASIC's number (
 access denied, 76 path not found) and ends the program with the exit code 3, as PB-Compiler's
 runtime does.
 
+## Errors
+
+`ON ERROR GOTO label` arms a handler, `ON ERROR RESUME NEXT` goes on after a statement that fails,
+`ON ERROR GOTO 0` disarms; each clears `ERR`. `RESUME` and `RESUME 0` run the statement that failed
+again, `RESUME NEXT` the one after it, `RESUME label` goes to the label; each clears `ERR`, and one
+where no error happened is error 20. `ERROR n` raises error `n`, `ERRCLEAR` clears `ERR` and as a
+function answers it first, `ERL` is the last numeric label passed. A body with `ON ERROR` or `RESUME`
+is a state machine in which every statement, also inside blocks and loops, starts a section and
+records it and the section after it; the machine's loop catches what a statement throws. Without a
+handler armed in the procedure the error goes on to its caller, as it does from a procedure without
+`ON ERROR`; what reaches the main program unhandled is written as `Error n` and ends the program with
+the exit code 3. A handler stays armed while it runs, so an error in it goes to it again. In a program
+with `ON ERROR` the runtime's errors throw; in one without, they end the program where they happen. A
+division by zero, an index outside an array and an overflow of the IR are errors 11, 9 and 6; `READ`
+past the last `DATA` item is error 4, and `REDIM PRESERVE` that changes a dimension other than the
+last of an array that has elements is error 9. `$ERROR` metastatements are read and ignored: integer
+arithmetic wraps as without `$ERROR OVERFLOW`.
+
 ## Not imported yet
 
 `FIELD`, devices, keyboard `INPUT`, the screen (`CLS`,
-`COLOR`, `LOCATE`), `ON ERROR`/`RESUME`, `PRINT USING`, `RND`/`TIMER`, inline assembler, `$LINK`
+`COLOR`, `LOCATE`), `PRINT USING`, `RND`/`TIMER`, inline assembler, `$LINK`
 units, `REG`, array parameters, array fields of a `TYPE`, `STATIC` arrays and shared dynamic arrays.
 Each is refused with PLY1201 naming the construct.
 

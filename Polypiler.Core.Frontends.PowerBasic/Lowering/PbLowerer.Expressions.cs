@@ -399,6 +399,8 @@ internal sealed partial class PbLowerer {
       return this.Column;
     if (this._helper && name.Equals("PLYIOSTATUS", StringComparison.OrdinalIgnoreCase))
       return this.IoStatus;
+    if (this._helper && name.Equals("PLYERR", StringComparison.OrdinalIgnoreCase))
+      return this.ErrorCode;
 
     var key = this.KeyOf(scope, name, suffix);
     if (scope.Variables.TryGetValue(key, out var variable))

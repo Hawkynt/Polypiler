@@ -80,6 +80,21 @@ internal sealed record PbReturn(PbAt At) : PbStatement(At);
 /// <summary><c>ON n GOTO l1, l2, …</c> or <c>ON n GOSUB …</c>.</summary>
 internal sealed record PbOnJump(PbExpr Selector, IReadOnlyList<string> Labels, bool GoSub, PbAt At) : PbStatement(At);
 
+/// <summary><c>ON ERROR GOTO label</c>, <c>ON ERROR GOTO 0</c> (<see cref="Label"/> <see langword="null"/>) or <c>ON ERROR RESUME NEXT</c>.</summary>
+internal sealed record PbOnError(string? Label, bool ResumeNext, PbAt At) : PbStatement(At);
+
+/// <summary>Where <c>RESUME</c> goes on: the statement that failed, the one after it, or a label.</summary>
+internal enum PbResumeKind { Same, Next, Label }
+
+/// <summary><c>RESUME</c>, <c>RESUME 0</c>, <c>RESUME NEXT</c> or <c>RESUME label</c>.</summary>
+internal sealed record PbResume(PbResumeKind Kind, string? Label, PbAt At) : PbStatement(At);
+
+/// <summary><c>ERROR n</c>: raises the error of that number.</summary>
+internal sealed record PbRaise(PbExpr Code, PbAt At) : PbStatement(At);
+
+/// <summary><c>ERRCLEAR</c> as a statement: <c>ERR</c> is 0 again.</summary>
+internal sealed record PbErrClear(PbAt At) : PbStatement(At);
+
 /// <summary><c>END</c>, <c>STOP</c> or <c>SYSTEM</c>: the end of the program.</summary>
 internal sealed record PbEnd(PbAt At) : PbStatement(At);
 

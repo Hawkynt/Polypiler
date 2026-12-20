@@ -19,3 +19,8 @@ Feature: PowerBASIC 3.5 programs translate to C#
     Given the PowerBASIC line "FIELD #1, 10 AS A$"
     When it is imported
     Then the import fails with PLY1201 naming "FIELD"
+
+  Scenario: ON ERROR RESUME NEXT goes on after the statement that failed, with its error in ERR
+    Given the PowerBASIC line "ON ERROR RESUME NEXT : ERROR 7 : PRINT ERR; : ERRCLEAR : PRINT ERR"
+    When it is imported and run
+    Then it prints " 7  0"

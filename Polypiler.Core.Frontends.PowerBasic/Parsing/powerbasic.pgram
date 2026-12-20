@@ -87,7 +87,13 @@ Statement[PbStatement]:
     | k='GOSUB' l=&&(LabelRef) { new PbGoSub(l.Text, At(k)) }
     | k='RETURN' ?at_end { new PbReturn(At(k)) }
     | k='RETURN' (?more ANY)* { new PbUnsupported("RETURN label", At(k)) }
-    | k='ON' 'ERROR' (?more ANY)* { new PbUnsupported("ON ERROR", At(k)) }
+    | k='ON' 'ERROR' 'RESUME' &&'NEXT' { new PbOnError(null, true, At(k)) }
+    | k='ON' 'ERROR' &&'GOTO' l=&&(LabelRef) { new PbOnError(l.Text == "0" ? null : l.Text, false, At(k)) }
+    | k='RESUME' ?at_end { new PbResume(PbResumeKind.Same, null, At(k)) }
+    | k='RESUME' 'NEXT' { new PbResume(PbResumeKind.Next, null, At(k)) }
+    | k='RESUME' l=&&(LabelRef) { new PbResume(l.Text == "0" ? PbResumeKind.Same : PbResumeKind.Label, l.Text == "0" ? null : l.Text, At(k)) }
+    | k='ERROR' c=&&(Expression) { new PbRaise(c, At(k)) }
+    | k='ERRCLEAR' { new PbErrClear(At(k)) }
     | k='ON' ?on_jump s=&&(Expression) g=&&(JumpWord) f=&&(LabelRef) r=(',' l=&&(LabelRef) { l })* { OnJump(k, s, g, Gathered(f, r)) }
     | k='ON' t=&&(ANY) (?more ANY)* { new PbUnsupported("ON " + t.Text.ToUpperInvariant(), At(k)) }
     | k=('END' | 'STOP' | 'SYSTEM') ?at_end { new PbEnd(At(k)) }
