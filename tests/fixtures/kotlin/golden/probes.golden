@@ -194,7 +194,8 @@ fun <T> f() { }
 @@@ source
 fun Int.double() = this
 @@@ outcome
-1:8: the extension function 'Int.double' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KName(At: 1:20, Name: "this"), Name: "double", Receiver: KTypeRef(At: 1:5, Name: "Int"))])
 @@@ source
 fun f(vararg x: Int) { }
 @@@ outcome
@@ -237,7 +238,8 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 val x = object { }
 @@@ outcome
-1:9: 'object' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KObjectExpression(At: 1:9), Name: "x")])
 @@@ source
 fun f() = super.toString()
 @@@ outcome
@@ -246,7 +248,11 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f() = try { 1 } catch (e: Exception) { 2 }
 @@@ outcome
-1:11: 'try' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KTry(At: 1:11, Body: KBlock(At: 1:15, Statements: [
+    KExpressionStatement(At: 1:17, Expression: KInteger(At: 1:17, Value: 1))]), Catches: [
+    KCatch(At: 1:21, Body: KBlock(At: 1:42, Statements: [
+      KExpressionStatement(At: 1:44, Expression: KInteger(At: 1:44, Value: 2))]), Name: "e", Type: KTypeRef(At: 1:31, Name: "Exception"))]), Name: "f")])
 @@@ source
 data class Point(val x: Int)
 @@@ outcome
