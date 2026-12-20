@@ -234,7 +234,7 @@ internal sealed partial class PbParser {
 
   private static PbProgram Program(List<List<PbStatement>> lines) => new(Flatten(lines));
 
-  private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables) => new(kind, shared, preserve, variables, At(keyword));
+  private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables, bool @virtual = false) => new(kind, shared, preserve, variables, At(keyword)) { Virtual = @virtual };
 
   private static PbDim DimAt(PbToken keyword, bool shared, PbVariable variable, PbExpr segment) => new(PbDeclareKind.Dim, shared, false, [variable], At(keyword)) { Segment = segment };
 

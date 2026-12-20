@@ -71,8 +71,8 @@ EndStatement[object]: ':' | EOL | &EOF
 Statement[PbStatement]:
     # DIM ... AT lays an array over memory at a segment
     | k='DIM' &((?more !'AT' ANY)* 'AT') ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(Variable) &&'AT' e=&&(Expression) { DimAt(k, s is not null, v, e) }
-    # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see
-    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
+    # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see; VIRTUAL puts it in EMS, which FRE(-11) sees
+    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE')? m='VIRTUAL'? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v, m is not null) }
     | k='REDIM' p='PRESERVE'? v=&&(VariableList) { Dim(k, PbDeclareKind.ReDim, false, p is not null, v) }
     | k='STATIC' v=&&(VariableList) { Dim(k, PbDeclareKind.Static, false, false, v) }
     | k='LOCAL' v=&&(VariableList) { Dim(k, PbDeclareKind.Local, false, false, v) }

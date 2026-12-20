@@ -47,6 +47,9 @@ internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IRe
   /// <summary>The segment of memory <c>DIM ... AT</c> lays the array over, <see langword="null"/> for an array of its own.</summary>
   public PbExpr? Segment { get; init; }
 
+  /// <summary>Whether <c>DIM VIRTUAL</c> puts the arrays in expanded memory.</summary>
+  public bool Virtual { get; init; }
+
 }
 
 /// <summary><c>DEF SEG [= segment]</c>: the segment <c>PEEK</c> and <c>POKE</c> reach, 0 without one.</summary>

@@ -39,6 +39,23 @@ internal static class PbMemoryHelpers {
       IF PLYGHEAP& > 32768 THEN PlyError 7
     END FUNCTION
 
+    ' FRE(-11): the bytes of expanded memory no VIRTUAL array holds, of the 32 MB LIM EMS 4.0 reaches
+    FUNCTION PlyEmsFree&
+      PlyEmsFree& = 33554432 - PLYGEMS&
+    END FUNCTION
+
+    ' a VIRTUAL array takes its n bytes of expanded memory in pages of 16 KB, else error 7
+    SUB PlyEmsTake(BYVAL n AS LONG)
+      n = ((n + 16383) \ 16384) * 16384
+      IF PLYGEMS& + n > 33554432 THEN PlyError 7
+      PLYGEMS& = PLYGEMS& + n
+    END SUB
+
+    ' ERASE and REDIM give back the pages of a VIRTUAL array's n bytes
+    SUB PlyEmsGive(BYVAL n AS LONG)
+      PLYGEMS& = PLYGEMS& - ((n + 16383) \ 16384) * 16384
+    END SUB
+
     FUNCTION PlyPeek%(BYVAL o AS LONG)
       PlyPeek% = PLYMEM?(PlyMemAt&(PLYGSEG&, o))
     END FUNCTION

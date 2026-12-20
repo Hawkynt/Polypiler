@@ -10,7 +10,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The built-in functions the frontend does not import yet: a call of one is refused by name rather than taken for an array.</summary>
   private static readonly HashSet<string> _unimportedFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "INP", "FRE",
+    "INP",
     "ERDEV", "ERDEV$", "STRPTR", "STRSEG", "CODESEG", "FILEATTR", "IOCTL$", "PEN", "PLAY", "POINT", "SCREEN",
     "STICK", "STRIG", "TAB", "SPC", "REPLACE$", "BITS%",
     "LEN.", "ATTRIB", "CURDIR$", "ROUND", "PBVSCREEN", "MKBCD$", "MKFIX$", "CVBCD", "CVFIX", "CVMS", "CVMD", "MKMS$", "MKMD$"
@@ -18,7 +18,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The functions of the run-time library's random numbers, clock, process and cursor.</summary>
   private static readonly HashSet<string> _runtimeFunctions = new(StringComparer.OrdinalIgnoreCase) {
-    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "CSRLIN", "POS", "INSTAT"
+    "RND", "TIMER", "DATE$", "TIME$", "COMMAND$", "CSRLIN", "POS", "INSTAT", "FRE"
   };
 
   /// <summary>The built-in functions the frontend imports, by name and suffix.</summary>

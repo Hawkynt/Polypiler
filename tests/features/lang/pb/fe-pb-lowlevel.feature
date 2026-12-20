@@ -47,6 +47,17 @@ Feature: PowerBASIC low-level constructs
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals UNIONS.expected after removing trailing blanks
 
+  Scenario: A VIRTUAL array takes expanded memory, which FRE(-11) counts
+    Given the PowerBASIC line "e& = FRE(-11) : DIM VIRTUAL v(1 TO 4096) AS LONG : PRINT e& - FRE(-11); FRE(0)"
+    When it is imported and run
+    Then it prints " 16384  32767"
+
+  @EndToEnd
+  Scenario: Memory models translated to C# print what PB-Compiler's build prints
+    Given the program tests/fixtures/powerbasic/lowlevel/MEMMODEL.BAS
+    When it is translated with --from powerbasic --to csharp and the C# program runs
+    Then its standard output equals MEMMODEL.expected after removing trailing blanks
+
   @EndToEnd
   Scenario: A $LINK unit's public function is called
     Given the program tests/fixtures/powerbasic/programs/LINKDEMO.BAS

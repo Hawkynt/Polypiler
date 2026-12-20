@@ -836,6 +836,9 @@ internal sealed partial class PbLowerer {
         throw this.Unsupported(variable.At, "REDIM PRESERVE of an array an element of which the program takes the address of");
       if (variable.Bounds.Count != array.Rank)
         throw this.Unresolved(variable.At, $"the array '{variable.Name}' has {array.Rank} dimension(s), not {variable.Bounds.Count}");
+      var expanded = this._virtualArrays.Contains(array);
+      if (expanded)
+        into.Add(this.Expanded("PlyEmsGive", array));
 
       for (var dimension = 0; dimension < array.Rank; ++dimension) {
         var bound = variable.Bounds[dimension];
@@ -858,6 +861,8 @@ internal sealed partial class PbLowerer {
 
       foreach (var leaf in array.Leaves)
         this.Allocate(leaf, length, dim.Preserve, variable.At, into);
+      if (expanded)
+        into.Add(this.Expanded("PlyEmsTake", array));
     }
   }
 
@@ -909,6 +914,8 @@ internal sealed partial class PbLowerer {
         continue;
       }
       if (array.Variables is { } bounds) {
+        if (this._virtualArrays.Contains(array))
+          into.Add(this.Expanded("PlyEmsGive", array));
         foreach (var leaf in array.Leaves)
           into.Add(leaf.Storage.Store(this.NewStorage(leaf.Element, Int32(0))));
         foreach (var (lower, upper) in bounds) {

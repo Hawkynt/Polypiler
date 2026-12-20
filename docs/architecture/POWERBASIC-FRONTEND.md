@@ -265,8 +265,14 @@ byte, as PB-Compiler compares them, so a field holding a negative zero differs f
 record against a value or a record of another `TYPE` is a type mismatch (PLY1202). `SIZEOF` is the bytes a
 variable, a record or a `TYPE` takes, a dynamic string's handle being 2. `CVI`, `CVL` and the other `CV`
 functions take an optional position, 1 being the first byte and 0 read as 1. Bounds may be written
-`lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC`, `DIM HUGE` and `DIM VIRTUAL` declare the
-array as `DIM` does (`DIM ... AT` lays one over memory, below). The comparison operators may have blanks between their
+`lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC` and `DIM HUGE` declare the
+array as `DIM` does (`DIM ... AT` lays one over memory, below). `DIM VIRTUAL` makes a dynamic array whose
+bytes, in pages of 16 KB, it takes from 32 MB of expanded memory, the most LIM EMS 4.0 reaches: past
+them it is error 7, and `ERASE` and `REDIM` give the pages back. `FRE(-11)`, written so, is the
+expanded memory no `VIRTUAL` array holds; every other `FRE` evaluates its argument and gives 32767, as
+PB-Compiler does, since the frontend keeps no heap of its own a program could measure. PB-Compiler's
+hosted build keeps the pages of an erased array and adds a spare page to each, so a program sees the
+difference only in the exact numbers. The comparison operators may have blanks between their
 two characters (`> =`, `< =`, `< >`). A name with a period whose part before the first period is no record
 is one variable, `Max.X` being a name like `MaxX`.
 
@@ -324,7 +330,7 @@ procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Not imported yet
 
-Devices, event traps, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK` of
+Devices, event traps, the graphics screen (`SCREEN`), inline assembler, `$LINK` of
 object files, `REG`, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 

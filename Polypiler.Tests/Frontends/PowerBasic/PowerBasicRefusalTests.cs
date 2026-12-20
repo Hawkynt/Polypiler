@@ -174,7 +174,7 @@ public sealed class PowerBasicRefusalTests {
     new object[] { "$IF 1 2\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
     new object[] { "$IF\n$ENDIF\n", "PLY1200", "$IF needs a constant expression of equates" },
     new object[] { "PRINT LEN()\n", "PLY1202", "LEN takes 1 argument(s), not 0" },
-    new object[] { "PRINT FRE(0)\n", "PLY1201", "FRE" },
+    new object[] { "PRINT INP(0)\n", "PLY1201", "INP" },
     new object[] { "PRINT MAX(1)\n", "PLY1202", "MAX takes 2 or more arguments, not 1" },
     new object[] { "PRINT MAX$(1, 2)\n", "PLY1202", "MAX$ takes a string" },
     new object[] { "PRINT MIN(\"a\", 2)\n", "PLY1202", "MIN takes a number" },

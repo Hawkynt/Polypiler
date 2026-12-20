@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.Frontends.PowerBasic.Parsing;
 using Polypiler.Core.IR;
 
@@ -54,6 +55,16 @@ internal sealed partial class PbLowerer {
   }
 
   private PbArray? _memory;
+
+  /// <summary>The arrays <c>DIM VIRTUAL</c> puts in expanded memory, the bytes of which <c>FRE(-11)</c> counts.</summary>
+  private readonly HashSet<PbArray> _virtualArrays = [];
+
+  /// <summary>A helper that takes or gives back the expanded memory of a <c>VIRTUAL</c> array as its bounds are now.</summary>
+  private IrStmt Expanded(string helper, PbArray array) {
+    var size = array.Element.Kind == PbKind.String ? 2 : SizeOfField(array.Element);
+    var length = array.Bounds.Select(pair => Length(pair.Lower, pair.Upper)).Aggregate(Multiply);
+    return new IrExprStmt(this.CallHelper(helper, new PbValue(Multiply(length, Int32(size)), PbType.Long)).Expr);
+  }
 
   /// <summary><c>DEF SEG = segment</c>, and <c>DEF SEG</c> alone for segment 0.</summary>
   private void DefSeg(PbDefSeg statement, List<IrStmt> into) {

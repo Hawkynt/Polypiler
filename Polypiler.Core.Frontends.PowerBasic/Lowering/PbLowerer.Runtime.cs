@@ -109,6 +109,16 @@ internal sealed partial class PbLowerer {
       case "CSRLIN" or "INSTAT":
         Arity(0);
         return this.CallHelper(full == "CSRLIN" ? "PlyCsrlin" : "PlyInstat");
+      case "FRE":
+        // FRE(-11) is the expanded memory VIRTUAL arrays leave; every other spelling an advisory 32767, as
+        // PB-Compiler answers it (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+        // Ir/IrLowering.PagedArrays.cs, LowerFre; LGPL-3.0-or-later), the argument still evaluated
+        Arity(1);
+        if (arguments[0] is PbInteger { Value: -11 } or PbUnary { Operator: "-", Operand: PbInteger { Value: 11 } })
+          return this.CallHelper("PlyEmsFree");
+        if (this.Expression(arguments[0]) is { Expr: IrCall advised })
+          this._pending.Add(new IrExprStmt(advised));
+        return new(Int32(32767), PbType.Long);
       case "POS":
         Arity(1);
         if (Number(0) is { Expr: IrCall ignored })
