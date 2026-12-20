@@ -78,7 +78,8 @@ fun f() = g<Int>(1)
 @@@ outcome
 KFile(At: 0:0, Declarations: [
   KFunction(At: 1:1, Expression: KCall(Arguments: [
-    KInteger(At: 1:18, Value: 1)], At: 1:17, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
+    KInteger(At: 1:18, Value: 1)], At: 1:17, Callee: KName(At: 1:11, Name: "g"), TypeArguments: [
+    KTypeRef(At: 1:13, Name: "Int")]), Name: "f")])
 @@@ source
 fun f() = x as Int
 fun g() = y as? String?
