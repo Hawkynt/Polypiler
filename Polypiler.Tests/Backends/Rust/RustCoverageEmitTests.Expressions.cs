@@ -138,6 +138,17 @@ public sealed partial class RustCoverageEmitTests {
     Assert.That(emitted, Does.Contain("fn ply_radix_digits(value: i128, radix: u32, digits: usize, upper: bool) -> Vec<u16> {"), emitted);
   }
 
+  /// <summary>ECMA-262's <c>toFixed</c>, a tie away from zero: <c>ply_fixed_ecma</c>, which gives ECMA-262's text from 1e21 on.</summary>
+  [Test]
+  public void FixedEcma_IsItsHelper_WithECMAScriptsTextOfANumber() {
+    var x = new IrLocal("x", IrType.F64);
+    IrFunction Fixed(string name, IrExpr count)
+      => new(name, true, IrType.String, [x], [], new IrBlock([new IrReturn(new IrIntrinsic(IrIntrinsicOp.FixedEcma, IrType.String, [new IrLocalRef(x), count]))]));
+    var emitted = EmittedModule(new IrModule("Fixed", [Fixed("Two", new IrConst(IrType.I32, 2)), Fixed("Most", new IrConst(IrType.I32, 100))]));
+    Assert.That(emitted, Does.Contain("ply_fixed_ecma(x, 2)").And.Contain("ply_fixed_ecma(x, 100)"), emitted);
+    Assert.That(emitted, Does.Contain("fn ply_fixed_ecma(x: f64, digits: usize) -> Vec<u16> {").And.Contain("fn ply_format_f64(x: f64, ecma: bool) -> Vec<u16> {"), emitted);
+  }
+
   [Test]
   public void ParseIntEcma_WithAndWithoutRadix_IsItsHelper() {
     var text = new IrLocal("x", IrType.String);

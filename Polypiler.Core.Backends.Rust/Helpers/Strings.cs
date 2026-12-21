@@ -594,6 +594,40 @@ internal static partial class Strings {
           ply_utf16(&format!("{:.*}", digits, x))
       }
       """, ["ply_utf16"]),
+    ["ply_fixed_ecma"] = ("""
+      fn ply_fixed_ecma(x: f64, digits: usize) -> Vec<u16> {
+          if x.is_nan() || x.abs() >= 1e21 {
+              return ply_format_f64(x, true);
+          }
+          let exact = format!("{:.1074}", x.abs());
+          let point = exact.find('.').unwrap_or(exact.len());
+          let mut kept: Vec<u8> = exact[..point].bytes().chain(exact[point + 1..point + 1 + digits].bytes()).collect();
+          if exact.as_bytes()[point + 1 + digits] >= b'5' {
+              let mut index = kept.len();
+              loop {
+                  if index == 0 {
+                      kept.insert(0, b'1');
+                      break;
+                  }
+                  index -= 1;
+                  if kept[index] == b'9' {
+                      kept[index] = b'0';
+                  } else {
+                      kept[index] += 1;
+                      break;
+                  }
+              }
+          }
+          let whole = kept.len() - digits;
+          let mut text = String::from(if x < 0.0 { "-" } else { "" });
+          text.push_str(std::str::from_utf8(&kept[..whole]).unwrap_or("0"));
+          if digits > 0 {
+              text.push('.');
+              text.push_str(std::str::from_utf8(&kept[whole..]).unwrap_or(""));
+          }
+          ply_utf16(&text)
+      }
+      """, ["ply_utf16", "ply_format_f64"]),
     ["ply_signed_digits"] = ("""
       fn ply_signed_digits(value: i128, digits: usize) -> Vec<u16> {
           if value < 0 {
