@@ -419,6 +419,62 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Happy path and equivalence classes (#2563): a method a class has of its own, <c>setKey</c>, beside the trait's setter of
+  /// the property <c>key</c>, which has the same Rust name, is called on the class the object is; an object of a class
+  /// without one, or whose impl has the member itself, takes the trait's.
+  /// </summary>
+  [Test]
+  public void Test_CallsAClassesOwnMethod_OverTheTraitsSetterOfTheSameName() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_mode(self: Rc<Self>) -> Option<Rc<Mode>>;
+
+          fn into_block(self: Rc<Self>) -> Option<Rc<Block>>;
+
+          fn into_unrelated(self: Rc<Self>) -> Option<Rc<Unrelated>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+
+          fn set_key(&self, value: &[u8]) {
+              instance_set_key(self, value)
+          }
+      }
+
+      pub struct Mode;
+
+      pub struct Block;
+
+      pub struct Unrelated;
+
+      impl Instance for Mode {}
+
+      impl Instance for Block {
+          fn set_key(&self, value: &[u8]) {}
+      }
+
+      pub fn instance_set_key(this: &dyn Instance, value: &[u8]) {}
+
+      pub fn mode_set_key(this: &Mode, key: &[u8]) {}
+
+      pub fn block_set_key(this: &Block, key: &[u8]) {}
+
+      pub fn unrelated_set_key(this: &Unrelated, key: &[u8]) {}
+
+      """);
+    var text = Body(api, Vector(steps: """[{"call":"setKey","args":[{"t":"bytes","v":"01"}]}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_mode() {"));
+    Assert.That(text, Does.Contain("mode_set_key(&*concrete, &[1])"));
+    Assert.That(text, Does.Contain("None => instance.set_key(&[1]),"), "an object of another class takes the trait's member");
+    Assert.That(text, Does.Not.Contain("block_set_key"), "a class whose impl has the member is dispatched to by the trait");
+    Assert.That(text, Does.Not.Contain("unrelated_set_key"), "a class that is no instance is not tried");
+    Assert.That(Body(api, Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"01"}}]""")), Does.Contain("instance.set_key(&[1]);").And.Not.Contain("mode_set_key"), "a property is set through the trait");
+  }
+
+  /// <summary>
   /// Happy path and equivalence classes (#2381): a method no class overrides and the setter of a property are
   /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements,
   /// given the object behind the <c>Rc</c> or the <c>Rc</c> itself as they take it;

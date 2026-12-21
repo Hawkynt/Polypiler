@@ -177,6 +177,20 @@ public sealed class KatRustApi {
     return null;
   }
 
+  /// <summary>
+  /// A method of a class that the translation writes as a function of the module, <c>owner_name(this, …)</c>, where
+  /// none of the class's <c>impl</c> blocks has a method of the name: the class's own method that its trait does not
+  /// dispatch to, <c>cmc_mode_instance_set_key</c> of <c>setKey</c> beside the trait's setter of <c>key</c> (#2563).
+  /// </summary>
+  public RsFunction? OwnFunction(string type, string name, int arguments) {
+    if (this._impls.Any(impl => impl.TypeName == type && Find(impl.Items, name, arguments) is not null))
+      return null;
+
+    var squeezed = (RustNames.Snake(type, this.Edition) + "_" + name).Replace("_", "", StringComparison.Ordinal);
+    return this._functions.Values.FirstOrDefault(candidate => candidate.Parameters.Count == arguments + 1
+      && candidate.Name.Replace("_", "", StringComparison.Ordinal) == squeezed);
+  }
+
   /// <summary>Whether a type is another or implements it, itself or through a supertrait.</summary>
   public bool Is(string type, string ancestor) => this.Lineage(type).Contains(ancestor, StringComparer.Ordinal);
 
@@ -450,6 +464,16 @@ public static partial class KatRustCrate {
     if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && api.Function(type, RustNames.Snake(name, api.Edition), values.Count) is { } function)
       return Unwrapped(Free(function, values, holder, api), function.Returns, name);
 
+    // A method a class has of its own beside a member of the trait of that name, the setter of a property: called on
+    // the class the object is, as JavaScript calls the class's method; an object of another class takes the trait's (#2563).
+    var snake = RustNames.Snake(name, api.Edition);
+    if (holder == "instance" && api.Member(type, snake, values.Count) is { } member
+        && api.Conversions().Any(conversion => api.Is(conversion.Type, type) && api.OwnFunction(conversion.Type, snake, values.Count) is not null)) {
+      return (Concretely(api, type, concrete => api.Is(concrete, type) && api.OwnFunction(concrete, snake, values.Count) is { } own
+        ? Unwrapped(Free(own, values, "concrete", api), own.Returns, name).Expression
+        : throw new KatRustException($"{concrete} has no method '{name}' of its own"), MemberCall(api, member, values, holder, name).Expression)!, "");
+    }
+
     // A method a trait object's classes have, not the trait: called on the class the object is (#2563), as Set does.
     if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && holder == "instance"
         && Concretely(api, type, concrete => Call(api, concrete, name, values, "concrete").Expression) is { } converted)
@@ -457,6 +481,11 @@ public static partial class KatRustCrate {
 
     var method = api.Member(type, RustNames.Snake(name, api.Edition), values.Count)
       ?? throw new KatRustException($"the translation of {type} has no method '{name}' of {values.Count} arguments");
+    return MemberCall(api, method, values, holder, name);
+  }
+
+  /// <summary>A call of a method of the instance's type or trait, <c>instance.feed(…)</c>, with the values as its parameters take them.</summary>
+  private static (RsExpression Expression, string Type) MemberCall(KatRustApi api, RsFunction method, IReadOnlyList<KatValue> values, string holder, string name) {
     var parameters = KatRustApi.Arguments(method);
     var arguments = values.Select((value, index) => Value(value, parameters[index].TypeName, api)).ToList();
     return Unwrapped(new RsMethodCall(Receiver(method, holder), method.Name, arguments), method.Returns, name);
@@ -505,7 +534,7 @@ public static partial class KatRustCrate {
   /// for every class a conversion of <c>PlyObject</c> names that can do it, the last <c>None</c> a panic naming the step;
   /// <see langword="null"/> where no class can.
   /// </summary>
-  private static RsExpression? Concretely(KatRustApi api, string type, Func<string, RsExpression> step) {
+  private static RsExpression? Concretely(KatRustApi api, string type, Func<string, RsExpression> step, RsExpression? otherwise = null) {
     RsExpression? chain = null;
     foreach (var (concrete, conversion) in api.Conversions().Reverse()) {
       RsExpression done;
@@ -517,7 +546,7 @@ public static partial class KatRustCrate {
 
       chain = new RsMatch(new RsMethodCall(new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath("instance"))]), conversion, []), [
         new RsMatchArm(["Some(concrete)"], done),
-        new RsMatchArm(["None"], chain ?? Panic($"the instance of {type} is none of the classes that have the step"))
+        new RsMatchArm(["None"], chain ?? otherwise ?? Panic($"the instance of {type} is none of the classes that have the step"))
       ]);
     }
 
