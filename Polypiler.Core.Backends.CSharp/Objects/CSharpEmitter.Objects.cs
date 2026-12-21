@@ -14,6 +14,13 @@ public static partial class CSharpEmitter {
     _ => "private"
   };
 
+  /// <summary>
+  /// Who may name a type: a class or an interface stands at the namespace, where C# has no private
+  /// (CS1527), so a type only its declaration's members may name - a private class nested in another
+  /// class of the source, which the IR holds beside it - is internal to the assembly.
+  /// </summary>
+  private static string TypeVisibility(IrVisibility visibility) => visibility == IrVisibility.Private ? "internal" : Visibility(visibility);
+
   private sealed partial class Writer {
 
     private Dictionary<string, IrClassType>? _owners;
@@ -220,7 +227,7 @@ public static partial class CSharpEmitter {
         members.Add(new CsMethod(Unsafe(this.MethodModifiers(method, !type.IsAbstract && !this.Derived(type)), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression));
       }
 
-      IReadOnlyList<string> declared = [Visibility(type.Visibility), .. type.IsAbstract ? ["abstract"] : this.Derived(type) ? (string[])[] : ["sealed"]];
+      IReadOnlyList<string> declared = [TypeVisibility(type.Visibility), .. type.IsAbstract ? ["abstract"] : this.Derived(type) ? (string[])[] : ["sealed"]];
       List<CsType> bases = [.. type.Base is { } @base ? [new CsType(this.ClassTypeName(@base))] : (CsType[])[], .. type.Interfaces.Select(contract => new CsType(this._typeNames[contract.Name]))];
       if (positional is not null)
         return new CsTypeDeclaration(declared, "record", name, positional, [], members.Count == 0 ? null : [.. members.Select(member => member with { Leading = CsTrivia.Blank })]) {

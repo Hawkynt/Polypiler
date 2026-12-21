@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -218,6 +219,19 @@ public sealed class KotlinClassesTests {
       Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity)), Is.EqualTo(Enumerable.Repeat(("PLY1641", DiagnosticSeverity.Warning), warnings)));
       Assert.That(result.Diagnostics[0].Message, Does.Contain($"'{first}' is dropped"));
       Assert.That(result.Diagnostics.All(diagnostic => diagnostic.Line > 0), Is.True);
+      Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2])), Is.EqualTo("2"));
+    });
+  }
+
+  // A private class or interface nested in an object or a class stands beside it in the IR, at the
+  // namespace in C#, where it is internal: C# has no private type there (CS1527).
+  [Test]
+  public void APrivateNestedClass_IsInternalInCSharp() {
+    var result = KotlinFrontend.Import("Snippet.kt", "object O {\n  private interface K {\n    fun v(): Int\n  }\n  private class R(val x: Int) : K {\n    override fun v(): Int = x\n  }\n  fun g(a: Int): Int = R(a).v()\n}\nfun f(a: Int): Int = O.g(a)");
+    var csharp = CSharpEmitter.Emit(result.Module!, CSharpProfile.Default).Single().Content;
+    Assert.Multiple(() => {
+      Assert.That(csharp, Does.Contain("internal sealed class O_R").And.Contain("internal interface O_K"));
+      Assert.That(csharp, Does.Not.Contain("private sealed class").And.Not.Contain("private interface"));
       Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2])), Is.EqualTo("2"));
     });
   }
