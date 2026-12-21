@@ -132,8 +132,29 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     model.DeclaredResult = JsDoc.ResultType(candidate.Documentation);
-    model.StatedResult = JsDoc.StatedResult(candidate.Documentation, this.Named);
+    model.StatedResult = JsDoc.StatedResult(candidate.Documentation, this.Named) ?? this.SetterType(candidate);
     return null;
+  }
+
+  /// <summary>
+  /// The type the setter of the same key states for its value, for a getter that states no result and returns nothing but
+  /// <c>null</c> - the seed of a generator that cannot be read back (#2526): the getter of a property returns what its setter
+  /// takes, of which null is a value. <see langword="null"/> for anything else.
+  /// </summary>
+  private JsType? SetterType(Candidate candidate) {
+    if (candidate is not { Member: MemberKind.Getter, Class: { } owner, Function.Body: FunctionBody body }
+        || owner.OwnMember(MemberKind.Setter, candidate.Key) is not { Function.Params: [Identifier value] } setter)
+      return null;
+
+    var returns = new List<ReturnStatement>();
+    Lowering.Contains(body, node => {
+      if (node is ReturnStatement result)
+        returns.Add(result);
+
+      return false;
+    });
+    return returns.Count > 0 && returns.TrueForAll(result => result.Argument is NullLiteral)
+      && JsDoc.ParameterType(setter.Documentation, value.Name, this.Named) is (true, { Ir.IsNullable: true } stated) ? stated : null;
   }
 
   /// <summary>Whether an expression is a literal: a number, a string, a truth value or <c>null</c>, negated or not.</summary>

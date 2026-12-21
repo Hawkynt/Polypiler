@@ -275,6 +275,8 @@ internal sealed partial class TypeInference {
   private JsType ResultOf(FunctionModel model)
     // A whole double stays one: its range is what the IR type of a double does not say (#1413).
     => model.Result.IsWhole && model.ReturnType == Polypiler.Core.IR.IrType.F64 ? model.Result
+    // Only null returned where a reference type is stated: a value of that type, which is null (#2526).
+    : model.Result.Kind == JsKind.Null && model.StatedResult is { Ir.IsNullable: true } stated ? JsType.Join(stated, model.Result)
     : model.Result.Kind is JsKind.Unknown or JsKind.Array or JsKind.Record or JsKind.Conflict or JsKind.Object or JsKind.Function or JsKind.Sequence || model.Result.Ir is null ? model.Result : JsType.Of(model.ReturnType).AbsentAs(model.Result);
 
 }
