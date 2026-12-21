@@ -305,7 +305,7 @@ public sealed class FunctionEmissionTests {
     Assert.That(result.Body.Select(statement => statement is PyFunctionDef function ? function.Name : statement.GetType().Name), Is.EqualTo(new[] { "_b", "f" }));
     Assert.That(applied, Is.EqualTo(new[] { "removed the helper _a, which nothing calls", "removed the import of math, which nothing uses", "removed the import of struct, which nothing uses" }));
     Assert.That(new PythonUnusedDeclarations().Run(result, PythonProfile.Default, applied.Add), Is.SameAs(result));
-    Assert.That(PythonTargetPasses.Pipeline.Ids, Is.EqualTo(new[] { "O0501" }));
+    Assert.That(PythonTargetPasses.Pipeline.Ids, Is.EqualTo(new[] { "O0502", "O0501" }));
     Assert.That(new PythonUnusedDeclarations().Name, Is.EqualTo("unused declaration removal"));
     Assert.That(() => new PythonUnusedDeclarations().Run(null!, PythonProfile.Default, applied.Add), Throws.ArgumentNullException);
   }

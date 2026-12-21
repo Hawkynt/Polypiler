@@ -7,7 +7,7 @@ the page then describes what the code does rather than what is planned. The fami
 "Loop transformations" on are borrowed from PB-Compiler; the [catalog](pb-compiler-catalog.md)
 maps every one of its optimization documents to the page here that covers it.
 
-**37 of 296 implemented** - in the pass pipeline of `translate` (#1307), in its DataFlow stage over DIR (#2212), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
+**38 of 297 implemented** - in the pass pipeline of `translate` (#1307), in its DataFlow stage over DIR (#2212), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
 
 ## General passes
 
@@ -358,3 +358,4 @@ it ([backends](../architecture/BACKENDS.md)); their numbers share the namespace 
 
 - [x] [O0500](O0500-target-helper-inlining.md) — Inline single-expression helpers into their call sites in the target syntax tree (P2)
 - [x] [O0501](O0501-target-unused-declaration-removal.md) — Remove helpers and private constants that nothing in the target syntax tree references (P2)
+- [x] [O0502](O0502-target-mask-simplification.md) — Drop the conversions and masks a wider mask makes redundant in Python (P2)
