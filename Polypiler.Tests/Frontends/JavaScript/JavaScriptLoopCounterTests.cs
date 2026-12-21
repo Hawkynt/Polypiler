@@ -34,6 +34,7 @@ public sealed class JavaScriptLoopCounterTests {
     export function twice(n) { let c = 0; for (var i = 0; i < 3; i++) c++; for (var i = 0; i < 2; i++) c++; return c + n; }
     export function bottom(n) { let c = 0; for (let i = -2147483646; i >= -2147483648; i--) { c++; if (c > n) break; } return c; }
     export function pair(n) { let c = 0; for (let i = 0, j = 5; i < 3; i++) c += j; return c + n; }
+    export function destructured(n) { let c = 0; for (let i = 0; i < 5; i++) { c++; if (n > 0) [i] = [9]; } return c; }
     export function other(n) { let j = 0; for (let i = 0; j < 3; i++) j++; return j + n; }
     export function table(n) { const t = []; for (let i = 0; i < 4; i++) t.push(i); return t[n & 3] * 3; }
     """;
@@ -74,7 +75,7 @@ public sealed class JavaScriptLoopCounterTests {
   /// <summary>
   /// The boundary just outside and the other classes stay doubles: an inclusive bound at the largest int32,
   /// or at the smallest one counting down, whose last step leaves the range; a counter the body writes - by
-  /// an assignment, a closure in it or a second declaration of the var; a start
+  /// an assignment, a destructuring, a closure in it or a second declaration of the var; a start
   /// or a bound that is a fraction or outside 32 bits; a test against the direction of the step, of another
   /// variable, or a loop that declares two.
   /// </summary>
@@ -92,6 +93,8 @@ public sealed class JavaScriptLoopCounterTests {
   [TestCase("bottom", 1, 2.0)]
   [TestCase("bottom", 5, 3.0)]
   [TestCase("pair", 0, 15.0)]
+  [TestCase("destructured", 0, 5.0)]
+  [TestCase("destructured", 1, 1.0)]
   [TestCase("other", 0, 3.0)]
   public void AnyOtherCounter_StaysADouble(string function, int argument, double expected) {
     Assert.That(Function(function).Locals.Where(local => local.Name == "i").Select(local => local.Type), Has.None.EqualTo(IrType.I32));
@@ -103,7 +106,7 @@ public sealed class JavaScriptLoopCounterTests {
   /// Error path: a destructuring or a for-of that writes the counter keeps it from being one; the import
   /// refuses both for what they are.
   /// </summary>
-  [TestCase("for (let i = 0; i < 5; i++) { c++; if (n > 0) [i] = [9]; }", "'[i]'")]
+  [TestCase("for (let i = 0; i < 5; i++) { c++; if (n > 0) [i = 1] = [9]; }", "'a default in a destructuring'")]
   [TestCase("for (let i = 0; i < 5; i++) { c++; if (n > 0) for (i of [9]) c += 0; }", "'a for...of that does not declare one variable'")]
   public void AWriteTheImportRefuses_IsRefusedForItself(string loop, string refused) {
     var imported = JavaScriptFrontend.Import("written.mjs", $"export function f(n) {{ let c = 0; {loop} return c; }}");
