@@ -705,7 +705,30 @@ internal sealed partial class Lowering {
     if (arguments.Count != 1 || arguments[0] is SpreadElement)
       throw this.Unsupported(creation, $"new {name} with anything but one length or a list of elements");
 
-    return new IrNewArray(type, this.Length(this.Evaluate(arguments[0]), arguments[0]));
+    var given = this.Evaluate(arguments[0]);
+    return given.Type.Kind == JsKind.Array
+      ? this.TypedFrom(given, type, element, arguments[0])
+      : new IrNewArray(type, this.Length(given, arguments[0]));
+  }
+
+  /// <summary>
+  /// <c>new Uint8Array(a)</c> of an Array, a list or a typed array (#2479; ECMA-262 §23.2.5.1.2, InitializeTypedArrayFromArrayLike
+  /// and InitializeTypedArrayFromTypedArray): a new typed array of as many elements, each converted as a store into it converts
+  /// it - ToUint8 of a number wraps, a fraction is cut. <c>null</c>, which is no object, is the length 0, and so is an empty array.
+  /// </summary>
+  private IrExpr TypedFrom(Typed source, IrType type, IrType element, Node node) {
+    if (source.Type.MayBeUndefined || source.Type.Element is not { } items || source.Expr.Type is not { } given || !(given.IsArray || given.IsList))
+      throw this.Unsupported(node, $"new {JsType.Spell(element)} array of {source.Type.Describe()}");
+
+    IrExpr Converted(IrExpr item) => this.Stored(new Typed(item, items), element, false, node);
+    IrExpr Copied(IrExpr array) => this.Copy(array.Type.IsList ? ListOp(IrCollectionOp.ListCopyToArray, array.Type, array) : array, type, Converted);
+    if (!source.Type.MayBeNull)
+      return Copied(source.Expr);
+
+    var into = new List<IrStmt>();
+    var once = this.Once(source.Expr, into);
+    var made = new IrConditional(new IrIsNull(once), new IrNewArray(type, I32(0)), Copied(once));
+    return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
   }
 
   /// <summary>
