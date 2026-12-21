@@ -31,7 +31,7 @@ internal sealed partial class TypeInference {
 
     IEnumerable<Node> added = flow.Node switch {
       CallExpression apply when Binder.PushApply(apply) is { Spread: var spread } => [spread],
-      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push => push.Arguments,
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" or "unshift" } } } push => push.Arguments,
       CallExpression { Callee: MemberExpression { Property: Identifier { Name: "splice" } } } splice => splice.Arguments.Skip(2),
       _ => []
     };
@@ -78,7 +78,7 @@ internal sealed partial class TypeInference {
     }
 
     IEnumerable<Node> added = flow.Node switch {
-      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push => push.Arguments,
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" or "unshift" } } } push => push.Arguments,
       CallExpression { Callee: MemberExpression { Property: Identifier { Name: "splice" } } } splice => splice.Arguments.Skip(2),
       _ => []
     };
@@ -106,7 +106,7 @@ internal sealed partial class TypeInference {
         rows.AddRange(flow.Node is ArrayExpression literal ? literal.Elements.OfType<Node>() : []);
       else if (flow.Kind == FlowKind.Store && flow.Target == holder && flow.Node is AssignmentExpression { Left: MemberExpression { Object: var into }, Right: var stored } && IsHolder(into))
         rows.Add(stored);
-      else if (flow.Kind == FlowKind.Grow && flow.Target == holder && flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push)
+      else if (flow.Kind == FlowKind.Grow && flow.Target == holder && flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" or "unshift" } } } push)
         rows.AddRange(push.Arguments);
     }
 

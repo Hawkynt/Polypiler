@@ -431,8 +431,30 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
-          | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)));
+          | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
+          | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
+  }
+
+  /// <summary>
+  /// An Array the caller makes and passes to a function that writes the parameter past the length the caller made it with (#2576):
+  /// JavaScript grows it, so the caller's variable is a list, and the parameter takes it. A write the function bounds - by a literal
+  /// below the length, or a loop up to the parameter's own length - is inside, as one into an Array the function makes (#2431).
+  /// Says whether a type changed.
+  /// </summary>
+  private bool Overrun(FunctionModel model, Node argument, FunctionModel callee, Variable parameter) {
+    if (argument is not Identifier name || model.Bindings.GetValueOrDefault(name) is not Variable { IsParameter: false, Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } fixedArray } local)
+      return false;
+
+    var made = model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == local).Select(flow => flow.Node).ToList();
+    if (made.Count == 0 || !made.TrueForAll(node => node is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } }))
+      return false;
+
+    bool IsParameter(Expression read) => read is Identifier reader && callee.Bindings.GetValueOrDefault(reader) == parameter;
+    var past = callee.Flows.Exists(flow => flow.Kind == FlowKind.Store && flow.Target == parameter
+      && flow.Node is AssignmentExpression { Left: MemberExpression { Computed: true, Object: var into } } store && IsParameter(into)
+      && !Bounds.Inside(callee, made, store, IsParameter));
+    return past && this.Reach(local, fixedArray.Grown, argument);
   }
 
   /// <summary>
