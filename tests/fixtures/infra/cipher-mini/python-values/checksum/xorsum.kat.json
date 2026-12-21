@@ -309,6 +309,106 @@
       "outcome": "passed",
       "deterministic": true
      }
+    },
+    {
+     "text": "a block cipher made by its steps",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "XorSum-0",
+         "inverse": false,
+         "steps": [
+          {
+           "call": "setKey",
+           "args": [
+            {
+             "t": "number",
+             "v": 3
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "03"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher the translation does not register",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "Nope",
+         "inverse": false,
+         "steps": []
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher without steps",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "XorSum-0",
+         "inverse": false,
+         "steps": []
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
     }
    ]
   },

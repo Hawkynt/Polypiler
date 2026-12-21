@@ -20,6 +20,10 @@ class KatFailure(Exception):
     pass
 
 
+# The modules of the translation, which an instance a vector is given is made from.
+MODULES = []
+
+
 def load():
     """Imports every module of the translation; the first one that fails stops the run."""
     sys.path.insert(0, SOURCES)
@@ -126,6 +130,8 @@ def value(recorded, annotation):
         return sequence([raw_number(item) for item in recorded["v"]], text, None)
     if kind == "array":
         return sequence(recorded["v"], text, None)
+    if kind == "instance":
+        return made(recorded)
     raise KatFailure("a recorded value of the kind '" + str(kind) + "' cannot be given to the translation")
 
 
@@ -155,6 +161,21 @@ def python_value_of_attribute(current, recorded):
     if isinstance(current, (bytes, bytearray)):
         return value(recorded, type(current).__name__)
     return value(recorded, None)
+
+
+def made(recorded):
+    """An instance of a registered algorithm - the block cipher of a mode - made as node made it: by its
+    algorithm's create_instance, then set and called as the recorded steps say."""
+    algorithm = registered(MODULES, recorded["algorithm"])
+    instance = call(algorithm, "create_instance", [{"t": "bool", "v": bool(recorded.get("inverse", False))}])
+    if instance is None:
+        raise KatFailure("create_instance of '" + recorded["algorithm"] + "' gave no instance")
+    for step in recorded.get("steps", []):
+        if "call" in step:
+            call(instance, step["call"], step.get("args", []))
+        else:
+            set_property(instance, step["set"], step["value"])
+    return instance
 
 
 def set_property(instance, name, recorded):
@@ -229,6 +250,7 @@ def main():
     with open(os.path.join(HERE, "kats.json"), encoding="utf-8") as stream:
         vectors = json.load(stream)
     modules = load()
+    MODULES.extend(modules)
     with open(os.path.join(HERE, "results.jsonl"), "w", encoding="utf-8") as results:
         for index, vector in enumerate(vectors):
             try:

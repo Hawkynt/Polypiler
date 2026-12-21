@@ -103,6 +103,10 @@ class XorSumInstance(IAlgorithmInstance):
     def take_anything(self, value, other: object) -> None:
         self.key ^= int(value) ^ int(other)
 
+    def take_cipher(self, cipher: XorSumInstance) -> None:
+        _expect(cipher, XorSumInstance, "cipher")
+        self.key ^= cipher.key
+
     def result(self) -> list[int]:
         _expect(self.turns, float, "turns")
         _expect(self.width, int, "width")
