@@ -51,16 +51,25 @@ public sealed class JavaScriptFreshIntegerArrayTests {
   }
 
   /// <summary>
-  /// Error path: a copy of an array of integers nothing bounds - a parameter's - stays refused, as an
-  /// element may not fit the byte.
+  /// Error path: an array of integers a field also holds stays refused, as a copy would hide the writes
+  /// the object sees later (#2498).
   /// </summary>
   [Test]
-  public void ACopyOfUnboundedIntegers_IsRefused()
+  public void AnArrayOfIntegersAFieldHolds_IsRefused()
     => Assert.That(JavaScriptFrontend.Import("m.mjs", """
-      function bytes(s) { const r = []; for (let i = 0; i < s.length; i++) r.push(s.charCodeAt(i) & 255); return r; }
-      /** @param {int32[]} a @returns {number} */
-      export function copied(a) { let acc = bytes("ab"); if (a.length > 0) acc = a.slice(0); return acc.length; }
+      /**
+       * @param {uint8[]} data
+       * @returns {number}
+       */
+      function total(data) { let s = 0; for (let i = 0; i < data.length; i++) s += data[i]; return s; }
+      class H {
+        constructor() {
+          /** @type {int32[]} */
+          this.t = [1, 2, 300];
+        }
+      }
+      export function held() { const h = new H(); h.t[0] = -5; return total(h.t); }
       """).Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
-      Has.Some.Contains("int32[] where uint8 list is expected"));
+      Has.Some.Contains("int32[] where uint8[] is expected"));
 
 }
