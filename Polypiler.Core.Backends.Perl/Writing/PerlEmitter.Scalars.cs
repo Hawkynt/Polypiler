@@ -238,11 +238,19 @@ public static partial class PerlEmitter {
 
     /// <summary>The largest magnitude of an integer: its range where the analysis knows it, else its type's.</summary>
     private double IntegerBound(IrExpr expression) {
-      var range = ValueRange.Of(expression.Type.Integral);
-      if (this._ranges is not null)
-        range = RangeDomain.Instance.Meet(this._ranges.At(expression, this._point), range);
+      var range = this.RangeAt(expression, ValueRange.Of(expression.Type.Integral));
       return range.IsEmpty ? 0 : Math.Max(Math.Abs((double)range.Min), Math.Abs((double)range.Max));
     }
+
+    /// <summary>
+    /// The range of a value at the current statement, met with the range it is known to stay in; that
+    /// range alone where there is no analysis or where the value holds a function - statements lowered
+    /// into an expression, whose own variables the statement does not define.
+    /// </summary>
+    private ValueRange RangeAt(IrExpr value, ValueRange known)
+      => this._ranges is null || IrTree.Nodes(value).Any(node => node is IrLambda)
+        ? known
+        : RangeDomain.Instance.Meet(this._ranges.At(value, this._point), known);
 
     private string RoundFloat(IrType type, string expr) {
       if (type.Representation != IrType.F32)
@@ -256,8 +264,8 @@ public static partial class PerlEmitter {
         return false;
 
       var target = ValueRange.Of(type);
-      var left = RangeDomain.Instance.Meet(this._ranges.At(binary.Left, this._point), target);
-      var right = RangeDomain.Instance.Meet(this._ranges.At(binary.Right, this._point), target);
+      var left = this.RangeAt(binary.Left, target);
+      var right = this.RangeAt(binary.Right, target);
       if (left.IsEmpty || right.IsEmpty)
         return false;
 

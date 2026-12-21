@@ -340,6 +340,29 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// An integer that holds statements - a closure where it stands once legalized - is bounded by its
+  /// type alone: the analysis knows none of the variables those statements declare (lzf's
+  /// <c>input[ip++] + 7</c>).
+  /// </summary>
+  [Test]
+  public void FloatArithmetic_OfAStatementInsideAnExpression_AsksTheAnalysisNothing() {
+    var x = L("x", IrType.U8);
+    var t = L("t", IrType.U8);
+    var n = L("n", IrType.I32);
+    var stepped = new IrBlockValue(Block(new IrDeclare(t, R(x)), new IrAssign(n, Bin(IrBinaryOp.Add, R(n), I(1)))), R(t));
+    var module = new IrModule("Lowered", [
+      new IrFunction("lowered", true, IrType.F64, [x], [n, t], Block(
+        new IrDeclare(n, I(0)),
+        new IrReturn(Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, stepped, IrConversion.Wrap)))))
+    ]);
+    var source = Legalized(module);
+    Assert.That(source, Does.Contain("sub {"));
+    RunPerl(source, "Lowered", """
+      die "got " . Lowered::lowered(200) . "\n" unless Lowered::lowered(200) == 400;
+      """);
+  }
+
+  /// <summary>
   /// The arbitrary-precision integer is a <c>Math::BigInt</c>: the operators work on the two's
   /// complement, the division and the remainder truncate towards zero, a shift to the right floors, a
   /// conversion to a fixed width wraps or traps and one from a float truncates and traps on a NaN.
