@@ -1206,6 +1206,22 @@ internal sealed partial class Lowering {
       return type.IsArray ? this.Copy(value.Expr, type, element => Convert(element, IrType.F64))
         : ListOp(IrCollectionOp.ListFromArray, type, this.Copy(ListOp(IrCollectionOp.ListCopyToArray, from, value.Expr), IrType.Array(IrType.F64), element => Convert(element, IrType.F64)));
 
+    // A new array or list of 64-bit BigInts where one of BigInts of any magnitude is expected is one of those BigInts, converted element
+    // by element (#2575): nothing else holds it, so no one sees the copy - BLAKE2B_IV.slice() where a field states BigInt[].
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && type.Element is { IsBigInt: true } wide && from.Kind is IrTypeKind.Array or IrTypeKind.List
+        && from.Element is { IsLong: true, IsEnum: false } && (value.Expr is IrNull || value.Type.Element is { Kind: JsKind.BigInt }) && this.IsFresh(node)) {
+      // A choice is the choice of the copies of its branches, and null stays null.
+      if (value.Expr is IrNull)
+        return new IrNull(type);
+      if ((node, value.Expr) is (ConditionalExpression choice, IrConditional chosen))
+        return new IrConditional(chosen.Condition, this.To(new Typed(chosen.WhenTrue, types.Of(choice.Consequent)), type, choice.Consequent),
+          this.To(new Typed(chosen.WhenFalse, types.Of(choice.Alternate)), type, choice.Alternate));
+
+      var words = from.IsArray ? value.Expr : ListOp(IrCollectionOp.ListCopyToArray, from, value.Expr);
+      var widened = this.Copy(words, IrType.Array(wide), element => Convert(element, wide));
+      return type.IsArray ? widened : ListOp(IrCollectionOp.ListFromArray, type, widened);
+    }
+
     // A choice is the choice of the lists of its branches, and null stays null.
     if (type.IsList && from.IsArray && from.Element == type.Element && this.IsFresh(node))
       return (node, value.Expr) switch {
