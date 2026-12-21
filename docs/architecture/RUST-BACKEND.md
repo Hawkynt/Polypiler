@@ -612,7 +612,7 @@ its own - is `PLY1584`. One array passed to a call
 twice where it is written and the callee swaps its parameters is `PLY1566`; a written overlay view without
 `allowUnsafe` `PLY1567`. A lazy sequence outside the form of
 [Lazy sequences](#lazy-sequences) is `PLY1558`, naming the construct. Two exported functions
-whose Rust names are the same are `PLY1574`; a `bigint` anywhere but a parameter, a result, a variable, a field, a
+whose Rust names are the same are `PLY1574`, except those whose names differ only in case, `fFunc` and `FFunc`, which keep the names of the source under `#[allow(non_snake_case)]` (#2563); a `bigint` anywhere but a parameter, a result, a variable, a field, a
 global, an element of an array or a list or an operand - an element of a map or a set, a variable a closure captures - is
 refused by that place's own rule (`a closure that captures a variable of the type bigint`); an exception region outside the form of
 [Exceptions](#exceptions) `PLY1560`, naming why.
