@@ -198,11 +198,49 @@ internal sealed partial class Lowering {
     };
   }
 
-  /// <summary>An operand that is read twice: it has to be free of effects, so that reading it again changes nothing.</summary>
-  private IrExpr Twice(IrExpr value, Node node, string method)
-    => IrTree.Nodes(value).Any(part => part is IrCall or IrStep)
-      ? throw this.Unsupported(node, $"{method} of an operand with an effect, which its translation reads twice")
-      : value;
+  /// <summary>
+  /// The statements that evaluate the operands of the string method being lowered which its translation
+  /// reads twice and which have an effect, each once into a local and in the order JavaScript evaluates
+  /// them (#2477).
+  /// </summary>
+  private List<IrStmt>? _spills;
+
+  /// <summary>The local each operand of <see cref="_spills"/> was evaluated into, so that a second read of the same operand reads it too.</summary>
+  private readonly Dictionary<IrExpr, IrLocalRef> _spilled = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// An operand that is read twice: one free of effects as it is, one with an effect - a call, a step, an
+  /// assignment - evaluated once into a local of the method's spills, which the reads then read (#2477).
+  /// </summary>
+  private IrExpr Twice(IrExpr value)
+    => IrTree.Nodes(value).Any(part => part is IrCall or IrStep or IrBlockValue) ? this.Spill(value) : value;
+
+  private IrLocalRef Spill(IrExpr value) {
+    if (this._spilled.TryGetValue(value, out var known))
+      return known;
+
+    var local = new IrLocal($"$t{this._locals.Count}", value.Type);
+    this._locals.Add(local);
+    this._spills!.Add(new IrDeclare(local, value));
+    return this._spilled[value] = new IrLocalRef(local);
+  }
+
+  /// <summary>
+  /// An index as the <c>i32</c> the string operations take: a <c>u32</c> one of 2^31 or more is past every
+  /// string, where the read traps as a read outside does (caveat js-oob-read); a check before it keeps it from there.
+  /// </summary>
+  private static IrExpr Signed(IrExpr index) => index.Type == IrType.U32 ? new IrConvert(IrType.I32, index, IrConversion.Trap) : index;
+
+  /// <summary>
+  /// Whether the arguments of a method may change the receiver before the method reads it again: a constant never, a
+  /// variable by an assignment or a step among them, anything else - a field, a variable of the module, a call - by those
+  /// or by a call, which may write it.
+  /// </summary>
+  private static bool Changeable(IrExpr receiver, IReadOnlyList<Node> arguments) => receiver switch {
+    IrStrConst or IrConstRef => false,
+    IrLocalRef => arguments.Any(argument => Contains(argument, part => part is UpdateExpression or AssignmentExpression)),
+    _ => arguments.Any(argument => Contains(argument, part => part is CallExpression or NewExpression or UpdateExpression or AssignmentExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression))
+  };
 
   /// <summary>
   /// A position a method clamps to the string: ToIntegerOrInfinity of the number - a NaN is 0, a
@@ -223,6 +261,17 @@ internal sealed partial class Lowering {
 
   /// <summary>A method of a string, as <see cref="JavaScriptStringApi"/> lists it; any other is refused by name.</summary>
   private IrExpr Method(CallExpression call, MemberExpression callee, string method) {
+    var outer = this._spills;
+    var spills = this._spills = [];
+    try {
+      var result = this.MethodOnce(call, callee, method);
+      return spills.Count == 0 ? result : new IrBlockValue(new IrBlock(spills), result);
+    } finally {
+      this._spills = outer;
+    }
+  }
+
+  private IrExpr MethodOnce(CallExpression call, MemberExpression callee, string method) {
     var arguments = call.Arguments;
     if (arguments.Any(argument => argument is SpreadElement))
       throw this.Unsupported(call, "a spread argument");
@@ -233,23 +282,30 @@ internal sealed partial class Lowering {
     }
 
     var text = this.Expression(callee.Object);
-    IrExpr Length() => Str(IrIntrinsicOp.StrLength, IrType.I32, this.Twice(text, call, method));
+    // An argument with an effect is evaluated before the method reads the receiver again: the receiver, which JavaScript evaluates first, is kept as it was.
+    if (Changeable(text, arguments))
+      text = this.Spill(text);
+
+    IrExpr Length() => Str(IrIntrinsicOp.StrLength, IrType.I32, this.Twice(text));
     IrExpr Needle(int index) => this.Needle(arguments[index], method);
     switch (method) {
       case "charCodeAt" or "charAt":
         Takes(0, 1);
-        text = this.Twice(text, call, method);
-        var at = arguments.Count == 0 ? I32(0) : this.Twice(this.Index(arguments[0]), call, method);
-        var inside = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, at, I32(0)), new IrBinary(IrBinaryOp.Less, at, Length()));
-        var unit = Str(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, text, at);
+        text = this.Twice(text);
+        var at = arguments.Count == 0 ? I32(0) : this.Twice(this.Index(arguments[0]));
+        // An index of 2^31 or more is a u32 (#2477): no negative one to rule out, and past every string.
+        IrExpr inside = at.Type == IrType.U32
+          ? new IrBinary(IrBinaryOp.Less, at, new IrConvert(IrType.U32, Length()))
+          : new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, at, I32(0)), new IrBinary(IrBinaryOp.Less, at, Length()));
+        var unit = Str(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, text, Signed(at));
         // Outside the string charCodeAt is NaN and charAt the empty string.
         return method == "charCodeAt"
           ? new IrConditional(inside, new IrConvert(IrType.F64, unit), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, double.NaN)))
           : new IrConditional(inside, Str(IrIntrinsicOp.StrFromCodeUnit, _str, unit), new IrStrConst(""));
       case "at":
         Takes(1, 1);
-        text = this.Twice(text, call, method);
-        var from = this.Twice(this.Index(arguments[0]), call, method);
+        text = this.Twice(text);
+        var from = this.Twice(Signed(this.Index(arguments[0])));
         // A negative index counts from the end; outside the string at() is undefined, and the read traps there (caveat js-oob-read).
         this.AccessesElements = true;
         var counted = new IrConditional(new IrBinary(IrBinaryOp.Less, from, I32(0)), new IrBinary(IrBinaryOp.Add, Length(), from), from);
@@ -258,36 +314,36 @@ internal sealed partial class Lowering {
         Takes(1, 1);
         // Outside the string codePointAt is undefined, and the read traps there (caveat js-oob-read, #1367).
         this.AccessesElements = true;
-        return Str(IrIntrinsicOp.StrCodePointAt, IrType.I32, text, this.Index(arguments[0]));
+        return Str(IrIntrinsicOp.StrCodePointAt, IrType.I32, text, Signed(this.Index(arguments[0])));
       case "substring":
         Takes(1, 2);
-        text = this.Twice(text, call, method);
+        text = this.Twice(text);
         var start = Clamped(this.StringPosition(arguments[0]), Length());
         if (arguments.Count == 1)
           return Str(IrIntrinsicOp.StrSubstring, _str, text, start);
 
         // substring takes the smaller of its two positions as the start: the two are swapped when they come in the other order.
-        start = this.Twice(start, call, method);
-        var end = this.Twice(Clamped(this.StringPosition(arguments[1]), Length()), call, method);
+        start = this.Twice(start);
+        var end = this.Twice(Clamped(this.StringPosition(arguments[1]), Length()));
         return Str(IrIntrinsicOp.StrSubstring, _str, text, Min(start, end), new IrBinary(IrBinaryOp.Subtract, Max(start, end), Min(start, end)));
       case "slice":
         Takes(1, 2);
-        text = this.Twice(text, call, method);
+        text = this.Twice(text);
         IrExpr Relative(Node position) {
-          var value = this.Twice(this.StringPosition(position), call, method);
+          var value = this.Twice(this.StringPosition(position));
           return new IrConditional(new IrBinary(IrBinaryOp.Less, value, I32(0)), Max(new IrBinary(IrBinaryOp.Add, Length(), value), I32(0)), Min(value, Length()));
         }
 
-        var first = this.Twice(Relative(arguments[0]), call, method);
+        var first = this.Twice(Relative(arguments[0]));
         var last = arguments.Count == 1 ? Length() : Relative(arguments[1]);
         return Str(IrIntrinsicOp.StrSubstring, _str, text, first, Max(new IrBinary(IrBinaryOp.Subtract, last, first), I32(0)));
       case "substr":
         // Annex B (B.2.2.1): the start counts from the end where it is negative, the length is cut to what the string has left.
         Takes(1, 2);
-        text = this.Twice(text, call, method);
-        var begin = this.StringPosition(arguments[0]);
-        begin = this.Twice(new IrConditional(new IrBinary(IrBinaryOp.Less, this.Twice(begin, call, method), I32(0)),
-          Max(new IrBinary(IrBinaryOp.Add, Length(), begin), I32(0)), Min(begin, Length())), call, method);
+        text = this.Twice(text);
+        var begin = this.Twice(this.StringPosition(arguments[0]));
+        begin = this.Twice(new IrConditional(new IrBinary(IrBinaryOp.Less, begin, I32(0)),
+          Max(new IrBinary(IrBinaryOp.Add, Length(), begin), I32(0)), Min(begin, Length())));
         var left = new IrBinary(IrBinaryOp.Subtract, Length(), begin);
         var taken = arguments.Count == 1 ? left : Min(Max(this.StringPosition(arguments[1]), I32(0)), left);
         return Str(IrIntrinsicOp.StrSubstring, _str, text, begin, taken);
@@ -296,7 +352,7 @@ internal sealed partial class Lowering {
         var needle = Needle(0);
         return arguments.Count == 1
           ? Str(IrIntrinsicOp.StrIndexOf, IrType.I32, text, needle)
-          : Str(IrIntrinsicOp.StrIndexOf, IrType.I32, this.Twice(text, call, method), needle, Clamped(this.StringPosition(arguments[1]), Length()));
+          : Str(IrIntrinsicOp.StrIndexOf, IrType.I32, this.Twice(text), needle, Clamped(this.StringPosition(arguments[1]), Length()));
       case "lastIndexOf":
         Takes(1, 2);
         var sought = Needle(0);
@@ -308,7 +364,7 @@ internal sealed partial class Lowering {
         if (!position.Type.IsInteger || !position.Type.Within(IrType.I32))
           throw this.Unsupported(arguments[1], $"lastIndexOf from {position.Type.Describe()}, which is no proven integer");
 
-        return Str(IrIntrinsicOp.StrLastIndexOf, IrType.I32, this.Twice(text, call, method), sought, Clamped(Convert(position.Expr, IrType.I32), Length()));
+        return Str(IrIntrinsicOp.StrLastIndexOf, IrType.I32, this.Twice(text), sought, Clamped(Convert(position.Expr, IrType.I32), Length()));
       case "includes" or "startsWith" or "endsWith":
         Takes(1, 1);
         var op = method switch { "includes" => IrIntrinsicOp.StrContains, "startsWith" => IrIntrinsicOp.StrStartsWith, _ => IrIntrinsicOp.StrEndsWith };
@@ -387,6 +443,10 @@ internal sealed partial class Lowering {
       _ => null
     } ?? throw this.Unsupported(replacementNode, $"{method} with a replacement that is no constant, which may hold a $ pattern");
 
+    // $& reads the needle a second time.
+    if (pattern.Contains("$&", System.StringComparison.Ordinal))
+      needle = this.Twice(needle);
+
     var pieces = new List<IrExpr>();
     var literalText = new StringBuilder();
     void Flush() {
@@ -409,7 +469,7 @@ internal sealed partial class Lowering {
           break;
         case '&':
           Flush();
-          pieces.Add(this.Twice(needle, call, method));
+          pieces.Add(this.Twice(needle));
           ++index;
           break;
         case '`' or '\'' or >= '0' and <= '9' or '<':
