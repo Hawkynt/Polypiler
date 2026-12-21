@@ -122,10 +122,12 @@ function F(x) {
 - Narrow limbs: the profile's widest native integer is narrower than 32 bits (`narrow8`; the Batch profile
   `dos622` with #2234), for every operation on 32 or 64 bits whose operands do not all lie within a byte, or whose result leaves
   a byte without a conversion to at most 8 bits around it.
-- PowerBASIC 3.5 (`powerbasic/pb35`, #2393): a `QUAD` is a type of the target, but PB-Compiler builds no
-  `QUAD` that is truncated or meets from two paths (Hawkynt/PB-Compiler#923), so every operation on 64
-  bits is a call of the library on 32-bit halves. The backend keeps constants, variables, loads and
-  stores, the high and low halves and the join, which helpers write through an `EXT`.
+- PowerBASIC (`powerbasic/pb35`, `powerbasic/pb36`, #2393): a `long` is a `QUAD` and, on pb36, a `ulong` a
+  `QWORD`. PowerBASIC computes equality, the bitwise operators and `NOT` of either, the ordering of a
+  `QUAD`, and on pb36 the ordering and the wrapping `+`, `-`, `*`, `\` and `MOD` of a `QWORD`; the library
+  computes the rest on 32-bit halves - a `QUAD` sum, difference or product, which the x87 does not wrap, a
+  signed quotient, shifts, conversions, and every unsigned operation on pb35, which keeps a `ulong` in a
+  `QUAD`.
 - The node is an operation on `i64` or `u64`, or on an enum of 64 bits: a binary or unary operator, a
   conversion from or to a 64-bit integer other than the low limb and the change of signedness, a step, a
   generic equality or order, `HasFlag`.

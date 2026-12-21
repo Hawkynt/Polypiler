@@ -4,7 +4,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// The helpers of memory by segment and offset, written in PowerBASIC as <see cref="PbHelpers"/> are,
 /// over <c>PLYMEM?</c>, the megabyte that stands in for DOS's, and <c>PLYGSEG&amp;</c>, the segment of
 /// <c>DEF SEG</c>. The address of a segment and an offset is PB-Compiler's
-/// (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Ir/Passes/FarPointerFlattening.cs;
+/// (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Ir/Passes/FarPointerFlattening.cs;
 /// LGPL-3.0-or-later): both as unsigned words, segment * 16 + offset, wrapped to twenty address lines.
 /// </summary>
 internal static class PbMemoryHelpers {

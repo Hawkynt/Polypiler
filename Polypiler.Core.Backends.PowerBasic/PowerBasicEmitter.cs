@@ -65,7 +65,8 @@ public static partial class PowerBasicEmitter {
     [IrTrap.IntegerOverflow] = 6,
     [IrTrap.DivideByZero] = 11,
     [IrTrap.IndexOutOfRange] = 9,
-    [IrTrap.ArgumentOutOfRange] = 5
+    [IrTrap.ArgumentOutOfRange] = 5,
+    [IrTrap.InvalidOperation] = 202
   };
 
   /// <summary>Every fixed helper of the backend a module can carry, by its name, with its licence and origin.</summary>
@@ -158,13 +159,16 @@ public static partial class PowerBasicEmitter {
 
   /// <summary>
   /// Whether the backend writes a floating-point operation of the table itself: the square root, the
-  /// roundings toward negative infinity, toward zero and toward positive infinity, and the absolute value.
+  /// roundings, the absolute value, the minimum, the maximum, the sign and the moves between a float and
+  /// its bits, some by PowerBASIC's own functions and the others by helpers of the runtime.
   /// </summary>
   /// <param name="intrinsic">The operation.</param>
   /// <returns>Whether the backend writes it.</returns>
   public static bool Writes(IrIntrinsic intrinsic) {
     ArgumentNullException.ThrowIfNull(intrinsic);
-    return intrinsic.Op is IrIntrinsicOp.Sqrt or IrIntrinsicOp.Abs or IrIntrinsicOp.Floor or IrIntrinsicOp.Truncate or IrIntrinsicOp.Ceiling;
+    return intrinsic.Op is IrIntrinsicOp.Sqrt or IrIntrinsicOp.Abs or IrIntrinsicOp.Floor or IrIntrinsicOp.Truncate or IrIntrinsicOp.Ceiling
+      or IrIntrinsicOp.Min or IrIntrinsicOp.Max or IrIntrinsicOp.Sign or IrIntrinsicOp.RoundEven or IrIntrinsicOp.RoundAway
+      or IrIntrinsicOp.FloatBits or IrIntrinsicOp.BitsFloat;
   }
 
   /// <summary>
@@ -186,15 +190,47 @@ public static partial class PowerBasicEmitter {
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;
     return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
-      (expression, calls) => floats(expression, calls) ?? WideIntegerLibrary.Call(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+      (expression, calls) => floats(expression, calls) ?? (WritesLong(expression, profile) ? null : WideIntegerLibrary.Call(expression, calls)) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
+
+  /// <summary>
+  /// Whether the backend writes an operation on 64-bit integers as PowerBASIC's own, which computes it
+  /// exactly: equality, the bitwise operators and their complement on either type; an ordering of a
+  /// <c>QUAD</c>; and, where the dialect has the <c>QWORD</c>, an ordering of one and its sum,
+  /// difference, product, quotient and remainder, which wrap as the IR's do; and a narrower integer
+  /// widened to a 64-bit one whose range holds it. Everything else - a
+  /// <c>QUAD</c> sum, difference or product past its range, which the x87 does not wrap; a signed
+  /// quotient, whose smallest value by -1 must overflow; a shift; a conversion; an unsigned operation
+  /// without the <c>QWORD</c> - stays with the limb library.
+  /// </summary>
+  /// <param name="expression">The expression.</param>
+  /// <param name="profile">The profile.</param>
+  /// <returns>Whether it is written as it is.</returns>
+  internal static bool WritesLong(IrExpr expression, PowerBasicProfile profile) => expression switch {
+    IrBinary { Left.Type: { IsLong: true, IsEnum: false } left, Right.Type.IsEnum: false } binary => binary.Op switch {
+      IrBinaryOp.Equal or IrBinaryOp.NotEqual or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor => true,
+      IrBinaryOp.Less or IrBinaryOp.LessOrEqual or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual => left.IsSigned || profile.CarriesQword,
+      IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Divide or IrBinaryOp.Remainder => !left.IsSigned && profile.CarriesQword,
+      _ => false
+    },
+    IrUnary { Op: IrUnaryOp.BitNot, Type: { IsLong: true, IsEnum: false } } => true,
+    IrConvert { Operand.Type: { Kind: IrTypeKind.U8 or IrTypeKind.I8 or IrTypeKind.U16 or IrTypeKind.I16 or IrTypeKind.U32 or IrTypeKind.I32 } from, Type: { IsLong: true, IsEnum: false } to } => !from.IsSigned || to.IsSigned,
+    _ => false
+  };
 
   /// <summary>The PowerBASIC name of every function of a module, with the suffix of its result type, by its name in the IR.</summary>
   /// <param name="module">The module.</param>
   /// <returns>The names.</returns>
-  public static IReadOnlyDictionary<string, string> FunctionNames(IrModule module) {
+  public static IReadOnlyDictionary<string, string> FunctionNames(IrModule module) => FunctionNames(module, PowerBasicProfile.Default);
+
+  /// <summary>The PowerBASIC name of every function of a module in a profile, by its name in the IR: a function with a <c>QWORD</c> result has no suffix.</summary>
+  /// <param name="module">The module.</param>
+  /// <param name="profile">The profile.</param>
+  /// <returns>The names.</returns>
+  public static IReadOnlyDictionary<string, string> FunctionNames(IrModule module, PowerBasicProfile profile) {
     ArgumentNullException.ThrowIfNull(module);
-    return new Writer(PowerBasicProfile.Default).Names(module);
+    ArgumentNullException.ThrowIfNull(profile);
+    return new Writer(profile).Names(module);
   }
 
 }

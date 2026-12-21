@@ -39,6 +39,9 @@ public sealed record PbInteger(long Value) : PbExpression {
   /// <summary>Whether the literal is written as <c>&amp;H</c> and the hexadecimal digits of its bits.</summary>
   public bool Hex { get; init; }
 
+  /// <summary>Whether the decimal digits are those of the bits read as unsigned: a <c>QWORD</c> past the largest <c>QUAD</c>.</summary>
+  public bool Unsigned { get; init; }
+
 }
 
 /// <summary>A floating-point literal, <c>#</c> after the digits of a <c>DOUBLE</c> and <c>!</c> after those of a <c>SINGLE</c>.</summary>

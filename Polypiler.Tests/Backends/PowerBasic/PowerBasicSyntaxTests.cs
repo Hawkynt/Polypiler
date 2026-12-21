@@ -54,8 +54,17 @@ public sealed class PowerBasicSyntaxTests {
   [TestCase("1E-05#")]
   [TestCase("a - 2")]
   [TestCase("x$")]
+  [TestCase("18446744073709551615")]
+  [TestCase("(a < 0) <> 0")]
+  [TestCase("a <> (b = c)")]
+  [TestCase("a + b < c")]
   public void Expression_ReadsBackAsItself(string text)
     => Assert.That(PbPrinter.Print(PbSyntaxReader.Expression(text)), Is.EqualTo(text));
+
+  /// <summary>PB-Compiler's pb36 reads <c>a &lt; 0 &lt;&gt; 0</c> as the chain <c>a &lt; 0 AND 0 &lt;&gt; 0</c>, so a comparison of a comparison is parenthesized.</summary>
+  [Test]
+  public void AComparisonOfAComparison_IsParenthesized()
+    => Assert.That(PbPrinter.Print(new PbBinary(new PbBinary(new PbName("a"), "<", new PbInteger(0)), "<>", new PbInteger(0))), Is.EqualTo("(a < 0) <> 0"));
 
   [Test]
   public void NegativeZero_IsParenthesizedAsAnOperand()

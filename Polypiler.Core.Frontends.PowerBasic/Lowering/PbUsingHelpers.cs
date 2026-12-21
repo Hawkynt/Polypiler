@@ -11,7 +11,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// <c>!</c>, <c>&amp;</c> and <c>\ \</c>, and the numeric field of <c>#</c>, <c>.</c>, <c>,</c>,
 /// <c>**</c>, <c>$$</c>, <c>**$</c>, a leading or trailing <c>+</c>, a trailing <c>-</c>, <c>^^^^</c> and
 /// the <c>%</c> of a number too wide. A real in a field without an exponent is rounded as PB-Compiler
-/// rounds it (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Ir/IrLowering.cs
+/// rounds it (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Ir/IrLowering.cs
 /// EmitUsingBody): the value times ten to the decimals, to the nearest integer, a tie to the even one;
 /// otherwise its digits are those of Visual Basic's text of it, 15 of a <c>DOUBLE</c> and 7 of a
 /// <c>SINGLE</c>.

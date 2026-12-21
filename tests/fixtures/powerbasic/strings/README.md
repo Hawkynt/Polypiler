@@ -9,5 +9,5 @@ fixed-length string, `DIR$` with masks and its continuation, `ENVIRON$` of a var
 value cut to n - 1 characters and at its first NUL, `LEN` and `SIZEOF`, a field of a `TYPE` written with
 `PUT` as its characters and NULs and read back with `GET`, a field whose bytes hold no NUL, and a variable
 passed to a `STRING` parameter. Each `.expected` is what the program prints when it is built by the pinned
-PB-Compiler (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76) for Linux with
+PB-Compiler (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with
 `pbc --platform x64` and run in an empty directory.

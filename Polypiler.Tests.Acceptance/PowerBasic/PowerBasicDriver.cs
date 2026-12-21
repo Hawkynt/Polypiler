@@ -7,6 +7,7 @@ using System.Text;
 using Polypiler.Core;
 using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Target;
 using Polypiler.Core.Verification.Images;
 using Polypiler.Core.Verification.Runners;
 using Polypiler.Core.Verification.Running;
@@ -40,8 +41,9 @@ internal static class PowerBasicDriver {
 
   private static bool Simple(IrType type) => StorageOf(type) is not null || (type.IsArray && type.Element is { } element && !element.IsArray && StorageOf(element) is not null);
 
-  /// <summary>The PowerBASIC type and its size in bytes of a scalar IR type, as the backend keeps it (0 for a string).</summary>
-  internal static (string Type, int Size)? StorageOf(IrType type) => type switch {
+  /// <summary>The PowerBASIC type and its size in bytes of a scalar IR type, as the backend keeps it (0 for a string): a <c>ulong</c> a <c>QWORD</c> where the dialect has one.</summary>
+  internal static (string Type, int Size)? StorageOf(IrType type, bool qword = false) => type switch {
+    { Kind: IrTypeKind.U64 } when qword => ("QWORD", 8),
     { Kind: IrTypeKind.Bool } => ("INTEGER", 2),
     { Kind: IrTypeKind.U8 } => ("BYTE", 1),
     { Kind: IrTypeKind.I8 or IrTypeKind.I16 } => ("INTEGER", 2),
@@ -72,9 +74,15 @@ internal static class PowerBasicDriver {
     var functions = calls.Select(call => module.Functions.First(function => function.Name == call.Method)).ToList();
     var outcomes = new string[calls.Count];
     var pending = new Stack<IrFunction[]>(functions.Distinct().Chunk(ProceduresPerProgram).Reverse());
+    var dialect = PowerBasicProfile.Parse(profile);
     while (pending.TryPop(out var batch)) {
       var indexes = Enumerable.Range(0, calls.Count).Where(index => batch.Contains(functions[index])).ToList();
-      var lines = Run(runner, files, batch, names, [.. indexes.Select(index => calls[index])], [.. indexes.Select(index => functions[index])], profile);
+      // The module cut to what the batch reaches, so that a program holds no procedure nothing calls:
+      // PB-Compiler builds a standalone program into one 64 KiB segment, and a large module fills it.
+      var pruned = Pruned(module, batch);
+      var (batchFiles, batchNames) = pruned.Functions.Count == module.Functions.Count ? (files, names)
+        : (PowerBasicEmitter.Emit(pruned, dialect, TargetPassOptions.Default).Files, PowerBasicEmitter.FunctionNames(pruned, dialect));
+      var lines = Run(runner, batchFiles, batch, batchNames, [.. indexes.Select(index => calls[index])], [.. indexes.Select(index => functions[index])], profile);
       if (lines is null) {
         // Too large a program to run: its procedures go into two programs.
         pending.Push(batch[(batch.Length / 2)..]);
@@ -89,9 +97,28 @@ internal static class PowerBasicDriver {
     return outcomes;
   }
 
+  /// <summary>The module with only the functions the procedures of a batch, the initializers of its globals and its initializer call, directly or not.</summary>
+  internal static IrModule Pruned(IrModule module, IEnumerable<IrFunction> batch) {
+    var byName = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+    var roots = batch.Select(function => function.Name)
+      .Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!).OfType<IrCall>().Select(call => call.Function)))
+      .Concat(module.Initializer is { } initializer ? [initializer] : []);
+    var kept = new HashSet<string>(StringComparer.Ordinal);
+    var pending = new Stack<string>(roots);
+    while (pending.TryPop(out var name))
+      if (byName.TryGetValue(name, out var function) && kept.Add(name))
+        foreach (var call in IrTree.Nodes(function.Body).OfType<IrCall>())
+          pending.Push(call.Function);
+
+    return module with {
+      Functions = [.. module.Functions.Where(function => kept.Contains(function.Name))],
+      Implementations = [.. module.Implementations.Where(pair => kept.Contains(pair.Function))]
+    };
+  }
+
   /// <summary>
-  /// The largest program the driver runs: PB-Compiler's executables above 64 KiB print nothing or hang
-  /// (Hawkynt/PB-Compiler#918); one of 64,015 bytes still ran.
+  /// The largest program the driver runs: PB-Compiler's executables above 64 KiB printed nothing or hung
+  /// (Hawkynt/PB-Compiler#918), which it now refuses to build; one of 64,015 bytes still ran.
   /// </summary>
   public const int LargestProgram = 64_000;
 
@@ -101,7 +128,7 @@ internal static class PowerBasicDriver {
   /// </summary>
   private static List<string>? Run(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IReadOnlyList<IrFunction> procedures, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, IReadOnlyList<IrFunction> functions, string profile) {
     var source = string.Join("\r\n", files.Select(file => file.Content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal)))
-      + "\r\n" + DriverSource(procedures, names);
+      + "\r\n" + DriverSource(procedures, names, PowerBasicProfile.Parse(profile).CarriesQword);
     var input = new StringBuilder();
     for (var index = 0; index < calls.Count; ++index) {
       input.Append((procedures.ToList().IndexOf(functions[index]) + 1).ToString(CultureInfo.InvariantCulture)).Append("\r\n");
@@ -114,6 +141,8 @@ internal static class PowerBasicDriver {
       [InputFile] = Encoding.ASCII.GetBytes(input.ToString())
     };
     var built = runner.Compile(new RunnerInput(program, "main", new CallSignature([], null), profile, TrustLevel.Trusted));
+    if (built.Outcome != RunOutcome.Completed && procedures.Count > 1 && built.Diagnostics.Any(diagnostic => $"{diagnostic}: {diagnostic.Cause}".Contains("fit in the single near segment", StringComparison.Ordinal)))
+      return null;
     if (built.Outcome != RunOutcome.Completed)
       throw new InvalidOperationException($"the driver did not build: {built.Outcome}\n{string.Join("\n", built.Diagnostics.Select(diagnostic => $"{diagnostic}: {diagnostic.Cause}"))}\n{source}");
     if (procedures.Count > 1 && new FileInfo(Path.Combine(built.Directory, Path.ChangeExtension(Program, ".EXE"))).Length > LargestProgram)
@@ -146,7 +175,7 @@ internal static class PowerBasicDriver {
   /// grows faster than the length of the main part, and the jump is a run of <c>IF</c> lines because
   /// PB-Compiler cannot lower a <c>SELECT CASE</c> after a label <c>RESUME</c> reaches.
   /// </summary>
-  private static string DriverSource(IReadOnlyList<IrFunction> functions, IReadOnlyDictionary<string, string> names) {
+  private static string DriverSource(IReadOnlyList<IrFunction> functions, IReadOnlyDictionary<string, string> names, bool qword) {
     var lines = new List<string> {
       "' The Polypiler test driver.",
       "DECLARE FUNCTION PlyBytes$()",
@@ -167,7 +196,7 @@ internal static class PowerBasicDriver {
         var variable = "plyA" + position.ToString(CultureInfo.InvariantCulture);
         if (type.IsArray) {
           // An array goes byte by byte from the lines into its elements: a string of it would take time quadratic in its length.
-          var (element, size) = StorageOf(type.Element!)!.Value;
+          var (element, size) = StorageOf(type.Element!, qword)!.Value;
           locals.Add($"{variable}() AS {element}");
           body.AddRange([
             "plyLn = \"\"",
@@ -193,7 +222,7 @@ internal static class PowerBasicDriver {
           body.Add($"{variable} = PlyBytes$");
           arguments.Add(variable);
         } else {
-          locals.Add($"{variable} AS {StorageOf(type)!.Value.Type}");
+          locals.Add($"{variable} AS {StorageOf(type, qword)!.Value.Type}");
           // Cleared first: pb36 keeps a BYTE in a word whose high byte a POKE of the low one would leave as it was.
           body.AddRange([
             "plyBuf = PlyBytes$",
@@ -214,11 +243,11 @@ internal static class PowerBasicDriver {
         body.AddRange([$"CALL {call}", "PRINT \"R\";"]);
       } else if (function.ReturnType.IsArray) {
         // The SUB of a function that returns an array fills one more array parameter, given one element first.
-        locals.Add($"plyR() AS {StorageOf(function.ReturnType.Element!)!.Value.Type}");
+        locals.Add($"plyR() AS {StorageOf(function.ReturnType.Element!, qword)!.Value.Type}");
         body.AddRange(["REDIM plyR(0 TO 0)", $"CALL {name}({string.Join(", ", arguments.Append("plyR()"))})", "PRINT \"R\";"]);
         Encode(body, function.ReturnType, "plyR");
       } else {
-        locals.Add($"plyR AS {StorageOf(function.ReturnType)!.Value.Type}");
+        locals.Add($"plyR AS {StorageOf(function.ReturnType, qword)!.Value.Type}");
         body.AddRange([$"plyR = {call}", "PRINT \"R\";"]);
         Encode(body, function.ReturnType, "plyR");
       }

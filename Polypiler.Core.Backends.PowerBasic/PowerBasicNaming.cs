@@ -19,7 +19,11 @@ public static class PowerBasicNaming {
   /// <summary>The prefix of every helper's name, which no other name takes.</summary>
   public const string HelperPrefix = "Ply";
 
-  /// <summary>The statements, functions, operators and type names of PowerBASIC 3.5, which no name of a module may take.</summary>
+  /// <summary>
+  /// The statements, functions, operators and type names of PowerBASIC 3.5, and the words PB-Compiler's pb36 dialect adds
+  /// (<c>NOTHING</c>, <c>QWORD</c>, <c>TRY</c> and the rest), which no name of a module may take: one set, so a module
+  /// keeps its names whichever dialect it is written for.
+  /// </summary>
   public static IReadOnlySet<string> Reserved { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
     "ABS", "ABSOLUTE", "ACCESS", "ALIAS", "AND", "ANY", "APPEND", "ARRAY", "AS", "ASC", "ASCEND", "ASCIIZ", "AT", "ATN", "ATTRIB",
     "BASE", "BEEP", "BIN", "BINARY", "BIT", "BITS", "BLOAD", "BSAVE", "BYTE", "BYVAL", "CALL", "CASE", "CBCD", "CDBL", "CDECL",
@@ -41,7 +45,8 @@ public static class PowerBasicNaming {
     "SGN", "SHARED", "SHELL", "SHIFT", "SIN", "SINGLE", "SIZEOF", "SORT", "SOUND", "SPACE", "SPC", "SQR", "STATIC", "STEP", "STICK",
     "STOP", "STR", "STRIG", "STRING", "STRPTR", "STRSEG", "SUB", "SWAP", "SYSTEM", "TAB", "TALLY", "TAN", "THEN", "TIME", "TIMER",
     "TO", "TROFF", "TRON", "TYPE", "UBOUND", "UCASE", "UEVENT", "UNION", "UNTIL", "USING", "VAL", "VARPTR", "VARPTR32", "VARSEG",
-    "VERIFY", "VIEW", "WAIT", "WEND", "WHILE", "WIDTH", "WINDOW", "WORD", "WRITE", "XOR"
+    "VERIFY", "VIEW", "WAIT", "WEND", "WHILE", "WIDTH", "WINDOW", "WORD", "WRITE", "XOR",
+    "CATCH", "DEFER", "ENUM", "EVENT", "FINALLY", "NOTHING", "QWORD", "SBYTE", "SETEOF", "STDIN", "STDOUT", "THIS", "TRY", "WITH"
   };
 
   /// <summary>The name of a module: the last segment of the IR's name, made a valid name.</summary>

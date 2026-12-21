@@ -9,5 +9,5 @@ window of characters and every relation. `SHARRAY` resizes a shared dynamic arra
 dynamic arrays of numbers and strings between calls, passes both to a procedure that resizes them
 and `REDIM`s a shared array of two dimensions in a procedure. `ARRPARAM` is PB-Compiler's
 `tests/idioms/ARRPARAM.BAS`, copied unchanged (LGPL-3.0). Each `.expected` is what the program prints
-when it is built by the pinned PB-Compiler (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76)
+when it is built by the pinned PB-Compiler (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e)
 for Linux with `pbc --platform x64` and run in an empty directory.

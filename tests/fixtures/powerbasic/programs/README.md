@@ -1,7 +1,7 @@
 # PowerBASIC programs
 
 Golden programs of [PB-Compiler](https://github.com/Hawkynt/PB-Compiler) at
-`0d73acbea185a2597357d53f7ce9acb44758ba76`, copied unchanged from its `tests` folder with the output
+`8e2e306416a9cc53b55e049126cdb5bb4563e66e`, copied unchanged from its `tests` folder with the output
 its runtime prints (`.expected`). PB-Compiler is licensed under the GNU Lesser General Public License
 3.0; the copies keep that licence. The PowerBASIC frontend (#2348) imports each of them, and its tests
 run them on the IR interpreter and, translated to C#, on .NET.

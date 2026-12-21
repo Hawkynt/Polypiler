@@ -97,6 +97,54 @@ internal static class PowerBasicHelpers {
   /// <summary>The <c>QUAD</c> of a high and a low <c>DWORD</c>: the IR's <c>JoinWords</c>.</summary>
   public const string Join64 = "PlyJoin&&";
 
+  /// <summary>The <c>QUAD</c> of the bits of a <c>QWORD</c>: the IR's reinterpretation of a <c>u64</c> as an <c>i64</c>, where the dialect has the <c>QWORD</c>.</summary>
+  public const string AsQuad = "PlyAsQuad&&";
+
+  /// <summary>The <c>QWORD</c> of the bits of a <c>QUAD</c>: the IR's reinterpretation of an <c>i64</c> as a <c>u64</c>, where the dialect has the <c>QWORD</c>.</summary>
+  public const string AsQword = "PlyAsQword";
+
+  /// <summary>Whether a <c>DOUBLE</c> is a NaN, read from its bits: PowerBASIC compares a NaN as a number.</summary>
+  public const string IsNaN = "PlyIsNaN%";
+
+  /// <summary>Whether a float is below another as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string LessFloat = "PlyLtF%";
+
+  /// <summary>Whether a float is at most another as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string LessOrEqualFloat = "PlyLeF%";
+
+  /// <summary>Whether two floats are equal as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string EqualFloat = "PlyEqF%";
+
+  /// <summary>Whether a <c>DOUBLE</c> is an infinity, read from its bits.</summary>
+  public const string IsInfinity = "PlyIsInf%";
+
+  /// <summary>Whether the sign bit of a <c>DOUBLE</c> is set, as it is for -0.</summary>
+  public const string IsNegative = "PlyIsNeg%";
+
+  /// <summary>The smaller of two floats as .NET's <c>Math.Min</c>: a NaN if either is one, -0 below +0.</summary>
+  public const string MinFloat = "PlyMinF#";
+
+  /// <summary>The larger of two floats as .NET's <c>Math.Max</c>: a NaN if either is one, +0 above -0.</summary>
+  public const string MaxFloat = "PlyMaxF#";
+
+  /// <summary>The sign of a float as -1, 0 or 1; the error of InvalidOperation for a NaN.</summary>
+  public const string SignFloat = "PlySignF&";
+
+  /// <summary>A float rounded to the nearest integer, a tie to the even one; NaN, infinities and the sign of a zero kept.</summary>
+  public const string RoundEven = "PlyRoundEven#";
+
+  /// <summary>A float rounded to the nearest integer, a tie away from zero.</summary>
+  public const string RoundAway = "PlyRoundAway#";
+
+  /// <summary>The remainder of a float division truncated toward zero, C's <c>fmod</c>, computed exactly.</summary>
+  public const string RemainderFloat = "PlyFmod#";
+
+  /// <summary>The bits of a <c>DOUBLE</c> as a <c>QUAD</c>.</summary>
+  public const string DoubleBits = "PlyBitsD&&";
+
+  /// <summary>The <c>DOUBLE</c> of the bits of a <c>QUAD</c>.</summary>
+  public const string BitsDouble = "PlyFromBits#";
+
   private const string Source = """
     FUNCTION PlyWrapU32???(BYVAL x AS EXT)
       LOCAL d AS DWORD
@@ -240,7 +288,7 @@ internal static class PowerBasicHelpers {
     END FUNCTION
 
     FUNCTION PlySat#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
-      IF x <> x THEN
+      IF PlyIsNaN%(x) THEN
         PlySat# = 0
       ELSEIF x <= lowest THEN
         PlySat# = lowest
@@ -253,8 +301,11 @@ internal static class PowerBasicHelpers {
 
     FUNCTION PlyChkF#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
       LOCAL t AS DOUBLE
+      IF PlyIsNaN%(x) THEN
+        ERROR 6
+      END IF
       t = FIX(x)
-      IF x <> x OR t < lowest OR t > highest THEN
+      IF t < lowest OR t > highest THEN
         ERROR 6
       END IF
       PlyChkF# = t
@@ -318,14 +369,260 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
+  /// <summary>
+  /// The bits of one 64-bit type as the other, for the dialect with the <c>QWORD</c>. An assignment
+  /// between the two converts the value, which a value outside the target's range does not survive,
+  /// so a value past it is moved by 2^63 twice, each step within both ranges: a <c>QWORD</c> above
+  /// the largest <c>QUAD</c> loses 2^63 as a <c>QWORD</c> and again as a <c>QUAD</c>, a negative
+  /// <c>QUAD</c> gains it as a <c>QUAD</c> and again as a <c>QWORD</c>.
+  /// </summary>
+  private const string QwordSource = """
+    FUNCTION PlyAsQuad&&(BYVAL q AS QWORD)
+      LOCAL r AS QUAD
+      IF q > 9223372036854775807 THEN
+        r = q - 9223372036854775808
+        r = r - 9223372036854775807&& - 1
+      ELSE
+        r = q
+      END IF
+      PlyAsQuad&& = r
+    END FUNCTION
+
+    FUNCTION PlyAsQword(BYVAL q AS QUAD) AS QWORD
+      LOCAL r AS QWORD
+      IF q < 0 THEN
+        r = q + 9223372036854775807&& + 1
+        r = r + 9223372036854775808
+      ELSE
+        r = q
+      END IF
+      PlyAsQword = r
+    END FUNCTION
+    """;
+
+  /// <summary>
+  /// The floating-point helpers. A NaN, an infinity and a sign are read from the bytes <c>MKD$</c> gives,
+  /// since PowerBASIC compares a NaN as a number. A rounding and a remainder
+  /// compute in an <c>EXT</c>, which holds every <c>DOUBLE</c> exactly: the remainder subtracts the
+  /// divisor scaled by powers of two from the largest down, each difference exact, as <c>fmod</c> does.
+  /// </summary>
+  private const string FloatSource = """
+    FUNCTION PlyIsNaN%(BYVAL d AS DOUBLE)
+      LOCAL s AS STRING, h AS DWORD, r AS INTEGER
+      s = MKD$(d)
+      h = CVDWD(MID$(s, 5, 4)) AND 2147483647
+      r = 0
+      IF h > 2146435072 THEN
+        r = -1
+      ELSEIF h = 2146435072 AND CVDWD(LEFT$(s, 4)) <> 0 THEN
+        r = -1
+      END IF
+      PlyIsNaN% = r
+    END FUNCTION
+
+    FUNCTION PlyIsInf%(BYVAL d AS DOUBLE)
+      LOCAL s AS STRING, h AS DWORD, r AS INTEGER
+      s = MKD$(d)
+      h = CVDWD(MID$(s, 5, 4)) AND 2147483647
+      r = 0
+      IF h = 2146435072 AND CVDWD(LEFT$(s, 4)) = 0 THEN
+        r = -1
+      END IF
+      PlyIsInf% = r
+    END FUNCTION
+
+    FUNCTION PlyIsNeg%(BYVAL d AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF ASC(MID$(MKD$(d), 8, 1)) >= 128 THEN
+        r = -1
+      END IF
+      PlyIsNeg% = r
+    END FUNCTION
+
+    FUNCTION PlyLtF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a < b THEN
+        r = -1
+      END IF
+      PlyLtF% = r
+    END FUNCTION
+
+    FUNCTION PlyLeF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a <= b THEN
+        r = -1
+      END IF
+      PlyLeF% = r
+    END FUNCTION
+
+    FUNCTION PlyEqF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a = b THEN
+        r = -1
+      END IF
+      PlyEqF% = r
+    END FUNCTION
+
+    FUNCTION PlyMinF#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS DOUBLE
+      IF PlyIsNaN%(a) THEN
+        r = a
+      ELSEIF PlyIsNaN%(b) THEN
+        r = b
+      ELSEIF a < b THEN
+        r = a
+      ELSEIF b < a THEN
+        r = b
+      ELSEIF PlyIsNeg%(a) THEN
+        r = a
+      ELSE
+        r = b
+      END IF
+      PlyMinF# = r
+    END FUNCTION
+
+    FUNCTION PlyMaxF#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS DOUBLE
+      IF PlyIsNaN%(a) THEN
+        r = a
+      ELSEIF PlyIsNaN%(b) THEN
+        r = b
+      ELSEIF a > b THEN
+        r = a
+      ELSEIF b > a THEN
+        r = b
+      ELSEIF PlyIsNeg%(a) THEN
+        r = b
+      ELSE
+        r = a
+      END IF
+      PlyMaxF# = r
+    END FUNCTION
+
+    FUNCTION PlySignF&(BYVAL d AS DOUBLE)
+      LOCAL r AS LONG
+      IF PlyIsNaN%(d) THEN
+        ERROR 202
+      END IF
+      r = 0
+      IF d > 0 THEN
+        r = 1
+      ELSEIF d < 0 THEN
+        r = -1
+      END IF
+      PlySignF& = r
+    END FUNCTION
+
+    FUNCTION PlyRoundEven#(BYVAL d AS DOUBLE)
+      LOCAL e AS EXT, f AS EXT, r AS DOUBLE
+      r = d
+      IF PlyIsNaN%(d) = 0 AND ABS(d) < 4503599627370496# THEN
+        e = d
+        f = INT(e)
+        e = e - f
+        IF e > 0.5 THEN
+          f = f + 1
+        ELSEIF e = 0.5 THEN
+          IF INT(f / 2) * 2 <> f THEN
+            f = f + 1
+          END IF
+        END IF
+        IF f = 0 THEN
+          r = d * 0
+        ELSE
+          r = f
+        END IF
+      END IF
+      PlyRoundEven# = r
+    END FUNCTION
+
+    FUNCTION PlyRoundAway#(BYVAL d AS DOUBLE)
+      LOCAL e AS EXT, f AS EXT, r AS DOUBLE
+      r = d
+      IF PlyIsNaN%(d) = 0 AND ABS(d) < 4503599627370496# THEN
+        e = d
+        f = INT(e)
+        e = e - f
+        IF e > 0.5 THEN
+          f = f + 1
+        ELSEIF e = 0.5 AND d > 0 THEN
+          f = f + 1
+        END IF
+        IF f = 0 THEN
+          r = d * 0
+        ELSE
+          r = f
+        END IF
+      END IF
+      PlyRoundAway# = r
+    END FUNCTION
+
+    FUNCTION PlyFmod#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS EXT, m AS EXT, t AS EXT, q AS DOUBLE
+      IF PlyIsNaN%(a) THEN
+        q = a
+      ELSEIF PlyIsNaN%(b) THEN
+        q = b
+      ELSEIF b = 0 OR PlyIsInf%(a) THEN
+        q = CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255))
+      ELSEIF PlyIsInf%(b) OR a = 0 THEN
+        q = a
+      ELSE
+        r = ABS(a)
+        m = ABS(b)
+        IF r >= m THEN
+          t = m
+          DO WHILE t * 2 <= r
+            t = t * 2
+          LOOP
+          DO WHILE t >= m
+            IF r >= t THEN
+              r = r - t
+            END IF
+            t = t / 2
+          LOOP
+        END IF
+        IF r = 0 THEN
+          q = a * 0
+        ELSEIF a < 0 THEN
+          q = -r
+        ELSE
+          q = r
+        END IF
+      END IF
+      PlyFmod# = q
+    END FUNCTION
+
+    FUNCTION PlyBitsD&&(BYVAL d AS DOUBLE)
+      LOCAL s AS STRING
+      s = MKD$(d)
+      PlyBitsD&& = PlyJoin&&(CVDWD(MID$(s, 5, 4)), CVDWD(LEFT$(s, 4)))
+    END FUNCTION
+
+    FUNCTION PlyFromBits#(BYVAL q AS QUAD)
+      PlyFromBits# = CVD(MKDWD$(PlyLo???(q)) + MKDWD$(PlyHi???(q)))
+    END FUNCTION
+    """;
+
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
     MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
-    High64, Low64, Join64
+    High64, Low64, Join64, AsQuad, AsQword,
+    IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat, DoubleBits, BitsDouble
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
@@ -339,6 +636,15 @@ internal static class PowerBasicHelpers {
   /// <summary>The helpers a helper calls.</summary>
   /// <param name="name">The helper's name.</param>
   /// <returns>Their names.</returns>
-  public static IEnumerable<string> Needs(string name) => name == Multiply32 ? [MultiplyU32] : [];
+  public static IEnumerable<string> Needs(string name) => name switch {
+    Multiply32 => [MultiplyU32],
+    Saturate or CheckFloat or LessFloat or LessOrEqualFloat or EqualFloat => [IsNaN],
+    MinFloat or MaxFloat => [IsNaN, IsNegative],
+    SignFloat or RoundEven or RoundAway => [IsNaN],
+    RemainderFloat => [IsNaN, IsInfinity],
+    DoubleBits => [Join64],
+    BitsDouble => [High64, Low64],
+    _ => []
+  };
 
 }

@@ -13,7 +13,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// <c>PLYLOAD$(path)</c>, the statements <c>PLYSAVE path, text</c>, <c>PLYAPPEND path, text</c> and
 /// <c>PLYREMOVE path</c>, which set <c>PLYIOSTATUS</c> to the error a failure is, and
 /// <c>PLYREPLACE$(s, old, new)</c>, <c>PLYLAST(s, needle)</c> and <c>PLYEXIT code</c>. The behaviour is
-/// that of PB-Compiler's portable runtime (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+/// that of PB-Compiler's portable runtime (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
 /// Runtime/Portable/PortableRuntime.Files.cs, PortableRuntime.Fields.cs and PortableRuntime.Text.cs;
 /// LGPL-3.0-or-later): a line ends with a line feed, a position counts bytes from 0, an error the
 /// program does not handle writes <c>Error n</c> and ends it with the exit code 3, and the error

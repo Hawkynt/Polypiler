@@ -11,9 +11,10 @@ using Polypiler.Core.IR;
 namespace Polypiler.Tests.Backends.PowerBasic;
 
 /// <summary>
-/// The 64-bit integers of the PowerBASIC backend: a <c>QUAD</c> in signatures and an <c>EXT</c> in the
-/// locals of pb35, computed by the limb library on their 32-bit halves, which helpers split and join;
-/// refused on pb36. And the <c>TYPE</c> and <c>UNION</c> declarations of the syntax tree.
+/// The 64-bit integers of the PowerBASIC backend: a <c>long</c> is a <c>QUAD</c> and a <c>ulong</c> a
+/// <c>QWORD</c> where the dialect has one, PowerBASIC's own operators where they compute exactly and the
+/// limb library on the 32-bit halves elsewhere. And the <c>TYPE</c> and <c>UNION</c> declarations of the
+/// syntax tree.
 /// </summary>
 [TestFixture]
 public sealed class PowerBasicWideTests {
@@ -43,37 +44,203 @@ public sealed class PowerBasicWideTests {
   }
 
   [Test]
-  public void ALongLocal_IsAnExt() {
+  public void AULong_IsAQword_OnPb36_WithAnAsClause() {
+    var (a, b) = (new IrLocal("a", IrType.I64), new IrLocal("b", IrType.U64));
+    var text = Emitted(Returning(IrType.U64, [a, b], new IrReturn(Ref(b))), PowerBasicProfile.Pb36);
+    Assert.That(text, Does.Contain("DECLARE FUNCTION F(BYVAL a AS QUAD, BYVAL b AS QWORD) AS QWORD").And.Contain("\n  F = b\n"));
+    Assert.That(PowerBasicEmitter.FunctionNames(Returning(IrType.U64, [b], new IrReturn(Ref(b))), PowerBasicProfile.Pb36)["F"], Is.EqualTo("F"));
+    Assert.That(PowerBasicProfile.Pb35.CarriesQword, Is.False);
+    Assert.That(PowerBasicProfile.Pb36.CarriesQword, Is.True);
+  }
+
+  [Test]
+  public void ALongLocal_IsAQuad() {
     var (a, x) = (new IrLocal("a", IrType.I64), new IrLocal("x", IrType.U64));
     var module = new IrModule("M", [new IrFunction("F", true, IrType.I64, [a], [x], new IrBlock([new IrDeclare(x, new IrConvert(IrType.U64, Ref(a), IrConversion.Wrap)), new IrReturn(new IrConvert(IrType.I64, Ref(x), IrConversion.Wrap))]))]);
-    Assert.That(Emitted(module), Does.Contain("FUNCTION F&&(BYVAL a AS QUAD)\n  LOCAL x AS EXT\n  x = a\n"));
+    Assert.That(Emitted(module), Does.Contain("FUNCTION F&&(BYVAL a AS QUAD)\n  LOCAL x AS QUAD\n  x = a\n"));
   }
 
   [Test]
-  public void AChangedLongParameter_IsCopiedIntoAnExt_AndAnyOtherKeptAsItIs() {
+  public void AChangedLongParameter_IsChangedInPlace() {
     var (a, b) = (new IrLocal("a", IrType.I64), new IrLocal("b", IrType.I64));
     var module = Returning(IrType.I64, [a, b], new IrAssign(a, Ref(b)), new IrReturn(Ref(a)));
-    Assert.That(Emitted(module), Does.Contain("FUNCTION F&&(BYVAL aIn AS QUAD, BYVAL b AS QUAD)\n  LOCAL a AS EXT\n  a = aIn\n  a = b\n"));
-    var (n, m) = (new IrLocal("n", IrType.I32), new IrLocal("m", IrType.I32));
-    Assert.That(Emitted(Returning(IrType.I32, [n, m], new IrAssign(n, Ref(m)), new IrReturn(Ref(n)))), Does.Contain("FUNCTION F&(BYVAL n AS LONG, BYVAL m AS LONG)\n  n = m\n"));
+    Assert.That(Emitted(module), Does.Contain("FUNCTION F&&(BYVAL a AS QUAD, BYVAL b AS QUAD)\n  a = b\n"));
   }
 
   [Test]
-  public void ALong_IsRefusedOnPb36() {
-    Assert.That(PowerBasicProfile.Pb35.CarriesQuad, Is.True);
-    Assert.That(PowerBasicProfile.Pb36.CarriesQuad, Is.False);
+  public void ALongParameter_IsStoredAsItIs() {
+    var longs = IrType.Array(IrType.I64);
+    var (data, value) = (new IrLocal("data", longs), new IrLocal("value", IrType.I64));
+    var stored = Returning(IrType.Void, [data, value], new IrStore(Ref(data), new IrConst(IrType.I32, 0), Ref(value)));
+    Assert.That(Emitted(stored), Does.Contain("SUB F(data_() AS QUAD, BYVAL value AS QUAD)\n").And.Not.Contain("PlyQuad"));
+  }
+
+  [Test]
+  public void ALong_IsAQuad_OnPb36() {
     var a = new IrLocal("a", IrType.I64);
-    var problems = PowerBasicEmitter.Check(Returning(IrType.I64, [a], new IrReturn(Ref(a))), PowerBasicProfile.Pb36).Select(problem => problem.ToString()).ToList();
-    Assert.That(problems, Has.Some.Contains("type 'i64' has no PowerBASIC representation in profile 'powerbasic/pb36'").And.Some.Contains("Hawkynt/PB-Compiler#923"));
+    Assert.That(Emitted(Returning(IrType.I64, [a], new IrReturn(Ref(a))), PowerBasicProfile.Pb36), Does.Contain("FUNCTION F&&(BYVAL a AS QUAD)"));
   }
 
   [TestCase(5L, "F&& = 5")]
   [TestCase(-2147483648L, "F&& = &H80000000&")]
-  [TestCase(4294967296L, "F&& = PlyJoin&&(1, 0)")]
-  [TestCase(-1L - 2147483648L, "F&& = PlyJoin&&(4294967295???, 2147483647)")]
+  [TestCase(4294967296L, "F&& = 4294967296&&")]
+  [TestCase(-1L - 2147483648L, "F&& = -2147483649&&")]
+  [TestCase(long.MaxValue, "F&& = 9223372036854775807&&")]
   [TestCase(long.MinValue, "F&& = PlyJoin&&(2147483648???, 0)")]
-  public void ALongLiteral_IsALongOrJoinedFromItsHalves(long value, string expected)
+  public void ALongLiteral_IsALongAQuadOrJoinedFromItsHalves(long value, string expected)
     => Assert.That(Emitted(Returning(IrType.I64, [], new IrReturn(new IrConst(IrType.I64, value)))), Does.Contain(expected));
+
+  [TestCase(IrBinaryOp.Equal, false, false, true)]
+  [TestCase(IrBinaryOp.NotEqual, false, false, true)]
+  [TestCase(IrBinaryOp.And, false, false, true)]
+  [TestCase(IrBinaryOp.Or, true, false, true)]
+  [TestCase(IrBinaryOp.Xor, true, true, true)]
+  [TestCase(IrBinaryOp.Less, true, false, true)]
+  [TestCase(IrBinaryOp.GreaterOrEqual, false, false, false)]
+  [TestCase(IrBinaryOp.LessOrEqual, false, true, true)]
+  [TestCase(IrBinaryOp.Greater, false, true, true)]
+  [TestCase(IrBinaryOp.Add, true, true, false)]
+  [TestCase(IrBinaryOp.Add, false, false, false)]
+  [TestCase(IrBinaryOp.Subtract, false, true, true)]
+  [TestCase(IrBinaryOp.Multiply, false, true, true)]
+  [TestCase(IrBinaryOp.Divide, false, true, true)]
+  [TestCase(IrBinaryOp.Divide, true, true, false)]
+  [TestCase(IrBinaryOp.Remainder, false, true, true)]
+  [TestCase(IrBinaryOp.ShiftLeft, false, true, false)]
+  [TestCase(IrBinaryOp.AddChecked, false, true, false)]
+  public void ALongOperation_IsWrittenAsItIs_WhenPowerBasicComputesItExactly(IrBinaryOp op, bool signed, bool qword, bool written) {
+    var type = signed ? IrType.I64 : IrType.U64;
+    var binary = new IrBinary(op, Ref(new IrLocal("a", type)), op == IrBinaryOp.ShiftLeft ? new IrConst(IrType.I32, 1) : Ref(new IrLocal("b", type)));
+    Assert.That(PowerBasicEmitter.WritesLong(binary, qword ? PowerBasicProfile.Pb36 : PowerBasicProfile.Pb35), Is.EqualTo(written));
+  }
+
+  [Test]
+  public void ALongOperation_OfAnEnumOrNotOfALong_IsNotWrittenAsItIs() {
+    var flags = IrType.Enum(new IrEnumType("Flags", IrType.I64, [], true));
+    var (e, n) = (new IrLocal("e", flags), new IrLocal("n", IrType.I32));
+    Assert.That(PowerBasicEmitter.WritesLong(new IrBinary(IrBinaryOp.And, Ref(e), Ref(e)), PowerBasicProfile.Pb36), Is.False);
+    Assert.That(PowerBasicEmitter.WritesLong(new IrBinary(IrBinaryOp.And, Ref(n), Ref(n)), PowerBasicProfile.Pb36), Is.False);
+    Assert.That(PowerBasicEmitter.WritesLong(new IrUnary(IrUnaryOp.Negate, Ref(new IrLocal("a", IrType.I64))), PowerBasicProfile.Pb36), Is.False);
+    Assert.That(PowerBasicEmitter.WritesLong(new IrUnary(IrUnaryOp.BitNot, Ref(new IrLocal("a", IrType.I64))), PowerBasicProfile.Pb35), Is.True);
+  }
+
+  [TestCase(IrBinaryOp.Less, "I64", "pb35", "F% = a < b")]
+  [TestCase(IrBinaryOp.And, "I64", "pb35", "F&& = a AND b")]
+  [TestCase(IrBinaryOp.Or, "U64", "pb35", "F&& = a OR b")]
+  [TestCase(IrBinaryOp.Xor, "I64", "pb36", "F&& = a XOR b")]
+  [TestCase(IrBinaryOp.Add, "U64", "pb36", "F = a + b")]
+  [TestCase(IrBinaryOp.Subtract, "U64", "pb36", "F = a - b")]
+  [TestCase(IrBinaryOp.Multiply, "U64", "pb36", "F = a * b")]
+  [TestCase(IrBinaryOp.Divide, "U64", "pb36", "F = a \\ b")]
+  [TestCase(IrBinaryOp.Remainder, "U64", "pb36", "F = a MOD b")]
+  [TestCase(IrBinaryOp.GreaterOrEqual, "U64", "pb36", "F% = a >= b")]
+  public void ALongOperation_IsPowerBasicsOwn(IrBinaryOp op, string kind, string dialect, string expected) {
+    var type = kind == "I64" ? IrType.I64 : IrType.U64;
+    var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
+    var result = op is IrBinaryOp.Less or IrBinaryOp.GreaterOrEqual ? IrType.Bool : type;
+    var text = Emitted(Returning(result, [a, b], new IrReturn(new IrBinary(op, Ref(a), Ref(b)))), PowerBasicProfile.Parse("powerbasic/" + dialect));
+    Assert.That(text, Does.Contain(expected));
+  }
+
+  [TestCase("U32", "U64", true)]
+  [TestCase("U32", "I64", true)]
+  [TestCase("I32", "I64", true)]
+  [TestCase("U8", "U64", true)]
+  [TestCase("I16", "I64", true)]
+  [TestCase("I32", "U64", false)]
+  [TestCase("I8", "U64", false)]
+  public void AWideningToALong_IsWrittenAsItIs_WhenItsRangeHoldsTheValue(string from, string to, bool written) {
+    var convert = new IrConvert(Kind(to), Ref(new IrLocal("a", Kind(from))));
+    Assert.That(PowerBasicEmitter.WritesLong(convert, PowerBasicProfile.Pb36), Is.EqualTo(written));
+    Assert.That(PowerBasicEmitter.WritesLong(convert, PowerBasicProfile.Pb35), Is.EqualTo(written));
+
+    static IrType Kind(string name) => name switch {
+      "U8" => IrType.U8,
+      "I8" => IrType.I8,
+      "I16" => IrType.I16,
+      "U32" => IrType.U32,
+      "I32" => IrType.I32,
+      "I64" => IrType.I64,
+      _ => IrType.U64
+    };
+  }
+
+  [Test]
+  public void AWidenedDword_IsAQwordVariable_SoTheProductIsTakenAt64Bits() {
+    var (a, b) = (new IrLocal("a", IrType.U32), new IrLocal("b", IrType.U32));
+    var product = new IrBinary(IrBinaryOp.Multiply, new IrConvert(IrType.U64, Ref(a)), new IrConvert(IrType.U64, Ref(b)));
+    var text = Emitted(Returning(IrType.U64, [a, b], new IrReturn(product)), PowerBasicProfile.Pb36);
+    Assert.That(text, Does.Contain("LOCAL tmp AS QWORD, tmp2 AS QWORD").And.Contain("  tmp = a\n  tmp2 = b\n  F = tmp * tmp2\n"));
+    var widened = Emitted(Returning(IrType.I64, [], new IrReturn(new IrConvert(IrType.I64, new IrConst(IrType.I32, 5)))), PowerBasicProfile.Pb35);
+    Assert.That(widened, Does.Contain("F&& = 5\n"));
+  }
+
+  [Test]
+  public void TheComplementOfALong_IsNot() {
+    var a = new IrLocal("a", IrType.I64);
+    Assert.That(Emitted(Returning(IrType.I64, [a], new IrReturn(new IrUnary(IrUnaryOp.BitNot, Ref(a))))), Does.Contain("F&& = NOT a"));
+  }
+
+  [Test]
+  public void ALongOperation_PowerBasicDoesNotComputeExactly_IsInexpressible() {
+    var (a, b) = (new IrLocal("a", IrType.I64), new IrLocal("b", IrType.I64));
+    Assert.That(Problems(Returning(IrType.I64, [a, b], new IrReturn(new IrBinary(IrBinaryOp.Add, Ref(a), Ref(b))))), Does.Contain("Add of i64"));
+  }
+
+  [TestCase(9223372036854775807L, "F = 9223372036854775807&&")]
+  [TestCase(7L, "F = 7\n")]
+  [TestCase(-1L, "F = 18446744073709551615\n")]
+  [TestCase(long.MinValue, "F = 9223372036854775808\n")]
+  public void AULongLiteral_OnPb36_IsItsQuadOrDecimalQwordLiteral(long bits, string expected)
+    => Assert.That(Emitted(Returning(IrType.U64, [], new IrReturn(new IrConst(IrType.U64, bits))), PowerBasicProfile.Pb36), Does.Contain(expected));
+
+  [TestCase(-1L, "F&& = -1\n")]
+  [TestCase(long.MinValue, "F&& = PlyJoin&&(2147483648???, 0)")]
+  public void AULongLiteral_OnPb35_IsTheQuadOfItsBits(long bits, string expected)
+    => Assert.That(Emitted(Returning(IrType.U64, [], new IrReturn(new IrConst(IrType.U64, bits))), PowerBasicProfile.Pb35), Does.Contain(expected));
+
+  /// <summary>
+  /// The halves of a <c>ulong</c>, which the helpers read from a <c>QUAD</c>: on pb36, where the two are
+  /// distinct types, the <c>QWORD</c> is handed over as its bits.
+  /// </summary>
+  [Test]
+  public void TheHalvesOfAULong_OnPb36_AreThoseOfItsBits() {
+    var y = new IrLocal("y", IrType.U64);
+    IrModule Module() => new("M", [new IrFunction("F", true, IrType.U32, [y], [], new IrBlock([
+      new IrSwitch(Ref(y), [new IrSwitchSection([5], false, new IrBlock([new IrReturn(new IrConst(IrType.U32, 1))]))]),
+      new IrReturn(new IrConvert(IrType.U32, Ref(y)))
+    ]))]);
+    var text = Emitted(Module(), PowerBasicProfile.Pb36);
+    Assert.Multiple(() => {
+      Assert.That(text, Does.Contain("PlyLo???(PlyAsQuad&&(y))"));
+      Assert.That(text, Does.Contain(" = PlyAsQuad&&(y)\n"), "the switch reinterprets its value once");
+    });
+    Assert.That(Emitted(Module(), PowerBasicProfile.Pb35), Does.Not.Contain("PlyAs"));
+  }
+
+  [Test]
+  public void ATableOfULongs_OnPb36_JoinsItsHalvesIntoQwords() {
+    var table = new IrModuleConst("T", IrType.Array(IrType.U64), [1, unchecked((long)0xFFFFFFFF00000002UL)]);
+    var text = Emitted(new IrModule("M", [new IrFunction("F", true, IrType.U64, [], [], new IrBlock([new IrReturn(new IrArrayLoad(new IrConstRef(table), new IrConst(IrType.I32, 1)))]))], [table]), PowerBasicProfile.Pb36);
+    Assert.That(text, Does.Contain("T(PlyIndex) = PlyAsQword(PlyJoin&&(PlyHigh, PlyLow))"));
+  }
+
+  [Test]
+  public void AnUnsignedLiteral_ReadsAndPrintsItsDigits() {
+    var read = PbSyntaxReader.Procedures("FUNCTION F() AS QWORD\n  F = 18446744073709551615\nEND FUNCTION\n");
+    Assert.That(PbPrinter.Print(read[0].Body), Does.Contain("F = 18446744073709551615"));
+    Assert.That(PbPrinter.Print(new PbUnary("-", new PbInteger(-1) { Unsigned = true })), Is.EqualTo("-18446744073709551615"));
+  }
+
+  [TestCase(true, "PlyAsQuad&&(")]
+  [TestCase(false, "PlyAsQword(")]
+  public void AConversionBetweenTheLongTypes_OnPb36_KeepsTheBits(bool toSigned, string helper) {
+    var (fromType, toType) = toSigned ? (IrType.U64, IrType.I64) : (IrType.I64, IrType.U64);
+    var x = new IrLocal("x", fromType);
+    var emitted = Emitted(Returning(toType, [x], new IrReturn(new IrConvert(toType, Ref(x)))), PowerBasicProfile.Pb36);
+    Assert.That(emitted, Does.Contain(helper));
+    Assert.That(Emitted(Returning(toType, [x], new IrReturn(new IrConvert(toType, Ref(x)))), PowerBasicProfile.Pb35), Does.Not.Contain("PlyAs"));
+  }
 
   [Test]
   public void HighWordAndJoinWords_AreTheirHelpers() {

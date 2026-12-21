@@ -7,7 +7,7 @@ namespace Polypiler.Tests.Frontends.PowerBasic;
 /// <summary>
 /// The errors of a PowerBASIC program (#2355): <c>ON ERROR</c>, <c>RESUME</c>, <c>ERROR</c>, <c>ERRCLEAR</c>,
 /// <c>ERR</c> and <c>ERL</c> on the IR interpreter. The outputs are those of PB-Compiler's portable runtime,
-/// captured from <c>pbc --platform x64</c> at Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76.
+/// captured from <c>pbc --platform x64</c> at Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e.
 /// </summary>
 [TestFixture]
 public sealed class PowerBasicErrorTests {

@@ -69,7 +69,7 @@ public sealed class PowerBasicIrTests {
   [TestCase("i32", IrBinaryOp.Remainder, "F& = PlyRem32&(a, b)")]
   [TestCase("f64", IrBinaryOp.Divide, "F# = a / b")]
   [TestCase("f32", IrBinaryOp.Subtract, "F! = a - b")]
-  [TestCase("f64", IrBinaryOp.NotEqual, "F% = a <> b")]
+  [TestCase("f64", IrBinaryOp.NotEqual, "F% = NOT PlyEqF%(a, b)")]
   [TestCase("bool", IrBinaryOp.Equal, "F% = a = b")]
   [TestCase("bool", IrBinaryOp.NotEqual, "F% = a <> b")]
   public void Binary_IsWrittenForEachTypeItTakes(string typeName, IrBinaryOp op, string expected) {
@@ -83,8 +83,6 @@ public sealed class PowerBasicIrTests {
 
   [Test]
   public void Binary_WhatPowerBasicHasNoOperatorOf_IsRefused() {
-    var (a, b) = (new IrLocal("a", IrType.F64), new IrLocal("b", IrType.F64));
-    Assert.That(Problems(Returning(IrType.F64, [a, b], new IrBinary(IrBinaryOp.Remainder, Ref(a), Ref(b)))), Does.Contain("PLY1251: 'Remainder of f64' cannot be expressed"));
     var (s, n) = (new IrLocal("s", IrType.I64), new IrLocal("n", IrType.I32));
     Assert.That(Problems(Returning(IrType.I64, [s, n], new IrBinary(IrBinaryOp.ShiftLeft, Ref(s), Ref(n)))), Does.Contain("PLY1251: 'ShiftLeft of i64' cannot be expressed"));
   }
@@ -163,8 +161,6 @@ public sealed class PowerBasicIrTests {
 
   [Test]
   public void Literal_ThatPowerBasicHasNoFormOf_IsRefused() {
-    Assert.That(Problems(Returning(IrType.F64, [], F64(double.PositiveInfinity))), Does.Contain("the constant"));
-    Assert.That(Problems(Returning(IrType.F32, [], new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, double.NaN)))), Does.Contain("the constant"));
     Assert.That(Problems(Returning(IrType.String, [], new IrStrConst("\u20AC"))), Does.Contain("above code 255"));
   }
 
@@ -252,7 +248,7 @@ public sealed class PowerBasicIrTests {
         new IrBinary(IrBinaryOp.Add, new IrArrayLength(new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [I32(1)])), new IrArrayLength(new IrNewArray(IrType.Array(IrType.I32), Ref(n))))))
     ]))], [table, words]));
     Assert.That(text, Does.Contain("REDIM arr(0 TO 1)\n  arr(0) = 4\n  arr(1) = n").And.Contain("arr(i) = tmp").And.Contain("arr(i2) = 0")
-      .And.Contain("IF from < 0 OR to2 < 0 OR (count < 0 OR (from + count > UBOUND(T) + 1 OR to2 + count > UBOUND(arr) + 1)) THEN")
+      .And.Contain("IF from < 0 OR to2 < 0 OR (count < 0 OR (from + count > UBOUND(T) + 1 OR to2 + count > UBOUND(arr) + 1)) THEN\n    ERROR 9\n")
       .And.Contain("arr(to2 + i3) = T(from + i3)").And.Contain("i3 = count - 1").And.Contain("PlyWrap32&(3 + 2)").And.Contain("REDIM elements(0 TO 0)").And.Contain("REDIM made(0 TO n - 1)")
       .And.Contain("W(0) = \"a\""));
   }

@@ -7,7 +7,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// <c>PLYARGC</c> and <c>PLYARG$(i)</c> (the program's arguments after its name) and the statement
 /// <c>PLYSLEEP n</c> (a wait of <c>n</c> nanoseconds). The generator, the clock's seed, the date and the
 /// row of the cursor follow PB-Compiler's portable runtime
-/// (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Runtime/Portable/PortableRuntime.Random.cs,
+/// (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Runtime/Portable/PortableRuntime.Random.cs,
 /// PortableRuntime.Clock.cs and PortableRuntime.Process.cs; LGPL-3.0-or-later).
 /// </summary>
 internal static class PbRuntimeHelpers {

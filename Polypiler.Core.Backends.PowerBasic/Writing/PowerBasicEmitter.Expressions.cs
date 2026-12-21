@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
@@ -96,6 +95,20 @@ public static partial class PowerBasicEmitter {
       return written;
     }
 
+    /// <summary>
+    /// A 64-bit value of one type where the other is wanted - a conversion between them, a <c>ulong</c>
+    /// whose halves the helpers read from a <c>QUAD</c>, a <c>ulong</c> of a table joined from them - as the
+    /// bits of that type: in a dialect with the <c>QWORD</c> through the helper that keeps them, because
+    /// an assignment between the two converts the value; otherwise the value itself, both types being a
+    /// <c>QUAD</c>.
+    /// </summary>
+    private PbExpression Reinterpreted(IrType from, IrType to, PbExpression value) {
+      if (!profile.CarriesQword || !from.IsLong || !to.IsLong || from.IsEnum || to.IsEnum || from.IsSigned == to.IsSigned)
+        return value;
+
+      return this.CallHelper(to.IsSigned ? PowerBasicHelpers.AsQuad : PowerBasicHelpers.AsQword, value);
+    }
+
     private PbExpression Expression(IrExpr expression) {
       switch (expression) {
         case IrConst constant:
@@ -148,7 +161,7 @@ public static partial class PowerBasicEmitter {
           return new PbName(this.LocalName(bind.Local));
         case IrInvoke { Callee: IrLambda { Parameters.Count: 0 } lambda, Arguments.Count: 0 } when IsInPlace(lambda):
           return this.InPlace(lambda);
-        case IrThrowExpression thrown when StorageOf(thrown.Type) is not null:
+        case IrThrowExpression thrown when this.StorageOf(thrown.Type) is not null:
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new PbString("") : this.Literal(thrown.Type, 0);
         default:
@@ -190,14 +203,24 @@ public static partial class PowerBasicEmitter {
         case IrTypeKind.U32:
           return new PbInteger((uint)value) { Suffix = (uint)value > int.MaxValue ? "???" : "" };
         case IrTypeKind.I64 or IrTypeKind.U64:
-          // A QUAD takes a LONG as it is; any other value is joined from its halves, which no decimal QUAD literal spells exactly.
-          return value is >= int.MinValue and <= int.MaxValue ? this.Literal(IrType.I32, value)
+          // A QUAD takes a LONG as it is and any other QUAD as a decimal QUAD literal. The smallest QUAD
+          // has none (its magnitude is no QUAD), and a ulong past it none either: those are joined from
+          // their halves, which a QWORD takes with every bit.
+          // Where the dialect has the QWORD, a ulong past the largest QUAD is its decimal QWORD literal.
+          if (type.Kind == IrTypeKind.U64 && value < 0 && profile.CarriesQword)
+            return new PbInteger(value) { Unsigned = true };
+          if (value is >= int.MinValue and <= int.MaxValue)
+            return this.Literal(IrType.I32, value);
+          return value != long.MinValue && (type.Kind == IrTypeKind.I64 || value > 0) ? new PbInteger(value) { Suffix = "&&" }
             : this.CallHelper(PowerBasicHelpers.Join64, this.Literal(IrType.U32, (long)((ulong)value >> 32)), this.Literal(IrType.U32, (uint)value));
         case IrTypeKind.F32 or IrTypeKind.F64:
           var number = type.Kind == IrTypeKind.F32 ? BitConverter.Int32BitsToSingle((int)value) : BitConverter.Int64BitsToDouble(value);
-          if (!double.IsFinite(number))
-            return this.Inexpressible($"the constant {number.ToString(CultureInfo.InvariantCulture)}");
-          return new PbFloat(number, type.Kind == IrTypeKind.F32);
+          if (double.IsFinite(number))
+            return new PbFloat(number, type.Kind == IrTypeKind.F32);
+
+          // No literal spells an infinity or a NaN: its bytes do, read back by CVS or CVD.
+          var bytes = type.Kind == IrTypeKind.F32 ? BitConverter.GetBytes((int)value) : BitConverter.GetBytes(value);
+          return Call(type.Kind == IrTypeKind.F32 ? "CVS" : "CVD", Call("CHR$", [.. bytes.Select(octet => (PbExpression)new PbInteger(octet))]));
         default:
           this.TypeName(type);
           return new PbInteger(0);
@@ -271,7 +294,7 @@ public static partial class PowerBasicEmitter {
       switch (unary.Op) {
         case IrUnaryOp.LogicalNot:
           return new PbUnary("NOT", operand);
-        case IrUnaryOp.BitNot when type.IsWord:
+        case IrUnaryOp.BitNot when type.IsWord || type.IsLong:
           return new PbUnary("NOT", operand);
         case IrUnaryOp.Negate when type.IsFloat:
           return Negative(operand);
@@ -347,6 +370,8 @@ public static partial class PowerBasicEmitter {
         return this.FloatBinary(binary);
       if (type.IsWord)
         return this.IntegerBinary(binary);
+      if (type.IsLong && WritesLong(binary, profile))
+        return this.LongBinary(binary);
 
       return this.Inexpressible($"{binary.Op} of {type}");
     }
@@ -356,13 +381,61 @@ public static partial class PowerBasicEmitter {
       var type = binary.Left.Type;
       var operands = this.Sequence([binary.Left, binary.Right]);
       if (Comparison(binary.Op) is { } comparison)
-        return new PbBinary(operands[0], comparison, operands[1]);
+        return NeverNaN(binary.Left) && NeverNaN(binary.Right)
+          ? new PbBinary(operands[0], comparison, operands[1])
+          : this.Unordered(binary.Op, operands[0], operands[1]);
+
+      if (binary.Op == IrBinaryOp.Remainder)
+        return this.Kept(type, this.CallHelper(PowerBasicHelpers.RemainderFloat, operands[0], operands[1]));
 
       var symbol = binary.Op == IrBinaryOp.Divide ? "/" : Arithmetic(binary.Op);
       if (symbol is null)
         return this.Inexpressible($"{binary.Op} of {type}");
 
       return this.Kept(type, new PbBinary(operands[0], symbol, operands[1]));
+    }
+
+    /// <summary>
+    /// A comparison of floats that may be NaNs, through the helpers that answer as IEEE 754 does: every
+    /// ordered comparison with a NaN false and <c>&lt;&gt;</c> true. PowerBASIC compares a NaN as a
+    /// number - genuine PBC 3.50 and PB-Compiler alike, if not with the same answers - so the operators
+    /// cannot be written as they are. <c>&gt;</c> and <c>&gt;=</c> are the helpers of the swapped operands.
+    /// </summary>
+    private PbExpression Unordered(IrBinaryOp op, PbExpression left, PbExpression right) => op switch {
+      IrBinaryOp.Less => this.CallHelper(PowerBasicHelpers.LessFloat, left, right),
+      IrBinaryOp.LessOrEqual => this.CallHelper(PowerBasicHelpers.LessOrEqualFloat, left, right),
+      IrBinaryOp.Greater => this.CallHelper(PowerBasicHelpers.LessFloat, right, left),
+      IrBinaryOp.GreaterOrEqual => this.CallHelper(PowerBasicHelpers.LessOrEqualFloat, right, left),
+      IrBinaryOp.Equal => this.CallHelper(PowerBasicHelpers.EqualFloat, left, right),
+      _ => new PbUnary("NOT", this.CallHelper(PowerBasicHelpers.EqualFloat, left, right))
+    };
+
+    /// <summary>Whether a float operand cannot be a NaN: a constant that is a number, or an integer converted.</summary>
+    private static bool NeverNaN(IrExpr value) => value switch {
+      IrConst { Type.Kind: IrTypeKind.F64 } constant => !double.IsNaN(BitConverter.Int64BitsToDouble(constant.Value)),
+      IrConst { Type.Kind: IrTypeKind.F32 } constant => !float.IsNaN(BitConverter.Int32BitsToSingle(unchecked((int)constant.Value))),
+      IrConvert { Operand.Type.IsFloat: false } => true,
+      _ => false
+    };
+
+    /// <summary>
+    /// An operation on 64-bit integers that PowerBASIC computes exactly (<see cref="WritesLong"/>): its
+    /// comparison and bitwise operators, and the arithmetic of a <c>QWORD</c>, which wraps.
+    /// </summary>
+    private PbExpression LongBinary(IrBinary binary) {
+      var operands = this.Sequence([binary.Left, binary.Right]);
+      var (left, right) = (operands[0], operands[1]);
+      if (Comparison(binary.Op) is { } comparison)
+        return new PbBinary(left, comparison, right);
+
+      return new PbBinary(left, binary.Op switch {
+        IrBinaryOp.And => "AND",
+        IrBinaryOp.Or => "OR",
+        IrBinaryOp.Xor => "XOR",
+        IrBinaryOp.Divide => "\\",
+        IrBinaryOp.Remainder => "MOD",
+        _ => Arithmetic(binary.Op)!
+      }, right);
     }
 
     /// <summary>
@@ -480,12 +553,16 @@ public static partial class PowerBasicEmitter {
         return this.FromFloat(to, value, convert.Contract);
       // The two 64-bit types share their bits; the narrower integer of a 64-bit one is its low half, wrapped further down.
       if (from.IsLong && to.IsLong)
-        return value;
+        return this.Reinterpreted(from, to, value);
       if (from.IsLong && IsInteger(to)) {
-        var low = this.CallHelper(PowerBasicHelpers.Low64, value);
+        var low = this.CallHelper(PowerBasicHelpers.Low64, this.Reinterpreted(from, IrType.I64, value));
         return to.Kind == IrTypeKind.U32 ? low : this.CallHelper(WrapHelper(to), low);
       }
 
+      // A narrower integer widened to a QUAD or QWORD that holds it is a variable of that type, so
+      // that the operation it goes into works at 64 bits: two DWORD operands would multiply at 32.
+      if (IsInteger(from) && to.IsLong && WritesLong(convert, profile))
+        return value is PbInteger ? value : this.Kept(to, value);
       if (!IsInteger(from) || !IsInteger(to))
         return this.Inexpressible($"the conversion of {from} to {to}");
 
@@ -541,7 +618,37 @@ public static partial class PowerBasicEmitter {
             return Rounded(Call("FIX", arguments[0]));
           case IrIntrinsicOp.Ceiling:
             return Rounded(new PbUnary("-", Call("INT", new PbUnary("-", arguments[0]))));
+          case IrIntrinsicOp.Min:
+            return Rounded(this.CallHelper(PowerBasicHelpers.MinFloat, arguments[0], arguments[1]));
+          case IrIntrinsicOp.Max:
+            return Rounded(this.CallHelper(PowerBasicHelpers.MaxFloat, arguments[0], arguments[1]));
+          case IrIntrinsicOp.Sign:
+            return this.CallHelper(PowerBasicHelpers.SignFloat, arguments[0]);
+          case IrIntrinsicOp.RoundEven:
+            return Rounded(this.CallHelper(PowerBasicHelpers.RoundEven, arguments[0]));
+          case IrIntrinsicOp.RoundAway:
+            return Rounded(this.CallHelper(PowerBasicHelpers.RoundAway, arguments[0]));
+          case IrIntrinsicOp.FloatBits when first.Kind == IrTypeKind.F32:
+            return Call("CVL", Call("MKS$", arguments[0]));
+          case IrIntrinsicOp.FloatBits:
+            return this.CallHelper(PowerBasicHelpers.DoubleBits, arguments[0]);
         }
+      }
+
+      if (op is IrIntrinsicOp.Min or IrIntrinsicOp.Max && first.IsInteger && !first.IsLong) {
+        // The first held, replaced by the second when that one lies beyond it.
+        var chosen = this.Kept(first, arguments[0]);
+        var other = arguments[1] is PbName or PbInteger ? arguments[1] : this.Kept(first, arguments[1]);
+        var beyond = new PbBinary(other, op == IrIntrinsicOp.Min ? "<" : ">", chosen);
+        this._out.Add(new PbIf([new(beyond, [new PbAssign(chosen, other)])], null));
+        return chosen;
+      }
+
+      if (op == IrIntrinsicOp.BitsFloat) {
+        if (intrinsic.Type.Kind == IrTypeKind.F64)
+          return this.CallHelper(PowerBasicHelpers.BitsDouble, arguments[0]);
+
+        return Call("CVS", Call("MKL$", arguments[0]));
       }
 
       switch (op) {
