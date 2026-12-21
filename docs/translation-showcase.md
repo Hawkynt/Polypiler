@@ -31153,7 +31153,7 @@ sub run {
     sub _init_ctor_0 {
         use integer;
         my ($this) = @_;
-        do { my ($_o, $_v) = ($this, 0); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
+        $this->{total} = 0;
         return;
     }
 
@@ -31167,7 +31167,7 @@ sub run {
     sub _init_ctor_1 {
         use integer;
         my ($this, $seed) = @_;
-        do { my ($_o, $_v) = ($this, $seed); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
+        $this->{total} = $seed;
         return;
     }
 
@@ -31181,15 +31181,15 @@ sub run {
     sub add {
         use integer;
         my ($this, $value) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} } + $value)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
-        return do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} };
+        $this->{total} = ((((($this->{total} + $value)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return $this->{total};
     }
 
     sub add_2 {
         use integer;
         my ($this, $a_, $b_) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} } + ((((($a_ + $b_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
-        return do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} };
+        $this->{total} = ((((($this->{total} + ((((($a_ + $b_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return $this->{total};
     }
 
 }
@@ -31255,7 +31255,7 @@ sub run {
     sub _init_ctor_0 {
         use integer;
         my ($this) = @_;
-        do { my ($_o, $_v) = ($this, 0); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
+        $this->{total} = 0;
         return;
     }
 
@@ -31269,7 +31269,7 @@ sub run {
     sub _init_ctor_1 {
         use integer;
         my ($this, $seed) = @_;
-        do { my ($_o, $_v) = ($this, $seed); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
+        $this->{total} = $seed;
         return;
     }
 
@@ -31283,15 +31283,15 @@ sub run {
     sub add {
         use integer;
         my ($this, $value) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} } + $value)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
-        return do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} };
+        $this->{total} = ((((($this->{total} + $value)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return $this->{total};
     }
 
     sub add_2 {
         use integer;
         my ($this, $a_, $b_) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} } + ((((($a_ + $b_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
-        return do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} };
+        $this->{total} = ((((($this->{total} + ((((($a_ + $b_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return $this->{total};
     }
 
 }
@@ -31355,7 +31355,7 @@ sub run {
     sub _init_ctor_0 {
         use integer;
         my ($this) = @_;
-        do { my ($_o, $_v) = ($this, 0); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
+        $this->{total} = 0;
         return;
     }
 
@@ -31369,7 +31369,7 @@ sub run {
     sub _init_ctor_1 {
         use integer;
         my ($this, $seed) = @_;
-        do { my ($_o, $_v) = ($this, $seed); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
+        $this->{total} = $seed;
         return;
     }
 
@@ -31383,15 +31383,15 @@ sub run {
     sub add {
         use integer;
         my ($this, $value) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} } + $value)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
-        return do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} };
+        $this->{total} = ((((($this->{total} + $value)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return $this->{total};
     }
 
     sub add_2 {
         use integer;
         my ($this, $a_, $b_) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} } + ((((($a_ + $b_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{total} = $_v; };
-        return do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{total} };
+        $this->{total} = ((((($this->{total} + ((((($a_ + $b_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return $this->{total};
     }
 
 }
@@ -46134,7 +46134,7 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $scale) = @_;
-        do { my ($_o, $_v) = ($this, $scale); die "NullReference: null object\n" unless defined $_o; $_o->{scale} = $_v; };
+        $this->{scale} = $scale;
         return;
     }
 
@@ -46146,13 +46146,13 @@ sub measure {
     sub get_total {
         use integer;
         my ($this) = @_;
-        return (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{count} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{scale} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return ((((($this->{count} * $this->{scale})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
     sub increment {
         use integer;
         my ($this, $by) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{count} } + $by)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{count} = $_v; };
+        $this->{count} = ((((($this->{count} + $by)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return;
     }
 
@@ -46173,8 +46173,8 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $x_, $y_) = @_;
-        do { my ($_o, $_v) = ($this, $x_); die "NullReference: null object\n" unless defined $_o; $_o->{'x'} = $_v; };
-        do { my ($_o, $_v) = ($this, $y_); die "NullReference: null object\n" unless defined $_o; $_o->{'y'} = $_v; };
+        $this->{'x'} = $x_;
+        $this->{'y'} = $y_;
         return;
     }
 
@@ -46256,7 +46256,7 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $scale) = @_;
-        do { my ($_o, $_v) = ($this, $scale); die "NullReference: null object\n" unless defined $_o; $_o->{scale} = $_v; };
+        $this->{scale} = $scale;
         return;
     }
 
@@ -46268,13 +46268,13 @@ sub measure {
     sub get_total {
         use integer;
         my ($this) = @_;
-        return (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{count} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{scale} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return ((((($this->{count} * $this->{scale})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
     sub increment {
         use integer;
         my ($this, $by) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{count} } + $by)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{count} = $_v; };
+        $this->{count} = ((((($this->{count} + $by)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return;
     }
 
@@ -46295,8 +46295,8 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $x_, $y_) = @_;
-        do { my ($_o, $_v) = ($this, $x_); die "NullReference: null object\n" unless defined $_o; $_o->{'x'} = $_v; };
-        do { my ($_o, $_v) = ($this, $y_); die "NullReference: null object\n" unless defined $_o; $_o->{'y'} = $_v; };
+        $this->{'x'} = $x_;
+        $this->{'y'} = $y_;
         return;
     }
 
@@ -46376,7 +46376,7 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $scale) = @_;
-        do { my ($_o, $_v) = ($this, $scale); die "NullReference: null object\n" unless defined $_o; $_o->{scale} = $_v; };
+        $this->{scale} = $scale;
         return;
     }
 
@@ -46388,13 +46388,13 @@ sub measure {
     sub get_total {
         use integer;
         my ($this) = @_;
-        return (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{count} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{scale} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return ((((($this->{count} * $this->{scale})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
     sub increment {
         use integer;
         my ($this, $by) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{count} } + $by)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{count} = $_v; };
+        $this->{count} = ((((($this->{count} + $by)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return;
     }
 
@@ -46415,8 +46415,8 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $x_, $y_) = @_;
-        do { my ($_o, $_v) = ($this, $x_); die "NullReference: null object\n" unless defined $_o; $_o->{'x'} = $_v; };
-        do { my ($_o, $_v) = ($this, $y_); die "NullReference: null object\n" unless defined $_o; $_o->{'y'} = $_v; };
+        $this->{'x'} = $x_;
+        $this->{'y'} = $y_;
         return;
     }
 
@@ -54339,7 +54339,7 @@ BEGIN { die "StaticsShowcase requires a perl with 64-bit integers\n" unless ~0 >
 my $_C_SALT = 7;
 my $_C_WEIGHTS = [3, 5, 11, 17];
 
-my $_g_counter = 1;
+our $_g_counter;
 
 sub next_weighted {
     use integer;
@@ -54350,6 +54350,8 @@ sub next_weighted {
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
+
+$_g_counter = 1;
 
 1;
 
@@ -54391,7 +54393,7 @@ BEGIN { die "StaticsShowcase requires a perl with 64-bit integers\n" unless ~0 >
 my $_C_SALT = 7;
 my $_C_WEIGHTS = [3, 5, 11, 17];
 
-my $_g_counter = 1;
+our $_g_counter;
 
 sub next_weighted {
     use integer;
@@ -54402,6 +54404,8 @@ sub next_weighted {
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
+
+$_g_counter = 1;
 
 1;
 
@@ -54441,7 +54445,7 @@ BEGIN { die "StaticsShowcase requires a perl with 64-bit integers\n" unless ~0 >
 my $_C_SALT = 7;
 my $_C_WEIGHTS = [3, 5, 11, 17];
 
-my $_g_counter = 1;
+our $_g_counter;
 
 sub next_weighted {
     use integer;
@@ -54452,6 +54456,8 @@ sub next_weighted {
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
+
+$_g_counter = 1;
 
 1;
 
@@ -62508,7 +62514,7 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $factor) = @_;
-        do { my ($_o, $_v) = ($this, $factor); die "NullReference: null object\n" unless defined $_o; $_o->{factor} = $_v; };
+        $this->{factor} = $factor;
         return;
     }
 
@@ -62532,8 +62538,8 @@ sub measure {
         use integer;
         my ($this, $w, $h, $factor) = @_;
         InheritanceShowcase::Shape::_init_ctor_0($this, $factor);
-        do { my ($_o, $_v) = ($this, $w); die "NullReference: null object\n" unless defined $_o; $_o->{w} = $_v; };
-        do { my ($_o, $_v) = ($this, $h); die "NullReference: null object\n" unless defined $_o; $_o->{h} = $_v; };
+        $this->{w} = $w;
+        $this->{h} = $h;
         return;
     }
 
@@ -62545,7 +62551,7 @@ sub measure {
     sub area {
         use integer;
         my ($this) = @_;
-        return ((((((((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{w} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{h} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{factor} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return (((((((((($this->{w} * $this->{h})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) * $this->{factor})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
 }
@@ -62568,7 +62574,7 @@ sub measure {
         use integer;
         my ($this, $side) = @_;
         InheritanceShowcase::Shape::_init_ctor_0($this, 1);
-        do { my ($_o, $_v) = ($this, $side); die "NullReference: null object\n" unless defined $_o; $_o->{side} = $_v; };
+        $this->{side} = $side;
         return;
     }
 
@@ -62580,7 +62586,7 @@ sub measure {
     sub area {
         use integer;
         my ($this) = @_;
-        return (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{side} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{side} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return ((((($this->{side} * $this->{side})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
 }
@@ -62652,7 +62658,7 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $factor) = @_;
-        do { my ($_o, $_v) = ($this, $factor); die "NullReference: null object\n" unless defined $_o; $_o->{factor} = $_v; };
+        $this->{factor} = $factor;
         return;
     }
 
@@ -62676,8 +62682,8 @@ sub measure {
         use integer;
         my ($this, $w, $h, $factor) = @_;
         InheritanceShowcase::Shape::_init_ctor_0($this, $factor);
-        do { my ($_o, $_v) = ($this, $w); die "NullReference: null object\n" unless defined $_o; $_o->{w} = $_v; };
-        do { my ($_o, $_v) = ($this, $h); die "NullReference: null object\n" unless defined $_o; $_o->{h} = $_v; };
+        $this->{w} = $w;
+        $this->{h} = $h;
         return;
     }
 
@@ -62689,7 +62695,7 @@ sub measure {
     sub area {
         use integer;
         my ($this) = @_;
-        return ((((((((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{w} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{h} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{factor} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return (((((((((($this->{w} * $this->{h})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) * $this->{factor})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
 }
@@ -62712,7 +62718,7 @@ sub measure {
         use integer;
         my ($this, $side) = @_;
         InheritanceShowcase::Shape::_init_ctor_0($this, 1);
-        do { my ($_o, $_v) = ($this, $side); die "NullReference: null object\n" unless defined $_o; $_o->{side} = $_v; };
+        $this->{side} = $side;
         return;
     }
 
@@ -62724,7 +62730,7 @@ sub measure {
     sub area {
         use integer;
         my ($this) = @_;
-        return (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{side} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{side} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return ((((($this->{side} * $this->{side})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
 }
@@ -62794,7 +62800,7 @@ sub measure {
     sub _init_ctor_0 {
         use integer;
         my ($this, $factor) = @_;
-        do { my ($_o, $_v) = ($this, $factor); die "NullReference: null object\n" unless defined $_o; $_o->{factor} = $_v; };
+        $this->{factor} = $factor;
         return;
     }
 
@@ -62818,8 +62824,8 @@ sub measure {
         use integer;
         my ($this, $w, $h, $factor) = @_;
         InheritanceShowcase::Shape::_init_ctor_0($this, $factor);
-        do { my ($_o, $_v) = ($this, $w); die "NullReference: null object\n" unless defined $_o; $_o->{w} = $_v; };
-        do { my ($_o, $_v) = ($this, $h); die "NullReference: null object\n" unless defined $_o; $_o->{h} = $_v; };
+        $this->{w} = $w;
+        $this->{h} = $h;
         return;
     }
 
@@ -62831,7 +62837,7 @@ sub measure {
     sub area {
         use integer;
         my ($this) = @_;
-        return ((((((((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{w} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{h} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{factor} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return (((((((((($this->{w} * $this->{h})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) * $this->{factor})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
 }
@@ -62854,7 +62860,7 @@ sub measure {
         use integer;
         my ($this, $side) = @_;
         InheritanceShowcase::Shape::_init_ctor_0($this, 1);
-        do { my ($_o, $_v) = ($this, $side); die "NullReference: null object\n" unless defined $_o; $_o->{side} = $_v; };
+        $this->{side} = $side;
         return;
     }
 
@@ -62866,7 +62872,7 @@ sub measure {
     sub area {
         use integer;
         my ($this) = @_;
-        return (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{side} } * do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{side} })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        return ((((($this->{side} * $this->{side})) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     }
 
 }
@@ -71044,7 +71050,7 @@ sub _clamp_of_i64 {
     sub _init_ctor_0 {
         use integer;
         my ($this, $initial) = @_;
-        do { my ($_o, $_v) = ($this, $initial); die "NullReference: null object\n" unless defined $_o; $_o->{value} = $_v; };
+        $this->{value} = $initial;
         return;
     }
 
@@ -71070,7 +71076,7 @@ sub _clamp_of_i64 {
     sub _init_ctor_0 {
         use integer;
         my ($this, $initial) = @_;
-        do { my ($_o, $_v) = ($this, $initial); die "NullReference: null object\n" unless defined $_o; $_o->{value} = $_v; };
+        $this->{value} = $initial;
         return;
     }
 
@@ -71158,7 +71164,7 @@ sub _clamp_of_i64 {
     sub _init_ctor_0 {
         use integer;
         my ($this, $initial) = @_;
-        do { my ($_o, $_v) = ($this, $initial); die "NullReference: null object\n" unless defined $_o; $_o->{value} = $_v; };
+        $this->{value} = $initial;
         return;
     }
 
@@ -71184,7 +71190,7 @@ sub _clamp_of_i64 {
     sub _init_ctor_0 {
         use integer;
         my ($this, $initial) = @_;
-        do { my ($_o, $_v) = ($this, $initial); die "NullReference: null object\n" unless defined $_o; $_o->{value} = $_v; };
+        $this->{value} = $initial;
         return;
     }
 
@@ -71270,7 +71276,7 @@ sub _clamp_of_i64 {
     sub _init_ctor_0 {
         use integer;
         my ($this, $initial) = @_;
-        do { my ($_o, $_v) = ($this, $initial); die "NullReference: null object\n" unless defined $_o; $_o->{value} = $_v; };
+        $this->{value} = $initial;
         return;
     }
 
@@ -71296,7 +71302,7 @@ sub _clamp_of_i64 {
     sub _init_ctor_0 {
         use integer;
         my ($this, $initial) = @_;
-        do { my ($_o, $_v) = ($this, $initial); die "NullReference: null object\n" unless defined $_o; $_o->{value} = $_v; };
+        $this->{value} = $initial;
         return;
     }
 
@@ -127516,7 +127522,7 @@ sub _domain_exception_ctor {
     sub dispose {
         use integer;
         my ($this) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{closed} } + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{closed} = $_v; };
+        $this->{closed} = ((((($this->{closed} + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return;
     }
 
@@ -127667,7 +127673,7 @@ sub _domain_exception_ctor {
     sub dispose {
         use integer;
         my ($this) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{closed} } + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{closed} = $_v; };
+        $this->{closed} = ((((($this->{closed} + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return;
     }
 
@@ -127816,7 +127822,7 @@ sub _domain_exception_ctor {
     sub dispose {
         use integer;
         my ($this) = @_;
-        do { my ($_o, $_v) = ($this, (((((do { my $_o = $this; die "NullReference: null object\n" unless defined $_o; $_o->{closed} } + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)); die "NullReference: null object\n" unless defined $_o; $_o->{closed} = $_v; };
+        $this->{closed} = ((((($this->{closed} + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return;
     }
 
