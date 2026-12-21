@@ -156,6 +156,14 @@ public sealed class PerlProfileAndNamingTests {
     Assert.That(problems, Has.Some.Contains("PLY1774"));
     Assert.That(() => Emit(colliding), Throws.ArgumentException);
 
+    // Two exports apart only in case: the later one keeps its own name, which Perl tells apart.
+    var cased = PerlEmitter.FunctionNames(new IrModule("M", [
+      Function("fFunc", IrType.I32, [], new IrReturn(I(1))),
+      Function("FFunc", IrType.I32, [], new IrReturn(I(2)))
+    ]));
+    Assert.That(cased["fFunc"], Is.EqualTo("f_func"));
+    Assert.That(cased["FFunc"], Is.EqualTo("FFunc"));
+
     var emptyName = new IrModule("M", [
       Function("$$$", IrType.I32, [], new IrReturn(I(1)))
     ]);

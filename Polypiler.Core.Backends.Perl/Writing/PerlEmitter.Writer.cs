@@ -61,6 +61,11 @@ public static partial class PerlEmitter {
         }
 
         if (function.IsPublic) {
+          // An export whose snake_case name an earlier one has keeps its own name where Perl takes it as it is
+          // (fFunc as f_func, FFunc as FFunc): Perl's names tell case apart.
+          if (publicOwners.ContainsKey(mapped) && System.Text.RegularExpressions.Regex.IsMatch(function.Name, @"\A[A-Za-z_][A-Za-z0-9_]*\z")
+              && PerlNaming.Usable(function.Name) is var own && !taken.Contains(own) && !publicOwners.ContainsKey(own))
+            mapped = own;
           if (publicOwners.TryGetValue(mapped, out var existing)) {
             this.Problems.Add(Diagnostic.Create(NameCollision, null,
               $"exports '{existing}' and '{function.Name}' both map to the Perl name '{mapped}'"));
