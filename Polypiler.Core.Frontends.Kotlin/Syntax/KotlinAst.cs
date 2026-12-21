@@ -196,6 +196,12 @@ public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList
 
 }
 
+/// <summary><c>*array</c>, an argument spread into a <c>vararg</c> parameter.</summary>
+public sealed record KSpread(KExpression Value) : KExpression;
+
+/// <summary>The arguments of a call that a <c>vararg</c> parameter takes, single values and spreads, in order; made by the lowering, never parsed.</summary>
+public sealed record KVarargs(IReadOnlyList<KExpression> Parts) : KExpression;
+
 /// <summary><c>throw value</c>.</summary>
 /// <param name="Value">The exception.</param>
 public sealed record KThrowExpression(KExpression Value) : KExpression;
@@ -287,6 +293,9 @@ public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Defaul
   /// none; empty for a parameter of one name.
   /// </summary>
   public IReadOnlyList<string> Destructured { get; init; } = [];
+
+  /// <summary>Whether it is <c>vararg</c>: <see cref="KParameter.Type"/> is then the array of the declared element type.</summary>
+  public bool Vararg { get; init; }
 
 }
 

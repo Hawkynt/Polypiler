@@ -620,7 +620,7 @@ internal sealed partial class KotlinLowerer {
 
     this._container = container;
     try {
-      var parameters = function.Parameters.Select(parameter => this.TypeOf(parameter.Type!)).ToList();
+      var parameters = function.Parameters.Select(this.ParameterType).ToList();
       var result = this.ResultOf(function);
       if (function.Receiver is not null) {
         if (instance)

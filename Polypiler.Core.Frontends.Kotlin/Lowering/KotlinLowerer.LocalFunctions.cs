@@ -48,7 +48,7 @@ internal sealed partial class KotlinLowerer {
 
     if (!this._localFunctions.TryGetValue(function, out var local)) {
       var declaration = function with { Parameters = [.. function.Parameters, .. captured.Select(capture => new KParameter(capture.Name, null, null) { At = function.At })] };
-      var parameters = function.Parameters.Select(parameter => this.TypeOf(parameter.Type!)).Concat(captured.Select(capture => capture.Variable.Local.Type)).ToList();
+      var parameters = function.Parameters.Select(this.ParameterType).Concat(captured.Select(capture => capture.Variable.Local.Type)).ToList();
       var result = this.ResultOf(function);
       var outer = this._function?.Name ?? "local";
       var signature = new Signature(function.Name, this.TakeName($"{outer}_{function.Name}"), parameters,

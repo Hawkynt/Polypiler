@@ -21,8 +21,8 @@
 #     and 'else' stand at the start of a line; an 'else' before '->' is the entry of the enclosing when, never
 #     the else of an if in the branch before it.
 #   - Constructs outside the imported subset are refused with the message the frontend has always
-#     raised: a generic function, an extension function, a vararg parameter, a function type,
-#     spread arguments, a type test in when, an object, a super or a
+#     raised: a generic function, an extension function, a function type,
+#     a type test in when, an object, a super or a
 #     try expression; an interface or type alias becomes a KUnsupportedDeclaration named by its
 #     keyword, and a secondary constructor one of its class, read as far as is needed to skip it.
 #     Classes and objects are read whole (KClass, KObject), the lowering deciding what of them it takes.
@@ -105,10 +105,10 @@ ExtensionReceiver[KTypeRef]:
     | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n.Text, a ?? [], q is not null) { At = at.At } }
     | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(n.Text, a ?? [], true) { At = at.At } }
 
-Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { ps }
+Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { OneVararg(ps) }
 ParamSeq[List<KParameter>]: p=&&(Param) ps=(',' !')' q=&&(Param) { q })* { Gathered(p, ps) }
 Param[KParameter]:
-    | at=HERE an=Annotations ?at_vararg { throw new KotlinSyntaxException("a vararg parameter is outside the imported subset", at.At) }
+    | at=HERE an=Annotations ?at_vararg v=NAME n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, VarargType(t), d) { At = at.At, Vararg = true } }
     | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, d) { At = at.At } }
 
 # A property of a file, an object or a class (spec: propertyDeclaration) with its getter and setter
@@ -262,8 +262,9 @@ ReferenceName[KToken]: n=NAME { n } | n='class' { n }
 Arguments[List<KExpression>]: ')' { [] } | a=ArgSeq tc=[','] &&')' { a }
 ArgSeq[List<KExpression>]: a0=&&(Argument) a=(',' !')' x=&&(Argument) { x })* { Gathered(a0, a) }
 Argument[KExpression]:
+    | ?named_arg_ahead n=NAME '=' t='*' e=&&(Expression) { new KNamedArgument(n.Text, new KSpread(e) { At = t.At }) { At = n.At } }
     | ?named_arg_ahead n=NAME '=' e=&&(Expression) { new KNamedArgument(n.Text, e) { At = n.At } }
-    | t='*' { throw new KotlinSyntaxException("a spread argument is outside the imported subset", t.At) }
+    | t='*' e=&&(Expression) { new KSpread(e) { At = t.At } }
     | e=&&(Expression) { e }
 
 Primary[KExpression]:

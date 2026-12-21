@@ -509,6 +509,18 @@ public sealed partial class KotlinParser {
     return lambda with { Parameters = parameters, Body = [.. unpacked, .. lambda.Body] };
   }
 
+  /// <summary>The array a <c>vararg</c> parameter of an element type is: <c>IntArray</c> of <c>Int</c> and the other primitives, <c>Array&lt;T&gt;</c> of any other.</summary>
+  private static KTypeRef VarargType(KTypeRef element)
+    => element is { Nullable: false, Arguments.Count: 0, Name: "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Boolean" or "Char" or "UByte" or "UShort" or "UInt" or "ULong" }
+      ? element with { Name = element.Name + "Array" }
+      : new KTypeRef("Array", [element], false) { At = element.At };
+
+  /// <summary>The parameters of a function, of which at most one is <c>vararg</c>, as kotlinc requires.</summary>
+  private static List<KParameter> OneVararg(List<KParameter> parameters)
+    => parameters.Where(parameter => parameter.Vararg).Skip(1).FirstOrDefault() is { } second
+      ? throw new KotlinSyntaxException("a function with more than one vararg parameter", second.At)
+      : parameters;
+
   private static List<T> Sequence<T>(T? first, List<T> rest) => first is null ? rest : Gathered(first, rest);
 
   /// <summary>A tail of a binary level: what it does to the expression on its left.</summary>

@@ -118,6 +118,10 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, super, "super is no value: it reaches a member of a supertype");
       case KNamedArgument named:
         throw Refuse(KotlinFrontend.Function, named, $"the named argument '{named.Name}' of a function of the library is outside the imported subset");
+      case KVarargs varargs:
+        return this.Varargs(varargs, expected);
+      case KSpread spread:
+        throw Refuse(KotlinFrontend.Function, spread, "a spread argument of a parameter that is no vararg");
       default:
         throw Refuse(KotlinFrontend.Scalar, expression, $"the expression '{expression.GetType().Name[1..]}' is outside the imported subset");
     }

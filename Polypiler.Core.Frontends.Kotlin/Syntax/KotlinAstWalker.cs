@@ -37,6 +37,8 @@ public static class KotlinAstWalker {
       KBlock block => block.Statements,
       KVariable variable => Optional(variable.Initializer),
       KDestructuring destructuring => [destructuring.Initializer],
+      KSpread spread => [spread.Value],
+      KVarargs varargs => [.. varargs.Parts],
       KAssignment assignment => [assignment.Target, assignment.Value],
       KExpressionStatement statement => [statement.Expression],
       KWhile loop => [loop.Condition, loop.Body],
