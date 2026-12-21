@@ -71,8 +71,14 @@ internal sealed partial class Lowering {
         if (arguments.Count > 2)
           throw this.Unsupported(call, $"{method} with {arguments.Count} arguments");
 
-        var part = arguments.Count == 0 ? view : this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null);
-        return method == "subarray" ? part : new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [part]);
+        if (method == "subarray" || arguments.Count == 0) {
+          var part = arguments.Count == 0 ? view : this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null);
+          return method == "subarray" ? part : new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [part]);
+        }
+
+        var spilled = new List<IrStmt>();
+        var copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null, spilled)]);
+        return spilled.Count == 0 ? copy : new IrBlockValue(new IrBlock(spilled), copy);
     }
   }
 
@@ -213,9 +219,18 @@ internal sealed partial class Lowering {
   /// from the end, both are clamped into the view, and an end before the begin leaves nothing. The view and
   /// the positions are read more than once, so each has to be a variable, a constant or arithmetic of them.
   /// </summary>
-  private IrIntrinsic Clamped(CallExpression call, IrExpr view, Node begin, Node? end) {
+  private IrIntrinsic Clamped(CallExpression call, IrExpr view, Node begin, Node? end, List<IrStmt>? into = null) {
     var first = this.Position(begin);
     var last = end is null ? null : this.Position(end);
+    // A copy of the part reads the array and the positions once, each into a local where it is more than that, in the order
+    // JavaScript evaluates them: the array, then the positions (#2480). A view of the part or a fill, which are no value a block
+    // computes, still need them repeatable.
+    if (into is not null && !(Repeatable(view) && Repeatable(first) && (last is null || Repeatable(last))) && view is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.IsArray: true } source] }) {
+      view = new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [source is IrConst ? source : this.Once(source, into)]);
+      first = this.Once(first, into);
+      last = last is null ? null : this.Once(last, into);
+    }
+
     if (!Repeatable(view) || !Repeatable(first) || (last is not null && !Repeatable(last)))
       throw this.Unsupported(call, "a part of a typed array whose array or positions are more than variables, constants and arithmetic of them");
 
@@ -255,7 +270,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether evaluating an expression again gives the same value and has no effect: a variable, a field of one, a constant, wrapping arithmetic of them, a view of one.</summary>
   private static bool Repeatable(IrExpr expression) => expression switch {
-    IrLocalRef or IrConst => true,
+    IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } => true,
     // A field of an object in a variable, which nothing between the reads writes.
     IrFieldLoad { Target: IrLocalRef } => true,
     IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary => Repeatable(binary.Left) && Repeatable(binary.Right),
