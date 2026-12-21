@@ -392,8 +392,14 @@ public static partial class KatRustCrate {
       ?? throw new KatRustException($"the translation of {type} has no method '{name}' of {values.Count} arguments");
     var parameters = KatRustApi.Arguments(method);
     var arguments = values.Select((value, index) => Value(value, parameters[index].TypeName)).ToList();
-    return Unwrapped(new RsMethodCall(new RsPath("instance"), method.Name, arguments), method.Returns, name);
+    return Unwrapped(new RsMethodCall(Receiver(method), method.Name, arguments), method.Returns, name);
   }
+
+  /// <summary>The instance a method is called on: <c>Rc::clone(&amp;instance)</c> where it takes <c>self: Rc&lt;Self&gt;</c>, which would move it.</summary>
+  private static RsExpression Receiver(RsFunction method)
+    => method.Parameters is [{ Name: "self", TypeName: var type }, ..] && KatRustApi.Generic(type, "Rc") is not null
+      ? new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath("instance"))])
+      : new RsPath("instance");
 
   /// <summary>
   /// A property of the instance set as JavaScript sets it: through its setter where it has one, the method <c>instance.set_key(v)</c>
@@ -402,14 +408,16 @@ public static partial class KatRustCrate {
   /// </summary>
   private static RsExpression Set(KatRustApi api, string type, string name, KatValue value) {
     if (api.Member(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } method)
-      return Unwrapped(new RsMethodCall(new RsPath("instance"), method.Name, [Value(value, KatRustApi.Arguments(method)[0].TypeName)]), method.Returns, name).Expression;
+      return Unwrapped(new RsMethodCall(Receiver(method), method.Name, [Value(value, KatRustApi.Arguments(method)[0].TypeName)]), method.Returns, name).Expression;
+
+    // A property of accessors is a function of the module that its setter is (#2381); it wins over a field whose
+    // Rust name is the same, BlockSize beside blockSize, as JavaScript runs the setter.
+    if (api.Function(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } setter)
+      return Free(setter, [value]);
 
     var accessor = api.Member(type, "field_" + RustNames.Snake(name, api.Edition), 0);
     var cell = accessor?.Returns is { } returns ? KatRustApi.Generic(returns.TrimStart('&'), "Cell") : null;
     var shared = accessor?.Returns is { } held ? KatRustApi.Generic(held.TrimStart('&'), "RefCell") : null;
-    // A property of accessors is a function of the module that its setter is (#2381).
-    if (accessor is null && api.Function(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } setter)
-      return Free(setter, [value]);
 
     if (accessor is null || (cell ?? shared) is null)
       throw new KatRustException($"the translation of {type} has no property '{name}' to set");
@@ -420,10 +428,13 @@ public static partial class KatRustCrate {
       : new RsAssign(new RsUnary("*", new RsMethodCall(field, "borrow_mut", [])), "=", Value(value, shared!));
   }
 
-  /// <summary>A call of a function of the module on the instance, <c>f(&amp;*instance, …)</c>, which takes the object behind the <c>Rc</c>.</summary>
+  /// <summary>
+  /// A call of a function of the module on the instance: <c>f(&amp;*instance, …)</c> of one that takes the object
+  /// behind the <c>Rc</c>, <c>f(&amp;instance, …)</c> of one that takes the <c>Rc</c> to pass it on.
+  /// </summary>
   private static RsExpression Free(RsFunction function, IReadOnlyList<KatValue> values)
     => new RsCall(new RsPath(function.Name), [
-      new RsReference(false, new RsUnary("*", new RsPath("instance"))),
+      new RsReference(false, KatRustApi.Generic(function.Parameters[0].TypeName.TrimStart('&'), "Rc") is null ? new RsUnary("*", new RsPath("instance")) : new RsPath("instance")),
       .. values.Select((value, index) => Value(value, function.Parameters[index + 1].TypeName))
     ]);
 

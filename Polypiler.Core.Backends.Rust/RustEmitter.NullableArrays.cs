@@ -30,6 +30,12 @@ public static partial class RustEmitter {
       switch (value) {
         case IrNull:
           return new RsPath("None") { Type = value.Type };
+        case IrConditional { WhenTrue: IrFieldLoad first, WhenFalse: IrFieldLoad second } choice when borrowed && this.IsNullableCell(first) && this.IsNullableCell(second):
+          // Rust 2024 drops the temporaries of a branch at its end: the branches choose the cell, its guard outlives the choice.
+          return this.Method(this.Method(this.Choice(choice, branch => new RsReference(false, this.FieldCell(((IrFieldLoad)branch).Target, ((IrFieldLoad)branch).Field))), "borrow", value.Type), "as_deref", value.Type);
+        case IrConditional choice when borrowed && !BorrowsNoTemporary(choice):
+          // A branch that borrows a temporary would lose it at its end: the choice is owned, and borrowed where it stands.
+          return this.Method(this.Choice(choice, branch => this.NullableArray(branch, false)), "as_deref", value.Type);
         case IrConditional choice:
           return this.Choice(choice, branch => this.NullableArray(branch, borrowed));
         case IrBind bind:
@@ -51,14 +57,20 @@ public static partial class RustEmitter {
           return this.Expression(value);
         case IrFieldLoad { Target.Type.IsObject: true } load:
           return new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow", []), borrowed ? "as_deref" : "clone", []) { Type = value.Type };
+        case IrCollection { Op: IrCollectionOp.ListGet } when !borrowed:
+          return this.Expression(value);
         default:
           return this.Refuse("a borrow of an array that may be null and is made in place");
       }
     }
 
+    /// <summary>Whether a field of an object, held in a cell, may hold null.</summary>
+    private bool IsNullableCell(IrFieldLoad load) => load.Target.Type.IsObject && !this.IsPlain(load.Target.Type) && this._arrayNulls.MayBeNull(load.Field);
+
+    /// <summary>Whether a choice of arrays borrows nothing that ends with its branch: each branch null or a variable.</summary>
+    private static bool BorrowsNoTemporary(IrExpr value) => value is IrNull or IrLocalRef || value is IrConditional choice && BorrowsNoTemporary(choice.WhenTrue) && BorrowsNoTemporary(choice.WhenFalse);
+
     /// <summary>
-        case IrCollection { Op: IrCollectionOp.ListGet } when !borrowed:
-          return this.Expression(value);
     /// An array that may be null used as one, which traps with <c>NullReference</c> on null: the slice
     /// itself, <c>*ply_non_null(&amp;a)</c> of a borrow, <c>ply_non_null(&amp;a).as_slice()</c> of a
     /// vector; or, as the target of an index or of <c>len()</c>, <c>ply_non_null(&amp;a)</c>.
@@ -80,6 +92,8 @@ public static partial class RustEmitter {
         }
         case IrFieldLoad { Target.Type.IsObject: true } load:
           return this.FieldArray(load, false);
+        case IrCollection { Op: IrCollectionOp.ListGet } element:
+          return this.ListElement(element, false);
         default:
           return this.Refuse("an array that may be null of the form " + value.GetType().Name[2..]);
       }
@@ -92,8 +106,6 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression WrittenNullableArray(IrExpr value) => value switch {
       IrBind bind => this.Bound(bind, _ => this.WrittenNullableArray(new IrLocalRef(bind.Local))),
-        case IrCollection { Op: IrCollectionOp.ListGet } element:
-          return this.ListElement(element, false);
       IrLocalRef { Local: var local } => this.NonNullMut(new RsPath(this._locals[local]) { Type = value.Type }),
       _ => this.Refuse("an array that may be null and is written")
     };
@@ -118,6 +130,8 @@ public static partial class RustEmitter {
         return value is IrLocalRef ? new RsLiteral(negated ? "true" : "false") { Type = IrType.Bool } : this.Refuse("a test for null of an array that is made");
       if (value is IrFieldLoad { Target.Type.IsObject: true } load)
         return new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow", []), negated ? "is_some" : "is_none", []) { Type = IrType.Bool };
+      if (value is IrCollection { Op: IrCollectionOp.ListGet } element)
+        return new RsMethodCall(this.ListSlot(element, false), negated ? "is_some" : "is_none", []) { Type = IrType.Bool };
 
       return this.Bound(value, place => new RsMethodCall(this.Receiver(place), negated ? "is_some" : "is_none", []) { Type = IrType.Bool });
     }
@@ -125,5 +139,3 @@ public static partial class RustEmitter {
   }
 
 }
-      if (value is IrCollection { Op: IrCollectionOp.ListGet } element)
-        return new RsMethodCall(this.ListSlot(element, false), negated ? "is_some" : "is_none", []) { Type = IrType.Bool };

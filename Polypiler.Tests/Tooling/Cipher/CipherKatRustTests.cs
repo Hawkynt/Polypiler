@@ -260,6 +260,21 @@ public sealed class CipherKatRustTests {
     Assert.That(text, Does.Contain("\"{}\","));
   }
 
+  /// <summary>Equivalence classes: a method that takes <c>self: Rc&lt;Self&gt;</c> is called on a clone of the instance, which it would move.</summary>
+  [Test]
+  public void Test_CallsAMethodThatTakesTheRc_OnAClone() {
+    var text = Body(Instance("""
+        fn feed(self: Rc<Self>, data: Option<&[u8]>);
+
+        fn set_rounds(self: Rc<Self>, rounds: i32);
+
+        fn result(&self) -> Vec<u8>;
+      """), Vector(steps: """[{"set":"rounds","value":{"t":"number","v":2}}]"""));
+    Assert.That(text, Does.Contain("Rc::clone(&instance).set_rounds(2);"));
+    Assert.That(text, Does.Contain("Rc::clone(&instance).feed(Some(&[1, 2]));"));
+    Assert.That(text, Does.Contain("instance.result()"));
+  }
+
   [Test]
   public void Test_OfAnInverse_PassesTrue_AndOfAFactoryWithoutParameters_NothingAtAll() {
     Assert.That(Body(Instance(Plain), Vector(inverse: true)), Does.Contain("algorithm.create_instance(true);"));
@@ -296,7 +311,8 @@ public sealed class CipherKatRustTests {
 
   /// <summary>
   /// Happy path and equivalence classes (#2381): a method no class overrides and the setter of a property are
-  /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements;
+  /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements,
+  /// given the object behind the <c>Rc</c> or the <c>Rc</c> itself as they take it;
   /// a shared list a result gives is read as a copy of its elements.
   /// </summary>
   [Test]
@@ -304,6 +320,8 @@ public sealed class CipherKatRustTests {
     var api = Api(Framework.Replace("Rc<dyn Instance>", "Rc<Concrete>", StringComparison.Ordinal) + """
       pub trait Instance {
           fn result(&self) -> Rc<RefCell<Vec<u8>>>;
+
+          fn field_shift(&self) -> &Cell<i32>;
       }
 
       pub struct Concrete;
@@ -314,11 +332,14 @@ public sealed class CipherKatRustTests {
 
       pub fn concrete_set_shift(this: &Concrete, shift_amount: i32) {}
 
+      pub fn concrete_set_rounds(this: &Rc<Concrete>, rounds: i32) {}
+
       pub fn concrete_unrelated(n: i32) {}
 
       """);
-    var text = Body(api, Vector(steps: """[{"set":"shift","value":{"t":"number","v":3}}]"""));
-    Assert.That(text, Does.Contain("concrete_set_shift(&*instance, 3);"));
+    var text = Body(api, Vector(steps: """[{"set":"shift","value":{"t":"number","v":3}},{"set":"rounds","value":{"t":"number","v":4}}]"""));
+    Assert.That(text, Does.Contain("concrete_set_shift(&*instance, 3);"), "the setter wins over a field of the same Rust name");
+    Assert.That(text, Does.Contain("concrete_set_rounds(&instance, 4);"), "a setter that passes its object on takes the Rc");
     Assert.That(text, Does.Contain("instance_feed(&*instance, Some(&[1, 2]));"));
     Assert.That(text, Does.Contain("instance.result().borrow().clone()"));
     Assert.That(api.Function("Concrete", "feed", 1)?.Name, Is.EqualTo("instance_feed"));

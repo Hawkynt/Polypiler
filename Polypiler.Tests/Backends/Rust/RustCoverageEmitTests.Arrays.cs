@@ -2,6 +2,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize;
 
 namespace Polypiler.Tests.Backends.Rust;
 
@@ -25,6 +26,25 @@ public sealed partial class RustCoverageEmitTests {
   public void ElementStore_WhoseIndexIsComputed_BindsTheIndexFirst()
     => Assert.That(Emitted("public static int F(int[] a, int i) { a[i + 1] = a[i] + 1; return a[0]; }"),
       Does.Contain("    let index = i.wrapping_add(1) as usize;\n    a[index] = a[i as usize].wrapping_add(1);\n"));
+
+  private const string SetAndGet = "static void Set(byte[] a, int i, int v) { a[i] = (byte)v; } static int Get(byte[] a, int i) => a[i]; ";
+
+  [Test]
+  public void Call_WhoseLaterArgumentsReadTheArrayItWrites_BindsThemFirst_InTheirOrder()
+    => Assert.That(Emitted(SetAndGet + "public static int F(int x) { var s = new byte[8]; Set(s, Get(s, 1), Get(s, 4) ^ x); return s[4]; }", OptimizationLevel.None),
+      Does.Contain("        let value = get(&s, 1);\n        let value_2 = get(&s, 4) ^ x;\n        set(&mut s, value, value_2)\n"));
+
+  [Test]
+  public void Call_WhoseLaterArgumentReadsTheArrayItWrites_BindsThatArgumentFirst()
+    => Assert.That(Emitted(SetAndGet + "public static int F(int x, int k) { var s = new byte[8]; Set(s, k, Get(s, 4) ^ x); return s[4]; }", OptimizationLevel.None),
+      Does.Contain("    {\n        let value = get(&s, 4) ^ x;\n        set(&mut s, k, value)\n    }\n"));
+
+  [TestCase("var t = new byte[8]; Set(s, 4, Get(t, 4) ^ x);", "set(&mut s, 4, get(&t, 4) ^ x);", TestName = "Call_WhoseLaterArgumentReadsAnotherArray_StaysAsItIs")]
+  [TestCase("Put(Get(s, 1), s, 3);", "put(get(&s, 1), &mut s, 3);", TestName = "Call_WhoseReadsComeBeforeTheWrittenArray_StaysAsItIs")]
+  [TestCase("Put(x + 1, s, Get(s, 4));", "put(x.wrapping_add(1), &mut s, get(&s, 4));", TestName = "Call_WithAComputedArgumentBeforeTheWrittenArray_StaysAsItIs")]
+  public void Call_ThatNeedsNoBinding_StaysAsItIs(string statement, string expected)
+    => Assert.That(Emitted(SetAndGet + "static void Put(int n, byte[] a, int v) { a[0] = (byte)(n + v); } public static int F(int x) { var s = new byte[8]; " + statement + " return s[4]; }", OptimizationLevel.None),
+      Does.Contain(expected));
 
   [Test]
   public void ElementStep_OfAFloatArray_IsCompound()

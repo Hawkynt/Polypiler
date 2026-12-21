@@ -44,6 +44,15 @@ public sealed class FieldAliasEmitTests {
   }
 
   [Test]
+  public void AliasOfAFieldThatMayBeNull_HoldsTheGuardOfItsOption() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", "public sealed class N { private int[] _s; public void Set(int n) { _s = n == 0 ? null : new int[n]; } "
+      + "public int G() { var s = this._s; s[0] = 3; return s[0]; } public int R() { var s = this._s; return s[1]; } } "
+      + "public static class S { public static int F(int n) { var h = new N(); var g = h; g.Set(n); return g.G() + h.R(); } }")));
+    Assert.That(text, Does.Contain("let mut s = self.s.borrow_mut();\n        ply_non_null_mut(&mut s)[0] = 3;"));
+    Assert.That(text, Does.Contain("let s = self.s.borrow();\n        ply_non_null(&s)[1]"));
+  }
+
+  [Test]
   public void FieldWrittenBeforeTheAlias_IsAllowed() {
     var text = Emitted("public int G() { this._k = 2; var s = this._s; return s[0] + _k; }");
     Assert.That(text, Does.Contain("let s = self.s.borrow();"));

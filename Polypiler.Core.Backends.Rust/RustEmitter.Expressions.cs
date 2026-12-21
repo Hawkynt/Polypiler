@@ -141,12 +141,12 @@ public static partial class RustEmitter {
       IrConvert convert => this.Convert(convert),
       IrConditional choice => this.Conditional(choice),
       IrCall call when this._throwing.Contains(call.Function)
-        => this.Propagated(this._members.TryGetValue(call.Function, out var thrower) ? this.MemberCall(call, thrower) : new RsCall(new RsPath(this._functions[call.Function]), this.Arguments(call)) { Type = call.Type }),
+        => this.Propagated(this._members.TryGetValue(call.Function, out var thrower) ? this.MemberCall(call, thrower) : this.FunctionCall(call, this._functions[call.Function])),
       IrNew creation when IsError(creation.Type) => this.ErrorNew(creation),
       IrFieldLoad load when IsError(load.Target.Type) => this.ErrorField(load),
       IrCall call when this._members.TryGetValue(call.Function, out var member) => this.MemberCall(call, member),
       IrCall call when this._functions.TryGetValue(call.Function, out var callee)
-        => new RsCall(new RsPath(callee), this.Arguments(call)) { Type = call.Type },
+        => this.FunctionCall(call, callee),
       IrStep { Target: IrLocalRef target } step when this._shared.Contains(target.Local) => this.SharedStep(target.Local, step, false),
       IrStep { Target: IrLocalRef target } step => this.StepExpression(target, step),
       IrStep { Target: IrGlobalRef global } step when Atomic(global.Type) is not null => this.GlobalStep(step, global),

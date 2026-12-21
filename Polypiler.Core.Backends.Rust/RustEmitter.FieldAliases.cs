@@ -116,6 +116,8 @@ public static partial class RustEmitter {
       // The array of a plain struct or of a struct value is borrowed from the struct itself, no cell between them.
       return load.Target.Type.IsStruct ? new RsReference(mutable, this.Place(load, mutable)) { Type = alias.Type }
         : this.IsPlain(load.Target.Type) ? new RsReference(mutable, this.FieldArray(load, mutable)) { Type = alias.Type }
+        // A field that may hold null: the guard of its Option, which every use of the variable tests.
+        : this._arrayNulls.MayBeNull(load.Field) && this.IsNullableArray(alias) ? new RsMethodCall(this.FieldCell(load.Target, load.Field), mutable ? "borrow_mut" : "borrow", []) { Type = alias.Type }
         : this.FieldArray(load, mutable);
     }
 
