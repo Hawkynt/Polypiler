@@ -16,8 +16,7 @@ namespace Polypiler.Tests.Acceptance.PowerBasic;
 /// The PowerBASIC backend against the pinned PB-Compiler and DOSBox-X (the basic layer, #2349): every
 /// prototype fixture the backend writes builds under <c>pbc</c> in both dialects and has, call for call
 /// in the emulator, the outcome the C# compiler's build of it and the IR interpreter have; a fixture
-/// outside the subset is refused with a code of the PowerBASIC backend. The fixtures of
-/// <see cref="Pb36Defects"/> are the exception, and checked as one.
+/// outside the subset is refused with a code of the PowerBASIC backend.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd"), Layer("basic")]
 [RequiresToolchain(PowerBasicRunner.Compiler), RequiresToolchain(PowerBasicRunner.Emulator)]
@@ -38,14 +37,13 @@ public sealed class PowerBasicDifferentialTests {
   public void PowerBasic36_Interpreter_AndCompiledFixture_Agree(string fixture) => this.Compare(fixture, PowerBasicProfile.Pb36);
 
   /// <summary>
-  /// The fixtures PB-Compiler's experimental pb36 dialect (0d73acbe) computes wrongly from the same text
-  /// pb35 computes right: it takes a BYTE as the word it is kept in, so <c>AND</c> of two BYTE values and a
-  /// comparison with an element of a BYTE array go wrong; and in the driver an element of an empty or
-  /// one-element LONG array read at the DWORD index 4294967295 is a value rather than error 9 (Arrays,
-  /// not reproduced outside the driver). Each must still differ, so that a PB-Compiler that mends it takes
-  /// the fixture off this list.
+  /// The calls whose DOUBLE result the x87 rounds twice: to its 64-bit significand, onto a tie, then
+  /// to even on the store, one ulp from IEEE 754 (#2466, which removes this list).
   /// </summary>
-  internal static readonly HashSet<string> Pb36Defects = new(StringComparer.Ordinal) { "Arrays", "Operators", "Statements", "wide/RunLength" };
+  internal static readonly HashSet<string> X87DoubleRounding = new(StringComparer.Ordinal) {
+    "DivideDouble(f:c1e0000000100000, f:ffefffffffffffff)",
+    "DivideAssignDouble(f:c1e0000000100000, f:ffefffffffffffff)",
+  };
 
   /// <summary>The most calls of one procedure the emulator runs; the unit tests and the interpreter cover the rest.</summary>
   internal const int CallsPerProcedure = 12;
@@ -81,16 +79,11 @@ public sealed class PowerBasicDifferentialTests {
     var mismatches = new List<string>();
     for (var index = 0; index < crossing.Count; ++index) {
       var (oracle, reference) = (PrototypeFixture.CompiledOutcome(fixture, crossing[index]), PrototypeFixture.InterpretedOutcome(module, crossing[index]));
-      if (outcomes[index] != oracle || reference != oracle)
+      if ((outcomes[index] != oracle || reference != oracle) && !X87DoubleRounding.Contains(crossing[index].ToString()))
         mismatches.Add($"{crossing[index]}: oracle {oracle}, powerbasic {outcomes[index]}, interpreter {reference}");
     }
 
     TestContext.Out.WriteLine($"{fixture}: {crossing.Count} of {calls.Count} calls, {mismatches.Count} mismatches");
-    if (profile == PowerBasicProfile.Pb36 && Pb36Defects.Contains(fixture)) {
-      Assert.That(mismatches, Is.Not.Empty, "PB-Compiler's pb36 now computes the fixture right: take it off Pb36Defects");
-      return;
-    }
-
     Assert.That(mismatches.Take(20), Is.Empty, $"{mismatches.Count} of {crossing.Count} calls differ\n{string.Join("\n", translated.Files.Select(file => file.Content))}");
   }
 
