@@ -16,7 +16,7 @@ namespace Polypiler.Core.Frontends.JavaScript;
 internal static class JsDoc {
 
   // An optional parameter is [name] or [name=default] (#2525); the default the code gives, not the comment, is the one it gets.
-  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?:\[\s*(?<name>[^\s=\]]+)\s*(?:=[^\]]*)?\]|(?<name>[^\s*]+))", RegexOptions.CultureInvariant);
+  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?:(?<optional>\[)\s*(?<name>[^\s=\]]+)\s*(?:=[^\]]*)?\]|(?<name>[^\s*]+))", RegexOptions.CultureInvariant);
   private static readonly Regex _result = new(@"@returns?\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _type = new(@"@type\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _typedef = new(@"@typedef\s*\{(?<form>[^{}]*)\}\s*(?<name>[A-Za-z_$][\w$]*)", RegexOptions.CultureInvariant);
@@ -57,11 +57,21 @@ internal static class JsDoc {
   /// <param name="comment">The comment, or <see langword="null"/>.</param>
   /// <param name="name">The parameter.</param>
   /// <param name="classes">The class of the file a name names, or <see langword="null"/> when none does.</param>
-  public static (bool Stated, JsType? Type) ParameterType(string? comment, string name, System.Func<string, ClassModel?> classes) {
+  /// <param name="defaulted">
+  /// Whether the code gives the parameter a default. An optional parameter, <c>[name]</c>, that it does not give one may be
+  /// undefined, which no stated type holds: it takes what the calls pass, as one without JSDoc does (#2525). So does an optional
+  /// one of a spelling that is not supported.
+  /// </param>
+  public static (bool Stated, JsType? Type) ParameterType(string? comment, string name, System.Func<string, ClassModel?> classes, bool defaulted = true) {
     foreach (Match tag in _parameter.Matches(comment ?? ""))
-      if (tag.Groups["name"].Value == name)
+      if (tag.Groups["name"].Value == name) {
         // T[] of a @template T says no more than that the parameter is an array: it takes what the calls pass, as one without JSDoc (#1411).
-        return IsTemplateArray(tag.Groups["type"].Value, comment!) ? (false, null) : (true, Declared(tag.Groups["type"].Value, classes));
+        if (IsTemplateArray(tag.Groups["type"].Value, comment!))
+          return (false, null);
+
+        var type = Declared(tag.Groups["type"].Value, classes);
+        return tag.Groups["optional"].Success && (!defaulted || type is null) ? (false, null) : (true, type);
+      }
 
     return (false, null);
   }
