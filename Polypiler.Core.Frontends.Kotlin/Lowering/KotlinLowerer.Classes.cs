@@ -60,6 +60,9 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The properties of the primary constructor of an enum class: each entry's constant value, by name.</summary>
     public Dictionary<string, (IrType Type, IrExpr[] Values)> EnumProperties { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The properties of the body of an enum class, each the function of its getter, by name.</summary>
+    public Dictionary<string, KFunction> EnumGetters { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Whether the fields of the class were refused, so that its members are not declared.</summary>
     public bool Failed { get; set; }
 
@@ -450,13 +453,13 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The properties of an enum class: each <c>val</c> of its primary constructor, whose value for every
-  /// entry is a constant - the entry's argument, by position or by name, or the default. A property of
-  /// the body is refused.
+  /// entry is a constant - the entry's argument, by position or by name, or the default; and each
+  /// <c>val</c> of the body (<see cref="EnumGetter"/>).
   /// </summary>
   private void EnumFields(Container container, KClass type) {
     this._container = container;
-    if (type.Members.OfType<KProperty>().FirstOrDefault() is { } property)
-      throw Refuse(KotlinFrontend.Type, property, $"the property '{property.Name}' of the body of the enum class '{type.Name}' is outside the imported subset");
+    foreach (var property in type.Members.OfType<KProperty>())
+      container.EnumGetters[property.Name] = EnumGetter(property, type);
 
     var parameters = type.Constructor ?? [];
     foreach (var parameter in parameters) {
@@ -485,7 +488,7 @@ internal sealed partial class KotlinLowerer {
         this.BeginFunction(null);
         this._container = container;
         var lowered = this.Coerce(this.Expression(argument, types[index]), types[index], argument);
-        values[index][ordinal] = lowered is IrConst or IrStrConst or IrConstRef ? lowered
+        values[index][ordinal] = this._pending.Count == 0 && IsConstantValue(lowered) ? lowered
           : throw Refuse(KotlinFrontend.Function, argument, $"the value of '{parameters[index].Name}' of the entry '{entry.Name}' is no constant, which the imported subset needs");
       }
     }
@@ -592,7 +595,7 @@ internal sealed partial class KotlinLowerer {
       this.Guard(property, () => this.DeclareExtensionProperty(property, container));
 
     if (container.Class is { } type && !container.Failed) {
-      foreach (var function in type.Members.OfType<KFunction>())
+      foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values))
         this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
 
       if (container.Enum is null && container.Interface is null)
@@ -1099,6 +1102,48 @@ internal sealed partial class KotlinLowerer {
   private static IrExpr Ordinal(IrExpr value)
     => value is IrConst constant ? new IrConst(IrType.I32, constant.Value) : new IrConvert(IrType.I32, value);
 
+  /// <summary>
+  /// Whether a value is computed from constants alone, so that computing it on each read of an entry's
+  /// property is computing it once: <c>"a" + "b"</c>, <c>4f / 3f</c>, <c>null</c>, <c>-1</c>. An integer
+  /// division or remainder by anything but a constant other than zero is not, since it may throw.
+  /// </summary>
+  private static bool IsConstantValue(IrExpr value)
+    => IrTree.Nodes(value).All(node => node switch {
+      IrConst or IrBigConst or IrStrConst or IrConstRef or IrNone or IrNull or IrSome or IrUnary or IrConvert => true,
+      IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder } binary when !binary.Type.IsFloat => binary.Right is IrConst { Value: not 0 },
+      IrBinary => true,
+      IrIntrinsic { Op: IrIntrinsicOp.StrConcat } => true,
+      _ => false
+    });
+
+  /// <summary>
+  /// A <c>val</c> of the body of an enum class as the function of its getter, which every read calls:
+  /// <c>val moving: Boolean get() = this == MOTION</c>, or <c>val size = label.length</c>, whose
+  /// initializer reads the entry's constructor properties and constants only, so that computing it on
+  /// each read is computing it once per entry. A <c>var</c>, a setter and an initializer that calls a
+  /// function or makes a lambda are refused.
+  /// </summary>
+  private static KFunction EnumGetter(KProperty property, KClass type) {
+    if (property.Mutable || property.Setter is not null)
+      throw Refuse(KotlinFrontend.Type, property, $"the var '{property.Name}' of the body of the enum class '{type.Name}', whose entries would share it, is outside the imported subset");
+
+    if (property.Receiver is not null)
+      throw Refuse(KotlinFrontend.Type, property, $"the extension property '{property.Name}' of the enum class '{type.Name}' is outside the imported subset");
+
+    if (property.Getter is { Body: null, Expression: null } or null && property.Initializer is null)
+      throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
+
+    if (property.Getter is { } getter && (getter.Body is not null || getter.Expression is not null) && property.Initializer is not null)
+      throw Refuse(KotlinFrontend.Type, getter, $"the getter of the property '{property.Name}' has a backing field, which is outside the imported subset");
+
+    if (property.Initializer is { } initializer && KotlinAstWalker.Descendants(initializer).Select(pair => pair.Node).Prepend(initializer).Any(node => node is KCall or KLambda or KObjectExpression))
+      throw Refuse(KotlinFrontend.Type, initializer, $"the initializer of the property '{property.Name}' of the enum class '{type.Name}' computes more than its entry's properties, which is outside the imported subset");
+
+    return new KFunction(property.Name, [], property.Type, property.Getter?.Body, property.Getter?.Expression ?? property.Initializer) {
+      At = property.At, Modifiers = property.Modifiers, Annotations = property.Annotations
+    };
+  }
+
   /// <summary><c>e.name</c>, <c>e.ordinal</c> and the properties of an enum class's constructor, or <see langword="null"/>.</summary>
   private IrExpr? EnumMember(Container container, IrExpr receiver, string name) {
     switch (name) {
@@ -1107,6 +1152,9 @@ internal sealed partial class KotlinLowerer {
       case "ordinal":
         return Ordinal(receiver);
     }
+
+    if (container.EnumGetters.ContainsKey(name) && this.MethodsOf(container, name) is [{ Declaration.Parameters.Count: 0 } getter])
+      return this.Invoke(getter, receiver, [], getter.Declaration);
 
     if (!container.EnumProperties.TryGetValue(name, out var property))
       return null;
@@ -1131,12 +1179,14 @@ internal sealed partial class KotlinLowerer {
   /// made once: a call of it evaluates its argument where it stands, as Kotlin does.
   /// </summary>
   private string EnumHelper(IrEnumType enumeration, string member, IrType result, IrType parameter, Func<IrExpr, List<IrStmt>> body) {
+    // Named once; made again where a probe, whose helpers go when it ends, made it.
     var key = $"{enumeration.Name}.{member}";
-    if (this._enumHelpers.TryGetValue(key, out var name))
+    if (!this._enumHelpers.TryGetValue(key, out var name)) {
+      name = this.TakeName(key);
+      this._enumHelpers[key] = name;
+    } else if (this._helpers.ContainsKey(name))
       return name;
 
-    name = this.TakeName(key);
-    this._enumHelpers[key] = name;
     var argument = new IrLocal(parameter.IsString ? "name" : "entry", parameter);
     this._helpers[name] = new IrFunction(name, false, result, [argument], [], new IrBlock(body(new IrLocalRef(argument))));
     return name;
