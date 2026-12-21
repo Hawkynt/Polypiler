@@ -10,8 +10,9 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <summary>
 /// The arrays that change their length, which are lists of the IR (#1328): a literal, <c>new Array()</c>
 /// and <c>[...a]</c> make one; <c>a[i]</c>, <c>a.length</c>, <c>push</c> with one or more values,
-/// <c>pop</c>, <c>splice(i, 1)</c>, <c>splice(i, 0, x)</c>, <c>a.length = 0</c>, <c>a[a.length] = x</c>,
-/// <c>indexOf</c> and <c>includes</c> act on it, and <c>for…of</c> walks it live, as JavaScript does.
+/// <c>pop</c>, <c>shift</c>, <c>unshift</c>, <c>reverse</c>, <c>splice(i, 1)</c>, <c>splice(i, 0, x)</c>, <c>splice(i[, n])</c>,
+/// <c>a.length = 0</c>, <c>a[a.length] = x</c>, <c>indexOf</c> and <c>includes</c> act on it, and <c>for…of</c> walks it live,
+/// as JavaScript does.
 /// An element read or written outside the list traps, under the caveat of the reads of arrays.
 /// </summary>
 internal sealed partial class Lowering {
@@ -64,6 +65,12 @@ internal sealed partial class Lowering {
         return ListOp(op, list, this.Expression(member.Object), this.Value(call.Arguments[0], element));
       case "slice" when call.Arguments.Count <= 2:
         return this.Sliced(call, list, this.Expression(member.Object));
+      case "reverse" when call.Arguments.Count == 0:
+        return this.Reversed(list, this.Expression(member.Object));
+      case "shift" when call.Arguments.Count == 0:
+        return this.Shifted(call, list, this.Expression(member.Object));
+      case "splice" when call.Arguments.Count is 1 or 2:
+        return this.Spliced(call, list, this.Expression(member.Object));
       case "concat":
         return this.Concatenated(call)!;
       default:
@@ -75,16 +82,16 @@ internal sealed partial class Lowering {
   /// <c>slice</c> of a list, with its positions: ECMA-262 §23.1.3.28 makes both ToIntegerOrInfinity - a NaN 0, a fraction cut off,
   /// saturated - then clamps them into the list, a negative one counted from its end.
   /// </summary>
-  private IrCall Sliced(CallExpression call, IrType list, IrExpr source) {
-    IrExpr Position(int index, int missing) {
-      if (index >= call.Arguments.Count)
-        return I32(missing);
+  private IrCall Sliced(CallExpression call, IrType list, IrExpr source)
+    => new(this.ListSlice(list), list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue)]);
 
-      var position = this.Evaluate(call.Arguments[index]);
-      return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
-    }
+  /// <summary>An argument of <c>slice</c> or <c>splice</c> as ToIntegerOrInfinity makes it, saturated into an <c>int32</c>; the value given where it is missing.</summary>
+  private IrExpr SlicePosition(CallExpression call, int index, int missing) {
+    if (index >= call.Arguments.Count)
+      return I32(missing);
 
-    return new IrCall(this.ListSlice(list), list, [source, Position(0, 0), Position(1, int.MaxValue)]);
+    var position = this.Evaluate(call.Arguments[index]);
+    return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
   }
 
   /// <summary>A literal as a new list: its elements and the elements of the arrays it spreads, in order.</summary>
@@ -203,6 +210,26 @@ internal sealed partial class Lowering {
         var inserted = this.Expression(member.Object);
         var at = this.ListIndex(arguments[0]);
         into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, inserted, at, this.Value(arguments[2], list.Element!))));
+        break;
+      // reverse and splice that remove change the list as their values do, which the statement drops (#2488).
+      case "reverse" when arguments.Count == 0:
+        into.Add(new IrExprStmt(this.Reversed(list, this.Expression(member.Object))));
+        break;
+      case "splice" when arguments.Count is 1 or 2:
+        into.Add(new IrExprStmt(this.Spliced(call, list, this.Expression(member.Object))));
+        break;
+      // unshift(a, b) puts a and b in front, in that order (§23.1.3.37): the receiver, then every value, each once (#2488).
+      case "unshift" when arguments.Count > 0:
+        var front = this.Once(this.Expression(member.Object), into);
+        var values = arguments.Select(argument => this.Once(this.Value(argument, list.Element!), into)).ToList();
+        for (var index = 0; index < values.Count; ++index)
+          into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, front, I32(index), values[index])));
+
+        break;
+      // shift of an empty list does nothing, of any other it removes the first element, of whatever type (#2488).
+      case "shift" when arguments.Count == 0:
+        var shifted = this.Once(this.Expression(member.Object), into);
+        into.Add(new IrIf(new IrBinary(IrBinaryOp.Greater, ListOp(IrCollectionOp.ListCount, list, shifted), I32(0)), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, shifted, I32(0)))]), null));
         break;
       // fill(v) stores v at every index below the length (ECMA-262 §23.1.3.7): the receiver, then the value, each once (#2423).
       case "fill" when arguments.Count == 1:

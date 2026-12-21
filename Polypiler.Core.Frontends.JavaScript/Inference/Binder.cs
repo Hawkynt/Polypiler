@@ -765,14 +765,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     this._callee = call.Callee;
     this.Expression(call.Callee);
     this._callee = null;
-    // push, pop and splice change the length of the array a variable holds, which makes it a list (#1328); the
+    // push, pop, shift, unshift and splice change the length of the array a variable holds, which makes it a list (#1328, #2488); the
     // searches of the IR are those of lists, so indexOf and includes make a list of a JavaScript Array as well.
-    if (call.Callee is MemberExpression { Computed: false, Object: Identifier grown, Property: Identifier { Name: "push" or "pop" or "splice" or "indexOf" or "includes" or "set" or "add" } }
+    if (call.Callee is MemberExpression { Computed: false, Object: Identifier grown, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" or "set" or "add" } }
         && model.Bindings.GetValueOrDefault(grown) is Variable list)
       model.Flows.Add(new Flow(FlowKind.Grow, call, list));
 
     // The same through a field, of this object or another, whose class only the types say (#1365).
-    if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression field, Property: Identifier { Name: "push" or "pop" or "splice" or "indexOf" or "includes" or "set" or "add" } }
+    if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression field, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" or "set" or "add" } }
         && KeyOf(field) is not null)
       model.Flows.Add(new Flow(FlowKind.FieldGrow, call, Source: field));
 
