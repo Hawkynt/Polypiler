@@ -397,7 +397,9 @@ public sealed class PerlEcmaOperationsTests {
       Function("toI8", IrType.I8, [a], new IrReturn(new IrConvert(IrType.I8, R(a), IrConversion.Wrap))),
       Function("toI8Trap", IrType.I8, [a], new IrReturn(new IrConvert(IrType.I8, R(a), IrConversion.Trap))),
       Function("toF64", IrType.F64, [a], new IrReturn(new IrConvert(IrType.F64, R(a), IrConversion.Wrap))),
-      Function("fromF64", IrType.BigInt, [d], new IrReturn(new IrConvert(IrType.BigInt, R(d), IrConversion.Trap)))
+      Function("fromF64", IrType.BigInt, [d], new IrReturn(new IrConvert(IrType.BigInt, R(d), IrConversion.Trap))),
+      Function("negative", IrType.Bool, [a], new IrReturn(Bin(IrBinaryOp.Less, R(a), new IrBigConst(0)))),
+      Function("same", IrType.Bool, [a, b], new IrReturn(Bin(IrBinaryOp.Equal, R(a), R(b))))
     ]);
     Assert.That(PerlEmitter.Check(module), Is.Empty);
     var source = Emit(module);
@@ -446,6 +448,10 @@ public sealed class PerlEcmaOperationsTests {
       big(Bigs::shl(1, 64), '18446744073709551616', 'a shift beyond');
       big(Bigs::shl(-1, 70), '-1180591620717411303424', 'a long shift');
       plain(Bigs::shr(-5, 1), '-3', 'a native shift right floors');
+      plain(Bigs::negative(18446744073709551615), '0', 'an unsigned integer beyond 2^63 is not negative');
+      plain(Bigs::negative(-1), '1', 'a negative number');
+      plain(Bigs::same(18446744073709551615, -1), '0', 'an unsigned integer is not its two complement');
+      plain(Bigs::same(9223372036854775808, 9223372036854775808), '1', 'equal unsigned integers');
       plain(Bigs::shr(-5, 80), '-1', 'a long shift right of a negative number');
       plain(Bigs::shr(5, 80), '0', 'a long shift right');
       plain(Bigs::div(-7, 2), '-3', 'a native division truncates');
