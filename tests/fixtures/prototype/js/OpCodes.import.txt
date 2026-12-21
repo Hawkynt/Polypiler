@@ -122,9 +122,8 @@ Mul32	imported
 MulHi32	imported
 Add32	imported
 Sub32	imported
-CreateBitStream	OpCodes.js(3387,14): error PLY1102: 'new OpCodes._BitStream' is not supported yet
-CreateBitStream	OpCodes.js(3399,7): error PLY1102: 'this.buffer' is not supported yet
-_BitStream	OpCodes.js(3399,7): error PLY1102: 'this.buffer' is not supported yet
+CreateBitStream	imported
+_BitStream	OpCodes.js(1,1): error PLY1104: the file has no function '_BitStream' to export
 GHashMul	imported
 GCMIncrement	imported
 Add64_HL	imported
