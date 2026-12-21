@@ -111,24 +111,12 @@ class Limits:
         self.high = _ply_checked(held, -9223372036854775808, 9223372036854775807)
 
 
-def _helpers_lib_scale(x: int, factor: int) -> int:
-    return x * factor
-
-
-def _with_default(a: int, b: int) -> int:
-    return a - b
-
-
 def defaults(x: int, named: bool) -> int:
-    return _with_default(1, x) if named else _with_default(x, 10)
-
-
-def _kinds(a: int, b: int, c: int) -> int:
-    return a * 100 + b * 10 + c
+    return 1 - x if named else x - 10
 
 
 def call_kinds(n: int) -> int:
-    return _kinds(n, 2, 3) + _kinds(n, 5, 3) + _kinds(n, 2, 7) + _kinds(n, 1, 0) + 100
+    return n * 100 + 2 * 10 + 3 + (n * 100 + 5 * 10 + 3) + (n * 100 + 2 * 10 + 7) + (n * 100 + 1 * 10 + 0) + 100
 
 
 def order(n: int) -> int:
@@ -142,7 +130,7 @@ def order(n: int) -> int:
     value: int = note(1)
     value1: int = note(3)
     value2: int = note(2)
-    _kinds(value, value2, value1)
+    value * 100 + value2 * 10 + value1
     return _py_list_get_list_bigint(log, 1) * 100 + _py_list_get_list_bigint(log, 2) * 10 + _py_list_get_list_bigint(log, 3) + n
 
 
@@ -305,7 +293,7 @@ def _evens(n: int) -> Iterable[int]:
     i: int = 0
     i = 0
     while i < n:
-        if ((i & 0xFFFFFFFF & 1 & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 != 0:
+        if ((i & 1) ^ 0x80000000) - 0x80000000 != 0:
             i = i + 1
             continue
         yield i
@@ -341,7 +329,7 @@ def generator_early(n: int) -> int:
 
 
 def imported(n: int) -> int:
-    return _helpers_lib_scale(n, 2) + _helpers_lib_scale(n, 3) + 7 + Limits(n).high + Limits(n).low
+    return n * 2 + n * 3 + 7 + Limits(n).high + Limits(n).low
 
 
 def _py_range(start: int, stop: int, step: int) -> Iterable[int]:
@@ -610,7 +598,7 @@ _count: int = 0
   "outputs": [
     {
       "path": "modules.py",
-      "sha256": "e533d8440cc5d99379fb097a06ee5349b50dd8f2a65fb998d9145d41114ba9a6",
+      "sha256": "277417f58f561883b2fe9447f3f75b6f98db4fb0e3fbb5f1009c35db3c83f177",
       "role": "source"
     }
   ],
@@ -706,23 +694,11 @@ _count: int = 0
   ],
   "functions": [
     {
-      "name": "helpers_lib_scale",
-      "fallbackRung": "native"
-    },
-    {
       "name": "helpers_lib_Limits.__init__",
       "fallbackRung": "native"
     },
     {
-      "name": "_with_default",
-      "fallbackRung": "native"
-    },
-    {
       "name": "defaults",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "_kinds",
       "fallbackRung": "native"
     },
     {
@@ -1078,6 +1054,10 @@ _count: int = 0
       },
       {
         "id": "O0005",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0381",
         "proofClass": "unproven"
       }
     ]
