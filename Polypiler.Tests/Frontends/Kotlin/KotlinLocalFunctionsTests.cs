@@ -55,6 +55,8 @@ public sealed class KotlinLocalFunctionsTests {
   [TestCase("fun f(a: Int): Int {\n  val k = a + 1\n  fun base() = k\n  fun twice() = base() * 2\n  return twice()\n}", 3, "8")]
   [TestCase("fun f(a: Int): Int {\n  fun base(x: Int) = x + a\n  fun twice(b: Int) = base(b) * 2\n  return twice(1)\n}", 3, "8")]
   [TestCase("fun f(a: Int): Int = listOf(a, 2).sumOf {\n  fun g() = it * 10\n  g()\n}", 3, "50")]
+  // Two array initializers of one function, each with its own it, in an inferred expression body.
+  [TestCase("private fun squares(n: Int) = IntArray(n) { it * it }[n - 1] + IntArray(n) { it }[n - 1]\nfun f(a: Int): Int = squares(a)", 3, "6")]
   public void Inference_AndLocalFunctions_HaveKotlinsMeaning(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 

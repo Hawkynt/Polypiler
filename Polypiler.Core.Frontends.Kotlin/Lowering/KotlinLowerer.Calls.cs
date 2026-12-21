@@ -207,8 +207,10 @@ internal sealed partial class KotlinLowerer {
     var index = this.NewLocal("index", IrType.I32);
     this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
     var statements = this.Scoped(() => {
-      var parameter = this.NewLocal(initializer.Parameters.Count == 1 ? initializer.Parameters[0].Name : "it", IrType.I32);
-      this.Scope.Add(parameter.Name == "it" ? "it" : initializer.Parameters[0].Name, new Variable(parameter, false));
+      // The local may be named apart from another initializer's: the scope takes the Kotlin name.
+      var name = initializer.Parameters.Count == 1 ? initializer.Parameters[0].Name : "it";
+      var parameter = this.NewLocal(name, IrType.I32);
+      this.Scope.Add(name, new Variable(parameter, false));
       var body = new List<IrStmt> { new IrDeclare(parameter, new IrLocalRef(index)) };
       var saved = this._pending.ToList();
       this._pending.Clear();
