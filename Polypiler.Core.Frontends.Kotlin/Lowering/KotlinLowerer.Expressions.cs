@@ -352,7 +352,7 @@ internal sealed partial class KotlinLowerer {
         return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
       }
       case ".." or "..<" or "until" or "downTo" or "step":
-        throw Refuse(KotlinFrontend.Control, binary, $"a range '{binary.Operator}' outside a for loop or an in test is outside the imported subset");
+        return this.ProgressionValue(binary);
       case "?:":
         return this.Elvis(binary, expected);
       case "to":
@@ -432,8 +432,8 @@ internal sealed partial class KotlinLowerer {
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
 
-      IrExpr same = op is "==" or "!=" && this.DataClassOf(left.Type) is { } container
-        ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
+      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at), IrType.Bool, [left, right])
+        : op is "==" or "!=" && this.DataClassOf(left.Type) is { } container ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
         : new IrReferenceEquals(left, right);
       return op is "==" or "===" ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
     }

@@ -130,6 +130,11 @@ internal sealed partial class KotlinLowerer {
       return;
 
     var sequence = this.Expression(loop.Range, null);
+    if (this.IsProgression(sequence.Type)) {
+      this.ProgressionFor(loop, sequence, into);
+      return;
+    }
+
     if (!sequence.Type.IsArray && !sequence.Type.IsString)
       throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over a {sequence.Type} is outside the imported subset");
 

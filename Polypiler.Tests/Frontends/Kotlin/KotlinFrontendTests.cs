@@ -262,7 +262,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: Long) { for (x in a) {} }", "PLY1610")]
   [TestCase("fun f(a: IntArray) { for (x in a.withIndex()) {} }", "PLY1610")]
   [TestCase("fun f(a: Int): Boolean = a in 5", "PLY1610")]
-  [TestCase("fun f(a: Int): Int = (0..a).count()", "PLY1610")]
+  [TestCase("fun f(a: Int): Int = (0..a).count()", "PLY1630")]
   [TestCase("fun g(x: Int): Int = x\nfun f(a: Int): Int = g(when (a) { 1 -> { val b = 2; b } else -> 3 })", "PLY1610")]
   [TestCase("fun f(a: Int) { var x = 0; do { x++ } while (IntArray(x) { it }.size > 0) }", "PLY1610")]
   [TestCase("fun f(a: UIntArray) {}", "PLY1620")]

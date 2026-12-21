@@ -194,6 +194,9 @@ internal sealed partial class KotlinLowerer {
       return container.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(container);
     }
 
+    if (IsProgressionName(type.Name) && type.Arguments.Count == 0)
+      return this.ProgressionType(type);
+
     if (this.LibraryType(type) is { } library)
       return library;
 

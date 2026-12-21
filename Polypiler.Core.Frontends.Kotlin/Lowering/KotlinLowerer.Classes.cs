@@ -1096,6 +1096,9 @@ internal sealed partial class KotlinLowerer {
     if (this.ContainerOf(receiver.Type) is not { } container)
       return null;
 
+    if (this.IsProgression(receiver.Type) && member.Name == "isEmpty" && call is { Arguments.Count: 0, Trailing: null })
+      return this.ProgressionEmpty(receiver);
+
     return this.MethodsOf(container, member.Name) is { } methods
       ? this.UserCall(member.Name, methods, call, receiver)
       : this.ExtensionCall(receiver, member, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
