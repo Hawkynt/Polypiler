@@ -53,7 +53,7 @@ public sealed class JavaScriptSpreadArgumentTests {
   [TestCase("module", 0.0, 1801.0)]
   [TestCase("once", 0.0, 2581.0)]
   public void SpreadArray_GivesTheParameters(string function, double argument, double expected) {
-    object?[] arguments = function is "literal" or "after" ? [argument] : [];
+    object[] arguments = function is "literal" or "after" ? [argument] : [];
     Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, arguments)), Is.EqualTo(expected));
     Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, arguments)), Is.EqualTo(expected));
   }

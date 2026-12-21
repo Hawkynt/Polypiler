@@ -41,6 +41,10 @@ public sealed class JavaScriptUndefinedStringTests {
     function nulled(s) { return s === null ? -1 : s.length; }
     /** @param {int32} i */
     export function nullParam(i) { return nulled(i === 0 ? 'ab' : null); }
+    /** @param {int32} n */
+    function twice(n) { return n << 1; }
+    /** @param {int32} i */
+    export function numberParam(i) { return twice(i === 0 ? 3 : undefined); }
     """;
 
   private static ImportResult _imported = null!;
@@ -75,11 +79,21 @@ public sealed class JavaScriptUndefinedStringTests {
   [TestCase("param", 2, -1)]
   [TestCase("nullParam", 0, 2)]
   [TestCase("nullParam", 1, -1)]
+  [TestCase("numberParam", 0, 6)]
   public void UndefinedString_IsWhatNodeSees(string function, int argument, object expected) {
     var wanted = expected is int number ? (object)(double)number : expected;
     Assert.That(Normal(IrInterpreter.Call(_imported.Module!, function, [argument])), Is.EqualTo(wanted));
     Assert.That(Normal(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(wanted));
   }
+
+  /// <summary>
+  /// Equivalence class: a parameter JSDoc states a number of keeps the stated type where an argument may be undefined, which the
+  /// call converts to it as the note js-stated-fraction says, instead of widening the parameter of every helper such a call reaches
+  /// to a number that may be null.
+  /// </summary>
+  [Test]
+  public void StatedNumberParameter_KeepsItsType()
+    => Assert.That(_imported.Module!.Functions.Single(function => function.Name == "twice").Parameters[0].Type, Is.EqualTo(IrType.I32));
 
   /// <summary>Error path: pop of a list of strings, which the IR has no undefined for, stays refused by name.</summary>
   [Test]
