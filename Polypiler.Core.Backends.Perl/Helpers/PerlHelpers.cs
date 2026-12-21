@@ -711,13 +711,32 @@ internal static class PerlHelpers {
           return 'NaN' if $v != $v;
           return ($v < 0 ? '-Infinity' : 'Infinity') if $v == 9**9**9 || $v == -9**9**9;
           return (($dotnet && _ply_signbit($v)) ? '-0' : '0') if $v == 0;
-          my $s = sprintf($is_f32 ? '%.7g' : '%.15g', $v);
-          if ($dotnet) {
-              $s =~ s/e/E/;
-          } else {
-              $s =~ s/e([+-])0+(\d)/e$1$2/;
+          if ($dotnet || $is_f32) {
+              my $s = sprintf($is_f32 ? '%.7g' : '%.15g', $v);
+              if ($dotnet) {
+                  $s =~ s/e/E/;
+              } else {
+                  $s =~ s/e([+-])0+(\d)/e$1$2/;
+              }
+              return $s;
           }
-          return $s;
+          # ECMA-262 Number::toString: the shortest digits that read back as the same double. Fifteen
+          # digits read back whenever fewer do (DBL_DIG), except below the normal range.
+          my $sign = $v < 0 ? '-' : '';
+          my $a = abs($v);
+          my $m;
+          for my $p (($a < 2.2250738585072014e-308 ? 0 : 14) .. 16) {
+              $m = sprintf('%.*e', $p, $a);
+              last if $m == $a;
+          }
+          my ($lead, $rest, $e) = $m =~ /^(\d)\.?(\d*)e([-+]\d+)$/;
+          my $digits = $lead . $rest;
+          $digits =~ s/0+$//;
+          my ($k, $n) = (length($digits), $e + 1);
+          return $sign . $digits . ('0' x ($n - $k)) if $k <= $n && $n <= 21;
+          return $sign . substr($digits, 0, $n) . '.' . substr($digits, $n) if 0 < $n && $n <= 21;
+          return $sign . '0.' . ('0' x -$n) . $digits if -6 < $n && $n <= 0;
+          return $sign . $lead . ($k > 1 ? '.' . substr($digits, 1) : '') . 'e' . ($n > 0 ? '+' : '-') . abs($n - 1);
       }
       """
   };
