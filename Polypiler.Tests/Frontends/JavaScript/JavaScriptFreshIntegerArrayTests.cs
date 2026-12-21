@@ -50,26 +50,42 @@ public sealed class JavaScriptFreshIntegerArrayTests {
     Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
+  private const string Held = """
+    /**
+     * @param {uint8[]} data
+     * @returns {number}
+     */
+    function total(data) { let s = 0; for (let i = 0; i < data.length; i++) s += data[i]; return s; }
+    class H {
+      constructor() {
+        /** @type {int32[]} */
+        this.t = [1, 2, 300];
+      }
+    }
+    export function held() { const h = new H(); h.t[0] = -5; return total(h.t); }
+    """;
+
   /// <summary>
-  /// Error path: an array of integers a field also holds stays refused, as a copy would hide the writes
-  /// the object sees later (#2498).
+  /// Equivalence class of #2569: an array of integers a field also holds reaches a parameter stated <c>uint8[]</c>, which is
+  /// a hint, so the parameter takes the field's integers and the sum is node's 297.
   /// </summary>
   [Test]
-  public void AnArrayOfIntegersAFieldHolds_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", """
-      /**
-       * @param {uint8[]} data
-       * @returns {number}
-       */
-      function total(data) { let s = 0; for (let i = 0; i < data.length; i++) s += data[i]; return s; }
-      class H {
-        constructor() {
-          /** @type {int32[]} */
-          this.t = [1, 2, 300];
-        }
-      }
-      export function held() { const h = new H(); h.t[0] = -5; return total(h.t); }
-      """).Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
+  public void AnArrayOfIntegersAFieldHolds_WidensTheHint() {
+    var imported = JavaScriptFrontend.Import("m.mjs", Held);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "held", [])), Is.EqualTo(297.0));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("held").Invoke(null, [])), Is.EqualTo(297.0));
+  }
+
+  /// <summary>
+  /// Error path: under <c>--jsdoc-contracts</c> an array of integers a field also holds stays refused where a stated
+  /// <c>uint8[]</c> is a contract, as a copy would hide the writes the object sees later (#2498).
+  /// </summary>
+  [Test]
+  public void AnArrayOfIntegersAFieldHolds_IsRefusedByTheContract()
+    => Assert.That(JavaScriptFrontend.Import("m.mjs", Held, contracts: true)
+      .Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
       Has.Some.Contains("int32[] where uint8[] is expected"));
 
 }
