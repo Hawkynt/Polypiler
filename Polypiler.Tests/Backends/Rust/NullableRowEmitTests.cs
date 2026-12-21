@@ -274,7 +274,7 @@ public sealed class NullableRowEmitTests {
   [TestCase("pick(at) { this.mask = at; return this.rows[at & 3]; }", TestName = "ARowAMethodPicksAfterAStore_IsNotInlined")]
   public void AMethodThatDoesMoreThanPickARow_IsCalled(string pick) {
     const string Original = "  pick(at) {\n    const index = (at & this.mask) ^ 1;\n    return this.rows[index];\n  }";
-    var source = Accessor.Replace(Original, "  /** @param {int32} at @returns {int32} */\n  helper(at) { return at & 3; }\n  " + pick, System.StringComparison.Ordinal);
+    var source = Accessor.ReplaceLineEndings("\n").Replace(Original, "  /** @param {int32} at @returns {int32} */\n  helper(at) { return at & 3; }\n  " + pick, System.StringComparison.Ordinal);
     Assert.That(source, Does.Contain(pick));
     Assert.That(Problems(source), Has.Some.Contains("the variable 'probs' given a field's array or another one, and written"), "a call hands back a copy, which the writes would not reach");
   }
