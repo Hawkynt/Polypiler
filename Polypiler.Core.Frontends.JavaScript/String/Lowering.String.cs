@@ -338,10 +338,27 @@ internal sealed partial class Lowering {
       case "localeCompare" or "toLocaleUpperCase" or "toLocaleLowerCase":
         throw this.Unsupported(call, $"{method}, which depends on the locale");
       case "toUpperCase" or "toLowerCase":
-        throw this.Unsupported(call, $"{method}, which is case mapping");
+        Takes(0, 0);
+        return new IrCall(this.CaseMapping(method == "toLowerCase"), _str, [text]);
       default:
         throw this.Unsupported(call, method);
     }
+  }
+
+  /// <summary>
+  /// The case mapping of <c>toLowerCase</c> and <c>toUpperCase</c> (ECMA-262 §22.1.3.28, §22.1.3.30; #2470):
+  /// Unicode's default full case mapping, the final sigma rule in the lower one, built from the tables of
+  /// the Unicode Character Database the Python frontend's <c>str.lower</c> and <c>upper</c> share.
+  /// </summary>
+  public static IrCaseMapping Casing { get; } = new(JsHelpers.Prefix);
+
+  /// <summary>The case-mapping functions the module calls, which <see cref="IrCaseMapping.Closure"/> completes.</summary>
+  public HashSet<string> CaseMappings { get; } = [];
+
+  private string CaseMapping(bool lower) {
+    var name = lower ? Casing.Lower : Casing.Upper;
+    this.CaseMappings.Add(name);
+    return name;
   }
 
   /// <summary>A needle or separator, which has to be a string; a regular expression is refused.</summary>

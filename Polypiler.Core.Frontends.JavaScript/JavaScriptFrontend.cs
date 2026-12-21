@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -367,6 +368,9 @@ public static partial class JavaScriptFrontend {
     var lowered = candidates.Where(functions.ContainsKey).Select(candidate => functions[candidate]).ToList();
     // The functions that run the array callbacks (#1329).
     lowered.AddRange(lowering.Callbacks);
+    // The case mapping of toLowerCase and toUpperCase and the tables it reads (#2470).
+    var casing = Lowering.Casing.Closure(lowering.CaseMappings);
+    lowered.AddRange(casing);
 
     lowered.AddRange(Classes.Define(classes, inference));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
@@ -379,7 +383,7 @@ public static partial class JavaScriptFrontend {
     var module = new IrModule(
       Path.GetFileNameWithoutExtension(path),
       lowered,
-      constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant).ToList()) {
+      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
       Initializer = initializer?.Name,
