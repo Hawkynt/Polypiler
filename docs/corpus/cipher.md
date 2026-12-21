@@ -9,7 +9,7 @@ JavaScript and checked on the known-answer tests the file itself carries (#1365)
 
 | Target | Files | Translated | Built and run | Every checked KAT passes | KATs failing in translated files |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| csharp | 933 | 478 | 456 | 437 | 64 |
+| csharp | 933 | 478 | 457 | 438 | 64 |
 | rust | 933 | 57 | 41 | 39 | 7 |
 | python | 933 | 477 | 457 | 438 | 64 |
 | perl | 933 | 478 | 457 | 438 | 64 |
@@ -854,7 +854,7 @@ The first diagnostic of every refused file, the quoted names left out, by how ma
 | `random/blum-micali.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') | 3 / 3 pass | 3 / 3 pass |
 | `random/blumblumshub.js` | 3 / 3 | 3 / 3 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') | 3 / 3 pass | 3 / 3 pass |
 | `random/chacha.js` | 8 / 8 | refused: PLY1102: '++ of the field _counter of the type bigint' is not supported yet | refused: PLY1102: '++ of the field _counter of the type bigint' is not supported yet | refused: PLY1102: '++ of the field _counter of the type bigint' is not supported yet | refused: PLY1102: '++ of the field _counter of the type bigint' is not supported yet |
-| `random/cmwc.js` | 5 / 5 | does not build: CS0136: Eine lokale Variable oder ein Parameter namens "value" kann in diesem Bereich nicht deklariert werden, da der Name in einem einschließenden lokalen Bereich zur Definition einer lokalen Variablen oder eines Parameters verwendet wird. | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') | 5 / 5 pass | 5 / 5 pass |
+| `random/cmwc.js` | 5 / 5 | 5 / 5 pass | refused: PLY1550: 'ParseIntEcma' cannot be expressed in Rust profile 'rust2024' (in the function 'Hex8ToBytes') | 5 / 5 pass | 5 / 5 pass |
 | `random/combined-lcg.js` | 5 / 5 | refused: PLY1102: 'Object.freeze of CombinationModes' is not supported yet | refused: PLY1102: 'Object.freeze of CombinationModes' is not supported yet | refused: PLY1102: 'Object.freeze of CombinationModes' is not supported yet | refused: PLY1102: 'Object.freeze of CombinationModes' is not supported yet |
 | `random/dsfmt.js` | 3 / 3 | refused: PLY1102: 'new ArrayBuffer' is not supported yet | refused: PLY1102: 'new ArrayBuffer' is not supported yet | refused: PLY1102: 'new ArrayBuffer' is not supported yet | refused: PLY1102: 'new ArrayBuffer' is not supported yet |
 | `random/fcsr.js` | 7 / 7 | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet | refused: PLY1102: 'a call of seedBytes.concat' is not supported yet |
