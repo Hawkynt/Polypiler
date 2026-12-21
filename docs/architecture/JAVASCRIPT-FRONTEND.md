@@ -120,7 +120,7 @@ claim that every JavaScript input has the same behavior after translation.
 
 | Caveat | Boundary |
 | --- | --- |
-| `js-oob-read` | Invalid/fractional indexes, out-of-range writes and uninitialized array elements: the imported typed array model traps, truncates an index or reads its initialized zero instead of all JavaScript behaviors |
+| `js-oob-read` | Invalid/fractional indexes, out-of-range writes and uninitialized array elements: the imported typed array model traps, truncates an index or reads its initialized zero (an empty string for strings) instead of all JavaScript behaviors |
 | `js-div-zero` | Integer division/remainder under coercion can trap where JavaScript produces a non-finite number or a wrapped result |
 | `js-param-integer-inferred` | An unannotated parameter inferred from integer-only uses requires the inferred integer contract |
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
