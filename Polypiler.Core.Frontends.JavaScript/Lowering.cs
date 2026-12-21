@@ -609,6 +609,8 @@ internal sealed partial class Lowering(TypeInference types) {
     if (declarator is not null && this.View(declarator, variable, into))
       return;
 
+    this.ViewedBuffer(id, init, variable);
+
     var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, init ?? id));
     if (this.KeyedDeclaration(init, local, into)) {
       variable.Local = local;

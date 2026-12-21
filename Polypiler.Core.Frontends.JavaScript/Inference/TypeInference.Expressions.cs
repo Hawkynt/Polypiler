@@ -240,6 +240,8 @@ internal sealed partial class TypeInference {
         return creation.Callee is Identifier { Name: var name } constructor && !this._scope!.Bindings.ContainsKey(constructor)
           ? TypedArrays.TryGetValue(name, out var element) ? JsType.ArrayOf(JsType.Of(element), false)
             : name == "Array" ? JsType.ArrayOf(JsType.Unknown, true)
+            // The bytes of an ArrayBuffer only a DataView reads and writes (#2530).
+            : name == "ArrayBuffer" ? JsType.ArrayOf(JsType.Of(IrType.U8), false)
             : JsType.Unknown
           : JsType.Unknown;
       case ArrayExpression literal:

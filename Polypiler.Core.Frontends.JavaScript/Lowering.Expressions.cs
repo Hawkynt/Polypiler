@@ -781,6 +781,10 @@ internal sealed partial class Lowering {
       return new IrNewArray(type, this.ArrayLength(arguments[0]));
     }
 
+    // The buffer of a const that nothing but new DataView reads is the bytes the views read and write (#2530).
+    if (name == "ArrayBuffer" && this._viewedBuffers.Contains(creation) && arguments is [not SpreadElement])
+      return new IrNewArray(IrType.Array(IrType.U8), this.Length(this.Evaluate(arguments[0]), arguments[0]));
+
     if (name is null || !TypeInference.TypedArrays.TryGetValue(name, out var element))
       throw this.Unsupported(creation, $"new {types.Text(creation.Callee)}");
 
