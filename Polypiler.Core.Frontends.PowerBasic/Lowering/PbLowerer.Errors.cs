@@ -16,7 +16,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// program catches what is left: the error is written and the program ends, as one that handles none
 /// ends. An error of the IR - a division by zero, an index outside an array, an overflow - is
 /// PowerBASIC's error 11, 9 and 6. The behaviour is that of PB-Compiler
-/// (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Ir/IrLowering.cs: LowerOnError,
+/// (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Ir/IrLowering.cs: LowerOnError,
 /// LowerResume, LowerErrClear, LowerLabel; LGPL-3.0-or-later): arming a handler and disarming it clear
 /// <c>ERR</c>, <c>RESUME</c> clears it, <c>ON ERROR RESUME NEXT</c> leaves it set, a handler stays armed
 /// while it runs, and a numeric label sets <c>ERL</c> as it is passed.

@@ -241,7 +241,7 @@ The 32-bit rotate of
 | 4 | LLVM's shape: `shl`/`lshr` that are poison at n ≥ N, plus explicit `and` | as option 3, and the n = 0 case is poison unless the `and` is found |
 
 The PowerBASIC fixture
-`Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:docs/decompilation/features/08-shift-rotate-bitwise.bas`
+`Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e:docs/decompilation/features/08-shift-rotate-bitwise.bas`
 shifts at the left operand's width with constant amounts and has rotate *operators*:
 
 | Source | Option 1 | Measured |

@@ -27,7 +27,7 @@ internal sealed class PbMemoryPlace(PbType type, IrExpr load, Func<IrExpr, IrStm
 /// Memory by segment and offset (#2358): <c>DEF SEG</c>, <c>PEEK</c>, <c>PEEKI</c>, <c>PEEKL</c>,
 /// <c>PEEK$</c>, <c>POKE</c>, <c>POKE$</c> and arrays laid over memory with <c>DIM ... AT</c>. A program
 /// translated for a host reaches no absolute memory, so it gets a megabyte of its own standing in for
-/// DOS's, as PB-Compiler's hosted builds do (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+/// DOS's, as PB-Compiler's hosted builds do (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
 /// Ir/Passes/FarPointerFlattening.cs and Runtime/Portable/PortableRuntime.cs; LGPL-3.0-or-later): the byte
 /// at segment * 16 + offset, wrapped to twenty address lines, zero at the start and 0 the segment before
 /// the first <c>DEF SEG</c>. Whatever one route writes there every other route to the same segment and

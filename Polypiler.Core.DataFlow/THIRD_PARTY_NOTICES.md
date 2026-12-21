@@ -21,10 +21,10 @@ as irreducible regions.
 
 The structural rules of the DIR verifier (#130, `Verification/DirVerifier.cs`) are converted from
 `PowerBasic.Compiler/Ir/IrVerifier.cs` of the same repository at commit
-`0d73acbea185a2597357d53f7ce9acb44758ba76`: the entry block without predecessors, the terminator of every
+`8e2e306416a9cc53b55e049126cdb5bb4563e66e`: the entry block without predecessors, the terminator of every
 block, operands that dominate their uses (by position within a block), operands without a definition
 point, the condition of a conditional branch, the switch selector and its distinct labels, and the type
 of a return. The block parameters take the place of its phis, and the types of instructions are the tree
 verifier's.
 
-Source: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76
+Source: https://github.com/Hawkynt/PB-Compiler/tree/8e2e306416a9cc53b55e049126cdb5bb4563e66e

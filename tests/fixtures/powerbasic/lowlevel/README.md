@@ -13,5 +13,5 @@ parameter passed by reference and a variable whose address is taken by reference
 `FUNCTION`, grows an array of two dimensions with `REDIM PRESERVE`, and goes to labels by `CODEPTR32`
 with `GOSUB DWORD` and `GOTO DWORD`. Each `.expected` is
 what the program prints when it is built by the pinned PB-Compiler
-(Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76) for Linux with `pbc --platform x64` and
+(Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory.

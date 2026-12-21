@@ -7,7 +7,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// of the environment, empty where it is not set), <c>PLYDIRCOUNT(path)</c> and <c>PLYDIRNAME$(path, i)</c>
 /// (the entries of a directory in ordinal order) and the statements <c>PLYMAKEDIR path</c> and
 /// <c>PLYREMOVEDIR path</c>, which set <c>PLYIOSTATUS</c> to the error a failure is. The behaviour is that
-/// of PB-Compiler's portable runtime (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+/// of PB-Compiler's portable runtime (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
 /// Runtime/Portable/PortableRuntime.Text.cs and PortableRuntime.Directory.cs; LGPL-3.0-or-later): an
 /// empty pattern occurs nowhere, occurrences do not overlap, and a mask of <c>DIR$</c> matches without
 /// regard to case, <c>*</c> any run of characters and <c>?</c> any one.

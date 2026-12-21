@@ -2,7 +2,7 @@
   "version": 1,
   "function": "Main",
   "sources": [
-    "Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:tests/idioms/FIXBCD.BAS"
+    "Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e:tests/idioms/FIXBCD.BAS"
   ],
   "sourcesSha256": [
     "3cbfc6e96157a8d450632afa44b4637c302f3ab84099beb50079025b159ef7ce"

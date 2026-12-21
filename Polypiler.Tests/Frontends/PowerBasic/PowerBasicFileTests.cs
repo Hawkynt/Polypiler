@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Frontends.PowerBasic;
 /// The files of a PowerBASIC program (#2352) on the IR interpreter's in-memory directory: what the program
 /// prints, the exit status of an error it does not handle and the files it leaves. The outputs of the
 /// programs without a host of their own are those of PB-Compiler's portable runtime, captured from
-/// <c>pbc --platform x64</c> at Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76.
+/// <c>pbc --platform x64</c> at Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e.
 /// </summary>
 [TestFixture]
 public sealed class PowerBasicFileTests {

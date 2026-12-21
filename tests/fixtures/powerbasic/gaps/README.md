@@ -6,4 +6,4 @@ position, bounds written with a colon, `DIM HUGE`, `DIM DYNAMIC`, `DIM STATIC` a
 compared with `=` and `<>` (a negative zero differs from zero), `SIZEOF`, comparison operators written with
 a blank or a tab between their characters, and names with a period that name no record. `GAPS.expected` is
 what the program prints when it is built by the pinned PB-Compiler
-(Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76) for Linux with `pbc --platform x64`.
+(Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64`.

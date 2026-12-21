@@ -10,7 +10,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// (.NET's invariant parse), <c>PLYVBTEXT$(real)</c> (Visual Basic's text of a <c>SINGLE</c> or a
 /// <c>DOUBLE</c>), <c>PLYINTTEXT$(quad)</c>, the statement <c>PLYWRITE s</c> and the column
 /// <c>PLYCOL</c>. The layout of a real follows PB-Compiler's runtime
-/// (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Runtime/Portable/PortableRuntime.Numbers.cs
+/// (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Runtime/Portable/PortableRuntime.Numbers.cs
 /// and PortableRuntime.Strings.cs; LGPL-3.0-or-later).
 /// </summary>
 internal static class PbHelpers {

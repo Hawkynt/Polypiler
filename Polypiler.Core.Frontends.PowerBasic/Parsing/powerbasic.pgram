@@ -1,5 +1,5 @@
 # The syntax of a PowerBASIC 3.5 for DOS program - converted from PB-Compiler's parser
-# (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76: Syntax/Parser.cs, Parser.ControlFlow.cs,
+# (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e: Syntax/Parser.cs, Parser.ControlFlow.cs,
 # Parser.Declarations.cs, Parser.Expressions.cs; LGPL-3.0-or-later) - over the frontend's lexer (PbLexer:
 # type suffixes, equates, metastatements, inline assembler, DATA, $INCLUDE and $IF already done). The
 # actions build the PbSyntax nodes through the helpers of PbParser.cs, the hand-written half.

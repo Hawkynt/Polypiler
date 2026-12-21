@@ -5,5 +5,5 @@ prompt and a comma and without one, several fields on a line and a field that wa
 quoted fields, a record field, an array element and a fixed-length string as targets, `LINE INPUT`,
 `INPUT$` and `INKEY$`, and the end of the input. Each `.IN` is the program's standard input, and each
 `.expected` is what the program prints when it is built by the pinned PB-Compiler
-(Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76) for Linux with `pbc --platform x64` and
+(Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory with that input.
