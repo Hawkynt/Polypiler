@@ -30,7 +30,7 @@ namespace Polypiler.Tests.Acceptance.Kotlin;
 public sealed class KotlinCorpusTests {
 
   /// <summary>The files, by the name of the Kotlin file without the extension.</summary>
-  public static readonly string[] Files = ["LoadBudget", "LoudnessCurve", "FrameStep", "RefreshPeriod", "Ewa", "FramePacer"];
+  public static readonly string[] Files = ["LoadBudget", "LoudnessCurve", "FrameStep", "RefreshPeriod", "Ewa", "FramePacer", "PicturePlacement", "SubtitleLook"];
 
   private const string Fixture = "mediadroid.kotlin.player";
 

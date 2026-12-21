@@ -161,6 +161,12 @@ public sealed record KBlock(IReadOnlyList<KStatement> Statements) : KStatement;
 /// <summary><c>val name: T = value</c> or <c>var …</c>.</summary>
 public sealed record KVariable(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KStatement;
 
+/// <summary>A destructuring declaration, <c>val (a, b) = value</c>: each name the value's <c>componentN()</c>, <c>_</c> none.</summary>
+/// <param name="Mutable">Whether the variables are <c>var</c>.</param>
+/// <param name="Names">The names, in order.</param>
+/// <param name="Initializer">The value.</param>
+public sealed record KDestructuring(bool Mutable, IReadOnlyList<string> Names, KExpression Initializer) : KStatement;
+
 /// <summary><c>target = value</c> or a compound assignment.</summary>
 public sealed record KAssignment(KExpression Target, string Operator, KExpression Value) : KStatement;
 

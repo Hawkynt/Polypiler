@@ -1,0 +1,116 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 7:1, Entries: [
+    KEnumEntry(At: 7:20, Name: "IDLE")
+    KEnumEntry(At: 7:26, Name: "BUFFERING")
+    KEnumEntry(At: 7:37, Name: "READY")
+    KEnumEntry(At: 7:44, Name: "ENDED")], Modifiers: [
+    "enum"], Name: "State")
+  KClass(At: 9:1, Constructor: [
+    KClassParameter(At: 9:18, Binding: "val", Name: "percent", Type: KTypeRef(At: 9:31, Name: "Int"))
+    KClassParameter(At: 9:36, Binding: "val", Default: KString(At: 9:56, Value: "x"), Name: "label", Type: KTypeRef(At: 9:47, Name: "String"))
+    KClassParameter(At: 9:61, Binding: "val", Default: KBoolean(At: 9:89), Modifiers: [
+      "private"], Name: "fast", Type: KTypeRef(At: 9:79, Name: "Boolean"))], Entries: [
+    KEnumEntry(Arguments: [
+      KInteger(At: 10:10, Value: 50)
+      KString(At: 10:14, Value: "slow")], At: 10:5, Name: "SLOW")
+    KEnumEntry(Arguments: [
+      KInteger(At: 11:12, Value: 100)], At: 11:5, Name: "NORMAL")
+    KEnumEntry(Arguments: [
+      KNamedArgument(At: 12:10, Name: "fast", Value: KBoolean(At: 12:17, Value: true))
+      KNamedArgument(At: 12:23, Name: "percent", Value: KInteger(At: 12:33, Value: 200))
+      KNamedArgument(At: 12:38, Name: "label", Value: KString(At: 12:46, Value: "fast"))], At: 12:5, Name: "FAST")], Members: [
+    KFunction(At: 15:5, Expression: KBinary(At: 15:51, Left: KBinary(At: 15:41, Left: KName(At: 15:35, Name: "value"), Operator: "*", Right: KName(At: 15:43, Name: "percent")), Operator: "/", Right: KInteger(At: 15:53, Value: 100)), Name: "scaled", Parameters: [
+      KParameter(At: 15:16, Name: "value", Type: KTypeRef(At: 15:23, Name: "Int"))], Result: KTypeRef(At: 15:29, Name: "Int"))
+    KFunction(At: 17:5, Expression: KBinary(At: 17:34, Left: KName(At: 17:29, Name: "fast"), Operator: "||", Right: KBinary(At: 17:42, Left: KName(At: 17:37, Name: "this"), Operator: "==", Right: KName(At: 17:45, Name: "FAST"))), Name: "isFast", Result: KTypeRef(At: 17:19, Name: "Boolean"))
+    KFunction(At: 19:5, Expression: KWhen(At: 19:25, Entries: [
+      KWhenEntry(At: 20:9, Body: KExpressionStatement(At: 20:17, Expression: KName(At: 20:17, Name: "NORMAL")), Conditions: [
+        KName(At: 20:9, Name: "SLOW")])
+      KWhenEntry(At: 21:9, Body: KExpressionStatement(At: 21:19, Expression: KName(At: 21:19, Name: "FAST")), Conditions: [
+        KName(At: 21:9, Name: "NORMAL")])
+      KWhenEntry(At: 22:9, Body: KExpressionStatement(At: 22:17, Expression: KName(At: 22:17, Name: "FAST")), Conditions: [
+        KName(At: 22:9, Name: "FAST")])], Subject: KName(At: 19:31, Name: "this")), Name: "next", Result: KTypeRef(At: 19:17, Name: "Speed"))
+    KObject(At: 25:5, Companion: true, Members: [
+      KProperty(At: 26:9, Initializer: KInteger(At: 26:27, Value: 3), Modifiers: [
+        "const"], Name: "COUNT")
+      KFunction(At: 28:9, Expression: KIf(At: 28:39, Condition: KBinary(At: 28:51, Left: KName(At: 28:43, Name: "percent"), Operator: "<", Right: KInteger(At: 28:53, Value: 100)), Else: KExpressionStatement(At: 28:68, Expression: KIf(At: 28:68, Condition: KBinary(At: 28:80, Left: KName(At: 28:72, Name: "percent"), Operator: "==", Right: KInteger(At: 28:83, Value: 100)), Else: KExpressionStatement(At: 28:100, Expression: KName(At: 28:100, Name: "FAST")), Then: KExpressionStatement(At: 28:88, Expression: KName(At: 28:88, Name: "NORMAL")))), Then: KExpressionStatement(At: 28:58, Expression: KName(At: 28:58, Name: "SLOW"))), Name: "of", Parameters: [
+        KParameter(At: 28:16, Name: "percent", Type: KTypeRef(At: 28:25, Name: "Int"))], Result: KTypeRef(At: 28:31, Name: "Speed"))], Modifiers: [
+      "companion"])], Modifiers: [
+    "enum"], Name: "Speed")
+  KFunction(At: 32:1, Expression: KIndex(At: 32:53, Index: KBinary(At: 32:60, Left: KName(At: 32:54, Name: "index"), Operator: "and", Right: KInteger(At: 32:64, Value: 3)), Receiver: KMember(At: 32:45, Name: "entries", Receiver: KName(At: 32:40, Name: "State"))), Modifiers: [
+    "private"], Name: "state", Parameters: [
+    KParameter(At: 32:19, Name: "index", Type: KTypeRef(At: 32:26, Name: "Int"))], Result: KTypeRef(At: 32:32, Name: "State"))
+  KFunction(At: 34:1, Expression: KMember(At: 34:44, Name: "ordinal", Receiver: KCall(Arguments: [
+    KName(At: 34:38, Name: "index")], At: 34:37, Callee: KName(At: 34:32, Name: "state"))), Name: "ordinal", Parameters: [
+    KParameter(At: 34:13, Name: "index", Type: KTypeRef(At: 34:20, Name: "Int"))], Result: KTypeRef(At: 34:26, Name: "Int"))
+  KFunction(At: 36:1, Expression: KMember(At: 36:44, Name: "name", Receiver: KCall(Arguments: [
+    KName(At: 36:38, Name: "index")], At: 36:37, Callee: KName(At: 36:32, Name: "state"))), Name: "name", Parameters: [
+    KParameter(At: 36:10, Name: "index", Type: KTypeRef(At: 36:17, Name: "Int"))], Result: KTypeRef(At: 36:23, Name: "String"))
+  KFunction(At: 38:1, Expression: KTemplate(At: 38:32, Parts: [
+    KString(At: 38:32, Value: "state ")
+    KCall(Arguments: [
+      KName(At: 1:7, Name: "index")], At: 1:6, Callee: KName(At: 1:1, Name: "state"))
+    KString(At: 38:32, Value: " of ")
+    KMember(At: 1:15, Name: "size", Receiver: KCall(At: 1:13, Callee: KMember(At: 1:6, Name: "values", Receiver: KName(At: 1:1, Name: "State"))))]), Name: "text", Parameters: [
+    KParameter(At: 38:10, Name: "index", Type: KTypeRef(At: 38:17, Name: "Int"))], Result: KTypeRef(At: 38:23, Name: "String"))
+  KFunction(At: 40:1, Body: KBlock(At: 40:28, Statements: [
+    KVariable(At: 41:5, Initializer: KWhen(At: 41:16, Entries: [
+      KWhenEntry(At: 42:9, Body: KExpressionStatement(At: 42:14, Expression: KString(At: 42:14, Value: "IDLE")), Conditions: [
+        KInteger(At: 42:9, Value: 0)])
+      KWhenEntry(At: 43:9, Body: KExpressionStatement(At: 43:14, Expression: KString(At: 43:14, Value: "READY")), Conditions: [
+        KInteger(At: 43:9, Value: 1)])
+      KWhenEntry(At: 44:9, Body: KExpressionStatement(At: 44:14, Expression: KString(At: 44:14, Value: "ENDED")), Conditions: [
+        KInteger(At: 44:9, Value: 2)])
+      KWhenEntry(At: 45:9, Body: KExpressionStatement(At: 45:17, Expression: KString(At: 45:17, Value: "LOST")))], Subject: KBinary(At: 41:28, Left: KName(At: 41:22, Name: "index"), Operator: "and", Right: KInteger(At: 41:32, Value: 3))), Name: "name")
+    KReturn(At: 47:5, Value: KMember(At: 47:31, Name: "ordinal", Receiver: KCall(Arguments: [
+      KName(At: 47:26, Name: "name")], At: 47:25, Callee: KMember(At: 47:17, Name: "valueOf", Receiver: KName(At: 47:12, Name: "State")))))]), Name: "parse", Parameters: [
+    KParameter(At: 40:11, Name: "index", Type: KTypeRef(At: 40:18, Name: "Int"))], Result: KTypeRef(At: 40:24, Name: "Int"))
+  KFunction(At: 50:1, Expression: KWhen(At: 50:33, Entries: [
+    KWhenEntry(At: 51:5, Body: KExpressionStatement(At: 51:19, Expression: KInteger(At: 51:19, Value: 10)), Conditions: [
+      KMember(At: 51:10, Name: "IDLE", Receiver: KName(At: 51:5, Name: "State"))])
+    KWhenEntry(At: 52:5, Body: KExpressionStatement(At: 52:37, Expression: KInteger(At: 52:37, Value: 20)), Conditions: [
+      KMember(At: 52:10, Name: "BUFFERING", Receiver: KName(At: 52:5, Name: "State"))
+      KMember(At: 52:27, Name: "READY", Receiver: KName(At: 52:22, Name: "State"))])
+    KWhenEntry(At: 53:5, Body: KExpressionStatement(At: 53:20, Expression: KInteger(At: 53:20, Value: 30)), Conditions: [
+      KMember(At: 53:10, Name: "ENDED", Receiver: KName(At: 53:5, Name: "State"))])], Subject: KCall(Arguments: [
+    KName(At: 50:45, Name: "index")], At: 50:44, Callee: KName(At: 50:39, Name: "state"))), Name: "describe", Parameters: [
+    KParameter(At: 50:14, Name: "index", Type: KTypeRef(At: 50:21, Name: "Int"))], Result: KTypeRef(At: 50:27, Name: "Int"))
+  KFunction(At: 56:1, Body: KBlock(At: 56:29, Statements: [
+    KVariable(At: 57:5, Initializer: KInteger(At: 57:18, Value: 0), Mutable: true, Name: "result")
+    KExpressionStatement(At: 58:5, Expression: KWhen(At: 58:5, Entries: [
+      KWhenEntry(At: 59:9, Body: KAssignment(At: 59:24, Operator: "=", Target: KName(At: 59:24, Name: "result"), Value: KInteger(At: 59:33, Value: 1)), Conditions: [
+        KMember(At: 59:14, Name: "READY", Receiver: KName(At: 59:9, Name: "State"))])
+      KWhenEntry(At: 60:9, Body: KAssignment(At: 60:24, Operator: "=", Target: KName(At: 60:24, Name: "result"), Value: KInteger(At: 60:33, Value: 2)), Conditions: [
+        KMember(At: 60:14, Name: "ENDED", Receiver: KName(At: 60:9, Name: "State"))])
+      KWhenEntry(At: 61:9, Body: KAssignment(At: 61:17, Operator: "=", Target: KName(At: 61:17, Name: "result"), Value: KInteger(At: 61:26, Value: 3)))], Subject: KCall(Arguments: [
+      KName(At: 58:17, Name: "index")], At: 58:16, Callee: KName(At: 58:11, Name: "state"))))
+    KReturn(At: 63:5, Value: KName(At: 63:12, Name: "result"))]), Name: "branch", Parameters: [
+    KParameter(At: 56:12, Name: "index", Type: KTypeRef(At: 56:19, Name: "Int"))], Result: KTypeRef(At: 56:25, Name: "Int"))
+  KFunction(At: 66:1, Body: KBlock(At: 66:34, Statements: [
+    KVariable(At: 67:5, Initializer: KCall(Arguments: [
+      KName(At: 67:19, Name: "a")], At: 67:18, Callee: KName(At: 67:13, Name: "state")), Name: "x")
+    KVariable(At: 68:5, Initializer: KCall(Arguments: [
+      KName(At: 68:19, Name: "b")], At: 68:18, Callee: KName(At: 68:13, Name: "state")), Name: "y")
+    KVariable(At: 69:5, Initializer: KInteger(At: 69:18, Value: 0), Mutable: true, Name: "result")
+    KExpressionStatement(At: 70:5, Expression: KIf(At: 70:5, Condition: KBinary(At: 70:11, Left: KName(At: 70:9, Name: "x"), Operator: "==", Right: KName(At: 70:14, Name: "y")), Then: KAssignment(At: 70:17, Operator: "+=", Target: KName(At: 70:17, Name: "result"), Value: KInteger(At: 70:27, Value: 1))))
+    KExpressionStatement(At: 71:5, Expression: KIf(At: 71:5, Condition: KBinary(At: 71:11, Left: KName(At: 71:9, Name: "x"), Operator: "!=", Right: KName(At: 71:14, Name: "y")), Then: KAssignment(At: 71:17, Operator: "+=", Target: KName(At: 71:17, Name: "result"), Value: KInteger(At: 71:27, Value: 2))))
+    KExpressionStatement(At: 72:5, Expression: KIf(At: 72:5, Condition: KBinary(At: 72:11, Left: KName(At: 72:9, Name: "x"), Operator: "<", Right: KName(At: 72:13, Name: "y")), Then: KAssignment(At: 72:16, Operator: "+=", Target: KName(At: 72:16, Name: "result"), Value: KInteger(At: 72:26, Value: 4))))
+    KExpressionStatement(At: 73:5, Expression: KIf(At: 73:5, Condition: KBinary(At: 73:11, Left: KName(At: 73:9, Name: "x"), Operator: ">=", Right: KName(At: 73:14, Name: "y")), Then: KAssignment(At: 73:17, Operator: "+=", Target: KName(At: 73:17, Name: "result"), Value: KInteger(At: 73:27, Value: 8))))
+    KExpressionStatement(At: 74:5, Expression: KIf(At: 74:5, Condition: KBinary(At: 74:11, Left: KName(At: 74:9, Name: "x"), Operator: "===", Right: KMember(At: 74:20, Name: "READY", Receiver: KName(At: 74:15, Name: "State"))), Then: KAssignment(At: 74:28, Operator: "+=", Target: KName(At: 74:28, Name: "result"), Value: KInteger(At: 74:38, Value: 16))))
+    KReturn(At: 75:5, Value: KName(At: 75:12, Name: "result"))]), Name: "compare", Parameters: [
+    KParameter(At: 66:13, Name: "a", Type: KTypeRef(At: 66:16, Name: "Int"))
+    KParameter(At: 66:21, Name: "b", Type: KTypeRef(At: 66:24, Name: "Int"))], Result: KTypeRef(At: 66:30, Name: "Int"))
+  KFunction(At: 78:1, Body: KBlock(At: 78:29, Statements: [
+    KVariable(At: 79:5, Initializer: KInteger(At: 79:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 80:5, Body: KBlock(At: 80:34, Statements: [
+      KAssignment(At: 81:9, Operator: "+=", Target: KName(At: 81:9, Name: "sum"), Value: KBinary(At: 81:47, Left: KCall(Arguments: [
+        KBinary(At: 81:35, Left: KName(At: 81:29, Name: "value"), Operator: "and", Right: KInteger(At: 81:39, Value: 65535))], At: 81:28, Callee: KMember(At: 81:21, Name: "scaled", Receiver: KName(At: 81:16, Name: "speed"))), Operator: "+", Right: KMember(At: 81:54, Name: "ordinal", Receiver: KName(At: 81:49, Name: "speed"))))
+      KExpressionStatement(At: 82:9, Expression: KIf(At: 82:9, Condition: KCall(At: 82:25, Callee: KMember(At: 82:18, Name: "isFast", Receiver: KName(At: 82:13, Name: "speed"))), Then: KAssignment(At: 82:29, Operator: "+=", Target: KName(At: 82:29, Name: "sum"), Value: KInteger(At: 82:36, Value: 1000))))]), Range: KMember(At: 80:24, Name: "entries", Receiver: KName(At: 80:19, Name: "Speed")), Variable: "speed")
+    KReturn(At: 84:5, Value: KBinary(At: 84:56, Left: KBinary(At: 84:30, Left: KBinary(At: 84:16, Left: KName(At: 84:12, Name: "sum"), Operator: "+", Right: KMember(At: 84:23, Name: "COUNT", Receiver: KName(At: 84:18, Name: "Speed"))), Operator: "+", Right: KMember(At: 84:47, Name: "percent", Receiver: KCall(Arguments: [
+      KName(At: 84:41, Name: "value")], At: 84:40, Callee: KMember(At: 84:37, Name: "of", Receiver: KName(At: 84:32, Name: "Speed"))))), Operator: "+", Right: KBinary(At: 84:89, Left: KMember(At: 84:80, Name: "ordinal", Receiver: KCall(At: 84:78, Callee: KMember(At: 84:73, Name: "next", Receiver: KCall(Arguments: [
+      KName(At: 84:67, Name: "value")], At: 84:66, Callee: KMember(At: 84:63, Name: "of", Receiver: KName(At: 84:58, Name: "Speed")))))), Operator: "*", Right: KInteger(At: 84:91, Value: 7))))]), Name: "speeds", Parameters: [
+    KParameter(At: 78:12, Name: "value", Type: KTypeRef(At: 78:19, Name: "Int"))], Result: KTypeRef(At: 78:25, Name: "Int"))
+  KFunction(At: 87:1, Body: KBlock(At: 87:32, Statements: [
+    KVariable(At: 88:5, Initializer: KIndex(At: 88:30, Index: KBinary(At: 88:37, Left: KName(At: 88:31, Name: "index"), Operator: "and", Right: KInteger(At: 88:41, Value: 1)), Receiver: KMember(At: 88:22, Name: "entries", Receiver: KName(At: 88:17, Name: "Speed"))), Name: "speed")
+    KReturn(At: 89:5, Value: KBinary(At: 89:57, Left: KBinary(At: 89:51, Left: KBinary(At: 89:30, Left: KBinary(At: 89:24, Left: KMember(At: 89:17, Name: "label", Receiver: KName(At: 89:12, Name: "speed")), Operator: "+", Right: KString(At: 89:26, Value: "/")), Operator: "+", Right: KMember(At: 89:44, Name: "label", Receiver: KCall(At: 89:42, Callee: KMember(At: 89:37, Name: "next", Receiver: KName(At: 89:32, Name: "speed"))))), Operator: "+", Right: KString(At: 89:53, Value: "/")), Operator: "+", Right: KMember(At: 89:80, Name: "label", Receiver: KCall(Arguments: [
+      KString(At: 89:73, Value: "FAST")], At: 89:72, Callee: KMember(At: 89:64, Name: "valueOf", Receiver: KName(At: 89:59, Name: "Speed"))))))]), Name: "labels", Parameters: [
+    KParameter(At: 87:12, Name: "index", Type: KTypeRef(At: 87:19, Name: "Int"))], Result: KTypeRef(At: 87:25, Name: "String"))], Package: "enums")

@@ -312,11 +312,24 @@ internal sealed partial class KotlinLowerer {
     if (this.IsChar(left))
       return this.CharOperator(left, op, right, at);
 
+    if (left.Type.IsEnum || right.Type.IsEnum) {
+      if (left.Type != right.Type)
+        throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
+
+      // Entries are equal where they are the same, and compare by their ordinals.
+      var operation = op switch { "===" => "==", "!==" => "!=", _ => op };
+      return operation is "==" or "!=" or "<" or "<=" or ">" or ">="
+        ? new IrBinary(Comparison(operation), Ordinal(left), Ordinal(right))
+        : throw Refuse(KotlinFrontend.Scalar, at, $"the operator '{op}' of a {left.Type} and a {right.Type}, which Kotlin does not have");
+    }
+
     if (left.Type.IsObject && right.Type.IsObject && op is "==" or "!=" or "===" or "!==") {
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
 
-      var same = new IrReferenceEquals(left, right);
+      IrExpr same = op is "==" or "!=" && this.DataClassOf(left.Type) is { } container
+        ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
+        : new IrReferenceEquals(left, right);
       return op is "==" or "===" ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
     }
 
@@ -450,8 +463,12 @@ internal sealed partial class KotlinLowerer {
     if (value.Type == IrType.Bool)
       return new IrIntrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, [value]);
 
+    if (value.Type.IsEnum)
+      return new IrIntrinsic(IrIntrinsicOp.EnumToString, IrType.String, [value]);
+
     if (value.Type.IsInteger)
       return new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [value]);
+
 
     throw Refuse(KotlinFrontend.Memory, at, $"the text of a {value.Type} is the JVM's, which the imported subset does not write");
   }

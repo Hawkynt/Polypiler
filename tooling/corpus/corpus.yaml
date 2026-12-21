@@ -233,13 +233,13 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: []
-  # The Kotlin frontend (#2337, #2338): the files of MediaDroid's player it translates, each compiled by
+  # The Kotlin frontend (#2337, #2338, #2347): the files of MediaDroid's player it translates, each compiled by
   # kotlinc together with its driver of tests/fixtures/kotlin/corpus, whose outcomes the recordings hold.
   - id: mediadroid.kotlin.player
     repository: Hawkynt/MediaDroid
     path: core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoadBudget.kt
     export: LoadBudget
-    dependencies: [core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoudnessCurve.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FrameStep.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Ewa.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FramePacer.kt]
+    dependencies: [core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoudnessCurve.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FrameStep.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Ewa.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FramePacer.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PicturePlacement.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/SubtitleLook.kt]
     run: [kotlinc, '{file}']
     vectors: { kind: embedded, source: "the kotlinc recordings tests/fixtures/kotlin/corpus/golden/*.recorded.txt of the drivers beside them" }
     licence: LGPL-3.0-or-later

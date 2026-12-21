@@ -38,6 +38,9 @@ internal sealed partial class KotlinLowerer {
       case KVariable variable:
         this.Declare(variable, into);
         break;
+      case KDestructuring destructuring:
+        this.Destructure(destructuring, into);
+        break;
       case KAssignment assignment:
         this.Assignment(assignment, into);
         break;
@@ -71,6 +74,29 @@ internal sealed partial class KotlinLowerer {
   /// <c>val</c> or <c>var</c>: a local of the declared type, or of the type of its value; a value of
   /// an <c>if</c> or a <c>when</c> with statements in its branches is assigned in each branch.
   /// </summary>
+  /// <summary><c>val (a, b) = value</c>: the value once, then each name its <c>componentN()</c>, in order.</summary>
+  private void Destructure(KDestructuring destructuring, List<IrStmt> into) {
+    var value = this.Expression(destructuring.Initializer, null);
+    if (this.ContainerOf(value.Type) is not { } container)
+      throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
+
+    var whole = this.Once(value, "destructured");
+    for (var index = 0; index < destructuring.Names.Count; ++index) {
+      if (destructuring.Names[index] == "_")
+        continue;
+
+      var component = $"component{index + 1}";
+      if (!container.Methods.TryGetValue(component, out var methods))
+        throw Refuse(KotlinFrontend.Function, destructuring, $"the class '{container.Name}' has no function '{component}'");
+
+      var part = this.UserCall(component, methods, new KCall(new KName(component) { At = destructuring.At }, [], null) { At = destructuring.At }, whole);
+      var local = this.NewLocal(destructuring.Names[index], part.Type);
+      this.Flush(into);
+      into.Add(new IrDeclare(local, part));
+      this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
+    }
+  }
+
   private void Declare(KVariable variable, List<IrStmt> into) {
     var declared = variable.Type is { } type ? this.TypeOf(type) : null;
     if (variable.Initializer is null) {
