@@ -80,8 +80,8 @@ public sealed class FieldReborrowEmitTests {
     var module = JavaScriptFrontend.Import("shapes.mjs", Shapes).Module!;
     Assert.That(RustCrates.Check(module), Is.Empty);
     var text = RustCrates.ModuleText(RustCrates.Emit(module));
-    Assert.That(text, Does.Contain("self.n.borrow_mut()[index] = v;"));
-    Assert.That(text, Does.Contain("self.n.borrow_mut()[c as usize] = v;"));
+    Assert.That(text, Does.Contain("self.n.borrow_mut()[index] = t3;"));
+    Assert.That(text, Does.Contain("self.n.borrow_mut()[c as usize] = t4;"));
   }
 
   [Test]
