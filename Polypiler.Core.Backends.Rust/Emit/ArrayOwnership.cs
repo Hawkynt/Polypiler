@@ -225,8 +225,11 @@ internal static class ArrayOwnership {
     var problems = new List<string>();
     // The variables given a choice of a field's array and another (#1422): each holds a copy of the field's, as a read of the field as a whole does.
     var copies = new List<object>();
+    // The copies that may be told from what they copy, which nothing may write.
+    var attached = new List<object>();
     // Who is given whose array, target from source: the variables that may hold a parameter's own array are those it reaches.
     var flows = new List<(object Target, object Source)>();
+    var reassigned = Statements(function.Body).OfType<IrAssign>().Select(assign => assign.Local).ToHashSet(ReferenceEqualityComparer.Instance);
 
     void Link(object node, IrExpr value) {
       switch (value) {
@@ -247,14 +250,17 @@ internal static class ArrayOwnership {
               Link(node, call.Arguments[index]);
           else
             created.Add(node);
-          if (callee.CopiedResult)
+          if (callee.CopiedResult) {
             copies.Add(node);
+            attached.Add(node);
+          }
           break;
         case IrConditional choice:
           foreach (var branch in new[] { choice.WhenTrue, choice.WhenFalse }) {
             if (branch is IrFieldLoad { Target.Type.IsObject: true } && node is IrLocal) {
               created.Add(node);
               copies.Add(node);
+              attached.Add(node);
             } else {
               Link(node, branch);
             }
@@ -266,12 +272,15 @@ internal static class ArrayOwnership {
         case IrMethodCall method:
           // A method its object's class selects gives the vector its trait returns.
           created.Add(node);
-          if (facts.TryGetValue(method.Method.Function, out var slot) && slot.CopiedResult)
+          if (facts.TryGetValue(method.Method.Function, out var slot) && slot.CopiedResult) {
             copies.Add(node);
+            attached.Add(node);
+          }
           break;
-        case IrFieldLoad { Target: { Type.IsObject: true } or IrLocalRef { Type.IsStruct: true } } load when node is IrLocal alias && !(current is IrAssign && load.Target.Type.IsObject):
+        case IrFieldLoad { Target: { Type.IsObject: true } or IrLocalRef { Type.IsStruct: true } } load when node is IrLocal alias && !(load.Target.Type.IsObject && (current is IrAssign || reassigned.Contains(alias))):
           // A variable that names a field's array, as `var s = this._s;`: it borrows the field's cell. One given it
-          // later, `ad = this._ad;` after `let ad = [];`, holds a copy as the choice of a field's array and another does (#2517).
+          // later, `ad = this._ad;` after `let ad = [];`, holds a copy as the choice of a field's array and another does (#2517),
+          // and so does one declared with a field's array and given another later (#2549).
           if (!result.FieldAliases.TryAdd(alias, load))
             problems.Add($"the variable '{alias.Name}' given the arrays of two fields");
           break;
@@ -280,8 +289,15 @@ internal static class ArrayOwnership {
         case IrGlobalRef:
           // The field's array, a list's element or a module's table given back or bound as a whole: a copy, as a read of
           // the field as a whole is, which no one may write - the IR shares it with the field, the list or the module.
+          // One whose object or list is read no more in that part may be written: no one else sees it (#2549).
           created.Add(node);
           copies.Add(node);
+          if (!(node is IrLocal && current is IrDeclare or IrAssign && value switch {
+            IrFieldLoad field => DetachedCopies.IsDetached(function, current, field),
+            IrCollection element => DetachedCopies.IsDetached(function, current, element),
+            _ => false
+          }))
+            attached.Add(node);
           break;
         case IrNull:
           // Null holds no array: the variable is an Option, which ArrayNullness finds.
@@ -418,7 +434,7 @@ internal static class ArrayOwnership {
     var writtenRoots = written.Select(groups.Find).ToHashSet(ReferenceEqualityComparer.Instance);
     // A copy is the field's array only where neither is written: .NET shares it.
     // Every copy is held by a variable or is the result: a result is written only through a borrowed one, never a copy.
-    if (copies.FirstOrDefault(copy => writtenRoots.Contains(groups.Find(copy))) is IrLocal copied)
+    if (attached.FirstOrDefault(copy => writtenRoots.Contains(groups.Find(copy))) is IrLocal copied)
       problems.Add($"the variable '{copied.Name}' given a field's array or another one, and written");
 
     for (var index = 0; index < function.Parameters.Count; ++index) {

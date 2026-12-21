@@ -159,6 +159,13 @@ public static partial class RustEmitter {
           return new RsMethodCall(this.ListElement(element, false), "clone", []) { Type = array.Type };
         case IrCollection { Op: IrCollectionOp.ListCopyToArray or IrCollectionOp.ListGet }:
           return this.Expression(array);
+        case IrLocalRef { Local: var alias } when this._takenAliases.Contains(alias):
+          // An array taken out of its field is the variable's own (#2549).
+          RsExpression taken = new RsPath(this._locals[alias]) { Type = array.Type };
+          if (!move || !this.IsLastUse((IrLocalRef)array))
+            taken = new RsMethodCall(taken, "clone", []) { Type = array.Type };
+          // The Option of a field that may be null, the null trapping.
+          return this.IsOptionGuard(alias) ? this.NullReference(taken) : taken;
         case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
           // A copy would part the variable from the field, which .NET shares with whoever takes it.
           return this.Refuse("a variable that names a field's array given away as a whole");
@@ -247,6 +254,10 @@ public static partial class RustEmitter {
           return new RsReference(false, new RsPath(name) { Type = array.Type }) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
           return new RsReference(mutable, new RsArray([.. literal.Arguments.Select(argument => Suffixed(this.Expression(argument)))]) { Type = array.Type }) { Type = array.Type };
+        case IrNewArray { Length: IrConst } creation when creation.Type.Element!.IsNumeric || creation.Type.Element == IrType.Bool:
+          // A new array of a constant length of values lent for the statement is an array of Rust, no vector (clippy's useless_vec,
+          // #2549); one of elements that are not Copy, a BigInt's, is a vector, as [x; n] needs Copy.
+          return new RsReference(mutable, new RsArray([this.Zero(creation.Type.Element!)]) { Count = this.Length(creation.Length), Type = array.Type }) { Type = array.Type };
         case IrCall call when this._arrays.TryGetValue(call.Function, out var callee) && callee.Result != ArrayHolder.Owned:
           return this.Expression(call);
         case IrConditional choice when this.HoldsNew(choice) && mutable:

@@ -43,6 +43,9 @@ public static partial class RustEmitter {
         case var _ when !this.IsNullableArray(value):
           // An owned variable moves into the Option where nothing reads it again, and is copied where something does.
           return new RsCall(new RsPath("Some"), [borrowed ? this.Borrow(value, false) : this.Vector(value, value is not IrLocalRef reference || this.IsLastUse(reference))]) { Type = value.Type };
+        case IrLocalRef { Local: var guard } taken when this.IsOptionGuard(guard) && this._takenAliases.Contains(guard) && !borrowed:
+          // The Option taken out of its field is the variable's own (#2549).
+          return this.IsLastUse(taken) ? new RsPath(this._locals[guard]) { Type = value.Type } : new RsMethodCall(new RsPath(this._locals[guard]) { Type = value.Type }, "clone", []) { Type = value.Type };
         case IrLocalRef { Local: var guard } when this.IsOptionGuard(guard):
           // The guard of a field's Option lends the Option it derefs to; a copy would part the variable from the field, which .NET shares.
           return borrowed ? new RsMethodCall(new RsPath(this._locals[guard]) { Type = value.Type }, "as_deref", []) { Type = value.Type }

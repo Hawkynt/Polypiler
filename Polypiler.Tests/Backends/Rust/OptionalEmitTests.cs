@@ -92,7 +92,7 @@ public sealed class OptionalEmitTests {
     Assert.That(text, Does.Contain("ply_non_null_mut(&mut a)[0] = 1;"));
     Assert.That(text, Does.Contain("clear(b.as_deref_mut());"));
     Assert.That(text, Does.Contain("clear(None);"));
-    Assert.That(text, Does.Contain("clear(Some(&mut vec![0; 2]));"));
+    Assert.That(text, Does.Contain("clear(Some(&mut [0; 2]));"));
   }
 
   /// <summary>A written parameter that may be null lent to a function that only reads it is borrowed shared, and stays the caller's (#2510).</summary>

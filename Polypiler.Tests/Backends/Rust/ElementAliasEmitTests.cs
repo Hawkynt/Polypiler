@@ -92,9 +92,13 @@ public sealed class ElementAliasEmitTests {
     Assert.That(text, Does.Contain("let at = ply_list_index(d[i as usize], t.len());"));
   }
 
+  /// <summary>
+  /// Boundaries (#2549): a row whose position something there may change - an element of an array of the row's type,
+  /// a variable assigned after the row is named - is read at the position its declaration took, as JavaScript reads it.
+  /// </summary>
   [Test]
-  public void ARowNamedByAnElementOfAnArrayOfItsType_IsRefused()
-    => Assert.That(Problems("""
+  public void ARowNamedByAnElementOfAnArrayOfItsType_IsReadAtThePositionItWasNamedAt() {
+    const string source = """
       /** @param {number} n @returns {number} */
       export function k(n) {
         /** @type {uint8[][]} */ const t = [new Uint8Array(4), new Uint8Array(4)];
@@ -102,14 +106,20 @@ public sealed class ElementAliasEmitTests {
         for (let i = 0; i < d.length; ++i) { const row = t[d[i]]; row[i] = n + i; }
         return t[1][0];
       }
-      """), Has.Some.Contain("given a field's array or another one, and written"));
+      """;
+    Assert.That(Problems(source), Is.Empty);
+    Assert.That(Emitted(source), Does.Contain("let row_at: i32 = i32::from(d[i as usize]);"));
+  }
 
   [Test]
-  public void ARowWhosePositionChangesWhileItLives_IsRefused()
-    => Assert.That(Problems("""
+  public void ARowWhosePositionChangesWhileItLives_IsReadAtThePositionItWasNamedAt() {
+    const string source = """
       /** @param {number} n @returns {number} */
       export function f(n) { /** @type {uint8[][]} */ const t = [new Uint8Array(4), new Uint8Array(4)]; let k = 0; const row = t[k]; k = 1; row[2] = n; return t[0][2] + k; }
-      """), Has.Some.Contain("given a field's array or another one, and written"));
+      """;
+    Assert.That(Problems(source), Is.Empty);
+    Assert.That(Emitted(source), Does.Contain("let row_at: i32 = k;"));
+  }
 
   [Test]
   public void ARowWhoseListIsPassedOnWhileItLives_IsRefused()
