@@ -21,8 +21,8 @@
 #     and 'else' stand at the start of a line; an 'else' before '->' is the entry of the enclosing when, never
 #     the else of an if in the branch before it.
 #   - Constructs outside the imported subset are refused with the message the frontend has always
-#     raised: a generic function, an extension function, a vararg parameter, a function type, a
-#     destructuring for loop, spread arguments, a type test in when, an object, a super or a
+#     raised: a generic function, an extension function, a vararg parameter, a function type,
+#     spread arguments, a type test in when, an object, a super or a
 #     try expression; an interface or type alias becomes a KUnsupportedDeclaration named by its
 #     keyword, and a secondary constructor one of its class, read as far as is needed to skip it.
 #     Classes and objects are read whole (KClass, KObject), the lowering deciding what of them it takes.
@@ -211,10 +211,10 @@ StatementRest[KStatement]:
     | &'fun' f=&&(Function) { new KLocalFunction(f) }
     | 'while' c=&&(Parenthesized) b=&&(LoopBody) { new KWhile(null, c, b) }
     | 'do' b=&&(Body) 'while' c=&&(Parenthesized) { new KDoWhile(null, b, c) }
-    | 'for' &&'(' [RefuseDestructuring] v=&&(NAME) t=[':' x=&&(Type) { x }] &&'in' r=&&(Expression) &&')' b=&&(LoopBody) { new KFor(null, v.Text, r, b) }
+    | 'for' &&'(' '(' n=&&(DestructuredName) ns=(',' !')' x=&&(DestructuredName) { x })* tc=[','] &&')' &&'in' r=&&(Expression) &&')' b=&&(LoopBody) { new KFor(null, "", r, b) { Names = Gathered(n, ns) } }
+    | 'for' &&'(' v=&&(NAME) t=[':' x=&&(Type) { x }] &&'in' r=&&(Expression) &&')' b=&&(LoopBody) { new KFor(null, v.Text, r, b) }
     | e=Expression a=[AssignTail] { a is null ? this.StatementOf(e) : new KAssignment(e, a.Operator, a.Value) { At = e.At } }
 DestructuredName[string]: n=NAME t=[':' x=&&(Type) { x }] { n.Text }
-RefuseDestructuring: ?at_paren { throw new KotlinSyntaxException("a destructuring for loop is outside the imported subset", this.Peek().At) }
 AssignTail[AssignTail]: ?same_line o=('=' | '+=' | '-=' | '*=' | '/=' | '%=') v=&&(Expression) { new AssignTail(o.Text, v) }
 Parenthesized[KExpression]: &&'(' e=&&(Expression) &&')' { e }
 
@@ -323,8 +323,10 @@ JumpExpression[KJumpExpression]:
 JumpLabel[string]: ?no_newline_before '@' n=&&(NAME) { n.Text }
 
 Lambda[KLambda]:
-    | at='{' ps=[LambdaParams] sc=SemiList body=LambdaBodyList &&'}' { new KLambda(ps ?? [], body) { At = at.At } }
+    | at='{' ps=[LambdaParams] sc=SemiList body=LambdaBodyList &&'}' { Unpacked(new KLambda(ps ?? [], body) { At = at.At }) }
 LambdaParams[List<KParameter>]: &((LP ',') * LP '->') ps=&&(LP) ps2=(',' q=&&(LP) { q })* '->' { Gathered(ps, ps2) }
-LP[KParameter]: at=HERE n=NAME t=[':' x=&&(TypeSoft) { x }] { new KParameter(n.Text, t, null) { At = at.At } }
+LP[KParameter]:
+    | at=HERE '(' n=DestructuredName ns=(',' !')' x=DestructuredName { x })* tc=[','] ')' t=[':' x=&&(TypeSoft) { x }] { new KParameter("", t, null) { At = at.At, Destructured = Gathered(n, ns) } }
+    | at=HERE n=NAME t=[':' x=&&(TypeSoft) { x }] { new KParameter(n.Text, t, null) { At = at.At } }
 LambdaBodyList[List<KStatement>]: body=LambdaBodySeq* { body }
 LambdaBodySeq[KStatement]: !'}' !END s=&&(Statement) sc=SemiList { s }

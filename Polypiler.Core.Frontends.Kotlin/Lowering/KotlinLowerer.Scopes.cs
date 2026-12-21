@@ -68,6 +68,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A local with a name no other local of the function has, so that a Kotlin variable that shadows another is a variable of its own.</summary>
   private IrLocal NewLocal(string wanted, IrType type, bool declare = true) {
+    wanted = wanted.TrimStart(HiddenMark);
     var name = wanted;
     for (var suffix = 2; !this._localNames.Add(name); ++suffix)
       name = $"{wanted}_{suffix}";

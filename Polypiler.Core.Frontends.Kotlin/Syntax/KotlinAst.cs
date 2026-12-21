@@ -236,8 +236,16 @@ public sealed record KWhile(string? Label, KExpression Condition, KNode Body) : 
 /// <summary><c>label@ do { … } while (condition)</c>.</summary>
 public sealed record KDoWhile(string? Label, KNode Body, KExpression Condition) : KStatement;
 
-/// <summary><c>label@ for (name in range) { … }</c>.</summary>
-public sealed record KFor(string? Label, string Variable, KExpression Range, KNode Body) : KStatement;
+/// <summary>
+/// <c>label@ for (name in range) { … }</c>, or <c>for ((a, b) in range)</c> with the destructured
+/// <see cref="Names"/>, each the element's <c>componentN()</c>, and an empty <see cref="KFor.Variable"/>.
+/// </summary>
+public sealed record KFor(string? Label, string Variable, KExpression Range, KNode Body) : KStatement {
+
+  /// <summary>The names a destructuring loop declares, <c>_</c> for none; empty for a loop of one variable.</summary>
+  public IReadOnlyList<string> Names { get; init; } = [];
+
+}
 
 /// <summary><c>break</c>, <c>break@label</c>.</summary>
 public sealed record KBreak(string? Label) : KStatement;
@@ -272,7 +280,15 @@ public abstract record KDeclaration : KNode {
 }
 
 /// <summary>A parameter, <c>name: Type = default</c>.</summary>
-public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Default) : KNode;
+public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Default) : KNode {
+
+  /// <summary>
+  /// The names a destructured parameter of a lambda declares, <c>{ (a, b) -> … }</c>, <c>_</c> for
+  /// none; empty for a parameter of one name.
+  /// </summary>
+  public IReadOnlyList<string> Destructured { get; init; } = [];
+
+}
 
 /// <summary>A function.</summary>
 /// <param name="Name">The name.</param>

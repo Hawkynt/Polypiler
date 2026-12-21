@@ -234,9 +234,6 @@ public sealed partial class KotlinParser {
 
   private bool at_angle() => this.Is("<");
 
-
-  private bool at_paren() => this.Is("(");
-
   /// <summary>
   /// A parenthesis that encloses one type and is not a function type's parameter list: <c>(() -&gt; Unit)?</c>.
   /// The parameter list of a function type is followed by <c>-&gt;</c> after its closing parenthesis.
@@ -495,6 +492,21 @@ public sealed partial class KotlinParser {
       left = tail.Apply(left);
 
     return left;
+  }
+
+  /// <summary>
+  /// A lambda with destructured parameters, <c>{ (a, b), c -> … }</c>: each such parameter gets a
+  /// hidden name, <c>#</c> and its position, which no Kotlin name reaches, and the body starts with
+  /// <c>val (a, b) = #0</c>, so the names are the lambda's own <c>val</c>s.
+  /// </summary>
+  private static KLambda Unpacked(KLambda lambda) {
+    if (lambda.Parameters.All(parameter => parameter.Destructured.Count == 0))
+      return lambda;
+
+    var parameters = lambda.Parameters.Select((parameter, index) => parameter.Destructured.Count == 0 ? parameter : parameter with { Name = $"#{index}" }).ToList();
+    var unpacked = parameters.Where(parameter => parameter.Destructured.Count > 0)
+      .Select(parameter => (KStatement)new KDestructuring(false, parameter.Destructured, new KName(parameter.Name) { At = parameter.At }) { At = parameter.At });
+    return lambda with { Parameters = parameters, Body = [.. unpacked, .. lambda.Body] };
   }
 
   private static List<T> Sequence<T>(T? first, List<T> rest) => first is null ? rest : Gathered(first, rest);

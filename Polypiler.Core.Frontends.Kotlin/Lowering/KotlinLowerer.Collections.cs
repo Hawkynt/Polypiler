@@ -658,7 +658,7 @@ internal sealed partial class KotlinLowerer {
       return false;
 
     if (probed is not null && probed.IsMap())
-      throw Refuse(KotlinFrontend.Control, loop.Range, "a for loop over the entries of a map is outside the imported subset: loop over its keys");
+      throw Refuse(KotlinFrontend.Control, loop.Range, "a for loop over the entries of a map is outside the imported subset: loop over its keys or destructure the entry, for ((k, v) in map)");
 
     var sequence = this.Value(this.Expression(part?.Receiver ?? loop.Range, null));
     var keys = part?.Name != "values";

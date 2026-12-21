@@ -214,7 +214,6 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(vararg a: Int) {}", "PLY1600")]
   [TestCase("fun f() { g(a = 1) }", "PLY1630")]
   [TestCase("fun f() { g(*a) }", "PLY1600")]
-  [TestCase("fun f() { for ((a, b) in m) {} }", "PLY1600")]
   [TestCase("fun f() { val x = object {} }", "PLY1640")]
   [TestCase("fun f() { when (val x = 1) { else -> {} } }", "PLY1600")]
   [TestCase("fun f(a: Any) { when (a) { is Int -> {} } }", "PLY1640")]
