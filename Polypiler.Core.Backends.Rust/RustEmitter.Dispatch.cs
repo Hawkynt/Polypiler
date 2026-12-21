@@ -184,6 +184,8 @@ public static partial class RustEmitter {
       arguments.AddRange(call.Arguments.Select((argument, index) => argument.Type.IsObject ? this.ObjectArgument(call.Method.Function, index + 1, argument)
         : argument.Type.IsString ? (this.TakesNullString(call.Method.Function, index + 1) ? this.NullableStringValue(argument) : this.StringArgument(argument))
         : argument.Type.IsArray ? this.VirtualArrayArgument(callee, index + 1, argument)
+        // A shared collection is the Rc of it, handed on as a clone (#2551).
+        : argument.Type.IsCollection && this.IsSharedCollection(argument.Type) ? this.SharedCollectionValue(argument)
         : this.Expression(argument)));
       return new RsCall(new RsPath($"{trait}::{name}"), arguments) { Type = call.Type };
     }
