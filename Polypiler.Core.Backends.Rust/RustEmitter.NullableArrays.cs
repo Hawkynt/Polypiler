@@ -51,6 +51,8 @@ public static partial class RustEmitter {
           var path = new RsPath(this._locals[local]) { Type = value.Type };
           var held = this.IsReference(local);
           return (borrowed, held) switch {
+            // A parameter the function writes is an exclusive borrow: lent shared, it stays the function's (#2510).
+            (true, true) when this.IsExclusiveNullableParameter(local) => new RsMethodCall(path, "as_deref", []) { Type = value.Type },
             (true, true) => path,
             (true, false) => new RsMethodCall(path, "as_deref", []) { Type = value.Type },
             (false, true) => new RsMethodCall(path, "map", [new RsPath($"<[{this.ElementType(value.Type)}]>::to_vec")]) { Type = value.Type },
@@ -70,6 +72,10 @@ public static partial class RustEmitter {
           return this.Refuse("a borrow of an array that may be null and is made in place");
       }
     }
+
+    /// <summary>Whether a variable is a parameter that may be null and that its function writes, <c>Option&lt;&amp;mut [T]&gt;</c>.</summary>
+    private bool IsExclusiveNullableParameter(IrLocal local)
+      => this._arrayParameters.TryGetValue(local, out var position) && this._arrayFacts.MutableParameters.Contains(position);
 
     /// <summary>Whether a field of an object, held in a cell, may hold null.</summary>
     private bool IsNullableCell(IrFieldLoad load) => load.Target.Type.IsObject && !this.IsPlain(load.Target.Type) && this._arrayNulls.MayBeNull(load.Field);

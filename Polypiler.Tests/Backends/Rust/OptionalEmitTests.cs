@@ -95,6 +95,16 @@ public sealed class OptionalEmitTests {
     Assert.That(text, Does.Contain("clear(Some(&mut vec![0; 2]));"));
   }
 
+  /// <summary>A written parameter that may be null lent to a function that only reads it is borrowed shared, and stays the caller's (#2510).</summary>
+  [Test]
+  public void WrittenArrayThatMayBeNull_LentToAReader_IsBorrowedShared() {
+    var text = Methods("static int Read(int[]? a) => a == null ? 0 : a[0]; "
+      + "public static int F(int[]? b) { if (b != null) b[0] = 3; return Read(b) + Read(b) + (b == null ? 0 : b[0]); }");
+    Assert.That(text, Does.Contain("pub fn f(b: Option<&mut [i32]>) -> i32 {"));
+    Assert.That(text, Does.Contain("read(b.as_deref())"));
+    Assert.That(text, Does.Not.Contain("read(b)"));
+  }
+
   /// <summary>An array that may be null and that a call makes cannot be written: nothing would hold it.</summary>
   [Test]
   public void ArrayThatMayBeNull_MadeByACall_AndWritten_IsRefused()
