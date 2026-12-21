@@ -162,6 +162,18 @@ internal sealed partial class Lowering {
     if (step.Argument is MemberExpression member && this.FieldStepValue(step, member) is { } field)
       return field;
 
+    // n = list[i]++ reads and writes one element of a list, and yields the number before or after the step (#2537).
+    if (step.Argument is MemberExpression { Computed: true } listed && this.ListOf(listed.Object) is { } list) {
+      var steps = new List<IrStmt>();
+      var holder = this.Once(this.Expression(listed.Object), steps);
+      var at = this.Once(this.ListIndex(listed.Property), steps);
+      var old = this.Once(this.Float(new Typed(Read(ListOp(IrCollectionOp.ListGet, list, holder, at)), types.Of(listed)), listed), steps);
+      IrExpr Next() => new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, old, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1.0)));
+      this.AccessesElements = true;
+      steps.Add(new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, holder, at, this.To(new Typed(Next(), JsType.F64), list.Element!, step))));
+      return new IrBlockValue(new IrBlock(steps), step.Prefix ? Next() : old);
+    }
+
     if (step.Argument is not Identifier target)
       return step.Prefix ? throw this.Unsupported(step, "a prefix ++ or -- on an array element inside an expression") : Read(this.StepElement(step));
 
