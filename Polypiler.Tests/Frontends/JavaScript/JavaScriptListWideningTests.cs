@@ -101,17 +101,18 @@ public sealed class JavaScriptListWideningTests {
   }
 
   /// <summary>
-  /// Error path: a byte list that is held in a list of lists of doubles and changed afterwards is no copy and no widened
-  /// list, and is refused by name.
+  /// Equivalence class: a byte list that is held in a list of lists of doubles and changed afterwards is that list of
+  /// doubles where it is made, so the change is seen through the list that holds it (#2431); node returns 5.
   /// </summary>
   [Test]
-  public void HeldByteListInListOfDoubleLists_IsRefused() {
+  public void HeldByteListInListOfDoubleLists_IsThatList() {
     var imported = JavaScriptFrontend.Import("held.mjs", """
       /** @returns {uint8[]} */
       function bytes() { /** @type {uint8[]} */ const b = []; b.push(1); return b; }
       export function g(n) { const blocks = []; const w = []; w.push(n / 2); blocks.push(w); const b = bytes(); blocks.push(b); b.push(5); return blocks[1][1]; }
       """);
-    Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'uint8 list where float64 list is expected'"));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(IrInterpreter.Call(imported.Module!, "g", [3.0]), Is.EqualTo(5.0));
   }
 
 }
