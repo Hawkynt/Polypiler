@@ -183,8 +183,17 @@ public sealed class SharedStateEmitTests {
   }
 
   [Test]
-  public void ArrayOfASharedList_WrittenInPlace_IsRefused()
-    => Assert.That(RustCrates.Check(JavaScript(Tables)).Select(problem => problem.Message), Has.Some.Contain("'an array a shared list holds written in place'"));
+  public void ArrayOfASharedList_WrittenInPlace_IsTheElementOfTheBorrowedList() {
+    Assert.That(RustCrates.Check(JavaScript(Tables)), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScript(Tables))),
+      Does.Contain("let at = ply_list_index(0, self.table.borrow().clone().borrow().len());\n        self.table.borrow().clone().borrow_mut()[at][1] = 5;"));
+  }
+
+  [Test]
+  public void ArrayOfASharedListThatIsNoVariable_WrittenInPlace_IsRefused()
+    => Assert.That(RustCrates.Check(JavaScript(Tables.Replace("this.table[0][1] = 5;", "this.made()[0][1] = 5;", System.StringComparison.Ordinal)
+      .Replace("check(i) {", "made() { return this.table; } check(i) {", System.StringComparison.Ordinal))).Select(problem => problem.Message),
+      Has.Some.Contain("'an array a shared list holds written in place'"));
 
   [Test]
   public void StaticOfEachThread_IsPrintedAndReadBack() {

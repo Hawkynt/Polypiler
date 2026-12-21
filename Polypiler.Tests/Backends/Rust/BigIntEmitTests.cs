@@ -166,9 +166,9 @@ public sealed class BigIntEmitTests {
 
   /// <summary>Test design 4, the error path: a place the type has no form in yet is refused with PLY1550, naming it.</summary>
   [Test]
-  public void ListOfTheType_IsRefused()
-    => Assert.That(Problems(Single(IrType.I32, [new IrLocal("a", IrType.List(IrType.BigInt))], new IrConst(IrType.I32, 0))),
-      Has.Some.Contains("'a list of bigint' cannot be expressed in Rust profile 'rust2024'"));
+  public void MapOfTheType_IsRefused()
+    => Assert.That(Problems(Single(IrType.I32, [new IrLocal("a", IrType.Map(IrType.I32, IrType.BigInt, MapOrder.SlotReuse))], new IrConst(IrType.I32, 0))),
+      Has.Some.Contains("'the collection map"));
 
   /// <summary>Scenario: Python's <c>2**100 + n</c> is written, the power folded by the frontend into the constant the literal holds.</summary>
   [Test]
@@ -179,11 +179,12 @@ public sealed class BigIntEmitTests {
     Assert.That(IrInterpreter.Call(module, "big", [BigInteger.One]), Is.EqualTo(BigInteger.Parse("1267650600228229401496703205377", System.Globalization.CultureInfo.InvariantCulture)));
   }
 
-  /// <summary>Scenario: a Python list of <c>int</c> is still refused, by name.</summary>
+  /// <summary>Scenario: a Python list of <c>int</c> is a vector of the struct (#2502), an element cloned out.</summary>
   [Test]
-  public void PythonListOfInt_IsRefusedByName() {
+  public void PythonListOfInt_IsAVectorOfTheStruct() {
     var module = PythonFixture.Module(PythonFixture.Import("first.py", "def first(n: int) -> int:\n    values = [n, 2 ** 70]\n    return values[0]\n"));
-    Assert.That(Problems(module), Has.Some.Contains("'a list of bigint' cannot be expressed in Rust profile 'rust2024'"));
+    Assert.That(Problems(module), Is.Empty);
+    Assert.That(Emitted(module, level: OptimizationLevel.Default), Does.Contain("Vec<PlyBigInt>"));
   }
 
   /// <summary>The patterns the helpers of the type are written with: a tuple in a <c>for</c>, a reference as a closure's parameter.</summary>

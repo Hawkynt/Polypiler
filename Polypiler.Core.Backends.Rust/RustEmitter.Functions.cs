@@ -82,8 +82,10 @@ public static partial class RustEmitter {
       if (this._free.TryGetValue(function.Name, out var owner)) {
         // The object of a method of a hierarchy: a reference to its struct, or to any type of its class's trait.
         var polymorphic = this._traits.Contains(owner);
-        parameters[0] = parameters[0] with { TypeName = polymorphic ? "&T" : this._rcFree.Contains(function.Name) ? $"&Rc<{this.StructName(owner)}>" : "&" + this.StructName(owner) };
-        generics = polymorphic ? $"<T: {this._types[owner]} + ?Sized>" : "";
+        // Of a hierarchy that passes its object on, the Rc of a type of its own, which an Rc of any trait it implements takes.
+        var shared = this._rcFree.Contains(function.Name);
+        parameters[0] = parameters[0] with { TypeName = polymorphic ? shared ? "&Rc<T>" : "&T" : shared ? $"&Rc<{this.StructName(owner)}>" : "&" + this.StructName(owner) };
+        generics = polymorphic ? shared ? $"<T: {this._types[owner]} + 'static>" : $"<T: {this._types[owner]} + ?Sized>" : "";
       }
 
       if (member is { Kind: MemberKind.Maker })
@@ -107,6 +109,11 @@ public static partial class RustEmitter {
           : new RsPath(this._locals[parameter])));
       }
 
+      // A parameter that may be null and is written through is rebound to be written: `let mut a = a;`.
+      foreach (var parameter in function.Parameters.Where(parameter => parameter.Type.IsArray && !this._reassigned.Contains(parameter) && this.IsNullableArray(parameter)
+        && this._arrayFacts.MutableParameters.Contains(function.Parameters.ToList().IndexOf(parameter))))
+        statements.Add(new RsLet(this._locals[parameter], true, null, new RsPath(this._locals[parameter])));
+
       foreach (var parameter in function.Parameters.Where(this._shared.Contains))
         statements.Add(this.SharedDeclaration(parameter, new RsPath(this._locals[parameter]) { Type = parameter.Type }));
       statements.AddRange(this.NestedFunctions());
@@ -114,7 +121,7 @@ public static partial class RustEmitter {
       if (this._throwing.Contains(function.Name) && returnType.Representation == IrType.Void && !(statements.Count > 0 && Diverges(statements[^1])))
         statements.Add(new RsExpressionStatement(this.Returned(null)));
       var body = Tidy.Function(new RsBlock(statements, null), returnType.Representation == IrType.Void && !this._throwing.Contains(function.Name));
-      var lifetime = Lifetime(function, this._arrayFacts).Length > 0 ? "'a" : "";
+      var lifetime = this.Lifetime(function, this._arrayFacts).Length > 0 ? "'a" : "";
       var written = new RsFunction(name, function.IsPublic || this._free.ContainsKey(function.Name) ? "pub" : "", parameters, returns, body) {
         IsAsync = function.IsAsync,
         Generics = generics.Length > 0 ? generics : this._definition?.Generics(lifetime) ?? (lifetime.Length > 0 ? $"<{lifetime}>" : ""),

@@ -18,7 +18,8 @@ public static partial class RustEmitter {
 
     /// <summary>Finds the single-owner classes, whose members then take <c>&amp;self</c> or <c>&amp;mut self</c> and never the <c>Rc</c>.</summary>
     private void Ownership(IrModule module) {
-      this._ownership = ObjectOwnership.Of(module, this._classes.Where(type => !this._hierarchy.Contains(type)), this._nullness, this._arrays);
+      // A plain struct's array field is a vector: one that may be null keeps the RefCell of an Option (#2517).
+      this._ownership = ObjectOwnership.Of(module, this._classes.Where(type => !this._hierarchy.Contains(type) && !type.AllFields.Any(this._arrayNulls.MayBeNull)), this._nullness, this._arrays);
       this._sharedSelf.RemoveWhere(name => this._members.TryGetValue(name, out var member) && this._ownership.Single.Contains(member.Class));
     }
 

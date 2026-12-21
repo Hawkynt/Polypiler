@@ -124,6 +124,8 @@ public static partial class RustEmitter {
       IrFunctionRef reference => this.FunctionReference(reference),
       IrBoundMethod bound => this.BoundMethod(bound),
       IrNull { Type.IsFunction: true } => new RsPath("None") { Type = expression.Type },
+      IrNull { Type.IsCollection: true } when this.IsNullableCollection(expression.Type) => new RsPath("None") { Type = expression.Type },
+      IrIsNull test when this.IsNullableCollection(test.Value.Type) => this.CollectionIsNull(test.Value, false),
       IrReferenceEquals equality when equality.Left.Type.IsFunction || equality.Right.Type.IsFunction => this.FunctionEquals(equality.Left, equality.Right),
       // An array or a list is held by value and cloned where it is copied: it has no identity to compare (#2421).
       IrReferenceEquals { Left: not IrNull, Right: not IrNull } equality when equality.Left.Type.IsArray || equality.Left.Type.IsList => this.Refuse("the identity of an array or a list"),
@@ -139,12 +141,12 @@ public static partial class RustEmitter {
       IrConvert convert => this.Convert(convert),
       IrConditional choice => this.Conditional(choice),
       IrCall call when this._throwing.Contains(call.Function)
-        => this.Propagated(this._members.TryGetValue(call.Function, out var thrower) ? this.MemberCall(call, thrower) : new RsCall(new RsPath(this._functions[call.Function]), this.Arguments(call)) { Type = call.Type }),
+        => this.Propagated(this._members.TryGetValue(call.Function, out var thrower) ? this.MemberCall(call, thrower) : this.FunctionCall(call, this._functions[call.Function])),
       IrNew creation when IsError(creation.Type) => this.ErrorNew(creation),
       IrFieldLoad load when IsError(load.Target.Type) => this.ErrorField(load),
       IrCall call when this._members.TryGetValue(call.Function, out var member) => this.MemberCall(call, member),
       IrCall call when this._functions.TryGetValue(call.Function, out var callee)
-        => new RsCall(new RsPath(callee), this.Arguments(call)) { Type = call.Type },
+        => this.FunctionCall(call, callee),
       IrStep { Target: IrLocalRef target } step when this._shared.Contains(target.Local) => this.SharedStep(target.Local, step, false),
       IrStep { Target: IrLocalRef target } step => this.StepExpression(target, step),
       IrStep { Target: IrGlobalRef global } step when Atomic(global.Type) is not null => this.GlobalStep(step, global),
@@ -154,6 +156,7 @@ public static partial class RustEmitter {
       IrArrayLoad { Index: IrLocalRef counter } when this._elements.TryGetValue(counter.Local, out var element) => new RsPath(element) { Type = expression.Type },
       IrArrayLoad load when this.ZippedElement(load.Array, load.Index) is { } zipped => zipped,
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } load when IsLocked(locked) => this.LockedElement(locked, load.Index),
+      IrArrayLoad { Type.IsBigInt: true } load => new RsMethodCall(this.Operand(this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type), 15), "clone", []) { Type = IrType.BigInt },
       IrArrayLoad load => this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type),
       IrArrayLength { Array: IrGlobalRef { Global: var locked } } when this._globalLengths.TryGetValue(locked.Name, out var count)
         => Literal(new IrConst(IrType.I32, count)),
@@ -274,6 +277,8 @@ public static partial class RustEmitter {
           return this.ArrayIsNull(test.Value, true);
         case IrIsNull { Value.Type.IsString: true } test:
           return this.StringIsNull(test.Value, true);
+        case IrIsNull test when this.IsNullableCollection(test.Value.Type):
+          return this.CollectionIsNull(test.Value, true);
         case IrConst { Type.Kind: IrTypeKind.Bool } constant:
           return Literal(new IrConst(IrType.Bool, constant.Value == 0 ? 1 : 0));
         case IrTypeTest test when test.Value.Type.IsAssignableTo(test.Target) && this.MayBeNull(test.Value):
@@ -502,6 +507,10 @@ public static partial class RustEmitter {
         return this.Spelled(new RsCall(new RsPath(this.CheckedNarrowing(source, target)), [operand]) { Type = target });
       }
 
+      // An integer literal the emitter folded, the length of a fixed array: the float literal, not a cast clippy calls unnecessary.
+      if (target.IsFloat && source.IsInteger && operand is RsLiteral { Text: var whole } && long.TryParse(whole, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exact)
+        && Math.Abs(exact) < 1L << 24)
+        return Literal(new IrConst(target, IrOperators.Bits(target, exact)));
       if (target.IsFloat)
         return source == IrType.F32 && target == IrType.F64 ? new RsCall(new RsPath("f64::from"), [operand]) { Type = target } : this.Cast(operand, target);
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Polypiler.Core.Backends.Rust.Emit;
+using Polypiler.Core.Backends.Rust.Naming;
 using Polypiler.Core.Backends.Rust.Syntax;
 using Polypiler.Core.IR;
 
@@ -33,11 +34,15 @@ public static partial class RustEmitter {
       => facts.Result == ArrayHolder.Borrowed && facts.ResultParameters.All(facts.MutableParameters.Contains);
 
     /// <summary>The Rust type of the elements of an array type; refused for any but a scalar.</summary>
-    private string ElementType(IrType array) => array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
+    private string ElementType(IrType array) => array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
 
-    /// <summary>The lifetime the result of a function borrows with, where Rust cannot elide it: <c>'a</c>, or empty.</summary>
-    private static string Lifetime(IrFunction function, FunctionArrays facts)
-      => facts.Result == ArrayHolder.Borrowed && function.Parameters.Count(parameter => parameter.Type.IsArray) > 1 ? "'a " : "";
+    /// <summary>
+    /// The lifetime the result of a function borrows with, where Rust cannot elide it - more than one parameter
+    /// is a reference, an array, a borrowed string or an object behind <c>&amp;</c>: <c>'a</c>, or empty.
+    /// </summary>
+    private string Lifetime(IrFunction function, FunctionArrays facts)
+      => facts.Result == ArrayHolder.Borrowed && function.Parameters.Select((parameter, index) => (parameter, index))
+        .Count(pair => pair.parameter.Type.IsArray || !pair.parameter.Type.IsPointer && this.ParameterType(function, pair.index).Contains('&', StringComparison.Ordinal)) > 1 ? "'a " : "";
 
     /// <summary>The type of a parameter: an array borrowed shared or exclusive, with the result's lifetime where it borrows from it.</summary>
     private string ParameterType(IrFunction function, int index) {
@@ -59,9 +64,9 @@ public static partial class RustEmitter {
       if (!parameter.Type.IsArray)
         return this.Type(parameter.Type);
       if (this.IsNullableArray(parameter))
-        return this._arrayFacts.MutableParameters.Contains(index) ? ((RsPath)this.Refuse("an array that may be null and is written")).Name : this.NullableArrayType(parameter.Type, true);
+        return this._arrayFacts.MutableParameters.Contains(index) ? $"Option<&mut [{this.ElementType(parameter.Type)}]>" : this.NullableArrayType(parameter.Type, true);
 
-      var lifetime = this._arrayFacts.ResultParameters.Contains(index) ? Lifetime(function, this._arrayFacts) : "";
+      var lifetime = this._arrayFacts.ResultParameters.Contains(index) ? this.Lifetime(function, this._arrayFacts) : "";
       return $"&{lifetime}{(this._arrayFacts.MutableParameters.Contains(index) ? "mut " : "")}[{this.ElementType(parameter.Type)}]";
     }
 
@@ -85,7 +90,7 @@ public static partial class RustEmitter {
 
       var element = this.ElementType(returnType);
       return this._arrayFacts.Result == ArrayHolder.Borrowed
-        ? $"&{Lifetime(function, this._arrayFacts)}{(ResultIsMutable(function, this._arrayFacts) ? "mut " : "")}[{element}]"
+        ? $"&{this.Lifetime(function, this._arrayFacts)}{(ResultIsMutable(function, this._arrayFacts) ? "mut " : "")}[{element}]"
         : $"Vec<{element}>";
     }
 
@@ -150,6 +155,8 @@ public static partial class RustEmitter {
           return this.LockedCopy(global);
         case IrGlobalRef:
           return this.Refuse("a global array used as a whole");
+        case IrCollection { Op: IrCollectionOp.ListGet } element when this.IsNullableArray(array):
+          return new RsMethodCall(this.ListElement(element, false), "clone", []) { Type = array.Type };
         case IrCollection { Op: IrCollectionOp.ListCopyToArray or IrCollectionOp.ListGet }:
           return this.Expression(array);
         case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
@@ -170,6 +177,10 @@ public static partial class RustEmitter {
           return new RsMethodCall(new RsPath(this._locals[local]), "to_vec", []) { Type = array.Type };
         case IrCall call when this._arrays.TryGetValue(call.Function, out var callee) && callee.Result == ArrayHolder.Owned:
           return this.Expression(call);
+        case IrMethodCall when this.IsNullableArray(array):
+          return new RsMethodCall(this.Receiver(this.NonNullArray(array, false)), "to_vec", []) { Type = array.Type };
+        case IrMethodCall:
+          return this.Expression(array);
         case IrFieldLoad { Target.Type.IsObject: true } load:
           return new RsMethodCall(this.FieldArray(load, false), "clone", []) { Type = array.Type };
         case IrFieldLoad { Target.Type.IsStruct: true }:
@@ -184,6 +195,9 @@ public static partial class RustEmitter {
           return this.Expression(array);
         case IrCall call:
           return new RsMethodCall(this.Expression(call), "to_vec", []) { Type = array.Type };
+        case IrInvoke:
+          // A function value gives a vector of its own.
+          return this.Expression(array);
         case IrConditional choice:
           return this.Choice(choice, branch => this.Vector(branch, move));
         default:
@@ -198,14 +212,27 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression Borrow(IrExpr array, bool mutable) {
       switch (array) {
+        case IrGlobalRef { Global: var global } when !mutable && this.IsUnwrittenTable(global):
+          // A table nothing writes, lent to a function that only reads it: a copy no one can tell from it.
+          return new RsReference(false, this.LockedCopy(global)) { Type = array.Type };
         case IrGlobalRef:
           return this.Refuse("a global array used as a whole");
+        case IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var list }, var index] } element when mutable && !this.IsSharedCollection(list.Type): {
+          // The list is borrowed for the row before the position is evaluated: the position, which reads its length, is bound first (#2520).
+          var at = this.Temporary("at");
+          var bound = new RsLet(at, false, null, this.Helper("ply_list_index", IrType.U64, this.Expression(index), new RsMethodCall(this.CollectionPlace(element.Arguments[0]), "len", [])));
+          var row = this.ElementArray(list.Type, new RsIndex(this.CollectionPlace(element.Arguments[0], true), new RsPath(at) { Type = IrType.U64 }) { Type = element.Type }, true);
+          return new RsBlockExpression(new RsBlock([bound], this.IsNullableArray(array) ? row : new RsReference(true, row) { Type = array.Type })) { Type = array.Type };
+        }
+        case IrCollection { Op: IrCollectionOp.ListGet } element when this.IsNullableArray(array):
+          return this.ListElement(element, mutable);
         case IrCollection { Op: IrCollectionOp.ListGet } element:
           return new RsReference(mutable, this.ListElement(element, mutable)) { Type = array.Type };
-        case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
+        case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias) && !this.IsOptionGuard(alias):
           return this.FieldAliasSlice(alias, mutable);
+        // The guard of a field's Option, like any variable that may be null, is checked where it is lent.
         case IrLocalRef or IrBind or IrCall when this.IsNullableArray(array):
-          return mutable ? this.Refuse("an array that may be null and is written") : this.NonNullArray(array, true);
+          return mutable ? this.WrittenNullableArray(array) : this.NonNullArray(array, true);
         case IrFieldLoad { Target.Type.IsObject: true } load when !mutable && this._arrayNulls.MayBeNull(load.Field):
           return this.FieldArray(load, false);
         case IrFieldLoad { Target.Type.IsObject: true } load:
@@ -237,7 +264,7 @@ public static partial class RustEmitter {
     /// <summary>An array as the target of an index or a method: a variable or a table as it is, a literal as an array, anything else borrowed.</summary>
     private RsExpression ArrayTarget(IrExpr array, bool mutable = false) => array switch {
       IrCollection { Op: IrCollectionOp.ListGet } element => this.ListElement(element, mutable),
-      IrLocalRef or IrBind or IrCall when this.IsNullableArray(array) => mutable ? this.Refuse("an array that may be null and is written") : this.NonNullArray(array, false),
+      IrLocalRef or IrBind or IrCall when this.IsNullableArray(array) => mutable ? this.WrittenNullableArray(array) : this.NonNullArray(array, false),
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = array.Type },
       IrFieldLoad { Target.Type.IsObject: true } load => this.FieldArray(load, mutable),
       IrFieldLoad { Target.Type.IsStruct: true } load => this.Place(load, mutable),
@@ -278,9 +305,10 @@ public static partial class RustEmitter {
         otherwise is RsIf nested ? nested : new RsBlockExpression(Of(otherwise))) { Type = choice.Type };
     }
 
-    /// <summary>The zero of an element type: <c>0</c>, <c>0.0</c>, <c>false</c>.</summary>
+    /// <summary>The zero of an element type: <c>0</c>, <c>0.0</c>, <c>false</c>, <c>ply_big(0)</c>.</summary>
     private RsExpression Zero(IrType element) => this._standIns.TryGetValue(element, out var parameter) ? new RsCall(new RsPath(parameter + "::default"), []) { Type = element }
       : element.IsFunction ? new RsPath("None")
+      : element.IsBigInt ? this.BigLiteral(0)
       : element.IsStruct || element.IsEnum
       ? new RsCall(new RsPath(this.Type(element) + "::default"), []) { Type = element }
       : TypeName(element) is null ? this.Refuse($"an array of {element}") : Literal(new IrConst(element, 0)) with { Type = null };
@@ -316,7 +344,9 @@ public static partial class RustEmitter {
         return;
       }
 
-      var target = this.ArrayTarget(store.Array, true);
+      var shared = this.SharedListTarget(store.Array, into);
+      var target = shared ?? this.ArrayTarget(store.Array, true);
+      var bound = shared is not null || IsFieldArray(store.Array);
       RsExpression index;
       if (store.Index is IrStep { Target: IrLocalRef counter } step) {
         // a[i++] = v: the index, then the step, as statements of their own.
@@ -327,7 +357,7 @@ public static partial class RustEmitter {
         if (!step.Postfix)
           into.Add(new RsLet(name, false, null, this.Index(counter)));
         index = new RsPath(name);
-      } else if (store.Index is not (IrLocalRef or IrConst) && (store.Value is not (IrLocalRef or IrConst or IrConstRef) || HasEffect(store.Index) || IsFieldArray(store.Array))) {
+      } else if (store.Index is not (IrLocalRef or IrConst) && (store.Value is not (IrLocalRef or IrConst or IrConstRef) || HasEffect(store.Index) || bound)) {
         var name = this.Temporary("index");
         into.Add(new RsLet(name, false, null, this.Index(store.Index)));
         index = new RsPath(name);
@@ -335,8 +365,8 @@ public static partial class RustEmitter {
         index = this.Index(store.Index);
       }
 
-      // The value of an element of a field first, so that it holds no borrow of the field when the element is written.
-      if (IsFieldArray(store.Array) && store.Value is not (IrLocalRef or IrConst or IrConstRef)) {
+      // The value of an element of a field or of a shared list first, so that it holds no borrow of either when the element is written.
+      if (bound && store.Value is not (IrLocalRef or IrConst or IrConstRef)) {
         var name = this.Temporary("value");
         into.Add(new RsLet(name, false, null, this.ElementValue(store.Value)));
         into.Add(new RsExpressionStatement(new RsAssign(this.Element(target, index, store.Value.Type, true), "=", new RsPath(name))));
@@ -366,7 +396,18 @@ public static partial class RustEmitter {
         index = new RsPath(name);
       }
 
-      var element = this.Element(this.ArrayTarget(load.Array, true), index, load.Type, true);
+      // An element of an array a list holds: the list's slot bound first, read in a statement of its own, so that
+      // no borrow of the list is held while the change holds it.
+      var listed = this.SharedListTarget(load.Array, statements);
+      var element = this.Element(listed ?? this.ArrayTarget(load.Array, true), index, load.Type, true);
+      if (listed is not null) {
+        var before = this.Temporary("old");
+        statements.Add(new RsLet(before, false, null, this.Element(this.ArrayTarget(load.Array), index, load.Type, false)));
+        var previous = new RsPath(before) { Type = load.Type };
+        statements.Add(new RsExpressionStatement(new RsAssign(element, "=", this.Stepped(previous, step))));
+        return new RsBlockExpression(new RsBlock(statements, statement ? null : step.Postfix ? previous : this.Stepped(previous, step))) { Type = load.Type };
+      }
+
       if (statement && load.Type.IsFloat) {
         statements.Add(new RsExpressionStatement(new RsAssign(element, step.Increment ? "+=" : "-=", Literal(new IrConst(load.Type, IrOperators.Bits(load.Type, 1.0))))));
         return new RsBlockExpression(new RsBlock(statements, null));
@@ -531,6 +572,60 @@ public static partial class RustEmitter {
     private bool TakesNullString(string function, int index)
       => this._module.Functions.FirstOrDefault(candidate => candidate.Name == function) is { } target && index < target.Parameters.Count && this._stringNulls.MayBeNull(function, target.Parameters[index]);
 
+    /// <summary>
+    /// A call of a function of the module, <c>f(..)</c>. Where an argument after an array the callee writes reads
+    /// that array, <c>set(&amp;mut a, 4, get(&amp;a, 4))</c>, the arguments after it are bound first, in their order,
+    /// as Rust holds the exclusive borrow from its argument on: <c>{ let value = get(&amp;a, 4); set(&amp;mut a, 4, value) }</c>.
+    /// </summary>
+    private RsExpression FunctionCall(IrCall call, string callee)
+      => this.SettledCall(call, this.Arguments(call), arguments => new RsCall(new RsPath(callee), arguments) { Type = call.Type });
+
+    /// <summary>A call made of its arguments, those that read an array it writes after the array bound first (<see cref="ReadAfterWritten"/>).</summary>
+    private RsExpression SettledCall(IrCall call, IReadOnlyList<RsExpression> written, System.Func<IReadOnlyList<RsExpression>, RsExpression> make) {
+      var later = this.ReadAfterWritten(call);
+      if (later.Count == 0)
+        return make(written);
+
+      var arguments = written.ToList();
+      var statements = new List<RsStatement>();
+      foreach (var position in later) {
+        var name = RustNames.Unique(["value"], name => name, this._taken)[0];
+        statements.Add(new RsLet(name, false, null, arguments[position]));
+        arguments[position] = new RsPath(name) { Type = call.Arguments[position].Type };
+      }
+
+      return new RsBlockExpression(new RsBlock(statements, make(arguments))) { Type = call.Type };
+    }
+
+    /// <summary>
+    /// The arguments of a call to bind before it: those after the first array variable or field the callee writes, where one
+    /// of them reads that variable, but for variables and constants, which nothing changes in between. Only scalars move,
+    /// and only past arguments that are variables or constants, so nothing runs in another order; none otherwise.
+    /// </summary>
+    private List<int> ReadAfterWritten(IrCall call) {
+      if (!this._arrays.TryGetValue(call.Function, out var callee))
+        return [];
+
+      // The array of a variable, or of a field of an object in a cell, whose guard the borrow holds as long.
+      bool Lent(IrExpr argument) => argument is IrLocalRef { Type.IsArray: true }
+        || argument is IrFieldLoad { Type.IsArray: true, Target: IrLocalRef { Type.IsObject: true } owner } && !this.IsPlain(owner.Type);
+      var written = Enumerable.Range(0, call.Arguments.Count).FirstOrDefault(index => callee.MutableParameters.Contains(index) && Lent(call.Arguments[index]), -1);
+      if (written < 0)
+        return [];
+
+      // A field is read where it is loaded, and wherever a call may reach it.
+      bool Reads(IrExpr node) => call.Arguments[written] switch {
+        IrLocalRef array => node is IrLocalRef reference && reference.Local == array.Local,
+        var field => node is IrFieldLoad load && load.Field == ((IrFieldLoad)field).Field || node is IrMethodCall or IrInvoke
+          || node is IrCall other && (this.FieldsTouched(other.Function) is not { } fields || fields.Contains(((IrFieldLoad)field).Field))
+      };
+      var after = Enumerable.Range(written + 1, call.Arguments.Count - written - 1).ToList();
+      var reads = after.Any(index => IrTree.Nodes(call.Arguments[index]).Any(Reads));
+      var settled = call.Arguments.Take(written).All(argument => argument is IrConst or IrLocalRef);
+      var scalars = after.All(index => call.Arguments[index] is IrConst || call.Arguments[index].Type.IsNumeric || call.Arguments[index].Type.Representation == IrType.Bool);
+      return reads && settled && scalars ? [.. after.Where(index => call.Arguments[index] is not (IrConst or IrLocalRef))] : [];
+    }
+
     /// <summary>The arguments of a call: an array borrowed as the callee's parameter takes it, refused where one array is passed twice and written.</summary>
     private IReadOnlyList<RsExpression> Arguments(IrCall call) {
       if (!this._arrays.TryGetValue(call.Function, out var callee))
@@ -579,7 +674,7 @@ public static partial class RustEmitter {
 
         if (this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } target && index < target.Parameters.Count
           && this._arrayNulls.MayBeNull(call.Function, target.Parameters[index])) {
-          arguments.Add(this.NullableArray(argument, true));
+          arguments.Add(callee.MutableParameters.Contains(index) ? this.WrittenNullableArgument(argument) : this.NullableArray(argument, true));
           continue;
         }
 

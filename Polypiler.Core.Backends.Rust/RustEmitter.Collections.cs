@@ -39,7 +39,11 @@ public static partial class RustEmitter {
     /// <summary>Whether statements change a collection variable: an operation that writes it, or a call that changes the parameter it is passed as.</summary>
     private bool ChangesCollection(IrBlock body, IrLocal local) {
       bool Names(IrExpr expression) => expression is IrLocalRef reference && reference.Local == local;
-      return IrTree.Nodes(body).Any(node => node is IrCollection operation && !IrCollections.Constructs(operation.Op) && IrCollections.Mutates(operation.Op) && Names(operation.Arguments[0])
+      // An array the list holds, written in place: an element stored or stepped.
+      bool Holds(IrExpr array) => array is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Names(list);
+      return ArrayOwnership.Statements(body).Any(statement => statement is IrStore store && Holds(store.Array))
+        || IrTree.Nodes(body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Holds(stepped.Array)
+        || node is IrCollection operation && !IrCollections.Constructs(operation.Op) && IrCollections.Mutates(operation.Op) && Names(operation.Arguments[0])
         || node is IrCall call && this._changedCollections.TryGetValue(call.Function, out var changed) && changed.Any(position => position < call.Arguments.Count && Names(call.Arguments[position])));
     }
 
@@ -84,17 +88,17 @@ public static partial class RustEmitter {
     private string CollectionType(IrType type) => this.IsSharedCollection(type) ? this.SharedCollectionType(type) : this.VectorType(type);
 
     /// <summary>
-    /// The Rust type of an element of a collection: a value or a string as itself, an object as its
+    /// The Rust type of an element of a collection: a value, a string or a <c>bigint</c> as itself, an object as its
     /// <c>Rc</c> (in an <c>Option</c> where the module puts null into such a collection), an array of
     /// values as a vector, a shared collection as its <c>Rc</c>; any other refused.
     /// </summary>
     private string ElementTypeOf(IrType element, IrType collection) {
-      if (IsValue(element) || element.IsString)
+      if (IsValue(element) || element.IsString || element.IsBigInt)
         return this.Type(element);
       if (element.IsObject && !this.IsPlain(element))
         return this.ObjectType(element, this._nullness.ElementsMayBeNull(collection));
-      if (element.IsArray && element.Element is { } item && IsValue(item))
-        return $"Vec<{this.Type(item)}>";
+      if (element.IsArray && element.Element is { } item && (IsValue(item) || item.IsBigInt))
+        return this._arrayNulls.ElementsMayBeNull(collection) ? $"Option<Vec<{this.Type(item)}>>" : $"Vec<{this.Type(item)}>";
       if (this.IsSharedCollection(element))
         return this.SharedCollectionType(element);
 
@@ -142,20 +146,26 @@ public static partial class RustEmitter {
       return collection is IrLocalRef { Local: var local } && (this._function.Parameters.Contains(local) || this.IsBorrowedCollection(local)) ? place : new RsReference(mutable, place);
     }
 
-    /// <summary>A collection where a function takes it: the borrow its parameter is.</summary>
+    /// <summary>A collection where a function takes it: the borrow its parameter is, of a variable or of the temporary a call or an operation makes.</summary>
     private RsExpression CollectionPassed(IrExpr collection, bool mutable) {
       if (this.IsSharedCollection(collection.Type))
         return this.SharedCollectionValue(collection);
+      // A collection the call makes or a call gives is a temporary the callee borrows for the statement.
+      if (collection is IrCollection or IrCall or IrMethodCall) {
+        var made = this.CollectionValue(collection);
+        // A list of its elements only read is borrowed as an array, not as a vector (clippy's useless_vec).
+        return new RsReference(mutable, !mutable && made is RsMacro { Bracketed: true } vector ? vector.Arguments[0] : this.Operand(made, 15)) { Type = collection.Type };
+      }
       if (collection is not IrLocalRef)
         return this.Refuse("a collection passed on that no variable holds");
 
       return this.CollectionArgument(collection, mutable);
     }
 
-    /// <summary>A collection where a variable or a result takes it: a new one, the result of a call, a choice of two new ones, or a variable moved for good.</summary>
+    /// <summary>A collection where a variable or a result takes it: a new one, the result of a call of a function or a method, a choice of two new ones, or a variable moved for good.</summary>
     private RsExpression CollectionValue(IrExpr value) => value switch {
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
-      IrCollection or IrCall => this.Expression(value),
+      IrCollection or IrCall or IrMethodCall => this.Expression(value),
       IrConditional conditional when IsNewCollection(conditional) => this.Expression(value),
       IrLocalRef { Local: var local } reference when !this._function.Parameters.Contains(local) && this.IsLastUse(reference) => new RsPath(this._locals[local]) { Type = value.Type },
       _ => this.Refuse("a collection held by two variables")
@@ -163,7 +173,7 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a collection is one no variable holds yet: made, returned by a call, or chosen among such.</summary>
     private static bool IsNewCollection(IrExpr value)
-      => value is IrCollection or IrCall || value is IrConditional conditional && IsNewCollection(conditional.WhenTrue) && IsNewCollection(conditional.WhenFalse);
+      => value is IrCollection or IrCall or IrMethodCall || value is IrConditional conditional && IsNewCollection(conditional.WhenTrue) && IsNewCollection(conditional.WhenFalse);
 
     /// <summary>
     /// Whether a variable is read for the last time here, so that the collection it holds can be moved:
@@ -196,17 +206,51 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// An element, key or value where a collection takes it: a string as a vector of its own, an object
-    /// as an <c>Rc</c> of its own, an array as a vector, a shared collection as its <c>Rc</c>, any other
-    /// value as it is.
+    /// as an <c>Rc</c> of its own, an array as a vector (<see cref="ListedArray"/>), a shared collection as its
+    /// <c>Rc</c>, any other value as it is.
     /// </summary>
     private RsExpression Entry(IrExpr value, IrType? collection = null) => value switch {
       IrLocalRef reference when this._settledEntries.Contains(reference.Local) => new RsPath(this._locals[reference.Local]) { Type = value.Type },
       { Type.IsString: true } => this.StringValue(value),
       { Type.IsObject: true } when !this.IsPlain(value.Type) => this.ObjectValue(value, collection is not null && this._nullness.ElementsMayBeNull(collection), collection?.Element ?? value.Type),
-      { Type.IsArray: true } => this.Vector(value, false),
+      { Type.IsArray: true } when collection is not null && this._arrayNulls.ElementsMayBeNull(collection) => this.NullableArray(value, false),
+      { Type.IsArray: true } => this.ListedArray(value),
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
       _ => this.Expression(value)
     };
+
+    /// <summary>
+    /// An array where a collection takes it, as a vector the collection owns: the variable's own where it is read for
+    /// the last time (#2497), otherwise a copy. A copy of a variable written afterwards is refused: in the source the
+    /// collection holds the array the writes reach.
+    /// </summary>
+    private RsExpression ListedArray(IrExpr value) {
+      if (value is not IrLocalRef reference)
+        return this.Vector(value, false);
+      if (!this._function.Parameters.Contains(reference.Local) && this.IsLastUse(reference))
+        return this.Vector(value, true);
+
+      return this.WrittenAfter(reference) ? this.Refuse("an array a collection holds written afterwards through its variable") : this.Vector(value, false);
+    }
+
+    /// <summary>
+    /// Whether an element of the array a variable names is stored or stepped after a reference to it, before the variable
+    /// is given another array or declared again. The variable itself, not an equal one: two blocks may each declare a
+    /// variable of one name and type.
+    /// </summary>
+    private bool WrittenAfter(IrLocalRef reference) {
+      var statements = ArrayOwnership.Statements(this._function.Body).ToList();
+      var at = statements.FindIndex(statement => IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => ReferenceEquals(node, reference)));
+      bool Names(IrExpr array) => array is IrLocalRef target && ReferenceEquals(target.Local, reference.Local);
+      foreach (var statement in statements.Skip(at + 1)) {
+        if (statement is IrAssign assign && ReferenceEquals(assign.Local, reference.Local) || statement is IrDeclare declare && ReferenceEquals(declare.Local, reference.Local))
+          return false;
+        if (statement is IrStore store && Names(store.Array) || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Names(stepped.Array)))
+          return true;
+      }
+
+      return false;
+    }
 
     /// <summary>A key where a helper compares it: borrowed, a string variable the function owns in place.</summary>
     private RsExpression Key(IrExpr key) => key is IrLocalRef { Type.IsString: true } local && !this.IsBorrowedString(local)
@@ -276,6 +320,16 @@ public static partial class RustEmitter {
       RsExpression Call(string method, params IReadOnlyList<RsExpression> rest) => new RsMethodCall(place, method, rest) { Type = type };
       RsExpression Count() => new RsMethodCall(place, "len", []);
       RsExpression Index(IrExpr index, string helper) => this.Helper(helper, IrType.U64, this.Expression(index), Count());
+      // A shared list is borrowed for a change before the arguments are evaluated: the position, which reads its length, is bound first (#2503).
+      RsExpression At(IrExpr index, string helper, Func<RsExpression, RsExpression> change) {
+        if (!this.IsSharedCollection(collection.Type))
+          return change(Index(index, helper));
+
+        var at = this.Temporary("at");
+        var bound = new RsLet(at, false, null, this.Helper(helper, IrType.U64, this.Expression(index), new RsMethodCall(this.CollectionPlace(collection), "len", [])));
+        return new RsBlockExpression(new RsBlock([bound], change(new RsPath(at) { Type = IrType.U64 }))) { Type = type };
+      }
+
       switch (operation.Op) {
         case IrCollectionOp.ListCount:
           return this.Cast(Count(), IrType.I32);
@@ -288,21 +342,26 @@ public static partial class RustEmitter {
         case IrCollectionOp.ListAdd:
           return Call("push", this.Entry(arguments[1], collection.Type));
         case IrCollectionOp.ListInsert:
-          return Call("insert", Index(arguments[1], "ply_list_insert_index"), this.Entry(arguments[2], collection.Type));
+          return At(arguments[1], "ply_list_insert_index", at => Call("insert", at, this.Entry(arguments[2], collection.Type)));
         case IrCollectionOp.ListRemoveAt:
-          return Call("remove", Index(arguments[1], "ply_list_index"));
+          return At(arguments[1], "ply_list_index", at => Call("remove", at));
         case IrCollectionOp.ListRemoveLast:
           return Call("pop");
         case IrCollectionOp.ListClear or IrCollectionOp.MapClear or IrCollectionOp.SetClear:
           return Call("clear");
-        case IrCollectionOp.ListContains when element.IsFloat:
+        case IrCollectionOp.ListIncludesSameValueZero when element.IsObject && (this.IsPlain(element) || element.ClassType is { IsRecord: true }):
+          // JavaScript's includes finds an object by its identity, which a value of a struct or a record has none of.
+          return this.Refuse("the identity of a value object a list searches for");
+        // JavaScript's includes is SameValueZero, the equality .NET's Contains has: a NaN finds a NaN, -0 finds 0, an object itself.
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero when element.IsFloat:
           return new RsMethodCall(new RsMethodCall(place, "iter", []), "any", [this.SameValue(element, arguments[1])]) { Type = IrType.Bool };
-        case IrCollectionOp.ListContains when element.IsObject && !this.IsPlain(element):
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero when element.IsObject && !this.IsPlain(element):
           return new RsMethodCall(new RsMethodCall(place, "iter", []), "any", [this.SameObjectAs(element, collection.Type, arguments[1])]) { Type = IrType.Bool };
-        case IrCollectionOp.ListContains:
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero:
           return Call("contains", this.Key(arguments[1]));
-        case IrCollectionOp.ListIndexOfEquals: {
-          var found = new RsMethodCall(new RsMethodCall(place, "iter", []), "position", [element.IsFloat ? this.SameValue(element, arguments[1])
+        case IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict: {
+          // JavaScript's indexOf compares with ==, Rust's == of a float: a NaN is not found, -0 is 0.
+          var found = new RsMethodCall(new RsMethodCall(place, "iter", []), "position", [element.IsFloat && operation.Op == IrCollectionOp.ListIndexOfEquals ? this.SameValue(element, arguments[1])
             : element.IsObject && !this.IsPlain(element) ? this.SameObjectAs(element, collection.Type, arguments[1])
             : new RsClosure(false, [new RsParameter("element", "")], this.Binary(new RsPath("element"), "==", this.Key(arguments[1]), IrType.Bool))]);
           return new RsMethodCall(found, "map_or", [Literal(new IrConst(IrType.I32, -1)), new RsClosure(false, [new RsParameter("at", "")], new RsCast(new RsPath("at"), "i32"))]) { Type = IrType.I32 };
@@ -398,9 +457,7 @@ public static partial class RustEmitter {
         return;
       }
 
-      RsExpression place = new RsPath(this._locals[local]) { Type = collection.Type };
-      if (this.IsSharedCollection(collection.Type))
-        place = new RsMethodCall(place, "borrow", []) { Type = collection.Type };
+      RsExpression place = this.IsSharedCollection(collection.Type) ? this.SharedVector(collection, false) : new RsPath(this._locals[local]) { Type = collection.Type };
       var iterated = (RsExpression)new RsMethodCall(place, "iter", []);
       if (!collection.Type.IsList)
         iterated = new RsMethodCall(iterated, "flatten", []);

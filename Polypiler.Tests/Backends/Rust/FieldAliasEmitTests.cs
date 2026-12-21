@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Rust;
@@ -8,7 +9,8 @@ namespace Polypiler.Tests.Backends.Rust;
 /// <summary>
 /// A variable that names the array a field of an object holds, <c>var s = this._s;</c>, as Rust writes
 /// it: the field's cell borrowed for as long as the variable lives, which is sound only where nothing
-/// else in the function touches the field after it - otherwise refused by name.
+/// else in the function touches the field after it; where something does but never gives the field another
+/// array, the variable is the field, borrowed where each use stands (#2478) - otherwise refused by name.
 /// </summary>
 [TestFixture]
 public sealed class FieldAliasEmitTests {
@@ -44,6 +46,47 @@ public sealed class FieldAliasEmitTests {
   }
 
   [Test]
+  public void AliasOfAFieldThatMayBeNull_HoldsTheGuardOfItsOption() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", "public sealed class N { private int[] _s; public void Set(int n) { _s = n == 0 ? null : new int[n]; } "
+      + "public int G() { var s = this._s; s[0] = 3; return s[0]; } public int R() { var s = this._s; return s[1]; } } "
+      + "public static class S { public static int F(int n) { var h = new N(); var g = h; g.Set(n); return g.G() + h.R(); } }")));
+    Assert.That(text, Does.Contain("let mut s = self.s.borrow_mut();\n        ply_non_null_mut(&mut s)[0] = 3;"));
+    Assert.That(text, Does.Contain("let s = self.s.borrow();\n        ply_non_null(&s)[1]"));
+  }
+
+  [Test]
+  public void GuardOfAFieldThatMayBeNull_GivenWhereNullIsTaken_IsTheOptionBorrowed() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", "public sealed class N { private int[] _s; public void Set(int n) { _s = n == 0 ? null : new int[n]; } "
+      + "public int T() { var s = this._s; return First(s) + First(s); } static int First(int[] a) => a == null ? -1 : a.Length; } "
+      + "public static class S { public static int F(int n) { var h = new N(); var g = h; g.Set(n); return g.T() + h.T(); } }")));
+    Assert.That(text, Does.Contain("let s = self.s.borrow();\n        N::first(s.as_deref()).wrapping_add(N::first(s.as_deref()))"));
+  }
+
+  [Test]
+  public void GuardOfAFieldThatMayBeNull_LentAsAnArray_IsCheckedWhereItIsLent() {
+    var module = JavaScriptFrontend.Import("guard.mjs", """
+      class N {
+        /** @param {number} n */
+        constructor(n) { /** @type {uint8[]|null} */ this.k = n == 0 ? null : [1, 2, 3, 4]; /** @type {number} */ this.c = 0; }
+        /** @returns {number} */
+        r() { const s = this.k; this.c = this.c + 1; const t = s.slice(1, 3); return t[0] + s.length + this.c; }
+      }
+      /** @param {number} n @returns {number} */
+      export function f(n) { const a = new N(n); const b = a; b.r(); return a.r(); }
+      """).Module!;
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("let s = self.k.borrow();"));
+    Assert.That(text, Does.Contain("ply_view(\n            ply_non_null(&s).as_slice(),"));
+  }
+
+  [Test]
+  public void GuardOfAFieldThatMayBeNull_GivenAway_IsRefused()
+    => Assert.That(RustCrates.Check(PrototypeFixture.Import("Snippet.cs", "public sealed class N { private int[] _s; private int[] _t; public void Set(int n) { _s = n == 0 ? null : new int[n]; } "
+      + "public int T() { var s = this._s; _t = s; return _t == null ? 0 : 1; } } "
+      + "public static class S { public static int F(int n) { var h = new N(); var g = h; g.Set(n); return g.T() + h.T(); } }")).Select(problem => problem.Message),
+      Has.Some.Contain("'a variable that names a field's array given away as a whole'"));
+
+  [Test]
   public void FieldWrittenBeforeTheAlias_IsAllowed() {
     var text = Emitted("public int G() { this._k = 2; var s = this._s; return s[0] + _k; }");
     Assert.That(text, Does.Contain("let s = self.s.borrow();"));
@@ -63,12 +106,30 @@ public sealed class FieldAliasEmitTests {
     => Assert.That(Problems("public int G() { var s = this._s; s[0] = 1; return Other(this) + s[0]; } static int Other(H h) => h._k;", Single),
       Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
 
-  [TestCase("public int G() { var s = this._s; s[0] = 1; return _s[0]; }")]
-  [TestCase("public int G() { var s = this._s; s[0] = 1; return Read(); } int Read() => _s[0];")]
   [TestCase("public int G() { var s = this._s; s = new int[2]; return s[0]; }")]
   [TestCase("public int G() => Give()[0]; int[] Give() { var s = this._s; return s; }", "'a variable that names a field's array given away as a whole'")]
   public void FieldTouchedWhileTheAliasLives_IsRefused(string members, string construct = "'a variable that names a field's array where the function touches the field otherwise while it lives'")
     => Assert.That(Problems(members), Has.Some.Contain(construct));
+
+  /// <summary>
+  /// The field touched otherwise while the alias lives, but never given another array there (#2478): the alias is the field,
+  /// its cell borrowed where each use stands.
+  /// </summary>
+  [TestCase("public int G() { var s = this._s; s[0] = 1; return _s[0]; }", "    pub fn g(&self) -> i32 {\n        self.s.borrow_mut()[0] = 1;\n        self.s.borrow()[0]\n    }")]
+  [TestCase("public int G() { var s = this._s; s[0] = 1; return Read(); } int Read() => _s[0];", "    pub fn g(&self) -> i32 {\n        self.s.borrow_mut()[0] = 1;\n        self.read()\n    }")]
+  [TestCase("public int G() { var s = this._s; s[1] = Peek() + 1; s[2] = s[1] * 2; return s[2]; } int Peek() => _s[3] + _k;",
+    "        let value = self.peek().wrapping_add(1);\n        self.s.borrow_mut()[1] = value;")]
+  public void FieldTouchedWhileTheAliasLives_IsReadAsTheFieldWhereItStands(string members, string expected) {
+    Assert.That(Problems(members), Is.Empty);
+    Assert.That(Emitted(members), Does.Contain(expected));
+  }
+
+  /// <summary>The field given another array while the alias lives, by the function or by what it calls (#2478): the alias would keep the old one.</summary>
+  [TestCase("public int G() { var s = this._s; Reset(); return s[0]; } void Reset() { _s = new int[2]; }")]
+  [TestCase("public int G() { var s = this._s; _s = new int[2]; return s[0] + _s[0]; }")]
+  public void FieldGivenAnotherArrayWhileTheAliasLives_IsRefused(string members)
+    => Assert.That(RustCrates.Check(PrototypeFixture.Import("Snippet.cs", "public sealed class H { private int[] _s = new int[4]; private int _k; " + members + Shared)).Select(problem => problem.Message),
+      Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
 
   /// <summary>The borrow of a plain struct's field ends at the alias's last read: the field touched after it is no conflict.</summary>
   [TestCase("public int G() { var s = this._s; s[0] = 1; return _s[0]; }", "let s = &mut self.s;")]
