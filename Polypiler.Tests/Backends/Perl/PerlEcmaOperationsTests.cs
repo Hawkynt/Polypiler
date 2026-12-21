@@ -309,6 +309,7 @@ public sealed class PerlEcmaOperationsTests {
       Function("mul", IrType.U32, [a, b], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [Bin(IrBinaryOp.Multiply, R(a), R(b))]))),
       Function("add", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
       Function("minus", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), R(b)))),
+      Function("nested", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(a), R(b)), R(a)))),
       Function("wide", IrType.F64, [u], new IrReturn(new IrConvert(IrType.F64, R(u), IrConversion.Wrap))),
       Function("square", IrType.F64, [x], new IrReturn(Bin(IrBinaryOp.Multiply, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, R(x), IrConversion.Wrap)))),
       Function("bounded", IrType.F64, [x], new IrReturn(Bin(IrBinaryOp.Multiply,
@@ -319,7 +320,10 @@ public sealed class PerlEcmaOperationsTests {
     ]);
     Assert.That(PerlEmitter.Check(module), Is.Empty);
     var source = Emit(module);
-    Assert.That(source, Does.Contain("my $_f = "));
+    var add = source[source.IndexOf("sub add", StringComparison.Ordinal)..];
+    Assert.That(add[..add.IndexOf("\n}", StringComparison.Ordinal)], Does.Contain("unpack('d', pack('d', ($a_ + $b_)))").And.Not.Contain("$_f"), "plain operands, the sum again");
+    var nested = source[source.IndexOf("sub nested", StringComparison.Ordinal)..];
+    Assert.That(nested[..nested.IndexOf("\n}", StringComparison.Ordinal)], Does.Contain("my $_f = "), "an operand that is computed, held once");
     var square = source[source.IndexOf("sub square", StringComparison.Ordinal)..];
     Assert.That(square[..square.IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("pack"), "a product of bytes is exact");
     var bounded = source[source.IndexOf("sub bounded", StringComparison.Ordinal)..];
@@ -331,6 +335,8 @@ public sealed class PerlEcmaOperationsTests {
       is(Floats::add(9007199254740992, 1), 9007199254740992, '2^53 + 1');
       is(Floats::minus(-9007199254740992, 1), -9007199254740992, '-2^53 - 1');
       is(Floats::add(0.5, 0.25), 0.75, 'fractions');
+      is(Floats::nested(1, 9007199254740992), 9007199254740992, 'a computed operand beyond 2^53');
+      is(Floats::nested(2, 3), 8, 'a computed operand');
       is(Floats::wide(1152921504606846977), 1152921504606846976, '2^60 + 1 converted');
       is(Floats::wide(5), 5, 'a small integer converted');
       is(Floats::square(255), 65025, 'bytes');
@@ -467,6 +473,167 @@ public sealed class PerlEcmaOperationsTests {
       plain(Bigs::from_f64(-2.5), '-2', 'a float in 64 bits');
       plain(Bigs::from_f64(1e19), '10000000000000000000', 'a float below 2^64');
       big(Bigs::from_f64(1e20), '100000000000000000000', 'a float beyond');
+      """);
+  }
+
+  /// <summary>
+  /// The remainder of doubles by a finite constant other than zero is C's fmod, written directly; by
+  /// zero or by a variable the helper decides. The results are node's of the same operations.
+  /// </summary>
+  [Test]
+  public void FloatRemainderByAConstant_IsFmod_AsNodeComputesIt() {
+    var a = L("a", IrType.F64);
+    var b = L("b", IrType.F64);
+    var module = new IrModule("Rems", [
+      Function("mod17", IrType.F64, [a], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), F64(17)))),
+      Function("modHalf", IrType.F64, [a], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), F64(2.5)))),
+      Function("modZero", IrType.F64, [a], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), F64(0)))),
+      Function("modBy", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), R(b))))
+    ]);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("POSIX::fmod($a_, 17.0)").And.Contain("_ply_frem_f64($a_, 0.0)").And.Contain("_ply_frem_f64($a_, $b_)"));
+    RunPerl(source, "Rems", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      is(Rems::mod17(-5.5), -5.5, 'a dividend below the divisor');
+      is(Rems::mod17(40), 6, 'a whole remainder');
+      is(Rems::mod17(-40), -6, 'the sign of the dividend');
+      is(Rems::mod17(1e300), 6, 'a large dividend');
+      is(Rems::mod_half(17.5), 0, 'a fractional divisor');
+      die "infinity\n" unless Rems::mod17(9**9**9) != Rems::mod17(9**9**9);
+      die "negative zero\n" unless unpack('H*', pack('d>', Rems::mod17(-1e-300 * 1e-300))) eq '8000000000000000';
+      die "by zero\n" unless Rems::mod_zero(5) != Rems::mod_zero(5);
+      is(Rems::mod_by(40, 17), 6, 'a variable divisor');
+      """);
+  }
+
+  /// <summary>
+  /// An element of an array or a list read at an index that are a variable, a field of the receiver
+  /// or a constant is checked and read in one expression, without the lexicals of a <c>do</c> block;
+  /// any other operand is held once as before. Both trap alike outside the bounds.
+  /// </summary>
+  [Test]
+  public void ElementsOfPlainOperands_AreReadInOneExpression() {
+    var arr = L("arr", IrType.Array(IrType.I32));
+    var list = L("list", IrType.List(IrType.I32));
+    var i = L("i", IrType.I32);
+    var next = Bin(IrBinaryOp.Add, R(i), I(1));
+    var module = new IrModule("Elements", [
+      Function("at", IrType.I32, [arr, i], new IrReturn(new IrArrayLoad(R(arr), R(i)))),
+      Function("third", IrType.I32, [arr], new IrReturn(new IrArrayLoad(R(arr), I(2)))),
+      Function("atNext", IrType.I32, [arr, i], new IrReturn(new IrArrayLoad(R(arr), next))),
+      Function("item", IrType.I32, [list, i], new IrReturn(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [R(list), R(i)]))),
+      Function("itemNext", IrType.I32, [list, i], new IrReturn(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [R(list), next])))
+    ]);
+    var source = Emit(module);
+    string Body(string name) {
+      var body = source[source.IndexOf($"sub {name} ", StringComparison.Ordinal)..];
+      return body[..body.IndexOf("\n}", StringComparison.Ordinal)];
+    }
+    Assert.That(Body("at"), Does.Contain("? $arr->[$i] : die").And.Not.Contain("do {"));
+    Assert.That(Body("third"), Does.Contain("? $arr->[2] : die").And.Not.Contain("do {"));
+    Assert.That(Body("item"), Does.Contain("? $list->[$i] : die").And.Not.Contain("do {"));
+    Assert.That(Body("at_next"), Does.Contain("do {"));
+    Assert.That(Body("item_next"), Does.Contain("do {"));
+    RunPerl(source, "Elements", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub dies { my ($code, $want, $what) = @_; eval { $code->(); 1 } and die "$what: no error\n"; die "$what: $@" unless $@ eq $want; }
+      is(Elements::at([5, 6, 7], 1), 6, 'an element');
+      is(Elements::at([5, 6, 7], 2), 7, 'the last element');
+      dies(sub { Elements::at([5, 6, 7], 3) }, "IndexOutOfRange: index 3\n", 'just past the end');
+      dies(sub { Elements::at([5, 6, 7], -1) }, "IndexOutOfRange: index -1\n", 'a negative index');
+      is(Elements::third([1, 2, 3]), 3, 'a constant index');
+      dies(sub { Elements::third([1, 2]) }, "IndexOutOfRange: index 2\n", 'a constant index past the end');
+      is(Elements::at_next([1, 2], 0), 2, 'a computed index');
+      is(Elements::item([4, 5], 1), 5, 'an item');
+      dies(sub { Elements::item([4], -1) }, "ContractViolation: index -1\n", 'an item before the start');
+      dies(sub { Elements::item_next([4], 0) }, "ContractViolation: index 1\n", 'a computed index past the end');
+      """);
+  }
+
+  /// <summary>
+  /// A function that only wraps an operator of the arbitrary-precision integer is replaced by the
+  /// operator at its calls (mixmax's <c>OpCodes.AndN(OpCodes.MulN(a, b), mask)</c>), and a sum, a
+  /// difference or a product masked with <c>2^k - 1</c> is computed natively modulo 2^64 where both
+  /// operands are plain. A function that reads a parameter twice, out of order or traps stays a call.
+  /// </summary>
+  [Test]
+  public void BigIntWrappers_AreInlined_AndMaskedArithmeticWrapsNatively() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var t = L("t", IrType.BigInt);
+    var x = L("x", IrType.I32);
+    var y = L("y", IrType.I32);
+    var d = L("d", IrType.F64);
+    IrExpr Call(string name, params IrExpr[] arguments) => new IrCall(name, IrType.BigInt, arguments);
+    IrFunction Wrapper(string name, IrExpr body) => Function(name, false, IrType.BigInt, [a, b], new IrReturn(body));
+    var mask64 = new IrBigConst(ulong.MaxValue);
+    var module = new IrModule("Wraps", [
+      Wrapper("andN", Bin(IrBinaryOp.And, R(a), R(b))),
+      Wrapper("mulN", Bin(IrBinaryOp.Multiply, R(a), R(b))),
+      Wrapper("addN", Bin(IrBinaryOp.Add, R(a), R(b))),
+      Wrapper("subN", Bin(IrBinaryOp.Subtract, R(a), R(b))),
+      Wrapper("swapped", Bin(IrBinaryOp.Subtract, R(b), R(a))),
+      Wrapper("quotient", Bin(IrBinaryOp.Divide, R(a), R(b))),
+      Function("twice", false, IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), R(a)))),
+      Function("low8", false, IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.And, R(a), new IrBigConst(255)))),
+      Function("nothing", false, IrType.Void, [], new IrReturn(null)),
+      Function("noted", false, IrType.BigInt, [a], new IrDeclare(t, R(a)), new IrReturn(R(t))),
+      Function("small", false, IrType.I32, [x, y], new IrReturn(Bin(IrBinaryOp.And, R(x), R(y)))),
+      Function("plus32", false, IrType.U32, [x, y], new IrReturn(new IrConvert(IrType.U32, Bin(IrBinaryOp.Add, R(x), R(y)), IrConversion.Wrap))),
+      Function("shift32", false, IrType.I32, [x, y], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(x), R(y)))),
+      Function("sum", false, IrType.I32, [x, y], new IrReturn(Bin(IrBinaryOp.AddChecked, R(x), R(y)))),
+      Function("narrow", false, IrType.I8, [x], new IrReturn(new IrConvert(IrType.I8, R(x), IrConversion.Trap))),
+      Function("half", false, IrType.F64, [d], new IrReturn(Bin(IrBinaryOp.Add, R(d), F64(0.5)))),
+      Function("words", IrType.U32, [x, y], new IrReturn(new IrCall("plus32", IrType.U32, [new IrCall("shift32", IrType.I32, [R(x), I(31)]), R(y)]))),
+      Function("kept", IrType.F64, [x, y, d], new IrReturn(Bin(IrBinaryOp.Add,
+        new IrConvert(IrType.F64, Bin(IrBinaryOp.Add, new IrCall("sum", IrType.I32, [R(x), R(y)]), new IrConvert(IrType.I32, new IrCall("narrow", IrType.I8, [R(x)]), IrConversion.Wrap)), IrConversion.Wrap),
+        new IrCall("half", IrType.F64, [R(d)])))),
+      Function("low", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Call("low8", Call("mulN", R(a), R(b))), Call("low8", R(a))))),
+      Function("zero", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), new IrBigConst(0)))),
+      Function("rest", IrType.I32, [x, y], new IrExprStmt(new IrCall("nothing", IrType.Void, [])), new IrReturn(Bin(IrBinaryOp.Add, new IrCall("small", IrType.I32, [R(x), R(y)]), new IrConvert(IrType.I32, Call("noted", new IrBigConst(5)), IrConversion.Wrap)))),
+      Function("mul64", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), mask64))),
+      Function("sub64", IrType.BigInt, [a, b], new IrReturn(Call("andN", mask64, Call("subN", R(a), R(b))))),
+      Function("add32", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("addN", R(a), R(b)), new IrBigConst(uint.MaxValue)))),
+      Function("odd", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), new IrBigConst(6)))),
+      Function("wide", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), new IrBigConst(System.Numerics.BigInteger.Pow(2, 65) - 1)))),
+      Function("byMask", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(a)), R(b)))),
+      Function("others", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, Call("swapped", R(a), R(b)), Call("quotient", R(a), R(b))), Call("twice", R(a)))))
+    ]);
+    var source = Legalized(module);
+    var others = source[source.IndexOf("sub others", StringComparison.Ordinal)..];
+    others = others[..others.IndexOf("\n}", StringComparison.Ordinal)];
+    Assert.That(others, Does.Contain("_swapped(").And.Contain("_quotient(").And.Contain("_twice("), "no wrappers");
+    string Body(string name) {
+      var body = source[source.IndexOf($"sub {name} ", StringComparison.Ordinal)..];
+      return body[..body.IndexOf("\n}", StringComparison.Ordinal)];
+    }
+    Assert.That(Body("words"), Does.Not.Contain("_plus32(").And.Not.Contain("_shift32("), "integer wrappers");
+    Assert.That(Body("rest"), Does.Not.Contain("_small("), "an integer wrapper");
+    Assert.That(Body("kept"), Does.Contain("_sum(").And.Contain("_narrow(").And.Contain("_half("), "a trap or a float");
+    Assert.That(source, Does.Not.Contain("_and_n($").And.Contain("_ply_bi_wrap_mul(").And.Contain("_ply_bi_wrap_sub(").And.Contain("_ply_bi_wrap_add("));
+    var wide = source[source.IndexOf("sub wide", StringComparison.Ordinal)..];
+    Assert.That(wide[..wide.IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("_ply_bi_wrap"), "a mask beyond 64 bits");
+    RunPerl(source, "Wraps", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      is(Wraps::mul64(13787848793156543929, 10723151780598845931), '4815724677941504467', 'a product of 64-bit words');
+      is(Wraps::mul64(18446744073709551615, 18446744073709551615), '1', 'the largest words');
+      is(Wraps::mul64(9223372036854775808, 2), '0', '2^63 doubled');
+      is(Wraps::mul64(-1, 3), '18446744073709551613', 'a negative operand');
+      is(Wraps::mul64(B('1180591620717411303427'), 5), '15', 'an operand beyond 64 bits');
+      is(Wraps::sub64(0, 1), '18446744073709551615', 'a difference below zero');
+      is(Wraps::add32(4294967295, 1), '0', 'a sum masked to 32 bits');
+      is(Wraps::add32(18446744073709551615, 18446744073709551615), '4294967294', 'the largest words masked to 32 bits');
+      is(Wraps::odd(3, 5), '6', 'a mask of other bits');
+      is(Wraps::wide(18446744073709551615, 2), '36893488147419103230', 'a mask beyond 64 bits');
+      is(Wraps::by_mask(3, 4294967295), '9', 'a mask that is a variable');
+      is(Wraps::others(7, 2), '47', 'the calls that stay');
+      is(Wraps::low(255, 3), '508', 'a wrapper with a constant');
+      is(Wraps::zero(255, 3), '0', 'a mask of no bits');
+      is(Wraps::rest(6, 3), '7', 'functions of other forms');
+      is(Wraps::words(1, 5), '2147483653', 'a shift and a wrapping sum of integers');
+      is(Wraps::words(3, -1), '2147483647', 'a sum that wraps');
+      is(Wraps::kept(3, 4, 0.25), '10.75', 'calls that stay');
       """);
   }
 

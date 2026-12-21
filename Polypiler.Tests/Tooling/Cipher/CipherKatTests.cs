@@ -396,6 +396,9 @@ public sealed class CipherKatTests {
     var (exitCode, output, error) = this.Run(runner, "kat", "--all", "--require", "csharp", "--jobs", "2");
     Assert.That(exitCode, Is.EqualTo(Program.Failure));
     Assert.That(output, Does.Contain("checksum/a.js: 1 / 1 KATs checkable; csharp 1 / 1 pass; rust translated; the tests cannot reach the translation: ").And.Contain("hash/b.js: 1 / 1 KATs checkable; csharp refused: PLY1102: no"));
+    var line = output.Split('\n').First(text => text.StartsWith("checksum/a.js", StringComparison.Ordinal));
+    Assert.That(line, Does.Contain("; python ").And.Contain("; perl "), "every target by default");
+    Assert.That(line.IndexOf("; python ", StringComparison.Ordinal), Is.LessThan(line.IndexOf("; perl ", StringComparison.Ordinal)));
     Assert.That(error.Trim(), Is.EqualTo($"{Program.Name}: hash/b.js does not pass every checked KAT on csharp"));
     Assert.That(runner.Calls[0].Take(2), Is.EqualTo(new[] { "dotnet", Path.Combine(this._root, "Polypiler.Cli", "bin", "Release", "net10.0", "polypiler.dll") }));
   }

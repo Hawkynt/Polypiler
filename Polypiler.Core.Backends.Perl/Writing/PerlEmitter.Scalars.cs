@@ -140,6 +140,9 @@ public static partial class PerlEmitter {
     }
 
     private string EmitBinary(IrBinary binary) {
+      if (this.TryEmitWrapped(binary) is { } wrapped)
+        return wrapped;
+
       var left = this.EmitExpr(binary.Left);
       var right = this.EmitExpr(binary.Right);
 
@@ -154,9 +157,13 @@ public static partial class PerlEmitter {
       var type = binary.Type.Integral;
       if (type.IsFloat) {
         var value = this.EmitFloatBinary(binary.Op, type, left, right);
-        return type.Representation == IrType.F64 && binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply && this.FloatBound(binary) > ExactIntegers
-          ? $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}"
-          : value;
+        if (type.Representation != IrType.F64 || binary.Op is not (IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) || this.FloatBound(binary) <= ExactIntegers)
+          return value;
+
+        // Of plain operands the sum is computed again rather than held in a lexical of a do block, which costs more.
+        return IsPlainNumber(left) && IsPlainNumber(right)
+          ? $"({value} > 9007199254740992 || {value} < -9007199254740992 ? {ToDouble(value)} : {value})"
+          : $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}";
       }
 
       if (type.IsBigInt)
@@ -204,6 +211,13 @@ public static partial class PerlEmitter {
     }
 
     private string EmitFloatRemainder(IrType type, string left, string right) {
+      // By a finite constant other than zero C's fmod is the remainder of IEEE 754 and JavaScript as it
+      // stands: a NaN of a NaN or an infinity, the dividend's sign on a zero - no call of the helper needed.
+      if (this._profile.HasC99Posix && IsPlainNumber(right) && !right.StartsWith('$') && double.Parse(right, CultureInfo.InvariantCulture) != 0) {
+        this._usesPosix = true;
+        return this.RoundFloat(type, $"POSIX::fmod({left}, {right})");
+      }
+
       var helper = this._profile.HasC99Posix ? PerlHelpers.FloatRemainder : PerlHelpers.FloatRemainder56;
       return this.RoundFloat(type, $"{this.HelperCall(helper)}({left}, {right})");
     }
@@ -235,6 +249,12 @@ public static partial class PerlEmitter {
       IrConditional choice => Math.Max(this.FloatBound(choice.WhenTrue), this.FloatBound(choice.WhenFalse)),
       _ => double.PositiveInfinity
     };
+
+    /// <summary>Whether the Perl text of a number reads a variable or is a non-negative constant, which an expression repeats as cheaply as it reads a lexical.</summary>
+    private static bool IsPlainNumber(string text) => PlainNumber().IsMatch(text);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\$\w+|\d+(\.\d+)?)$")]
+    private static partial System.Text.RegularExpressions.Regex PlainNumber();
 
     /// <summary>The largest magnitude of an integer: its range where the analysis knows it, else its type's.</summary>
     private double IntegerBound(IrExpr expression) {

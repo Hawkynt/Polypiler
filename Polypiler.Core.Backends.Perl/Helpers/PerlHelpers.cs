@@ -60,6 +60,9 @@ internal static class PerlHelpers {
   public const string BigNot = "_ply_bi_not";
   public const string BigText = "_ply_bi_str";
   public const string BigToFloat = "_ply_bi_to_f64";
+  public const string BigWrapAdd = "_ply_bi_wrap_add";
+  public const string BigWrapSubtract = "_ply_bi_wrap_sub";
+  public const string BigWrapMultiply = "_ply_bi_wrap_mul";
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
@@ -73,6 +76,7 @@ internal static class PerlHelpers {
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
+    BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform
   ];
 
@@ -559,6 +563,36 @@ internal static class PerlHelpers {
           return _ply_bi_norm(Math::BigInt->new($left) - $right);
       }
       """,
+    [BigWrapAdd] = """
+      sub _ply_bi_wrap_add {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left + $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_add($left, $right), $mask);
+      }
+      """,
+    [BigWrapSubtract] = """
+      sub _ply_bi_wrap_sub {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left - $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_sub($left, $right), $mask);
+      }
+      """,
+    [BigWrapMultiply] = """
+      sub _ply_bi_wrap_mul {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left * $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_mul($left, $right), $mask);
+      }
+      """,
     [BigMultiply] = """
       sub _ply_bi_mul {
           my ($left, $right) = @_;
@@ -711,13 +745,32 @@ internal static class PerlHelpers {
           return 'NaN' if $v != $v;
           return ($v < 0 ? '-Infinity' : 'Infinity') if $v == 9**9**9 || $v == -9**9**9;
           return (($dotnet && _ply_signbit($v)) ? '-0' : '0') if $v == 0;
-          my $s = sprintf($is_f32 ? '%.7g' : '%.15g', $v);
-          if ($dotnet) {
-              $s =~ s/e/E/;
-          } else {
-              $s =~ s/e([+-])0+(\d)/e$1$2/;
+          if ($dotnet || $is_f32) {
+              my $s = sprintf($is_f32 ? '%.7g' : '%.15g', $v);
+              if ($dotnet) {
+                  $s =~ s/e/E/;
+              } else {
+                  $s =~ s/e([+-])0+(\d)/e$1$2/;
+              }
+              return $s;
           }
-          return $s;
+          # ECMA-262 Number::toString: the shortest digits that read back as the same double. Fifteen
+          # digits read back whenever fewer do (DBL_DIG), except below the normal range.
+          my $sign = $v < 0 ? '-' : '';
+          my $a = abs($v);
+          my $m;
+          for my $p (($a < 2.2250738585072014e-308 ? 0 : 14) .. 16) {
+              $m = sprintf('%.*e', $p, $a);
+              last if $m == $a;
+          }
+          my ($lead, $rest, $e) = $m =~ /^(\d)\.?(\d*)e([-+]\d+)$/;
+          my $digits = $lead . $rest;
+          $digits =~ s/0+$//;
+          my ($k, $n) = (length($digits), $e + 1);
+          return $sign . $digits . ('0' x ($n - $k)) if $k <= $n && $n <= 21;
+          return $sign . substr($digits, 0, $n) . '.' . substr($digits, $n) if 0 < $n && $n <= 21;
+          return $sign . '0.' . ('0' x -$n) . $digits if -6 < $n && $n <= 0;
+          return $sign . $lead . ($k > 1 ? '.' . substr($digits, 1) : '') . 'e' . ($n > 0 ? '+' : '-') . abs($n - 1);
       }
       """
   };
