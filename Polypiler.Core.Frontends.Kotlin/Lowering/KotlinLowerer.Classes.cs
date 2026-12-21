@@ -1004,7 +1004,7 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, at, $"'{member.Name}' is a val and cannot be reassigned");
 
     this.CheckAccess(member.PrivateSetter, member.Owner, member.Name + "'s setter", at);
-    var field = member.Field;
+    var field = member.Field!;
     return (member.Type, value => new IrFieldStore(target, field, value));
   }
 
