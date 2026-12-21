@@ -241,7 +241,7 @@ public sealed class JavaScriptInferenceTests {
 
   /// <summary>Test design 11: the BigInts of no bound that stay refused, each at its expression (#2383).</summary>
   [TestCase("return 2n * a;", "* on bigint and number")]
-  [TestCase("return 2n ** 3n;", "** on bigint and bigint")]
+  [TestCase("return 2n >>> 1n;", ">>> on bigint and bigint")]
   public void BigIntWithoutABound_OutsideTheSubset_IsRefused(string body, string named) {
     var refusal = Refusal($"export function f(a) {{ {body} }}");
     Assert.That((refusal.Code, refusal.Message), Is.EqualTo((JavaScriptFrontend.Unsupported, $"'{named}' is not supported yet")));
