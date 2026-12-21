@@ -15,7 +15,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// </summary>
 internal static class JsDoc {
 
-  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?<name>[^\s*]+)", RegexOptions.CultureInvariant);
+  // An optional parameter is [name] or [name=default] (#2525); the default the code gives, not the comment, is the one it gets.
+  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?:\[\s*(?<name>[^\s=\]]+)\s*(?:=[^\]]*)?\]|(?<name>[^\s*]+))", RegexOptions.CultureInvariant);
   private static readonly Regex _result = new(@"@returns?\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _type = new(@"@type\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _typedef = new(@"@typedef\s*\{(?<form>[^{}]*)\}\s*(?<name>[A-Za-z_$][\w$]*)", RegexOptions.CultureInvariant);
