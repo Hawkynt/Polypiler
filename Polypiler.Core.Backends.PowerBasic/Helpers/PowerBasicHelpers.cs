@@ -97,14 +97,15 @@ internal static class PowerBasicHelpers {
   /// <summary>The <c>QUAD</c> of a high and a low <c>DWORD</c>: the IR's <c>JoinWords</c>.</summary>
   public const string Join64 = "PlyJoin&&";
 
-  /// <summary>
-  /// A <c>QUAD</c> as it is: a parameter read through it becomes a value of its own, which PB-Compiler
-  /// (0d73acbe) can store, where it finds no cell for the parameter itself (Hawkynt/PB-Compiler#930).
-  /// </summary>
-  public const string Quad = "PlyQuad&&";
+  /// <summary>The <c>QUAD</c> of the bits of a <c>QWORD</c>: the IR's reinterpretation of a <c>u64</c> as an <c>i64</c>, where the dialect has the <c>QWORD</c>.</summary>
+  public const string AsQuad = "PlyAsQuad&&";
 
-  /// <summary>Whether a <c>DOUBLE</c> is a NaN, read from its bits: PB-Compiler compares a NaN as a number (Hawkynt/PB-Compiler#929).</summary>
+  /// <summary>The <c>QWORD</c> of the bits of a <c>QUAD</c>: the IR's reinterpretation of an <c>i64</c> as a <c>u64</c>, where the dialect has the <c>QWORD</c>.</summary>
+  public const string AsQword = "PlyAsQword";
+
+  /// <summary>Whether a <c>DOUBLE</c> is a NaN, read from its bits: PowerBASIC compares a NaN as a number.</summary>
   public const string IsNaN = "PlyIsNaN%";
+
 
   /// <summary>Whether a <c>DOUBLE</c> is an infinity, read from its bits.</summary>
   public const string IsInfinity = "PlyIsInf%";
@@ -279,7 +280,7 @@ internal static class PowerBasicHelpers {
     END FUNCTION
 
     FUNCTION PlySat#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
-      IF x <> x THEN
+      IF PlyIsNaN%(x) THEN
         PlySat# = 0
       ELSEIF x <= lowest THEN
         PlySat# = lowest
@@ -292,8 +293,11 @@ internal static class PowerBasicHelpers {
 
     FUNCTION PlyChkF#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
       LOCAL t AS DOUBLE
+      IF PlyIsNaN%(x) THEN
+        ERROR 6
+      END IF
       t = FIX(x)
-      IF x <> x OR t < lowest OR t > highest THEN
+      IF t < lowest OR t > highest THEN
         ERROR 6
       END IF
       PlyChkF# = t
@@ -346,10 +350,6 @@ internal static class PowerBasicHelpers {
       PlyLo??? = d
     END FUNCTION
 
-    FUNCTION PlyQuad&&(BYVAL q AS QUAD)
-      PlyQuad&& = q
-    END FUNCTION
-
     FUNCTION PlyJoin&&(BYVAL h AS DWORD, BYVAL l AS DWORD)
       LOCAL e AS EXT, q AS QUAD
       e = h * 4294967296## + l
@@ -362,8 +362,39 @@ internal static class PowerBasicHelpers {
     """;
 
   /// <summary>
+  /// The bits of one 64-bit type as the other, for the dialect with the <c>QWORD</c>. An assignment
+  /// between the two converts the value, which a value outside the target's range does not survive,
+  /// so a value past it is moved by 2^63 twice, each step within both ranges: a <c>QWORD</c> above
+  /// the largest <c>QUAD</c> loses 2^63 as a <c>QWORD</c> and again as a <c>QUAD</c>, a negative
+  /// <c>QUAD</c> gains it as a <c>QUAD</c> and again as a <c>QWORD</c>.
+  /// </summary>
+  private const string QwordSource = """
+    FUNCTION PlyAsQuad&&(BYVAL q AS QWORD)
+      LOCAL r AS QUAD
+      IF q > 9223372036854775807 THEN
+        r = q - 9223372036854775808
+        r = r - 9223372036854775807&& - 1
+      ELSE
+        r = q
+      END IF
+      PlyAsQuad&& = r
+    END FUNCTION
+
+    FUNCTION PlyAsQword(BYVAL q AS QUAD) AS QWORD
+      LOCAL r AS QWORD
+      IF q < 0 THEN
+        r = q + 9223372036854775807&& + 1
+        r = r + 9223372036854775808
+      ELSE
+        r = q
+      END IF
+      PlyAsQword = r
+    END FUNCTION
+    """;
+
+  /// <summary>
   /// The floating-point helpers. A NaN, an infinity and a sign are read from the bytes <c>MKD$</c> gives,
-  /// since PB-Compiler compares a NaN as a number (Hawkynt/PB-Compiler#929). A rounding and a remainder
+  /// since PowerBASIC compares a NaN as a number. A rounding and a remainder
   /// compute in an <c>EXT</c>, which holds every <c>DOUBLE</c> exactly: the remainder subtracts the
   /// divisor scaled by powers of two from the largest down, each difference exact, as <c>fmod</c> does.
   /// </summary>
@@ -543,13 +574,13 @@ internal static class PowerBasicHelpers {
     """;
 
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + FloatSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
     MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
-    High64, Low64, Join64, Quad,
+    High64, Low64, Join64, AsQuad, AsQword,
     IsNaN, IsInfinity, IsNegative, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat, DoubleBits, BitsDouble
   ];
 
@@ -566,6 +597,7 @@ internal static class PowerBasicHelpers {
   /// <returns>Their names.</returns>
   public static IEnumerable<string> Needs(string name) => name switch {
     Multiply32 => [MultiplyU32],
+    Saturate or CheckFloat => [IsNaN],
     MinFloat or MaxFloat => [IsNaN, IsNegative],
     SignFloat or RoundEven or RoundAway => [IsNaN],
     RemainderFloat => [IsNaN, IsInfinity],

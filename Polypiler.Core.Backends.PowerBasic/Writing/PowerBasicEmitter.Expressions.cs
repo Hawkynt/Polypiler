@@ -95,6 +95,20 @@ public static partial class PowerBasicEmitter {
       return written;
     }
 
+    /// <summary>
+    /// A 64-bit value of one type where the other is wanted - a conversion between them, a <c>ulong</c>
+    /// whose halves the helpers read from a <c>QUAD</c>, a <c>ulong</c> of a table joined from them - as the
+    /// bits of that type: in a dialect with the <c>QWORD</c> through the helper that keeps them, because
+    /// an assignment between the two converts the value; otherwise the value itself, both types being a
+    /// <c>QUAD</c>.
+    /// </summary>
+    private PbExpression Reinterpreted(IrType from, IrType to, PbExpression value) {
+      if (!profile.CarriesQword || !from.IsLong || !to.IsLong || from.IsEnum || to.IsEnum || from.IsSigned == to.IsSigned)
+        return value;
+
+      return this.CallHelper(to.IsSigned ? PowerBasicHelpers.AsQuad : PowerBasicHelpers.AsQword, value);
+    }
+
     private PbExpression Expression(IrExpr expression) {
       switch (expression) {
         case IrConst constant:
@@ -147,7 +161,7 @@ public static partial class PowerBasicEmitter {
           return new PbName(this.LocalName(bind.Local));
         case IrInvoke { Callee: IrLambda { Parameters.Count: 0 } lambda, Arguments.Count: 0 } when IsInPlace(lambda):
           return this.InPlace(lambda);
-        case IrThrowExpression thrown when StorageOf(thrown.Type) is not null:
+        case IrThrowExpression thrown when this.StorageOf(thrown.Type) is not null:
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new PbString("") : this.Literal(thrown.Type, 0);
         default:
@@ -189,8 +203,15 @@ public static partial class PowerBasicEmitter {
         case IrTypeKind.U32:
           return new PbInteger((uint)value) { Suffix = (uint)value > int.MaxValue ? "???" : "" };
         case IrTypeKind.I64 or IrTypeKind.U64:
-          // A QUAD takes a LONG as it is; any other value is joined from its halves, which no decimal QUAD literal spells exactly.
-          return value is >= int.MinValue and <= int.MaxValue ? this.Literal(IrType.I32, value)
+          // A QUAD takes a LONG as it is and any other QUAD as a decimal QUAD literal. The smallest QUAD
+          // has none (its magnitude is no QUAD), and a ulong past it none either: those are joined from
+          // their halves, which a QWORD takes with every bit.
+          // Where the dialect has the QWORD, a ulong past the largest QUAD is its decimal QWORD literal.
+          if (type.Kind == IrTypeKind.U64 && value < 0 && profile.CarriesQword)
+            return new PbInteger(value) { Unsigned = true };
+          if (value is >= int.MinValue and <= int.MaxValue)
+            return this.Literal(IrType.I32, value);
+          return value != long.MinValue && (type.Kind == IrTypeKind.I64 || value > 0) ? new PbInteger(value) { Suffix = "&&" }
             : this.CallHelper(PowerBasicHelpers.Join64, this.Literal(IrType.U32, (long)((ulong)value >> 32)), this.Literal(IrType.U32, (uint)value));
         case IrTypeKind.F32 or IrTypeKind.F64:
           var number = type.Kind == IrTypeKind.F32 ? BitConverter.Int32BitsToSingle((int)value) : BitConverter.Int64BitsToDouble(value);
@@ -273,7 +294,7 @@ public static partial class PowerBasicEmitter {
       switch (unary.Op) {
         case IrUnaryOp.LogicalNot:
           return new PbUnary("NOT", operand);
-        case IrUnaryOp.BitNot when type.IsWord:
+        case IrUnaryOp.BitNot when type.IsWord || type.IsLong:
           return new PbUnary("NOT", operand);
         case IrUnaryOp.Negate when type.IsFloat:
           return Negative(operand);
@@ -349,6 +370,8 @@ public static partial class PowerBasicEmitter {
         return this.FloatBinary(binary);
       if (type.IsWord)
         return this.IntegerBinary(binary);
+      if (type.IsLong && WritesLong(binary, profile))
+        return this.LongBinary(binary);
 
       return this.Inexpressible($"{binary.Op} of {type}");
     }
@@ -368,6 +391,26 @@ public static partial class PowerBasicEmitter {
         return this.Inexpressible($"{binary.Op} of {type}");
 
       return this.Kept(type, new PbBinary(operands[0], symbol, operands[1]));
+    }
+
+    /// <summary>
+    /// An operation on 64-bit integers that PowerBASIC computes exactly (<see cref="WritesLong"/>): its
+    /// comparison and bitwise operators, and the arithmetic of a <c>QWORD</c>, which wraps.
+    /// </summary>
+    private PbExpression LongBinary(IrBinary binary) {
+      var operands = this.Sequence([binary.Left, binary.Right]);
+      var (left, right) = (operands[0], operands[1]);
+      if (Comparison(binary.Op) is { } comparison)
+        return new PbBinary(left, comparison, right);
+
+      return new PbBinary(left, binary.Op switch {
+        IrBinaryOp.And => "AND",
+        IrBinaryOp.Or => "OR",
+        IrBinaryOp.Xor => "XOR",
+        IrBinaryOp.Divide => "\\",
+        IrBinaryOp.Remainder => "MOD",
+        _ => Arithmetic(binary.Op)!
+      }, right);
     }
 
     /// <summary>
@@ -485,12 +528,16 @@ public static partial class PowerBasicEmitter {
         return this.FromFloat(to, value, convert.Contract);
       // The two 64-bit types share their bits; the narrower integer of a 64-bit one is its low half, wrapped further down.
       if (from.IsLong && to.IsLong)
-        return value;
+        return this.Reinterpreted(from, to, value);
       if (from.IsLong && IsInteger(to)) {
-        var low = this.CallHelper(PowerBasicHelpers.Low64, value);
+        var low = this.CallHelper(PowerBasicHelpers.Low64, this.Reinterpreted(from, IrType.I64, value));
         return to.Kind == IrTypeKind.U32 ? low : this.CallHelper(WrapHelper(to), low);
       }
 
+      // A narrower integer widened to a QUAD or QWORD that holds it is a variable of that type, so
+      // that the operation it goes into works at 64 bits: two DWORD operands would multiply at 32.
+      if (IsInteger(from) && to.IsLong && WritesLong(convert, profile))
+        return value is PbInteger ? value : this.Kept(to, value);
       if (!IsInteger(from) || !IsInteger(to))
         return this.Inexpressible($"the conversion of {from} to {to}");
 

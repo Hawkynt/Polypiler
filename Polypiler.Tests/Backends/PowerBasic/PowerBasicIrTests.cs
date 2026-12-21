@@ -248,7 +248,7 @@ public sealed class PowerBasicIrTests {
         new IrBinary(IrBinaryOp.Add, new IrArrayLength(new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [I32(1)])), new IrArrayLength(new IrNewArray(IrType.Array(IrType.I32), Ref(n))))))
     ]))], [table, words]));
     Assert.That(text, Does.Contain("REDIM arr(0 TO 1)\n  arr(0) = 4\n  arr(1) = n").And.Contain("arr(i) = tmp").And.Contain("arr(i2) = 0")
-      .And.Contain("IF from < 0 OR to2 < 0 OR (count < 0 OR (from + count > UBOUND(T) + 1 OR to2 + count > UBOUND(arr) + 1)) THEN")
+      .And.Contain("IF from < 0 OR to2 < 0 OR (count < 0 OR (from + count > UBOUND(T) + 1 OR to2 + count > UBOUND(arr) + 1)) THEN\n    ERROR 9\n")
       .And.Contain("arr(to2 + i3) = T(from + i3)").And.Contain("i3 = count - 1").And.Contain("PlyWrap32&(3 + 2)").And.Contain("REDIM elements(0 TO 0)").And.Contain("REDIM made(0 TO n - 1)")
       .And.Contain("W(0) = \"a\""));
   }

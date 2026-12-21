@@ -124,10 +124,11 @@ public sealed class PowerBasicFloatTests {
   }
 
   [Test]
-  public void FloatBits_OfADouble_IsRefusedWherePowerBasicHasNo64BitInteger() {
+  public void FloatBits_OfADouble_IsItsHelper_OnPb36_Too() {
     var a = new IrLocal("a", IrType.F64);
     var module = Returning(IrType.I64, [a], new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I64, [Ref(a)]));
-    Assert.That(PowerBasicEmitter.Check(module, PowerBasicProfile.Pb36), Is.Not.Empty);
+    Assert.That(PowerBasicEmitter.Check(module, PowerBasicProfile.Pb36), Is.Empty);
+    Assert.That(Emitted(module, PowerBasicProfile.Pb36), Does.Contain("F&& = PlyBitsD&&(a)"));
   }
 
   [Test]
@@ -149,4 +150,5 @@ public sealed class PowerBasicFloatTests {
     var text = Emitted(Returning(IrType.F64, [a], new IrBinary(IrBinaryOp.Add, Ref(a), Ref(a))));
     Assert.That(text, Does.Not.Contain("PlyIsNaN%").And.Not.Contain("PlyFmod#"));
   }
+
 }

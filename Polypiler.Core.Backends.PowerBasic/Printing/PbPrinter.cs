@@ -24,11 +24,14 @@ public static class PbPrinter {
     ["\\"] = 11,
     ["MOD"] = 10,
     ["+"] = 9, ["-"] = 9,
-    ["="] = 7, ["<>"] = 7, ["<"] = 7, ["<="] = 7, [">"] = 7, [">="] = 7,
+    ["="] = Comparison, ["<>"] = Comparison, ["<"] = Comparison, ["<="] = Comparison, [">"] = Comparison, [">="] = Comparison,
     ["AND"] = 5,
     ["OR"] = 4,
     ["XOR"] = 3
   };
+
+  /// <summary>The binding strength of the comparisons.</summary>
+  private const int Comparison = 7;
 
   /// <summary>The binding strength of unary minus: below <c>^</c>, above <c>*</c>.</summary>
   private const int Negation = 13;
@@ -125,7 +128,8 @@ public static class PbPrinter {
 
   private static string Kind(PbProcedure procedure) => procedure.IsFunction ? "FUNCTION" : "SUB";
 
-  private static string Header(PbProcedure procedure) => Kind(procedure) + " " + procedure.Name + "(" + string.Join(", ", procedure.Parameters.Select(Parameter)) + ")";
+  private static string Header(PbProcedure procedure) => Kind(procedure) + " " + procedure.Name + "(" + string.Join(", ", procedure.Parameters.Select(Parameter)) + ")"
+    + (procedure.Returns is { Name: "QWORD" } ? " AS QWORD" : "");
 
   private static void Declaration(StringBuilder text, PbDeclaration declaration) {
     Trivia(text, declaration.Leading, 0);
@@ -263,7 +267,7 @@ public static class PbPrinter {
     PbBinary binary => _binary[binary.Operator],
     PbUnary { Operator: "NOT" } => Not,
     PbUnary => Negation,
-    PbInteger { Value: < 0, Hex: false } => Negation,
+    PbInteger { Value: < 0, Hex: false, Unsigned: false } => Negation,
     PbFloat { Value: < 0 } => Negation,
     PbFloat { Value: 0 } zero when double.IsNegative(zero.Value) => Negation,
     _ => Primary
@@ -303,7 +307,9 @@ public static class PbPrinter {
       case PbBinary binary:
         var strength = _binary[binary.Operator];
         // Two different logical operators are parenthesized whatever their order: the reader need not know it.
-        string Side(PbExpression side, int needed) => side is PbBinary { Operator: var inside } && IsLogical(inside) && IsLogical(binary.Operator) && inside != binary.Operator
+        // A comparison of a comparison is too: PB-Compiler's pb36 reads "a < b <> c" as the chain "a < b AND b <> c".
+        string Side(PbExpression side, int needed) => side is PbBinary { Operator: var inside }
+          && ((IsLogical(inside) && IsLogical(binary.Operator) && inside != binary.Operator) || (strength == Comparison && _binary[inside] == Comparison))
           ? "(" + Expression(side) + ")" : Operand(side, needed);
         // A right operand that starts with a minus sign is parenthesized: "a - -b" is not read alike everywhere.
         var right = Strength(binary.Right) == Negation ? "(" + Expression(binary.Right) + ")" : Side(binary.Right, strength + 1);
@@ -314,6 +320,8 @@ public static class PbPrinter {
   }
 
   private static string Integer(PbInteger integer) {
+    if (integer.Unsigned)
+      return ((ulong)integer.Value).ToString(CultureInfo.InvariantCulture) + integer.Suffix;
     if (!integer.Hex)
       return integer.Value.ToString(CultureInfo.InvariantCulture) + integer.Suffix;
 

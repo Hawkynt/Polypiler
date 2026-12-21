@@ -120,9 +120,7 @@ public static partial class PowerBasicEmitter {
 
       this._parameters.UnionWith(function.Parameters);
       var changed = Changed(function.Body);
-      var storesLong = profile.CarriesQuad && StoresLong(function.Body);
       var parameters = new List<PbParameter>();
-      var entry = new List<PbStatement>();
       foreach (var parameter in function.Parameters) {
         var name = this.LocalName(parameter);
         var type = this.TypeName(parameter.Type);
@@ -130,15 +128,6 @@ public static partial class PowerBasicEmitter {
           if (changed.Contains(parameter))
             this.Refuse(InexpressibleDescriptor, $"the array parameter '{parameter.Name}' is assigned, which a PowerBASIC array passed by reference would carry back to the caller");
           parameters.Add(new(false, name, type) { IsArray = true });
-        } else if (parameter.Type.IsLong && (changed.Contains(parameter) || storesLong)) {
-          // The body changes the parameter, or stores a QUAD where PB-Compiler finds no cell for a
-          // parameter (Hawkynt/PB-Compiler#930): it works on a local, which the parameter's value starts.
-          var passed = PowerBasicNaming.Free(name + "In", this._localNames.Contains);
-          this._localNames.Add(passed);
-          parameters.Add(new(true, passed, type));
-          this._temps.Add(this.LocalVariable(name, parameter.Type));
-          PbExpression start = storesLong ? this.CallHelper(PowerBasicHelpers.Quad, new PbName(passed)) : new PbName(passed);
-          entry.Add(new PbAssign(new PbName(name), start));
         } else {
           parameters.Add(new(true, name, type));
         }
@@ -175,7 +164,7 @@ public static partial class PowerBasicEmitter {
         declarations.Add(new PbIf([new(new PbUnary("NOT", new PbName(ReadyName)), [new PbCallStatement(InitName, [])])], null));
 
       var returns = this._isFunction ? this.TypeName(function.ReturnType) : null;
-      return new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. entry, .. touches, .. body]);
+      return new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. touches, .. body]);
     }
 
     /// <summary>The locals a body assigns, and the targets of its steps.</summary>
@@ -189,14 +178,6 @@ public static partial class PowerBasicEmitter {
 
       return changed;
     }
-
-    /// <summary>Whether a body stores a 64-bit integer into an element or a global, or fills an array with one.</summary>
-    private static bool StoresLong(IrBlock body)
-      => Flattened(body).Any(statement => statement switch {
-        IrStore store => store.Value.Type.IsLong,
-        IrGlobalAssign store => store.Value.Type.IsLong,
-        _ => false
-      }) || IrTree.Nodes(body).OfType<IrIntrinsic>().Any(fill => fill is { Op: IrIntrinsicOp.ArrayFill, Arguments: [_, { Type.IsLong: true }, ..] });
 
     /// <summary>A statement and every statement nested in it, blocks left out.</summary>
     private static IEnumerable<IrStmt> Flattened(IrStmt statement) => statement is IrBlock block
@@ -499,7 +480,10 @@ public static partial class PowerBasicEmitter {
     private void Switch(IrSwitch choice) {
       var type = choice.Value.Type;
       var value = this.Expression(choice.Value);
-      var halves = type.IsLong ? (High: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.High64, value)), Low: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.Low64, value))) : default;
+      var quad = type.IsLong ? this.Reinterpreted(type, IrType.I64, value) : value;
+      if (!ReferenceEquals(quad, value))
+        quad = this.Kept(IrType.I64, quad);
+      var halves = type.IsLong ? (High: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.High64, quad)), Low: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.Low64, quad))) : default;
       PbExpression Matches(long label) => new PbBinary(
         new PbBinary(halves.High!, "=", this.Literal(IrType.U32, (long)((ulong)label >> 32))), "AND", new PbBinary(halves.Low!, "=", this.Literal(IrType.U32, (uint)label)));
 
@@ -663,7 +647,7 @@ public static partial class PowerBasicEmitter {
       var outside = new PbBinary(new PbBinary(new PbBinary(new PbName(s), "<", new PbInteger(0)), "OR", new PbBinary(new PbName(d), "<", new PbInteger(0))), "OR",
         new PbBinary(new PbBinary(new PbName(n), "<", new PbInteger(0)), "OR",
           new PbBinary(new PbBinary(new PbBinary(new PbName(s), "+", new PbName(n)), ">", Length(source)), "OR", new PbBinary(new PbBinary(new PbName(d), "+", new PbName(n)), ">", Length(destination)))));
-      this._out.Add(new PbIf([new(outside, [new PbError(new PbInteger(5))])], null));
+      this._out.Add(new PbIf([new(outside, [new PbError(new PbInteger(ErrorNumbers[IrTrap.IndexOutOfRange]))])], null));
       PbStatement Move(PbExpression offset) => new PbAssign(new PbCall(destination, [new PbBinary(new PbName(d), "+", offset)]), new PbCall(source, [new PbBinary(new PbName(s), "+", offset)]));
       var forward = new List<PbStatement> {
         new PbAssign(new PbName(i), new PbInteger(0)),

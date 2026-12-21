@@ -33,7 +33,7 @@ internal static class PowerBasicFixtures {
       return new(null, null, null, [.. problems.Select(problem => problem.ToString())]);
 
     var files = PowerBasicEmitter.Emit(module, profile, TargetPassOptions.Default).Files;
-    return new(files, module, PowerBasicEmitter.FunctionNames(module), []);
+    return new(files, module, PowerBasicEmitter.FunctionNames(module, profile), []);
   }
 
 }

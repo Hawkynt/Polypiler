@@ -177,6 +177,8 @@ public static class PbSyntaxReader {
       parameters.Add(new(byVal, parameterName, new(tokens.Name())) { IsArray = isArray });
     }
 
+    // a type with no suffix (a QWORD) is named after the parameters
+    var returns = kind == "FUNCTION" && tokens.Accept("AS") ? tokens.Name() : null;
     tokens.End();
     ++position;
     var body = Block(lines, ref position, line => line == "END " + kind);
@@ -184,7 +186,7 @@ public static class PbSyntaxReader {
       throw Error(lines, position, "END " + kind);
 
     ++position;
-    return new PbProcedure(name, parameters, kind == "FUNCTION" ? new PbTypeName(TypeOfSuffix(name)) : null, body);
+    return new PbProcedure(name, parameters, kind == "FUNCTION" ? new PbTypeName(returns ?? TypeOfSuffix(name)) : null, body);
   }
 
   /// <summary>The type a function's name says by its suffix.</summary>
@@ -545,7 +547,8 @@ public static class PbSyntaxReader {
 
       if (suffix is "#" or "!" || digits.Contains('.', StringComparison.Ordinal) || digits.Contains('E', StringComparison.Ordinal))
         return new PbFloat(double.Parse(digits, NumberStyles.Float, CultureInfo.InvariantCulture), suffix == "!");
-      return new PbInteger(long.Parse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture)) { Suffix = suffix };
+      return long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var signed) ? new PbInteger(signed) { Suffix = suffix }
+        : new PbInteger(unchecked((long)ulong.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture))) { Suffix = suffix, Unsigned = true };
     }
 
   }

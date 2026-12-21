@@ -168,16 +168,17 @@ public static partial class PowerBasicEmitter {
     }
 
     /// <summary>The type suffix of a function's result: none for <c>void</c>.</summary>
-    private static string Suffix(IrType type) => type.Representation == IrType.Void ? "" : SuffixOf(StorageOf(type));
+    private string Suffix(IrType type) => type.Representation == IrType.Void ? "" : SuffixOf(this.StorageOf(type));
 
     /// <summary>The PowerBASIC type a value of an IR type is kept in, or <see langword="null"/> for one it has no type of.</summary>
-    private static string? StorageOf(IrType type) => type switch {
+    private string? StorageOf(IrType type) => type switch {
       { Kind: IrTypeKind.Bool } => "INTEGER",
       { Kind: IrTypeKind.U8 } => "BYTE",
       { Kind: IrTypeKind.I8 or IrTypeKind.I16 } => "INTEGER",
       { Kind: IrTypeKind.U16 } => "WORD",
       { Kind: IrTypeKind.I32 } => "LONG",
       { Kind: IrTypeKind.U32 } => "DWORD",
+      { Kind: IrTypeKind.U64 } when profile.CarriesQword => "QWORD",
       { Kind: IrTypeKind.I64 or IrTypeKind.U64 } => "QUAD",
       { Kind: IrTypeKind.F32 } => "SINGLE",
       { Kind: IrTypeKind.F64 } => "DOUBLE",
@@ -204,12 +205,7 @@ public static partial class PowerBasicEmitter {
       if (type is { IsArray: true, Element: { } element })
         return this.TypeName(element);
 
-      if (type.IsLong && !profile.CarriesQuad) {
-        this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no PowerBASIC representation in profile '{profile.Name}': its QUAD neither meets from two paths nor converts to an EXT exactly (Hawkynt/PB-Compiler#923)");
-        return new("LONG");
-      }
-
-      if (StorageOf(type) is { } storage)
+      if (this.StorageOf(type) is { } storage)
         return new(storage);
 
       this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no PowerBASIC representation in profile '{profile.Name}'");
@@ -219,14 +215,8 @@ public static partial class PowerBasicEmitter {
     /// <summary>A variable of a type: a dynamic array for an array type.</summary>
     private PbVariable Variable(string name, IrType type) => new(name, this.TypeName(type)) { IsArray = type.IsArray };
 
-    /// <summary>
-    /// A local or a temporary of a procedure: an <c>EXT</c> for a 64-bit integer, because PB-Compiler's
-    /// pb35 cannot build a procedure where a <c>QUAD</c> value meets from two paths, a loop or a branch
-    /// (Hawkynt/PB-Compiler#923). Its <c>EXT</c> holds every 64-bit integer exactly and converts to
-    /// and from a <c>QUAD</c> without loss; parameters and results stay <c>QUAD</c>s.
-    /// </summary>
-    private PbVariable LocalVariable(string name, IrType type)
-      => type.IsLong && profile.CarriesQuad ? new(name, new("EXT")) : this.Variable(name, type);
+    /// <summary>A local or a temporary of a procedure.</summary>
+    private PbVariable LocalVariable(string name, IrType type) => this.Variable(name, type);
 
     /// <summary>Names a helper, which the module then declares.</summary>
     private string Helper(string name) {
@@ -265,7 +255,7 @@ public static partial class PowerBasicEmitter {
           // A 64-bit element is read as its two halves, high first, and joined.
           var high = new PbName(this.InitLocal(ref this._highName, "PlyHigh", "DWORD"));
           var low = new PbName(this.InitLocal(ref this._lowName, "PlyLow", "DWORD"));
-          read = [new PbRead(high), new PbRead(low), new PbAssign(slot, this.CallHelper(PowerBasicHelpers.Join64, high, low))];
+          read = [new PbRead(high), new PbRead(low), new PbAssign(slot, this.Reinterpreted(IrType.I64, element, this.CallHelper(PowerBasicHelpers.Join64, high, low)))];
         }
 
         init.Add(new PbAssign(index, new PbInteger(0)));
