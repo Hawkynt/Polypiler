@@ -202,14 +202,19 @@ public sealed class O0023Unrolling : IIrPass {
       return new IrBlock([.. body.Statements.Select(statement => IrPassSupport.Map(statement, Expression, inner => Substituted(inner, counter, value)))]);
     }
 
-    /// <summary>A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice.</summary>
+    /// <summary>
+    /// A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice: a
+    /// variable a statement declares and one an expression binds for its later reads alike.
+    /// </summary>
     private IrBlock Fresh(IrBlock body) {
       var renamed = new Dictionary<IrLocal, IrLocal>();
-      foreach (var declare in IrPassSupport.Statements(body).OfType<IrDeclare>())
-        if (!renamed.ContainsKey(declare.Local)) {
-          var local = declare.Local with { Name = IrPassSupport.Fresh(declare.Local.Name, this._taken) };
+      var declared = IrPassSupport.Statements(body).OfType<IrDeclare>().Select(declare => declare.Local)
+        .Concat(IrPassSupport.Nodes(body).OfType<IrBind>().Select(bind => bind.Local));
+      foreach (var declaredLocal in declared)
+        if (!renamed.ContainsKey(declaredLocal)) {
+          var local = declaredLocal with { Name = IrPassSupport.Fresh(declaredLocal.Name, this._taken) };
           this._locals.Add(local);
-          renamed[declare.Local] = local;
+          renamed[declaredLocal] = local;
         }
 
       return renamed.Count == 0 ? body : Renamed(body, renamed);
@@ -219,6 +224,7 @@ public sealed class O0023Unrolling : IIrPass {
       IrExpr Expression(IrExpr expression) => IrShape.Map(expression, node => node switch {
         IrLocalRef reference when renamed.TryGetValue(reference.Local, out var local) => new IrLocalRef(local),
         IrRefLoad through when renamed.TryGetValue(through.Reference, out var local) => new IrRefLoad(local),
+        IrBind bind when renamed.TryGetValue(bind.Local, out var local) => bind with { Local = local },
         _ => null
       });
       return new IrBlock([.. block.Statements.Select(statement => IrPassSupport.Map(statement, Expression, inner => Renamed(inner, renamed)) switch {
