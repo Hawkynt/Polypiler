@@ -244,6 +244,12 @@ internal enum FlowKind {
   /// </summary>
   FieldGrow,
 
+  /// <summary>
+  /// A <see cref="Grow"/> of an array an element of another holds - <c>rows[r].push(x)</c>, <c>this.rows[r].splice(i, 1)</c> - which makes
+  /// the arrays of the holder lists; <see cref="Flow.Source"/> is the holder, a variable or a field (#2532).
+  /// </summary>
+  ElementGrow,
+
   /// <summary>The node is a call of a function value, whose arguments reach the parameters of every function the value may be.</summary>
   Invoke,
 

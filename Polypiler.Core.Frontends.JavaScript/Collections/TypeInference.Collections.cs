@@ -57,6 +57,28 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>
+  /// <c>rows[r].push(x)</c> and the other changes of length of an array an element of a variable or a field holds (#2532): the
+  /// arrays the holder holds are lists, of what is added as well. Says whether a type changed.
+  /// </summary>
+  private bool ElementGrow(FunctionModel model, Flow flow) {
+    var holder = flow.Source is Identifier name ? (Variable)model.Bindings[name]
+      : this.Of(((MemberExpression)flow.Source!).Object).Class?.Field(Binder.KeyOf((MemberExpression)flow.Source)!)?.Variable;
+    if (holder?.Type is not { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true } inner } outer)
+      return false;
+
+    IEnumerable<Node> added = flow.Node switch {
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push => push.Arguments,
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "splice" } } } splice => splice.Arguments.Skip(2),
+      _ => []
+    };
+    var element = added.Aggregate(inner.Element!, (type, argument) => JsType.Join(type, argument is SpreadElement spread
+      ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
+      : this.Of(argument)));
+    var lists = JsType.ListOf(element);
+    return this.Reach(holder, outer.IsGrowable ? JsType.ListOf(lists) : JsType.ArrayOf(lists, true), flow.Node);
+  }
+
+  /// <summary>
   /// Makes the variable a value is read from, or the result of the function of the file it is the
   /// result of, a list where the place it goes to is one: the array is the one that changes its length
   /// there. Says whether a type changed.

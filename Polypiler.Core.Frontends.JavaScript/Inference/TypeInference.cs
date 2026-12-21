@@ -353,6 +353,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.FieldGrow:
         var member = (MemberExpression)flow.Source!;
         return this.Of(member.Object).Class?.Field(Binder.KeyOf(member)!) is { } grown && this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable });
+      case FlowKind.ElementGrow:
+        return this.ElementGrow(model, flow);
       case FlowKind.Entry:
         return this.Entry(flow);
       case FlowKind.Compound:

@@ -835,6 +835,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         && KeyOf(field) is not null)
       model.Flows.Add(new Flow(FlowKind.FieldGrow, call, Source: field));
 
+    // The same of an array an element of a variable or a field holds: the arrays it holds are lists (#2532).
+    if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression { Computed: true, Object: var grownHolder }, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" } }
+        && (grownHolder is Identifier rows && model.Bindings.GetValueOrDefault(rows) is Variable || grownHolder is MemberExpression rowsField && KeyOf(rowsField) is not null))
+      model.Flows.Add(new Flow(FlowKind.ElementGrow, call, Source: grownHolder));
+
     // a.push.apply(a, b) pushes the elements of b, as a.push(...b) does.
     if (PushApply(call) is { Receiver: var pushedOnto }) {
       if (pushedOnto is Identifier applied && model.Bindings.GetValueOrDefault(applied) is Variable appliedList)
