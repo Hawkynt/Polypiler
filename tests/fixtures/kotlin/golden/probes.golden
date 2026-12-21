@@ -199,7 +199,9 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f(vararg x: Int) { }
 @@@ outcome
-1:7: a vararg parameter is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:22), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:17, Name: "IntArray"), Vararg: true)])])
 @@@ source
 val f: (Int) -> Int = { it }
 @@@ outcome
@@ -225,7 +227,9 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f() = g(*xs)
 @@@ outcome
-1:13: a spread argument is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(Arguments: [
+    KSpread(At: 1:13, Value: KName(At: 1:14, Name: "xs"))], At: 1:12, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
 @@@ source
 fun f() = when (val x = 1) { else -> 1 }
 @@@ outcome
