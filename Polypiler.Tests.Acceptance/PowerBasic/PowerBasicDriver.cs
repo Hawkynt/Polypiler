@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using Polypiler.Core;
@@ -33,7 +34,7 @@ internal static class PowerBasicDriver {
   public static bool Crosses(IrModule module, PrototypeCall call, IReadOnlyDictionary<string, string> names) {
     var function = module.Functions.FirstOrDefault(candidate => candidate.Name == call.Method);
     return function is { IsPublic: true } && names.ContainsKey(call.Method)
-      && function.Parameters.All(parameter => Simple(parameter.Type)) && (function.ReturnType == IrType.Void || (Simple(function.ReturnType) && !function.ReturnType.IsArray))
+      && function.Parameters.All(parameter => Simple(parameter.Type)) && (function.ReturnType == IrType.Void || Simple(function.ReturnType))
       && call.Arguments.All(argument => argument is not string text || text.All(character => character <= '\u00FF'));
   }
 
@@ -47,6 +48,7 @@ internal static class PowerBasicDriver {
     { Kind: IrTypeKind.U16 } => ("WORD", 2),
     { Kind: IrTypeKind.I32 } => ("LONG", 4),
     { Kind: IrTypeKind.U32 } => ("DWORD", 4),
+    { Kind: IrTypeKind.I64 or IrTypeKind.U64 } => ("QUAD", 8),
     { Kind: IrTypeKind.F32 } => ("SINGLE", 4),
     { Kind: IrTypeKind.F64 } => ("DOUBLE", 8),
     { IsString: true } => ("STRING", 0),
@@ -68,11 +70,18 @@ internal static class PowerBasicDriver {
   /// <param name="profile">The profile, which names the dialect.</param>
   public static IReadOnlyList<string> Outcomes(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IrModule module, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, string profile) {
     var functions = calls.Select(call => module.Functions.First(function => function.Name == call.Method)).ToList();
-    var batches = functions.Distinct().Chunk(ProceduresPerProgram).ToList();
     var outcomes = new string[calls.Count];
-    foreach (var batch in batches) {
+    var pending = new Stack<IrFunction[]>(functions.Distinct().Chunk(ProceduresPerProgram).Reverse());
+    while (pending.TryPop(out var batch)) {
       var indexes = Enumerable.Range(0, calls.Count).Where(index => batch.Contains(functions[index])).ToList();
-      var lines = Run(runner, files, [.. batch], names, [.. indexes.Select(index => calls[index])], [.. indexes.Select(index => functions[index])], profile);
+      var lines = Run(runner, files, batch, names, [.. indexes.Select(index => calls[index])], [.. indexes.Select(index => functions[index])], profile);
+      if (lines is null) {
+        // Too large a program to run: its procedures go into two programs.
+        pending.Push(batch[(batch.Length / 2)..]);
+        pending.Push(batch[..(batch.Length / 2)]);
+        continue;
+      }
+
       for (var position = 0; position < indexes.Count; ++position)
         outcomes[indexes[position]] = Decode(lines[position], functions[indexes[position]], calls[indexes[position]]);
     }
@@ -80,8 +89,17 @@ internal static class PowerBasicDriver {
     return outcomes;
   }
 
-  /// <summary>Builds and runs the program of the procedures of one batch: the lines it printed, one per call.</summary>
-  private static List<string> Run(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IReadOnlyList<IrFunction> procedures, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, IReadOnlyList<IrFunction> functions, string profile) {
+  /// <summary>
+  /// The largest program the driver runs: PB-Compiler's executables above 64 KiB print nothing or hang
+  /// (Hawkynt/PB-Compiler#918); one of 64,015 bytes still ran.
+  /// </summary>
+  public const int LargestProgram = 64_000;
+
+  /// <summary>
+  /// Builds and runs the program of the procedures of one batch: the lines it printed, one per call;
+  /// <see langword="null"/> for a program of more than one procedure above <see cref="LargestProgram"/>.
+  /// </summary>
+  private static List<string>? Run(PowerBasicRunner runner, IReadOnlyList<GeneratedFile> files, IReadOnlyList<IrFunction> procedures, IReadOnlyDictionary<string, string> names, IReadOnlyList<PrototypeCall> calls, IReadOnlyList<IrFunction> functions, string profile) {
     var source = string.Join("\r\n", files.Select(file => file.Content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal)))
       + "\r\n" + DriverSource(procedures, names);
     var input = new StringBuilder();
@@ -98,6 +116,8 @@ internal static class PowerBasicDriver {
     var built = runner.Compile(new RunnerInput(program, "main", new CallSignature([], null), profile, TrustLevel.Trusted));
     if (built.Outcome != RunOutcome.Completed)
       throw new InvalidOperationException($"the driver did not build: {built.Outcome}\n{string.Join("\n", built.Diagnostics.Select(diagnostic => $"{diagnostic}: {diagnostic.Cause}"))}\n{source}");
+    if (procedures.Count > 1 && new FileInfo(Path.Combine(built.Directory, Path.ChangeExtension(Program, ".EXE"))).Length > LargestProgram)
+      return null;
 
     var run = runner.Execute(built, []);
     var lines = Encoding.Latin1.GetString(run.Stdout.Span).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r', ' ')).ToList();
@@ -192,6 +212,11 @@ internal static class PowerBasicDriver {
       var call = arguments.Count == 0 ? name : $"{name}({string.Join(", ", arguments)})";
       if (function.ReturnType == IrType.Void) {
         body.AddRange([$"CALL {call}", "PRINT \"R\";"]);
+      } else if (function.ReturnType.IsArray) {
+        // The SUB of a function that returns an array fills one more array parameter, given one element first.
+        locals.Add($"plyR() AS {StorageOf(function.ReturnType.Element!)!.Value.Type}");
+        body.AddRange(["REDIM plyR(0 TO 0)", $"CALL {name}({string.Join(", ", arguments.Append("plyR()"))})", "PRINT \"R\";"]);
+        Encode(body, function.ReturnType, "plyR");
       } else {
         locals.Add($"plyR AS {StorageOf(function.ReturnType)!.Value.Type}");
         body.AddRange([$"plyR = {call}", "PRINT \"R\";"]);
@@ -305,6 +330,8 @@ internal static class PowerBasicDriver {
       IrTypeKind.U16 => BitConverter.GetBytes(argument is char unit ? unit : Convert.ToUInt16(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.I32 => BitConverter.GetBytes(Convert.ToInt32(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.U32 => BitConverter.GetBytes(Convert.ToUInt32(argument, CultureInfo.InvariantCulture)),
+      IrTypeKind.I64 => BitConverter.GetBytes(Convert.ToInt64(argument, CultureInfo.InvariantCulture)),
+      IrTypeKind.U64 => BitConverter.GetBytes(Convert.ToUInt64(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.F32 => BitConverter.GetBytes(Convert.ToSingle(argument, CultureInfo.InvariantCulture)),
       IrTypeKind.F64 => BitConverter.GetBytes(Convert.ToDouble(argument, CultureInfo.InvariantCulture)),
       _ => throw new ArgumentException($"no image of type '{type}'", nameof(type))
@@ -354,6 +381,8 @@ internal static class PowerBasicDriver {
       IrTypeKind.U16 => BitConverter.ToUInt16(bytes),
       IrTypeKind.I32 => BitConverter.ToInt32(bytes),
       IrTypeKind.U32 => BitConverter.ToUInt32(bytes),
+      IrTypeKind.I64 => BitConverter.ToInt64(bytes),
+      IrTypeKind.U64 => BitConverter.ToUInt64(bytes),
       IrTypeKind.F32 => BitConverter.ToSingle(bytes),
       IrTypeKind.F64 => BitConverter.ToDouble(bytes),
       _ => throw new ArgumentException($"no value of type '{type}'", nameof(type))

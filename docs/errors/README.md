@@ -238,7 +238,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1251](PLY1251.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
 | [PLY1255](PLY1255.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
 | [PLY1265](PLY1265.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
-| [PLY1267](PLY1267.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| ~~[PLY1267](PLY1267.md)~~ (retired) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
 | [PLY1291](PLY1291.md) | error | 6 (TargetBuildFailure) | `PB-Compiler rejected the input: <file>(<line>,<column>): <message>` | #248 |
 | [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |

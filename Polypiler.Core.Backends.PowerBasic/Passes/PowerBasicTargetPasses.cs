@@ -15,9 +15,10 @@ public static class PowerBasicTargetPasses {
 }
 
 /// <summary>
-/// O0501, unused declaration removal in PowerBASIC: a helper - of the backend, the initializer or
-/// copied in from the libraries - that nothing outside itself names any more is removed. It runs until
-/// nothing changes, so a helper only a removed helper called goes as well. A procedure of the module's
+/// O0501, unused declaration removal in PowerBASIC: a helper - a procedure of the backend, the
+/// initializer or copied in from the libraries, or a type of the backend - that nothing outside itself
+/// names any more is removed. It runs until nothing changes, so a helper only a removed helper called,
+/// or a type only a removed helper declared variables of, goes as well. A declaration of the module's
 /// own is never removed. Names are compared without case, as PowerBASIC compares them.
 /// </summary>
 public sealed class PowerBasicUnusedDeclarations : ITargetPass<PbModule, PowerBasicProfile> {
@@ -34,28 +35,38 @@ public sealed class PowerBasicUnusedDeclarations : ITargetPass<PbModule, PowerBa
     ArgumentNullException.ThrowIfNull(applied);
     var body = tree.Declarations.ToList();
     while (true) {
-      var unused = body.OfType<PbProcedure>().FirstOrDefault(helper => helper.IsHelper
-        && !body.Where(other => !ReferenceEquals(other, helper)).SelectMany(Names).Contains(helper.Name, StringComparer.OrdinalIgnoreCase));
+      var unused = body.FirstOrDefault(helper => HelperName(helper) is { } name
+        && !body.Where(other => !ReferenceEquals(other, helper)).SelectMany(Names).Contains(name, StringComparer.OrdinalIgnoreCase));
       if (unused is null)
         break;
 
-      applied($"removed the helper {unused.Name}, which nothing calls");
+      applied(unused is PbRecord ? $"removed the helper type {HelperName(unused)}, which nothing declares" : $"removed the helper {HelperName(unused)}, which nothing calls");
       body.Remove(unused);
     }
 
     return body.Count == tree.Declarations.Count ? tree : tree with { Declarations = body };
   }
 
-  /// <summary>Every name a declaration mentions: the names it calls, reads and assigns.</summary>
+  /// <summary>The name of a declaration the pass may remove: a helper's; <see langword="null"/> for any other.</summary>
+  private static string? HelperName(PbDeclaration declaration) => declaration switch {
+    PbProcedure { IsHelper: true } procedure => procedure.Name,
+    PbRecord { IsHelper: true } record => record.Name,
+    _ => null
+  };
+
+  /// <summary>Every name a declaration mentions: the names it calls, reads and assigns, and the types it declares variables, parameters and fields of.</summary>
   /// <param name="declaration">The declaration.</param>
   /// <returns>The names, with their suffixes.</returns>
   public static IEnumerable<string> Names(PbDeclaration declaration) => declaration switch {
-    PbProcedure procedure => procedure.Body.SelectMany(Names),
+    PbProcedure procedure => procedure.Parameters.Select(parameter => parameter.Type.Name).Concat(procedure.Body.SelectMany(Names)),
     PbMain main => main.Body.SelectMany(Names),
+    PbRecord record => record.Fields.Select(field => field.Type.Name),
+    PbShared shared => [shared.Variable.Type.Name],
     _ => []
   };
 
   private static IEnumerable<string> Names(PbStatement statement) => statement switch {
+    PbLocal local => local.Variables.Select(variable => variable.Type.Name),
     PbAssign assign => Names(assign.Target).Concat(Names(assign.Value)),
     PbCallStatement call => call.Arguments.SelectMany(Names).Prepend(call.Name),
     PbIf conditional => conditional.Branches.SelectMany(branch => Names(branch.Condition).Concat(branch.Body.SelectMany(Names))).Concat((conditional.Else ?? []).SelectMany(Names)),

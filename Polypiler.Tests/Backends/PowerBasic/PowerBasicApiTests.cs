@@ -130,7 +130,7 @@ public sealed class PowerBasicApiTests {
 
   [Test]
   public void Emit_RefusesAModuleThatCheckRefuses() {
-    var module = Legalized("public static long F(long a) => a;");
+    var module = Legalized("public struct P { public int X; } public static void F(P p) { }");
     Assert.That(PowerBasicEmitter.Check(module, PowerBasicProfile.Default).Select(problem => problem.Code), Has.All.EqualTo(PowerBasicEmitter.TypeUnsupported));
     Assert.That(() => PowerBasicEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("cannot be emitted"));
   }
@@ -166,8 +166,8 @@ public sealed class PowerBasicApiTests {
 
   [Test]
   public void Diagnostics_AreRegistered() {
-    Assert.That(new[] { PowerBasicEmitter.TypeUnsupportedDescriptor, PowerBasicEmitter.InexpressibleDescriptor, PowerBasicEmitter.ControlUnsupportedDescriptor, PowerBasicEmitter.NameCollisionDescriptor, PowerBasicEmitter.SignatureDescriptor }
-      .Select(descriptor => descriptor.Code), Is.EqualTo(new[] { "PLY1250", "PLY1251", "PLY1255", "PLY1265", "PLY1267" }));
+    Assert.That(new[] { PowerBasicEmitter.TypeUnsupportedDescriptor, PowerBasicEmitter.InexpressibleDescriptor, PowerBasicEmitter.ControlUnsupportedDescriptor, PowerBasicEmitter.NameCollisionDescriptor }
+      .Select(descriptor => descriptor.Code), Is.EqualTo(new[] { "PLY1250", "PLY1251", "PLY1255", "PLY1265" }));
     Assert.That(PowerBasicEmitter.ErrorNumbers.Values, Is.EquivalentTo(new[] { 6, 11, 9, 5 }));
     Assert.That(PowerBasicEmitter.HelperOrigins.Keys, Has.Member("PlyWrap32&"));
     Assert.That(PowerBasicEmitter.Runtime, Is.EqualTo("pb-compiler"));

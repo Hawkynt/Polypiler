@@ -41,9 +41,6 @@ public static partial class PowerBasicEmitter {
   /// <summary>The code for exports whose PowerBASIC names collide.</summary>
   public const string NameCollision = "PLY1265";
 
-  /// <summary>The code for a signature that no PowerBASIC procedure has.</summary>
-  public const string SignatureUnsupported = "PLY1267";
-
   /// <summary>The registered diagnostic of <see cref="TypeUnsupported"/>.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor TypeUnsupportedDescriptor = new(TypeUnsupported, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "powerbasic.backend.type");
@@ -59,10 +56,6 @@ public static partial class PowerBasicEmitter {
   /// <summary>The registered diagnostic of <see cref="NameCollision"/>.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor NameCollisionDescriptor = new(NameCollision, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "powerbasic.backend.names");
-
-  /// <summary>The registered diagnostic of <see cref="SignatureUnsupported"/>.</summary>
-  [Diagnostic]
-  public static readonly DiagnosticDescriptor SignatureDescriptor = new(SignatureUnsupported, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "powerbasic.backend.signature");
 
   /// <summary>The runtime that runs the output, as <c>tooling/toolchains.lock</c> keys it.</summary>
   public const string Runtime = "pb-compiler";
@@ -176,8 +169,10 @@ public static partial class PowerBasicEmitter {
 
   /// <summary>
   /// The module with every floating-point operation the backend does not write replaced by its
-  /// portable implementation and every integer operation PowerBASIC has no form of replaced by the
-  /// call of its helper of the library (<see cref="IntegerLibrary"/>), each copied into the module.
+  /// portable implementation, every operation on 64-bit integers replaced by the call of its helper of
+  /// the limb library (<see cref="WideIntegerLibrary"/>, O0075), which computes with the 32-bit halves
+  /// of a <c>QUAD</c>, and every other integer operation PowerBASIC has no form of replaced by the call
+  /// of its helper of the library (<see cref="IntegerLibrary"/>), each copied into the module.
   /// </summary>
   /// <param name="module">The module.</param>
   /// <param name="implementations">Gives the libraries as one module; asked only when needed.</param>
@@ -190,7 +185,8 @@ public static partial class PowerBasicEmitter {
     var floats = FloatLegalization.Rewrite(intrinsic => !FloatLegalization.IsReplaceable(intrinsic) || Writes(intrinsic));
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
+      (expression, calls) => floats(expression, calls) ?? WideIntegerLibrary.Call(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The PowerBASIC name of every function of a module, with the suffix of its result type, by its name in the IR.</summary>

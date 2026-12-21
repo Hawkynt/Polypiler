@@ -40,10 +40,12 @@ public sealed class PowerBasicDifferentialTests {
   /// <summary>
   /// The fixtures PB-Compiler's experimental pb36 dialect (0d73acbe) computes wrongly from the same text
   /// pb35 computes right: it takes a BYTE as the word it is kept in, so <c>AND</c> of two BYTE values and a
-  /// comparison with an element of a BYTE array go wrong. Each must still differ, so that a PB-Compiler that
-  /// mends it takes the fixture off this list.
+  /// comparison with an element of a BYTE array go wrong; and in the driver an element of an empty or
+  /// one-element LONG array read at the DWORD index 4294967295 is a value rather than error 9 (Arrays,
+  /// not reproduced outside the driver). Each must still differ, so that a PB-Compiler that mends it takes
+  /// the fixture off this list.
   /// </summary>
-  internal static readonly HashSet<string> Pb36Defects = new(StringComparer.Ordinal) { "Operators", "Statements", "wide/RunLength" };
+  internal static readonly HashSet<string> Pb36Defects = new(StringComparer.Ordinal) { "Arrays", "Operators", "Statements", "wide/RunLength" };
 
   /// <summary>The most calls of one procedure the emulator runs; the unit tests and the interpreter cover the rest.</summary>
   internal const int CallsPerProcedure = 12;

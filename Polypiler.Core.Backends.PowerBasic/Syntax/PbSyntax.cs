@@ -232,6 +232,20 @@ public sealed record PbData(IReadOnlyList<string> Items) : PbDeclaration;
 /// <param name="Variable">The variable.</param>
 public sealed record PbShared(PbVariable Variable) : PbDeclaration;
 
+/// <summary>
+/// A user-defined type: <c>TYPE name</c>, whose fields follow one another, or <c>UNION name</c>, whose
+/// fields share their first byte, each field on its own line up to <c>END TYPE</c> or <c>END UNION</c>.
+/// </summary>
+/// <param name="Name">The name of the type.</param>
+/// <param name="IsUnion">Whether it is a <c>UNION</c>.</param>
+/// <param name="Fields">The fields, in order.</param>
+public sealed record PbRecord(string Name, bool IsUnion, IReadOnlyList<PbVariable> Fields) : PbDeclaration {
+
+  /// <summary>Whether it is one of the backend's helpers rather than a type of the module.</summary>
+  public bool IsHelper { get; init; }
+
+}
+
 /// <summary>A parameter of a procedure.</summary>
 /// <param name="ByVal">Whether it is passed by value.</param>
 /// <param name="Name">The name.</param>

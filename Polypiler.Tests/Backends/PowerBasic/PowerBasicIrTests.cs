@@ -134,10 +134,20 @@ public sealed class PowerBasicIrTests {
   public void Convert_OfANarrowLiteral_IsTheLiteral()
     => Assert.That(Emitted(Returning(IrType.I32, [], new IrConvert(IrType.I32, Const(IrType.U8, 200), IrConversion.Wrap))), Does.Contain("F& = 200"));
 
-  [Test]
-  public void Convert_OfA64BitInteger_IsRefused() {
+  [TestCase("i32", "F& = PlyWrap32&(PlyLo???(s))")]
+  [TestCase("u32", "F??? = PlyLo???(s)")]
+  [TestCase("u8", "F? = PlyWrapU8?(PlyLo???(s))")]
+  [TestCase("u64", "F&& = s")]
+  public void Convert_OfA64BitInteger_IsItsLowHalf(string typeName, string expected) {
+    var to = typeName == "u64" ? IrType.U64 : TypeOf(typeName);
     var s = new IrLocal("s", IrType.I64);
-    Assert.That(Problems(Returning(IrType.I32, [s], new IrConvert(IrType.I32, Ref(s), IrConversion.Wrap))), Does.Contain("'the conversion of i64 to i32' cannot be expressed"));
+    Assert.That(Emitted(Returning(to, [s], new IrConvert(to, Ref(s), IrConversion.Wrap))), Does.Contain(expected));
+  }
+
+  [Test]
+  public void Convert_BetweenA64BitIntegerAndAFloat_IsLeftToTheLibrary() {
+    var s = new IrLocal("s", IrType.I64);
+    Assert.That(Problems(Returning(IrType.F64, [s], new IrConvert(IrType.F64, Ref(s), IrConversion.Wrap))), Does.Contain("'the conversion of i64 to f64' cannot be expressed"));
   }
 
   [TestCase("bool", 1, "F% = -1")]
@@ -156,7 +166,6 @@ public sealed class PowerBasicIrTests {
     Assert.That(Problems(Returning(IrType.F64, [], F64(double.PositiveInfinity))), Does.Contain("the constant"));
     Assert.That(Problems(Returning(IrType.F32, [], new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, double.NaN)))), Does.Contain("the constant"));
     Assert.That(Problems(Returning(IrType.String, [], new IrStrConst("\u20AC"))), Does.Contain("above code 255"));
-    Assert.That(Problems(Returning(IrType.I64, [], Const(IrType.I64, 1))), Does.Contain("PLY1250"));
   }
 
   [TestCase("", "F$ = \"\"")]
@@ -224,8 +233,6 @@ public sealed class PowerBasicIrTests {
 
   [Test]
   public void Throw_OfAnythingElse_IsRefused() {
-    var message = new IrNew(IrType.Object(IrExceptionClass.OverflowException), IrExceptionClass.Constructor(IrExceptionClass.OverflowException, 1), [new IrStrConst("m")]);
-    Assert.That(Problems(Module(Function(IrType.Void, [], new IrThrow(message)))), Does.Contain("the throw of an exception other than"));
     var other = new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 0), []);
     Assert.That(Problems(Module(Function(IrType.Void, [], new IrThrow(other)))), Does.Contain("the throw of an exception other than"));
   }
@@ -263,7 +270,7 @@ public sealed class PowerBasicIrTests {
     Assert.That(Problems(Module(new IrFunction("F", true, IrType.Void, [array], [other], new IrBlock([new IrDeclare(other, Ref(array))])))), Does.Contain("assigned from another array"));
     Assert.That(Problems(Module(Function(IrType.Void, [array], new IrAssign(array, made)))), Does.Contain("the array parameter 'arr' is assigned"));
     Assert.That(Problems(Module(Function(IrType.Void, [array], new IrIf(Const(IrType.Bool, 1), new IrBlock([new IrAssign(array, made)]), null)))), Does.Contain("the array parameter 'arr' is assigned"));
-    Assert.That(Problems(Module(Function(IrType.Array(IrType.I32), [], new IrReturn(made)))), Does.Contain(PowerBasicEmitter.SignatureUnsupported));
+    Assert.That(Problems(Module(Function(IrType.Array(IrType.I32), [], new IrReturn(made)))), Is.Empty);
   }
 
   [Test]

@@ -138,8 +138,8 @@ public sealed class PowerBasicEmitterTests {
     Assert.That(text, Does.Not.Contain("DATA").And.Contain("D(0) ="));
   }
 
-  [TestCase("public static long F(long a) => a;", PowerBasicEmitter.TypeUnsupported)]
-  [TestCase("public static int[] F(int n) => new int[n];", PowerBasicEmitter.SignatureUnsupported)]
+  [TestCase("public struct P { public int X; } public static void F(P p) { }", PowerBasicEmitter.TypeUnsupported)]
+  [TestCase("public static int[] F(int[] a) => a;", PowerBasicEmitter.Inexpressible)]
   public void Unsupported_IsRefusedWithItsCode(string methods, string code)
     => Assert.That(Refused(methods), Does.Contain(code));
 

@@ -28,6 +28,12 @@ public static partial class PowerBasicEmitter {
     private string _procedure = "";
     private bool _isFunction;
 
+    /// <summary>The array parameter a function that returns an array fills, or <see langword="null"/>.</summary>
+    private string? _result;
+
+    /// <summary>The parameters of the procedure being written.</summary>
+    private readonly HashSet<IrLocal> _parameters = [];
+
     /// <summary>Every label of the module: PowerBASIC's labels share one name space.</summary>
     private readonly HashSet<string> _labels = new(StringComparer.OrdinalIgnoreCase);
 
@@ -43,6 +49,8 @@ public static partial class PowerBasicEmitter {
       this._held.Clear();
       this._frames.Clear();
       this._out = [];
+      this._result = null;
+      this._parameters.Clear();
     }
 
     /// <summary>The name of a local or parameter, the first time it is asked for one that no other name of the procedure has.</summary>
@@ -60,7 +68,7 @@ public static partial class PowerBasicEmitter {
     private string Temporary(IrType type, string stem = "tmp") {
       var name = PowerBasicNaming.Free(stem, this._localNames.Contains);
       this._localNames.Add(name);
-      this._temps.Add(this.Variable(name, type));
+      this._temps.Add(this.LocalVariable(name, type));
       return name;
     }
 
@@ -105,14 +113,15 @@ public static partial class PowerBasicEmitter {
     private PbProcedure Function(IrFunction function, bool callsInit) {
       this.BeginFunction(function.Name, []);
       this._procedure = this._functions[function.Name];
-      this._isFunction = function.ReturnType.Representation != IrType.Void;
+      // A function that returns an array is a SUB that fills one more parameter, the caller's array.
+      this._isFunction = function.ReturnType.Representation != IrType.Void && !function.ReturnType.IsArray;
       if (function.ReturnType.IsAsync)
         this.ControlRefused("async function");
-      if (function.ReturnType.IsArray)
-        this.Refuse(SignatureDescriptor, $"the function '{function.Name}' returns an array, which a PowerBASIC FUNCTION cannot");
 
+      this._parameters.UnionWith(function.Parameters);
       var changed = Changed(function.Body);
       var parameters = new List<PbParameter>();
+      var entry = new List<PbStatement>();
       foreach (var parameter in function.Parameters) {
         var name = this.LocalName(parameter);
         var type = this.TypeName(parameter.Type);
@@ -120,6 +129,13 @@ public static partial class PowerBasicEmitter {
           if (changed.Contains(parameter))
             this.Refuse(InexpressibleDescriptor, $"the array parameter '{parameter.Name}' is assigned, which a PowerBASIC array passed by reference would carry back to the caller");
           parameters.Add(new(false, name, type) { IsArray = true });
+        } else if (parameter.Type.IsLong && changed.Contains(parameter)) {
+          // The body changes the parameter: it works on a local, which the parameter's value starts.
+          var passed = PowerBasicNaming.Free(name + "In", this._localNames.Contains);
+          this._localNames.Add(passed);
+          parameters.Add(new(true, passed, type));
+          this._temps.Add(this.LocalVariable(name, parameter.Type));
+          entry.Add(new PbAssign(new PbName(name), new PbName(passed)));
         } else {
           parameters.Add(new(true, name, type));
         }
@@ -127,6 +143,12 @@ public static partial class PowerBasicEmitter {
 
       foreach (var local in function.Locals)
         this.LocalName(local);
+
+      if (function.ReturnType.IsArray) {
+        this._result = PowerBasicNaming.Free("result", this._localNames.Contains);
+        this._localNames.Add(this._result);
+        parameters.Add(new(false, this._result, this.TypeName(function.ReturnType)) { IsArray = true });
+      }
 
       var body = new List<PbStatement>();
       this.Into(body, () => this.Block(function.Body, true));
@@ -141,7 +163,7 @@ public static partial class PowerBasicEmitter {
       }
 
       var variables = new List<PbVariable>();
-      variables.AddRange(function.Locals.Where(local => !function.Parameters.Contains(local)).Distinct().Select(local => this.Variable(this._locals[local], local.Type)));
+      variables.AddRange(function.Locals.Where(local => !function.Parameters.Contains(local)).Distinct().Select(local => this.LocalVariable(this._locals[local], local.Type)));
       variables.AddRange(this._temps);
       var declarations = new List<PbStatement>();
       if (variables.Count > 0)
@@ -149,8 +171,8 @@ public static partial class PowerBasicEmitter {
       if (callsInit)
         declarations.Add(new PbIf([new(new PbUnary("NOT", new PbName(ReadyName)), [new PbCallStatement(InitName, [])])], null));
 
-      var returns = this._isFunction && !function.ReturnType.IsArray ? this.TypeName(function.ReturnType) : this._isFunction ? new PbTypeName("LONG") : null;
-      return new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. touches, .. body]);
+      var returns = this._isFunction ? this.TypeName(function.ReturnType) : null;
+      return new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. entry, .. touches, .. body]);
     }
 
     /// <summary>The locals a body assigns, and the targets of its steps.</summary>
@@ -196,6 +218,9 @@ public static partial class PowerBasicEmitter {
           break;
         case IrExprStmt { Expression: IrCall call } when this.IsSub(call.Function):
           this._out.Add(new PbCallStatement(this.FunctionName(call.Function), this.Arguments(call)));
+          break;
+        case IrExprStmt { Expression: IrCall call } when this.ReturnsArray(call.Function):
+          this.CallInto(new PbName(this.Temporary(call.Type, "unused")), call.Type, call);
           break;
         case IrExprStmt { Expression: IrStep step }:
           this.Step(step, false);
@@ -250,6 +275,44 @@ public static partial class PowerBasicEmitter {
     /// <summary>Whether a function of the module is a <c>SUB</c>: it returns nothing.</summary>
     private bool IsSub(string function) => this._functionsByName.TryGetValue(function, out var called) && called.ReturnType.Representation == IrType.Void;
 
+    /// <summary>Whether a function of the module returns an array, which its SUB writes into the caller's.</summary>
+    private bool ReturnsArray(string function) => this._functionsByName.TryGetValue(function, out var called) && called.ReturnType.IsArray;
+
+    /// <summary>
+    /// The call of a function that returns an array, into an array variable: the variable is given one
+    /// element first, because PB-Compiler's pb35 passes no array that was never dimensioned, and the
+    /// SUB redimensions it. An array the call also reads goes through a temporary, which is then copied.
+    /// </summary>
+    private void CallInto(PbExpression target, IrType type, IrCall call) {
+      var arguments = this.Arguments(call);
+      if (target is PbName { Name: var name } && arguments.Any(argument => argument is PbArrayArgument { Name: var passed } && string.Equals(passed, name, StringComparison.OrdinalIgnoreCase))) {
+        var temporary = new PbName(this.Temporary(type, "made"));
+        this.Into(temporary, call.Function, arguments);
+        this.Copy(target, temporary);
+        return;
+      }
+
+      this.Into(target, call.Function, arguments);
+    }
+
+    private void Into(PbExpression target, string function, List<PbExpression> arguments) {
+      this._out.Add(new PbReDim(target, new(new PbInteger(0), new PbInteger(0))));
+      this._out.Add(new PbCallStatement(this.FunctionName(function), [.. arguments, new PbArrayArgument(((PbName)target).Name)]));
+    }
+
+    /// <summary>An array copied element by element into another, which is redimensioned to its bounds first.</summary>
+    private void Copy(PbExpression target, PbExpression source) {
+      var bound = new PbName(this.Temporary(IrType.I32, "bound"));
+      var index = new PbName(this.Temporary(IrType.I32, "index"));
+      this._out.Add(new PbAssign(bound, new PbCall(new PbName("UBOUND"), [source])));
+      this._out.Add(new PbReDim(target, new(new PbInteger(0), bound)));
+      this._out.Add(new PbAssign(index, new PbInteger(0)));
+      this._out.Add(new PbDoLoop(new(false, new PbBinary(index, "<=", bound)), null, [
+        new PbAssign(new PbCall(target, [index]), new PbCall(source, [index])),
+        new PbAssign(index, new PbBinary(index, "+", new PbInteger(1)))
+      ]));
+    }
+
     /// <summary>The run-time error PowerBASIC raises for a library exception, or <see langword="null"/>.</summary>
     private static int? NumberOf(IrClassType type) {
       if (type == IrExceptionClass.DivideByZeroException)
@@ -263,14 +326,17 @@ public static partial class PowerBasicEmitter {
       return null;
     }
 
-    /// <summary>A throw of a new library exception without a message: <c>ERROR</c> with its number.</summary>
+    /// <summary>
+    /// A throw of a new library exception whose arguments - a message - are constants: <c>ERROR</c> with
+    /// its number. Nothing in a PowerBASIC module catches it, so the message is never read.
+    /// </summary>
     private void Throw(IrExpr exception) {
-      if (exception is IrNew { Type.Declaration: IrClassType type, Arguments.Count: 0 } && NumberOf(type) is { } number) {
+      if (exception is IrNew { Type.Declaration: IrClassType type } created && NumberOf(type) is { } number && created.Arguments.All(Pure)) {
         this._out.Add(new PbError(new PbInteger(number)));
         return;
       }
 
-      this.Refuse(InexpressibleDescriptor, "the throw of an exception other than a new library exception without a message");
+      this.Refuse(InexpressibleDescriptor, "the throw of an exception other than a new library exception with constant arguments");
     }
 
     /// <summary>An assignment of a local.</summary>
@@ -300,6 +366,17 @@ public static partial class PowerBasicEmitter {
       switch (value) {
         case IrNewArray created:
           var length = this.Expression(created.Length);
+          if (length is not PbInteger { Value: >= 0 }) {
+            // A negative length is the IR's overflow; PowerBASIC would stop with an error no handler traps.
+            if (length is not PbName) {
+              var held = new PbName(this.Temporary(IrType.I32, "length"));
+              this._out.Add(new PbAssign(held, length));
+              length = held;
+            }
+
+            this._out.Add(new PbIf([new(new PbBinary(length, "<", new PbInteger(0)), [new PbError(new PbInteger(ErrorNumbers[IrTrap.IntegerOverflow]))])], null));
+          }
+
           this._out.Add(new PbReDim(target, new(new PbInteger(0), Minus(length, 1))));
           break;
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } made:
@@ -307,6 +384,9 @@ public static partial class PowerBasicEmitter {
           this._out.Add(new PbReDim(target, new(new PbInteger(0), new PbInteger(elements.Count - 1))));
           for (var index = 0; index < elements.Count; ++index)
             this._out.Add(new PbAssign(new PbCall(target, [new PbInteger(index)]), elements[index]));
+          break;
+        case IrCall call when this.ReturnsArray(call.Function):
+          this.CallInto(target, type, call);
           break;
         default:
           this.Refuse(InexpressibleDescriptor, $"an array of type '{type}' assigned from another array, which PowerBASIC would copy where the IR shares it");
@@ -400,22 +480,40 @@ public static partial class PowerBasicEmitter {
     /// <summary>The negation of a condition, without a double <c>NOT</c>.</summary>
     private static PbExpression Negate(PbExpression condition) => condition is PbUnary { Operator: "NOT" } not ? not.Operand : new PbUnary("NOT", condition);
 
+    /// <summary>
+    /// A <c>switch</c>: <c>SELECT CASE</c> with a <c>CASE</c> per section. PB-Compiler takes no <c>QUAD</c>
+    /// as the subject of a <c>SELECT CASE</c>, so a switch on a 64-bit integer compares its halves, held
+    /// once, with those of each label in an <c>IF</c> chain.
+    /// </summary>
     private void Switch(IrSwitch choice) {
+      var type = choice.Value.Type;
       var value = this.Expression(choice.Value);
+      var halves = type.IsLong ? (High: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.High64, value)), Low: this.Kept(IrType.U32, this.CallHelper(PowerBasicHelpers.Low64, value))) : default;
+      PbExpression Matches(long label) => new PbBinary(
+        new PbBinary(halves.High!, "=", this.Literal(IrType.U32, (long)((ulong)label >> 32))), "AND", new PbBinary(halves.Low!, "=", this.Literal(IrType.U32, (uint)label)));
+
       var frame = new Frame(false);
       this._frames.Push(frame);
       var cases = new List<PbCase>();
+      var branches = new List<PbIfBranch>();
       List<PbStatement>? otherwise = null;
       foreach (var section in choice.Sections) {
         var body = this.Statements(WithoutTrailingBreak(section.Body));
         if (section.IsDefault)
           otherwise = body;
+        else if (type.IsLong)
+          branches.Add(new(section.Labels.Select(Matches).Aggregate((left, right) => new PbBinary(left, "OR", right)), body));
         else
-          cases.Add(new([.. section.Labels.Select(label => new PbCaseClause(this.Literal(choice.Value.Type, label)))], body));
+          cases.Add(new([.. section.Labels.Select(label => new PbCaseClause(this.Literal(type, label)))], body));
       }
 
       this._frames.Pop();
-      this._out.Add(new PbSelect(value, cases, otherwise));
+      if (!type.IsLong)
+        this._out.Add(new PbSelect(value, cases, otherwise));
+      else if (branches.Count > 0)
+        this._out.Add(new PbIf(branches, otherwise));
+      else
+        this._out.AddRange(otherwise ?? []);
       if (frame.Label is { } label)
         this._out.Add(new PbLabel(label));
     }
@@ -460,8 +558,16 @@ public static partial class PowerBasicEmitter {
     }
 
     private void Return(IrReturn ret, bool last) {
-      if (ret.Value is { } value)
-        this.Store(new PbName(this._procedure), value.Type, value);
+      if (ret.Value is { } value) {
+        if (this._result is null)
+          this.Store(new PbName(this._procedure), value.Type, value);
+        else if (value is IrLocalRef { Local: var returned } && !this._parameters.Contains(returned))
+          // A local array, which nothing reads after the return: a copy shares nothing the IR shares.
+          this.Copy(new PbName(this._result), new PbName(this.LocalName(returned)));
+        else
+          this.ArrayStore(new PbName(this._result), value.Type, value);
+      }
+
       if (!last)
         this._out.Add(new PbExit(this._isFunction ? "FUNCTION" : "SUB"));
     }

@@ -109,7 +109,7 @@ public static partial class PowerBasicEmitter {
         declarations.AddRange(this._data.Select((data, index) => data with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
       }
 
-      // A helper declares what it calls: other helpers.
+      // A helper declares what it needs: the helpers it calls and the types of its variables.
       var pending = new Stack<string>(this._helpers);
       while (pending.TryPop(out var helper))
         foreach (var needed in PowerBasicHelpers.Needs(helper))
@@ -178,6 +178,7 @@ public static partial class PowerBasicEmitter {
       { Kind: IrTypeKind.U16 } => "WORD",
       { Kind: IrTypeKind.I32 } => "LONG",
       { Kind: IrTypeKind.U32 } => "DWORD",
+      { Kind: IrTypeKind.I64 or IrTypeKind.U64 } => "QUAD",
       { Kind: IrTypeKind.F32 } => "SINGLE",
       { Kind: IrTypeKind.F64 } => "DOUBLE",
       { IsString: true } => "STRING",
@@ -191,6 +192,7 @@ public static partial class PowerBasicEmitter {
       "INTEGER" => "%",
       "DWORD" => "???",
       "LONG" => "&",
+      "QUAD" => "&&",
       "SINGLE" => "!",
       "DOUBLE" => "#",
       "STRING" => "$",
@@ -202,6 +204,11 @@ public static partial class PowerBasicEmitter {
       if (type is { IsArray: true, Element: { } element })
         return this.TypeName(element);
 
+      if (type.IsLong && !profile.CarriesQuad) {
+        this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no PowerBASIC representation in profile '{profile.Name}': its QUAD neither meets from two paths nor converts to an EXT exactly (Hawkynt/PB-Compiler#923)");
+        return new("LONG");
+      }
+
       if (StorageOf(type) is { } storage)
         return new(storage);
 
@@ -211,6 +218,15 @@ public static partial class PowerBasicEmitter {
 
     /// <summary>A variable of a type: a dynamic array for an array type.</summary>
     private PbVariable Variable(string name, IrType type) => new(name, this.TypeName(type)) { IsArray = type.IsArray };
+
+    /// <summary>
+    /// A local or a temporary of a procedure: an <c>EXT</c> for a 64-bit integer, because PB-Compiler's
+    /// pb35 cannot build a procedure where a <c>QUAD</c> value meets from two paths, a loop or a branch
+    /// (Hawkynt/PB-Compiler#923). Its <c>EXT</c> holds every 64-bit integer exactly and converts to
+    /// and from a <c>QUAD</c> without loss; parameters and results stay <c>QUAD</c>s.
+    /// </summary>
+    private PbVariable LocalVariable(string name, IrType type)
+      => type.IsLong && profile.CarriesQuad ? new(name, new("EXT")) : this.Variable(name, type);
 
     /// <summary>Names a helper, which the module then declares.</summary>
     private string Helper(string name) {
@@ -238,17 +254,23 @@ public static partial class PowerBasicEmitter {
       var element = constant.Type.Element!;
       var count = element.IsString ? constant.Strings.Count : constant.Values.Count;
       init.Add(new PbReDim(new PbName(name), new(new PbInteger(0), new PbInteger(count - 1))));
-      var items = element.IsString ? null : constant.Values.Select(value => DataItem(element, value)).ToList();
+      var items = element.IsString ? null : constant.Values.SelectMany(value => DataItems(element, value)).ToList();
       if (items is not null && items.All(item => item is not null)) {
         if (this._data.Count == 0)
           init.Insert(0, new PbRestore());
-        this._indexName ??= this.Take("PlyIndex");
-        if (!this._initLocals.Any(local => local.Name == this._indexName))
-          this._initLocals.Add(new(this._indexName, new("LONG")));
-        var index = new PbName(this._indexName);
+        var index = new PbName(this.InitLocal(ref this._indexName, "PlyIndex", "LONG"));
+        var slot = new PbCall(new PbName(name), [index]);
+        List<PbStatement> read = [new PbRead(slot)];
+        if (element.IsLong) {
+          // A 64-bit element is read as its two halves, high first, and joined.
+          var high = new PbName(this.InitLocal(ref this._highName, "PlyHigh", "DWORD"));
+          var low = new PbName(this.InitLocal(ref this._lowName, "PlyLow", "DWORD"));
+          read = [new PbRead(high), new PbRead(low), new PbAssign(slot, this.CallHelper(PowerBasicHelpers.Join64, high, low))];
+        }
+
         init.Add(new PbAssign(index, new PbInteger(0)));
         init.Add(new PbDoLoop(new(false, new PbBinary(index, "<", new PbInteger(count))), null, [
-          new PbRead(new PbCall(new PbName(name), [index])),
+          .. read,
           new PbAssign(index, new PbBinary(index, "+", new PbInteger(1)))
         ]));
         this._data.AddRange(items.Chunk(DataPerLine).Select(chunk => new PbData([.. chunk.Select(item => item!)])));
@@ -263,14 +285,30 @@ public static partial class PowerBasicEmitter {
     }
 
     private string? _indexName;
+    private string? _highName;
+    private string? _lowName;
 
-    /// <summary>An element of a table as a <c>DATA</c> item, or <see langword="null"/> for a float no decimal number spells: not finite, or a negative zero.</summary>
-    private static string? DataItem(IrType element, long value) => element.Kind switch {
-      IrTypeKind.I32 => ((int)value).ToString(CultureInfo.InvariantCulture),
-      IrTypeKind.U32 => ((uint)value).ToString(CultureInfo.InvariantCulture),
-      IrTypeKind.F32 => Decimal(BitConverter.Int32BitsToSingle((int)value), BitConverter.Int32BitsToSingle((int)value).ToString("R", CultureInfo.InvariantCulture)),
-      IrTypeKind.F64 => Decimal(BitConverter.Int64BitsToDouble(value), BitConverter.Int64BitsToDouble(value).ToString("R", CultureInfo.InvariantCulture)),
-      _ => value.ToString(CultureInfo.InvariantCulture)
+    /// <summary>A local of the initializer, taken once.</summary>
+    private string InitLocal(ref string? name, string wanted, string type) {
+      if (name is null) {
+        name = this.Take(wanted);
+        this._initLocals.Add(new(name, new(type)));
+      }
+
+      return name;
+    }
+
+    /// <summary>
+    /// An element of a table as its <c>DATA</c> items: one number, or the high and the low half of a
+    /// 64-bit integer; <see langword="null"/> for a float no decimal number spells: not finite, or a negative zero.
+    /// </summary>
+    private static IEnumerable<string?> DataItems(IrType element, long value) => element.Kind switch {
+      IrTypeKind.I32 => [((int)value).ToString(CultureInfo.InvariantCulture)],
+      IrTypeKind.U32 => [((uint)value).ToString(CultureInfo.InvariantCulture)],
+      IrTypeKind.I64 or IrTypeKind.U64 => [((ulong)value >> 32).ToString(CultureInfo.InvariantCulture), ((uint)value).ToString(CultureInfo.InvariantCulture)],
+      IrTypeKind.F32 => [Decimal(BitConverter.Int32BitsToSingle((int)value), BitConverter.Int32BitsToSingle((int)value).ToString("R", CultureInfo.InvariantCulture))],
+      IrTypeKind.F64 => [Decimal(BitConverter.Int64BitsToDouble(value), BitConverter.Int64BitsToDouble(value).ToString("R", CultureInfo.InvariantCulture))],
+      _ => [value.ToString(CultureInfo.InvariantCulture)]
     };
 
     private static string? Decimal(double number, string text) => double.IsFinite(number) && !(number == 0 && double.IsNegative(number)) ? text : null;
