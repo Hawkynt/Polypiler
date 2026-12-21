@@ -474,7 +474,9 @@ internal sealed partial class Lowering {
   }
 
   private IrExpr Call(CallExpression call) {
-    if (call.Arguments.Any(argument => argument is SpreadElement))
+    // An Array spread as the last argument of a call of a function of the file gives it its parameters from there (#2507).
+    if (call.Arguments.Any(argument => argument is SpreadElement)
+        && !(call.Arguments.Count(argument => argument is SpreadElement) == 1 && call.Arguments[^1] is SpreadElement && types.Names.Callee(call.Callee) is not null))
       throw this.Unsupported(call, "a spread argument");
 
     // An enum object handed to anything - Object.keys, a function - is used as a value, which it is not.
@@ -680,6 +682,14 @@ internal sealed partial class Lowering {
 
     var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
     var arguments = new List<IrExpr>();
+    if (call.Arguments is [.., SpreadElement spread]) {
+      for (var index = 0; index < call.Arguments.Count - 1; ++index)
+        arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
+
+      arguments.AddRange(this.Spread(spread, target.Parameters.Skip(call.Arguments.Count - 1).ToList()));
+      return new IrCall(callee.Name, target.ReturnType, arguments);
+    }
+
     for (var index = 0; index < given; ++index)
       arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
 
@@ -687,6 +697,34 @@ internal sealed partial class Lowering {
     arguments.AddRange(this.Missing(call, target, given));
 
     return new IrCall(callee.Name, target.ReturnType, arguments);
+  }
+
+  /// <summary>
+  /// The parameters an Array or a list spread as the last argument gives (#2507): its elements from the first on, the Array
+  /// evaluated once. An element past its length is the read past the length of an Array where it is passed, which traps (caveat
+  /// <c>js-oob-read</c>); JavaScript passes undefined.
+  /// </summary>
+  private List<IrExpr> Spread(SpreadElement spread, List<Variable> parameters) {
+    var value = this.Evaluate(spread.Argument);
+    var type = value.Expr.Type;
+    if (!type.IsArray && !type.IsList || value.Type.Element is not { } element)
+      throw this.Unsupported(spread, $"a spread of {value.Type.Describe()}");
+
+    if (parameters.Count == 0)
+      throw this.Unsupported(spread, "a spread argument past the parameters");
+
+    var (first, again) = this.Bound(value.Expr);
+    var arguments = new List<IrExpr>();
+    for (var index = 0; index < parameters.Count; ++index) {
+      var source = index == 0 ? first : again;
+      var at = new IrConst(IrType.I32, index);
+      IrExpr read = type.IsList ? ListOp(IrCollectionOp.ListGet, type, source, at) : new IrArrayLoad(source, at);
+      this.AccessesElements = true;
+      var parameter = parameters[index];
+      arguments.Add(this.To(new Typed(read, element), parameter.Parameter?.Type ?? this.Storable(parameter.Entry, spread), spread));
+    }
+
+    return arguments;
   }
 
   /// <summary>

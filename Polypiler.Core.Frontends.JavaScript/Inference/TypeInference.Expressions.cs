@@ -123,6 +123,9 @@ internal sealed partial class TypeInference {
       return inherited;
 
     switch (node) {
+      // An element of the Array spread into the parameters of a call (#2507).
+      case SpreadElement spread:
+        return this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadOne } ? spreadOne : JsType.Unknown;
       case NumericLiteral literal:
         return JsType.Literal(literal.Value);
       case BigIntLiteral literal:

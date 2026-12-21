@@ -833,8 +833,18 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     if (!model.Callees.Contains(callee))
       model.Callees.Add(callee);
 
-    for (var index = 0; index < call.Arguments.Count; ++index)
+    // An Array spread as the last argument gives its elements to the parameters from its place on (#2507).
+    var spread = call.Arguments is [.., SpreadElement last] ? last : null;
+    var positional = spread is null ? call.Arguments.Count : call.Arguments.Count - 1;
+    for (var index = 0; index < positional; ++index)
       model.Flows.Add(new Flow(FlowKind.Argument, call.Arguments[index], null, callee, index, call));
+
+    if (spread is not null) {
+      for (var index = positional; index < callee.Function.Params.Count; ++index)
+        model.Flows.Add(new Flow(FlowKind.Argument, spread, null, callee, index, call));
+
+      return;
+    }
 
     this.Omitted(model, call, call.Arguments.Count, callee, call);
   }
