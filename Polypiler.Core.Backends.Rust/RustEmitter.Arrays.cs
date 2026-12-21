@@ -217,6 +217,13 @@ public static partial class RustEmitter {
           return new RsReference(false, this.LockedCopy(global)) { Type = array.Type };
         case IrGlobalRef:
           return this.Refuse("a global array used as a whole");
+        case IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var list }, var index] } element when mutable && !this.IsSharedCollection(list.Type): {
+          // The list is borrowed for the row before the position is evaluated: the position, which reads its length, is bound first (#2520).
+          var at = this.Temporary("at");
+          var bound = new RsLet(at, false, null, this.Helper("ply_list_index", IrType.U64, this.Expression(index), new RsMethodCall(this.CollectionPlace(element.Arguments[0]), "len", [])));
+          var row = this.ElementArray(list.Type, new RsIndex(this.CollectionPlace(element.Arguments[0], true), new RsPath(at) { Type = IrType.U64 }) { Type = element.Type }, true);
+          return new RsBlockExpression(new RsBlock([bound], this.IsNullableArray(array) ? row : new RsReference(true, row) { Type = array.Type })) { Type = array.Type };
+        }
         case IrCollection { Op: IrCollectionOp.ListGet } element when this.IsNullableArray(array):
           return this.ListElement(element, mutable);
         case IrCollection { Op: IrCollectionOp.ListGet } element:

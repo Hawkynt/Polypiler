@@ -32,6 +32,20 @@ public sealed class ElementAliasEmitTests {
     Assert.That(text, Does.Contain("let at = ply_list_index(1, t.len());\n        t[at][2] = "));
   }
 
+  /// <summary>A row of a local list lent to a function that writes it: the position, which reads the list's length, is bound before the list is borrowed (#2520).</summary>
+  [Test]
+  public void ARowOfALocalList_LentToAWriter_HasItsPositionBoundFirst() {
+    var text = Emitted("""
+      /** @param {uint8[]} r */
+      function bump(r) { r[0] = r[0] + 1; }
+      /** @param {number} n @returns {number} */
+      export function f(n) { /** @type {uint8[][]} */ const t = [new Uint8Array(4), new Uint8Array(4)]; for (let j = 0; j < 2; ++j) bump(t[j]); bump(t[1]); return t[1][0] + n; }
+      """);
+    Assert.That(text, Does.Contain("let at = ply_list_index(j, t.len());"));
+    Assert.That(text, Does.Contain("&mut t[at]"));
+    Assert.That(text, Does.Not.Contain("&mut t[ply_list_index("));
+  }
+
   [Test]
   public void ARowOfAFieldAndOfAModulesList_IsWrittenInPlace() {
     var text = Emitted("""
