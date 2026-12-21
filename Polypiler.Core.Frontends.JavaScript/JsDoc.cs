@@ -137,6 +137,10 @@ internal static class JsDoc {
   /// </summary>
   private static JsType? Declared(string spelling, System.Func<string, ClassModel?> classes) {
     spelling = spelling.Trim();
+    // Array<T> is the generic spelling of T[] (#2529).
+    if (spelling.StartsWith("Array<", System.StringComparison.Ordinal) && spelling.EndsWith('>'))
+      return Declared($"{spelling[6..^1].Trim()}[]", classes);
+
     if (spelling.EndsWith("|null", System.StringComparison.Ordinal) && Declared(spelling[..^5], classes) is { } present)
       return JsType.Join(present, JsType.Null);
 
