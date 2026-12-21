@@ -5,7 +5,8 @@ Lowering.RadixText (Polypiler.Core.Frontends.JavaScript/String/Lowering.NumberTe
 that may have a fraction in a radix from 2 to 36 as V8 does, which ECMA-262 leaves to the
 implementation: the fraction digit by digit while the digits are within half the distance to the next
 double, rounded to even with the carry taken back, then the integer digits, those past 2^53 zeros.
-Derived from DoubleToRadixCString of src/numbers/conversions.cc of https://github.com/v8/v8.
+Derived from DoubleToRadixCString of src/numbers/conversions.cc of
+https://github.com/v8/v8 at commit d83bc9e7a36426db1d059b3cfdc6cd910fafd87d.
 
 Copyright 2011 the V8 project authors. All rights reserved.
 
