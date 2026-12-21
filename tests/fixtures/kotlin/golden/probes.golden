@@ -190,7 +190,9 @@ fun f( = 1
 @@@ source
 fun <T> f() { }
 @@@ outcome
-1:5: a generic function is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:13), Name: "f", TypeParameters: [
+    "T"])])
 @@@ source
 fun Int.double() = this
 @@@ outcome
