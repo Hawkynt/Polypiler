@@ -200,6 +200,21 @@ public sealed record PbShift(bool Left, PbExpression Target, PbExpression Count)
 /// <param name="Number">The error number.</param>
 public sealed record PbError(PbExpression Number) : PbStatement;
 
+/// <summary><c>GOSUB label</c>: runs the statements from a label of the procedure up to a <c>RETURN</c>, then goes on after it.</summary>
+/// <param name="Label">The label.</param>
+public sealed record PbGoSub(string Label) : PbStatement;
+
+/// <summary><c>RETURN</c>: back to the statement after the last <c>GOSUB</c>.</summary>
+public sealed record PbReturn : PbStatement;
+
+/// <summary><c>ON ERROR GOTO label</c>: a run-time error of the procedure, or of a procedure it calls that arms none, goes to the label.</summary>
+/// <param name="Label">The label of the handler.</param>
+public sealed record PbOnError(string Label) : PbStatement;
+
+/// <summary><c>RESUME label</c>: leaves the error handler for a label of the procedure.</summary>
+/// <param name="Label">The label.</param>
+public sealed record PbResume(string Label) : PbStatement;
+
 /// <summary><c>RESTORE</c>: the next <c>READ</c> takes the first <c>DATA</c> item of the module.</summary>
 public sealed record PbRestore : PbStatement;
 

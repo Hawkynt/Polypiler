@@ -292,10 +292,10 @@ public sealed class PowerBasicWideTests {
   }
 
   [Test]
-  public void AThrowOfALibraryException_WithAComputedMessage_IsRefused() {
+  public void AThrowOfALibraryException_WithAComputedMessage_WritesTheMessage() {
     var text = new IrLocal("text", IrType.String);
     var created = new IrNew(IrType.Object(IrExceptionClass.OverflowException), IrExceptionClass.Constructor(IrExceptionClass.OverflowException, 1), [new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Ref(text), new IrStrConst("!")])]);
-    Assert.That(Problems(Returning(IrType.Void, [text], new IrThrow(created))), Does.Contain("other than a new library exception with constant arguments"));
+    Assert.That(Problems(Returning(IrType.Void, [text], new IrThrow(created))), Is.Empty);
   }
 
   [Test]

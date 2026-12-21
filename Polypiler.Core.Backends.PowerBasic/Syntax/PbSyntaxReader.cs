@@ -257,6 +257,14 @@ public static class PbSyntaxReader {
       return new PbGoTo(After(line, "GOTO"));
     if (Starts(line, "ERROR"))
       return new PbError(Expression(After(line, "ERROR")));
+    if (Starts(line, "GOSUB"))
+      return new PbGoSub(After(line, "GOSUB"));
+    if (line == "RETURN")
+      return new PbReturn();
+    if (Starts(line, "ON ERROR GOTO"))
+      return new PbOnError(After(line, "ON ERROR GOTO"));
+    if (Starts(line, "RESUME"))
+      return new PbResume(After(line, "RESUME"));
     if (line == "RESTORE")
       return new PbRestore();
     if (Starts(line, "READ"))

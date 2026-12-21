@@ -102,7 +102,9 @@ internal static class PowerBasicDriver {
     var byName = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var roots = batch.Select(function => function.Name)
       .Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!).OfType<IrCall>().Select(call => call.Function)))
-      .Concat(module.Initializer is { } initializer ? [initializer] : []);
+      .Concat(module.Initializer is { } initializer ? [initializer] : [])
+      // The members of a class, which the module declares whether a procedure calls them or not.
+      .Concat(module.Types.OfType<IrClassType>().SelectMany(type => type.Functions));
     var kept = new HashSet<string>(StringComparer.Ordinal);
     var pending = new Stack<string>(roots);
     while (pending.TryPop(out var name))
