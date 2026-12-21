@@ -72,8 +72,22 @@ internal sealed partial class TypeInference {
         && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
       return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true));
 
+    // An Array of arrays that reaches a place of lists holds those lists: the place it is read from holds lists as well (#2511).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: true } }
+        && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } nested } holder)
+      return this.Widen(model, source, holder.IsGrowable ? JsType.ListOf(nested.Grown) : JsType.ArrayOf(nested.Grown, true));
+
     if (!place.IsGrowable)
       return false;
+
+    // The array a for…of yields, and an element read of an Array of arrays, is the list it reaches: the Array holds lists (#2511).
+    var outer = source switch {
+      ForOfStatement { Right: var iterated } => iterated,
+      MemberExpression { Computed: true, Object: var indexed } => indexed,
+      _ => null
+    };
+    if (outer is not null && this.Of(outer) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } each } arrays)
+      return this.Widen(model, outer, arrays.IsGrowable ? JsType.ListOf(each.Grown) : JsType.ArrayOf(each.Grown, true));
 
     // The new array of map, filter or flatMap is the list it is assigned to (#1329).
     if (this.GrowCall(source))
@@ -143,6 +157,9 @@ internal sealed partial class TypeInference {
       // An element of an Array of arrays widens the elements of the Array it is read of (#2438).
       case MemberExpression { Computed: true, Object: var outer } when this.Of(outer) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: JsKind.Array } held:
         return this.Widen(model, outer, held.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
+      // The array a for…of yields widens the elements of the Array it iterates (#2511).
+      case ForOfStatement { Right: var iterated } when this.Of(iterated) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: JsKind.Array } iterating:
+        return this.Widen(model, iterated, iterating.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
