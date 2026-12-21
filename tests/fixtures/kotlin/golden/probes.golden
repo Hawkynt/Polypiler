@@ -235,7 +235,9 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f() = when (val x = 1) { else -> 1 }
 @@@ outcome
-1:17: a when subject that declares a variable is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:11, Entries: [
+    KWhenEntry(At: 1:30, Body: KExpressionStatement(At: 1:38, Expression: KInteger(At: 1:38, Value: 1)))], Subject: KWhenVariable(At: 1:17, Name: "x", Value: KInteger(At: 1:25, Value: 1))), Name: "f")])
 @@@ source
 fun f(x: Any) = when (x) { is Int -> 1 else -> 2 }
 @@@ outcome
