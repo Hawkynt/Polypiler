@@ -58,10 +58,16 @@ public sealed class JavaScriptFreshArrayTests {
     Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: an array somebody else may hold - a parameter's, filled - stays refused, as a copy would part the two.</summary>
-  [TestCase("/** @param {int32[]} a @returns {number} */ export function f(a) { let s = [0]; s.push(2); if (a.length > 5) s = a.fill(0); return s.length; }")]
-  public void AnArrayAnotherPlaceMayHold_IsRefused(string source)
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", source).Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
-      Has.Some.Contains("where int32 list is expected"));
+  /// <summary>
+  /// An array somebody else may hold - a parameter's, filled - is copied into the list at the boundary (#2571), as the
+  /// module says with the js-array-copy caveat; a module of new arrays alone has no such caveat.
+  /// </summary>
+  [Test]
+  public void AnArrayAnotherPlaceMayHold_IsCopied() {
+    Assert.That(_imported.Caveats.Select(caveat => caveat.Id), Has.No.Member(JavaScriptFrontend.ArrayCopy));
+    var imported = JavaScriptFrontend.Import("m.mjs", "/** @param {int32[]} a @returns {number} */ export function f(a) { let s = [0]; s.push(2); if (a.length > 5) s = a.fill(0); return s.length; }");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(imported.Caveats.Select(caveat => caveat.Id), Has.Member(JavaScriptFrontend.ArrayCopy));
+  }
 
 }
