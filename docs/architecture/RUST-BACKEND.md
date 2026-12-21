@@ -153,6 +153,7 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | a lambda | `Rc::new(move \|a: A, b: B\| body)`, what it captures bound first in a block around it (`{ let f = Rc::clone(&f); move \|v: i32\| f(v) }`), `move` only where it captures |
 | a local function that captures nothing but such functions | a `fn` at the start of the function's body, called by its name, recursion included; `Rc::new(f)` where it is a value |
 | a variable a closure captures and someone assigns after its declaration | `let c = Rc::new(Cell::new(0i32));`, read `c.get()`, written `c.set(v)`, the closure's own `Rc::clone(&c)` |
+| a statement inside an expression that does not run first in its statement, `(i++, 0)` under `?:`, an assignment under `&&` (#2481) | the call of a closure made where it stands, `Rc::new({ let i = Rc::clone(&i); move \|\| { i.set(i.get() + 1.0); 0 } })()`, as C# and JavaScript write it; one that runs first is statements in front of its statement |
 | `f(a, b)` of a function value | `f(a, b)`; `ply_non_null(&f)(a, b)` of a nullable one, the arguments bound first where they are more than variables and constants |
 | a method group, a bound method | `Rc::new(square)`, `Rc::new(Name::twice)`; `{ let receiver = s.clone().expect("NullReference"); Rc::new(move \|v1: i32\| receiver.apply(v1)) }`, the object evaluated when the value is made |
 | `f == null`, `f != null` | `f.is_none()`, `f.is_some()`; `false`, `true` of a type that never holds null |
