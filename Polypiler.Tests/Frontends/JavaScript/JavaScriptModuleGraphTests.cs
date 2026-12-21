@@ -176,6 +176,29 @@ public sealed class JavaScriptModuleGraphTests {
   public void FileOfRequiresOnly_OfAFileThatIsNoModule_IsRefused()
     => Assert.That(Refusal("entry.js", ("entry.js", "require('./plain');\n"), ("plain.js", "function g() { return 1; }\n")).Message, Does.Contain("which is no module"));
 
+  /// <summary>
+  /// A file a function of the factory requires by a computed specifier (#2573), as <c>mac/hmac.js</c> loads
+  /// <c>'../hash/' + file + '.js'</c> and <c>kdf/pbkdf1.js</c> a path it picks: every file the module's own strings may name - as they
+  /// are, and lower-case without dashes - is linked before the module, the call is gone, and <c>typeof module</c> is <c>"object"</c>.
+  /// Happy path and equivalence classes: a concatenation, a variable, a name of other case and dashes, a probe of module; boundaries: a
+  /// string that names no file and one that names no module are no file the call loads, and the try that catches its error goes on, as
+  /// node does. Node gives 2, 2, 2, 2, 0 and 0.
+  /// </summary>
+  [TestCase("  const NAME = 'plugin';\n  function f() { if (Reg.count() === 0) { try { require('./' + NAME + '.js'); } catch (e) { } } return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { let m = ''; if (Reg.count() === 0) m = './plugin.js'; if (m) require(m); return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { const n = 'Plu-gin'; if (Reg.count() === 0) require('./' + n.toLowerCase().replace(/-/g, '') + '.js'); return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { if (Reg.count() === 0 && typeof module !== 'undefined' && typeof require !== 'undefined') require('./plugin.js'); return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { try { require('./' + 'missing' + '.js'); } catch (e) { } return Reg.count(); }\n  return { f };", 0.0)]
+  [TestCase("  function f() { const n = 'plain'; try { require('./' + n + '.js'); } catch (e) { } return Reg.count(); }\n  return { f };", 0.0)]
+  public void FileAComputedSpecifierMayName_IsLinkedBeforeTheModule(string body, double expected) {
+    var module = Imported("a.js",
+      ("a.js", Factory("Reg", "require('./reg')", body)),
+      ("plugin.js", Factory("Reg", "require('./reg')", "  Reg.add(5);\n  Reg.add(6);\n  return {};")),
+      ("plain.js", "function g() { return 1; }\n"),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
+  }
+
   /// <summary>Error path: a value a function of the factory requires stays refused (#2409 loads files for their effect only).</summary>
   [Test]
   public void ValueRequiredInsideTheFactory_IsRefused() {
