@@ -260,6 +260,21 @@ public sealed class CipherKatRustTests {
     Assert.That(text, Does.Contain("\"{}\","));
   }
 
+  /// <summary>Equivalence classes: a method that takes <c>self: Rc&lt;Self&gt;</c> is called on a clone of the instance, which it would move.</summary>
+  [Test]
+  public void Test_CallsAMethodThatTakesTheRc_OnAClone() {
+    var text = Body(Instance("""
+        fn feed(self: Rc<Self>, data: Option<&[u8]>);
+
+        fn set_rounds(self: Rc<Self>, rounds: i32);
+
+        fn result(&self) -> Vec<u8>;
+      """), Vector(steps: """[{"set":"rounds","value":{"t":"number","v":2}}]"""));
+    Assert.That(text, Does.Contain("Rc::clone(&instance).set_rounds(2);"));
+    Assert.That(text, Does.Contain("Rc::clone(&instance).feed(Some(&[1, 2]));"));
+    Assert.That(text, Does.Contain("instance.result()"));
+  }
+
   [Test]
   public void Test_OfAnInverse_PassesTrue_AndOfAFactoryWithoutParameters_NothingAtAll() {
     Assert.That(Body(Instance(Plain), Vector(inverse: true)), Does.Contain("algorithm.create_instance(true);"));
@@ -295,8 +310,61 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Happy path, equivalence classes and the error path (#2487): a property the trait object's trait lacks is set on the
+  /// class the object is, through the conversions of <c>PlyObject</c> - a setter function of one class, the cell of
+  /// another - and one no class has is a panic that names it.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyTheTraitLacks_OnTheClassTheObjectIs() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_instance(self: Rc<Self>) -> Option<Rc<dyn Instance>>;
+
+          fn into_other(self: Rc<Self>) -> Option<Rc<Other>>;
+
+          fn into_concrete(self: Rc<Self>) -> Option<Rc<Concrete>>;
+
+          fn into_third(self: Rc<Self>) -> Option<Rc<Third>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub struct Other;
+
+      pub struct Concrete;
+
+      pub struct Third {
+          rounds: Cell<i32>,
+      }
+
+      impl Third {
+          pub fn field_rounds(&self) -> &Cell<i32> {
+              &self.rounds
+          }
+      }
+
+      pub fn concrete_set_key(this: &Concrete, key: &[u8]) {}
+
+      """);
+    Assert.That(api.Conversions(), Is.EqualTo(new[] { ("Other", "into_other"), ("Concrete", "into_concrete"), ("Third", "into_third") }), "a conversion to a trait is none to a class");
+    var text = Body(api, Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"01"}},{"set":"rounds","value":{"t":"number","v":12}}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_concrete() {"));
+    Assert.That(text, Does.Contain("Some(concrete) => concrete_set_key(&*concrete, &[1]),"));
+    Assert.That(text, Does.Contain("Some(concrete) => concrete.field_rounds().set(12),"));
+    Assert.That(text, Does.Not.Contain("into_other"), "a class without the property is not tried");
+    Assert.That(text, Does.Contain("\"the instance of Instance is none of the classes that have the step\""));
+    Assert.That(Body(api, Vector(steps: """[{"set":"label","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'label' to set\""));
+    Assert.That(Api(Framework + "pub trait Instance {\n" + Plain + "\n}\n").Conversions(), Is.Empty, "a translation without PlyObject has no conversions");
+  }
+
+  /// <summary>
   /// Happy path and equivalence classes (#2381): a method no class overrides and the setter of a property are
-  /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements;
+  /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements,
+  /// given the object behind the <c>Rc</c> or the <c>Rc</c> itself as they take it;
   /// a shared list a result gives is read as a copy of its elements.
   /// </summary>
   [Test]
@@ -304,6 +372,8 @@ public sealed class CipherKatRustTests {
     var api = Api(Framework.Replace("Rc<dyn Instance>", "Rc<Concrete>", StringComparison.Ordinal) + """
       pub trait Instance {
           fn result(&self) -> Rc<RefCell<Vec<u8>>>;
+
+          fn field_shift(&self) -> &Cell<i32>;
       }
 
       pub struct Concrete;
@@ -314,16 +384,46 @@ public sealed class CipherKatRustTests {
 
       pub fn concrete_set_shift(this: &Concrete, shift_amount: i32) {}
 
+      pub fn concrete_set_rounds(this: &Rc<Concrete>, rounds: i32) {}
+
+      pub fn concrete_set_key(_this: &Concrete, _key: &[u8]) {}
+
       pub fn concrete_unrelated(n: i32) {}
 
       """);
-    var text = Body(api, Vector(steps: """[{"set":"shift","value":{"t":"number","v":3}}]"""));
-    Assert.That(text, Does.Contain("concrete_set_shift(&*instance, 3);"));
+    var text = Body(api, Vector(steps: """[{"set":"shift","value":{"t":"number","v":3}},{"set":"rounds","value":{"t":"number","v":4}},{"set":"key","value":{"t":"bytes","v":"01"}}]"""));
+    Assert.That(text, Does.Contain("concrete_set_shift(&*instance, 3);"), "the setter wins over a field of the same Rust name");
+    Assert.That(text, Does.Contain("concrete_set_rounds(&instance, 4);"), "a setter that passes its object on takes the Rc");
+    Assert.That(text, Does.Contain("concrete_set_key(&*instance, &[1]);"), "a setter that never reads its object names it _this");
     Assert.That(text, Does.Contain("instance_feed(&*instance, Some(&[1, 2]));"));
     Assert.That(text, Does.Contain("instance.result().borrow().clone()"));
     Assert.That(api.Function("Concrete", "feed", 1)?.Name, Is.EqualTo("instance_feed"));
     Assert.That(api.Function("Concrete", "feed", 2), Is.Null, "a function of another number of parameters is another");
     Assert.That(api.Function("Concrete", "unrelated", 0), Is.Null, "a function without the object is no method");
+  }
+
+  /// <summary>
+  /// Equivalence classes (#2442): a property whose setter is a method of the instance's trait is set through it, as
+  /// JavaScript calls the setter - even where a field of its name has an accessor; a setter that may throw fails the
+  /// test where it does; a property with neither is set through its field.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyThroughTheSetterOfTheTrait_BeforeTheField() {
+    var text = Body(Instance("""
+          fn field_key(&self) -> &RefCell<Option<Vec<u8>>>;
+
+          fn set_key(&self, key_bytes: Option<&[u8]>) -> Result<(), Rc<PlyError>>;
+
+          fn field_rounds(&self) -> &Cell<i32>;
+
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      """), Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"0102"}},{"set":"rounds","value":{"t":"number","v":3}}]"""));
+    Assert.That(text, Does.Contain("match instance.set_key(Some(&[1, 2])) {"));
+    Assert.That(text, Does.Contain("Err(_) => panic!(\"{}\", \"key threw\"),"));
+    Assert.That(text, Does.Not.Contain("field_key"));
+    Assert.That(text, Does.Contain("instance.field_rounds().set(3);"));
   }
 
   /// <summary>Test design 4: a result that is no sequence of numbers fails its test, which says what it is.</summary>
@@ -364,6 +464,8 @@ public sealed class CipherKatRustTests {
   [TestCase("""{"t":"bigint","v":"18446744073709551615"}""", "u64", "18446744073709551615")]
   [TestCase("""{"t":"bigint","v":"-170141183460469231731687303715884105728"}""", "i128", "-170141183460469231731687303715884105728")]
   [TestCase("""{"t":"bigint","v":"2"}""", "f64", "2.0")]
+  [TestCase("""{"t":"bigint","v":"0"}""", "PlyBigInt", "PlyBigInt {\n    negative: false,\n    magnitude: Vec::new(),\n}")]
+  [TestCase("""{"t":"bigint","v":"-4294967297"}""", "PlyBigInt", "PlyBigInt {\n    negative: true,\n    magnitude: vec![1, 1],\n}")]
   [TestCase("""{"t":"bool","v":true}""", "bool", "true")]
   [TestCase("""{"t":"bool","v":false}""", "bool", "false")]
   [TestCase("""{"t":"null","v":null}""", "Option<u8>", "None")]
@@ -374,6 +476,8 @@ public sealed class CipherKatRustTests {
   [TestCase("""{"t":"bytes","v":"01"}""", "&mut [u32]", "&mut [1]")]
   [TestCase("""{"t":"bytes","v":"0102"}""", "Vec<u8>", "vec![1, 2]")]
   [TestCase("""{"t":"bytes","v":"0102"}""", "[u8; 2]", "[1, 2]")]
+  [TestCase("""{"t":"bytes","v":"0102"}""", "Rc<RefCell<Vec<u8>>>", "Rc::new(std::cell::RefCell::new(vec![1, 2]))")]
+  [TestCase("""{"t":"bytes","v":"01"}""", "Option<Rc<RefCell<Vec<u8>>>>", "Some(Rc::new(std::cell::RefCell::new(vec![1])))")]
   [TestCase("""{"t":"typed","v":[1,"NaN",-2]}""", "&[f64]", "&[1.0, f64::NAN, -2.0]")]
   [TestCase("""{"t":"typed","v":[65535]}""", "Vec<u16>", "vec![65535]")]
   [TestCase("""{"t":"array","v":[{"t":"bytes","v":"01"},{"t":"typed","v":[2]}]}""", "&[Vec<u8>]", "&[vec![1], vec![2]]")]

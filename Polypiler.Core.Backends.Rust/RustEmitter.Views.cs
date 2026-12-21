@@ -22,7 +22,8 @@ public static partial class RustEmitter {
     /// An operation on a view: a view of an array or of another view as a slice of it, the whole one
     /// borrowed, a part through <c>ply_view</c>, which traps on a range outside it as .NET does; its
     /// length; a copy into another view (<c>copy_from_slice</c> of the same length, so that the source
-    /// may overlap the target only where it is the same slice), a fill, the equality of two, a new array of one.
+    /// may overlap the target only where it is the same slice), a fill, the equality of two, a new array of one - of a part of a global array taken while the lock
+    /// holds it.
     /// </summary>
     private RsExpression ViewOperation(IrIntrinsic operation) {
       var arguments = operation.Arguments;
@@ -31,6 +32,8 @@ public static partial class RustEmitter {
           return this.View(operation, operation.Type.Kind == IrTypeKind.Span);
         case IrIntrinsicOp.ViewLength:
           return this.Cast(new RsMethodCall(this.ViewSource(arguments[0], false), "len", []) { Type = IrType.U64 }, IrType.I32);
+        case IrIntrinsicOp.ViewToArray when LockedRoot(arguments[0]) is { } global:
+          return this.WithLocked(global, table => new RsMethodCall(this.LockedView(arguments[0], table), "to_vec", []) { Type = operation.Type });
         case IrIntrinsicOp.ViewToArray:
           return new RsMethodCall(this.Receiver(this.ViewSource(arguments[0], false)), "to_vec", []) { Type = operation.Type };
         case IrIntrinsicOp.ViewEqual when !arguments[0].Type.Element!.IsFloat:
@@ -199,6 +202,34 @@ public static partial class RustEmitter {
       { Type.IsArray: true } => this.Borrow(view, mutable),
       _ => this.Refuse("a view of " + view.GetType().Name[2..])
     };
+
+    /// <summary>
+    /// The global array whose part a view takes, where the positions of every part read no global and
+    /// call nothing, so that they may be evaluated while the global is locked; <see langword="null"/> for any other view.
+    /// </summary>
+    private static IrGlobal? LockedRoot(IrExpr view) {
+      for (var part = view; ; part = ((IrIntrinsic)part).Arguments[0]) {
+        switch (part) {
+          case IrGlobalRef { Global: var global } when global.Type.IsArray && IsLocked(global):
+            return global;
+          case IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } operation
+            when operation.Arguments.Skip(1).SelectMany(IrTree.Nodes).All(node => node is IrConst or IrLocalRef or IrBinary or IrUnary or IrConvert):
+            continue;
+          default:
+            return null;
+        }
+      }
+    }
+
+    /// <summary>A view of a locked global array (<see cref="LockedRoot"/>) as a slice of the array the lock gives.</summary>
+    private RsExpression LockedView(IrExpr view, RsExpression table) {
+      if (view is not IrIntrinsic operation)
+        return table;
+
+      var source = this.LockedView(operation.Arguments[0], table);
+      return operation.Arguments.Count == 1 ? source
+        : this.HelperCall(operation.Arguments.Count == 2 ? "ply_view_from" : "ply_view", operation.Type, [source, .. operation.Arguments.Skip(1).Select(this.Expression)]);
+    }
 
     /// <summary><c>ViewOf(source)</c>, <c>ViewOf(source, start)</c>, <c>ViewOf(source, start, length)</c> and the same of <c>Slice</c>.</summary>
     private RsExpression View(IrIntrinsic operation, bool mutable) {

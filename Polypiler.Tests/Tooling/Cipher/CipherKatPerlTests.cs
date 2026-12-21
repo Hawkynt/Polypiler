@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NUnit.Framework;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Tooling.Corpus;
@@ -83,6 +84,28 @@ public sealed class CipherKatPerlTests {
   public void Write_OfNoVector_WritesAnEmptyList() {
     Assert.That(KatPerl.Write(this._root, []), Is.Empty);
     Assert.That(File.ReadAllText(Path.Combine(this._root, "kats.json")).Trim(), Is.EqualTo("[]"));
+  }
+
+  [Test]
+  public void Named_GivesTheStepsOfAnInstanceTheirPerlNames() {
+    var aes = """{"t":"instance","algorithm":"AES","inverse":false,"steps":[{"set":"keySize","value":{"t":"int","v":16}},{"call":"setKey","args":[{"t":"bytes","v":"00"}]}]}""";
+    var named = KatPerl.Named(JsonNode.Parse(aes))!;
+    var steps = named["steps"]!.AsArray();
+    Assert.That(steps[0]!.ToJsonString(), Is.EqualTo("""{"call":false,"method":"key_size","setter":"set_key_size","key":"key_size","values":[{"t":"int","v":16}]}"""));
+    Assert.That(steps[1]!.ToJsonString(), Is.EqualTo("""{"call":true,"method":"set_key","setter":"set_set_key","key":"set_key","values":[{"t":"bytes","v":"00"}]}"""));
+
+    // An instance in a list, and one inside the steps of another.
+    var listed = KatPerl.Named(JsonNode.Parse("""{"t":"list","v":[""" + aes + "]}"))!;
+    Assert.That(listed["v"]![0]!["steps"]![0]!["method"]!.GetValue<string>(), Is.EqualTo("key_size"));
+    var nested = KatPerl.Named(JsonNode.Parse("""{"t":"instance","algorithm":"CBC","steps":[{"set":"cipher","value":""" + aes + "}]}"))!;
+    Assert.That(nested["steps"]![0]!["values"]![0]!["steps"]![1]!["method"]!.GetValue<string>(), Is.EqualTo("set_key"));
+
+    // An instance with no steps, a value of another kind and no object at all stay as they are.
+    Assert.That(KatPerl.Named(JsonNode.Parse("""{"t":"instance","algorithm":"AES","steps":[]}"""))!["steps"]!.AsArray(), Is.Empty);
+    Assert.That(KatPerl.Named(JsonNode.Parse("""{"t":"instance","algorithm":"AES"}"""))!.ToJsonString(), Is.EqualTo("""{"t":"instance","algorithm":"AES"}"""));
+    Assert.That(KatPerl.Named(JsonNode.Parse("""{"t":"bytes","v":"00ff"}"""))!.ToJsonString(), Is.EqualTo("""{"t":"bytes","v":"00ff"}"""));
+    Assert.That(KatPerl.Named(JsonNode.Parse("[1]"))!.ToJsonString(), Is.EqualTo("[1]"));
+    Assert.That(KatPerl.Named(null), Is.Null);
   }
 
   // --- what is read ------------------------------------------------------------------------------

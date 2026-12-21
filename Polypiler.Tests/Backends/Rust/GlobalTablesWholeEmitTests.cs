@@ -1,0 +1,111 @@
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Tests.Backends.Rust;
+
+/// <summary>
+/// A global array used as a whole (#2539), in the shapes of DarkCrypt MDC, Khufu and CryptoPro key wrap:
+/// a copy of it or of a part taken under its lock, a list that names it and whose rows are only read, a
+/// field given a choice between it and a parameter, and the maker that hands a constructor an array it
+/// takes as one that may be null.
+/// </summary>
+[TestFixture]
+public sealed class GlobalTablesWholeEmitTests {
+
+  private const string Refusal = "a global array used as a whole";
+
+  private static string Emitted(string source) => RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("tables.mjs", source).Module!));
+
+  private static string[] Problems(string source) => [.. RustCrates.Check(JavaScriptFrontend.Import("tables.mjs", source).Module!).Select(problem => problem.Message)];
+
+  private static string[] Problems(IrModule module) {
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    return [.. RustCrates.Check(module).Select(problem => problem.Message)];
+  }
+
+  /// <summary>A copy by <c>slice()</c> is a snapshot, also of a table the module writes.</summary>
+  [Test]
+  public void ACopyOfAWrittenGlobal_IsTakenUnderItsLock() {
+    var text = Emitted("""
+      /** @type {uint32[]} */
+      const T = [0x64F9001B, 0xFEDDCDF6, 0x7C8FF1E2, 0x11D71514];
+      /** @param {int32} k @returns {uint32} */
+      export function run(k) { const K = T.slice(); K[k & 3] = 7; T[1] = K[0]; return K[0] + K[3]; }
+      """);
+    Assert.That(text, Does.Contain("let mut k_2: Vec<u32> = ply_with(&T, |t| t.to_vec());"), text);
+  }
+
+  private static IrModule Part(IrExpr start) {
+    var table = new IrGlobal("T", IrType.Array(IrType.U32), new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.U32), [new IrConst(IrType.U32, 1), new IrConst(IrType.U32, 2), new IrConst(IrType.U32, 3)]));
+    var at = new IrGlobal("AT", IrType.I32, new IrConst(IrType.I32, 1));
+    var a = new IrLocal("a", IrType.I32);
+    var part = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(IrType.U32), [
+      new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.ReadOnlySpan(IrType.U32), [new IrGlobalRef(table), start is IrConst ? new IrBinary(IrBinaryOp.Add, new IrLocalRef(a), start) : new IrGlobalRef(at), new IrConst(IrType.I32, 2)])]);
+    // The module writes the table, so that only a part taken under the lock is no refusal.
+    var write = new IrFunction("W", true, IrType.Void, [], [], new IrBlock([new IrStore(new IrGlobalRef(table), new IrConst(IrType.I32, 0), new IrConst(IrType.U32, 5))]));
+    return new IrModule("Part", [new IrFunction("F", true, IrType.Array(IrType.U32), [a], [], new IrBlock([new IrReturn(part)])), write], []) { Globals = [table, at] };
+  }
+
+  [Test]
+  public void APartFromAPosition_IsTakenUnderTheLock() {
+    var module = Part(new IrConst(IrType.I32, 0));
+    Assert.That(Problems(module), Is.Empty);
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("ply_with(&T, |t| ply_view(t, a.wrapping_add(0), 2).to_vec())"), text);
+  }
+
+  /// <summary>A position that reads a global is not evaluated while the table is locked: the part of a written table is refused as before.</summary>
+  [Test]
+  public void APartWhosePositionReadsAGlobal_IsNotTakenUnderTheLock()
+    => Assert.That(Problems(Part(new IrGlobalRef(new IrGlobal("AT", IrType.I32, new IrConst(IrType.I32, 1))))), Has.Some.Contains(Refusal));
+
+  private const string Listed = """
+    /** @type {uint32[]} */
+    const T = [0x64F9001B, 0xFEDDCDF6, 0x7C8FF1E2, 0x11D71514];
+    /** @param {uint32[][]} boxes @param {int32} i @returns {uint32} */
+    function pick(boxes, i) { return boxes[i & 1][i & 3] + boxes.length; }
+    /** @param {int32} k @returns {uint32} */
+    export function run(k) {
+      /** @type {uint32[][]} */
+      const both = [T, T];
+      /** @type {uint32[]} */
+      const w = new Array(4);
+      for (let i = 0; i < 4; i++) w[i] = pick(both, i + k);
+      WRITE
+      return w[0] + w[3];
+    }
+    """;
+
+  [Test]
+  public void AListOfAGlobal_WhoseRowsAreOnlyRead_HoldsCopies() {
+    var text = Emitted(Listed.Replace("WRITE", ""));
+    Assert.That(text, Does.Contain("vec![ply_with(&T, |t| t.to_vec()), ply_with(&T, |t| t.to_vec())]"), text);
+  }
+
+  [TestCase("both[0][1] = 5;", TestName = "AListOfAGlobal_WhoseRowIsWritten_IsRefused")]
+  [TestCase("both = [w];", TestName = "AListOfAGlobal_GivenAnotherList_IsRefused")]
+  public void AListOfAGlobal_ThatMayWriteIt_IsRefused(string write)
+    => Assert.That(Problems(Listed.Replace("const both", "let both").Replace("WRITE", write)), Has.Some.Contains(Refusal));
+
+  [Test]
+  public void AFieldGivenAChoiceOfAGlobal_HoldsACopy_AndTheMakerHandsItOn() {
+    var text = Emitted("""
+      /** @type {uint8[]} */
+      const T = [0x9, 0x6, 0xF3, 0x2];
+      class G {
+        /** @param {uint8[]|null} s */
+        constructor(s) { /** @type {uint8[]} */ this.s = s ? s : T; }
+        /** @param {int32} i @returns {uint8} */
+        at(i) { return this.s[i & 3]; }
+      }
+      /** @param {int32} k @returns {uint8} */
+      export function run(k) { const g = new G(T); return g.at(k); }
+      """);
+    Assert.That(text, Does.Contain("Some(ply_with(&T, |t| t.to_vec()))"), text);
+    Assert.That(text, Does.Contain("pub fn new(s: &[u8]) -> Rc<Self> {").And.Contain("this.init(Some(s));"), text);
+  }
+
+}

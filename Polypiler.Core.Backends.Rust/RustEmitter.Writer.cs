@@ -44,9 +44,10 @@ public static partial class RustEmitter {
 
     /// <summary>The crate: manifest, root and module.</summary>
     public RustCrate Crate(IrModule module) {
+      this._source = module;
       module = LowerUsing(module);
       module = this.GeneralizedClasses(this.Generalized(module));
-      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))));
+      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);
       var package = this._options.PackageName ?? moduleName;
@@ -68,6 +69,14 @@ public static partial class RustEmitter {
       this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
       this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
       this.Ownership(module);
+      // The variables of fields read as the fields change what holds arrays: the facts of the arrays are found again.
+      if (this.ReborrowedFieldAliases(module) is var reborrowed && !ReferenceEquals(reborrowed, module)) {
+        module = reborrowed;
+        this._module = module;
+        this._arrays = Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Of(module);
+        this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
+        this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
+      }
       this.ConfirmGenericClasses();
       this.ClosedEnums(module);
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);

@@ -105,11 +105,18 @@ public sealed class RustHelperInlining : ITargetPass<RustCrate, RustProfile> {
     var locals = nodes.OfType<RsLet>().Select(binding => binding.Name)
       .Concat(nodes.OfType<RsFunction>().SelectMany(inner => inner.Parameters).Concat(nodes.OfType<RsClosure>().SelectMany(closure => closure.Parameters)).Select(parameter => parameter.Name))
       .ToHashSet(StringComparer.Ordinal);
+    // A collect whose type the helper's result decided, inlined where a borrow alone takes it - &[u16], which cannot be
+    // collected into - names the type itself (#2508).
+    var collected = new Dictionary<RsExpression, string>(ReferenceEqualityComparer.Instance);
     return RustSyntaxRewriter.Rewrite(function, node => {
+      if (node is RsReference { Operand: RsMethodCall operand } borrowed && collected.TryGetValue(operand, out var result))
+        return borrowed with { Operand = operand with { Name = $"collect::<{result}>" } };
       if (node is not RsCall { Callee: RsPath { Name: var name } } call || !helpers.TryGetValue(name, out var helper) || Substituted(helper.Function, helper.Body, call, locals) is not { } inlined)
         return node;
 
       applied($"'{name}' into '{function.Name}'");
+      if (inlined is RsMethodCall { Name: "collect", Arguments: [] } && helper.Function.Returns is { } returns)
+        collected[inlined] = returns;
       return inlined;
     });
   }

@@ -153,7 +153,7 @@ public static partial class RustEmitter {
         case IrIntrinsicOp.StrEquals:
           return this.Binary(this.StringPlace(arguments[0]), "==", this.StringPlace(arguments[1]), IrType.Bool);
         case IrIntrinsicOp.StrCompareOrdinal:
-          return this.Cast(new RsMethodCall(this.StringSlice(arguments[0]), "cmp", [this.StringSlice(arguments[1])]), IrType.I32);
+          return this.Cast(new RsCall(new RsPath("Ord::cmp"), [this.StringSlice(arguments[0]), this.StringSlice(arguments[1])]), IrType.I32);
         case IrIntrinsicOp.StrIndexOf:
           return Call("ply_index_of", this.StringArgument(arguments[0]), this.Needle(arguments[1]), arguments.Count > 2 ? this.Expression(arguments[2]) : new RsLiteral("0"));
         case IrIntrinsicOp.StrLastIndexOf:
