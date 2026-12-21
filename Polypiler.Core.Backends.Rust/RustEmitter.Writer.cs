@@ -49,6 +49,8 @@ public static partial class RustEmitter {
       module = this.GeneralizedClasses(this.Generalized(module));
       // Closures only their own function calls become functions of the module before the other passes see them (#2550).
       module = Polypiler.Core.Backends.Rust.Emit.LambdaLifting.Run(module);
+      // A variable declared with a row a method picks of a field's list names the row the list holds (#2563).
+      module = Polypiler.Core.Backends.Rust.Emit.RowAccessorInlining.Run(module);
       module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);

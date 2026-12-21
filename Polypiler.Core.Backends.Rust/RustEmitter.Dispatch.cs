@@ -196,7 +196,8 @@ public static partial class RustEmitter {
       if (callee is null || index >= callee.Parameters.Count || !this._arrayNulls.MayBeNull(callee.Name, callee.Parameters[index]))
         return this.Borrow(argument, mutable);
 
-      return mutable ? this.WrittenNullableArgument(argument) : this.NullableArray(argument, true);
+      // A method that gives no array back keeps no borrow of the argument past the call (#2563).
+      return mutable ? this.WrittenNullableArgument(argument) : callee.ReturnType.IsArray ? this.NullableArray(argument, true) : this.LentNullableArray(argument);
     }
 
     /// <summary>A field of an object of a trait: through the accessor the trait of the field's class has, <c>Trait::field_f(o)</c>.</summary>

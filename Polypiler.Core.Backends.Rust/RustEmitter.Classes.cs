@@ -509,12 +509,11 @@ public static partial class RustEmitter {
 
     /// <summary>A call of a member of a class: <c>Name::new(..)</c>, <c>Name::f(..)</c>, <c>object.f(..)</c>.</summary>
     private RsExpression MemberCall(IrCall call, Member member) {
-      var arguments = this.Arguments(call);
       if (member.Kind != MemberKind.Instance)
-        return this.SettledCall(call, arguments, settled => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), settled) { Type = call.Type });
+        return this.RowSettledCall(call, settled => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), settled) { Type = call.Type });
 
       var receiver = this._sharedSelf.Contains(call.Function) ? this.Receiver(SelfBorrowed(this.ObjectBorrow(call.Arguments[0]))) : this.ObjectReceiver(call.Arguments[0]);
-      return new RsMethodCall(receiver, member.Name, [.. arguments.Skip(1)]) { Type = call.Type };
+      return this.RowSettledCall(call, arguments => new RsMethodCall(receiver, member.Name, [.. arguments.Skip(1)]) { Type = call.Type });
     }
 
     /// <summary>The receiver of a method that takes <c>self: &amp;Rc&lt;Self&gt;</c>, which the call borrows itself: <c>counter.f()</c> for <c>(&amp;counter).f()</c> (clippy's <c>needless_borrow</c>).</summary>

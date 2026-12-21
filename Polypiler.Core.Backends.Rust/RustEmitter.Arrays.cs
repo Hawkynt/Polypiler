@@ -592,16 +592,22 @@ public static partial class RustEmitter {
     /// that array, <c>set(&amp;mut a, 4, get(&amp;a, 4))</c>, the arguments after it are bound first, in their order,
     /// as Rust holds the exclusive borrow from its argument on: <c>{ let value = get(&amp;a, 4); set(&amp;mut a, 4, value) }</c>.
     /// </summary>
-    private RsExpression FunctionCall(IrCall call, string callee) {
+    private RsExpression FunctionCall(IrCall call, string callee)
+      => this.RowSettledCall(call, settled => new RsCall(new RsPath(callee), settled) { Type = call.Type });
+
+    /// <summary>
+    /// A call made of its arguments (<see cref="SettledCall"/>); where one lends a shared list's row (<see cref="SharedRowLent"/>),
+    /// the arguments before it are bound first, so that nothing they borrow is held while the row is (#2563).
+    /// </summary>
+    private RsExpression RowSettledCall(IrCall call, System.Func<IReadOnlyList<RsExpression>, RsExpression> make) {
       var outer = this._rowLent;
       this._rowLent = -1;
       var arguments = this.Arguments(call);
       var row = this._rowLent;
       this._rowLent = outer;
       if (row < 0)
-        return this.SettledCall(call, arguments, settled => new RsCall(new RsPath(callee), settled) { Type = call.Type });
+        return this.SettledCall(call, arguments, make);
 
-      // The arguments before a shared list's row are bound first, so that nothing they borrow is held while the row is (#2551).
       var bound = arguments.ToList();
       var statements = new List<RsStatement>();
       for (var position = 0; position < row; ++position) {
@@ -613,8 +619,25 @@ public static partial class RustEmitter {
         bound[position] = new RsPath(name) { Type = call.Arguments[position].Type };
       }
 
-      var made = new RsCall(new RsPath(callee), bound) { Type = call.Type };
+      var made = make(bound);
       return statements.Count == 0 ? made : new RsBlockExpression(new RsBlock(statements, made)) { Type = call.Type };
+    }
+
+    /// <summary>
+    /// Whether nothing else of the statement a call stands in may read a list or call anything while the call holds a list's guard,
+    /// which lives to the end of the statement: the call is the statement, or the value - a number, a truth value - given a variable
+    /// in an expression of variables and constants (#2563).
+    /// </summary>
+    private bool StandsAlone(IrCall call) {
+      if (this._statement is IrExprStmt { Expression: var standing } && ReferenceEquals(standing, call))
+        return true;
+      if (call.Type.IsArray || call.Type.IsCollection || call.Type.IsObject || call.Type.IsString
+          || this._statement is not (IrAssign { Local.Type.IsArray: false } or IrDeclare { Local.Type.IsArray: false }))
+        return false;
+
+      var within = new HashSet<IrExpr>(IrTree.Nodes(call), ReferenceEqualityComparer.Instance);
+      return IrTree.Nodes(this._statement).OfType<IrExpr>().Where(node => !within.Contains(node))
+        .All(node => node is not (IrCollection or IrCall or IrMethodCall or IrInvoke or IrFieldLoad or IrArrayLoad or IrStep));
     }
 
     /// <summary>The position of the argument of the call being written that lends a shared list's row (<see cref="SharedRowLent"/>), or -1.</summary>
@@ -737,15 +760,16 @@ public static partial class RustEmitter {
     /// The row of a shared list lent to a parameter the callee writes through, borrowed for the call
     /// statement: <c>ply_list_row_mut(&amp;mut rows.borrow_mut(), i)</c>, the position read in the helper
     /// once the list is borrowed (#2551) - the guard is a temporary of the statement. Only where nothing else
-    /// of the call can reach the list while it is borrowed: the callee touches no field, the call stands as a
+    /// of the call can reach the list while it is borrowed: the callee touches no field of the list's type nor one that may hold it, the call stands as a
     /// statement of its own and returns no borrow of the row, the arguments before the row are scalars, bound
     /// first (<see cref="FunctionCall"/>), and those after it read no list nor call anything. <see langword="null"/> otherwise.
     /// </summary>
     private RsExpression? SharedRowLent(IrCall call, int index, bool nullable) {
       if (call.Arguments[index] is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var position] } element
-          || !this.IsSharedCollection(list.Type) || !IsFieldPath(list) || this.FieldsTouched(call.Function) is not { Count: 0 }
+          || !this.IsSharedCollection(list.Type) || !IsFieldPath(list)
+          || this.FieldsTouched(call.Function) is not { } touched || touched.Any(field => field.Type == list.Type || field.Type.IsObject || field.Type.IsCollection && field.Type.Element is { } element && (element.IsObject || element.IsCollection))
           || this._arrays.TryGetValue(call.Function, out var callee) && callee.ResultParameters.Contains(index)
-          || this._statement is not IrExprStmt { Expression: var standing } || !ReferenceEquals(standing, call)
+          || !this.StandsAlone(call)
           || this._rowLent >= 0
           || call.Arguments.Take(index).Any(other => other is not (IrConst or IrLocalRef) && !(other.Type.IsNumeric || other.Type.IsBigInt || other.Type.Representation == IrType.Bool))
           || call.Arguments.Skip(index + 1).Append(position).Any(other => IrTree.Nodes(other).Any(node => node is IrCollection or IrCall or IrMethodCall or IrInvoke or IrStep or IrFieldLoad { Type.IsCollection: true })))

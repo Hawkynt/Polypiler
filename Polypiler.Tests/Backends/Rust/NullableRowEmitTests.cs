@@ -221,4 +221,90 @@ public sealed class NullableRowEmitTests {
     Assert.That(Emitted(source), Does.Contain("Base::shift(this, Rc::clone(&s));"));
   }
 
+  private const string Accessor = """
+    class Coder {
+      constructor() {
+        /** @type {int32} */
+        this.mask = 3;
+        /** @type {int32[][]} */
+        this.rows = [];
+        for (let i = 0; i < 4; ++i) this.rows.push([1024, 1024, 1024, 1024]);
+      }
+      /** @param {int32} at @returns {int32[]} */
+      pick(at) {
+        const index = (at & this.mask) ^ 1;
+        return this.rows[index];
+      }
+    }
+    class Encoder {
+      constructor() {
+        /** @type {int32} */
+        this.low = 7;
+      }
+      /** @param {int32[]} probs @param {int32} i @param {int32} bit */
+      bump(probs, i, bit) { probs[i] = (probs[i] + (bit ? 31 : -17)) | 0; this.low = (this.low * 3 + probs[i]) | 0; }
+      /** @param {int32[]} probs @param {int32} i @returns {int32} */
+      take(probs, i) { probs[i] = probs[i] >> 1; return probs[i] & 1; }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const c = new Coder();
+      const e = new Encoder();
+      let s = 0;
+      for (let n = 0; n < 12; ++n) {
+        const probs = c.pick(n + k);
+        e.bump(probs, n & 3, n & 1);
+        s = (s << 1) + e.take(probs, (n + 1) & 3);
+      }
+      let t = 0;
+      for (let i = 0; i < 4; ++i) for (let j = 0; j < 4; ++j) t = (t * 5 + c.rows[i][j]) | 0;
+      return (t * 13 + s + e.low) | 0;
+    }
+    """;
+
+  [Test]
+  public void ARowAMethodPicksOfAFieldsList_IsNamedWhereTheListHoldsIt() {
+    Assert.That(Problems(Accessor), Is.Empty);
+    var text = Emitted(Accessor);
+    Assert.That(text, Does.Contain("let index1: i32 = ply_rs_f2i_wrap_i32(n as f64 + k as f64) & c.mask.get() ^ 1;"));
+    Assert.That(text, Does.Contain("ply_list_row_mut(&mut c.rows.borrow().clone().borrow_mut(), index1),"));
+  }
+
+  [TestCase("pick(at) { const index = this.helper(at); return this.rows[index]; }", TestName = "ARowAMethodPicksAfterAMethodCall_IsNotInlined")]
+  [TestCase("pick(at) { this.mask = at; return this.rows[at & 3]; }", TestName = "ARowAMethodPicksAfterAStore_IsNotInlined")]
+  public void AMethodThatDoesMoreThanPickARow_IsCalled(string pick) {
+    const string Original = "  pick(at) {\n    const index = (at & this.mask) ^ 1;\n    return this.rows[index];\n  }";
+    var source = Accessor.Replace(Original, "  /** @param {int32} at @returns {int32} */\n  helper(at) { return at & 3; }\n  " + pick, System.StringComparison.Ordinal);
+    Assert.That(source, Does.Contain(pick));
+    Assert.That(Problems(source), Has.Some.Contains("the variable 'probs' given a field's array or another one, and written"), "a call hands back a copy, which the writes would not reach");
+  }
+
+  /// <summary>An array that may be null and is made in place, handed to a virtual method that gives no array back (#2563).</summary>
+  private const string Setter = """
+    class Base {
+      constructor() { /** @type {int32} */ this.n = 0; }
+      /** @param {Uint8Array|null} k */
+      setKey(k) { this.n = 1; }
+      /** @returns {Uint8Array|null} */
+      key() { return this.n > 1 ? new Uint8Array([1, 2]) : null; }
+    }
+    class Gcm extends Base {
+      /** @param {Uint8Array|null} k */
+      setKey(k) { this.n = k === null ? 0 : k.length; }
+    }
+    /** @param {int32} n @returns {int32} */
+    export function run(n) {
+      /** @type {Base} */
+      let b = new Base();
+      if (n > 0) b = new Gcm();
+      b.n = n;
+      b.setKey(b.key());
+      return b.n;
+    }
+    """;
+
+  [Test]
+  public void AMadeArrayThatMayBeNull_GivenToAMethodGivingNoArray_IsLent()
+    => Assert.That(Emitted(Setter), Does.Contain("Base::set_key(&*b, base_key(&*b).as_deref());"));
+
 }
