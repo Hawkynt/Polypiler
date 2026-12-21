@@ -58,6 +58,9 @@ internal sealed partial class Lowering {
         return value.Expr;
       case JsKind.Boolean:
         return new IrIntrinsic(IrIntrinsicOp.FormatBoolEcma, _str, [value.Expr]);
+      // A BigInt of no bound is written in decimal digit by digit (#2489).
+      case JsKind.BigInt when value.Expr.Type.IsBigInt:
+        return this.BigIntRadix(value.Expr, 10);
       case JsKind.Number or JsKind.BigInt:
         return new IrIntrinsic(IrIntrinsicOp.FormatEcma, _str, [value.Expr.Type.IsInteger ? value.Expr : this.Float(value, node)]);
       default:
@@ -235,6 +238,10 @@ internal sealed partial class Lowering {
         if (value.Expr is IrConst { Type.IsFloat: true } constant && IrOperators.Float(constant.Type, constant.Value) is var number
             && number == System.Math.Truncate(number) && System.Math.Abs(number) <= int.MaxValue)
           value = value with { Expr = I32((int)number) };
+
+        // A BigInt of no bound is written digit by digit (#2489).
+        if (value.Expr.Type.IsBigInt)
+          return this.BigIntRadix(value.Expr, (int)radix);
 
         return value.Expr.Type.IsInteger
           ? NumberTextOperations.Radix(value.Expr, (int)radix, 0, false, RadixMode.SignMagnitude)

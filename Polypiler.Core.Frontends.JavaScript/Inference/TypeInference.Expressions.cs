@@ -320,6 +320,8 @@ internal sealed partial class TypeInference {
       case "BigInt":
         return call.Arguments is not [var number] ? _i64 : this.Of(number) switch {
           { Kind: JsKind.BigInt } big => big,
+          // Of a string, the integer it spells: of a literal that literal, of any other text one of no bound (#2489).
+          { Kind: JsKind.String, IsAbsent: false } => number is StringLiteral { Value: var text } && Lowering.BigIntOf(text) is { } spelled ? JsType.BigLiteral(spelled) : JsType.UnboundedBigInt,
           { Kind: JsKind.Number, IsWord: false } => JsType.UnboundedBigInt,
           _ => _i64
         };

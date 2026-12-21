@@ -555,6 +555,12 @@ internal sealed partial class Lowering {
         if (number.Type is { Kind: JsKind.BigInt, IsAbsent: false })
           return number.Expr;
 
+        // A literal text is the integer it spells, any other is parsed when it runs (#2489).
+        if (number.Type is { Kind: JsKind.String, IsAbsent: false })
+          return arguments[0] is StringLiteral { Value: var text }
+            ? BigIntOf(text) is { } spelled ? BigNumber(spelled) : throw this.Unsupported(call, $"BigInt of '{text}', which is no integer")
+            : this.BigIntOfText(number.Expr);
+
         if (number.Type is not { Kind: JsKind.Number, IsAbsent: false })
           throw this.Unsupported(call, $"BigInt of {number.Type.Describe()}");
 
