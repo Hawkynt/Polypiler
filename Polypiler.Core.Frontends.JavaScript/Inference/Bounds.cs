@@ -34,9 +34,7 @@ internal static class Bounds {
       NewExpression { Arguments: [] } => (0, null),
       _ => (null, null)
     }).ToList();
-    if (lengths.Exists(length => length.Count is null && length.Name is null))
-      return false;
-
+    // A making of no known length leaves no bound but the length of the Array itself.
     var least = lengths.All(length => length.Count is not null) ? lengths.Min(length => length.Count) : null;
     var named = lengths.Select(length => length.Name).Distinct().ToList() is [{ } only] && lengths.TrueForAll(length => length.Name == only) ? only : null;
     if (index is NumericLiteral { Value: var at })
