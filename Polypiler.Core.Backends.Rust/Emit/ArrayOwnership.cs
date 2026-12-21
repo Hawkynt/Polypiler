@@ -260,8 +260,9 @@ internal static class ArrayOwnership {
           break;
         case IrFieldLoad { Target.Type.IsObject: true }:
         case IrCollection { Op: IrCollectionOp.ListGet }:
-          // The field's array or a list's element given back or bound as a whole: a copy, as a read of the field as
-          // a whole is, which no one may write - the IR shares it with the field or the list.
+        case IrGlobalRef:
+          // The field's array, a list's element or a module's table given back or bound as a whole: a copy, as a read of
+          // the field as a whole is, which no one may write - the IR shares it with the field, the list or the module.
           created.Add(node);
           copies.Add(node);
           break;
@@ -430,8 +431,9 @@ internal static class ArrayOwnership {
       result.Moves.UnionWith(moves);
 
     // Two owners of one array at once: Rust moves a vector, where the IR shares it. A move hands it from one to the next.
-    var owners = function.Locals.Where(local => result.Locals.GetValueOrDefault(local) == ArrayHolder.Owned).GroupBy(groups.Find)
-      .Where(group => writtenRoots.Contains(group.Key)).SelectMany(group => group.GroupBy(shared.Find))
+    // Grouped by the root itself: two variables of one name and type in two blocks are equal records, yet two arrays.
+    var owners = function.Locals.Where(local => result.Locals.GetValueOrDefault(local) == ArrayHolder.Owned).GroupBy(groups.Find, ReferenceEqualityComparer.Instance)
+      .Where(group => writtenRoots.Contains(group.Key)).SelectMany(group => group.GroupBy(shared.Find, ReferenceEqualityComparer.Instance))
       .FirstOrDefault(group => group.Count() > 1);
     if (owners is not null)
       problems.Add($"one array shared by the variables {string.Join(" and ", owners.Select(local => $"'{local.Name}'"))}");

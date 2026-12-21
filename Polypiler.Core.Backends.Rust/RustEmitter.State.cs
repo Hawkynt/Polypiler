@@ -100,7 +100,9 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression WithLocked(IrGlobal global, System.Func<RsExpression, RsExpression> access) {
       var own = global.Name[(global.Name.LastIndexOf('.') + 1)..].TrimStart('_');
-      var name = this.Fresh(own.Length == 0 ? "value" : RustNames.Snake(own, this.Edition).Replace("r#", "", System.StringComparison.Ordinal));
+      // A keyword is no name of a closure's parameter, raw or not: it takes a trailing underscore (gen_ of GEN).
+      var snake = own.Length == 0 ? "value" : RustNames.Snake(own, this.Edition);
+      var name = this.Fresh(snake.StartsWith("r#", System.StringComparison.Ordinal) ? snake[2..] + "_" : snake);
       var value = new RsPath(name) { Type = global.Type };
       return new RsCall(new RsPath(this.StringHelper("ply_with")), [new RsReference(false, new RsPath(this._globals[global.Name])), new RsClosure(false, [new RsParameter(name, "")], access(value))]);
     }

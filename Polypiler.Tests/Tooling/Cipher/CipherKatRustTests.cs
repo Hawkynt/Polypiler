@@ -334,12 +334,15 @@ public sealed class CipherKatRustTests {
 
       pub fn concrete_set_rounds(this: &Rc<Concrete>, rounds: i32) {}
 
+      pub fn concrete_set_key(_this: &Concrete, _key: &[u8]) {}
+
       pub fn concrete_unrelated(n: i32) {}
 
       """);
-    var text = Body(api, Vector(steps: """[{"set":"shift","value":{"t":"number","v":3}},{"set":"rounds","value":{"t":"number","v":4}}]"""));
+    var text = Body(api, Vector(steps: """[{"set":"shift","value":{"t":"number","v":3}},{"set":"rounds","value":{"t":"number","v":4}},{"set":"key","value":{"t":"bytes","v":"01"}}]"""));
     Assert.That(text, Does.Contain("concrete_set_shift(&*instance, 3);"), "the setter wins over a field of the same Rust name");
     Assert.That(text, Does.Contain("concrete_set_rounds(&instance, 4);"), "a setter that passes its object on takes the Rc");
+    Assert.That(text, Does.Contain("concrete_set_key(&*instance, &[1]);"), "a setter that never reads its object names it _this");
     Assert.That(text, Does.Contain("instance_feed(&*instance, Some(&[1, 2]));"));
     Assert.That(text, Does.Contain("instance.result().borrow().clone()"));
     Assert.That(api.Function("Concrete", "feed", 1)?.Name, Is.EqualTo("instance_feed"));
@@ -409,6 +412,8 @@ public sealed class CipherKatRustTests {
   [TestCase("""{"t":"bigint","v":"18446744073709551615"}""", "u64", "18446744073709551615")]
   [TestCase("""{"t":"bigint","v":"-170141183460469231731687303715884105728"}""", "i128", "-170141183460469231731687303715884105728")]
   [TestCase("""{"t":"bigint","v":"2"}""", "f64", "2.0")]
+  [TestCase("""{"t":"bigint","v":"0"}""", "PlyBigInt", "PlyBigInt {\n    negative: false,\n    magnitude: Vec::new(),\n}")]
+  [TestCase("""{"t":"bigint","v":"-4294967297"}""", "PlyBigInt", "PlyBigInt {\n    negative: true,\n    magnitude: vec![1, 1],\n}")]
   [TestCase("""{"t":"bool","v":true}""", "bool", "true")]
   [TestCase("""{"t":"bool","v":false}""", "bool", "false")]
   [TestCase("""{"t":"null","v":null}""", "Option<u8>", "None")]

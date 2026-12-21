@@ -205,7 +205,7 @@ public static partial class RustEmitter {
     /// <summary>
     /// Whether every use of an array the functions name is a read: an element, its length, the source of a copy,
     /// the argument of a function of the module that neither writes the parameter nor gives it back and reads it
-    /// the same way, or the value of a field only ever read so - a parameter or a field already being asked about
+    /// the same way, the value of a field or of a variable only ever read so - a parameter or a field already being asked about
     /// counts as read.
     /// </summary>
     private bool OnlyRead(Func<IrExpr, bool> names, IEnumerable<IrFunction> functions, HashSet<(string Function, int Index)> asked, HashSet<IrField>? fields = null) {
@@ -221,8 +221,12 @@ public static partial class RustEmitter {
         _ => false
       };
 
-      bool Kept(IrStmt statement) => statement is IrFieldStore { Target.Type.IsObject: true } store && names(store.Value) && !IrTree.Nodes(store.Target).Any(names)
-        && (!fields.Add(store.Field) || this.OnlyRead(value => value is IrFieldLoad load && load.Field == store.Field, this._module.Functions, asked, fields));
+      bool Kept(IrStmt statement) => statement switch {
+        IrFieldStore { Target.Type.IsObject: true } store => names(store.Value) && !IrTree.Nodes(store.Target).Any(names)
+          && (!fields.Add(store.Field) || this.OnlyRead(value => value is IrFieldLoad load && load.Field == store.Field, this._module.Functions, asked, fields)),
+        IrDeclare { Initializer: { } value } declare => names(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, functions, asked, fields),
+        _ => false
+      };
       bool Expression(IrExpr expression) => IrTree.Nodes(expression).All(node => IrTree.Operands(node).All(operand => !names(operand) || Reads(node, operand)));
       return functions.SelectMany(function => IrClosures.Within(function.Body))
         .All(statement => Kept(statement) || IrTree.Expressions(statement).All(expression => !names(expression) && Expression(expression)));

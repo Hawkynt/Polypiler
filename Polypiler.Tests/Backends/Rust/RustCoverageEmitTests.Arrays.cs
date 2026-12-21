@@ -1,8 +1,10 @@
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Rust;
 
@@ -38,6 +40,19 @@ public sealed partial class RustCoverageEmitTests {
   public void Call_WhoseLaterArgumentReadsTheArrayItWrites_BindsThatArgumentFirst()
     => Assert.That(Emitted(SetAndGet + "public static int F(int x, int k) { var s = new byte[8]; Set(s, k, Get(s, 4) ^ x); return s[4]; }", OptimizationLevel.None),
       Does.Contain("    {\n        let value = get(&s, 4) ^ x;\n        set(&mut s, k, value)\n    }\n"));
+
+  /// <summary>A shared holder whose array a static method shifts, the later argument reading the field itself, through a method or not at all.</summary>
+  private const string Shifter = "public sealed class H { private int[] _a = new int[4]; private int _k = 3; public int Get() => _a[0] + _k; "
+    + "static void Shift(int[] a, int v) { a[0] = a[1]; a[1] = v; } public int Run() { Shift(_a, Get() + 1); Shift(_a, _a[1] * 2); Shift(_a, _k); return _a[1] + _a[0]; } } "
+    + "public static class S { public static int F(int n) { var h = new H(); var g = h; g.Run(); return h.Run() + n; } }";
+
+  [Test]
+  public void Call_WhoseLaterArgumentReadsTheFieldArrayItWrites_BindsThatArgumentFirst() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", Shifter)));
+    Assert.That(text, Does.Contain("            let value = self.get().wrapping_add(1);\n            H::shift(&mut self.a.borrow_mut(), value)\n"));
+    Assert.That(text, Does.Contain("            let value_2 = self.a.borrow()[1].wrapping_mul(2);\n            H::shift(&mut self.a.borrow_mut(), value_2)\n"));
+    Assert.That(text, Does.Contain("        H::shift(&mut self.a.borrow_mut(), self.k.get());\n"));
+  }
 
   [TestCase("var t = new byte[8]; Set(s, 4, Get(t, 4) ^ x);", "set(&mut s, 4, get(&t, 4) ^ x);", TestName = "Call_WhoseLaterArgumentReadsAnotherArray_StaysAsItIs")]
   [TestCase("Put(Get(s, 1), s, 3);", "put(get(&s, 1), &mut s, 3);", TestName = "Call_WhoseReadsComeBeforeTheWrittenArray_StaysAsItIs")]

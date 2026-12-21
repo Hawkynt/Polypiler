@@ -436,6 +436,7 @@ public static partial class RustEmitter {
         { IsArray: true } => $"RefCell<Vec<{this.ElementType(field.Type)}>>",
         _ when this.IsSharedCollection(field.Type) => $"RefCell<{this.SharedCollectionType(field.Type)}>",
         { IsFunction: true } => $"RefCell<{this.FunctionType(field.Type)}>",
+        { IsBigInt: true } => $"RefCell<{this.BigType()}>",
         _ => $"RefCell<{((RsPath)this.Refuse($"a field of the type {field.Type}")).Name}>"
       };
     }
@@ -472,6 +473,7 @@ public static partial class RustEmitter {
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)
         : store.Field.Type.IsCollection ? this.CollectionValue(store.Value)
         : store.Field.Type.IsFunction ? this.FunctionValue(store.Value)
+        : store.Field.Type.IsBigInt ? this.Expression(store.Value)
         : this._stringNulls.MayBeNull(store.Field) ? this.NullableStringValue(store.Value)
         : this.StringValue(store.Value);
       if (IrTree.Nodes(store.Value).Any(node => node is IrFieldLoad or IrCall)) {
@@ -503,7 +505,7 @@ public static partial class RustEmitter {
     private RsExpression MemberCall(IrCall call, Member member) {
       var arguments = this.Arguments(call);
       if (member.Kind != MemberKind.Instance)
-        return new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), arguments) { Type = call.Type };
+        return this.SettledCall(call, arguments, settled => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), settled) { Type = call.Type });
 
       var receiver = this._sharedSelf.Contains(call.Function) ? this.Receiver(SelfBorrowed(this.ObjectBorrow(call.Arguments[0]))) : this.ObjectReceiver(call.Arguments[0]);
       return new RsMethodCall(receiver, member.Name, [.. arguments.Skip(1)]) { Type = call.Type };

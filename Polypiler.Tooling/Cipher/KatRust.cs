@@ -94,7 +94,7 @@ public sealed class KatRustApi {
           case RsFunction { Name: "algorithms", Visibility: "pub", Parameters.Count: 0 } function:
             registry ??= (path, function);
             break;
-          case RsFunction { Visibility: "pub", Parameters: [{ Name: "this" }, ..] } function:
+          case RsFunction { Visibility: "pub", Parameters: [{ Name: "this" or "_this" }, ..] } function:
             api._functions.TryAdd(function.Name, function);
             break;
         }
@@ -509,6 +509,8 @@ public static partial class KatRustCrate {
         return new RsLiteral(json.GetBoolean() ? "true" : "false");
       case "number" when Scalar(type):
         return Number(NumberOf(json), type);
+      case "bigint" when type == "PlyBigInt":
+        return Big(BigInteger.Parse(json.GetString()!, CultureInfo.InvariantCulture));
       case "bigint" when Scalar(type):
         var big = BigInteger.Parse(json.GetString()!, CultureInfo.InvariantCulture);
         return _integers.ContainsKey(type) ? Integer(big, type, big.ToString(CultureInfo.InvariantCulture)) : Number((double)big, type);
@@ -525,6 +527,18 @@ public static partial class KatRustCrate {
       default:
         throw new KatRustException($"a recorded value of the kind '{value.Kind}' cannot be given as {type}");
     }
+  }
+
+  /// <summary>
+  /// An integer of any magnitude as the struct of the translation holds it, its fields public:
+  /// <c>PlyBigInt { negative: false, magnitude: vec![..] }</c>, the 32-bit digits the least significant first.
+  /// </summary>
+  private static RsExpression Big(BigInteger value) {
+    var digits = new List<RsExpression>();
+    for (var rest = BigInteger.Abs(value); !rest.IsZero; rest >>= 32)
+      digits.Add(new RsLiteral(((uint)(rest & uint.MaxValue)).ToString(CultureInfo.InvariantCulture)));
+    var magnitude = digits.Count == 0 ? (RsExpression)new RsCall(new RsPath("Vec::new"), []) : new RsMacro("vec", [new RsArray(digits)]) { Bracketed = true };
+    return new RsStructLiteral("PlyBigInt", [new RsFieldValue("negative", new RsLiteral(value.Sign < 0 ? "true" : "false")), new RsFieldValue("magnitude", magnitude)]);
   }
 
   private static bool Scalar(string type) => _integers.ContainsKey(type) || type is "f32" or "f64";

@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Rust;
@@ -51,6 +52,38 @@ public sealed class FieldAliasEmitTests {
     Assert.That(text, Does.Contain("let mut s = self.s.borrow_mut();\n        ply_non_null_mut(&mut s)[0] = 3;"));
     Assert.That(text, Does.Contain("let s = self.s.borrow();\n        ply_non_null(&s)[1]"));
   }
+
+  [Test]
+  public void GuardOfAFieldThatMayBeNull_GivenWhereNullIsTaken_IsTheOptionBorrowed() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", "public sealed class N { private int[] _s; public void Set(int n) { _s = n == 0 ? null : new int[n]; } "
+      + "public int T() { var s = this._s; return First(s) + First(s); } static int First(int[] a) => a == null ? -1 : a.Length; } "
+      + "public static class S { public static int F(int n) { var h = new N(); var g = h; g.Set(n); return g.T() + h.T(); } }")));
+    Assert.That(text, Does.Contain("let s = self.s.borrow();\n        N::first(s.as_deref()).wrapping_add(N::first(s.as_deref()))"));
+  }
+
+  [Test]
+  public void GuardOfAFieldThatMayBeNull_LentAsAnArray_IsCheckedWhereItIsLent() {
+    var module = JavaScriptFrontend.Import("guard.mjs", """
+      class N {
+        /** @param {number} n */
+        constructor(n) { /** @type {uint8[]|null} */ this.k = n == 0 ? null : [1, 2, 3, 4]; /** @type {number} */ this.c = 0; }
+        /** @returns {number} */
+        r() { const s = this.k; this.c = this.c + 1; const t = s.slice(1, 3); return t[0] + s.length + this.c; }
+      }
+      /** @param {number} n @returns {number} */
+      export function f(n) { const a = new N(n); const b = a; b.r(); return a.r(); }
+      """).Module!;
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("let s = self.k.borrow();"));
+    Assert.That(text, Does.Contain("ply_view(\n            ply_non_null(&s).as_slice(),"));
+  }
+
+  [Test]
+  public void GuardOfAFieldThatMayBeNull_GivenAway_IsRefused()
+    => Assert.That(RustCrates.Check(PrototypeFixture.Import("Snippet.cs", "public sealed class N { private int[] _s; private int[] _t; public void Set(int n) { _s = n == 0 ? null : new int[n]; } "
+      + "public int T() { var s = this._s; _t = s; return _t == null ? 0 : 1; } } "
+      + "public static class S { public static int F(int n) { var h = new N(); var g = h; g.Set(n); return g.T() + h.T(); } }")).Select(problem => problem.Message),
+      Has.Some.Contain("'a variable that names a field's array given away as a whole'"));
 
   [Test]
   public void FieldWrittenBeforeTheAlias_IsAllowed() {

@@ -47,6 +47,44 @@ public sealed class GlobalTableEmitTests {
     => Assert.That(Problems(Source.Replace("poke(v) { this.iv[0] = v;", "poke(v) { this.iv[0] = v; this.t[0] = v;", System.StringComparison.Ordinal)),
       Has.Some.Contain("'a global array used as a whole'"));
 
+  /// <summary>A table a variable names and only reads (#2471): the variable holds a copy of it.</summary>
+  [Test]
+  public void ATableAVariableOnlyReads_IsACopyOfIt() {
+    var text = Emitted("""
+      const TABLE = [3, 1, 2, 0];
+      const OTHER = [9, 9];
+      /** @param {number[]} s @returns {number[]} */
+      function permute(s) { const P = TABLE; /** @type {number[]} */ const out = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) out[P[i]] = s[i]; return out; }
+      /** @param {number} x @returns {number} */
+      export function f(x) { const o = permute([x, x + 1, x + 2, x + 3]); OTHER[0] = x; return o[0] * 1000 + o[3] * 10 + OTHER[0]; }
+      """);
+    Assert.That(text, Does.Contain("let p: Vec<i32> = ply_with(&TABLE, |table| table.to_vec());"));
+  }
+
+  [Test]
+  public void ATableAVariableWrites_IsRefused()
+    => Assert.That(Problems("""
+      const TABLE = [3.5, 1, 2, 0];
+      /** @param {number} x @returns {number} */
+      export function f(x) { const P = TABLE; P[0] = x; return P[0] + TABLE[0]; }
+      """), Has.Some.Contain("given a field's array or another one, and written"));
+
+  /// <summary>Two variables of one name and type in two blocks (#2471): two arrays, each the one owner of its own.</summary>
+  [Test]
+  public void TwoVariablesOfOneNameInTwoBlocks_OwnTwoArrays() {
+    var source = """
+      /** @param {number} x @returns {number} */
+      export function f(x) {
+        let r = 0;
+        if (x > 3) { const bytes = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) bytes[i] = x + i; r = bytes[0] + bytes[3]; }
+        else { const bytes = [0, 0, 0, 0]; bytes[1] = x; r = bytes[1] * 2; }
+        return r;
+      }
+      """;
+    Assert.That(Problems(source), Is.Empty);
+    Assert.That(Emitted(source), Does.Contain("        let mut bytes: Vec<f64> = vec![0.0, 0.0, 0.0, 0.0];\n        bytes[1] = x;"));
+  }
+
   [Test]
   public void ATableGivenToAFunctionThatWritesIt_IsRefused()
     => Assert.That(Problems("""

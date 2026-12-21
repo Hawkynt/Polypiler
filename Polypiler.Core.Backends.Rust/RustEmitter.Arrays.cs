@@ -221,8 +221,9 @@ public static partial class RustEmitter {
           return this.ListElement(element, mutable);
         case IrCollection { Op: IrCollectionOp.ListGet } element:
           return new RsReference(mutable, this.ListElement(element, mutable)) { Type = array.Type };
-        case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
+        case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias) && !this.IsOptionGuard(alias):
           return this.FieldAliasSlice(alias, mutable);
+        // The guard of a field's Option, like any variable that may be null, is checked where it is lent.
         case IrLocalRef or IrBind or IrCall when this.IsNullableArray(array):
           return mutable ? this.WrittenNullableArray(array) : this.NonNullArray(array, true);
         case IrFieldLoad { Target.Type.IsObject: true } load when !mutable && this._arrayNulls.MayBeNull(load.Field):
@@ -557,12 +558,16 @@ public static partial class RustEmitter {
     /// that array, <c>set(&amp;mut a, 4, get(&amp;a, 4))</c>, the arguments after it are bound first, in their order,
     /// as Rust holds the exclusive borrow from its argument on: <c>{ let value = get(&amp;a, 4); set(&amp;mut a, 4, value) }</c>.
     /// </summary>
-    private RsExpression FunctionCall(IrCall call, string callee) {
-      var arguments = this.Arguments(call).ToList();
+    private RsExpression FunctionCall(IrCall call, string callee)
+      => this.SettledCall(call, this.Arguments(call), arguments => new RsCall(new RsPath(callee), arguments) { Type = call.Type });
+
+    /// <summary>A call made of its arguments, those that read an array it writes after the array bound first (<see cref="ReadAfterWritten"/>).</summary>
+    private RsExpression SettledCall(IrCall call, IReadOnlyList<RsExpression> written, System.Func<IReadOnlyList<RsExpression>, RsExpression> make) {
       var later = this.ReadAfterWritten(call);
       if (later.Count == 0)
-        return new RsCall(new RsPath(callee), arguments) { Type = call.Type };
+        return make(written);
 
+      var arguments = written.ToList();
       var statements = new List<RsStatement>();
       foreach (var position in later) {
         var name = RustNames.Unique(["value"], name => name, this._taken)[0];
@@ -570,11 +575,11 @@ public static partial class RustEmitter {
         arguments[position] = new RsPath(name) { Type = call.Arguments[position].Type };
       }
 
-      return new RsBlockExpression(new RsBlock(statements, new RsCall(new RsPath(callee), arguments) { Type = call.Type })) { Type = call.Type };
+      return new RsBlockExpression(new RsBlock(statements, make(arguments))) { Type = call.Type };
     }
 
     /// <summary>
-    /// The arguments of a call to bind before it: those after the first array variable the callee writes, where one
+    /// The arguments of a call to bind before it: those after the first array variable or field the callee writes, where one
     /// of them reads that variable, but for variables and constants, which nothing changes in between. Only scalars move,
     /// and only past arguments that are variables or constants, so nothing runs in another order; none otherwise.
     /// </summary>
@@ -582,13 +587,21 @@ public static partial class RustEmitter {
       if (!this._arrays.TryGetValue(call.Function, out var callee))
         return [];
 
-      var written = Enumerable.Range(0, call.Arguments.Count).FirstOrDefault(index => callee.MutableParameters.Contains(index) && call.Arguments[index] is IrLocalRef { Type.IsArray: true }, -1);
+      // The array of a variable, or of a field of an object in a cell, whose guard the borrow holds as long.
+      bool Lent(IrExpr argument) => argument is IrLocalRef { Type.IsArray: true }
+        || argument is IrFieldLoad { Type.IsArray: true, Target: IrLocalRef { Type.IsObject: true } owner } && !this.IsPlain(owner.Type);
+      var written = Enumerable.Range(0, call.Arguments.Count).FirstOrDefault(index => callee.MutableParameters.Contains(index) && Lent(call.Arguments[index]), -1);
       if (written < 0)
         return [];
 
-      var array = ((IrLocalRef)call.Arguments[written]).Local;
+      // A field is read where it is loaded, and wherever a call may reach it.
+      bool Reads(IrExpr node) => call.Arguments[written] switch {
+        IrLocalRef array => node is IrLocalRef reference && reference.Local == array.Local,
+        var field => node is IrFieldLoad load && load.Field == ((IrFieldLoad)field).Field || node is IrMethodCall or IrInvoke
+          || node is IrCall other && (this.FieldsTouched(other.Function) is not { } fields || fields.Contains(((IrFieldLoad)field).Field))
+      };
       var after = Enumerable.Range(written + 1, call.Arguments.Count - written - 1).ToList();
-      var reads = after.Any(index => IrTree.Nodes(call.Arguments[index]).Any(node => node is IrLocalRef reference && reference.Local == array));
+      var reads = after.Any(index => IrTree.Nodes(call.Arguments[index]).Any(Reads));
       var settled = call.Arguments.Take(written).All(argument => argument is IrConst or IrLocalRef);
       var scalars = after.All(index => call.Arguments[index] is IrConst || call.Arguments[index].Type.IsNumeric || call.Arguments[index].Type.Representation == IrType.Bool);
       return reads && settled && scalars ? [.. after.Where(index => call.Arguments[index] is not (IrConst or IrLocalRef))] : [];
