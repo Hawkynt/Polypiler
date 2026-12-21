@@ -361,27 +361,10 @@ internal sealed partial class KotlinLowerer {
       this.Flush(into);
     }
 
-    var defaults = choice.Entries.Where(entry => entry.Conditions.Count == 0).ToList();
-    if (value && defaults.Count == 0 && subject?.Type.EnumType is { } enumeration && this.Covers(choice, subject, enumeration)) {
-      // A when over every entry of an enum needs no else: its last branch is the one that is left.
-      choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), choice.Entries[^1] with { Conditions = [] }] };
-      defaults = [choice.Entries[^1]];
-    }
+    if (value)
+      choice = this.Exhaustive(choice, subject);
 
-    if (value && defaults.Count == 0 && subject is { Type.IsObject: true } && this.ContainerOf(subject.Type) is { IsSealedHierarchy: true }
-        && choice.Entries.All(entry => entry.Conditions.All(condition => condition is KWhenIs { Negated: false } || this.SingletonValue(condition) is not null))) {
-      // A when over a sealed hierarchy kotlinc accepted without an else names every subtype, an object
-      // by its value (#2580): its last branch is the one that is left, where the subject is still of
-      // the type it names.
-      var last = choice.Entries[^1] with { Conditions = [] };
-      if (choice.Entries[^1].Conditions[0] is KWhenIs test)
-        this._leftOver[last] = test;
-
-      choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), last] };
-      defaults = [choice.Entries[^1]];
-    }
-
-    if (value && defaults.Count == 0)
+    if (value && !choice.Entries.Any(entry => entry.Conditions.Count == 0))
       throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
 
     if (subject is not null && subject.Type.IsInteger && !choice.Entries.Any(entry => Jumps(entry.Body)) && this.Switch(choice, subject, branch) is { } selection) {
@@ -390,6 +373,30 @@ internal sealed partial class KotlinLowerer {
     }
 
     into.AddRange(this.Chain(choice.Entries, 0, subject, branch));
+  }
+
+  /// <summary>
+  /// A <c>when</c> without an else that kotlinc accepted as exhaustive, with its last branch as the one
+  /// that is left: over every entry of an enum, or over a sealed hierarchy whose every subtype it names,
+  /// an object by its value (#2580), where the subject is still of the type the last branch names.
+  /// Any other <c>when</c> as it is.
+  /// </summary>
+  private KWhen Exhaustive(KWhen choice, IrExpr? subject) {
+    if (choice.Entries.Count == 0 || choice.Entries.Any(entry => entry.Conditions.Count == 0))
+      return choice;
+
+    if (subject?.Type.EnumType is { } enumeration && this.Covers(choice, subject, enumeration))
+      return choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), choice.Entries[^1] with { Conditions = [] }] };
+
+    if (subject is not { Type.IsObject: true } || this.ContainerOf(subject.Type) is not { IsSealedHierarchy: true }
+        || !choice.Entries.All(entry => entry.Conditions.All(condition => condition is KWhenIs { Negated: false } || this.SingletonValue(condition) is not null)))
+      return choice;
+
+    var last = choice.Entries[^1] with { Conditions = [] };
+    if (choice.Entries[^1].Conditions[0] is KWhenIs test)
+      this._leftOver[last] = test;
+
+    return choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), last] };
   }
 
   /// <summary>Whether the conditions of a <c>when</c> name every entry of an enum.</summary>
