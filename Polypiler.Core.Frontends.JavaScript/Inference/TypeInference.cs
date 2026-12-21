@@ -460,12 +460,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   /// <summary>
-  /// A stated parameter of a function the file alone calls takes the absent values an argument may be besides the stated type, as
-  /// it takes the undefined of a missing argument (#2407, #2505): a test of the parameter for null or undefined then sees them. An
-  /// array takes null where JSDoc's array types admit it (<see cref="Shape"/>).
+  /// A parameter JSDoc states a string or an object of, of a function the file alone calls, takes the absent values an argument may
+  /// be besides the stated type, as it takes the undefined of a missing argument (#2407, #2505): a test of the parameter for null or
+  /// undefined then sees them, where the IR's null of the type holds them. An array takes null where JSDoc's array types admit it
+  /// (<see cref="Shape"/>); a number keeps the stated type, which the call converts the argument to.
   /// </summary>
   private bool Absent(Variable parameter, JsType argument) {
-    if (!argument.IsAbsent || parameter.Declared!.Kind == JsKind.Array
+    if (!argument.IsAbsent || parameter.Declared!.Kind is not (JsKind.String or JsKind.Object)
         || (!argument.MayBeNull || parameter.Entry.MayBeNull) && (!argument.MayBeUndefined || parameter.Entry.MayBeUndefined))
       return false;
 
