@@ -688,6 +688,31 @@ internal sealed partial class Lowering {
     return new IrCall(callee.Name, target.ReturnType, arguments);
   }
 
+  private string? _emptyStrings;
+
+  /// <summary>A length as an <c>int32</c>; one past it traps.</summary>
+  private static IrExpr Int32Length(IrExpr length) => length.Type == IrType.I32 ? length : new IrConvert(IrType.I32, length, IrConversion.Trap);
+
+  /// <summary>The function of the module that makes an array of empty strings of a length, by a list, since the IR makes no array of strings without its elements.</summary>
+  private string EmptyStrings() {
+    if (this._emptyStrings is { } known)
+      return known;
+
+    var name = this._emptyStrings = "$emptyStrings";
+    var list = IrType.List(IrType.String);
+    var (length, made, at) = (new IrLocal("n", IrType.I32), new IrLocal("l", list), new IrLocal("i", IrType.I32));
+    this.Callbacks.Add(new IrFunction(name, false, IrType.Array(IrType.String), [length], [made, at], new IrBlock([
+      new IrDeclare(made, ListOp(IrCollectionOp.ListNew, list)),
+      new IrDeclare(at, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrLocalRef(length)), new IrBlock([
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(made), new IrStrConst(""))),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+      ])),
+      new IrReturn(ListOp(IrCollectionOp.ListCopyToArray, list, new IrLocalRef(made)))
+    ])));
+    return name;
+  }
+
   /// <summary>A new typed array of a length or of listed elements, or a new <c>Array</c> of a length.</summary>
   private IrExpr New(NewExpression creation, IrType type) {
     var name = creation.Callee is Identifier constructor && !this._model.Bindings.ContainsKey(constructor) ? constructor.Name : null;
@@ -695,6 +720,10 @@ internal sealed partial class Lowering {
     if (name == "Array") {
       if (arguments.Count > 1 || arguments.FirstOrDefault() is SpreadElement)
         throw this.Unsupported(creation, "new Array with anything but one length");
+
+      // No string of the IR is undefined: an element of strings never stored reads the empty string, as join writes it (#2490).
+      if (type.Element!.IsString)
+        return new IrCall(this.EmptyStrings(), type, [arguments.Count == 0 ? I32(0) : Int32Length(this.ArrayLength(arguments[0]))]);
 
       if (arguments.Count == 0)
         return new IrNewArray(type, new IrConst(IrType.I32, 0));

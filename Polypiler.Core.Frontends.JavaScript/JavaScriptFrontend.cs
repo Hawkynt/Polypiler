@@ -146,7 +146,7 @@ public static partial class JavaScriptFrontend {
     "at an index that is not the integer of an element JavaScript reads undefined, lets an Array grow, and an element of new Array(n) "
     + "that was never stored is undefined; where such a value is returned, stored into an Array or computed with before a coercion, "
     + "and where an element is stepped or compounded, the imported code traps with 'index out of range' or 'integer overflow', takes "
-    + "an index that is a double without its fraction and reads 0 (a read directly under ToInt32, ToUint32 or ToNumber and a store "
+    + "an index that is a double without its fraction and reads 0, or the empty string for an element of strings (a read directly under ToInt32, ToUint32 or ToNumber and a store "
     + "into a typed array behave as in JavaScript)");
 
   /// <summary>The caveat of a module whose sort comparator returns a double, which a NaN makes inconsistent.</summary>
