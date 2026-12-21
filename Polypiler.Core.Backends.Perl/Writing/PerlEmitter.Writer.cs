@@ -525,6 +525,10 @@ public static partial class PerlEmitter {
       if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply
           or PerlHelpers.BigAnd or PerlHelpers.BigOr or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot)
         this._usedHelpers.Add(PerlHelpers.BigNormal);
+      if (name == PerlHelpers.BigShiftLow) {
+        this.UseHelper(PerlHelpers.BigAnd);
+        this.UseHelper(PerlHelpers.BigShift);
+      }
       if (name is PerlHelpers.BigWrapAdd or PerlHelpers.BigWrapSubtract or PerlHelpers.BigWrapMultiply) {
         this.UseHelper(PerlHelpers.BigAnd);
         this.UseHelper(name switch {

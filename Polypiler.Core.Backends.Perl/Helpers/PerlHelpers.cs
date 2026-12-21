@@ -63,6 +63,7 @@ internal static class PerlHelpers {
   public const string BigWrapAdd = "_ply_bi_wrap_add";
   public const string BigWrapSubtract = "_ply_bi_wrap_sub";
   public const string BigWrapMultiply = "_ply_bi_wrap_mul";
+  public const string BigShiftLow = "_ply_big_shift_low";
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
@@ -78,7 +79,7 @@ internal static class PerlHelpers {
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
-    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
+    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -580,6 +581,14 @@ internal static class PerlHelpers {
           return _ply_bi_norm(Math::BigInt->new($left) - $right);
       }
       """,
+    [BigShiftLow] = """
+      sub _ply_big_shift_low {
+          my ($value, $count, $mask) = @_;
+          # The low bits of a shift to the left: perl's shift of a plain integer keeps the low 64 of them.
+          return ($value << $count) & $mask if !ref($value) && $count >= 0 && $count < 64;
+          return _ply_bi_and(_ply_big_shift($value, $count), $mask);
+      }
+      """,
     [BigWrapAdd] = """
       sub _ply_bi_wrap_add {
           my ($left, $right, $mask) = @_;
@@ -751,6 +760,8 @@ internal static class PerlHelpers {
     [FloatToBig] = """
       sub _ply_float_to_big {
           my ($value) = @_;
+          # Below 2^53 in magnitude int truncates exactly to a plain integer; NaN fails both comparisons.
+          return int($value) if $value > -9007199254740992 && $value < 9007199254740992;
           die "Overflow: conversion outside bigint\n" if $value != $value || $value == 9**9**9 || $value == -9**9**9;
           my $whole = sprintf('%.0f', $value < 0 ? POSIX::ceil($value) : POSIX::floor($value));
           return $value > -9223372036854775808 && $value < 18446744073709551616 ? 0 + $whole : Math::BigInt->new($whole);

@@ -397,12 +397,17 @@ public static partial class PerlEmitter {
     }
 
     private string EmitConvert(IrConvert convert) {
+      if (this.TryEmitFloatThroughBigInt(convert) is { } direct)
+        return direct;
+
       var operand = this.EmitExpr(convert.Operand);
       var target = convert.Type.Integral;
       var source = convert.Operand.Type.Integral;
       if (target == source)
         return operand;
 
+      if (source.IsBigInt && this.IsMaskedInto(convert.Operand, target))
+        return operand;
       if (target.IsBigInt || source.IsBigInt)
         return this.EmitBigConvert(convert.Contract, source, target, operand);
 
@@ -422,7 +427,8 @@ public static partial class PerlEmitter {
         var nanVal = trap ? fail : "0";
         var lowVal = trap ? fail : Minimum(target);
         var highVal = trap ? fail : Maximum(target);
-        var norm = target == IrType.U64 ? "unpack('Q', pack('Q', $_v))" : Wrap(target, "$_v");
+        // Past the bounds int has given a plain integer of the target's range, which needs no wrapping below 64 bits.
+        var norm = target == IrType.U64 ? "unpack('Q', pack('Q', $_v))" : target.IsLong ? Wrap(target, "$_v") : "$_v";
         return $"do {{ no integer; my $_v = int({operand}); $_v != $_v ? {nanVal} : $_v < {Minimum(target)} ? {lowVal} : $_v >= {upper} ? {highVal} : {norm} }}";
       }
 
@@ -713,6 +719,21 @@ public static partial class PerlEmitter {
 
     private static string Mask(IrType type)
       => type.IsLong ? "18446744073709551615" : $"0x{(1UL << type.Bits) - 1:X}";
+
+    /// <summary>
+    /// A float made a BigInt and the BigInt an integer of at most 32 bits that traps outside its range, as
+    /// the count of a BigInt shift by <c>BigInt(x)</c> is written: the truncation and the two checks on the
+    /// float itself, without the BigInt between them. <see langword="null"/> for any other conversion.
+    /// </summary>
+    private string? TryEmitFloatThroughBigInt(IrConvert convert) {
+      var target = convert.Type.Integral;
+      if (convert is not { Contract: IrConversion.Trap, Operand: IrConvert { Type.IsBigInt: true, Operand: { Type.IsFloat: true } value } }
+          || !target.IsInteger || target.IsLong)
+        return null;
+      var operand = this.EmitExpr(value);
+      return $"do {{ no integer; my $_v = int({operand}); $_v != $_v || $_v == 9**9**9 || $_v == -9**9**9 ? die(\"Overflow: conversion outside bigint\\n\")"
+        + $" : $_v < {Minimum(target)} || $_v > {Maximum(target)} ? die(\"Overflow: conversion outside {target}\\n\") : $_v }}";
+    }
 
     private static string Minimum(IrType type)
       => type.IsSigned

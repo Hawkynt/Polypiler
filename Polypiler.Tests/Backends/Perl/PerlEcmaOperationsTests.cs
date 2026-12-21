@@ -730,6 +730,111 @@ public sealed class PerlEcmaOperationsTests {
       """);
   }
 
+  /// <summary>
+  /// A BigInt masked with <c>2^k - 1</c> keeps the low bits of its operands only: a 64-bit rotation, a
+  /// shift to the left and an or under a mask a variable holds, is computed with perl's 64-bit integers,
+  /// and a sum, a bitwise operator and a value beyond 64 bits under a constant mask give the same bits.
+  /// A variable assigned again is no mask.
+  /// </summary>
+  [Test]
+  public void BigInts_MaskedWithLowBits_ComputeTheLowBitsNatively() {
+    var v = L("v", IrType.BigInt);
+    var w = L("w", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var mask = L("mask", IrType.U64);
+    var other = L("other", IrType.U64);
+    var all = new IrConvert(IrType.BigInt, R(mask), IrConversion.Wrap);
+    var module = new IrModule("Low", [
+      Function("rotate", IrType.BigInt, [v, n],
+        new IrDeclare(mask, C(IrType.U64, -1)),
+        new IrReturn(Bin(IrBinaryOp.And, Bin(IrBinaryOp.Or, Bin(IrBinaryOp.ShiftLeft, R(v), R(n)),
+          Bin(IrBinaryOp.ShiftRight, R(v), Bin(IrBinaryOp.Subtract, I(64), R(n)))), all))),
+      Function("mixed", IrType.BigInt, [v, w],
+        new IrReturn(Bin(IrBinaryOp.And, new IrBigConst(0xFFFF), Bin(IrBinaryOp.Xor, Bin(IrBinaryOp.Add, R(v), R(w)),
+          Bin(IrBinaryOp.And, R(v), Bin(IrBinaryOp.ShiftLeft, R(w), I(70))))))),
+      Function("reassigned", IrType.BigInt, [v, n],
+        new IrDeclare(other, C(IrType.U64, 255)),
+        new IrAssign(other, C(IrType.U64, 15)),
+        new IrReturn(Bin(IrBinaryOp.And, Bin(IrBinaryOp.ShiftLeft, R(v), R(n)), new IrConvert(IrType.BigInt, R(other), IrConversion.Wrap))))
+    ]);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("_ply_big_shift_low($v, $n, 18446744073709551615) | _ply_bi_and("));
+    Assert.That(source, Does.Contain("_ply_bi_wrap_add($v, $w, 65535)"));
+    Assert.That(source, Does.Contain("_ply_bi_and(_ply_big_shift($v, $n), $other)"), "a variable assigned again is no mask");
+    RunPerl(source, "Low", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; die "$what: a Math::BigInt\n" if ref $got; }
+      is(Low::rotate(9223372036854775809, 1), '3', 'a rotation of the top bit');
+      is(Low::rotate(18446744073709551615, 13), '18446744073709551615', 'all bits');
+      is(Low::rotate(81985529216486895, 64 - 8), '17222085231038278605', 'a rotation by 56');
+      is(Low::rotate(Math::BigInt->new('18446744073709551617'), 4), '16', 'a Math::BigInt beyond 64 bits');
+      is(Low::rotate(-1, 7), '18446744073709551615', 'a negative value is its two complement');
+      is(Low::rotate(5, 65), '10', 'a count of 64 or more shifts exactly');
+      is(Low::mixed(65535, 3), '2', 'a sum, an and and a shift beyond 64 bits under a constant mask');
+      is(Low::reassigned(1, 4), '0', 'the value the variable holds');
+      """);
+  }
+
+  /// <summary>
+  /// A BigInt masked with <c>2^k - 1</c> that an integer type holds is already its conversion to the type,
+  /// and a float made a BigInt only to be made an integer of at most 32 bits is checked as the float it is.
+  /// </summary>
+  [Test]
+  public void BigInts_MaskedOrMadeOfAFloat_ConvertWithoutAMathBigInt() {
+    var a = L("a", IrType.BigInt);
+    var d = L("d", IrType.F64);
+    var module = new IrModule("Masks", [
+      Function("fromF64", IrType.BigInt, [d], new IrReturn(new IrConvert(IrType.BigInt, R(d), IrConversion.Trap))),
+      Function("toI32", IrType.I32, [d], new IrReturn(new IrConvert(IrType.I32, R(d), IrConversion.Trap))),
+      Function("lowU16", IrType.U16, [a], new IrReturn(new IrConvert(IrType.U16, Bin(IrBinaryOp.And, R(a), new IrBigConst(0xFFFF)), IrConversion.Wrap))),
+      Function("lowI16", IrType.I16, [a], new IrReturn(new IrConvert(IrType.I16, Bin(IrBinaryOp.And, new IrBigConst(0xFFFF), R(a)), IrConversion.Wrap))),
+      Function("lowU64", IrType.U64, [a], new IrReturn(new IrConvert(IrType.U64, Bin(IrBinaryOp.And, R(a), new IrBigConst(ulong.MaxValue)), IrConversion.Wrap))),
+      Function("count", IrType.I32, [d], new IrReturn(new IrConvert(IrType.I32, new IrConvert(IrType.BigInt, R(d), IrConversion.Trap), IrConversion.Trap))),
+      Function("wrapped", IrType.I32, [d], new IrReturn(new IrConvert(IrType.I32, new IrConvert(IrType.BigInt, R(d), IrConversion.Trap), IrConversion.Wrap))),
+      Function("wide", IrType.I64, [d], new IrReturn(new IrConvert(IrType.I64, new IrConvert(IrType.BigInt, R(d), IrConversion.Trap), IrConversion.Trap))),
+      Function("lowF64", IrType.F64, [a], new IrReturn(new IrConvert(IrType.F64, Bin(IrBinaryOp.And, R(a), new IrBigConst(0xFF)), IrConversion.Wrap)))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return _ply_bi_and($a_, 65535);"), "a mask that u16 holds converts as it is");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_and(65535, $a_), 16, 1, 0, 'i16');"), "one that i16 does not hold is converted");
+    Assert.That(source, Does.Contain("return do { no integer; my $_v = int($d);"), "a float through a BigInt to i32 makes no BigInt");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_float_to_big($d), 32, 1, 0, 'i32');"), "unless the conversion wraps");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_float_to_big($d), 64, 1, 1, 'i64');"), "or the target is 64 bits wide");
+    Assert.That(source, Does.Contain("return _ply_bi_to_f64(_ply_bi_and($a_, 255));"), "a masked BigInt made a float is converted");
+    RunPerl(source, "Masks", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub dies { my ($code, $want, $what) = @_; eval { $code->(); 1 } and die "$what: no error\n"; die "$what: $@" unless $@ =~ /$want/; }
+      sub plain { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: a Math::BigInt\n" if ref $got; }
+      sub big { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: no Math::BigInt\n" unless ref $got; }
+      plain(Masks::from_f64(9007199254740991), '9007199254740991', 'the largest float below 2^53');
+      plain(Masks::from_f64(-9007199254740991), '-9007199254740991', 'the smallest above -2^53');
+      plain(Masks::from_f64(9007199254740992), '9007199254740992', '2^53 itself');
+      plain(Masks::from_f64(-3.7), '-3', 'truncated towards zero');
+      plain(Masks::from_f64(-0.0), '0', 'negative zero');
+      dies(sub { Masks::from_f64(9**9**9 / 9**9**9) }, 'Overflow', 'NaN');
+      is(Masks::to_i32(2147483647.9), '2147483647', 'just below 2^31');
+      is(Masks::to_i32(-2147483648.5), '-2147483648', 'just above -2^31 - 1');
+      dies(sub { Masks::to_i32(2147483648.0) }, 'Overflow', '2^31');
+      dies(sub { Masks::to_i32(-2147483649.0) }, 'Overflow', '-2^31 - 1');
+      plain(Masks::low_u16(B('100000000000000065535')), '65535', 'the low bits of a Math::BigInt');
+      is(Masks::low_u16(-1), '65535', 'of a negative number');
+      is(Masks::low_i16(65535), '-1', 'a mask i16 does not hold wraps');
+      is(Masks::low_u64(-1), '18446744073709551615', 'all 64 bits');
+      is(Masks::count(44.0), '44', 'a count');
+      is(Masks::count(-2147483648.9), '-2147483648', 'truncated just above -2^31 - 1');
+      is(Masks::count(2147483647.9), '2147483647', 'truncated just below 2^31');
+      dies(sub { Masks::count(2147483648.0) }, 'Overflow: conversion outside i32', '2^31 is outside i32');
+      dies(sub { Masks::count(-2147483649.0) }, 'Overflow: conversion outside i32', 'as is -2^31 - 1');
+      dies(sub { Masks::count(9**9**9) }, 'Overflow: conversion outside bigint', 'infinity is no BigInt');
+      dies(sub { Masks::count(-9**9**9) }, 'Overflow: conversion outside bigint', 'nor its negation');
+      dies(sub { Masks::count(9**9**9 / 9**9**9) }, 'Overflow: conversion outside bigint', 'nor NaN');
+      is(Masks::wrapped(4294967297.0), '1', 'a wrapping conversion');
+      is(Masks::wide(4294967297.0), '4294967297', 'a conversion to 64 bits');
+      is(Masks::low_f64(B('100000000000000000255')), '255', 'the low bits as a float');
+      """);
+  }
+
   private static void RunPerl(string moduleSource, string packageName, string driverBody) {
     if (!File.Exists("/usr/bin/perl"))
       return;
