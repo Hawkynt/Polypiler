@@ -779,6 +779,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         && model.Bindings.GetValueOrDefault(grown) is Variable list)
       model.Flows.Add(new Flow(FlowKind.Grow, call, list));
 
+    // fill stores its value into every element of the Array a variable holds, so the elements take it as a store does (#2500).
+    if (call is { Callee: MemberExpression { Computed: false, Object: Identifier filled, Property: Identifier { Name: "fill" } }, Arguments.Count: > 0 }
+        && model.Bindings.GetValueOrDefault(filled) is Variable filledArray)
+      model.Flows.Add(new Flow(FlowKind.Assign, call, filledArray));
+
     // The same through a field, of this object or another, whose class only the types say (#1365).
     if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression field, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" or "set" or "add" } }
         && KeyOf(field) is not null)

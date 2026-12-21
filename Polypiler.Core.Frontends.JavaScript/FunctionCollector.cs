@@ -339,9 +339,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       && EnumObject.Of(name, declarator, declarator.Init, false) is null
       && this._readInFunctions.Contains(name);
 
-  /// <summary>Whether an initializer is an array: a list, or a new typed array.</summary>
+  /// <summary>Whether an initializer is an array: a list, a new typed array, or a new <c>Array</c> the top level fills (#2500).</summary>
   private static bool IsArray(Node? value)
-    => value is ArrayExpression || value is NewExpression { Callee: Identifier { Name: var constructor } } && TypeInference.TypedArrays.ContainsKey(constructor);
+    => value is ArrayExpression || value is NewExpression { Callee: Identifier { Name: var constructor } } && (constructor == "Array" || TypeInference.TypedArrays.ContainsKey(constructor));
 
   /// <summary>
   /// The string a literal text spells: a string literal, a template without substitutions, or the
