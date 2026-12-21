@@ -264,8 +264,6 @@ public sealed partial class KotlinParser {
   /// <summary>An annotation of the file, <c>@file:…</c>; any other annotation before the first declaration belongs to that declaration.</summary>
   private bool file_annotation() => this.Is("@") && this.TokenAt(this.Mark + 1).Text == "file" && this.TokenAt(this.Mark + 2).Text == ":";
 
-  private bool at_val_subject() => this.Is("val");
-
   private bool bang_in_pair()
     => !this.OnNewLine(this.Mark) && this.Is("!") && this.TokenAt(this.Mark + 1) is { Text: "in" } next && !next.NewlineBefore;
 

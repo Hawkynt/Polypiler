@@ -186,6 +186,12 @@ public sealed record KSuper(KTypeRef? Qualifier) : KExpression;
 /// <param name="Entries">The branches.</param>
 public sealed record KWhen(KExpression? Subject, IReadOnlyList<KWhenEntry> Entries) : KExpression;
 
+/// <summary>The subject of a <c>when</c> that declares a variable, <c>when (val x: T = value)</c>: a <c>val</c> its branches read.</summary>
+/// <param name="Name">The name of the variable.</param>
+/// <param name="Type">The declared type, or <see langword="null"/>.</param>
+/// <param name="Value">The value, evaluated once.</param>
+public sealed record KWhenVariable(string Name, KTypeRef? Type, KExpression Value) : KExpression;
+
 /// <summary>A lambda, <c>{ a, b -&gt; … }</c>.</summary>
 /// <param name="Parameters">The parameters; empty where the lambda declares none.</param>
 /// <param name="Body">The statements.</param>

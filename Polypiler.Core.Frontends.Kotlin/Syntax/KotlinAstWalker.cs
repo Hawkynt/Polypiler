@@ -36,6 +36,7 @@ public static class KotlinAstWalker {
       KJumpExpression jump => [jump.Jump],
       KBlock block => block.Statements,
       KVariable variable => Optional(variable.Initializer),
+      KWhenVariable variable => [variable.Value],
       KDestructuring destructuring => [destructuring.Initializer],
       KSpread spread => [spread.Value],
       KVarargs varargs => [.. varargs.Parts],

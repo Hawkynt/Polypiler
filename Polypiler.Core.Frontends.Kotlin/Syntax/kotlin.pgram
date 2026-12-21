@@ -302,8 +302,9 @@ FinallyClause[KBlock]: &((';' *) 'finally') (';' *) 'finally' b=&&(Block) { b }
 
 When[KWhen]:
     | at='when' sub=[WhenSubject] &&'{' sc=SemiList es=WhenEntryList &&'}' { this.ExitWhen(sub, new KWhen(sub, es) { At = at.At }) }
-WhenSubject[KExpression]: '(' [RefuseSubjectVal] e=&&(Expression) &&')' { this.EnterWhenSubject(e) }
-RefuseSubjectVal: ?at_val_subject { throw new KotlinSyntaxException("a when subject that declares a variable is outside the imported subset", this.Peek().At) }
+WhenSubject[KExpression]:
+    | '(' at='val' n=&&(NAME) t=[':' x=&&(Type) { x }] &&'=' e=&&(Expression) &&')' { this.EnterWhenSubject(new KWhenVariable(n.Text, t, e) { At = at.At }) }
+    | '(' e=&&(Expression) &&')' { this.EnterWhenSubject(e) }
 WhenEntryList[List<KWhenEntry>]: entries=WhenEntrySeq* { entries }
 WhenEntrySeq[KWhenEntry]: !'}' !END e=&&(WhenEntry) sc=SemiList { e }
 WhenEntry[KWhenEntry]: at=HERE cs=WhenConditions &&'->' b=&&(Body) { new KWhenEntry(cs, b) { At = at.At } }

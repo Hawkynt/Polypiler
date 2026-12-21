@@ -679,17 +679,20 @@ internal sealed partial class KotlinLowerer {
 
     var otherwise = choice.Entries.FirstOrDefault(entry => entry.Conditions.Count == 0)
       ?? throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
-    var subject = choice.Subject is { } expression ? this.Once(this.Expression(expression, null), "subject") : null;
-    var fallback = this.Expression(Last(otherwise.Body)!, expected);
-    var type = fallback.Type;
-    var result = fallback;
-    foreach (var entry in choice.Entries.Where(entry => entry.Conditions.Count > 0).Reverse()) {
-      var value = this.Coerce(this.Expression(Last(entry.Body)!, type), type, entry);
-      var condition = entry.Conditions.Select(test => this.Test(test, subject)).Aggregate((x, y) => new IrBinary(IrBinaryOp.LogicalOr, x, y));
-      result = new IrConditional(condition, value, result);
-    }
+    // The variable a subject declares is the when's own.
+    return this.Scoped(() => {
+      var subject = choice.Subject is { } expression ? this.Subject(expression) : null;
+      var fallback = this.Expression(Last(otherwise.Body)!, expected);
+      var type = fallback.Type;
+      var result = fallback;
+      foreach (var entry in choice.Entries.Where(entry => entry.Conditions.Count > 0).Reverse()) {
+        var value = this.Coerce(this.Expression(Last(entry.Body)!, type), type, entry);
+        var condition = entry.Conditions.Select(test => this.Test(test, subject)).Aggregate((x, y) => new IrBinary(IrBinaryOp.LogicalOr, x, y));
+        result = new IrConditional(condition, value, result);
+      }
 
-    return result;
+      return result;
+    });
   }
 
   #endregion

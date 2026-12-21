@@ -317,18 +317,47 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private void When(KWhen choice, List<IrStmt> into, Action<KNode, List<IrStmt>> branch, bool value) {
     var outerSubject = this._whenSubject;
-    this._whenSubject = choice.Subject is KName { Name: var subjectName } ? subjectName : null;
+    this._whenSubject = choice.Subject switch {
+      KName { Name: var subjectName } => subjectName,
+      KWhenVariable { Name: var variableName } => variableName,
+      _ => null
+    };
     try {
-      this.WhenOf(choice, into, branch, value);
+      // The variable a subject declares is the when's own.
+      this.Scoped(() => {
+        this.WhenOf(choice, into, branch, value);
+        return 0;
+      });
     } finally {
       this._whenSubject = outerSubject;
     }
   }
 
+  /// <summary>
+  /// The subject of a <c>when</c>, evaluated once: a temporary, or the <c>val</c> it declares,
+  /// <c>when (val x = e)</c>, in the scope of the <c>when</c> so that its branches read it by name.
+  /// </summary>
+  private IrExpr Subject(KExpression subject) {
+    if (subject is not KWhenVariable variable)
+      return this.Once(this.Expression(subject, null), "subject");
+
+    var declared = variable.Type is { } type ? this.TypeOf(type) : null;
+    var value = this.Expression(variable.Value, declared);
+    var local = this.NewLocal(variable.Name, declared ?? value.Type);
+    value = this.Coerce(value, local.Type, variable.Value);
+    this._pending.Add(new IrDeclare(local, value));
+    this.Scope.Add(variable.Name, new Variable(local, false));
+    this.MarkChar(local, variable.Type, variable.Value);
+    if (variable.Type is null && this.IsChar(value))
+      this._charLocals.Add(local);
+
+    return new IrLocalRef(local);
+  }
+
   private void WhenOf(KWhen choice, List<IrStmt> into, Action<KNode, List<IrStmt>> branch, bool value) {
     IrExpr? subject = null;
     if (choice.Subject is { } expression) {
-      subject = this.Once(this.Expression(expression, null), "subject");
+      subject = this.Subject(expression);
       this.Flush(into);
     }
 

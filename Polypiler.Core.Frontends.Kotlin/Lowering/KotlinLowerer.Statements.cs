@@ -181,6 +181,10 @@ internal sealed partial class KotlinLowerer {
 
       // Typing the last expression must leave nothing behind: no local, no statement.
       var type = this.Probe(() => this.Scoped(() => {
+        // The branches of a when that declares its subject read it.
+        if (value is KWhen { Subject: KWhenVariable subject })
+          this.Subject(subject);
+
         // A catch clause's block sees the exception, of the class every exception derives from.
         if (branch is KCatch { Name.Length: > 0 } clause)
           this.Scope.Add(clause.Name, new Variable(this.NewLocal(clause.Name, IrExceptionClass.Reference), false));
