@@ -12,6 +12,8 @@ namespace Polypiler.Core.IR;
 /// <c>?:</c>, in a loop's condition or after another operand, takes a form the target has: with
 /// <see cref="IrBlockValueForms.Lambda"/> the call of a lambda made where it stands, which runs the body
 /// and returns the value only when the source evaluates it, the locals the body declares the lambda's.
+/// A target that has <see cref="IrBlockValueForms.Assignments"/> as well keeps a block value of assignments
+/// for that form, and lowers the block values inside it where they stand (#2602).
 /// A block value no form of the target writes stays, and <see cref="Refusals"/> names it.
 /// </summary>
 public static class IrBlockValues {
@@ -248,8 +250,11 @@ public static class IrBlockValues {
     /// <summary>An expression whose block values are calls of lambdas, and whose lambdas hold none.</summary>
     private IrExpr Expression(IrExpr expression) {
       switch (expression) {
-        case IrBlockValue block when forms.HasFlag(IrBlockValueForms.Lambda):
+        case IrBlockValue block when forms.HasFlag(IrBlockValueForms.Lambda) && !(forms.HasFlag(IrBlockValueForms.Assignments) && IsAssignments(block)):
           return this.Called(block);
+        case IrBlockValue block when forms.HasFlag(IrBlockValueForms.Lambda):
+          // Written as one expression where it stands: the block values inside it take the lambda form.
+          return block with { Body = this.InPlace(block.Body), Value = this.Expression(block.Value) };
         case IrBlockValue:
           return expression;
         case IrLambda lambda:
@@ -259,6 +264,13 @@ public static class IrBlockValues {
       var operands = IrTree.Operands(expression);
       return operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(this.Expression)]);
     }
+
+    /// <summary>A block whose expressions have their block values made calls of lambdas where they stand, nothing run in front.</summary>
+    private IrBlock InPlace(IrBlock block) => block with { Statements = [.. block.Statements.Select(this.InPlace)] };
+
+    private IrStmt InPlace(IrStmt statement) => statement is IrBlock nested
+      ? this.InPlace(nested)
+      : IrTree.With(statement, [.. IrTree.Expressions(statement).Select(this.Expression)], [.. IrTree.Blocks(statement).Select(this.InPlace)]);
 
     /// <summary>A lambda whose body holds no block value; the locals its body's block values declare move to the lambdas made of them.</summary>
     private IrLambda Lambda(IrLambda lambda) {

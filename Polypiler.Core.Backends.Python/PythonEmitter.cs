@@ -35,9 +35,10 @@ public static partial class PythonEmitter {
   /// <summary>
   /// The forms a block value is written in where it does not run first in its statement (#1994): a body
   /// that only declares and assigns variables and evaluates expressions as a tuple of assignment
-  /// expressions. Python's lambda holds no statement, so it has no lambda form.
+  /// expressions, any other as the call of a nested function declared in front of the statement, which
+  /// runs only where the source evaluates it (#2602).
   /// </summary>
-  public const IrBlockValueForms BlockValueForms = IrBlockValueForms.Assignments;
+  public const IrBlockValueForms BlockValueForms = IrBlockValueForms.Assignments | IrBlockValueForms.Lambda;
 
   /// <summary>The code for a control construct that has no Python form.</summary>
   public const string ControlUnsupported = "PLY1858";
