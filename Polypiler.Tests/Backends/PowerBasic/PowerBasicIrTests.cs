@@ -67,7 +67,8 @@ public sealed class PowerBasicIrTests {
   [TestCase("i32", IrBinaryOp.NotEqual, "F% = a <> b")]
   [TestCase("i32", IrBinaryOp.Add, "F& = a + b")]
   [TestCase("i32", IrBinaryOp.Remainder, "F& = PlyRem32&(a, b)")]
-  [TestCase("f64", IrBinaryOp.Divide, "F# = a / b")]
+  [TestCase("f64", IrBinaryOp.Divide, "F# = PlyDivD#(a, b)")]
+  [TestCase("f32", IrBinaryOp.Divide, "F! = a / b")]
   [TestCase("f32", IrBinaryOp.Subtract, "F! = a - b")]
   [TestCase("f64", IrBinaryOp.NotEqual, "F% = NOT PlyEqF%(a, b)")]
   [TestCase("bool", IrBinaryOp.Equal, "F% = a = b")]
@@ -281,7 +282,7 @@ public sealed class PowerBasicIrTests {
       new IrExprStmt(new IrStep(Ref(b), true, true, false)),
       new IrExprStmt(new IrStep(Ref(a), false, true, true)),
       new IrReturn(new IrBinary(IrBinaryOp.Add, new IrStep(Ref(a), true, true, false), new IrStep(new IrArrayLoad(Ref(array), I32(0)), true, false, false))))));
-    Assert.That(text, Does.Contain("x = x + 1#").And.Contain("b = PlyChkU8?(PlyChk32&(CLNG(b) - 1))").And.Contain("b = PlyWrapU8?(PlyWrap32&(CLNG(b) + 1))").And.Contain("a = PlyChk32&(a - 1)")
+    Assert.That(text, Does.Contain("x = PlyAddD#(x, 1#)").And.Contain("b = PlyChkU8?(PlyChk32&(CLNG(b) - 1))").And.Contain("b = PlyWrapU8?(PlyWrap32&(CLNG(b) + 1))").And.Contain("a = PlyChk32&(a - 1)")
       .And.Contain("before = a\n  a = a + 1").And.Contain("index = 0\n  arr(index) = PlyWrap32&(arr(index) + 1)\n  after = arr(index)"));
   }
 

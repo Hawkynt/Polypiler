@@ -139,6 +139,39 @@ internal static class PowerBasicHelpers {
   /// <summary>The remainder of a float division truncated toward zero, C's <c>fmod</c>, computed exactly.</summary>
   public const string RemainderFloat = "PlyFmod#";
 
+  /// <summary>
+  /// Whether an <c>EXT</c> lies exactly halfway between two <c>DOUBLE</c>s, and the other of them: where
+  /// the x87's rounding to 64 bits lands on such a tie, the store rounds it to even and may leave the
+  /// correctly rounded double one ulp away. A tie between the largest double and 2^1024 is found at half
+  /// the value, and its finite side doubled back. The operations test the reflection
+  /// <c>e + (e - d)</c> themselves and call this only when it is a double, so that the common case
+  /// reads no bytes of a NaN or an infinity: that made each operation ten times slower.
+  /// </summary>
+  public const string HalfwayDouble = "PlyHalf%";
+
+  /// <summary>
+  /// The sign of <c>c - x*y</c>, exactly, where <c>c</c> less the x87's product is exact: Dekker's
+  /// product of halves split at 2^32 + 1. Its <c>EXT</c>s, like those of <see cref="HalfwayDouble"/>,
+  /// are passed by reference: pb36's x86-16 back end has no slot for an <c>EXT</c> passed by value, and
+  /// a procedure it does not take keeps every shared dynamic array its callers use from it.
+  /// </summary>
+  public const string ResidualSign = "PlyRest%";
+
+  /// <summary>Of a double and its neighbour across a tie, the one on the given side: above for 1, below for -1, the double itself for 0.</summary>
+  public const string SideDouble = "PlySide#";
+
+  /// <summary>The <c>DOUBLE</c> sum rounded once, as IEEE 754 has it, not twice as the x87 does: the error of Knuth's two-sum decides a tie.</summary>
+  public const string AddDouble = "PlyAddD#";
+
+  /// <summary>The <c>DOUBLE</c> difference rounded once, the sum of the negated subtrahend.</summary>
+  public const string SubtractDouble = "PlySubD#";
+
+  /// <summary>The <c>DOUBLE</c> product rounded once: the exact sign of the product less the x87's decides a tie.</summary>
+  public const string MultiplyDouble = "PlyMulD#";
+
+  /// <summary>The <c>DOUBLE</c> quotient rounded once: the exact sign of the dividend less the x87's quotient times the divisor decides a tie.</summary>
+  public const string DivideDouble = "PlyDivD#";
+
   /// <summary>The bits of a <c>DOUBLE</c> as a <c>QUAD</c>.</summary>
   public const string DoubleBits = "PlyBitsD&&";
 
@@ -603,6 +636,116 @@ internal static class PowerBasicHelpers {
       PlyFmod# = q
     END FUNCTION
 
+    FUNCTION PlyHalf%(v AS EXT, od AS DOUBLE)
+      LOCAL e AS EXT, d AS DOUBLE, t AS EXT, o AS EXT, r AS INTEGER
+      r = 0
+      e = v
+      d = e
+      t = e - d
+      IF t <> 0 THEN
+        o = e + t
+        od = o
+        IF od = o THEN
+          IF PlyIsInf%(d) THEN
+            e = e / 2
+            d = e
+            t = e - d
+            IF PlyIsInf%(d) = 0 AND t <> 0 THEN
+              o = e + t
+              od = o
+              IF od = o THEN
+                r = -1
+                od = o * 2
+              END IF
+            END IF
+          ELSEIF PlyIsNaN%(d) = 0 THEN
+            r = -1
+          END IF
+        END IF
+      END IF
+      PlyHalf% = r
+    END FUNCTION
+
+    FUNCTION PlyRest%(c AS EXT, x AS EXT, y AS EXT)
+      LOCAL p AS EXT, g AS EXT, xh AS EXT, xl AS EXT, yh AS EXT, yl AS EXT, r AS EXT
+      p = x * y
+      g = 4294967297 * x
+      xh = g - (g - x)
+      xl = x - xh
+      g = 4294967297 * y
+      yh = g - (g - y)
+      yl = y - yh
+      r = (c - p) - ((((xh * yh - p) + xh * yl) + xl * yh) + xl * yl)
+      PlyRest% = SGN(r)
+    END FUNCTION
+
+    FUNCTION PlySide#(BYVAL d AS DOUBLE, BYVAL od AS DOUBLE, BYVAL side AS INTEGER)
+      LOCAL r AS DOUBLE
+      r = d
+      IF side > 0 AND od > d THEN
+        r = od
+      ELSEIF side < 0 AND od < d THEN
+        r = od
+      END IF
+      PlySide# = r
+    END FUNCTION
+
+    FUNCTION PlyAddD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL x AS EXT, y AS EXT, e AS EXT, t AS EXT, o AS EXT, d AS DOUBLE, od AS DOUBLE, v AS EXT
+      x = a
+      y = b
+      e = x + y
+      d = e
+      t = e - d
+      o = e + t
+      od = o
+      IF t <> 0 AND od = o THEN
+        IF PlyHalf%(e, od) THEN
+          v = e - x
+          d = PlySide#(d, od, SGN((x - (e - v)) + (y - v)))
+        END IF
+      END IF
+      PlyAddD# = d
+    END FUNCTION
+
+    FUNCTION PlySubD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      PlySubD# = PlyAddD#(a, -b)
+    END FUNCTION
+
+    FUNCTION PlyMulD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL x AS EXT, y AS EXT, e AS EXT, t AS EXT, o AS EXT, d AS DOUBLE, od AS DOUBLE
+      x = a
+      y = b
+      e = x * y
+      d = e
+      t = e - d
+      o = e + t
+      od = o
+      IF t <> 0 AND od = o THEN
+        IF PlyHalf%(e, od) THEN
+          d = PlySide#(d, od, -PlyRest%(e, x, y))
+        END IF
+      END IF
+      PlyMulD# = d
+    END FUNCTION
+
+    FUNCTION PlyDivD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL x AS EXT, y AS EXT, e AS EXT, t AS EXT, o AS EXT, d AS DOUBLE, od AS DOUBLE
+      x = a
+      y = b
+      e = x / y
+      d = e
+      t = e - d
+      o = e + t
+      od = o
+      IF t <> 0 AND od = o THEN
+        IF PlyHalf%(e, od) THEN
+          d = PlySide#(d, od, PlyRest%(x, e, y) * SGN(b))
+        END IF
+      END IF
+      PlyDivD# = d
+    END FUNCTION
+
     FUNCTION PlyBitsD&&(BYVAL d AS DOUBLE)
       LOCAL s AS STRING
       s = MKD$(d)
@@ -622,7 +765,8 @@ internal static class PowerBasicHelpers {
     WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
     MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
     High64, Low64, Join64, AsQuad, AsQword,
-    IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat, DoubleBits, BitsDouble
+    IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
+    HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
@@ -641,7 +785,10 @@ internal static class PowerBasicHelpers {
     Saturate or CheckFloat or LessFloat or LessOrEqualFloat or EqualFloat => [IsNaN],
     MinFloat or MaxFloat => [IsNaN, IsNegative],
     SignFloat or RoundEven or RoundAway => [IsNaN],
-    RemainderFloat => [IsNaN, IsInfinity],
+    RemainderFloat or HalfwayDouble => [IsNaN, IsInfinity],
+    AddDouble => [HalfwayDouble, SideDouble],
+    SubtractDouble => [AddDouble],
+    MultiplyDouble or DivideDouble => [HalfwayDouble, ResidualSign, SideDouble],
     DoubleBits => [Join64],
     BitsDouble => [High64, Low64],
     _ => []

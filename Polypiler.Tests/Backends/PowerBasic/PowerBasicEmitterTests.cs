@@ -82,7 +82,8 @@ public sealed class PowerBasicEmitterTests {
   [TestCase("public static double F(double a) => System.Math.Floor(a);", "tmp = INT(a)")]
   [TestCase("public static double F(double a) => System.Math.Ceiling(a);", "tmp = -INT(-a)")]
   [TestCase("public static double F(double a) => System.Math.Abs(a);", "F# = ABS(a)")]
-  [TestCase("public static double F(double a, double b) => a + b * 2.5;", "tmp = b * 2.5#")]
+  [TestCase("public static double F(double a, double b) => a + b * 2.5;", "F# = PlyAddD#(a, PlyMulD#(b, 2.5#))")]
+  [TestCase("public static float F(float a, float b) => a + b * 2.5f;", "tmp = b * 2.5!")]
   [TestCase("public static float F(float a, float b) => a * b;", "F! = a * b")]
   public void Floats_AreKeptInTheirTypes(string methods, string expected)
     => Assert.That(Emitted(methods), Does.Contain(expected));
