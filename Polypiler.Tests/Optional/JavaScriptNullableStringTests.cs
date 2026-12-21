@@ -75,8 +75,9 @@ public sealed class JavaScriptNullableStringTests {
 
   /// <summary>
   /// Test design 4: a place null and undefined both reach is a variant, which tells them apart
-  /// (ADR 0300, #2029); one only undefined reaches - pop of an empty list, a missing argument - is
-  /// refused by name; a strict test for undefined of a place only null reaches is false.
+  /// (ADR 0300, #2029); pop of a list of strings, which the IR has no undefined for, is refused by name
+  /// (a place only undefined reaches is a string that may be null, #2505); a strict test for undefined of
+  /// a place only null reaches is false.
   /// </summary>
   [Test]
   public void NullAndUndefinedToldApart_AreAVariant() {
@@ -92,7 +93,7 @@ public sealed class JavaScriptNullableStringTests {
     Assert.That(both.Diagnostics, Is.Empty);
     Assert.That(new[] { 0, 1, 2 }.Select(n => IrInterpreter.Call(both.Module!, "f", [n])), Is.EqualTo(new[] { 0, 1, 0 }));
     var undefinedOnly = JavaScriptFrontend.Import("m.mjs", "export function f() { const a = ['x']; a.push('y'); const s = a.pop(); return s.length; }");
-    Assert.That(undefinedOnly.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("a string that may be undefined"));
+    Assert.That(undefinedOnly.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("the value of pop of a list of string"));
   }
 
   /// <summary>A string operation on null traps with a null reference in the IR, as it throws in both targets; equality is null-safe.</summary>
