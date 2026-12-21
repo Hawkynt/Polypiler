@@ -57,6 +57,7 @@ public sealed class JavaScriptStringImportTests {
     ("s.repeat(n)", "/** @param {string} s @param {int32} i */ export function f(s, i) { return s.repeat(i); }", [(new object[] { "ab", 3 }, "ababab"), (new object[] { "ab", 0 }, "")]),
     ("s.toUpperCase()", "export function f(s) { return s.toUpperCase(); }", [(new object[] { "Straße" }, "STRASSE"), (new object[] { "" }, "")]),
     ("s.toLowerCase()", "export function f(s) { return s.toLowerCase(); }", [(new object[] { "ΣΑΣ" }, "σας"), (new object[] { "A" }, "a")]),
+    ("s.replace(/class/g, r), s.replaceAll(/class/g, r)", "export function f(s) { return s.replace(/[^A-Z]+/g, '-') + s.replaceAll(/a/g, 'b'); }", [(new object[] { "aBCa1D" }, "-BC-D" + "bBCb1D")]),
     ("String.fromCharCode(...)", "/** @param {int32} c */ export function f(c) { return String.fromCharCode(c, c + 1); }", [(new object[] { 65 }, "AB"), (new object[] { 65601 }, "AB")]),
     ("/pattern/flags.test(s)", "/** @param {string} s */ export function f(s) { return /^[0-9A-Fa-f]*$/.test(s) + \"|\" + /b+a?/i.test(s); }",
       [(new object[] { "0aF9" }, "true|false"), (new object[] { "" }, "true|false"), (new object[] { "ab\n" }, "false|true"), (new object[] { "xBBy" }, "false|true")]),
@@ -106,7 +107,7 @@ public sealed class JavaScriptStringImportTests {
   [TestCase("/** @param {string} s */ export function f(s) { return s.localeCompare(\"a\"); }", "localeCompare, which depends on the locale")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.normalize(); }", "normalize")]
   [TestCase("/** @param {string} s */ export function f(s) { return String.raw`a${s}`; }", "the tagged template String.raw")]
-  [TestCase("/** @param {string} s */ export function f(s) { return s.replace(/b/g, \"x\"); }", "replace with a regular expression")]
+  [TestCase("/** @param {string} s */ export function f(s) { return s.replace(/bc/g, \"x\"); }", "replace with a regular expression that matches more than one class of code units")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.replace(\"b\", \"$`\"); }", "replace with the pattern $` in its replacement")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.replace(\"b\", \"$1\"); }", "replace with the pattern $1 in its replacement")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.replace(\"b\", s); }", "replace with a replacement that is no constant, which may hold a $ pattern")]
