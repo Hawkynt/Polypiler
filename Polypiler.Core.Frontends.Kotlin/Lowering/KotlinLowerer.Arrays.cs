@@ -101,4 +101,204 @@ internal sealed partial class KotlinLowerer {
       new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
     return referenced ? this.Copy(new IrCollection(IrCollectionOp.ListCopyToArray, arrayType, [new IrLocalRef(store)]), "array") : new IrLocalRef(store);
   }
+
+  /// <summary>
+  /// The members of an array (#2582), as kotlin.collections defines them on the JVM: emptiness, copies
+  /// of the whole, of a length and of a range, <c>copyInto</c>, the elements at an index or the first
+  /// and last, the largest, the smallest and the sum of numbers, <c>toList</c> and <c>contentEquals</c>.
+  /// </summary>
+  private IrExpr ArrayMethod(string name, IrExpr receiver, KCall call) {
+    var type = receiver.Type;
+    var element = type.Element!;
+    var arguments = call.Arguments;
+    var isChar = this.IsCharArray(receiver);
+    // An array of numbers or characters, whose copies the IR creates as they are.
+    var numbers = element.IsInteger || element.IsFloat;
+    IrExpr Int(int index) => this.Coerce(this.Expression(arguments[index], IrType.I32), IrType.I32, arguments[index]);
+    IrExpr Size(IrExpr array) => new IrArrayLength(array);
+    IrExpr Held(IrExpr value) => isChar ? this.Char(value) : value;
+    IrExpr Outside(IrExpr array, IrExpr index)
+      => new IrBinary(IrBinaryOp.LogicalOr, new IrBinary(IrBinaryOp.Less, index, Integer(0)), new IrBinary(IrBinaryOp.GreaterOrEqual, index, Size(array)));
+    switch (name, arguments.Count) {
+      case ("fill", 1):
+        return new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [receiver, this.Coerce(this.Expression(arguments[0], element), element, arguments[0])]);
+      case ("isEmpty" or "isNotEmpty", 0):
+        return new IrBinary(name == "isEmpty" ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, Size(receiver), Integer(0));
+      case ("get", 1):
+        return Held(new IrArrayLoad(receiver, Int(0)));
+      case ("copyOf", 0) when numbers: {
+        var array = this.Once(receiver, "array");
+        return new IrCall(this.ArrayCopyOf(type), type, [array, Size(array)]);
+      }
+      case ("copyOf", 1) when numbers:
+        return new IrCall(this.ArrayCopyOf(type), type, [receiver, Int(0)]);
+      case ("copyOfRange", 2) when numbers:
+        return new IrCall(this.ArrayCopyOfRange(type), type, [receiver, Int(0), Int(1)]);
+      case ("copyInto", >= 1 and <= 4) when numbers:
+        return this.CopyInto(receiver, call);
+      case ("getOrNull", 1) when element.IsOptionalUnderlying: {
+        var array = this.Once(receiver, "array");
+        var index = this.Once(Int(0), "index");
+        return Held(new IrConditional(Outside(array, index), new IrNone(IrType.Optional(element)), new IrSome(new IrArrayLoad(array, index))));
+      }
+      case ("getOrElse", 1) when LambdaOf(call) is { } lambda: {
+        var array = this.Once(receiver, "array");
+        var index = this.Once(Int(0), "index");
+        var saved = this._pending.ToList();
+        this._pending.Clear();
+        var fallback = new List<IrStmt>();
+        var produced = this.Inline(lambda, "getOrElse", [index], element, fallback)!;
+        var result = this.NewLocal("element", element);
+        List<IrStmt> statements = [
+          new IrDeclare(result, null),
+          new IrIf(Outside(array, index), new IrBlock([.. fallback, new IrAssign(result, Local(produced))]), new IrBlock([new IrAssign(result, new IrArrayLoad(array, index))]))
+        ];
+        this.Restore(saved, statements);
+        return Held(Local(result));
+      }
+      case ("first" or "last", 0) when call.Trailing is null: {
+        var array = this.Once(receiver, "array");
+        IrExpr at = name == "first" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Size(array), Integer(1));
+        return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)),
+          new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "Array is empty.")), new IrArrayLoad(array, at)));
+      }
+      case ("maxOrNull" or "minOrNull", 0) when element.IsInteger && !isChar:
+        return new IrCall(this.ArrayExtreme(type, name == "maxOrNull"), IrType.Optional(element), [receiver]);
+      case ("sum", 0) when element.IsInteger && !isChar || element.IsFloat:
+        return this.ArraySum(receiver);
+      case ("toList", 0):
+        return new IrCollection(IrCollectionOp.ListFromArray, IrType.List(element), [receiver]);
+      case ("contentEquals", 1) when this.Expression(arguments[0], type) is var other && other.Type == type:
+        return new IrCall(this.ArrayContentEquals(type), IrType.Bool, [receiver, other]);
+      default:
+        throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a {type} is outside the imported subset");
+    }
+  }
+
+  /// <summary>
+  /// <c>source.copyInto(destination, destinationOffset, startIndex, endIndex)</c>, positional or named,
+  /// the last three with Kotlin's defaults: the range copied as <c>System.arraycopy</c> copies it, an
+  /// index outside either array throwing before anything is copied; the value is the destination.
+  /// </summary>
+  private IrExpr CopyInto(IrExpr receiver, KCall call) {
+    string[] names = ["destination", "destinationOffset", "startIndex", "endIndex"];
+    var bound = new KExpression?[names.Length];
+    var position = 0;
+    foreach (var argument in call.Arguments) {
+      var at = argument is KNamedArgument named ? System.Array.IndexOf(names, named.Name) : position++;
+      if (at < 0 || bound[at] is not null)
+        throw Refuse(KotlinFrontend.Function, argument, argument is KNamedArgument other ? $"copyInto has no second argument or none named '{other.Name}'" : "copyInto takes four arguments");
+
+      bound[at] = argument is KNamedArgument { Value: var value } ? value : argument;
+    }
+
+    if (bound[0] is not { } target)
+      throw Refuse(KotlinFrontend.Function, call, "copyInto needs its destination");
+
+    var source = this.Once(receiver, "source");
+    var destination = this.Once(this.Expression(target, receiver.Type), "destination");
+    if (destination.Type != receiver.Type)
+      throw Refuse(KotlinFrontend.Memory, target, $"copyInto of a {receiver.Type} into a {destination.Type}");
+
+    IrExpr Int(KExpression? argument, IrExpr otherwise) => argument is null ? otherwise : this.Coerce(this.Expression(argument, IrType.I32), IrType.I32, argument);
+    var offset = Int(bound[1], Integer(0));
+    var start = this.Once(Int(bound[2], Integer(0)), "start");
+    var end = Int(bound[3], new IrArrayLength(source));
+    this._pending.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, start, destination, offset, new IrBinary(IrBinaryOp.Subtract, end, start)])));
+    return destination;
+  }
+
+  /// <summary>The function of <c>copyOf(length)</c>: a new array of the length, the elements that fit copied, the rest zero.</summary>
+  private string ArrayCopyOf(IrType type) => this.Helper($"copyOf {type}", type, [new IrLocal("array", type), new IrLocal("length", IrType.I32)], parameters => {
+    var (array, length) = (Local(parameters[0]), Local(parameters[1]));
+    var copy = new IrLocal("copy", type);
+    var size = new IrArrayLength(array);
+    return [
+      new IrDeclare(copy, new IrNewArray(type, length)),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [array, Integer(0), Local(copy), Integer(0),
+        new IrConditional(new IrBinary(IrBinaryOp.Less, length, size), length, size)])),
+      new IrReturn(Local(copy))
+    ];
+  });
+
+  /// <summary>
+  /// The function of <c>copyOfRange(from, to)</c>: <c>IllegalArgumentException</c> where the range is
+  /// reversed, <c>IndexOutOfBoundsException</c> where it ends past the array or starts before it.
+  /// </summary>
+  private string ArrayCopyOfRange(IrType type) => this.Helper($"copyOfRange {type}", type,
+    [new IrLocal("array", type), new IrLocal("from", IrType.I32), new IrLocal("to", IrType.I32)], parameters => {
+      var (array, from, to) = (Local(parameters[0]), Local(parameters[1]), Local(parameters[2]));
+      var copy = new IrLocal("copy", type);
+      var size = new IrArrayLength(array);
+      return [
+        new IrIf(new IrBinary(IrBinaryOp.Greater, from, to), new IrBlock([new IrThrow(this.NewException(IrExceptionClass.ArgumentException,
+          Concat(Decimal(from), Concat(new IrStrConst(" > "), Decimal(to)))))]), null),
+        new IrIf(new IrBinary(IrBinaryOp.Greater, to, size), new IrBlock([new IrThrow(this.NewException(IrExceptionClass.IndexOutOfRangeException,
+          Concat(new IrStrConst("toIndex ("), Concat(Decimal(to), Concat(new IrStrConst(") is greater than size ("), Concat(Decimal(size), new IrStrConst(").")))))))]), null),
+        new IrDeclare(copy, new IrNewArray(type, new IrBinary(IrBinaryOp.Subtract, to, from))),
+        new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [array, from, Local(copy), Integer(0), new IrBinary(IrBinaryOp.Subtract, to, from)])),
+        new IrReturn(Local(copy))
+      ];
+    });
+
+  /// <summary>The function of <c>maxOrNull()</c> or <c>minOrNull()</c> of integers: null for an empty array.</summary>
+  private string ArrayExtreme(IrType type, bool largest) {
+    var element = type.Element!;
+    var result = IrType.Optional(element);
+    return this.Helper($"{(largest ? "max" : "min")}OrNull {type}", result, [new IrLocal("array", type)], parameters => {
+      var array = Local(parameters[0]);
+      var (best, index) = (new IrLocal("best", element), new IrLocal("index", IrType.I32));
+      return [
+        new IrIf(new IrBinary(IrBinaryOp.Equal, new IrArrayLength(array), Integer(0)), new IrBlock([new IrReturn(new IrNone(result))]), null),
+        new IrDeclare(best, new IrArrayLoad(array, Integer(0))),
+        new IrDeclare(index, Integer(1)),
+        new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(array)),
+          new IrBlock([new IrIf(new IrBinary(largest ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrArrayLoad(array, Local(index)), Local(best)),
+            new IrBlock([new IrAssign(best, new IrArrayLoad(array, Local(index)))]), null)]),
+          new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
+        new IrReturn(new IrSome(Local(best)))
+      ];
+    });
+  }
+
+  /// <summary>
+  /// <c>sum()</c> of an array of numbers, added in order: an <c>Int</c> for arrays of <c>Byte</c>,
+  /// <c>Short</c> and <c>Int</c>, which wraps, the element type otherwise.
+  /// </summary>
+  private IrExpr ArraySum(IrExpr receiver) {
+    var type = receiver.Type;
+    var element = type.Element!;
+    var result = element.IsInteger && element.Bits < 32 ? IrType.I32 : element;
+    var name = this.Helper($"sum {type}", result, [new IrLocal("array", type)], parameters => {
+      var array = Local(parameters[0]);
+      var (sum, index) = (new IrLocal("sum", result), new IrLocal("index", IrType.I32));
+      IrExpr value = new IrArrayLoad(array, Local(index));
+      if (value.Type != result)
+        value = new IrConvert(result, value);
+      return [
+        new IrDeclare(sum, new IrConst(result, 0)),
+        new IrDeclare(index, Integer(0)),
+        new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(array)),
+          new IrBlock([new IrAssign(sum, new IrBinary(IrBinaryOp.Add, Local(sum), value))]),
+          new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
+        new IrReturn(Local(sum))
+      ];
+    });
+    return new IrCall(name, result, [receiver]);
+  }
+
+  /// <summary>The function of <c>contentEquals</c>: the same length and every element equal as Kotlin's equals says.</summary>
+  private string ArrayContentEquals(IrType type) => this.Helper($"contentEquals {type}", IrType.Bool, [new IrLocal("a", type), new IrLocal("b", type)], parameters => {
+    var (a, b) = (Local(parameters[0]), Local(parameters[1]));
+    var index = new IrLocal("index", IrType.I32);
+    IrStmt False() => new IrReturn(new IrConst(IrType.Bool, 0));
+    return [
+      new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrArrayLength(a), new IrArrayLength(b)), new IrBlock([False()]), null),
+      new IrDeclare(index, Integer(0)),
+      new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(a)),
+        new IrBlock([new IrIf(Not(this.Same(new IrArrayLoad(a, Local(index)), new IrArrayLoad(b, Local(index)), type.Element!)), new IrBlock([False()]), null)]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
+      new IrReturn(new IrConst(IrType.Bool, 1))
+    ];
+  });
 }

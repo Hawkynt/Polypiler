@@ -441,6 +441,9 @@ internal sealed partial class KotlinLowerer {
     if (raw.Type.IsOptional && this.ExtensionCall(raw, member, call) is { } nullableCall)
       return nullableCall;
 
+    if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmpty(raw);
+
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
@@ -471,10 +474,7 @@ internal sealed partial class KotlinLowerer {
       return this.StringMethod(member.Name, receiver, arguments, call);
 
     if (type.IsArray)
-      return member.Name switch {
-        "fill" when arguments.Count == 1 => new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [receiver, this.Coerce(this.Expression(arguments[0], type.Element), type.Element!, arguments[0])]),
-        _ => throw Refuse(KotlinFrontend.Memory, call, $"the member '{member.Name}' of a {type} is outside the imported subset")
-      };
+      return this.ArrayMethod(member.Name, receiver, call);
 
     if (type.IsCollection)
       return this.CollectionMethod(member.Name, receiver, arguments, call);
@@ -651,7 +651,8 @@ internal sealed partial class KotlinLowerer {
         return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [text, start, new IrBinary(IrBinaryOp.Subtract, end, start)]);
       }
       default:
-        throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
+        return this.StringMember(name, receiver, arguments, call)
+          ?? throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
     }
   }
 
