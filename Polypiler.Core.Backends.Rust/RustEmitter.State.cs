@@ -29,10 +29,11 @@ public static partial class RustEmitter {
       string type;
       RsExpression initial;
       var lazy = false;
+      var first = this.FirstValue(global);
       if (global.Type.IsArray && global.Type.Element is { } element && (IsValue(element) || element.IsString)) {
         var elementType = this.Type(element);
         List<RsExpression> values;
-        switch (global.Initializer) {
+        switch (first) {
           case IrNewArray { Length: IrConst { Value: >= 0 } length } when !element.IsString:
             this._globalLengths[global.Name] = (int)length.Value;
             type = $"[{elementType}; {length.Value.ToString(CultureInfo.InvariantCulture)}]";
@@ -55,14 +56,14 @@ public static partial class RustEmitter {
         initial = global.Initializer is null or IrStrConst { Value.Length: 0 } ? new RsCall(new RsPath("Vec::new"), []) : this.StringValue(global.Initializer);
       } else if (global.Type.IsFloat) {
         type = TypeName(global.Type)!;
-        initial = global.Initializer switch {
+        initial = first switch {
           null => Literal(new IrConst(global.Type, 0)),
           IrConst constant => Literal(constant),
           _ => this.Refuse("a global with a computed first value")
         };
       } else if (global.Type.IsEnum) {
         type = this.Type(global.Type);
-        initial = global.Initializer switch {
+        initial = first switch {
           null => this.EnumConstant(new IrConst(global.Type, 0)),
           IrConst constant => this.EnumConstant(constant),
           _ => this.Refuse("a global with a computed first value")
