@@ -47,7 +47,7 @@ public static class KotlinAstWalker {
       KReturn result => Optional(result.Value),
       KLocalFunction local => [local.Function],
       KFunction function => [.. function.Parameters.Select(parameter => parameter.Default).OfType<KNode>(), .. Optional(function.Body), .. Optional(function.Expression)],
-      KProperty property => [.. Optional(property.Initializer), .. Optional(property.Getter), .. Optional(property.Setter)],
+      KProperty property => [.. Optional(property.Initializer), .. Optional(property.Delegate), .. Optional(property.Getter), .. Optional(property.Setter)],
       KAccessor accessor => [.. Optional(accessor.Body), .. Optional(accessor.Expression)],
       KInit init => [init.Body],
       KFile file => file.Declarations,

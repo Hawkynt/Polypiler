@@ -111,9 +111,10 @@ Param[KParameter]:
     | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, d) { At = at.At } }
 
 # A property of a file, an object or a class (spec: propertyDeclaration) with its getter and setter
-# (spec: getter, setter); a local variable is the same without accessors (LocalProperty).
+# (spec: getter, setter) or its delegate (spec: propertyDelegate); a local variable is the same without accessors (LocalProperty).
 Property[KProperty]:
     | at=('val' | 'var') r=ExtensionReceiver n=&&(NAME) t=[':' x=&&(Type) { x }] g=Accessors { this.WithAccessors(new KProperty(at.Text == "var", n.Text, t, null) { At = at.At, Receiver = r }, g) }
+    | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] 'by' d=&&(Expression) { new KProperty(at.Text == "var", n.Text, t, null) { At = at.At, Delegate = d } }
     | p=LocalProperty g=Accessors { this.WithAccessors(p, g) }
 LocalProperty[KProperty]:
     | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, i) { At = at.At } }

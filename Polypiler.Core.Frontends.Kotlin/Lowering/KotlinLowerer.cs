@@ -93,6 +93,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     /// <summary>Whether it is private to its container.</summary>
     public bool IsPrivate { get; init; }
 
+    /// <summary>The function of the getter of a <c>val</c> computed on each read, which has neither a constant nor a global.</summary>
+    public Signature? Getter { get; init; }
+
   }
 
   private void Report(DiagnosticDescriptor descriptor, KPosition at, string message)
@@ -104,6 +107,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
+    parsed = [.. parsed.Select(Undelegated)];
     var kotlin = parsed.Count == 1 ? parsed[0]
       : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
@@ -187,6 +191,11 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     if (container.Properties.ContainsKey(property.Name))
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' is declared twice");
 
+    if (property is { Getter: { } getter, Setter: null, Mutable: false, Initializer: null } && (getter.Body is not null || getter.Expression is not null)) {
+      this.StaticGetter(property, getter, container);
+      return;
+    }
+
     var type = property.Type is { } declared ? this.TypeOf(declared) : null;
     if (property.Initializer is null)
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
@@ -212,6 +221,23 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this._globals.Add(global);
     container.StaticFields.Add(global);
     container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
+  }
+
+  /// <summary>
+  /// A <c>val</c> of the file or an object with a getter and no backing field, <c>val x: Int get() = …</c>:
+  /// a function of its container, named after it, that every read calls.
+  /// </summary>
+  private void StaticGetter(KProperty property, KAccessor getter, Container container) {
+    if (property.Type is null && getter.Expression is null)
+      throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter with a block body and no declared type");
+
+    var function = new KFunction(HiddenMark + property.Name, [], property.Type, getter.Body, getter.Expression) {
+      // Of the file private, which no entry point of the module is; of an object as visible as the property.
+      At = getter.At, Modifiers = ReferenceEquals(container, this._file) || property.Modifiers.Contains("private") ? ["private"] : []
+    };
+    this.DeclareFunction(function, container, instance: false, stem: "get_" + property.Name);
+    var signature = container.Functions[function.Name][0];
+    container.Properties[property.Name] = new Property(signature.Result, null, null, false) { IsPrivate = property.Modifiers.Contains("private"), Getter = signature };
   }
 
   /// <summary>The constant of the module a value is, or <see langword="null"/> for a value that is computed.</summary>

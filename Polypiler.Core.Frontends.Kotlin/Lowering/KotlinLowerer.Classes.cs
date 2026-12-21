@@ -616,7 +616,7 @@ internal sealed partial class KotlinLowerer {
       this.DeclareFunctions(nested);
   }
 
-  private void DeclareFunction(KFunction function, Container container, bool instance) {
+  private void DeclareFunction(KFunction function, Container container, bool instance, string? stem = null) {
     CheckAnnotations(function.Annotations, function);
     if (!ReferenceEquals(container, this._file))
       CheckModifiers(function, _memberModifiers, $"the function '{function.Name}'");
@@ -648,7 +648,8 @@ internal sealed partial class KotlinLowerer {
       if (overloads.Any(other => other.Parameters.SequenceEqual(parameters)))
         throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' is declared twice with the same parameters");
 
-      var stem = container.Type is { } owner ? $"{owner.Name}.{function.Name}" : container.Enum is { } enumeration ? $"{enumeration.Name}.{function.Name}" : function.Name;
+      var own = stem ?? function.Name;
+      stem = container.Type is { } owner ? $"{owner.Name}.{own}" : container.Enum is { } enumeration ? $"{enumeration.Name}.{own}" : own;
       var irName = this.TakeName(overloads.Count == 0 ? stem : stem + "_" + string.Join("_", parameters.Select(type => type.ToString())));
       var isPublic = !function.Modifiers.Contains("private");
       if (function.Body is null && function.Expression is null && !(instance && (container.Interface is not null || function.Modifiers.Contains("abstract"))))
@@ -819,7 +820,7 @@ internal sealed partial class KotlinLowerer {
       this.Guard(property, () => {
         CheckAnnotations(property.Annotations, property);
         CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
-        if (property.Getter is not null || property.Setter is not null)
+        if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
           throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
 
         this._container = container;
@@ -927,7 +928,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The value of a static property of a container.</summary>
   private IrExpr ReadStatic(Property property, Container owner, string name, KNode at) {
     this.CheckAccess(property.IsPrivate, owner, name, at);
-    return property.Constant is { } constant ? new IrConstRef(constant) : new IrGlobalRef(property.Global!);
+    return property.Getter is { } getter ? this.Invoke(getter, null, [], at)
+      : property.Constant is { } constant ? new IrConstRef(constant) : new IrGlobalRef(property.Global!);
   }
 
   /// <summary>The place a property of an instance is: its type and the statement that stores a value into it.</summary>

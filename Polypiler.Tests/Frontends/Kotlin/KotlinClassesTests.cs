@@ -127,7 +127,6 @@ public sealed class KotlinClassesTests {
   [TestCase("class C { const val x = 1 }", "PLY1640")]
   [TestCase("class C(val x: Int) { val x = 2 }", "PLY1630")]
   [TestCase("class C { val x: Int get() = 1\n val x: Int get() = 2 }", "PLY1630")]
-  [TestCase("object O { val x: Int get() = 1 }", "PLY1640")]
   [TestCase("object O { lateinit var x: String }", "PLY1640")]
   [TestCase("object O\nobject O", "PLY1640")]
   [TestCase("class C { companion object { } }\nobject D { companion object { } }", "PLY1640")]

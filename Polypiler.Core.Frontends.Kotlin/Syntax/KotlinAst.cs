@@ -318,6 +318,9 @@ public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters
 /// <summary>A property of a file, an object or a class: <c>val</c>, <c>var</c> or <c>const val</c>, with its accessors.</summary>
 public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KDeclaration {
 
+  /// <summary>The expression after <c>by</c> of a delegated property, <c>val x by lazy { … }</c>; <see langword="null"/> for any other property.</summary>
+  public KExpression? Delegate { get; init; }
+
   /// <summary>The getter, or <see langword="null"/>.</summary>
   public KAccessor? Getter { get; init; }
 
