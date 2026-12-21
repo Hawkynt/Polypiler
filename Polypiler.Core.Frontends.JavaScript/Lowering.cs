@@ -585,31 +585,41 @@ internal sealed partial class Lowering(TypeInference types) {
         continue;
       }
 
-      if (declarator.Id is not Identifier { Name: var name } id)
-        throw this.Unsupported(declarator.Id, "a destructuring declaration");
-
-      if (name.Contains('$'))
-        throw this.Unsupported(id, $"the name {name}");
-
-      if (this._model.Refused.TryGetValue(id, out var refused))
-        throw this.Unsupported(id, refused);
-
-      var variable = (Variable)this._model.Bindings[id];
-      if (this.View(declarator, variable, into))
-        continue;
-
-      var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, declarator.Init ?? id));
-      if (this.KeyedDeclaration(declarator.Init, local, into)) {
-        variable.Local = local;
-        this._locals.Add(local);
+      if (declarator is { Id: ArrayPattern elements, Init: not null }) {
+        this.Destructure(elements, declarator.Init, into, true);
         continue;
       }
 
-      var value = declarator.Init is null ? null : this.Value(declarator.Init, local.Type);
+      if (declarator.Id is not Identifier id)
+        throw this.Unsupported(declarator.Id, "a destructuring declaration");
+
+      this.Declared(id, declarator.Init, into, declarator);
+    }
+  }
+
+  /// <summary>Declares the local of a name, with the value of the initializer if there is one; a DataView is a view of its bytes.</summary>
+  private void Declared(Identifier id, Node? init, List<IrStmt> into, VariableDeclarator? declarator = null) {
+    if (id.Name.Contains('$'))
+      throw this.Unsupported(id, $"the name {id.Name}");
+
+    if (this._model.Refused.TryGetValue(id, out var refused))
+      throw this.Unsupported(id, refused);
+
+    var variable = (Variable)this._model.Bindings[id];
+    if (declarator is not null && this.View(declarator, variable, into))
+      return;
+
+    var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, init ?? id));
+    if (this.KeyedDeclaration(init, local, into)) {
       variable.Local = local;
       this._locals.Add(local);
-      into.Add(new IrDeclare(local, value));
+      return;
     }
+
+    var value = init is null ? null : this.Value(init, local.Type);
+    variable.Local = local;
+    this._locals.Add(local);
+    into.Add(new IrDeclare(local, value));
   }
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
@@ -729,6 +739,11 @@ internal sealed partial class Lowering(TypeInference types) {
     var compound = Binder.Compound(assignment.Operator);
     if (compound is null && assignment.Operator != Operator.Assignment)
       throw this.Unsupported(assignment, OperatorText(assignment.Operator));
+
+    if (assignment.Left is ArrayPattern pattern && compound is null) {
+      this.Destructure(pattern, assignment.Right, into, false);
+      return;
+    }
 
     if (this.ObjectAssignment(assignment, compound, into))
       return;

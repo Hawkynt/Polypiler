@@ -396,8 +396,29 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
               model.Flows.Add(new Flow(FlowKind.Field, property, part, Source: declarator.Init));
 
           break;
+        case ArrayPattern pattern when declarator.Init is not null:
+          // const [a, , b] = s declares a and b, each with the element at its place; anything else in the pattern the lowering refuses (#2524).
+          for (var at = 0; at < pattern.Elements.Count; ++at)
+            if (pattern.Elements[at] is Identifier name && this.Declare(name, declaration, declarator.Init) is { } element)
+              this.Element(name, declarator.Init, at, element);
+
+          break;
       }
     }
+  }
+
+  /// <summary>
+  /// The read of the element at a place of an array destructuring (#2524): <c>s[at]</c>, made up for the name the pattern
+  /// has there, whose value it gives that name's variable.
+  /// </summary>
+  private void Element(Identifier name, Expression source, int at, Variable target) {
+    var place = new NumericLiteral(at, at.ToString(System.Globalization.CultureInfo.InvariantCulture)) { Range = name.Range, Location = name.Location };
+    var read = new MemberExpression(source, place, true, false) { Range = name.Range, Location = name.Location };
+    model.Elements[name] = read;
+    if (source is Identifier array && model.Bindings.GetValueOrDefault(array) is Variable used)
+      used.UsedAsArray ??= read;
+
+    model.Flows.Add(new Flow(FlowKind.Assign, read, target));
   }
 
   /// <summary>Declares a local, or records that the scoping rules refuse a second declaration of its name.</summary>
@@ -652,6 +673,22 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         }
 
         this.Expression(assignment.Right, op is { } applied ? Operands(applied).Right : Coercion.None, assignment);
+        break;
+      case ArrayPattern pattern when op is null:
+        // [a, b] = s assigns a and b, each the element at its place, once s is read (#2524).
+        this.Expression(assignment.Right);
+        for (var at = 0; at < pattern.Elements.Count; ++at) {
+          if (pattern.Elements[at] is not Identifier part)
+            continue;
+
+          if (this.Lookup(part.Name, out var assigned)) {
+            model.Bindings[part] = assigned;
+            this.Element(part, assignment.Right, at, assigned);
+          } else if (constants.TryGetValue(part.Name, out var fixedValue)) {
+            model.Bindings[part] = fixedValue;
+          }
+        }
+
         break;
       case MemberExpression element when this.StaticField(element) is { } field:
         model.Bindings[element] = field;

@@ -313,6 +313,12 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// </summary>
   public Dictionary<UpdateExpression, LoopCounter> Counters { get; } = [];
 
+  /// <summary>
+  /// The element reads of the array destructuring declarations of the body (#2524), by the name each declares:
+  /// <c>const [a, b] = s</c> reads <c>s[0]</c> into <c>a</c> and <c>s[1]</c> into <c>b</c>.
+  /// </summary>
+  public Dictionary<Identifier, MemberExpression> Elements { get; } = [];
+
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
 
