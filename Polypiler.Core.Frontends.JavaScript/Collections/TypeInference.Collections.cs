@@ -68,8 +68,9 @@ internal sealed partial class TypeInference {
 
     // An Array or a list is the one array wherever it goes: one of narrower numbers that reaches a place of wider ones holds those,
     // the numbers JSDoc states for it a hint the values overrule, as JavaScript stores any Number in an Array (ADR 0300, #2428).
-    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } wider } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrower } given
-        && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
+    // So does one of 64-bit BigInts that reaches a place of any BigInts (#2527).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number or JsKind.BigInt } wider } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number or JsKind.BigInt } narrower } given
+        && narrower.Kind == wider.Kind && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
       return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true));
 
     // An Array of arrays that reaches a place of lists holds those lists: the place it is read from holds lists as well (#2511).

@@ -151,7 +151,8 @@ internal static class JsDoc {
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal))
       // An array of stated arrays is one the calls decide as well, its elements to the arrays they pass (#2431).
       return Declared(spelling[..^2], classes) is { } element && element.Kind is JsKind.Object or JsKind.Array or JsKind.BigInt && !element.IsAbsent
-        ? element is { Kind: JsKind.Array, IsStated: true } ? JsType.ArrayOf(element, true).AsStated() : JsType.ArrayOf(element, true) : null;
+        // An Array of BigInts is one too: an Array or a list (#2527).
+        ? element is { Kind: JsKind.Array, IsStated: true } or { Kind: JsKind.BigInt } ? JsType.ArrayOf(element, true).AsStated() : JsType.ArrayOf(element, true) : null;
 
     // int64 and uint64 state a range, which Numbers or BigInts fill as the values decide (#1401).
     return TypeOf(spelling) is { } scalar ? (scalar.IsLong ? JsType.Of(scalar).AsStated() : JsType.Of(scalar)) : classes(spelling) is { } owner ? JsType.Object(owner) : null;

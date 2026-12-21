@@ -166,7 +166,10 @@ internal sealed record JsType {
     // An argument that is a stated array nothing has decided either decides nothing.
     : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
       : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
-      : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true) : this.Decided;
+      : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true)
+      // An Array of BigInts JSDoc states is the BigInt64Array or BigUint64Array passed, which wraps what is stored into it (#2527).
+      : this.Element is { Kind: JsKind.BigInt } && argument.Element is { Kind: JsKind.BigInt } ? argument
+      : this.Decided;
 
   /// <summary>The stated elements of an array of arrays as the kind of array the argument's elements are: a list where they grow (#2431).</summary>
   private JsType InnerShapedAs(JsType argument)
