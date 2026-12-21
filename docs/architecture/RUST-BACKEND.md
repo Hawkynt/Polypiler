@@ -180,7 +180,7 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | a counted loop `i <= c` to a constant below the type's maximum; a loop over an inclusive range as the Rust frontend imports it - a flag that the range is done, the counter moved on modulo its width after the flag is set (#458) | `for i in 0..=100i32`, `for _ in 0..=255u8`, `for i in start..=end` - Rust's `RangeInclusive`, which ends at the type's maximum without overflowing; `i <= n` of a variable stays a `while`, since at the maximum the source's loop never ends |
 | a reduction: a binding made right before an element loop whose only statement combines it with a value of the element by `wrapping_add`, `wrapping_mul`, `^`, `\|` or `&` (#459) | an iterator fold, `data.iter().map(\|&b\| u32::from(b)).fold(0u32, \|acc, x\| acc.wrapping_add(x))`, the map left out for the element itself - never `sum` or `product`, whose overflow follows the build mode; not where the value names the binding, can leave the function (`?`) or the start is computed |
 | `c ? true : x`, `c ? false : x`, `c ? x : true`, `c ? x : false` of truth values | `c \|\| x`, `!c && x`, `!c \|\| x`, `c && x`, which evaluate the same way; `!(a && b)` as `!a \|\| !b` |
-| the arbitrary-precision integer `bigint` (#1390) | `PlyBigInt`, a struct of the crate (see [Arbitrary-precision integers](#arbitrary-precision-integers)); a parameter or a result by value, a variable whose value a place takes `x.clone()`, a returned one moved; a field of a class `RefCell<PlyBigInt>`, zero until set, read as `self.f.borrow().clone()` |
+| the arbitrary-precision integer `bigint` (#1390) | `PlyBigInt`, a struct of the crate (see [Arbitrary-precision integers](#arbitrary-precision-integers)); a parameter or a result by value, a variable whose value a place takes `x.clone()`, a returned one moved; a field of a class `RefCell<PlyBigInt>`, zero until set, read as `self.f.borrow().clone()` where a place takes it and `&self.f.borrow()` where an operation borrows it; an array of them `Vec<PlyBigInt>` (#2496), new ones `ply_big(0)`, an element a place takes `w[i].clone()` and one an operation borrows `&w[i]` in place, in a variable, a field or a list of arrays (`Vec<Vec<PlyBigInt>>`) |
 | a `bigint` constant | `ply_big(5)`, an `i128` literal, up to 2^127 - 1 either side; beyond, its digits `ply_big_parse("…")` |
 | `Add`, `Subtract`, `Multiply`, `Divide`, `Remainder`, `And`, `Or`, `Xor` of `bigint` | `ply_big_add(&a, &b)`, `ply_big_sub`, `ply_big_mul`, `ply_big_div`, `ply_big_rem` (truncating, `panic!("DivideByZero")` on 0), `ply_big_and`, `ply_big_or`, `ply_big_xor` (on the infinite two's complement); an operand that is no variable borrowed in place, `&ply_big_add(&a, &b)` |
 | `Negate`, `BitNot` of `bigint` | `ply_big_neg(&a)`, `ply_big_not(&a)` (`-a - 1`) |
@@ -606,8 +606,8 @@ its own - is `PLY1584`. One array passed to a call
 twice where it is written and the callee swaps its parameters is `PLY1566`; a written overlay view without
 `allowUnsafe` `PLY1567`. A lazy sequence outside the form of
 [Lazy sequences](#lazy-sequences) is `PLY1558`, naming the construct. Two exported functions
-whose Rust names are the same are `PLY1574`; a `bigint` anywhere but a parameter, a result, a variable or
-an operand - an element of a list, a map or a set, a field, a global, a variable a closure captures - is
+whose Rust names are the same are `PLY1574`; a `bigint` anywhere but a parameter, a result, a variable, a field, an
+element of an array or an operand - an element of a list, a map or a set, a global, a variable a closure captures - is
 refused by that place's own rule (`a list of bigint`, `a closure that captures a variable of the type bigint`); an exception region outside the form of
 [Exceptions](#exceptions) `PLY1560`, naming why.
 

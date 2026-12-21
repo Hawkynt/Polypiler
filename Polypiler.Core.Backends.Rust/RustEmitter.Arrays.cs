@@ -34,7 +34,7 @@ public static partial class RustEmitter {
       => facts.Result == ArrayHolder.Borrowed && facts.ResultParameters.All(facts.MutableParameters.Contains);
 
     /// <summary>The Rust type of the elements of an array type; refused for any but a scalar.</summary>
-    private string ElementType(IrType array) => array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
+    private string ElementType(IrType array) => array.Element is { } element && (TypeName(element) is not null || element.IsStruct && !IsBuffer(element) || element.IsEnum || element.IsString || element.IsFunction || element.IsBigInt) ? this.Type(element) : ((RsPath)this.Refuse($"an array of {array.Element}")).Name;
 
     /// <summary>
     /// The lifetime the result of a function borrows with, where Rust cannot elide it - more than one parameter
@@ -298,9 +298,10 @@ public static partial class RustEmitter {
         otherwise is RsIf nested ? nested : new RsBlockExpression(Of(otherwise))) { Type = choice.Type };
     }
 
-    /// <summary>The zero of an element type: <c>0</c>, <c>0.0</c>, <c>false</c>.</summary>
+    /// <summary>The zero of an element type: <c>0</c>, <c>0.0</c>, <c>false</c>, <c>ply_big(0)</c>.</summary>
     private RsExpression Zero(IrType element) => this._standIns.TryGetValue(element, out var parameter) ? new RsCall(new RsPath(parameter + "::default"), []) { Type = element }
       : element.IsFunction ? new RsPath("None")
+      : element.IsBigInt ? this.BigLiteral(0)
       : element.IsStruct || element.IsEnum
       ? new RsCall(new RsPath(this.Type(element) + "::default"), []) { Type = element }
       : TypeName(element) is null ? this.Refuse($"an array of {element}") : Literal(new IrConst(element, 0)) with { Type = null };

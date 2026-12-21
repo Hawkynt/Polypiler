@@ -97,7 +97,7 @@ public static partial class RustEmitter {
         return this.Type(element);
       if (element.IsObject && !this.IsPlain(element))
         return this.ObjectType(element, this._nullness.ElementsMayBeNull(collection));
-      if (element.IsArray && element.Element is { } item && IsValue(item))
+      if (element.IsArray && element.Element is { } item && (IsValue(item) || item.IsBigInt))
         return this._arrayNulls.ElementsMayBeNull(collection) ? $"Option<Vec<{this.Type(item)}>>" : $"Vec<{this.Type(item)}>";
       if (this.IsSharedCollection(element))
         return this.SharedCollectionType(element);

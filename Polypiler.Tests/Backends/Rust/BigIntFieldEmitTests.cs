@@ -33,10 +33,10 @@ public sealed class BigIntFieldEmitTests {
   }
 
   [Test]
-  public void AFieldOfABigInt_IsWrittenAfterItsValueIsMade_AndReadAsACopy() {
+  public void AFieldOfABigInt_IsWrittenAfterItsValueIsMade_AndBorrowedInPlace() {
     var text = Emitted();
     Assert.That(text, Does.Contain("let value = ply_big_of_f64(ply_js_integer(seed));\n        *self.state.borrow_mut() = value;"));
-    Assert.That(text, Does.Contain("ply_big_to_f64(&ply_big_shift(&self.state.borrow().clone(), -33))"));
+    Assert.That(text, Does.Contain("ply_big_to_f64(&ply_big_shift(&self.state.borrow(), -33))"));
   }
 
   [Test]

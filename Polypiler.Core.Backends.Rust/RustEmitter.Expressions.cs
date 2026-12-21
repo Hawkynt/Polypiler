@@ -156,6 +156,7 @@ public static partial class RustEmitter {
       IrArrayLoad { Index: IrLocalRef counter } when this._elements.TryGetValue(counter.Local, out var element) => new RsPath(element) { Type = expression.Type },
       IrArrayLoad load when this.ZippedElement(load.Array, load.Index) is { } zipped => zipped,
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } load when IsLocked(locked) => this.LockedElement(locked, load.Index),
+      IrArrayLoad { Type.IsBigInt: true } load => new RsMethodCall(this.Operand(this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type), 15), "clone", []) { Type = IrType.BigInt },
       IrArrayLoad load => this.Element(this.ArrayTarget(load.Array), this.Index(load.Index), load.Type),
       IrArrayLength { Array: IrGlobalRef { Global: var locked } } when this._globalLengths.TryGetValue(locked.Name, out var count)
         => Literal(new IrConst(IrType.I32, count)),
