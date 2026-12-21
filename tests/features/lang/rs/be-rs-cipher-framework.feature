@@ -24,7 +24,9 @@ Feature: Rust backend: the Cipher framework
     And the module contains "pub fn items() -> Vec<Rc<Item>> {"
     And the crate is clean under cargo fmt --check and cargo clippy -D warnings
 
-  Scenario: Writing into an array a shared list holds is refused
+  Scenario: Writing into an array a shared list holds reaches the list
     Given the JavaScript source "const T = [[0, 1], [1, 0]]; class H { constructor() { this.t = T; } poke() { this.t[0][1] = 5; return this.t[0][1]; } } /** @returns {number} */ export function f() { return new H().poke(); }"
-    When it is checked for Rust
-    Then PLY1550 names "an array a shared list holds written in place"
+    When it is translated to Rust
+    Then the module contains "let at = ply_list_index(0, self.t.borrow().clone().borrow().len());"
+    And the module contains "self.t.borrow().clone().borrow_mut()[at][1] = 5;"
+    And the crate is clean under cargo fmt --check and cargo clippy -D warnings
