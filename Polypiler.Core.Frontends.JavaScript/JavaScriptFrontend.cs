@@ -202,8 +202,9 @@ public static partial class JavaScriptFrontend {
 
   private static readonly ImportCaveat _arrayCopy = new(
     ArrayCopy,
-    "an Array another place may hold reaches a variable, a parameter or a field that grows as a list: the imported code copies it "
-    + "into the list, so a write through one is not seen through the other, where JavaScript has the one Array");
+    "an Array another place may hold reaches a variable, a parameter or a field that grows as a list, or one that holds wider numbers "
+    + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
+    + "other, where JavaScript has the one Array");
 
   private static readonly ImportCaveat _frozen = new(
     Frozen,

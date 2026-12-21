@@ -1066,8 +1066,18 @@ internal sealed partial class Lowering {
       return new IrConvert(type, this.Expression(argument), fits ? IrConversion.Wrap : IrConversion.Trap);
     }
 
-    return this.Value(argument, type);
+    // An argument the function writes is the caller's Array: a copy of wider numbers is taken only of one it reads (#2519).
+    var passing = this._passing;
+    this._passing = true;
+    try {
+      return this.Value(argument, type);
+    } finally {
+      this._passing = passing;
+    }
   }
+
+  /// <summary>Whether an argument is lowered, which a function may write through: no copy of wider numbers is taken of it (#2519).</summary>
+  private bool _passing;
 
   /// <summary>Whether the elements of an array of one type hold every element of another, as a number of a wider type does.</summary>
   private static bool Holds(IrType array, JsType given)
@@ -1234,17 +1244,25 @@ internal sealed partial class Lowering {
 
     // An Array another place may hold where a list is expected is copied into a list of its elements at the boundary (#2571):
     // a list of the same elements, or of wider numbers each element converts to; a write through either is not seen through the other.
-    if (type.IsList && from.IsArray && !from.IsView && value.Expr is not IrNull && from.Element is { IsEnum: false } held && type.Element is { IsEnum: false } listed
-        && (held == listed || held.IsNumeric && !held.IsLong && listed.IsNumeric && !listed.IsLong && (listed == IrType.F64 || held.IsInteger && listed.IsInteger && IrOperators.Contains(listed, held)))) {
+    // So is an Array or a list of narrower numbers where one of wider numbers is expected, which a hint widened (#2569).
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && from.Kind is IrTypeKind.Array or IrTypeKind.List && !from.IsView && value.Expr is not IrNull
+        && from.Element is { IsEnum: false } held && type.Element is { IsEnum: false } listed
+        && (type.IsList && from.IsArray && held == listed || held != listed && (type.IsList && from.IsArray || !this._passing) && held.IsNumeric && !held.IsLong && listed.IsNumeric && !listed.IsLong
+          && (listed == IrType.F64 || held.IsInteger && listed.IsInteger && IrOperators.Contains(listed, held)))) {
       this.CopiesArray = true;
-      IrExpr Listed(IrExpr array) => ListOp(IrCollectionOp.ListFromArray, type, held == listed ? array : this.Copy(array, IrType.Array(listed), element => Convert(element, listed)));
+      IrExpr Copied(IrExpr given) {
+        var array = from.IsArray ? given : ListOp(IrCollectionOp.ListCopyToArray, from, given);
+        var converted = held == listed ? array : this.Copy(array, IrType.Array(listed), element => Convert(element, listed));
+        return type.IsArray ? converted : ListOp(IrCollectionOp.ListFromArray, type, converted);
+      }
+
       if (!value.Type.MayBeNull)
-        return Listed(value.Expr);
+        return Copied(value.Expr);
 
       // null stays null.
       var into = new List<IrStmt>();
       var once = this.Once(value.Expr, into);
-      var made = new IrConditional(new IrIsNull(once), new IrNull(type), Listed(once));
+      var made = new IrConditional(new IrIsNull(once), new IrNull(type), Copied(once));
       return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
     }
 

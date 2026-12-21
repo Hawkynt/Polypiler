@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Acornima;
 using Acornima.Ast;
 
 namespace Polypiler.Core.Frontends.JavaScript.Inference;
@@ -39,6 +40,9 @@ internal sealed partial class TypeInference {
       ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
       : this.Of(argument)));
     var changed = this.Reach(flow.Target, JsType.ListOf(element), flow.Node);
+    // Either array a spread choice gives holds what the choice does, as a choice assigned does (#2569).
+    foreach (var spread in added.OfType<SpreadElement>().Where(spread => spread.Argument is ConditionalExpression or LogicalExpression))
+      changed |= this.Alias(model, spread.Argument, this.Of(spread.Argument));
     // An array pushed into a list of lists is a list itself, as one assigned to an element of it is (#2431).
     if (flow.Target.Type.Element is { Kind: JsKind.Array, IsPlain: true } inner)
       foreach (var argument in added)
@@ -128,6 +132,12 @@ internal sealed partial class TypeInference {
   /// there. Says whether a type changed.
   /// </summary>
   private bool Alias(FunctionModel model, Node source, JsType place) {
+    // Either array a choice gives is the array it reaches, as each of a || b and a ?? b is (#2569).
+    if (source is ConditionalExpression choice)
+      return this.Alias(model, choice.Consequent, place) | this.Alias(model, choice.Alternate, place);
+    if (source is LogicalExpression { Operator: Operator.LogicalOr or Operator.NullishCoalescing } either)
+      return this.Alias(model, either.Left, place) | this.Alias(model, either.Right, place);
+
     // The arrays an Array literal holds are its elements themselves: where it is one of lists, each element is that list (#2431).
     if (source is ArrayExpression literal && place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array } inner })
       return literal.Elements.OfType<Expression>().Aggregate(false, (changed, element) => changed | this.Alias(model, element, inner));
