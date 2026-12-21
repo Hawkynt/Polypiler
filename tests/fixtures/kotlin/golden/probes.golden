@@ -211,7 +211,11 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f() { for ((a, b) in x) { } }
 @@@ outcome
-1:16: a destructuring for loop is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9, Statements: [
+    KFor(At: 1:11, Body: KBlock(At: 1:29), Names: [
+      "a"
+      "b"], Range: KName(At: 1:26, Name: "x"), Variable: "")]), Name: "f")])
 @@@ source
 fun f() = g(x = 1)
 @@@ outcome
@@ -351,3 +355,26 @@ KFile(At: 0:0, Declarations: [
       KWhenIs(At: 1:28, Negated: true, Type: KTypeRef(At: 1:33, Name: "Int"))])
     KWhenEntry(At: 1:42, Body: KExpressionStatement(At: 1:50, Expression: KInteger(At: 1:50, Value: 2)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
     KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Any"))])])
+@@@ source
+fun f() = xs.map { (a, _), i -> a + i }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(At: 1:18, Callee: KMember(At: 1:13, Name: "map", Receiver: KName(At: 1:11, Name: "xs")), Trailing: KLambda(At: 1:18, Body: [
+    KDestructuring(At: 1:20, Initializer: KName(At: 1:20, Name: "#0"), Names: [
+      "a"
+      "_"])
+    KExpressionStatement(At: 1:33, Expression: KBinary(At: 1:35, Left: KName(At: 1:33, Name: "a"), Operator: "+", Right: KName(At: 1:37, Name: "i")))], Parameters: [
+    KParameter(At: 1:20, Destructured: [
+      "a"
+      "_"], Name: "#0")
+    KParameter(At: 1:28, Name: "i")])), Name: "f")])
+@@@ source
+fun f() { for ((i, x) in xs.withIndex()) g(i, x) }
+@@@ outcome
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Body: KBlock(At: 1:9, Statements: [
+    KFor(At: 1:11, Body: KExpressionStatement(At: 1:42, Expression: KCall(Arguments: [
+      KName(At: 1:44, Name: "i")
+      KName(At: 1:47, Name: "x")], At: 1:43, Callee: KName(At: 1:42, Name: "g"))), Names: [
+      "i"
+      "x"], Range: KCall(At: 1:38, Callee: KMember(At: 1:28, Name: "withIndex", Receiver: KName(At: 1:26, Name: "xs"))), Variable: "")]), Name: "f")])
