@@ -494,6 +494,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
           for (var index = 0; index < creation.Arguments.Count; ++index)
             model.Flows.Add(new Flow(FlowKind.Argument, creation.Arguments[index], null, constructor, index));
+
+          this.Omitted(model, creation, creation.Arguments.Count, constructor);
         }
 
         break;
@@ -578,6 +580,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
           for (var index = 0; index < inherited.Arguments.Count; ++index)
             model.Flows.Add(new Flow(FlowKind.Argument, inherited.Arguments[index], null, reached, index));
+
+          this.Omitted(model, call, inherited.Arguments.Count, reached);
         }
 
         break;
@@ -826,10 +830,17 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     for (var index = 0; index < call.Arguments.Count; ++index)
       model.Flows.Add(new Flow(FlowKind.Argument, call.Arguments[index], null, callee, index, call));
 
-    // A parameter no argument is given for is undefined, unless it has a literal default; a computed one replaces undefined in the function (#2422).
-    for (var index = call.Arguments.Count; index < callee.Function.Params.Count; ++index)
-      if (callee.Function.Params[index] is not AssignmentPattern { Right: var given } || !TypeInference.IsLiteral(given))
-        model.Flows.Add(new Flow(FlowKind.Argument, call, null, callee, index, call) { Missing = true });
+    this.Omitted(model, call, call.Arguments.Count, callee, call);
+  }
+
+  /// <summary>
+  /// The parameters past the arguments a call, a <c>new</c> or a <c>super</c> call gives: each is undefined, unless it has a literal
+  /// default; a computed one replaces undefined in the function (#2422, #2495).
+  /// </summary>
+  private void Omitted(FunctionModel model, Node call, int given, Candidate callee, Node? source = null) {
+    for (var index = given; index < callee.Function.Params.Count; ++index)
+      if (callee.Function.Params[index] is not AssignmentPattern { Right: var value } || !TypeInference.IsLiteral(value))
+        model.Flows.Add(new Flow(FlowKind.Argument, call, null, callee, index, source) { Missing = true });
   }
 
   /// <summary>

@@ -675,18 +675,28 @@ internal sealed partial class Lowering {
     if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry is { Kind: JsKind.Conflict, IsDynamic: false } || parameter.Entry.Ir is { IsStorable: false }))
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
-    if (call.Arguments.Count > target.Parameters.Count)
+    if (Extra(call.Arguments, target.Parameters.Count))
       throw this.Unsupported(call, $"a call of {callee.Name} with {call.Arguments.Count} arguments for {target.Parameters.Count} parameters");
 
+    var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
     var arguments = new List<IrExpr>();
-    for (var index = 0; index < call.Arguments.Count; ++index)
+    for (var index = 0; index < given; ++index)
       arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
 
     // A parameter no argument is given for is undefined.
-    arguments.AddRange(this.Missing(call, target, call.Arguments.Count));
+    arguments.AddRange(this.Missing(call, target, given));
 
     return new IrCall(callee.Name, target.ReturnType, arguments);
   }
+
+  /// <summary>
+  /// Whether arguments past the parameters of a function are more than JavaScript would evaluate and drop (#2495): one that calls,
+  /// constructs, assigns, steps, awaits or yields, which the translation would have to run for its effect. Any other is dropped:
+  /// <c>super(algorithm, isInverse)</c> of a base class that takes the algorithm alone.
+  /// </summary>
+  private static bool Extra(IReadOnlyList<Node> arguments, int parameters)
+    => arguments.Skip(parameters).Any(argument => argument is SpreadElement
+      || Contains(argument, part => part is CallExpression or NewExpression or UpdateExpression or AssignmentExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression));
 
   private string? _emptyStrings;
 
