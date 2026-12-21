@@ -394,7 +394,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
-          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent));
+          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
+          | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)));
     }
   }
 
@@ -456,6 +457,22 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     var fitted = element.Kind == JsKind.Number && given.Kind == JsKind.Number ? JsType.Join(element, given) : Fitted(element, given);
     return fitted == element ? shaped : shaped.IsGrowable ? JsType.ListOf(fitted) : JsType.ArrayOf(fitted, true);
+  }
+
+  /// <summary>
+  /// A stated parameter of a function the file alone calls takes the absent values an argument may be besides the stated type, as
+  /// it takes the undefined of a missing argument (#2407, #2505): a test of the parameter for null or undefined then sees them. An
+  /// array takes null where JSDoc's array types admit it (<see cref="Shape"/>).
+  /// </summary>
+  private bool Absent(Variable parameter, JsType argument) {
+    if (!argument.IsAbsent || parameter.Declared!.Kind == JsKind.Array
+        || (!argument.MayBeNull || parameter.Entry.MayBeNull) && (!argument.MayBeUndefined || parameter.Entry.MayBeUndefined))
+      return false;
+
+    var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
+    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    this._known.Clear();
+    return true;
   }
 
   private bool Absent(Variable parameter) {

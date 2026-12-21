@@ -145,9 +145,9 @@ internal sealed partial class Lowering(TypeInference types) {
     if (variable && type is { Kind: JsKind.Array, Element.Kind: JsKind.Conflict })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
-    // An object literal that may be absent has no type of the IR: a struct is never null. Undefined alone, which pop,
-    // get and a missing argument give a string, is no value the IR has for one.
-    if (type.IsAbsent && (type.Kind == JsKind.Record || type.Kind == JsKind.String && type.MayBeUndefined))
+    // An object literal that may be absent has no type of the IR: a struct is never null. A string only undefined reaches is a
+    // string that may be null, whose null the types read as undefined, as one only null reaches reads it as null (#2505).
+    if (type.IsAbsent && type.Kind == JsKind.Record)
       throw this.Unsupported(evidence, $"'{name}', a {type.Present.Describe()} that may be {(type.MayBeNull && type.MayBeUndefined ? "null or undefined" : type.MayBeNull ? "null" : "undefined")}");
   }
 
