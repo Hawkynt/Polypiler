@@ -310,6 +310,9 @@ public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters
   /// <summary>The type an extension function extends, <c>fun String.f()</c>; <see langword="null"/> for any other function.</summary>
   public KTypeRef? Receiver { get; init; }
 
+  /// <summary>The names of the type parameters of a generic function, <c>fun &lt;T&gt; f(x: T)</c>; empty for any other function.</summary>
+  public IReadOnlyList<string> TypeParameters { get; init; } = [];
+
 }
 
 /// <summary>A property of a file, an object or a class: <c>val</c>, <c>var</c> or <c>const val</c>, with its accessors.</summary>

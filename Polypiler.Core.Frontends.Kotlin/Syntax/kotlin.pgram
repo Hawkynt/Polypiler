@@ -21,7 +21,7 @@
 #     and 'else' stand at the start of a line; an 'else' before '->' is the entry of the enclosing when, never
 #     the else of an if in the branch before it.
 #   - Constructs outside the imported subset are refused with the message the frontend has always
-#     raised: a generic function, an extension function, a function type,
+#     raised: an extension function, a function type,
 #     a type test in when, an object, a super or a
 #     try expression; an interface or type alias becomes a KUnsupportedDeclaration named by its
 #     keyword, and a secondary constructor one of its class, read as far as is needed to skip it.
@@ -93,12 +93,11 @@ DeclRest[KDeclaration]:
     | h=HERE { throw this.Error("a declaration expected, found " + this.Found()) }
 
 Function[KFunction]:
-    | 'fun' ?at_angle { throw new KotlinSyntaxException("a generic function is outside the imported subset", this.Peek().At) }
-    | at='fun' r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, rt, null, e) { At = at.At, Receiver = r } }
-    | at='fun' r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, rt, b, null) { At = at.At, Receiver = r } }
-    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At } }
-    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At } }
-    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At } }
+    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, rt, null, e) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, rt, b, null) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At, TypeParameters = tp ?? [] } }
 
 # The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.
 ExtensionReceiver[KTypeRef]:

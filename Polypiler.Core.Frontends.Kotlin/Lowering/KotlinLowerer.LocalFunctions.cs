@@ -26,6 +26,9 @@ internal sealed partial class KotlinLowerer {
     if (this._this is not null)
       throw Refuse(KotlinFrontend.Function, function, $"the local function '{function.Name}' of a member of a class is outside the imported subset");
 
+    if (function.TypeParameters.Count > 0)
+      throw Refuse(KotlinFrontend.Type, function, $"the generic local function '{function.Name}' is outside the imported subset");
+
     var own = function.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
     var captured = new List<(string Name, Variable Variable)>();
     foreach (var (node, parent) in KotlinAstWalker.Descendants(function)) {

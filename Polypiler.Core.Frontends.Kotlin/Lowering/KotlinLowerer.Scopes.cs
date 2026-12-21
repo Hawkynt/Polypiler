@@ -100,9 +100,11 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Runs a step for what it finds out alone: every local, statement and helper it made is forgotten.</summary>
   private T Probe<T>(Func<T> step) {
     var (locals, names, pending, helpers, flags) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count);
+    ++this._probing;
     try {
       return step();
     } finally {
+      --this._probing;
       this._locals.RemoveRange(locals, this._locals.Count - locals);
       this._flags.RemoveRange(flags, this._flags.Count - flags);
       this._localNames.Clear();
@@ -112,6 +114,9 @@ internal sealed partial class KotlinLowerer {
         this._helpers.Remove(helper);
     }
   }
+
+  /// <summary>How many probes are running: what one makes is forgotten when it ends.</summary>
+  private int _probing;
 
   /// <summary>Runs a step inside a scope of its own.</summary>
   private T Scoped<T>(Func<T> step) {
@@ -154,6 +159,9 @@ internal sealed partial class KotlinLowerer {
 
     if (type.Nullable)
       return Nullable(this.TypeOf(type with { Nullable = false }), type);
+
+    if (type is { Arguments.Count: 0, IsFunction: false } && this._typeArguments.TryGetValue(type.Name, out var standing))
+      return standing;
 
     if (type.IsFunction)
       return this.FunctionType(type);

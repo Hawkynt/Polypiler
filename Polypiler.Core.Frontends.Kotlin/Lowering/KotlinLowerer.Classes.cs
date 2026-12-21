@@ -621,6 +621,11 @@ internal sealed partial class KotlinLowerer {
     if (!ReferenceEquals(container, this._file))
       CheckModifiers(function, _memberModifiers, $"the function '{function.Name}'");
 
+    if (function.TypeParameters.Count > 0) {
+      this.DeclareGeneric(function, container, instance);
+      return;
+    }
+
     this._container = container;
     try {
       var parameters = function.Parameters.Select(this.ParameterType).ToList();
@@ -632,6 +637,9 @@ internal sealed partial class KotlinLowerer {
         this.DeclareExtension(function, container, this._extensions, parameters, result);
         return;
       }
+
+      if (!instance && ReferenceEquals(container, this._file) && this._generics.ContainsKey(function.Name))
+        throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' has an overload, which is outside the imported subset");
 
       var table = instance ? container.Methods : container.Functions;
       if (!table.TryGetValue(function.Name, out var overloads))
@@ -1042,6 +1050,9 @@ internal sealed partial class KotlinLowerer {
 
       if (container.Functions.TryGetValue(name, out var functions))
         return this.UserCall(name, functions, call, null);
+
+      if (ReferenceEquals(container, this._file) && this._generics.TryGetValue(name, out var templates))
+        return this.GenericCall(templates[0], call);
 
       if (container.Nested.TryGetValue(name, out var nested))
         return this.Construct(nested, call);
