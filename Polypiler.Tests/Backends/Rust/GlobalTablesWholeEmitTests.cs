@@ -33,9 +33,9 @@ public sealed class GlobalTablesWholeEmitTests {
       /** @type {uint32[]} */
       const T = [0x64F9001B, 0xFEDDCDF6, 0x7C8FF1E2, 0x11D71514];
       /** @param {int32} k @returns {uint32} */
-      export function run(k) { const K = T.slice(); K[k & 3] = 7; T[1] = K[0]; return K[0] + K[3]; }
+      export function run(k) { const K = T.slice(); T[k & 3] = 7; T[1] = K[0]; return K[0] + K[3]; }
       """);
-    Assert.That(text, Does.Contain("let mut k_2: Vec<u32> = ply_with(&T, |t| t.to_vec());"), text);
+    Assert.That(text, Does.Contain("let k_2: Vec<u32> = ply_with(&T, |t| t.to_vec());"), text);
   }
 
   private static IrModule Part(IrExpr start) {
