@@ -57,6 +57,8 @@ public static partial class RustEmitter {
     }
 
     /// <summary>
+        case IrCollection { Op: IrCollectionOp.ListGet } when !borrowed:
+          return this.Expression(value);
     /// An array that may be null used as one, which traps with <c>NullReference</c> on null: the slice
     /// itself, <c>*ply_non_null(&amp;a)</c> of a borrow, <c>ply_non_null(&amp;a).as_slice()</c> of a
     /// vector; or, as the target of an index or of <c>len()</c>, <c>ply_non_null(&amp;a)</c>.
@@ -90,6 +92,8 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression WrittenNullableArray(IrExpr value) => value switch {
       IrBind bind => this.Bound(bind, _ => this.WrittenNullableArray(new IrLocalRef(bind.Local))),
+        case IrCollection { Op: IrCollectionOp.ListGet } element:
+          return this.ListElement(element, false);
       IrLocalRef { Local: var local } => this.NonNullMut(new RsPath(this._locals[local]) { Type = value.Type }),
       _ => this.Refuse("an array that may be null and is written")
     };
@@ -121,3 +125,5 @@ public static partial class RustEmitter {
   }
 
 }
+      if (value is IrCollection { Op: IrCollectionOp.ListGet } element)
+        return new RsMethodCall(this.ListSlot(element, false), negated ? "is_some" : "is_none", []) { Type = IrType.Bool };

@@ -147,8 +147,35 @@ public static partial class RustEmitter {
       if (mutable && this.IsSharedCollection(collection.Type))
         return this.Refuse("an array a shared list holds written in place");
 
+      return this.ElementArray(collection.Type, this.ListSlot(element, mutable), mutable);
+    }
+
+    /// <summary>The element of a list at an index as it is held, <c>list[ply_list_index(i, len)]</c>.</summary>
+    private RsIndex ListSlot(IrCollection element, bool mutable) {
+      var collection = element.Arguments[0];
       var at = this.Helper("ply_list_index", IrType.U64, this.Expression(element.Arguments[1]), new RsMethodCall(this.CollectionPlace(collection), "len", []));
       return new RsIndex(this.CollectionPlace(collection, mutable), at) { Type = element.Type };
+    }
+
+    /// <summary>The array of an element of a list: the element itself, or of a list that may hold null the array in its <c>Option</c>, which traps with <c>NullReference</c> on <c>None</c>.</summary>
+    private RsExpression ElementArray(IrType list, RsExpression element, bool mutable)
+      => !this._arrayNulls.ElementsMayBeNull(list) ? element : mutable ? this.NonNullMut(element) : this.NonNull(element);
+
+    /// <summary>
+    /// The array a shared list, or a list that may hold null, holds at an index, as the place an element of it is
+    /// written to: <c>let at = ply_list_index(i, list.borrow().len());</c> bound first, then <c>list.borrow_mut()[at]</c>,
+    /// so that no borrow of the list is held while the change holds it. <see langword="null"/> for any other array,
+    /// and for a list that is no variable or field, which would be evaluated twice.
+    /// </summary>
+    private RsExpression? SharedListTarget(IrExpr array, List<RsStatement> into) {
+      if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var collection, var position] }
+          || !this.IsSharedCollection(collection.Type) && !this._arrayNulls.ElementsMayBeNull(collection.Type)
+          || collection is not (IrLocalRef or IrFieldLoad { Target: IrLocalRef }))
+        return null;
+
+      var name = this.Temporary("at");
+      into.Add(new RsLet(name, false, null, this.Helper("ply_list_index", IrType.U64, this.Expression(position), new RsMethodCall(this.CollectionPlace(collection), "len", []))));
+      return this.ElementArray(collection.Type, new RsIndex(this.CollectionPlace(collection, true), new RsPath(name)) { Type = array.Type }, true);
     }
 
     /// <summary>

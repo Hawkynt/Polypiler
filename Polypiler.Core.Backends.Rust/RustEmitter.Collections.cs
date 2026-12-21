@@ -94,7 +94,7 @@ public static partial class RustEmitter {
       if (element.IsObject && !this.IsPlain(element))
         return this.ObjectType(element, this._nullness.ElementsMayBeNull(collection));
       if (element.IsArray && element.Element is { } item && IsValue(item))
-        return $"Vec<{this.Type(item)}>";
+        return this._arrayNulls.ElementsMayBeNull(collection) ? $"Option<Vec<{this.Type(item)}>>" : $"Vec<{this.Type(item)}>";
       if (this.IsSharedCollection(element))
         return this.SharedCollectionType(element);
 
@@ -209,6 +209,7 @@ public static partial class RustEmitter {
       IrLocalRef reference when this._settledEntries.Contains(reference.Local) => new RsPath(this._locals[reference.Local]) { Type = value.Type },
       { Type.IsString: true } => this.StringValue(value),
       { Type.IsObject: true } when !this.IsPlain(value.Type) => this.ObjectValue(value, collection is not null && this._nullness.ElementsMayBeNull(collection), collection?.Element ?? value.Type),
+      { Type.IsArray: true } when collection is not null && this._arrayNulls.ElementsMayBeNull(collection) => this.NullableArray(value, false),
       { Type.IsArray: true } => this.Vector(value, false),
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
       _ => this.Expression(value)

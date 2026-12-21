@@ -18,6 +18,13 @@ internal sealed class ArrayNullness {
   private readonly HashSet<(string Function, IrLocal Local)> _variables = [];
   private readonly HashSet<string> _results = new(StringComparer.Ordinal);
   private readonly HashSet<IrField> _fields = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<IrType> _lists = [];
+
+  /// <summary>
+  /// Whether a list type of arrays may hold null (#2455): the module puts a value that may be null into such a
+  /// list - JavaScript's <c>new Array(n)</c> of arrays is a list of nulls - or tests an element of one for null.
+  /// </summary>
+  public bool ElementsMayBeNull(IrType list) => list.IsList && this._lists.Contains(list);
 
   /// <summary>Whether an array field of a class may hold null (#1422): the module gives it null, a value that may be null, or tests it for null - it is null until a constructor writes it.</summary>
   public bool MayBeNull(IrField field) => field.Type.IsArray && this._fields.Contains(field);
@@ -40,11 +47,12 @@ internal sealed class ArrayNullness {
     IrAwait { Operand: IrAsync { Op: IrAsyncOp.WhenAll } } => false,
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrFieldLoad { Target.Type.IsObject: true } load => this._fields.Contains(load.Field),
+    IrCollection { Op: IrCollectionOp.ListGet } element => this._lists.Contains(element.Arguments[0].Type),
     _ => false
   };
 
   /// <summary>Whether any array of the module may be null.</summary>
-  public bool Any => this._variables.Count > 0 || this._results.Count > 0 || this._fields.Count > 0;
+  public bool Any => this._variables.Count > 0 || this._results.Count > 0 || this._fields.Count > 0 || this._lists.Count > 0;
 
   /// <summary>The nullness of every array of a module.</summary>
   /// <param name="module">The module, its objects lowered to calls.</param>
@@ -90,6 +98,15 @@ internal sealed class ArrayNullness {
               case IrIsNull { Value: IrMethodCall { Type.IsArray: true } tested } when byName.ContainsKey(tested.Method.Function):
                 changed |= facts._results.Add(tested.Method.Function);
                 break;
+              case IrIsNull { Value: IrCollection { Op: IrCollectionOp.ListGet, Type.IsArray: true } tested }:
+                changed |= facts._lists.Add(tested.Arguments[0].Type);
+                break;
+              case IrCollection { Type.IsList: true, Type.Element.IsArray: true } made when IrCollections.Constructs(made.Op) && Stored(made).Any(value => facts.MayBeNull(function.Name, value)):
+                changed |= facts._lists.Add(made.Type);
+                break;
+              case IrCollection { Arguments: [{ Type.IsList: true, Type.Element.IsArray: true } list, ..] } changing when Stored(changing).Any(value => facts.MayBeNull(function.Name, value)):
+                changed |= facts._lists.Add(list.Type);
+                break;
               case IrBind { Local.Type.IsArray: true } bind when facts.MayBeNull(function.Name, bind.Value):
                 changed |= Add(bind.Local);
                 break;
@@ -108,5 +125,13 @@ internal sealed class ArrayNullness {
 
     return facts;
   }
+
+  /// <summary>The values an operation on a list puts into it.</summary>
+  private static IEnumerable<IrExpr> Stored(IrCollection operation) => operation.Op switch {
+    IrCollectionOp.ListAdd => [operation.Arguments[1]],
+    IrCollectionOp.ListInsert or IrCollectionOp.ListSet => [operation.Arguments[2]],
+    IrCollectionOp.ListOf => operation.Arguments,
+    _ => []
+  };
 
 }

@@ -155,6 +155,8 @@ public static partial class RustEmitter {
         case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
           // A copy would part the variable from the field, which .NET shares with whoever takes it.
           return this.Refuse("a variable that names a field's array given away as a whole");
+        case IrCollection { Op: IrCollectionOp.ListGet } element when this.IsNullableArray(array):
+          return new RsMethodCall(this.ListElement(element, false), "clone", []) { Type = array.Type };
         case IrLocalRef or IrBind or IrCall when this.IsNullableArray(array):
           return new RsMethodCall(this.Receiver(this.NonNullArray(array, false)), "to_vec", []) { Type = array.Type };
         case IrNewArray creation:
@@ -209,6 +211,8 @@ public static partial class RustEmitter {
         case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
           return this.FieldAliasSlice(alias, mutable);
         case IrLocalRef or IrBind or IrCall when this.IsNullableArray(array):
+        case IrCollection { Op: IrCollectionOp.ListGet } element when this.IsNullableArray(array):
+          return this.ListElement(element, mutable);
           return mutable ? this.WrittenNullableArray(array) : this.NonNullArray(array, true);
         case IrFieldLoad { Target.Type.IsObject: true } load when !mutable && this._arrayNulls.MayBeNull(load.Field):
           return this.FieldArray(load, false);
@@ -320,7 +324,9 @@ public static partial class RustEmitter {
         return;
       }
 
-      var target = this.ArrayTarget(store.Array, true);
+      var shared = this.SharedListTarget(store.Array, into);
+      var target = shared ?? this.ArrayTarget(store.Array, true);
+      var bound = shared is not null || IsFieldArray(store.Array);
       RsExpression index;
       if (store.Index is IrStep { Target: IrLocalRef counter } step) {
         // a[i++] = v: the index, then the step, as statements of their own.
@@ -331,7 +337,7 @@ public static partial class RustEmitter {
         if (!step.Postfix)
           into.Add(new RsLet(name, false, null, this.Index(counter)));
         index = new RsPath(name);
-      } else if (store.Index is not (IrLocalRef or IrConst) && (store.Value is not (IrLocalRef or IrConst or IrConstRef) || HasEffect(store.Index) || IsFieldArray(store.Array))) {
+      } else if (store.Index is not (IrLocalRef or IrConst) && (store.Value is not (IrLocalRef or IrConst or IrConstRef) || HasEffect(store.Index) || bound)) {
         var name = this.Temporary("index");
         into.Add(new RsLet(name, false, null, this.Index(store.Index)));
         index = new RsPath(name);
@@ -339,8 +345,8 @@ public static partial class RustEmitter {
         index = this.Index(store.Index);
       }
 
-      // The value of an element of a field first, so that it holds no borrow of the field when the element is written.
-      if (IsFieldArray(store.Array) && store.Value is not (IrLocalRef or IrConst or IrConstRef)) {
+      // The value of an element of a field or of a shared list first, so that it holds no borrow of either when the element is written.
+      if (bound && store.Value is not (IrLocalRef or IrConst or IrConstRef)) {
         var name = this.Temporary("value");
         into.Add(new RsLet(name, false, null, this.ElementValue(store.Value)));
         into.Add(new RsExpressionStatement(new RsAssign(this.Element(target, index, store.Value.Type, true), "=", new RsPath(name))));
