@@ -44,7 +44,7 @@ public static class KatPython {
     ArgumentNullException.ThrowIfNull(name);
     var snake = PythonNaming.Snake(name).Trim('_');
     var bare = snake.Length == 0 ? "member" : PythonNaming.Keywords.Contains(snake) || char.IsAsciiDigit(snake[0]) ? PythonNaming.Usable(snake) : snake;
-    return name.StartsWith('_') ? "_" + bare : bare;
+    return PythonNaming.KeepsUnderscore(name) ? "_" + bare : bare;
   }
 
   /// <summary>Writes the driver and the vectors into a folder.</summary>

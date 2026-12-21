@@ -52,15 +52,17 @@ public sealed class ObjectEmissionTests {
   public void JavaScriptFieldWithALeadingUnderscore_KeepsIt_AndLeavesItsAccessorTheName() {
     var text = Python("""
       class Box {
-        constructor() { /** @type {int32} */ this._key = 0; /** @type {int32} */ this.count = 0; }
+        constructor() { /** @type {int32} */ this._key = 0; /** @type {int32} */ this.count = 0; /** @type {int32} */ this._spare = 2; }
         /** @param {int32} k */
         set key(k) { this._key = k; this.count = 1; }
         get key() { return this._key; }
       }
       /** @returns {int32} */
-      export function main() { const b = new Box(); b.key = 4; return b.key + b.count; }
+      export function main() { const b = new Box(); b.key = 4; return b.key + b.count + b._spare; }
       """, "box.js");
     Assert.That(text, Does.Contain("    def key(self) -> int:\n        return self._key").And.Contain("b.key = 4").And.Contain("self.count = "));
+    // No property is named spare: the field is spare, as a public member of Python is.
+    Assert.That(text, Does.Contain("self.spare = ").And.Contain("b.spare"));
     Assert.That(text, Does.Not.Contain("key_2"));
   }
 

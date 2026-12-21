@@ -74,6 +74,17 @@ public static class PythonNaming {
     return Keywords.Contains(name) || Reserved.Contains(name) ? name + "_" : name;
   }
 
+  /// <summary>
+  /// Whether a member keeps its leading underscore whatever its visibility: JavaScript marks internal state
+  /// so (<c>_key</c> beside its accessor <c>key</c>). A special method of Python (<c>__eq__</c>) does not.
+  /// </summary>
+  /// <param name="name">The name in the IR.</param>
+  /// <returns><see langword="true"/> when the name starts with an underscore and is no <c>__name__</c>.</returns>
+  public static bool KeepsUnderscore(string name) {
+    ArgumentNullException.ThrowIfNull(name);
+    return name.StartsWith('_') && !(name.Length > 4 && name.StartsWith("__", StringComparison.Ordinal) && name.EndsWith("__", StringComparison.Ordinal));
+  }
+
   /// <summary>The Python name of a function: snake_case, with a leading underscore when it is not public.</summary>
   /// <param name="name">The name in the IR.</param>
   /// <param name="isPublic">Whether the function is visible outside the module.</param>
