@@ -1103,10 +1103,10 @@ internal sealed partial class Lowering {
     // A new array of integers - whole doubles among them - every one of which the expected element type holds is an array of
     // that type, copied element by element: nothing else holds the array, so no one sees the copy (#2391).
     // One of integers the expected element type does not hold is copied the same way, each element trapping where it does not fit, as a
-    // single integer outside a stated type does (#2340, #2498): a list made by pushes as well as an array.
+    // single integer outside a stated type does (#2340, #2498): a list made by pushes as well as an Array; a typed array keeps the type it has.
     if (type.Kind is IrTypeKind.Array or IrTypeKind.List && type.Element is { IsInteger: true, IsEnum: false } wanted && from.Kind is IrTypeKind.Array or IrTypeKind.List
         && from.Element is { IsNumeric: true, IsEnum: false } given && given != wanted && value.Type.Element is { IsExactInteger: true } elements
-        && (elements.Within(wanted) || given.IsInteger && given.IsLong == wanted.IsLong) && value.Expr is not (IrNull or IrConditional) && this.IsFresh(node)) {
+        && (elements.Within(wanted) || value.Type.IsPlain && given.IsInteger && given.IsLong == wanted.IsLong) && value.Expr is not (IrNull or IrConditional) && this.IsFresh(node)) {
       var fits = elements.Within(wanted);
       this.TrapsRange |= !fits;
       var array = from.IsArray ? value.Expr : ListOp(IrCollectionOp.ListCopyToArray, from, value.Expr);
