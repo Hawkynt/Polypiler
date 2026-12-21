@@ -178,9 +178,10 @@ internal sealed partial class PbLowerer {
 
     var place = this.Target(io.Variable);
     var leaves = Leaves(place).ToList();
-    // An EXT is ten bytes of the 8087's format, which no type of the IR holds.
-    if (leaves.Any(leaf => leaf.Type.Kind == PbKind.Ext))
-      throw this.Unsupported(io.At, "GET or PUT of an EXT");
+    // An EXT is ten bytes of the 8087's format, which no type of the IR holds; PowerBASIC writes a FIX and a
+    // BCD as packed decimal digits, which PB-Compiler's build does not either.
+    if (leaves.Any(leaf => leaf.Type.Kind is PbKind.Ext or PbKind.Fix or PbKind.Bcd))
+      throw this.Unsupported(io.At, "GET or PUT of an EXT, a FIX or a BCD");
     if (io.Put) {
       var bytes = leaves.Select(leaf => this.Bytes(leaf)).Aggregate(Concat);
       this.Helper(into, "PlyPut", file, record, new(bytes, PbType.String));
@@ -216,6 +217,7 @@ internal sealed partial class PbLowerer {
       PbKind.Asciiz => this.CallHelper("PlyFixNul", value, new(Int32(value.Type.Length), PbType.Long)).Expr,
       PbKind.Single => this.CallHelper("PlyMk", new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I32, value.Expr)), PbType.Quad), new(Int32(4), PbType.Long)).Expr,
       PbKind.Double => this.CallHelper("PlyMk", new(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, value.Expr), PbType.Quad), new(Int32(8), PbType.Long)).Expr,
+      PbKind.Fix => this.CallHelper("PlyMk", value with { Type = PbType.Quad }, new(Int32(8), PbType.Long)).Expr,
       _ => this.CallHelper("PlyMk", value, new(Int32(SizeOf(value.Type)), PbType.Long)).Expr
     };
   }
@@ -235,6 +237,7 @@ internal sealed partial class PbLowerer {
       PbKind.Long => Integer(4, true),
       PbKind.Dword => Integer(4, false),
       PbKind.Quad => this.CallHelper("PlyCvq", text, new(Int32(offset), PbType.Long)),
+      PbKind.Fix => this.CallHelper("PlyCvq", text, new(Int32(offset), PbType.Long)) with { Type = PbType.Fix },
       PbKind.Single => new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F32, new IrConvert(IrType.I32, Integer(4, true).Expr)), PbType.Single),
       _ => new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", text, new(Int32(offset), PbType.Long)).Expr), PbType.Double)
     };

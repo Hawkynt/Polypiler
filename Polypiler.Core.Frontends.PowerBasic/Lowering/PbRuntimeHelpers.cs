@@ -14,6 +14,17 @@ internal static class PbRuntimeHelpers {
 
   public const string Source = """
 
+    ' FIX: a decimal held in a QUAD scaled by ten to the power of pbvFixDigits. A value is stored as its
+    ' product with that power in double precision, rounded to the nearest and a tie to the even one:
+    ' 2.555 (a SINGLE a little above it) is 2.56, 1.005# is 1 and .125 is .12, as PB-Compiler's build stores them.
+    FUNCTION PlyFixOf&&(BYVAL v AS DOUBLE)
+      PlyFixOf&& = v * 10# ^ pbvFixDigits
+    END FUNCTION
+
+    FUNCTION PlyFixGet#(BYVAL n AS QUAD)
+      PlyFixGet# = n / 10# ^ pbvFixDigits
+    END FUNCTION
+
     ' RND: seed = seed * 1103515245 + 12345 in 32 bits, the high word's low fifteen bits over 32768.
     ' The seed is kept XOR its first value, &H12345678, so that the global starts at zero.
     FUNCTION PlyRnd#
