@@ -77,6 +77,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => false
   };
 
+  /// <summary>The static getter a member expression reads, <c>Class.key</c>, or <see langword="null"/> (#2494).</summary>
+  public Candidate? StaticGetter(Node node)
+    => node is MemberExpression { Computed: false } member && this.ClassNamed(member.Object) is { } owner && KeyOf(member) is { } key ? owner.Member(MemberKind.Getter, key, true) : null;
+
   /// <summary>The static field a member expression names, <c>Class.key</c>, or <see langword="null"/>.</summary>
   private Variable? StaticField(Node node)
     => node is MemberExpression member && this.ClassNamed(member.Object) is { } owner && KeyOf(member) is { } key && owner.Statics.TryGetValue(key, out var field) ? field : null;

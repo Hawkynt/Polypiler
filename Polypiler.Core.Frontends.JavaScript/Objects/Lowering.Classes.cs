@@ -90,6 +90,9 @@ internal sealed partial class Lowering {
         return Read(field);
       case MemberExpression { Computed: false, Object: MemberExpression inner } member when Binder.KeyOf(member) is "call" or "apply" or "bind" && types.Of(inner.Object).Class is not null:
         throw this.Unsupported(member, "call, apply or bind of a method");
+      case MemberExpression member when types.Names.StaticGetter(member) is { Class: { } holder } read:
+        // Class.key of a static getter calls it as a static method (#2494).
+        return new IrMethodCall(types.ModelOf(read).ReturnType, holder.Methods[read], null, []);
       case MemberExpression member when types.Of(member.Object).Class is { } owner:
         return this.Property(member, owner);
       case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } method:

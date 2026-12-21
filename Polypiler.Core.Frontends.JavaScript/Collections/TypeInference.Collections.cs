@@ -94,6 +94,14 @@ internal sealed partial class TypeInference {
       return true;
     }
 
+    // The array a static getter returns is the list as well (#2494).
+    if (source is MemberExpression { Computed: false } got && this.Names.StaticGetter(got) is { } getter
+        && this.ModelOf(getter) is { Result: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } gotten } reading) {
+      reading.Result = gotten.Grown;
+      this._known.Clear();
+      return true;
+    }
+
     if (source is MemberExpression { Computed: false } read && this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { Variable: { Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } held } field })
       return this.Reach(field, held.Grown, source);
 
@@ -127,6 +135,9 @@ internal sealed partial class TypeInference {
         }
 
         return this.Reach(variable, list, source);
+      // The array a static getter returns widens what it returns, as a function's does (#2494).
+      case MemberExpression { Computed: false } got when this.Names.StaticGetter(got) is { } getter:
+        return this.Widened(this.ModelOf(getter), list);
       case MemberExpression { Computed: false } read when this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { } field:
         return this.Reach(field.Variable, list, source);
       // An element of an Array of arrays widens the elements of the Array it is read of (#2438).

@@ -142,8 +142,9 @@ internal sealed partial class FunctionCollector {
             _ => MemberKind.Method
           };
           var candidate = this.Member(owner, kind, key, method.Static, method, (IFunction)method.Value);
-          if (method.Static && kind is MemberKind.Getter or MemberKind.Setter)
-            candidate.Problem ??= "a static accessor";
+          // A static getter is read as a static method is called (#2494); a static setter is refused.
+          if (method.Static && kind is MemberKind.Setter)
+            candidate.Problem ??= "a static setter";
 
           break;
         case PropertyDefinition { Computed: false, Static: true } field when KeyOf(field.Key) is { } key:

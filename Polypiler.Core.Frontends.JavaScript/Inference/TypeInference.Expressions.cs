@@ -194,6 +194,9 @@ internal sealed partial class TypeInference {
         return JsType.Object(created);
       case MemberExpression member when this._scope!.Bindings.GetValueOrDefault(member) is Variable field:
         return field.Type;
+      // A static getter is what it returns (#2494).
+      case MemberExpression member when this.Names.StaticGetter(member) is { } getter:
+        return this.ModelOf(getter).Result;
       case MemberExpression held when this._scope!.FunctionValues.TryGetValue(held, out var property):
         return JsType.Function(property.Shape);
       case MemberExpression { Computed: false } member when this.Of(member.Object).Class is { } holder:
