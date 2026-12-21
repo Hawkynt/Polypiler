@@ -143,11 +143,11 @@ public static partial class PerlEmitter {
       if (this.TryEmitWrapped(binary) is { } wrapped)
         return wrapped;
 
+      if (TryComparisonOperator(binary.Op, out var cmp))
+        return $"(({this.EmitComparison(binary, cmp)}) ? 1 : 0)";
+
       var left = this.EmitExpr(binary.Left);
       var right = this.EmitExpr(binary.Right);
-
-      if (TryComparisonOperator(binary.Op, out var cmp))
-        return $"(({left} {cmp} {right}) ? 1 : 0)";
 
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) {
         var tok = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
@@ -653,6 +653,19 @@ public static partial class PerlEmitter {
         default:
           return this.UnsupportedOp(intrinsic.Op.ToString());
       }
+    }
+
+    /// <summary>
+    /// A comparison as a perl condition. A <c>Math::BigInt</c> compared with a plain number through its
+    /// overloaded operator makes a <c>Math::BigInt</c> of the number every time, at ten times the cost of
+    /// the helper, which compares plain integers natively and a long <c>Math::BigInt</c> by its sign.
+    /// </summary>
+    private string EmitComparison(IrBinary comparison, string symbol) {
+      var left = this.EmitExpr(comparison.Left);
+      var right = this.EmitExpr(comparison.Right);
+      return comparison.Left.Type.IsBigInt && comparison.Right.Type.IsBigInt
+        ? $"{this.HelperCall(PerlHelpers.BigCompare)}({left}, {right}) {symbol} 0"
+        : $"{left} {symbol} {right}";
     }
 
     private static bool TryComparisonOperator(IrBinaryOp op, out string symbol) {

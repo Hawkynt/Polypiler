@@ -775,6 +775,58 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// BigInts are compared and normalised by their digits rather than through the overloaded operators of
+  /// <c>Math::BigInt</c>, which make a <c>Math::BigInt</c> of every plain operand.
+  /// </summary>
+  [Test]
+  public void BigInts_AreComparedAndNormalisedByTheirDigits() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var module = new IrModule("Digits", [
+      Function("less", IrType.Bool, [a, b], new IrReturn(Bin(IrBinaryOp.Less, R(a), R(b)))),
+      Function("sign", IrType.I32, [a],
+        new IrIf(Bin(IrBinaryOp.Less, R(a), new IrBigConst(0)), Block(new IrReturn(I(-1))), null),
+        new IrIf(Bin(IrBinaryOp.Greater, R(a), new IrBigConst(0)), Block(new IrReturn(I(1))), null),
+        new IrReturn(I(0))),
+      Function("plus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("rem", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), R(b))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return -1 if _ply_bi_cmp($a_, 0) < 0;"), "a condition");
+    Assert.That(source, Does.Contain("((_ply_bi_cmp($a_, $b_) < 0) ? 1 : 0)"), "a value");
+    RunPerl(source, "Digits", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub dies { my ($code, $want, $what) = @_; eval { $code->(); 1 } and die "$what: no error\n"; die "$what: $@" unless $@ =~ /$want/; }
+      sub plain { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: a Math::BigInt\n" if ref $got; }
+      sub big { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: no Math::BigInt\n" unless ref $got; }
+      is(Digits::less(18446744073709551615, -1), '0', 'plain integers, unsigned and signed');
+      is(Digits::less(B('-100000000000000000000'), 18446744073709551615), '1', 'a long negative Math::BigInt by its sign');
+      is(Digits::less(B('100000000000000000000'), -1), '0', 'a long positive Math::BigInt by its sign');
+      is(Digits::less(5, B('-100000000000000000000')), '0', 'a plain integer and a long negative one');
+      is(Digits::less(5, B('100000000000000000000')), '1', 'a plain integer and a long positive one');
+      is(Digits::less(B('99999999999999999999'), 18446744073709551615), '0', 'a Math::BigInt of 20 digits by its value');
+      is(Digits::less(3, B(4)), '1', 'a short Math::BigInt made outside');
+      is(Digits::less(B('100000000000000000001'), B('100000000000000000000')), '0', 'two Math::BigInts');
+      is(Digits::sign(B('-100000000000000000000')), '-1', 'a condition on a negative Math::BigInt');
+      is(Digits::sign(B('100000000000000000000')), '1', 'on a positive one');
+      is(Digits::sign(0), '0', 'on zero');
+      plain(Digits::plus(B('18446744073709551614'), 1), '18446744073709551615', '2^64 - 1 is plain');
+      big(Digits::plus(B('18446744073709551615'), 1), '18446744073709551616', '2^64 is not');
+      big(Digits::plus(B('99999999999999999999'), 0), '99999999999999999999', 'nor a larger number of 20 digits');
+      plain(Digits::plus(B('-9223372036854775806'), -1), '-9223372036854775807', '-(2^63 - 1) is plain');
+      big(Digits::plus(B('-9223372036854775807'), -1), '-9223372036854775808', '-2^63 is not');
+      big(Digits::plus(B('-9999999999999999999'), 0), '-9999999999999999999', 'nor a smaller number of 19 digits');
+      big(Digits::plus(B('-10000000000000000000'), 0), '-10000000000000000000', 'nor one of 20');
+      plain(Digits::plus(B('-1000000000000000000'), 0), '-1000000000000000000', 'a negative number of 19 digits that fits');
+      plain(Digits::rem(B('100000000000000000007'), B('100000000000000000000')), '7', 'a remainder of Math::BigInts');
+      is(Digits::rem(B('-100000000000000000007'), B('100000000000000000000')), '-7', 'truncated towards zero');
+      dies(sub { Digits::rem(5, B(0)) }, 'DivideByZero', 'by a Math::BigInt of zero');
+      """);
+  }
+
+  /// <summary>
   /// A BigInt masked with <c>2^k - 1</c> that an integer type holds is already its conversion to the type,
   /// and a float made a BigInt only to be made an integer of at most 32 bits is checked as the float it is.
   /// </summary>

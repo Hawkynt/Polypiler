@@ -575,7 +575,7 @@ public static partial class PerlEmitter {
 
     private string EmitCondition(IrExpr condition) {
       if (condition is IrBinary cmp && TryComparisonOperator(cmp.Op, out var op))
-        return $"{this.EmitExpr(cmp.Left)} {op} {this.EmitExpr(cmp.Right)}";
+        return this.EmitComparison(cmp, op);
       return this.EmitExpr(condition);
     }
 
