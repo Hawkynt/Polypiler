@@ -63,6 +63,35 @@ public sealed class PowerBasicDifferentialTests {
     return sampled;
   }
 
+  /// <summary>
+  /// The exception fixtures (#2414) without the functions the backend refuses - a filter that would run
+  /// before a finally block, an inner exception - each call with the outcome the C# compiler's build and
+  /// the interpreter give it.
+  /// </summary>
+  [TestCase("Regions", "RegionsDemo", "Nested", "Declined", "pb35")]
+  [TestCase("Regions", "RegionsDemo", "Nested", "Declined", "pb36")]
+  [TestCase("Classes", "ClassesDemo", "Chain", "DefaultMessage", "pb35")]
+  [TestCase("Classes", "ClassesDemo", "Chain", "DefaultMessage", "pb36")]
+  public void ExceptionFixture_Interpreter_AndCompiledFixture_Agree(string file, string className, string first, string second, string dialect) {
+    var imported = ExceptionFixtures.Imported(file);
+    var module = imported with { Functions = [.. imported.Functions.Where(function => function.Name != first && function.Name != second)] };
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var calls = ExceptionFixtures.Calls().Where(call => call.File == file && call.Call.Method != first && call.Call.Method != second).Select(call => call.Call).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var oracle = PrototypeFixture.InvokedOutcome(ExceptionFixtures.Compiled(className, calls[index].Method), calls[index]);
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != oracle || reference != oracle)
+        mismatches.Add($"{calls[index]}: oracle {oracle}, powerbasic {outcomes[index]}, interpreter {reference}");
+    }
+
+    Assert.That(mismatches, Is.Empty, string.Join("\n", translated.Files!.Select(generated => generated.Content)));
+  }
+
   private void Compare(string fixture, PowerBasicProfile profile) {
     var module = PrototypeFixture.Imported(fixture);
     var calls = PrototypeFixture.Typed(fixture, PrototypeCases.For(fixture));

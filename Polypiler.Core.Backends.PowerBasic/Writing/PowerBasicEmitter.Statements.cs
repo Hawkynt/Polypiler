@@ -18,6 +18,9 @@ public static partial class PowerBasicEmitter {
       /// <summary>The label a <c>continue</c> of a loop or a <c>break</c> of a switch jumps to, made when the first one needs it.</summary>
       public string? Label { get; set; }
 
+      /// <summary>The tries open around it, which a <c>break</c> or a <c>continue</c> inside them leaves.</summary>
+      public int TryDepth { get; init; }
+
     }
 
     private readonly Dictionary<IrLocal, string> _locals = [];
@@ -51,6 +54,7 @@ public static partial class PowerBasicEmitter {
       this._out = [];
       this._result = null;
       this._parameters.Clear();
+      this.BeginRegions();
     }
 
     /// <summary>The name of a local or parameter, the first time it is asked for one that no other name of the procedure has.</summary>
@@ -110,9 +114,10 @@ public static partial class PowerBasicEmitter {
     /// A procedure: its parameters (a scalar <c>BYVAL</c>; an array by reference, which the IR shares
     /// with the caller as well), its locals declared at its top, and its body.
     /// </summary>
-    private PbProcedure Function(IrFunction function, bool callsInit) {
+    private IEnumerable<PbProcedure> Function(IrFunction function, bool callsInit) {
       this.BeginFunction(function.Name, []);
-      this._procedure = this._functions[function.Name];
+      var guarded = this._bodies.TryGetValue(function.Name, out var inner);
+      this._procedure = guarded ? inner! : this._functions[function.Name];
       // A function that returns an array is a SUB that fills one more parameter, the caller's array.
       this._isFunction = function.ReturnType.Representation != IrType.Void && !function.ReturnType.IsArray;
       if (function.ReturnType.IsAsync)
@@ -143,7 +148,11 @@ public static partial class PowerBasicEmitter {
       }
 
       var body = new List<PbStatement>();
+      if (guarded)
+        this._stateName = this.Temporary(IrType.I16, "PlyState");
       this.Into(body, () => this.Block(function.Body, true));
+      if (guarded)
+        body = this.Handled(body);
       // PB-Compiler (0d73acbe) reaches an array parameter through the block that first names it: an
       // element written or read in two branches finds no array in the second. UBOUND in the entry block
       // names every array parameter where each later use sees it.
@@ -164,7 +173,49 @@ public static partial class PowerBasicEmitter {
         declarations.Add(new PbIf([new(new PbUnary("NOT", new PbName(ReadyName)), [new PbCallStatement(InitName, [])])], null));
 
       var returns = this._isFunction ? this.TypeName(function.ReturnType) : null;
-      return new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. touches, .. body]);
+      var written = new PbProcedure(this._procedure, parameters, returns, [.. declarations, .. touches, .. body]);
+      return guarded ? [written, this.Wrapper(this._functions[function.Name], written)] : [written];
+    }
+
+    /// <summary>
+    /// The body of a procedure with a try, which handles its errors: the handler armed first; after the
+    /// statements, the handler, which takes the error into the exception in flight and resumes at the
+    /// dispatch of the region the error comes from, or - from outside every try - leaves the exception
+    /// pending for the wrapper; then the finally blocks as subroutines. The handler stays armed to the
+    /// end: <c>ON ERROR GOTO 0</c> would make a later error of the procedure end the program rather than
+    /// reach its caller's handler.
+    /// </summary>
+    private List<PbStatement> Handled(List<PbStatement> body) {
+      var handler = this.Label("PlyHandler");
+      var pending = this.Label("PlyPass");
+      var exit = new PbExit(this._isFunction ? "FUNCTION" : "SUB");
+      return [
+        new PbOnError(handler),
+        .. body,
+        exit,
+        new PbLabel(handler),
+        new PbCallStatement(CaughtName, [new PbName("ERR")]),
+        .. this._dispatches.Select(dispatch => new PbIf([new(new PbBinary(new PbName(this._stateName!), "=", new PbInteger(dispatch.State)), [new PbResume(dispatch.Label)])], null)),
+        new PbResume(pending),
+        new PbLabel(pending),
+        new PbAssign(new PbName(PendingName), new PbInteger(-1)),
+        .. this._subroutines.Count > 0 ? [exit, .. this._subroutines] : (IEnumerable<PbStatement>)[]
+      ];
+    }
+
+    /// <summary>
+    /// The procedure the module calls for a function with a try: it calls the one that handles the
+    /// errors, then raises again, into its own caller's handler, the exception that one left pending.
+    /// </summary>
+    private PbProcedure Wrapper(string name, PbProcedure handled) {
+      var arguments = handled.Parameters.Select(parameter => parameter.IsArray ? new PbArrayArgument(parameter.Name) : (PbExpression)new PbName(parameter.Name)).ToList();
+      PbStatement call = handled.Returns is null
+        ? new PbCallStatement(handled.Name, arguments)
+        : new PbAssign(new PbName(name), arguments.Count == 0 ? new PbName(handled.Name) : new PbCall(new PbName(handled.Name), arguments));
+      return new PbProcedure(name, handled.Parameters, handled.Returns, [
+        call,
+        new PbIf([new(new PbName(PendingName), [new PbAssign(new PbName(PendingName), new PbInteger(0)), new PbAssign(new PbName(ThrownName), new PbInteger(-1)), new PbError(new PbName(ErrCodeName))])], null)
+      ]);
     }
 
     /// <summary>The locals a body assigns, and the targets of its steps.</summary>
@@ -255,8 +306,11 @@ public static partial class PowerBasicEmitter {
         case IrThrow thrown:
           this.Throw(thrown.Exception);
           break;
-        case IrTry:
-          this.ControlRefused("try");
+        case IrTry attempt:
+          this.Try(attempt);
+          break;
+        case IrRethrow:
+          this.Rethrow();
           break;
         default:
           this.ControlRefused(statement.GetType().Name[2..]);
@@ -316,19 +370,6 @@ public static partial class PowerBasicEmitter {
       if (type == IrExceptionClass.ArgumentException || type == IrExceptionClass.ArgumentOutOfRangeException)
         return 5;
       return null;
-    }
-
-    /// <summary>
-    /// A throw of a new library exception whose arguments - a message - are constants: <c>ERROR</c> with
-    /// its number. Nothing in a PowerBASIC module catches it, so the message is never read.
-    /// </summary>
-    private void Throw(IrExpr exception) {
-      if (exception is IrNew { Type.Declaration: IrClassType type } created && NumberOf(type) is { } number && created.Arguments.All(Pure)) {
-        this._out.Add(new PbError(new PbInteger(number)));
-        return;
-      }
-
-      this.Refuse(InexpressibleDescriptor, "the throw of an exception other than a new library exception with constant arguments");
     }
 
     /// <summary>An assignment of a local.</summary>
@@ -435,7 +476,7 @@ public static partial class PowerBasicEmitter {
     /// own is written inside the loop, ending it with <c>EXIT DO</c>.
     /// </summary>
     private void Loop(IrExpr condition, bool pretest, IrBlock body, IrBlock? step) {
-      var frame = new Frame(true);
+      var frame = new Frame(true) { TryDepth = this._tries.Count };
       var (testStatements, test) = this.Isolated(condition);
       this._frames.Push(frame);
       var pass = this.Statements(body);
@@ -487,7 +528,7 @@ public static partial class PowerBasicEmitter {
       PbExpression Matches(long label) => new PbBinary(
         new PbBinary(halves.High!, "=", this.Literal(IrType.U32, (long)((ulong)label >> 32))), "AND", new PbBinary(halves.Low!, "=", this.Literal(IrType.U32, (uint)label)));
 
-      var frame = new Frame(false);
+      var frame = new Frame(false) { TryDepth = this._tries.Count };
       this._frames.Push(frame);
       var cases = new List<PbCase>();
       var branches = new List<PbIfBranch>();
@@ -532,6 +573,7 @@ public static partial class PowerBasicEmitter {
       }
 
       var frame = this._frames.Peek();
+      this.Unwind(frame.TryDepth);
       if (frame.IsLoop) {
         this._out.Add(new PbExit("DO"));
         return;
@@ -548,6 +590,7 @@ public static partial class PowerBasicEmitter {
         return;
       }
 
+      this.Unwind(frame.TryDepth);
       frame.Label ??= this.Label("Continue");
       this._out.Add(new PbGoTo(frame.Label));
     }
@@ -563,6 +606,7 @@ public static partial class PowerBasicEmitter {
           this.ArrayStore(new PbName(this._result), value.Type, value);
       }
 
+      this.Unwind(0);
       if (!last)
         this._out.Add(new PbExit(this._isFunction ? "FUNCTION" : "SUB"));
     }

@@ -229,8 +229,8 @@ public sealed class PowerBasicIrTests {
 
   [Test]
   public void Throw_OfAnythingElse_IsRefused() {
-    var other = new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 0), []);
-    Assert.That(Problems(Module(Function(IrType.Void, [], new IrThrow(other)))), Does.Contain("the throw of an exception other than"));
+    var other = new IrLocal("other", IrExceptionClass.Reference);
+    Assert.That(Problems(Module(Function(IrType.Void, [other], new IrThrow(Ref(other))))), Does.Contain("the throw of an exception other than a new one"));
   }
 
   [Test]
@@ -363,8 +363,6 @@ public sealed class PowerBasicIrTests {
   [Test]
   public void Control_WithoutAPowerBasicForm_IsRefused() {
     var a = new IrLocal("a", IrType.I32);
-    var tried = new IrTry(new IrBlock([new IrAssign(a, I32(1))]), [], new IrBlock([]));
-    Assert.That(Problems(Module(Function(IrType.Void, [a], tried))), Does.Contain("PLY1255: 'try' has no form"));
     Assert.That(Problems(Module(new IrFunction("F", true, IrType.Async(IrType.Void), [], [], new IrBlock([])))), Does.Contain("'async function' has no form"));
     Assert.That(Problems(Module(Function(IrType.Void, [], new IrBreak()))), Does.Contain("break outside a loop"));
     Assert.That(Problems(Module(Function(IrType.Void, [], new IrContinue()))), Does.Contain("continue outside a loop"));

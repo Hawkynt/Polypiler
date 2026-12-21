@@ -246,6 +246,18 @@ public static class PbPrinter {
       case PbError error:
         Line(text, depth, "ERROR " + Expression(error.Number));
         break;
+      case PbGoSub call:
+        Line(text, depth, "GOSUB " + call.Label);
+        break;
+      case PbReturn:
+        Line(text, depth, "RETURN");
+        break;
+      case PbOnError armed:
+        Line(text, depth, "ON ERROR GOTO " + armed.Label);
+        break;
+      case PbResume resume:
+        Line(text, depth, "RESUME " + resume.Label);
+        break;
       case PbRestore:
         Line(text, depth, "RESTORE");
         break;

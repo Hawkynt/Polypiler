@@ -115,8 +115,15 @@ public static partial class PowerBasicEmitter {
           return this.Literal(constant.Type, constant.Value);
         case IrStrConst text:
           return this.Text(text.Value);
+        case IrLocalRef reference when this.IsExceptionType(reference.Type):
+          // The variable of a caught exception holds its message, which is all of it a reader may take.
+          return this.Inexpressible("an exception as a value");
         case IrLocalRef reference:
           return new PbName(this.LocalName(reference.Local));
+        case IrFieldLoad { Target: IrLocalRef { Local: var caught } target, Field: var field } when this.IsExceptionType(target.Type) && field == IrExceptionClass.Message:
+          return new PbName(this.LocalName(caught));
+        case IrFieldLoad { Target: IrNew { Type.ClassType: { } type } created, Field: var field } when this._classIds.ContainsKey(type) && field == IrExceptionClass.Message:
+          return this.MessageOf(created.Constructor.Function, created.Arguments) is { } message ? this.Expression(message) : this.Text(IrExceptionClass.DefaultMessage(type));
         case IrGlobalRef global:
           return new PbName(this._globals[global.Global.Name]);
         case IrConstRef { Constant: { Type.IsArray: false } scalar }:
