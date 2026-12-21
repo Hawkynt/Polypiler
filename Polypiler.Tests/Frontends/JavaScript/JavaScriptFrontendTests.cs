@@ -552,7 +552,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return Math.fround(a, a);", "Math.fround with 2 arguments")]
   [TestCase("return Math.round();", "Math.round with 0 arguments")]
   [TestCase("return Math.sign(a, a);", "Math.sign with 2 arguments")]
-  [TestCase("return Math.random();", "Math.random")]
+  [TestCase("return Math.random(a);", "Math.random with 1 arguments")]
   [TestCase("return Math.sin(a, a);", "Math.sin with 2 arguments")]
   [TestCase("return Math.PI(a);", "Math.PI")]
   [TestCase("return Math.abs(d);", "uint8[] as a number")]
