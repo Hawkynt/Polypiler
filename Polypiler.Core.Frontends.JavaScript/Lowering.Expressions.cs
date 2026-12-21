@@ -1216,6 +1216,22 @@ internal sealed partial class Lowering {
         _ => ListOp(IrCollectionOp.ListFromArray, type, value.Expr)
       };
 
+    // An Array another place may hold where a list is expected is copied into a list of its elements at the boundary (#2571):
+    // a list of the same elements, or of wider numbers each element converts to; a write through either is not seen through the other.
+    if (type.IsList && from.IsArray && !from.IsView && value.Expr is not IrNull && from.Element is { IsEnum: false } held && type.Element is { IsEnum: false } listed
+        && (held == listed || held.IsNumeric && !held.IsLong && listed.IsNumeric && !listed.IsLong && (listed == IrType.F64 || held.IsInteger && listed.IsInteger && IrOperators.Contains(listed, held)))) {
+      this.CopiesArray = true;
+      IrExpr Listed(IrExpr array) => ListOp(IrCollectionOp.ListFromArray, type, held == listed ? array : this.Copy(array, IrType.Array(listed), element => Convert(element, listed)));
+      if (!value.Type.MayBeNull)
+        return Listed(value.Expr);
+
+      // null stays null.
+      var into = new List<IrStmt>();
+      var once = this.Once(value.Expr, into);
+      var made = new IrConditional(new IrIsNull(once), new IrNull(type), Listed(once));
+      return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
+    }
+
     // Every BigInt is an arbitrary-precision integer.
     if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)
       return Convert(value.Expr, type);
