@@ -54346,7 +54346,7 @@ sub next_weighted {
     @_ == 1 or Carp::croak('usage: next_weighted($index_)');
     my ($index_) = @_;
     my $slot = ($index_ & 3);
-    my $value = (((((((((($_g_counter * do { my ($_a, $_i) = ($_C_WEIGHTS, $slot); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+    my $value = (((((((((($_g_counter * ($slot >= 0 && $slot <= $#{$_C_WEIGHTS} ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
@@ -54400,7 +54400,7 @@ sub next_weighted {
     @_ == 1 or Carp::croak('usage: next_weighted($index_)');
     my ($index_) = @_;
     my $slot = ($index_ & 3);
-    my $value = (((((((((($_g_counter * do { my ($_a, $_i) = ($_C_WEIGHTS, $slot); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+    my $value = (((((((((($_g_counter * ($slot >= 0 && $slot <= $#{$_C_WEIGHTS} ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
@@ -54452,7 +54452,7 @@ sub next_weighted {
     @_ == 1 or Carp::croak('usage: next_weighted($index_)');
     my ($index_) = @_;
     my $slot = ($index_ & 3);
-    my $value = (((((((((($_g_counter * do { my ($_a, $_i) = ($_C_WEIGHTS, $slot); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+    my $value = (((((((((($_g_counter * ($slot >= 0 && $slot <= $#{$_C_WEIGHTS} ? $_C_WEIGHTS->[$slot] : die "IndexOutOfRange: index $slot\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + 7)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     $_g_counter = ((((($_g_counter + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
     return $value;
 }
@@ -85878,7 +85878,7 @@ sub run {
     {
         my $i = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = do { my ($_a, $_i) = ($values_, $i); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $sum = ((((($sum + ((((($x_ + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             $i = ($i + 1);
         }
@@ -85938,7 +85938,7 @@ sub run {
     {
         my $i = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = do { my ($_a, $_i) = ($values_, $i); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $sum = ((((($sum + ((((($x_ + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             $i = ($i + 1);
         }
@@ -85996,7 +85996,7 @@ sub run {
     {
         my $i = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = do { my ($_a, $_i) = ($values_, $i); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $sum = ((((($sum + ((((($x_ + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
             $i = ($i + 1);
         }
@@ -99656,7 +99656,7 @@ sub run {
     {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
-            my $v = do { my ($_a, $_i) = ($values_, $t3); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
             if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
                 push(@{$list}, $v);
             }
@@ -99731,7 +99731,7 @@ sub run {
     {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
-            my $v = do { my ($_a, $_i) = ($values_, $t3); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
             if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
                 push(@{$list}, $v);
             }
@@ -99804,7 +99804,7 @@ sub run {
     {
         my $t3 = 0;
         LOOP1: while ($t3 < scalar(@{$values_})) {
-            my $v = do { my ($_a, $_i) = ($values_, $t3); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $v = ($t3 >= 0 && $t3 <= $#{$values_} ? $values_->[$t3] : die "IndexOutOfRange: index $t3\n");
             if (do { my ($_s, $_k) = ($seen, $v); exists $_s->{$_k} ? 0 : do { $_s->{$_k} = 1; 1 } }) {
                 push(@{$list}, $v);
             }
@@ -117164,7 +117164,7 @@ sub top_squared_sum {
         my $i = 0;
         my $n = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = do { my ($_a, $_i) = ($values_, $i); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $i = ($i + 1);
             if ($x_ > 0) {
                 my $y_ = ((((($x_ * $x_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
@@ -117227,7 +117227,7 @@ sub top_squared_sum {
         my $i = 0;
         my $n = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = do { my ($_a, $_i) = ($values_, $i); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $i = ($i + 1);
             if ($x_ > 0) {
                 my $y_ = ((((($x_ * $x_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
@@ -117288,7 +117288,7 @@ sub top_squared_sum {
         my $i = 0;
         my $n = 0;
         LOOP1: while ($i < scalar(@{$values_})) {
-            my $x_ = do { my ($_a, $_i) = ($values_, $i); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] };
+            my $x_ = ($i >= 0 && $i <= $#{$values_} ? $values_->[$i] : die "IndexOutOfRange: index $i\n");
             $i = ($i + 1);
             if ($x_ > 0) {
                 my $y_ = ((((($x_ * $x_)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
@@ -137007,7 +137007,7 @@ sub combine_async {
     my $_aval1 = undef;
     my $_aok2 = eval {
         my $parts = _ply_await(_ply_when_all(0, _compute_async($a_), _compute_async($b_)));
-        $_aval1 = (((((do { my ($_a, $_i) = ($parts, 0); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] } + do { my ($_a, $_i) = ($parts, 1); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        $_aval1 = ((((((0 >= 0 && 0 <= $#{$parts} ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 >= 0 && 1 <= $#{$parts} ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return 1;
         1;
     };
@@ -137094,7 +137094,7 @@ sub combine_async {
     my $_aval1 = undef;
     my $_aok2 = eval {
         my $parts = _ply_await(_ply_when_all(0, _compute_async($a_), _compute_async($b_)));
-        $_aval1 = (((((do { my ($_a, $_i) = ($parts, 0); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] } + do { my ($_a, $_i) = ($parts, 1); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        $_aval1 = ((((((0 >= 0 && 0 <= $#{$parts} ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 >= 0 && 1 <= $#{$parts} ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return 1;
         1;
     };
@@ -137179,7 +137179,7 @@ sub combine_async {
     my $_aval1 = undef;
     my $_aok2 = eval {
         my $parts = _ply_await(_ply_when_all(0, _compute_async($a_), _compute_async($b_)));
-        $_aval1 = (((((do { my ($_a, $_i) = ($parts, 0); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] } + do { my ($_a, $_i) = ($parts, 1); die "IndexOutOfRange: index $_i\n" if $_i < 0 || $_i > $#$_a; $_a->[$_i] })) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
+        $_aval1 = ((((((0 >= 0 && 0 <= $#{$parts} ? $parts->[0] : die "IndexOutOfRange: index 0\n") + (1 >= 0 && 1 <= $#{$parts} ? $parts->[1] : die "IndexOutOfRange: index 1\n"))) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000);
         return 1;
         1;
     };
