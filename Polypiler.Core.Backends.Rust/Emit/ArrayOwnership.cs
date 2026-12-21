@@ -218,7 +218,8 @@ internal static class ArrayOwnership {
       switch (value) {
         case IrLocalRef reference:
           groups.Union(node, reference.Local);
-          if (!(node is IrLocal && current is IrDeclare or IrAssign && Moves.IsLast(function.Body, current, reference.Local)))
+          // A variable returned leaves the function with its array: two returned on two paths never hold one at once (#2517).
+          if (!(node is IrLocal && current is IrDeclare or IrAssign && Moves.IsLast(function.Body, current, reference.Local)) && !(node == _result && current is IrReturn))
             shared.Union(node, reference.Local);
           break;
         case IrNewArray:
@@ -253,8 +254,9 @@ internal static class ArrayOwnership {
           if (facts.TryGetValue(method.Method.Function, out var slot) && slot.CopiedResult)
             copies.Add(node);
           break;
-        case IrFieldLoad { Target: { Type.IsObject: true } or IrLocalRef { Type.IsStruct: true } } load when node is IrLocal alias:
-          // A variable that names a field's array, as `var s = this._s;`: it borrows the field's cell.
+        case IrFieldLoad { Target: { Type.IsObject: true } or IrLocalRef { Type.IsStruct: true } } load when node is IrLocal alias && !(current is IrAssign && load.Target.Type.IsObject):
+          // A variable that names a field's array, as `var s = this._s;`: it borrows the field's cell. One given it
+          // later, `ad = this._ad;` after `let ad = [];`, holds a copy as the choice of a field's array and another does (#2517).
           if (!result.FieldAliases.TryAdd(alias, load))
             problems.Add($"the variable '{alias.Name}' given the arrays of two fields");
           break;
@@ -417,11 +419,13 @@ internal static class ArrayOwnership {
         result.MutableParameters.Add(index);
     }
 
+    // A vector the function owns is written where it is shared: one moved on or returned before the writes is not (#2517).
+    var sharedWritten = written.Select(shared.Find).ToHashSet(ReferenceEqualityComparer.Instance);
     foreach (var local in function.Locals.Where(local => local.Type.IsArray)) {
       var root = groups.Find(local);
       var holder = !owned.Contains(root) && function.Parameters.Any(parameter => groups.Find(parameter) == root) ? ArrayHolder.Borrowed : ArrayHolder.Owned;
       result.Locals[local] = result.FieldAliases.ContainsKey(local) || holder == ArrayHolder.Owned && writtenRoots.Contains(root) && BorrowsLocal(function, local) ? ArrayHolder.Borrowed : holder;
-      if (writtenRoots.Contains(root))
+      if (writtenRoots.Contains(root) && (result.Locals[local] != ArrayHolder.Owned || sharedWritten.Contains(shared.Find(local))))
         result.MutableLocals.Add(local);
     }
 
