@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima;
@@ -15,11 +16,18 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 internal static class Bounds {
 
   /// <summary>Whether the store into an element of the array is proven inside it, or the array is not one the function makes.</summary>
-  public static bool Inside(FunctionModel model, Variable array, AssignmentExpression store) {
-    if (array.IsParameter || store.Left is not MemberExpression { Computed: true, Property: var index })
+  public static bool Inside(FunctionModel model, Variable array, AssignmentExpression store)
+    => array.IsParameter || Inside(model, [.. model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == array).Select(flow => flow.Node)], store,
+      measured => measured is Identifier name && model.Bindings.GetValueOrDefault(name) == array);
+
+  /// <summary>
+  /// Whether the store into an element of the array is proven inside it, given every value the array is made as - which for the
+  /// Array a field holds are the values every function of its class stores into the field (#2482) - and which expressions read it.
+  /// </summary>
+  public static bool Inside(FunctionModel model, List<Node> made, AssignmentExpression store, Func<Expression, bool> isArray) {
+    if (store.Left is not MemberExpression { Computed: true, Property: var index })
       return true;
 
-    var made = model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == array).Select(flow => flow.Node).ToList();
     if (made.Count == 0 || !made.TrueForAll(node => node is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } }))
       return true;
 
@@ -47,7 +55,7 @@ internal static class Bounds {
       if (update.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && loop is { Up: true, Start: NumericLiteral { Value: >= 0 } })
         return loop.Bound switch {
           NumericLiteral { Value: var limit } => least is { } bound && (loop.Inclusive ? limit < bound : limit <= bound),
-          MemberExpression { Computed: false, Object: Identifier measured, Property: Identifier { Name: "length" } } when !loop.Inclusive => model.Bindings.GetValueOrDefault(measured) == array,
+          MemberExpression { Computed: false, Object: var measured, Property: Identifier { Name: "length" } } when !loop.Inclusive => isArray(measured),
           Identifier size when !loop.Inclusive => named is not null && model.Bindings.GetValueOrDefault(size) == named,
           _ => false
         };

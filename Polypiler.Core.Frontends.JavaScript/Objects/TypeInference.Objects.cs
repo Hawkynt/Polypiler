@@ -59,6 +59,40 @@ internal sealed partial class TypeInference {
     return field;
   }
 
+  /// <summary>Every value a function of the file stores into a field, and the value of its declaration (#2482).</summary>
+  private readonly Dictionary<ClassField, HashSet<Node>> _made = new(ReferenceEqualityComparer.Instance);
+
+  private HashSet<Node> Made(ClassField field) {
+    if (!this._made.TryGetValue(field, out var made)) {
+      this._made[field] = made = new(ReferenceEqualityComparer.Instance);
+      if (field.Initializer is { } initializer)
+        made.Add(initializer);
+    }
+
+    return made;
+  }
+
+  /// <summary>
+  /// Whether a store into an element of the Array a field holds stays inside its length (#2482): proven as for an Array a function
+  /// makes, over every value the file stores into the field; the length a loop runs to is the field's own where it reads the field.
+  /// A field written past its length is a list, as a variable is. The length is the field's own only where the loop reads it of
+  /// the object the store writes: <c>this</c>, or the same variable. A field the file only ever makes with elements is filled in
+  /// place - a table <c>new Array(256)</c> whose entries a key schedule swaps - and stays an array where an index nothing bounds
+  /// writes it; a literal index past every length it is made with, or any write of a field once made empty, grows it.
+  /// </summary>
+  private bool Inside(FunctionModel model, ClassField field, AssignmentExpression store, MemberExpression held)
+    => (!this.Made(field).Any(Empty) && store.Left is MemberExpression { Property: not NumericLiteral })
+      || Bounds.Inside(model, [.. this.Made(field)], store, measured => measured is MemberExpression { Computed: false } read && Binder.KeyOf(read) == field.Key
+      && (read.Object, held.Object) switch {
+        (ThisExpression, ThisExpression) => true,
+        (Identifier reader, Identifier holder) => model.Bindings.GetValueOrDefault(reader) is Variable variable && model.Bindings.GetValueOrDefault(holder) == variable,
+        _ => false
+      });
+
+  /// <summary>Whether an expression makes an Array of no elements: <c>[]</c>, <c>new Array()</c> or <c>new Array(0)</c>.</summary>
+  private static bool Empty(Node made)
+    => made is ArrayExpression { Elements.Count: 0 } or NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] };
+
   private bool ApplyMember(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.FieldStore:
@@ -70,6 +104,9 @@ internal sealed partial class TypeInference {
         var value = Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store);
         if ((owner.Field(key) ?? Added(owner, key, store)) is { } field) {
           value = Fresh(field.Variable.Type, store.Right, value);
+          if (Binder.Compound(store.Operator) is null)
+            this.Made(field).Add(store.Right);
+
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source
             && this.Reach(source, value.Stored(), store.Right);
