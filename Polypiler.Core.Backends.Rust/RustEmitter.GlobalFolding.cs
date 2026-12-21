@@ -48,16 +48,22 @@ public static partial class RustEmitter {
     private static Dictionary<string, IrExpr> Folded(IrModule module) {
       var folded = new Dictionary<string, IrExpr>(StringComparer.Ordinal);
       var effects = IrEffectQuery.Of(module);
+      var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       var candidates = module.Globals.Where(global => global.Initializer is { } initializer && !IsFirstValue(initializer) && IsFoldable(global.Type)
-        && Unseen(module, effects.Expression(initializer))).ToList();
+        && (Unseen(module, effects.Expression(initializer)) || Confined(functions, initializer))).ToList();
       if (candidates.Count == 0)
         return folded;
 
-      // The globals up to the last one folded, as they start out: the module's initializer does not run.
-      var last = module.Globals.ToList().IndexOf(candidates[^1]);
+      // Every global, as functions may name any of them; the module's own initializer does not run. An
+      // initializer of a global only calls functions that touch no global (IrVerifier), so a later one
+      // changes an array folded only where it hands that array to a call: such an array is not folded.
+      var handed = module.Globals.SelectMany(global => global.Initializer is null ? [] : IrTree.Nodes(global.Initializer))
+        .OfType<IrCall>().SelectMany(call => call.Arguments).OfType<IrGlobalRef>().Select(reference => reference.Global.Name).ToHashSet(StringComparer.Ordinal);
+      candidates.RemoveAll(global => global.Type.IsArray && (handed.Contains(global.Name)
+        || module.Globals.Any(alias => alias.Initializer is IrGlobalRef { Global.Name: var aliased } && aliased == global.Name && handed.Contains(alias.Name))));
       var probes = candidates.Select((global, index) => new IrFunction("$first" + index.ToString(CultureInfo.InvariantCulture), true, global.Type, [], [],
         new IrBlock([new IrReturn(new IrGlobalRef(global))]))).ToList();
-      var probed = module with { Functions = [.. module.Functions, .. probes], Globals = [.. module.Globals.Take(last + 1)], Initializer = null };
+      var probed = module with { Functions = [.. module.Functions, .. probes], Initializer = null };
       if (IrVerifier.Verify(probed).Count > 0)
         return folded;
 
@@ -91,6 +97,86 @@ public static partial class RustEmitter {
 
       var read = effects.Reads.Where(place => place.Kind == IrPlaceKind.Global).Select(place => place.Name).ToHashSet(StringComparer.Ordinal);
       return module.Globals.Where(global => read.Contains(global.Name)).All(global => global.Type.IsNumeric || global.Type.Representation == IrType.Bool || global.Type.IsString);
+    }
+
+    /// <summary>
+    /// Whether an initializer the effect summary takes for the worst case - it fills an array or builds a
+    /// list, which the summary does not follow - is still seen by nothing but its value: it and every
+    /// function it calls write no field and no global, print nothing, run no host operation that is seen
+    /// or reaches the outside, and call nothing they do not name - no function value, no method of an
+    /// object, no constructor of the module. The arrays and lists of the globals it reads are never
+    /// written: no element of a type they hold is stored into an array or a list, so every one written
+    /// is one the initializer makes.
+    /// </summary>
+    private static bool Confined(Dictionary<string, IrFunction> functions, IrExpr initializer) {
+      var seen = new HashSet<string>(StringComparer.Ordinal);
+      var shared = new HashSet<IrType>();
+      var written = new HashSet<IrType>();
+      var pending = new Stack<IEnumerable<IrExpr>>();
+      pending.Push(IrTree.Nodes(initializer));
+      while (pending.Count > 0)
+        foreach (var node in pending.Pop()) {
+          switch (node) {
+            case IrGlobalRef { Global.Type: var type } when !Scalar(type):
+              if (!HeldTypes(type, shared))
+                return false;
+
+              break;
+            case IrInvoke or IrMethodCall or IrForeignCall or IrLambda or IrBoundMethod or IrSequence or IrCursor or IrAwait or IrAsync or IrLastError:
+            case IrNew { Type.ClassType.IsLibrary: false }:
+            case IrIntrinsic intrinsic when intrinsic.Type.IsPointer || IrStreams.Touches(intrinsic)
+              || intrinsic.Arguments.Any(argument => argument.Type.IsMemory || argument.Type.IsPointer):
+              return false;
+            case IrIntrinsic { Type.Representation: var representation } intrinsic when representation == IrType.Void:
+              written.UnionWith(intrinsic.Arguments.Select(argument => argument.Type.Element).OfType<IrType>());
+              break;
+            case IrStep { Target: IrArrayLoad stepped }:
+              written.Add(stepped.Array.Type.Element!);
+              break;
+            case IrCollection collection when IrCollections.Mutates(collection.Op):
+              written.UnionWith(collection.Arguments.Take(1).Select(argument => argument.Type.Element).OfType<IrType>());
+              break;
+            case IrHost operation when IrHostEffects.Of(operation) is var host && (host.HasObservableEvent || host.WritesAnything || host.ReadsEverything):
+              return false;
+            case IrBlockValue block when !Confined(block.Body, pending, written):
+              return false;
+            case IrCall call when seen.Add(call.Function) && !Confined(functions[call.Function].Body, pending, written):
+              return false;
+          }
+        }
+
+      return !written.Overlaps(shared);
+    }
+
+    /// <summary>Whether a type is a number, a truth value or a string, which nothing writes in place.</summary>
+    private static bool Scalar(IrType type) => type.IsNumeric || type.Representation == IrType.Bool || type.IsString;
+
+    /// <summary>Adds the types of the elements an array or a list holds, at every depth; false for anything else that holds values, an object.</summary>
+    private static bool HeldTypes(IrType type, HashSet<IrType> shared) {
+      if (Scalar(type))
+        return true;
+
+      if (type.Element is not { } element || !(type.IsArray || type.IsCollection))
+        return false;
+
+      shared.Add(element);
+      return HeldTypes(element, shared);
+    }
+
+    /// <summary>
+    /// Whether the statements of a block only compute: they assign variables and array elements and
+    /// branch and loop - a store through a reference is none of them, so a place lent to a call is never
+    /// written. Their expressions are queued for the walk, and the elements they store noted.
+    /// </summary>
+    private static bool Confined(IrBlock body, Stack<IEnumerable<IrExpr>> pending, HashSet<IrType> written) {
+      var statements = IrBodies.Statements(body).ToList();
+      if (!statements.All(statement => statement is IrBlock or IrDeclare or IrAssign or IrStore or IrExprStmt or IrIf or IrWhile or IrDoWhile or IrFor
+        or IrSwitch or IrReturn or IrBreak or IrContinue or IrForEachCollection or IrThrow))
+        return false;
+
+      written.UnionWith(statements.OfType<IrStore>().Select(store => store.Array.Type.Element).OfType<IrType>());
+      pending.Push(statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes));
+      return true;
     }
 
     /// <summary>A value of the interpreter as a constant of a type: a number, a truth value, an array of them as the list of its elements.</summary>
