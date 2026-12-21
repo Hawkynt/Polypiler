@@ -450,8 +450,9 @@ public static partial class PerlEmitter {
       return true;
     }
 
+    // A BigInt is held natively from -2^63 + 1 to 2^64 - 1 (_ply_bi_norm), which use integer would read as signed.
     private static bool NeedsMixed(IrType type)
-      => type.IsFloat || type.Representation == IrType.U64 || type.IsPointer || type.IsView || type.IsMemory
+      => type.IsFloat || type.Representation == IrType.U64 || type.IsBigInt || type.IsPointer || type.IsView || type.IsMemory
         || ((type.IsAsync || type.IsLazySequence) && NeedsMixed(type.Element!));
 
     private static bool IsArrayWritten(IrBlock body, IrLocal parameter) {

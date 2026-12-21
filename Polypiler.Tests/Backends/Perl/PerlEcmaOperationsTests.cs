@@ -397,7 +397,9 @@ public sealed class PerlEcmaOperationsTests {
       Function("toI8", IrType.I8, [a], new IrReturn(new IrConvert(IrType.I8, R(a), IrConversion.Wrap))),
       Function("toI8Trap", IrType.I8, [a], new IrReturn(new IrConvert(IrType.I8, R(a), IrConversion.Trap))),
       Function("toF64", IrType.F64, [a], new IrReturn(new IrConvert(IrType.F64, R(a), IrConversion.Wrap))),
-      Function("fromF64", IrType.BigInt, [d], new IrReturn(new IrConvert(IrType.BigInt, R(d), IrConversion.Trap)))
+      Function("fromF64", IrType.BigInt, [d], new IrReturn(new IrConvert(IrType.BigInt, R(d), IrConversion.Trap))),
+      Function("negative", IrType.Bool, [a], new IrReturn(Bin(IrBinaryOp.Less, R(a), new IrBigConst(0)))),
+      Function("same", IrType.Bool, [a, b], new IrReturn(Bin(IrBinaryOp.Equal, R(a), R(b))))
     ]);
     Assert.That(PerlEmitter.Check(module), Is.Empty);
     var source = Emit(module);
@@ -446,6 +448,10 @@ public sealed class PerlEcmaOperationsTests {
       big(Bigs::shl(1, 64), '18446744073709551616', 'a shift beyond');
       big(Bigs::shl(-1, 70), '-1180591620717411303424', 'a long shift');
       plain(Bigs::shr(-5, 1), '-3', 'a native shift right floors');
+      plain(Bigs::negative(18446744073709551615), '0', 'an unsigned integer beyond 2^63 is not negative');
+      plain(Bigs::negative(-1), '1', 'a negative number');
+      plain(Bigs::same(18446744073709551615, -1), '0', 'an unsigned integer is not its two complement');
+      plain(Bigs::same(9223372036854775808, 9223372036854775808), '1', 'equal unsigned integers');
       plain(Bigs::shr(-5, 80), '-1', 'a long shift right of a negative number');
       plain(Bigs::shr(5, 80), '0', 'a long shift right');
       plain(Bigs::div(-7, 2), '-3', 'a native division truncates');
@@ -690,6 +696,37 @@ public sealed class PerlEcmaOperationsTests {
     Assert.That(source, Does.Contain("die \"NullReference: null object\\n\" unless defined $_o; $_o->{key_size}"), "a variable may be");
     RunPerl(source, "Boxes", """
       die "total\n" unless Boxes::total() == 321;
+      """);
+  }
+
+  /// <summary>
+  /// The operands of an integer operation are computed before its <c>use integer</c>: a comparison of
+  /// unsigned 64-bit integers, a shift of one to the right and a comparison of floats read their values
+  /// as they are, not as signed integers.
+  /// </summary>
+  [Test]
+  public void IntegerOperations_ComputeUnsignedAndFloatOperandsOutsideUseInteger() {
+    var a = L("a", IrType.U64);
+    var b = L("b", IrType.U64);
+    var x = L("x", IrType.F64);
+    var y = L("y", IrType.F64);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Mixed", [
+      Function("carry", IrType.U64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a),
+        new IrConditional(Bin(IrBinaryOp.Less, R(b), R(a)), C(IrType.U64, 1), C(IrType.U64, 0))))),
+      Function("high", IrType.U64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.ShiftRight, R(a), I(32)), R(b)))),
+      Function("count", IrType.I32, [x, y, n], new IrReturn(Bin(IrBinaryOp.Add, R(n),
+        new IrConditional(Bin(IrBinaryOp.Less, R(x), R(y)), I(1), I(0)))))
+    ]);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("my ($_l, $_r) = ("));
+    RunPerl(source, "Mixed", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      is(Mixed::carry(18446744073709551614, 1), '18446744073709551615', 'an unsigned comparison beyond 2^63');
+      is(Mixed::carry(1, 18446744073709551614), '1', 'and the other way');
+      is(Mixed::high(18446744073709551615, 1), '4294967296', 'an unsigned shift to the right beyond 2^63');
+      is(Mixed::count(1.2, 1.7, 1), '2', 'a comparison of floats in the same integer');
+      is(Mixed::count(1.7, 1.2, 1), '1', 'and the other way');
       """);
   }
 
