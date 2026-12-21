@@ -1,7 +1,41 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
-<!-- status: planned -->
-> **Status: planned.** Not implemented yet — tracked in [#264](https://github.com/Hawkynt/Polypiler/issues/264). Once implemented it is switched off with `--disable-opt O0030`.
+<!-- status: implemented (prototype) -->
+> **Status: implemented (prototype), the expression trees.** `IrIntegralFloats` computes an integral `f64` expression tree converted to an integer or compared as integers, and the Python backend's legalization runs it ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)). Switched off with `--disable-opt O0030`, off at `--opt none`. The webs across locals, loops and parameters described below stay planned in [#264](https://github.com/Hawkynt/Polypiler/issues/264).
+
+## What runs today
+
+A conversion of an `f64` expression to an integer, or a comparison of two `f64` expressions, is
+computed with integers when it is an integral tree. Its leaves are integers of at most 32 bits made
+floats, or constants without a fraction. Its nodes are `+`, `-`, `*`, negation, and a remainder whose
+divisor interval excludes 0. Interval arithmetic must keep every value of the tree, partial results
+included, inside `±2^53`. Python computes the tree with its own integers, which need no mask; the IR
+function takes `i64` as well. The remainder of doubles has the sign of the dividend, as the IR's integer
+remainder does. The one thing integers lose is the sign of a zero, and it is never seen: the tree is
+only converted to an integer or compared. The conversion keeps its contract. A saturation whose value
+range always fits the type becomes a wrap; any other saturation stays a float's.
+
+```python
+# before: darkcrypt-iraqi's index j * 16 + col, where j and col are integers
+_ply_f2i_trap(float(j) * 16.0 + float(col), -2147483648, 2147483647)
+# after
+_ply_checked(j * 16 + col, -2147483648, 2147483647)
+```
+
+The tree is left as it is when:
+
+- a range reaches 2^53;
+- a constant has a fraction, or is infinite or NaN;
+- it contains a division;
+- a remainder's divisor may be 0;
+- a leaf is a 64-bit integer, an `f32` or an `f64` variable;
+- it is a leaf alone;
+- its result stays a float.
+
+`IrIntegralFloatsTests` compares the interpreter on the floats and on both integer forms over the
+edges of `i32` and `u32`. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
+5.3 s after. panama keeps its time: its index function takes an `f64` parameter, which is the web of
+#264.
 
 ## What it does
 

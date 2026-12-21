@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.Python.Printing;
 using Polypiler.Core.Backends.Python.Syntax;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Python;
@@ -39,6 +40,12 @@ public static partial class PythonEmitter {
   /// runs only where the source evaluates it (#2602).
   /// </summary>
   public const IrBlockValueForms BlockValueForms = IrBlockValueForms.Assignments | IrBlockValueForms.Lambda;
+
+  /// <summary>
+  /// O0030 as Python's legalization runs it (#264): the expressions of integral floats converted to an
+  /// integer or compared, computed with Python's integers (<see cref="IrIntegralFloats"/>).
+  /// </summary>
+  public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
 
   /// <summary>The code for a control construct that has no Python form.</summary>
   public const string ControlUnsupported = "PLY1858";
@@ -220,10 +227,15 @@ public static partial class PythonEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Python writes the same in both.</param>
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PythonProfile profile, FloatMode mode, PythonCapabilities? capabilities = null) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PythonProfile profile, FloatMode mode, PythonCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
+    // O0030 before the floats are legalized: integral float arithmetic as Python's integers, which need no mask.
+    passes ??= TargetPassOptions.Default;
+    if (passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(IntegralFloats.Id))
+      module = IrIntegralFloats.Lower(module, IrType.BigInt);
     var table = capabilities ?? PythonCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = PythonLibrary.Rewrite(profile, table);
