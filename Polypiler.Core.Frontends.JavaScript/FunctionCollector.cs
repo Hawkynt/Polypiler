@@ -406,6 +406,10 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     if (value is ArrayExpression { Elements.Count: > 0 } texts && texts.Elements.Select(item => item is null ? null : Text(item)).ToList() is var strings && !strings.Contains(null))
       return new ModuleConstant(name, JsType.ArrayOf(JsType.String, true), IrModuleConst.OfStrings(name, IrType.Array(IrType.String), [.. strings.Select(item => item!)]));
 
+    // A truth value, which a flag of the module is (#2533).
+    if (value is BooleanLiteral flag)
+      return new ModuleConstant(name, JsType.Boolean, new IrModuleConst(name, IrType.Bool, [flag.Value ? 1 : 0]));
+
     if (Literal(value) is { } scalar)
       // A BigInt beyond 64 bits is no constant of the IR: a global holds it.
       return scalar.Type.Ir is { IsBigInt: false } type ? new ModuleConstant(name, scalar.Type, new IrModuleConst(name, type, [Encode(scalar, type)!.Value])) : null;
