@@ -163,9 +163,16 @@ public sealed class KatRustApi {
   /// <param name="arguments">The number of parameters besides the object.</param>
   /// <returns>The function, or <see langword="null"/> where there is none of the name with that many parameters.</returns>
   public RsFunction? Function(string type, string name, int arguments) {
-    foreach (var owner in this.Lineage(type))
+    foreach (var owner in this.Lineage(type)) {
       if (this._functions.GetValueOrDefault(RustNames.Snake(owner, this.Edition) + "_" + name) is { } function && function.Parameters.Count == arguments + 1)
         return function;
+
+      // The type's Rust name drops the underscores of the class's name, ForkSkinny128256Instance of ForkSkinny128_256Instance,
+      // which the names of its functions keep: fork_skinny128_256_instance_set_fork_output.
+      var squeezed = (RustNames.Snake(owner, this.Edition) + "_" + name).Replace("_", "", StringComparison.Ordinal);
+      if (this._functions.Values.FirstOrDefault(candidate => candidate.Parameters.Count == arguments + 1 && candidate.Name.Replace("_", "", StringComparison.Ordinal) == squeezed) is { } spelled)
+        return spelled;
+    }
 
     return null;
   }

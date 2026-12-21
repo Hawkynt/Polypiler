@@ -403,6 +403,24 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Equivalence classes (#2549): the Rust name of a class drops the underscores of its JavaScript name,
+  /// <c>Fork128256</c> of <c>Fork128_256</c>, which the names of its functions keep; a function of the module is
+  /// found under either spelling, and still only with its number of parameters.
+  /// </summary>
+  [Test]
+  public void Api_FindsTheFunctionsOfAClassWhoseNameHadUnderscores() {
+    var api = Api(Framework.Replace("Rc<dyn Instance>", "Rc<Fork128256>", StringComparison.Ordinal) + """
+      pub struct Fork128256;
+
+      pub fn fork128_256_set_fork_output(this: &Fork128256, value: &[u16]) {}
+
+      """);
+    Assert.That(api.Function("Fork128256", "set_fork_output", 1)?.Name, Is.EqualTo("fork128_256_set_fork_output"));
+    Assert.That(api.Function("Fork128256", "set_fork_output", 2), Is.Null);
+    Assert.That(api.Function("Fork128256", "set_rounds", 1), Is.Null);
+  }
+
+  /// <summary>
   /// Equivalence classes (#2442): a property whose setter is a method of the instance's trait is set through it, as
   /// JavaScript calls the setter - even where a field of its name has an accessor; a setter that may throw fails the
   /// test where it does; a property with neither is set through its field.
