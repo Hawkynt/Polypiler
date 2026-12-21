@@ -60,14 +60,15 @@ public sealed class JavaScriptImportTests {
 
   /// <summary>
   /// Test design 14: the whole pinned file does not import, and says so once for every function it
-  /// refuses; the list is the one the unit tests hold the importer to.
+  /// refuses; the list is the one the unit tests hold the importer to, but for the names that are no
+  /// function to export by name - a constructor function is a class - which a whole file never exports.
   /// </summary>
   [Test]
   public void WholeCipherFile_IsRefusedFunctionByFunction() {
     var (exitCode, output) = Toolchain.RunPolypiler(this._directory, "translate", JavaScriptFixture.OpCodesPath, "--from", "javascript", "--to", "javascript", "--output", "out");
     var expected = JavaScriptFixture.OpCodesExpectation()
       .Select(line => line.Status)
-      .Where(status => status != JavaScriptFixture.Imported)
+      .Where(status => status != JavaScriptFixture.Imported && !status.Contains("PLY1104", StringComparison.Ordinal))
       .Distinct();
     var reported = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
       .Where(line => line.Contains("OpCodes.js(", StringComparison.Ordinal))
