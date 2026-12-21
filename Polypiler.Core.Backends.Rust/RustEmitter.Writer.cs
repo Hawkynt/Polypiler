@@ -69,6 +69,14 @@ public static partial class RustEmitter {
       this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
       this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
       this.Ownership(module);
+      // The variables of fields read as the fields change what holds arrays: the facts of the arrays are found again.
+      if (this.ReborrowedFieldAliases(module) is var reborrowed && !ReferenceEquals(reborrowed, module)) {
+        module = reborrowed;
+        this._module = module;
+        this._arrays = Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Of(module);
+        this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
+        this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
+      }
       this.ConfirmGenericClasses();
       this.ClosedEnums(module);
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);

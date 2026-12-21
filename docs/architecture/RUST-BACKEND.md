@@ -120,7 +120,7 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | `new T(..)`, a constructor | `Name::new(..) -> Rc<Self>`: `Rc::new(Self::default())` (`Rc::new(Self)` without fields), then the constructor's body, `init`, on it |
 | a method, a property accessor | a method of the `impl`: `&self`, or `self: &Rc<Self>` where it passes the object on - a closure that captures the object owns `Rc::clone(self)`; called `o.next()` |
 | a field of an object | `o.count.get()`, `o.count.set(v)`; `o.name.borrow().clone()`; `*o.next.borrow_mut() = v` after the value is bound; an array field `o.items.borrow()[i]`, `o.items.borrow_mut()[i] = v` (index and value bound first) |
-| a variable that names a field's array, `var s = this._s;` | the field's cell borrowed for as long as the variable lives, `let mut s = self.s.borrow_mut();` where the function writes through it, `self.s.borrow()` where it only reads; indexed, measured and iterated through the guard, passed on as `&mut s[..]`; only where nothing in the function touches the field after it - no other read or write, no call that may reach the field (a fixed point over the calls), no other array given to the variable - since a second borrow would panic where .NET runs on |
+| a variable that names a field's array, `var s = this._s;` | the field's cell borrowed for as long as the variable lives, `let mut s = self.s.borrow_mut();` where the function writes through it, `self.s.borrow()` where it only reads; indexed, measured and iterated through the guard, passed on as `&mut s[..]`; only where nothing in the function touches the field after it - no other read or write, no call that may reach the field (a fixed point over the calls), no other array given to the variable - since a second borrow would panic where .NET runs on. Where the function does touch the field otherwise but never gives it another array, itself or through what it calls (#2478), the variable - or an operand the IR binds to the field - is the field, its cell borrowed where each use stands: `self.s.borrow_mut()[0] = 1;` |
 | a reference that may be null | `Option<Rc<Name>>` where the nullness analysis cannot rule null out; a member through it `ply_non_null(&o)`, which panics with `NullReference` |
 | `ReferenceEquals`, `==` of a record, `is null` | `Rc::ptr_eq(&a, &b)` (the addresses `a.as_ref().map(Rc::as_ptr)` where one may be null); `a == b` of the derived `PartialEq`; `o.is_none()`, `false` of a reference that never is null |
 | an interface, a class something derives from | a trait, its values `Rc<dyn Trait>`; see [Objects](#objects) |
@@ -589,8 +589,8 @@ and its own array, a view made on the stack, an optional value of a type that
 is no value, an array that may be null and is written (`an array that may be null and is written`) or
 is a borrowed result, a collection in the order of insertion (JavaScript's `Map` and `Set`), a map or a set of
 objects or with floating-point keys, a collection changed in a loop over it, a collection only variables hold
-held by two of them or passed on where no variable holds it, an array a shared list holds written in place, a variable that names a field's array where the function touches the field otherwise while it
-lives or gives the array away whole, a function value that takes or gives more than values, other function values, arrays and shared lists,
+held by two of them or passed on where no variable holds it, an array a shared list holds written in place, a variable that names a field's array where the function touches the field otherwise and gives it
+another array while it lives, or gives the array away whole, a function value that takes or gives more than values, other function values, arrays and shared lists,
 one that writes the array it is given, two function values
 compared with each other, an array a closure captures that is
 written, or a variable other than a value that is assigned, collections (`Collection`), `using`, a global
