@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Polypiler.Core.Backends.Python.Passes;
 using Polypiler.Core.Backends.Python.Syntax;
 using Polypiler.Core.IR;
@@ -147,8 +148,17 @@ public static partial class PythonEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
+      // A comment of the first two lines that reads coding: or coding= declares the encoding of the file
+      // (PEP 263), which the module range-coding would: a space keeps it a comment.
+      for (var index = 0; index < System.Math.Min(2, header.Count); ++index)
+        header[index] = EncodingDeclaration().Replace(header[index], "coding $1");
+
       return new PyModule(header, [.. imports, .. body]);
     }
+
+    /// <summary>What makes a comment of the first two lines an encoding declaration (PEP 263).</summary>
+    [GeneratedRegex("coding([:=])", RegexOptions.CultureInvariant)]
+    private static partial Regex EncodingDeclaration();
 
     /// <summary>The names of the public types of the module, which <c>__all__</c> lists with its public functions.</summary>
     private IEnumerable<string> PublicTypes(IrModule module) => module.Types.Where(declaration => declaration switch {
