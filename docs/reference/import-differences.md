@@ -156,6 +156,15 @@ records two caveats:
 | `vbnet-invariant-culture` | fixed to the invariant culture | `CStr`, `ToString` and `&` of a number write it as the invariant culture does, where .NET writes it in the culture of the thread (`2,5` under de-DE) |
 | `vbnet-nothing-string` | `Nothing` is the empty string | a `String` that holds `Nothing` holds `""`: concatenation, `=`, `Len` and `Select Case` treat both alike in Visual Basic, `.Length` throws a `NullReferenceException` for `Nothing` and gives 0 for `""`; `s Is Nothing` is refused |
 
+## Kotlin: when the properties of an object are initialized
+
+Kotlin initializes an `object` and a companion when it is first used, and the properties of the file
+when its class is first used. A property whose initializer is not static - it creates an object,
+calls a method, reads a field or needs statements before its value (#2579) - is assigned by the
+module's initializer instead, in source order, when the module is loaded. What it computes is the
+same; only a side effect of such an initializer - a write of another object's property, an exception
+it throws - happens at load rather than at the first use. MediaDroyd's initializers have none.
+
 ## Oracle differences
 
 These calls differ because the original runtime does something its own specification does not say,

@@ -148,7 +148,10 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
 
-    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors], this._constants) { Globals = this._globals, Types = this._types };
+    var initializer = this.ModuleInitializer();
+    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors, .. initializer is null ? [] : (IrFunction[])[initializer]], this._constants) {
+      Globals = this._globals, Types = this._types, Initializer = initializer?.Name
+    };
   }
 
   /// <summary>Runs a step of the lowering, a refusal reported where it stands.</summary>
@@ -202,22 +205,22 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     var isPrivate = property.Modifiers.Contains("private");
     this.BeginFunction(null);
+    // The locals of every property the module's initializer computes share its function.
+    this._localNames.UnionWith(this._initializationLocals.Select(local => local.Name));
     this._container = container;
     var value = this.Expression(property.Initializer, type);
     type ??= value.Type;
     value = this.Coerce(value, type, property.Initializer);
     var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
       : this._reserved.GetValueOrDefault(property) ?? this.TakeName(property.Name);
-    if (container.Type is null && !property.Mutable && this.ConstantOf(irName, type, value) is { } constant) {
+    var initialized = this.NeedsInitializer(value);
+    if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value) is { } constant) {
       this._constants.Add(constant);
       container.Properties[property.Name] = new Property(type, constant, null, false) { IsPrivate = isPrivate };
       return;
     }
 
-    if (this._pending.Count > 0)
-      throw Refuse(KotlinFrontend.Function, property, $"the initializer of the property '{property.Name}' needs statements");
-
-    var global = new IrGlobal(irName, type, value);
+    var global = initialized ? this.InitializedGlobal(irName, type, value, property) : new IrGlobal(irName, type, value);
     this._globals.Add(global);
     container.StaticFields.Add(global);
     container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };

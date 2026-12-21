@@ -203,7 +203,6 @@ public sealed class KotlinFrontendTests {
   }
 
   [TestCase("fun f(a: IntArray) { a.size = 3 }", "PLY1610")]
-  [TestCase("val A = IntArray(2) { it }", "PLY1630")]
   [TestCase("fun f(a: Int): Int { val x = if (a > 0) { } else { 2 }; return x }", "PLY1610")]
   [TestCase("fun f(a: Int): Int = when { a > 0 -> 1 }", "PLY1610")]
   [TestCase("fun f(a: Int): Int { val x: String; x = when (a) { 1 -> \"a\" else -> 2 }; return 0 }", "PLY1601")]

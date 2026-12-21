@@ -132,6 +132,35 @@ public static partial class CSharpEmitter {
       }
     }
 
+    /// <summary>The globals the initializer of the module assigns or copies into.</summary>
+    private HashSet<IrGlobal> InitializedGlobals {
+      get {
+        if (this._initializedGlobals is not null)
+          return this._initializedGlobals;
+
+        var found = new HashSet<IrGlobal>(ReferenceEqualityComparer.Instance);
+        void Visit(IrStmt statement) {
+          if (statement is IrGlobalAssign assignment)
+            found.Add(assignment.Global);
+
+          foreach (var reference in IrTree.Nodes(statement).OfType<IrGlobalRef>())
+            found.Add(reference.Global);
+
+          foreach (var block in IrTree.Blocks(statement))
+            foreach (var inner in block.Statements)
+              Visit(inner);
+        }
+
+        if (this._module.Initializer is { } name && this._module.Functions.FirstOrDefault(function => function.Name == name) is { } initializer)
+          foreach (var statement in initializer.Body.Statements)
+            Visit(statement);
+
+        return this._initializedGlobals = found;
+      }
+    }
+
+    private HashSet<IrGlobal>? _initializedGlobals;
+
     /// <summary>The C# name of a method or of the property of an accessor.</summary>
     private string MethodName(IrMethod method, IrClassType owner)
       => this.MemberNames(owner)[method.Kind == IrMethodKind.Method ? method : owner.PropertyOf(method)!];
@@ -152,6 +181,12 @@ public static partial class CSharpEmitter {
       var members = new List<CsMember>();
       foreach (var global in type.StaticFields)
         members.Add(this.Global(global) with { Modifiers = ["public", "static"], Name = names[global] });
+
+      // A static field the initializer of the module assigns has its value once the module's class is initialized,
+      // which a use of this class alone does not cause: its static constructor causes it (#2579).
+      if (type.StaticFields.Any(this.InitializedGlobals.Contains))
+        members.Add(new CsConstructor(["static"], name, [], new CsBlock([new CsExpressionStatement(new CsInvocation(new CsName("global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor"),
+          [new CsMemberAccess(new CsTypeOf(new CsType(this._class)), "TypeHandle")]))])));
 
       var positional = type.IsRecord && this.Has(CSharpFeature.Record) && this._table.HasApi("IsExternalInit", this._profile) ? this.Positional(type, functions) : null;
       foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.AutoProperties) && !this.WriteOnly(field)))
