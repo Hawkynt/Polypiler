@@ -822,8 +822,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
     // A method called on an object is one of the class of the object, which only the types say.
     if (builtin is null && this.Callee(call.Callee) is null && call.Callee is MemberExpression { Computed: false } invoked && KeyOf(invoked) is not null
-        && this.ClassNamed(invoked.Object) is null)
-    {
+        && this.ClassNamed(invoked.Object) is null) {
       for (var index = 0; index < call.Arguments.Count; ++index)
         model.Flows.Add(new Flow(FlowKind.MethodArgument, call.Arguments[index], null, null, index, call));
 
