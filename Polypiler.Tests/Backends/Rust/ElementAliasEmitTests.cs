@@ -121,13 +121,55 @@ public sealed class ElementAliasEmitTests {
     Assert.That(Emitted(source), Does.Contain("let row_at: i32 = k;"));
   }
 
+  /// <summary>A row whose list is given while it lives to a function that only reads it (#2563); before, it was refused.</summary>
   [Test]
-  public void ARowWhoseListIsPassedOnWhileItLives_IsRefused()
-    => Assert.That(Problems("""
+  public void ARowWhoseListIsPassedToAReaderWhileItLives_IsWrittenInPlace()
+    => Assert.That(Emitted("""
       /** @param {uint8[][]} rows @returns {number} */
       function first(rows) { return rows[0][0]; }
       /** @param {number} n @returns {number} */
       export function f(n) { /** @type {uint8[][]} */ const t = [new Uint8Array(4), new Uint8Array(4)]; const row = t[1]; row[2] = first(t); row[3] = n; return t[1][3]; }
-      """), Has.Some.Contain("given a field's array or another one, and written"));
+      """), Does.Contain("first(&t)"));
+
+  /// <summary>A row of a local list named while the list is given to methods that only read it, also through another call (#2563).</summary>
+  private const string Reader = """
+    class C {
+      /** @param {uint32[][]} t @param {number} i @returns {number} */
+      deep(t, i) { DEEP }
+      /** @param {uint32[][]} t @param {uint32[]} lr */
+      mix(t, lr) { lr[0] = (lr[0] + t[0][0] + this.deep(t, 1)) >>> 0; }
+      /** @param {number} n @returns {number} */
+      run(n) {
+        /** @type {uint32[][]} */
+        const t = [new Uint32Array([n, 2]), new Uint32Array([3, 4])];
+        /** @type {uint32[]} */
+        const lr = new Uint32Array(2);
+        for (let s = 0; s < 2; s++) {
+          const row = t[s];
+          for (let j = 0; j < 2; j++) {
+            this.mix(t, lr);
+            row[j] = lr[0];
+          }
+        }
+        return t[0][0] + t[1][1];
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { return new C().run(n); }
+    """;
+
+  [TestCase("return t.length + t[i][1];", TestName = "ARowOfAListGivenToAReader_IsWrittenInPlace")]
+  [TestCase("return i > 0 ? this.deep(t, i - 1) : t[0][1];", TestName = "ARowOfAListGivenToARecursiveReader_IsWrittenInPlace")]
+  public void ARowOfAListGivenToAReader_IsWrittenInPlace(string deep) {
+    var text = Emitted(Reader.Replace("DEEP", deep, System.StringComparison.Ordinal));
+    Assert.That(text, Does.Contain("self.mix(&t, &mut lr);"));
+    Assert.That(text, Does.Contain("let at = ply_list_index(s, t.len());\n                    t[at][j as usize] = t5;"));
+  }
+
+  [TestCase("t[i][1] = 0; return t[i][0];", TestName = "ARowOfAListGivenToAWriter_IsRefused")]
+  [TestCase("t[i][1]++; return t[i][0];", TestName = "ARowOfAListGivenToAStepper_IsRefused")]
+  [TestCase("const r = t[i]; return r[0];", TestName = "ARowOfAListGivenToAFunctionNamingARow_IsRefused")]
+  public void ARowOfAListGivenToAFunctionThatMayWriteIt_IsRefused(string deep)
+    => Assert.That(Problems(Reader.Replace("DEEP", deep, System.StringComparison.Ordinal)), Is.Not.Empty);
 
 }

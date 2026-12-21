@@ -63,4 +63,40 @@ public sealed class RustElementAliasTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
+  /// <summary>A row of a local list written while the list is given to methods that only read it (#2563).</summary>
+  private const string Reader = """
+    class C {
+      /** @param {uint32[][]} t @param {number} i @returns {number} */
+      deep(t, i) { return t.length + t[i][1]; }
+      /** @param {uint32[][]} t @param {uint32[]} lr */
+      mix(t, lr) { lr[0] = (lr[0] + t[0][0] + this.deep(t, 1)) >>> 0; }
+      /** @param {number} n @returns {number} */
+      run(n) {
+        /** @type {uint32[][]} */
+        const t = [new Uint32Array([n, 2]), new Uint32Array([3, 4])];
+        /** @type {uint32[]} */
+        const lr = new Uint32Array(2);
+        for (let s = 0; s < 2; s++) {
+          const row = t[s];
+          for (let j = 0; j < 2; j++) {
+            this.mix(t, lr);
+            row[j] = lr[0];
+          }
+        }
+        return t[0][0] + t[1][1];
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { return new C().run(n); }
+    """;
+
+  [Test]
+  public async Task ARowOfAListGivenToAReader_RunsAsTheInterpreterDoes() {
+    var module = JavaScriptFrontend.Import("reader.mjs", Reader).Module!;
+    PrototypeCall[] calls = [new("f", [1.0]), new("f", [7.0])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "53", "83" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+  }
+
 }

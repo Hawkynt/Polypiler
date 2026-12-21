@@ -178,9 +178,9 @@ public static partial class RustEmitter {
           IrFieldLoad load => calls.Any(node => node is not IrCall call || this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)),
           _ => false
         };
-        // The list named there only where an element of it is read or counted.
+        // The list named there only where an element of it is read or counted, or, a variable's, given to a function that only reads it (#2563).
         var readOnly = nodes.Where(node => node.Equals(list)).All(node => nodes.Any(parent => parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read
-          && ReferenceEquals(read.Arguments[0], node)));
+          && ReferenceEquals(read.Arguments[0], node) || list is IrLocalRef && this.ReadOnlyArgument(parent, node, [])));
         if (!Stable(list) || Touched(list) || !readOnly)
           continue;
         if (Stable(index)) {
@@ -190,6 +190,49 @@ public static partial class RustEmitter {
           var position = new IrLocal(local.Name + "At", index.Type);
           yield return (local, element with { Arguments = [list, new IrLocalRef(position)] }, new IrDeclare(position, index));
         }
+      }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="parent"/> is a call of a function of the module, or a direct call of a method, that is given
+    /// <paramref name="argument"/>, a list of arrays, and only reads it: the parameter named only to count the list or to read an
+    /// element of one of its arrays, or handed on to a call that only reads it (#2563).
+    /// </summary>
+    private bool ReadOnlyArgument(IrExpr parent, IrExpr argument, HashSet<(string, int)> visiting) {
+      var (name, index) = parent switch {
+        IrCall call => (call.Function, IndexOf(call.Arguments, argument)),
+        IrMethodCall { Kind: IrMethodCallKind.Direct } method when IndexOf(method.Arguments, argument) is >= 0 and var at => (method.Method.Function, at + 1),
+        _ => (null, -1)
+      };
+      if (name is null || index < 0)
+        return false;
+      if (!visiting.Add((name, index)))
+        return true;
+
+      var callee = this._module.Functions.FirstOrDefault(function => function.Name == name);
+      if (callee is null || index >= callee.Parameters.Count || !callee.Parameters[index].Type.IsList)
+        return false;
+
+      var parameter = callee.Parameters[index];
+      var nodes = IrTree.Nodes(callee.Body).ToList();
+      if (ArrayOwnership.Statements(callee.Body).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, parameter))
+          || nodes.Any(node => node is IrBind bind && ReferenceEquals(bind.Local, parameter) || node is IrLambda))
+        return false;
+
+      var stores = ArrayOwnership.Statements(callee.Body).OfType<IrStore>().Select(store => store.Array).ToList();
+      var steps = nodes.OfType<IrStep>().Select(step => step.Target).ToList();
+      bool ReadElement(IrExpr row) => nodes.Any(node => node is IrArrayLoad load && ReferenceEquals(load.Array, row) && !steps.Any(step => ReferenceEquals(step, load)))
+        && !stores.Any(array => ReferenceEquals(array, row));
+      return nodes.Where(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, parameter)).All(reference => nodes.Any(node =>
+        node is IrCollection { Op: IrCollectionOp.ListCount } count && ReferenceEquals(count.Arguments[0], reference)
+        || node is IrCollection { Op: IrCollectionOp.ListGet } get && ReferenceEquals(get.Arguments[0], reference) && ReadElement(get)
+        || node is IrExpr expression && this.ReadOnlyArgument(expression, reference, visiting)));
+
+      static int IndexOf(IReadOnlyList<IrExpr> arguments, IrExpr argument) {
+        for (var at = 0; at < arguments.Count; ++at)
+          if (ReferenceEquals(arguments[at], argument))
+            return at;
+        return -1;
       }
     }
 
