@@ -83,3 +83,31 @@ fun shared(a: Int): Int {
     n[1] = Point(a and 0xf, 5)
     return base[1] * 1000 + m[0][0] + (n[0]?.x ?: 50) + (n[1]?.x ?: 0)
 }
+
+// Array properties of a class without a declared type (#2578): sized by the companion's constants
+// and filled by the class's own methods, which are declared after the fields.
+class Meter(private val channels: Int) {
+    private val history = Array(HISTORY) { Field.UNDETERMINED }
+    private val weights = DoubleArray(channels) { weightOf(it) }
+    private val rows = arrayOfNulls<IntArray>(ROWS)
+    private val grid = Array(channels) { IntArray(ROWS) { it * channels } }
+
+    private fun weightOf(channel: Int): Double = if (channel < 3) 1.0 else 1.41
+
+    fun score(): Int {
+        history[1] = Field.BOTTOM
+        rows[channels % ROWS] = intArrayOf(channels)
+        var s = 0
+        for (f in history) s = s * 3 + f.ordinal
+        for (w in weights) s += (w * 100).toInt()
+        for (r in rows) s += r?.size ?: 0
+        return s + grid[channels - 1][ROWS - 1]
+    }
+
+    companion object {
+        private const val HISTORY = 4
+        const val ROWS = 3
+    }
+}
+
+fun meter(a: Int): Int = Meter((a and 7) + 1).score()

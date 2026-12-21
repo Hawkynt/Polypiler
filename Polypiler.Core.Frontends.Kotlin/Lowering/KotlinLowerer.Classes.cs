@@ -510,6 +510,9 @@ internal sealed partial class KotlinLowerer {
   /// lowered for its type alone in the scope of the constructor, where the plain parameters are visible.
   /// </summary>
   private IrType InitializerType(Container container, KClass type, KProperty property) {
+    if (this.ConstructedType(property.Initializer!) is { } constructed)
+      return constructed;
+
     this.BeginFunction(null);
     this._container = container;
     this._this = this.NewLocal("this", IrType.Object(container.Type!), declare: false);
@@ -517,9 +520,28 @@ internal sealed partial class KotlinLowerer {
       foreach (var parameter in type.Constructor ?? [])
         this.Scope.Add(parameter.Name, new Variable(this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false), false));
 
-      return this.Expression(property.Initializer!, null).Type;
+      // Array(n) { … }: the type of the elements alone, so that the length may be a constant declared later.
+      return property.Initializer is KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { } elements, TypeArguments.Count: 0 }
+        ? this.Arrayed(this.InitializedType(elements), property.Initializer)
+        : this.Expression(property.Initializer!, null).Type;
     }));
   }
+
+  /// <summary>
+  /// The type of an array a property's initializer constructs, read from the call alone - <c>IntArray(n)</c>,
+  /// <c>Array(n) { IntArray(m) }</c>, <c>arrayOfNulls&lt;T&gt;(n)</c> - so that the length and the elements may
+  /// use the companion's constants and the class's methods, which are declared after the fields (#2578);
+  /// <see langword="null"/> where the initializer has to be lowered for its type.
+  /// </summary>
+  private IrType? ConstructedType(KExpression initializer) => initializer switch {
+    KCall { Callee: KName { Name: var name }, Arguments.Count: 1 } when name.EndsWith("Array", StringComparison.Ordinal) && name != "Array" && Scalar(name[..^5]) is not null
+      => this.TypeOf(new KTypeRef(name, [], false) { At = initializer.At }),
+    KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: not null, TypeArguments: [var element] } => this.Arrayed(this.TypeOf(element), initializer),
+    KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { Body: [.., KExpressionStatement { Expression: var last }] } } when this.ConstructedType(last) is { } element
+      => this.Arrayed(element, initializer),
+    KCall { Callee: KName { Name: "arrayOfNulls" }, Arguments.Count: 1, Trailing: null, TypeArguments: [var element] } => this.Arrayed(this.TypeOf(element with { Nullable = true }), initializer),
+    _ => null
+  };
 
   private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null) {
     if (container.Members.ContainsKey(name))
