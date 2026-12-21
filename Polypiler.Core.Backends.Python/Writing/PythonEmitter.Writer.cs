@@ -195,23 +195,41 @@ public static partial class PythonEmitter {
     }
 
     /// <summary>
-    /// The Python name of every function. Public functions keep their snake_case name, which two of
-    /// them may not share (<see cref="NameCollision"/>); a private one takes the next free name.
+    /// The Python name of every function. Public functions keep their snake_case name; where two of them
+    /// would share it (fFunc and FFunc), each keeps the name of the source, which Python tells apart, and
+    /// only where those are no identifiers either is the module refused (<see cref="NameCollision"/>). A
+    /// private function takes the next free name.
     /// </summary>
     private void NameFunctions(IrModule module) {
-      foreach (var group in module.Functions.Where(function => function.IsPublic).GroupBy(function => PythonNaming.Function(function.Name, true), StringComparer.Ordinal)) {
+      var exports = module.Functions.Where(function => function.IsPublic).GroupBy(function => PythonNaming.Function(function.Name, true), StringComparer.Ordinal).ToList();
+      foreach (var group in exports) {
         var first = group.First();
-        if (group.Key.Length == 0)
+        if (group.Key.Length == 0) {
           this.Refuse(NameCollisionDescriptor, $"export '{first.Name}' has no valid Python name");
-        else if (group.Skip(1).FirstOrDefault() is { } second)
+          var placeholder = this.Take("_function");
+          foreach (var function in group)
+            this._functions[function.Name] = placeholder;
+
+          continue;
+        }
+
+        if (group.Skip(1).FirstOrDefault() is not { } second) {
+          this._functions[first.Name] = group.Key;
+          this._moduleNames.Add(group.Key);
+          continue;
+        }
+
+        var verbatim = group.Select(function => PythonNaming.Usable(function.Name)).ToList();
+        if (!verbatim.All(PythonNaming.IsIdentifier)) {
           this.Refuse(NameCollisionDescriptor, $"exports '{first.Name}' and '{second.Name}' both map to the Python name '{group.Key}'");
+          verbatim = [.. group.Select(_ => group.Key)];
+        }
 
         // A refused name still names the function, so that the rest of the module can be checked.
-        var name = group.Key.Length == 0 ? this.Take("_function") : group.Key;
-        foreach (var function in group)
+        foreach (var (function, name) in group.Zip(verbatim)) {
           this._functions[function.Name] = name;
-
-        this._moduleNames.Add(name);
+          this._moduleNames.Add(name);
+        }
       }
 
       foreach (var function in module.Functions.Where(function => !function.IsPublic)) {
