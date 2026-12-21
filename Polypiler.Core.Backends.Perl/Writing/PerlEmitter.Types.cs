@@ -183,6 +183,7 @@ public static partial class PerlEmitter {
         IrCollectionOp.ListFromArray => $"[@{{{Deref(args[0])}}}]",
         IrCollectionOp.ListCopyToArray => $"[@{{{Deref(args[0])}}}]",
         IrCollectionOp.ListCount => $"scalar(@{{{Deref(args[0])}}})",
+        IrCollectionOp.ListGet when IsPlain(args[0]) && IsPlain(args[1]) => CheckedElement(args[0], args[1], "ContractViolation"),
         IrCollectionOp.ListGet => $"do {{ my ($_l, $_i) = ({args[0]}, {args[1]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] }}",
         IrCollectionOp.ListSet => $"do {{ my ($_l, $_i, $_v) = ({args[0]}, {args[1]}, {args[2]}); die \"ContractViolation: index $_i\\n\" if $_i < 0 || $_i > $#$_l; $_l->[$_i] = $_v; }}",
         IrCollectionOp.ListAdd => $"push(@{{{Deref(args[0])}}}, {args[1]})",

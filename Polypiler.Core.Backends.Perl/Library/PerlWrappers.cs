@@ -6,14 +6,16 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Perl;
 
 /// <summary>
-/// The functions of a module that only wrap an operator - <c>return a &amp; b;</c> - and their calls
-/// replaced by the operator itself, as a call of a perl sub costs more than the operator and hides the
-/// expression it stands in from the emitter (a product of 64-bit words masked to 64 bits). A wrapper
-/// returns one expression of its parameters, each read once and in their order, built only of
-/// constants and the operators of the arbitrary-precision integer that cannot trap - the bitwise
-/// ones, the sum, the difference and the product - which perl computes alike under <c>use integer</c>
-/// and without it. Its arguments are then evaluated as the call evaluates them, once each and in the
-/// same order.
+/// The functions of a module that only wrap operators - <c>return (a + b) &gt;&gt;&gt; 0;</c> - and their
+/// calls replaced by the operators themselves, as a call of a perl sub costs more than the operators
+/// and hides the expression it stands in from the emitter (a product of 64-bit words masked to 64
+/// bits). A wrapper returns one expression of its parameters, each read once and in their order,
+/// built only of constants and of operators that cannot trap: the wrapping arithmetic, the bitwise
+/// operators and the shifts of integers, the wrapping conversions between them, and the bitwise
+/// operators, the sum, the difference and the product of the arbitrary-precision integer. Its
+/// arguments are then evaluated as the call evaluates them, once each and in the same order; the
+/// emitter writes the operators for the function they now stand in, under its <c>use integer</c> or
+/// without.
 /// </summary>
 internal sealed class PerlWrappers {
 
@@ -54,8 +56,10 @@ internal sealed class PerlWrappers {
   }
 
   private static bool Pure(IrExpr node) => node switch {
-    IrLocalRef or IrBigConst => true,
-    IrBinary { Op: IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } binary => binary.Type.IsBigInt,
+    IrLocalRef or IrBigConst or IrConst => true,
+    IrBinary { Op: IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } binary => binary.Type.IsInteger || binary.Type.IsBigInt,
+    IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical } binary => binary.Type.IsInteger,
+    IrConvert { Contract: IrConversion.Wrap } convert => convert.Type.IsInteger && convert.Operand.Type.IsInteger,
     _ => false
   };
 
