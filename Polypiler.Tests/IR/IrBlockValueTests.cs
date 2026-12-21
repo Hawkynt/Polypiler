@@ -219,6 +219,93 @@ public sealed class IrBlockValueTests {
     Assert.That(IrInterpreter.Call(lowered, "F", [true]), Is.EqualTo(IrInterpreter.Call(module, "F", [true])));
   }
 
+  /// <summary>The body of <c>u = 0; while (u &lt; 3) u = u + 1;</c> with the value <c>u</c>, which no form but the lambda writes as an expression.</summary>
+  private static IrBlockValue Counted(IrLocal u)
+    => new(new IrBlock([new IrAssign(u, I(0)), new IrWhile(new IrBinary(IrBinaryOp.Less, R(u), I(3)), new IrBlock([new IrAssign(u, Add(R(u), I(1)))]))]), R(u));
+
+  /// <summary>#2445: a store whose array a variable holds and whose index is a constant runs the loop of its value in front of it, without a lambda.</summary>
+  [Test]
+  public void BlockValue_AfterAnUnchangedVariableAndAConstant_RunsInFrontOfTheStatement() {
+    var u = new IrLocal("u", IrType.I32);
+    var a = new IrLocal("a", IrType.Array(IrType.I32));
+    var module = Module([u, a], new IrDeclare(u, I(0)), new IrDeclare(a, new IrNewArray(IrType.Array(IrType.I32), I(2))), new IrStore(R(a), I(1), Counted(u)), new IrAssign(Y, new IrArrayLoad(R(a), I(1))));
+    var lowered = Lowered(module, 503, 503);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Is.Empty);
+    Assert.That(IrBlockValues.Lower(module, IrBlockValueForms.None).Functions.Any(IrBlockValues.Holds), Is.False);
+  }
+
+  /// <summary>#2445: an operand the body writes, or one that computes, keeps the block value where it stands, and the value is the one of the source.</summary>
+  [Test]
+  public void BlockValue_AfterAVariableItsBodyWrites_OrAComputedOperand_StaysWhereItIs() {
+    var u = new IrLocal("u", IrType.I32);
+    var a = new IrLocal("a", IrType.Array(IrType.I32));
+    var b = new IrLocal("b", IrType.Array(IrType.I32));
+    // a[0] = (a = b, 7): the store goes into the array a held before.
+    var swap = new IrBlockValue(new IrBlock([new IrAssign(a, R(b))]), I(7));
+    var written = Module([a, b, u], new IrDeclare(a, new IrNewArray(IrType.Array(IrType.I32), I(1))), new IrDeclare(b, new IrNewArray(IrType.Array(IrType.I32), I(1))),
+      new IrDeclare(u, I(0)), new IrStore(R(a), I(0), swap), new IrAssign(Y, new IrArrayLoad(R(b), I(0))));
+    var lowered = Lowered(written, 500, 500);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+    var computed = Module([u, a], new IrDeclare(u, I(0)), new IrDeclare(a, new IrNewArray(IrType.Array(IrType.I32), I(2))), new IrStore(R(a), Add(I(0), I(1)), Counted(u)), new IrAssign(Y, new IrArrayLoad(R(a), I(1))));
+    Assert.That(IrTree.Nodes(F(Lowered(computed, 503, 503)).Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+  }
+
+  /// <summary>
+  /// #2445: the arguments of a construction before one whose block value runs in front of the statement are
+  /// evaluated first, into temporaries, unless a constant or a variable the body does not write: the array
+  /// is { x, x + 0, 7, (x = 9, the loop) } with the values x had before.
+  /// </summary>
+  [Test]
+  public void BlockValue_InALaterArgument_RunsInFront_AfterTheArgumentsBeforeIt() {
+    var u = new IrLocal("u", IrType.I32);
+    var a = new IrLocal("a", IrType.Array(IrType.I32));
+    var counted = Counted(u);
+    var body = new IrBlockValue(new IrBlock([new IrAssign(X, I(9)), .. counted.Body.Statements]), counted.Value);
+    IrExpr At(int index) => new IrArrayLoad(R(a), I(index));
+    var array = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.I32), [R(X), Add(R(X), I(0)), I(7), body]);
+    var module = Module([u, a], new IrDeclare(u, I(0)), new IrDeclare(a, array),
+      new IrAssign(Y, Add(Add(new IrBinary(IrBinaryOp.Multiply, At(0), I(1000)), new IrBinary(IrBinaryOp.Multiply, At(1), I(100))), Add(new IrBinary(IrBinaryOp.Multiply, At(2), I(10)), At(3)))));
+    var lowered = Lowered(module, 900 + 5573, 900 + 5573);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Is.Empty);
+    Assert.That(F(lowered).Locals.Select(local => local.Name), Is.SupersetOf(new[] { "$spill0", "$spill1" }).And.Not.Contains("$spill2"));
+  }
+
+  /// <summary>#2445: an argument passed by reference before the block value is no value to hold: the block value stays where it is.</summary>
+  [Test]
+  public void BlockValue_AfterAnArgumentPassedByReference_StaysWhereItIs() {
+    var p = new IrLocal("p", IrType.I32) { Mode = IrLocalMode.Ref };
+    var q = new IrLocal("q", IrType.I32);
+    var g = new IrFunction("G", false, IrType.I32, [p, q], [], new IrBlock([new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, new IrRefLoad(p), I(10)), R(q)))]));
+    var u = new IrLocal("u", IrType.I32);
+    var f = new IrFunction("F", true, IrType.I32, [Flag], [X, Y, u], new IrBlock([
+      new IrDeclare(X, I(5)), new IrDeclare(u, I(0)),
+      new IrDeclare(Y, new IrCall("G", IrType.I32, [new IrRef(R(X)), Counted(u)])),
+      new IrReturn(R(Y))
+    ]));
+    var module = new IrModule("M", [g, f]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var lowered = IrBlockValues.Lower(module, IrBlockValueForms.Lambda);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    Assert.That(IrTree.Nodes(lowered.Functions[1].Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+    Assert.That(IrInterpreter.Call(lowered, "F", [true]), Is.EqualTo(53));
+  }
+
+  /// <summary>#2444: the assignments form writes a block value of declarations, assignments and expressions; one with a loop is refused.</summary>
+  [Test]
+  public void AssignmentsForm_WritesABodyOfAssignments_AndRefusesALoop() {
+    Assert.That(IrBlockValues.IsAssignments(PostIncrement()), Is.True);
+    Assert.That(IrBlockValues.IsAssignments(new IrBlockValue(new IrBlock([new IrBlock([new IrDeclare(T, null), new IrExprStmt(R(X))])]), R(T))), Is.True);
+    Assert.That(IrBlockValues.IsAssignments(Counted(T)), Is.False);
+    Assert.That(() => IrBlockValues.IsAssignments(null!), Throws.ArgumentNullException);
+    var step = Module([T], new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, PostIncrement(), I(2))), new IrBlock([new IrAssign(Y, I(1))]), null));
+    var lowered = IrBlockValues.Lower(step, IrBlockValueForms.Assignments);
+    Assert.That(lowered.Functions.Any(IrBlockValues.Holds), Is.True, "the form keeps the block value for the target");
+    Assert.That(IrBlockValues.Refusals(lowered, "python", IrBlockValueForms.Assignments), Is.Empty);
+    Assert.That(IrBlockValues.Refusals(lowered, "python", IrBlockValueForms.None), Has.Count.EqualTo(1));
+    var loop = Module([T], new IrDeclare(T, I(0)), new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, Counted(T), I(2))), new IrBlock([new IrAssign(Y, I(1))]), null));
+    Assert.That(IrBlockValues.Refusals(IrBlockValues.Lower(loop, IrBlockValueForms.Assignments), "python", IrBlockValueForms.Assignments).Single().Code, Is.EqualTo(IrBlockValues.Code));
+  }
+
   /// <summary>The variables a function's block values read or write, whatever statement of the body writes them.</summary>
   [Test]
   public void Named_TheVariablesOfTheBlockValues_AndNoOthers() {

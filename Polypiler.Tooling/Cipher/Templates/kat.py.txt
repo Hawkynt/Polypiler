@@ -1,0 +1,246 @@
+# The known-answer tests of one Cipher algorithm file, run on its translation to Python: written by
+# polypiler-tooling cipher kat beside the translated modules. Every vector of kats.json is one test.
+# The algorithm comes from the registry of the translation, the instance from its create_instance;
+# the vector's steps set its properties and call its methods by their Python names, as node did, and
+# what feed and result give must be exactly the recorded bytes. Each outcome is one JSON line of
+# results.jsonl, written as soon as the vector is done.
+import importlib
+import inspect
+import json
+import math
+import os
+import sys
+import traceback
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SOURCES = os.path.join(HERE, "src")
+
+
+class KatFailure(Exception):
+    pass
+
+
+def load():
+    """Imports every module of the translation; the first one that fails stops the run."""
+    sys.path.insert(0, SOURCES)
+    modules = []
+    for name in sorted(os.listdir(SOURCES)):
+        if name.endswith(".py"):
+            modules.append(importlib.import_module(name[:-3]))
+    return modules
+
+
+def registered(modules, name):
+    """The registered algorithm of a name: an element of a list of a module whose 'name' is it."""
+    for module in modules:
+        for value in list(vars(module).values()):
+            if not isinstance(value, (list, tuple)):
+                continue
+            for item in value:
+                if item is not None and not isinstance(item, (int, float, str, bytes, list, tuple, dict)) and getattr(item, "name", None) == name:
+                    return item
+    raise KatFailure("the translation registers no algorithm named '" + name + "'")
+
+
+def property_of(owner, name):
+    """
+    The property the name stands for, of the most derived class that has one: the name itself, or the
+    name with the number the backend puts behind it where a field of a base class has the name already
+    (the field of IHashFunctionInstance outputSize, the accessor outputSize of ShakeInstance); None for an
+    attribute. JavaScript, like C#, sets the accessor there.
+    """
+    for cls in type(owner).__mro__:
+        member = cls.__dict__.get(name)
+        if isinstance(member, property):
+            return name, member
+        for key, member in sorted(cls.__dict__.items()):
+            if isinstance(member, property) and key.startswith(name + "_") and key[len(name) + 1:].isdigit():
+                return key, member
+    return name, None
+
+
+def parameters(function):
+    try:
+        return [parameter.annotation if parameter.annotation is not inspect.Parameter.empty else None
+                for parameter in inspect.signature(function, eval_str=False).parameters.values()]
+    except (TypeError, ValueError):
+        return []
+
+
+def text_of(annotation):
+    """An annotation as text, without an optional '| None' or 'Optional[...]'."""
+    if annotation is None:
+        return None
+    text = annotation if isinstance(annotation, str) else getattr(annotation, "__name__", str(annotation))
+    text = text.replace(" ", "")
+    if text.startswith("Optional[") and text.endswith("]"):
+        text = text[len("Optional["):-1]
+    for none in ("|None", "None|"):
+        text = text.replace(none, "")
+    return text
+
+
+def element_of(text):
+    for prefix in ("list[", "List[", "tuple[", "Iterable["):
+        if text is not None and text.startswith(prefix) and text.endswith("]"):
+            inner = text[len(prefix):-1]
+            return inner[:-len(",...")] if inner.endswith(",...") else inner
+    return None
+
+
+def number(value, text):
+    if text == "float":
+        return float(value)
+    if text in ("int", "bool") or (text is None and float(value).is_integer()):
+        if not float(value).is_integer():
+            raise KatFailure("the number " + repr(value) + " is given where the translation takes an integer")
+        return bool(value) if text == "bool" else int(value)
+    return float(value)
+
+
+def raw_number(item):
+    if isinstance(item, str):
+        return float(item.replace("Infinity", "inf"))
+    return item
+
+
+def value(recorded, annotation):
+    """A recorded value as the type an annotation of the translation states."""
+    text = text_of(annotation)
+    kind = recorded.get("t")
+    if kind in ("null", "undefined"):
+        return None
+    if kind == "bool":
+        return bool(recorded["v"])
+    if kind == "string":
+        return recorded["v"]
+    if kind == "number":
+        return number(raw_number(recorded["v"]), text)
+    if kind == "bigint":
+        big = int(recorded["v"])
+        return float(big) if text == "float" else big
+    if kind == "bytes":
+        items = list(bytes.fromhex(recorded["v"]))
+        return sequence(items, text, "int")
+    if kind == "typed":
+        return sequence([raw_number(item) for item in recorded["v"]], text, None)
+    if kind == "array":
+        return sequence(recorded["v"], text, None)
+    raise KatFailure("a recorded value of the kind '" + str(kind) + "' cannot be given to the translation")
+
+
+def sequence(items, text, natural):
+    if text == "bytes":
+        return bytes(int(item) for item in items)
+    if text == "bytearray":
+        return bytearray(int(item) for item in items)
+    element = element_of(text)
+    kind = element or natural
+    if kind in ("int", None) and all(type(item) is int for item in items):
+        # Whole numbers where integers are taken, a megabyte of input among them: as they are.
+        values = list(items)
+    else:
+        values = [value(item, element) if isinstance(item, dict) else number(item, kind) for item in items]
+    return tuple(values) if text is not None and text.startswith("tuple[") else values
+
+
+def python_value_of_attribute(current, recorded):
+    """A value for an attribute without an annotation: the type of what it holds now."""
+    if isinstance(current, bool):
+        return value(recorded, "bool")
+    if isinstance(current, float):
+        return value(recorded, "float")
+    if isinstance(current, int):
+        return value(recorded, "int")
+    if isinstance(current, (bytes, bytearray)):
+        return value(recorded, type(current).__name__)
+    return value(recorded, None)
+
+
+def set_property(instance, name, recorded):
+    name, member = property_of(instance, name)
+    if member is not None:
+        if member.fset is None:
+            raise KatFailure("the translation of " + type(instance).__name__ + " has no setter of '" + name + "'")
+        annotations = parameters(member.fset)
+        setattr(instance, name, value(recorded, annotations[1] if len(annotations) > 1 else None))
+        return
+    if not hasattr(instance, name):
+        raise KatFailure("the translation of " + type(instance).__name__ + " has no property '" + name + "' to set")
+    setattr(instance, name, python_value_of_attribute(getattr(instance, name), recorded))
+
+
+def call(target, name, arguments):
+    method = getattr(target, name, None)
+    if method is None or not callable(method):
+        raise KatFailure("the translation of " + type(target).__name__ + " has no method '" + name + "' of " + str(len(arguments)) + " arguments")
+    annotations = parameters(method)
+    given = [value(argument, annotations[index] if index < len(annotations) else None) for index, argument in enumerate(arguments)]
+    return method(*given)
+
+
+def as_bytes(result):
+    if result is None or isinstance(result, (str, int, float)):
+        raise KatFailure("result gave " + ("nothing" if result is None else type(result).__name__) + ", not a sequence of bytes")
+    data = []
+    for item in result:
+        if isinstance(item, bool) or not isinstance(item, (int, float)) or item != math.floor(item) or item < 0 or item > 255:
+            raise KatFailure("result gave " + repr(item) + " at " + str(len(data)) + ", which is no byte")
+        data.append(int(item))
+    return data
+
+
+def compare(result, expected):
+    length = min(len(result), len(expected))
+    for index in range(length):
+        if result[index] != expected[index]:
+            raise KatFailure("first differing byte at %d: expected 0x%02x, got 0x%02x (%d bytes expected, %d given)" % (index, expected[index], result[index], len(expected), len(result)))
+    if len(result) != len(expected):
+        raise KatFailure("first differing byte at %d: expected %d bytes, got %d" % (length, len(expected), len(result)))
+
+
+def check(modules, vector):
+    algorithm = registered(modules, vector["algorithm"])
+    instance = call(algorithm, "create_instance", [vector["inverse"]])
+    if instance is None:
+        raise KatFailure("create_instance gave no instance")
+    for step in vector["steps"]:
+        if step["call"]:
+            call(instance, step["name"], step["values"])
+        else:
+            set_property(instance, step["name"], step["values"][0])
+    call(instance, "feed", [vector["input"]])
+    compare(as_bytes(call(instance, "result", [])), list(bytes.fromhex(vector["answer"])))
+
+
+def described(error):
+    """An exception of the translation: its type, its message and the line of the translation it came from, not that of a helper."""
+    frames = [frame for frame in traceback.extract_tb(error.__traceback__) if os.path.dirname(os.path.abspath(frame.filename)) == SOURCES]
+    # A helper of the translation says less than the line that called it.
+    frames = [frame for frame in frames if not frame.name.startswith("_ply_")] or frames
+    where = " (" + os.path.basename(frames[-1].filename) + ":" + str(frames[-1].lineno) + ")" if frames else ""
+    return type(error).__name__ + ": " + str(error).split("\n")[0] + where
+
+
+def main():
+    sys.setrecursionlimit(20000)
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
+    with open(os.path.join(HERE, "kats.json"), encoding="utf-8") as stream:
+        vectors = json.load(stream)
+    modules = load()
+    with open(os.path.join(HERE, "results.jsonl"), "w", encoding="utf-8") as results:
+        for index, vector in enumerate(vectors):
+            try:
+                check(modules, vector)
+                outcome = {"index": index, "passed": True, "message": ""}
+            except KatFailure as failure:
+                outcome = {"index": index, "passed": False, "message": str(failure)}
+            except Exception as error:
+                outcome = {"index": index, "passed": False, "message": "the translation threw " + described(error)}
+            results.write(json.dumps(outcome) + "\n")
+            results.flush()
+
+
+if __name__ == "__main__":
+    main()

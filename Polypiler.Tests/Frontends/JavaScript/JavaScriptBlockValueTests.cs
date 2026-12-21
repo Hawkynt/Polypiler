@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -64,12 +65,37 @@ public sealed class JavaScriptBlockValueTests {
     Assert.That(IrBlockValues.Holds(comma), Is.False);
   }
 
-  /// <summary>Python has no form yet for a step that runs only sometimes: its legalization takes out the one that runs first and leaves the others, which translate refuses by name.</summary>
+  /// <summary>Python legalization takes out the step that runs first and leaves the others, which Python writes as assignment expressions (#2444); a target without the form refuses them.</summary>
   [Test]
-  public void PythonLegalization_TakesOutTheStepThatRunsFirst_AndLeavesTheOthers() {
+  public void PythonLegalization_TakesOutTheStepThatRunsFirst_AndLeavesTheOthersToTheAssignmentsForm() {
     var legalized = PythonEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, PythonProfile.Default, FloatMode.Accurate);
     Assert.That(legalized.Functions.Where(IrBlockValues.Holds).Select(function => function.Name), Is.EquivalentTo(new[] { "drain", "inCall" }));
-    Assert.That(IrBlockValues.Refusals(legalized, "python").Select(problem => problem.Code), Is.All.EqualTo("PLY0102"));
+    Assert.That(IrBlockValues.Refusals(legalized, "python", PythonEmitter.BlockValueForms), Is.Empty);
+    Assert.That(IrBlockValues.Refusals(legalized, "go").Select(problem => problem.Code), Is.All.EqualTo("PLY0102"));
+  }
+
+  /// <summary>The Python the command writes computes what node computes of the source (#2444).</summary>
+  [Test, Category("EndToEnd")]
+  public void TheCommand_WritesPython_ThatComputesWhatNodeComputes() {
+    var (exitCode, _, error, work) = Translate(Source, "--to", "python");
+    try {
+      Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error);
+      var list = string.Join(", ", _calls.Select(call => $"(\"{call.Function}\", {call.Argument.ToString(System.Globalization.CultureInfo.InvariantCulture)})"));
+      File.WriteAllText(Path.Combine(work, "out", "run.py"), $$"""
+        import bv
+        for name, argument in [{{list}}]:
+            print(repr(getattr(bv, {"andStep": "and_step", "inCall": "in_call"}.get(name, name))(argument)))
+        """);
+      var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3", ["-B", "run.py"]) { WorkingDirectory = Path.Combine(work, "out"), RedirectStandardOutput = true, RedirectStandardError = true };
+      using var process = Process.Start(start)!;
+      var output = process.StandardOutput.ReadToEnd();
+      var problem = process.StandardError.ReadToEnd();
+      process.WaitForExit();
+      Assert.That(process.ExitCode, Is.Zero, problem);
+      Assert.That(output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), Is.EqualTo(_calls.Select(call => call.Expected.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))));
+    } finally {
+      Directory.Delete(work, true);
+    }
   }
 
   /// <summary>The JavaScript written from the module computes what node computes of the source.</summary>
@@ -119,14 +145,14 @@ public sealed class JavaScriptBlockValueTests {
     }
   }
 
-  /// <summary>Python has no form for a step that runs only sometimes: the command names the function and the target, and writes nothing; a step that runs first translates.</summary>
+  /// <summary>Go has no form for a step that runs only sometimes: the command names the function and the target, and writes nothing; a step that runs first translates.</summary>
   [Test]
-  public void TheCommand_RefusesAStepPythonHasNoFormFor_ByName() {
-    var (exitCode, _, error, work) = Translate(Source, "--to", "python");
+  public void TheCommand_RefusesAStepATargetHasNoFormFor_ByName() {
+    var (exitCode, _, error, work) = Translate(Source, "--to", "go");
     Directory.Delete(work, true);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.UnsupportedConstruct));
-    Assert.That(error, Does.Contain("PLY0102: 'drain': python has no form yet"));
-    var (written, _, message, again) = Translate("export function comma(a) { let x = 0; const y = (x = a + 1, x * 3); return y + x; }\n", "--to", "python");
+    Assert.That(error, Does.Contain("PLY0102: 'drain': go has no form yet"));
+    var (written, _, message, again) = Translate("export function comma(a) { let x = 0; const y = (x = a + 1, x * 3); return y + x; }\n", "--to", "go");
     Directory.Delete(again, true);
     Assert.That(written, Is.EqualTo((int)ExitCode.Success), message);
   }

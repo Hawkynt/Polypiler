@@ -29,7 +29,7 @@ public enum KatStage {
 }
 
 /// <summary>What one target made of one file.</summary>
-/// <param name="Target">The target, <c>csharp</c> or <c>rust</c>.</param>
+/// <param name="Target">The target, <c>csharp</c>, <c>rust</c> or <c>python</c>.</param>
 /// <param name="Stage">How far it got.</param>
 /// <param name="Reason">The first diagnostic of a refusal, the first error of a build, why nothing ran; <see langword="null"/> after a run.</param>
 /// <param name="Passed">The vectors that passed.</param>
@@ -61,10 +61,14 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>Rust, edition 2024.</summary>
   public static KatTarget Rust { get; } = new("rust", "rust", null);
 
+  /// <summary>Python 3.14, the version the toolchain lock pins.</summary>
+  public static KatTarget Python { get; } = new("python", "python", "py3.14");
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
-    [Rust.Name] = Rust
+    [Rust.Name] = Rust,
+    [Python.Name] = Python
   };
 
 }
@@ -127,6 +131,7 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
     return target.Language switch {
       "csharp" => this.RunCSharp(folder, target, checkable),
       "rust" => this.RunRust(folder, target, checkable),
+      "python" => this.RunPython(folder, target, checkable),
       _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
   }
