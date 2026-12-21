@@ -114,6 +114,11 @@ public static partial class RustEmitter {
         && this._arrayFacts.MutableParameters.Contains(function.Parameters.ToList().IndexOf(parameter))))
         statements.Add(new RsLet(this._locals[parameter], true, null, new RsPath(this._locals[parameter])));
 
+      // A collection the function takes to give back, changed in it: `let mut s = s;`.
+      foreach (var index in this._movedCollections.GetValueOrDefault(function.Name) ?? [])
+        if (this._changedCollections.GetValueOrDefault(function.Name)?.Contains(index) == true && !this._reassigned.Contains(function.Parameters[index]))
+          statements.Add(new RsLet(this._locals[function.Parameters[index]], true, null, new RsPath(this._locals[function.Parameters[index]])));
+
       foreach (var parameter in function.Parameters.Where(this._shared.Contains))
         statements.Add(this.SharedDeclaration(parameter, new RsPath(this._locals[parameter]) { Type = parameter.Type }));
       statements.AddRange(this.NestedFunctions());
