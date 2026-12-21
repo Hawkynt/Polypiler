@@ -985,7 +985,7 @@ internal sealed partial class Lowering {
       // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
       // for elements no array holds - arrays, objects, collections - the null reference (#2341).
       if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
-        return type.Element!.IsNumeric || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
+        return type.Element!.IsNumeric || type.Element == IrType.Bool || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
           ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
           : type.Element.IsNullable ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
           : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");
