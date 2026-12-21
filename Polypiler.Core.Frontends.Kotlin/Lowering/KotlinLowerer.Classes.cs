@@ -41,6 +41,9 @@ internal sealed partial class KotlinLowerer {
 
     public Dictionary<string, InstanceProperty> Members { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The properties without an initializer that an <c>init</c> block assigns, which its constructor stores once.</summary>
+    public HashSet<string> AssignedInInit { get; } = new(StringComparer.Ordinal);
+
     public Dictionary<string, Container> Nested { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The static members and the bodies declared into the container, in source order: its own and its companion's.</summary>
@@ -439,8 +442,12 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      if (property.Initializer is null)
-        throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
+      if (property.Initializer is null) {
+        if (property.Type is null || !AssignsInInit(type, property.Name))
+          throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
+
+        container.AssignedInInit.Add(property.Name);
+      }
 
       var fieldType = property.Type is { } explicitType ? this.TypeOf(explicitType) : this.InitializerType(container, type, property);
       this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property, property.Modifiers);
@@ -932,10 +939,28 @@ internal sealed partial class KotlinLowerer {
       : property.Constant is { } constant ? new IrConstRef(constant) : new IrGlobalRef(property.Global!);
   }
 
-  /// <summary>The place a property of an instance is: its type and the statement that stores a value into it.</summary>
+  /// <summary>
+  /// Whether an <c>init</c> block of a class assigns a property, <c>x = …</c> or <c>this.x = …</c>,
+  /// which makes one without an initializer a field its constructor stores; that every path assigns
+  /// it once before it is read, kotlinc has checked.
+  /// </summary>
+  private static bool AssignsInInit(KClass type, string name)
+    => type.Members.OfType<KInit>().Any(init => KotlinAstWalker.Descendants(init.Body).Any(pair => pair.Node is KAssignment { Operator: "=" } assignment
+      && assignment.Target switch {
+        KName target => target.Name == name,
+        KMember { Receiver: KName { Name: "this" } } member => member.Name == name,
+        _ => false
+      }));
+
+  /// <summary>
+  /// The place a property of an instance is: its type and the statement that stores a value into it;
+  /// a <c>val</c> an <c>init</c> block assigns is a place in the body of its class's constructor.
+  /// </summary>
   private (IrType Type, Func<IrExpr, IrStmt> Store) MemberPlace(InstanceProperty member, IrExpr target, KNode at) {
     this.CheckAccess(member.Private, member.Owner, member.Name, at);
-    if (!member.Mutable || member.Field is null)
+    var initializing = this._function is { Kind: Callable.Constructor } constructor && ReferenceEquals(constructor.Owner, member.Owner)
+      && member.Owner.AssignedInInit.Contains(member.Name) && member.Field is not null;
+    if (!initializing && (!member.Mutable || member.Field is null))
       throw Refuse(KotlinFrontend.Function, at, $"'{member.Name}' is a val and cannot be reassigned");
 
     this.CheckAccess(member.PrivateSetter, member.Owner, member.Name + "'s setter", at);
