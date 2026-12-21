@@ -176,6 +176,9 @@ public static partial class RustEmitter {
           foreach (var task in all.Arguments)
             into.Add(new RsExpressionStatement(this.AwaitCall((IrCall)task)));
           return false;
+        case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError, Arguments: [{ Type.IsString: true }] } host }:
+          this.HostWrite(host, into);
+          return false;
         case IrExprStmt expression: {
           var written = this.Expression(expression.Expression);
           // A call that propagates inside a try body, its value unused: the error alone, if let Err(error) = f(x) { break 't0 error; }.
@@ -304,15 +307,19 @@ public static partial class RustEmitter {
       if (local.Type.IsCollection)
         return new RsAssign(place, "=", this.CollectionValue(value));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
-        return new RsAssign(place, op + "=", this.Operand(this.Expression(binary.Right), 2));
+        return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
       if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
-        return new RsAssign(place, bitwise + "=", this.Operand(this.Expression(swapped.Left), 2));
+        return new RsAssign(place, bitwise + "=", this.CompoundOperand(this.Expression(swapped.Left)));
 
       return new RsAssign(place, "=", this.Expression(value));
     }
 
-    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>.</summary>
+    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>; none of a <c>bigint</c>, whose operators are helpers.</summary>
+    /// <summary>The operand of a compound assignment: a choice or a block as it is, which needs no parentheses there (rustc's <c>unused_parens</c>), anything else as precedence asks.</summary>
+    private RsExpression CompoundOperand(RsExpression operand) => operand is RsIf or RsMatch or RsBlockExpression ? operand : this.Operand(operand, 2);
+
     private static string? Compound(IrBinary binary) => binary.Op switch {
+      _ when binary.Type.IsBigInt => null,
       IrBinaryOp.And => "&",
       IrBinaryOp.Or => "|",
       IrBinaryOp.Xor => "^",

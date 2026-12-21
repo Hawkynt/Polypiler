@@ -116,8 +116,15 @@ public static partial class RustEmitter {
       // The array of a plain struct or of a struct value is borrowed from the struct itself, no cell between them.
       return load.Target.Type.IsStruct ? new RsReference(mutable, this.Place(load, mutable)) { Type = alias.Type }
         : this.IsPlain(load.Target.Type) ? new RsReference(mutable, this.FieldArray(load, mutable)) { Type = alias.Type }
+        // A field that may hold null: the guard of its Option, which every use of the variable tests.
+        : this.IsOptionGuard(alias) ? new RsMethodCall(this.FieldCell(load.Target, load.Field), mutable ? "borrow_mut" : "borrow", []) { Type = alias.Type }
         : this.FieldArray(load, mutable);
     }
+
+    /// <summary>Whether a variable holds the guard of a field's <c>Option</c>: it names the array of a field of an object that may be null.</summary>
+    private bool IsOptionGuard(IrLocal alias)
+      => this._arrayFacts.FieldAliases.TryGetValue(alias, out var load) && load.Target.Type.IsObject && !this.IsPlain(load.Target.Type)
+        && this._arrayNulls.MayBeNull(load.Field) && this.IsNullableArray(alias);
 
     /// <summary>An alias of a field array as a slice, <c>&amp;s[..]</c> or <c>&amp;mut s[..]</c>, which its guard derefs to.</summary>
     private RsExpression FieldAliasSlice(IrLocal alias, bool mutable)

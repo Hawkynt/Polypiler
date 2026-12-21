@@ -1,6 +1,7 @@
 # The known-answer tests of one Cipher algorithm file, run on its translation to Perl: written by
 # polypiler-tooling cipher kat beside the translated modules. Every vector of kats.json is one test.
-# The algorithm comes from the registry of the translation, the instance from its create_instance;
+# The algorithm comes from the registry of the translation, the instance from its create_instance - as does an
+# instance a step is given, the block cipher of a mode;
 # the vector's steps set its properties and call its methods by their Perl names, as node did, and
 # what feed and result give must be exactly the recorded bytes. Each outcome is one JSON line of
 # results.jsonl, written as soon as the vector is done.
@@ -24,6 +25,9 @@ sub new { my ($class, $message) = @_; return bless { message => $message }, $cla
 package main;
 
 sub failure { die KatFailure->new($_[0]); }
+
+# The packages of the translation, in which an instance a value names is registered.
+our @PACKAGES;
 
 # Loads every module of the translation; the first one that fails stops the run.
 sub load {
@@ -109,7 +113,30 @@ sub value {
     return [map { hex } unpack('(A2)*', $recorded->{v})] if $kind eq 'bytes';
     return [map { raw_number($_) + 0 } @{$recorded->{v}}] if $kind eq 'typed';
     return [map { ref($_) eq 'HASH' ? value($_) : raw_number($_) + 0 } @{$recorded->{v}}] if $kind eq 'array';
+    return instance($recorded) if $kind eq 'instance';
     failure("a recorded value of the kind '$kind' cannot be given to the translation");
+}
+
+# An instance of a registered algorithm - the block cipher of a mode - made as node made it: by its
+# algorithm's create_instance, then set and called as the recorded steps say.
+sub instance {
+    my ($recorded) = @_;
+    my $made = call(registered(\@PACKAGES, $recorded->{algorithm}), 'create_instance', { t => 'bool', v => $recorded->{inverse} ? 1 : 0 });
+    failure('create_instance gave no instance') unless Scalar::Util::blessed($made);
+    configure($made, $recorded->{steps});
+    return $made;
+}
+
+# The steps that configure an instance: a call of a method, or a property set through its setter or hash key.
+sub configure {
+    my ($instance, $steps) = @_;
+    for my $step (@$steps) {
+        if ($step->{call}) {
+            call($instance, $step->{method}, @{$step->{values}});
+        } else {
+            set_property($instance, $step->{setter}, $step->{key}, $step->{values}[0]);
+        }
+    }
 }
 
 sub call {
@@ -159,13 +186,7 @@ sub check {
     my $algorithm = registered($packages, $vector->{algorithm});
     my $instance = call($algorithm, 'create_instance', $vector->{inverse});
     failure('create_instance gave no instance') unless Scalar::Util::blessed($instance);
-    for my $step (@{$vector->{steps}}) {
-        if ($step->{call}) {
-            call($instance, $step->{method}, @{$step->{values}});
-        } else {
-            set_property($instance, $step->{setter}, $step->{key}, $step->{values}[0]);
-        }
-    }
+    configure($instance, $vector->{steps});
     call($instance, 'feed', $vector->{input});
     compare(as_bytes(call($instance, 'result')), [map { hex } unpack('(A2)*', $vector->{answer})]);
 }
@@ -187,6 +208,7 @@ sub main {
     my $vectors = $json->decode(do { local $/; <$in> });
     close $in;
     my @packages = load();
+    @PACKAGES = @packages;
     open my $out, '>:raw', File::Spec->catfile($here, 'results.jsonl') or die "results.jsonl: $!\n";
     my $previous = select($out);
     $| = 1;
