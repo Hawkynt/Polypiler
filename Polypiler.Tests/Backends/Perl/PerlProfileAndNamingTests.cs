@@ -128,6 +128,15 @@ public sealed class PerlProfileAndNamingTests {
   }
 
   [Test]
+  public void Local_AnotherObjectOfANamedVariable_TakesItsName() {
+    var x = L("x", IrType.I32);
+    var copy = L("x", IrType.I32);
+    var perl = Emit(new IrModule("M", [Function("Same", IrType.I32, [x], new IrReturn(R(copy)))]));
+    Assert.That(perl, Does.Contain("return $x_;"));
+    Assert.That(perl, Does.Not.Contain("$x_2"));
+  }
+
+  [Test]
   public void FileName_AndFunctionNames_WorkAndDetectCollisions() {
     var mod = new IrModule("Hawkynt.Checksums.Adler32", [
       Function("Compute", IrType.I32, [L("x", IrType.I32)], new IrReturn(R(L("x", IrType.I32)))),

@@ -549,6 +549,14 @@ public static partial class PerlEmitter {
     private string LocalName(IrLocal local) {
       if (this._locals.TryGetValue(local, out var name))
         return name;
+      // Another object of a variable the function names (a copy a rewrite made of it), which the IR takes
+      // for the same variable: its name, where exactly one such variable is named.
+      var same = this._locals.Where(pair => pair.Key.Equals(local)).Select(pair => pair.Value).Distinct(StringComparer.Ordinal).ToList();
+      if (same.Count == 1) {
+        this._locals[local] = same[0];
+        return same[0];
+      }
+
       var fresh = "$" + PerlNaming.Free(PerlNaming.Local(local.Name), n => this._locals.Values.Contains("$" + n));
       this._locals[local] = fresh;
       return fresh;
