@@ -649,7 +649,7 @@ public sealed record IrType {
     : this.IsStream ? this.Element!.IsNumeric
     : this.IsAsync ? false
     : this.IsUnion ? true
-    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsBigInt || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
+    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (this.IsArray && this.Element == Bool) || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsBigInt || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
 
   /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>f64?{null|undefined}</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()
