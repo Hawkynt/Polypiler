@@ -481,8 +481,8 @@ public static partial class KatRustCrate {
   /// <summary>
   /// A recorded value as a Rust literal of the type a parameter, a cell or an element has: a number of
   /// an integer type where it is a whole number in its range, of a floating-point type, a truth value,
-  /// a text as its UTF-16 code units, a sequence as an array, a slice borrowed from one or a vector, a
-  /// null as <c>None</c> of an <c>Option</c>.
+  /// a text as its UTF-16 code units, a sequence as an array, a slice borrowed from one, a vector or a shared
+  /// list (<c>Rc::new(RefCell::new(vec![..]))</c>), a null as <c>None</c> of an <c>Option</c>.
   /// </summary>
   /// <exception cref="KatRustException">The value cannot be one of the type.</exception>
   public static RsExpression Value(KatValue value, string type) {
@@ -491,6 +491,9 @@ public static partial class KatRustCrate {
       return value.Kind is "null" or "undefined" ? new RsPath("None") : new RsCall(new RsPath("Some"), [Value(value, optional)]);
     // An absent value - undefined - may record no "v"; no type but an Option takes it.
     var json = value.Json.TryGetProperty("v", out var recorded) ? recorded : default;
+    // A shared list: the list made, in its Rc and RefCell.
+    if (KatRustApi.Generic(type, "Rc") is { } shared && KatRustApi.Generic(shared, "RefCell") is { } held)
+      return new RsCall(new RsPath("Rc::new"), [new RsCall(new RsPath("std::cell::RefCell::new"), [Value(value, held)])]);
     if (type.StartsWith("&mut ", StringComparison.Ordinal))
       return new RsReference(true, Owned(value, type[5..].Trim(), json));
     if (type.StartsWith('&'))

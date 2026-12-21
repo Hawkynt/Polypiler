@@ -86,7 +86,6 @@ public sealed class StateEmitTests {
     => Assert.That(Problems(members, RustProfile.Rust2021.WithRustVersion(Version.Parse(version))), Has.Some.Contain(construct));
 
   [TestCase("static int[] made = Make(); static int[] Make() { System.Console.WriteLine(\"made\"); return new int[3]; } public static int F() => made[0];", "'a global array of the type i32[] without a first value of a known length'")]
-  [TestCase("static readonly int[] table = new int[2]; static int Sum(int[] a) => a[0] + a[1]; public static int F() => Sum(table);", "'a global array used as a whole'")]
   public void StateOutsideTheForm_IsRefused(string members, string construct)
     => Assert.That(Problems(members), Has.Some.Contain(construct));
 

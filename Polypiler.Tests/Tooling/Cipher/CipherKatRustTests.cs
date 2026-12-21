@@ -419,6 +419,8 @@ public sealed class CipherKatRustTests {
   [TestCase("""{"t":"bytes","v":"01"}""", "&mut [u32]", "&mut [1]")]
   [TestCase("""{"t":"bytes","v":"0102"}""", "Vec<u8>", "vec![1, 2]")]
   [TestCase("""{"t":"bytes","v":"0102"}""", "[u8; 2]", "[1, 2]")]
+  [TestCase("""{"t":"bytes","v":"0102"}""", "Rc<RefCell<Vec<u8>>>", "Rc::new(std::cell::RefCell::new(vec![1, 2]))")]
+  [TestCase("""{"t":"bytes","v":"01"}""", "Option<Rc<RefCell<Vec<u8>>>>", "Some(Rc::new(std::cell::RefCell::new(vec![1])))")]
   [TestCase("""{"t":"typed","v":[1,"NaN",-2]}""", "&[f64]", "&[1.0, f64::NAN, -2.0]")]
   [TestCase("""{"t":"typed","v":[65535]}""", "Vec<u16>", "vec![65535]")]
   [TestCase("""{"t":"array","v":[{"t":"bytes","v":"01"},{"t":"typed","v":[2]}]}""", "&[Vec<u8>]", "&[vec![1], vec![2]]")]

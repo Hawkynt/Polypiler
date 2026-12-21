@@ -212,6 +212,9 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression Borrow(IrExpr array, bool mutable) {
       switch (array) {
+        case IrGlobalRef { Global: var global } when !mutable && this.IsUnwrittenTable(global):
+          // A table nothing writes, lent to a function that only reads it: a copy no one can tell from it.
+          return new RsReference(false, this.LockedCopy(global)) { Type = array.Type };
         case IrGlobalRef:
           return this.Refuse("a global array used as a whole");
         case IrCollection { Op: IrCollectionOp.ListGet } element when this.IsNullableArray(array):

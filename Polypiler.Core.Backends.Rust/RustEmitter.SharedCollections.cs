@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Backends.Rust.Syntax;
@@ -187,7 +188,11 @@ public static partial class RustEmitter {
       if (!IsLocked(global) || !global.Type.IsArray)
         return false;
 
-      bool Shares(IrExpr target) => target is IrGlobalRef { Global: var other } && other == global || target.Type == global.Type && target is IrFieldLoad or IrLocalRef;
+      bool Itself(IrExpr target) => target is IrGlobalRef { Global: var other } && other == global;
+      // A global that only ever is read - never given a variable, a field or a function that keeps or writes it -
+      // is written where it is named or nowhere; any other may be written through an array of its type.
+      var read = this.OnlyRead(Itself, this._module.Functions, []);
+      bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is IrFieldLoad or IrLocalRef;
       return !this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
         && !this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => Shares(load.Array),
@@ -195,6 +200,32 @@ public static partial class RustEmitter {
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => Shares(fill.Arguments[0]),
           _ => false
         });
+    }
+
+    /// <summary>
+    /// Whether every use of an array the functions name is a read: an element, its length, the source of a copy,
+    /// the argument of a function of the module that neither writes the parameter nor gives it back and reads it
+    /// the same way, or the value of a field only ever read so - a parameter or a field already being asked about
+    /// counts as read.
+    /// </summary>
+    private bool OnlyRead(Func<IrExpr, bool> names, IEnumerable<IrFunction> functions, HashSet<(string Function, int Index)> asked, HashSet<IrField>? fields = null) {
+      fields ??= new HashSet<IrField>(ReferenceEqualityComparer.Instance);
+      bool Reads(IrExpr parent, IrExpr operand) => parent switch {
+        IrArrayLoad load => ReferenceEquals(load.Array, operand),
+        IrArrayLength => true,
+        IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => ReferenceEquals(copy.Arguments[0], operand),
+        IrCall call when this._arrays.TryGetValue(call.Function, out var facts) && this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } callee
+          => call.Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, operand)) is var index && index >= 0 && index < callee.Parameters.Count
+            && !facts.MutableParameters.Contains(index) && !facts.ResultParameters.Contains(index)
+            && (!asked.Add((call.Function, index)) || this.OnlyRead(value => value is IrLocalRef reference && reference.Local == callee.Parameters[index], [callee], asked, fields)),
+        _ => false
+      };
+
+      bool Kept(IrStmt statement) => statement is IrFieldStore { Target.Type.IsObject: true } store && names(store.Value) && !IrTree.Nodes(store.Target).Any(names)
+        && (!fields.Add(store.Field) || this.OnlyRead(value => value is IrFieldLoad load && load.Field == store.Field, this._module.Functions, asked, fields));
+      bool Expression(IrExpr expression) => IrTree.Nodes(expression).All(node => IrTree.Operands(node).All(operand => !names(operand) || Reads(node, operand)));
+      return functions.SelectMany(function => IrClosures.Within(function.Body))
+        .All(statement => Kept(statement) || IrTree.Expressions(statement).All(expression => !names(expression) && Expression(expression)));
     }
 
     /// <summary>A copy of a global table that nothing writes: <c>ply_with(&amp;TABLE, |table| table.to_vec())</c>.</summary>

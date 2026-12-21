@@ -506,6 +506,10 @@ public static partial class RustEmitter {
         return this.Spelled(new RsCall(new RsPath(this.CheckedNarrowing(source, target)), [operand]) { Type = target });
       }
 
+      // An integer literal the emitter folded, the length of a fixed array: the float literal, not a cast clippy calls unnecessary.
+      if (target.IsFloat && source.IsInteger && operand is RsLiteral { Text: var whole } && long.TryParse(whole, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exact)
+        && Math.Abs(exact) < 1L << 24)
+        return Literal(new IrConst(target, IrOperators.Bits(target, exact)));
       if (target.IsFloat)
         return source == IrType.F32 && target == IrType.F64 ? new RsCall(new RsPath("f64::from"), [operand]) { Type = target } : this.Cast(operand, target);
 
