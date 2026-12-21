@@ -46051,8 +46051,8 @@ impl Meter {
 
 #[derive(Default, PartialEq)]
 pub struct PointRecord {
-    x: Cell<i32>,
-    y: Cell<i32>,
+    pub x: Cell<i32>,
+    pub y: Cell<i32>,
 }
 
 impl PointRecord {
@@ -62328,7 +62328,7 @@ pub trait Shape: PlyObject + IScalable {
 
 #[derive(Default)]
 pub struct Rect {
-    factor: Cell<i32>,
+    pub factor: Cell<i32>,
     w: Cell<i32>,
     h: Cell<i32>,
 }
@@ -62369,7 +62369,7 @@ impl IScalable for Rect {
 
 #[derive(Default)]
 pub struct Square {
-    factor: Cell<i32>,
+    pub factor: Cell<i32>,
     side: Cell<i32>,
 }
 
@@ -127289,7 +127289,7 @@ pub trait IDisposable {
 
 #[derive(Default)]
 pub struct ScopeTracker {
-    closed: Cell<i32>,
+    pub closed: Cell<i32>,
 }
 
 impl ScopeTracker {
