@@ -38,7 +38,7 @@ public sealed class ArrayPathEmitTests {
       }
       /** @type {int32[]} */
       const out = new Array(n);
-      for (let i = 0; i < n; ++i) out[i] = i * n + 1;
+      for (let i = 0; i < n; ++i) out[i] = (i * n + 1) | 0;
       return out;
     }
     /** @param {int32} k @returns {int32} */
