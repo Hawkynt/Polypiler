@@ -133,6 +133,15 @@ public static partial class RustEmitter {
         foreach (var constructor in type.Constructors)
           this._free[constructor.Function] = type;
       }
+
+      // A class whose objects a function gives out as one of its traits, which has public members of its own beside
+      // them: a conversion to it, so that whoever holds the trait object can reach them (a Cipher instance's key, #2487).
+      foreach (var made in module.Functions.Where(function => function.ReturnType.Declaration is { } returned && this._traits.Contains(returned))
+          .SelectMany(function => ArrayOwnership.Statements(function.Body)).OfType<IrReturn>()
+          .Select(result => result.Value?.Type.ClassType).OfType<IrClassType>().Distinct())
+        if (this._hierarchy.Contains(made) && !this._traits.Contains(made) && !made.IsAbstract
+            && made.Methods.Any(method => !method.IsStatic && method.Visibility == IrVisibility.Public && method.Overrides is null && method.Implements.Count == 0))
+          this._converted.Add(made);
     }
 
     /// <summary>The name of a slot's method in its trait: the method's own, <c>set_</c> before a setter's, which shares its name with the getter.</summary>

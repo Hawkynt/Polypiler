@@ -188,6 +188,20 @@ public sealed class KatRustApi {
     }
   }
 
+  /// <summary>
+  /// The classes a trait object of the translation may be told apart as: each <c>into_c</c> of the trait <c>PlyObject</c>
+  /// that gives a class, no trait, with the class.
+  /// </summary>
+  public IEnumerable<(string Type, string Conversion)> Conversions() {
+    if (!this._traits.TryGetValue("PlyObject", out var root))
+      yield break;
+
+    foreach (var conversion in root.Items.OfType<RsFunction>())
+      if (conversion.Name.StartsWith("into_", StringComparison.Ordinal) && Generic(conversion.Returns ?? "", "Option") is { } held
+          && ObjectType(held) is { } type && !held.Contains("dyn ", StringComparison.Ordinal))
+        yield return (type, conversion.Name);
+  }
+
   /// <summary>The type of the objects a type of the translation holds: <c>T</c> of <c>Rc&lt;dyn T&gt;</c> or <c>Rc&lt;T&gt;</c>; <see langword="null"/> of any other.</summary>
   public static string? ObjectType(string type) {
     var inner = Generic(type, "Rc");
@@ -396,24 +410,29 @@ public static partial class KatRustCrate {
   }
 
   /// <summary>The instance a method is called on: <c>Rc::clone(&amp;instance)</c> where it takes <c>self: Rc&lt;Self&gt;</c>, which would move it.</summary>
-  private static RsExpression Receiver(RsFunction method)
+  private static RsExpression Receiver(RsFunction method, string holder = "instance")
     => method.Parameters is [{ Name: "self", TypeName: var type }, ..] && KatRustApi.Generic(type, "Rc") is not null
-      ? new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath("instance"))])
-      : new RsPath("instance");
+      ? new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath(holder))])
+      : new RsPath(holder);
 
   /// <summary>
   /// A property of the instance set as JavaScript sets it: through its setter where it has one, the method <c>instance.set_key(v)</c>
   /// of a trait or the function of the module; else through the accessor of its field, <c>instance.field_key().set(v)</c> of a
   /// <c>Cell</c>, <c>*instance.field_key().borrow_mut() = v</c> of a <c>RefCell</c>.
   /// </summary>
-  private static RsExpression Set(KatRustApi api, string type, string name, KatValue value) {
+  private static RsExpression Set(KatRustApi api, string type, string name, KatValue value, string holder = "instance") {
     if (api.Member(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } method)
-      return Unwrapped(new RsMethodCall(Receiver(method), method.Name, [Value(value, KatRustApi.Arguments(method)[0].TypeName)]), method.Returns, name).Expression;
+      return Unwrapped(new RsMethodCall(Receiver(method, holder), method.Name, [Value(value, KatRustApi.Arguments(method)[0].TypeName)]), method.Returns, name).Expression;
 
     // A property of accessors is a function of the module that its setter is (#2381); it wins over a field whose
     // Rust name is the same, BlockSize beside blockSize, as JavaScript runs the setter.
     if (api.Function(type, "set_" + RustNames.Snake(name, api.Edition), 1) is { } setter)
-      return Free(setter, [value]);
+      return Free(setter, [value], holder);
+
+    // A trait object whose classes have the property, not the trait: set on the class the object is, which the
+    // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class.
+    if (holder == "instance" && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
+      return converted;
 
     var accessor = api.Member(type, "field_" + RustNames.Snake(name, api.Edition), 0);
     var cell = accessor?.Returns is { } returns ? KatRustApi.Generic(returns.TrimStart('&'), "Cell") : null;
@@ -422,19 +441,43 @@ public static partial class KatRustCrate {
     if (accessor is null || (cell ?? shared) is null)
       throw new KatRustException($"the translation of {type} has no property '{name}' to set");
 
-    var field = new RsMethodCall(new RsPath("instance"), accessor.Name, []);
+    var field = new RsMethodCall(new RsPath(holder), accessor.Name, []);
     return cell is not null
       ? new RsMethodCall(field, "set", [Value(value, cell)])
       : new RsAssign(new RsUnary("*", new RsMethodCall(field, "borrow_mut", [])), "=", Value(value, shared!));
   }
 
   /// <summary>
+  /// A step on a trait object done on the class it is: <c>match Rc::clone(&amp;instance).into_c() { Some(concrete) =&gt; …, None =&gt; … }</c>
+  /// for every class a conversion of <c>PlyObject</c> names that can do it, the last <c>None</c> a panic naming the step;
+  /// <see langword="null"/> where no class can.
+  /// </summary>
+  private static RsExpression? Concretely(KatRustApi api, string type, Func<string, RsExpression> step) {
+    RsExpression? chain = null;
+    foreach (var (concrete, conversion) in api.Conversions().Reverse()) {
+      RsExpression done;
+      try {
+        done = step(concrete);
+      } catch (KatRustException) {
+        continue;
+      }
+
+      chain = new RsMatch(new RsMethodCall(new RsCall(new RsPath("Rc::clone"), [new RsReference(false, new RsPath("instance"))]), conversion, []), [
+        new RsMatchArm(["Some(concrete)"], done),
+        new RsMatchArm(["None"], chain ?? Panic($"the instance of {type} is none of the classes that have the step"))
+      ]);
+    }
+
+    return chain;
+  }
+
+  /// <summary>
   /// A call of a function of the module on the instance: <c>f(&amp;*instance, …)</c> of one that takes the object
   /// behind the <c>Rc</c>, <c>f(&amp;instance, …)</c> of one that takes the <c>Rc</c> to pass it on.
   /// </summary>
-  private static RsExpression Free(RsFunction function, IReadOnlyList<KatValue> values)
+  private static RsExpression Free(RsFunction function, IReadOnlyList<KatValue> values, string holder = "instance")
     => new RsCall(new RsPath(function.Name), [
-      new RsReference(false, KatRustApi.Generic(function.Parameters[0].TypeName.TrimStart('&'), "Rc") is null ? new RsUnary("*", new RsPath("instance")) : new RsPath("instance")),
+      new RsReference(false, KatRustApi.Generic(function.Parameters[0].TypeName.TrimStart('&'), "Rc") is null ? new RsUnary("*", new RsPath(holder)) : new RsPath(holder)),
       .. values.Select((value, index) => Value(value, function.Parameters[index + 1].TypeName))
     ]);
 

@@ -310,6 +310,58 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Happy path, equivalence classes and the error path (#2487): a property the trait object's trait lacks is set on the
+  /// class the object is, through the conversions of <c>PlyObject</c> - a setter function of one class, the cell of
+  /// another - and one no class has is a panic that names it.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyTheTraitLacks_OnTheClassTheObjectIs() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_instance(self: Rc<Self>) -> Option<Rc<dyn Instance>>;
+
+          fn into_other(self: Rc<Self>) -> Option<Rc<Other>>;
+
+          fn into_concrete(self: Rc<Self>) -> Option<Rc<Concrete>>;
+
+          fn into_third(self: Rc<Self>) -> Option<Rc<Third>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub struct Other;
+
+      pub struct Concrete;
+
+      pub struct Third {
+          rounds: Cell<i32>,
+      }
+
+      impl Third {
+          pub fn field_rounds(&self) -> &Cell<i32> {
+              &self.rounds
+          }
+      }
+
+      pub fn concrete_set_key(this: &Concrete, key: &[u8]) {}
+
+      """);
+    Assert.That(api.Conversions(), Is.EqualTo(new[] { ("Other", "into_other"), ("Concrete", "into_concrete"), ("Third", "into_third") }), "a conversion to a trait is none to a class");
+    var text = Body(api, Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"01"}},{"set":"rounds","value":{"t":"number","v":12}}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_concrete() {"));
+    Assert.That(text, Does.Contain("Some(concrete) => concrete_set_key(&*concrete, &[1]),"));
+    Assert.That(text, Does.Contain("Some(concrete) => concrete.field_rounds().set(12),"));
+    Assert.That(text, Does.Not.Contain("into_other"), "a class without the property is not tried");
+    Assert.That(text, Does.Contain("\"the instance of Instance is none of the classes that have the step\""));
+    Assert.That(Body(api, Vector(steps: """[{"set":"label","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'label' to set\""));
+    Assert.That(Api(Framework + "pub trait Instance {\n" + Plain + "\n}\n").Conversions(), Is.Empty, "a translation without PlyObject has no conversions");
+  }
+
+  /// <summary>
   /// Happy path and equivalence classes (#2381): a method no class overrides and the setter of a property are
   /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements,
   /// given the object behind the <c>Rc</c> or the <c>Rc</c> itself as they take it;
