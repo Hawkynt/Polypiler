@@ -116,11 +116,21 @@ internal sealed class ModuleGraph {
     }
   }
 
+  /// <summary>Whether a file a computed specifier may name is a module the link can take: one it has, off the path that requires it, or one that parses as a module.</summary>
+  private bool IsModule(string? file, string? text, List<Module> path)
+    => file is not null && text is not null && (this._modules.TryGetValue(Key(file), out var known)
+      ? !path.Contains(known)
+      : Parse(file, text, []) is { } program && Module.Of(file, text, program) is { Problem: null });
+
   /// <summary>Loads the modules a module requires, before it, each once; a cycle and a file that is no module are refused.</summary>
   private void Load(Module module, List<Module> path) {
     foreach (var (binding, request) in module.Requests) {
       var file = Resolve(module.Path, request.Specifier);
       var text = file is null ? null : this._read(file);
+      // A file a computed specifier may name is taken where it is a module; any other is no file it names.
+      if (request.Optional && !this.IsModule(file, text, path))
+        continue;
+
       if (file is null || text is null) {
         this._diagnostics.Add(module.Refuse(request.Node, $"the required file '{request.Specifier}', which cannot be read"));
         continue;
@@ -288,7 +298,8 @@ internal sealed class ModuleGraph {
   /// <summary>A required file: where the specifier stands and what it says.</summary>
   /// <param name="Node">The <c>require</c> call, or the factory parameter it is bound to.</param>
   /// <param name="Specifier">The text given to <c>require</c>.</param>
-  private sealed record Request(Node Node, string Specifier);
+  /// <param name="Optional">Whether the file is one of those a computed specifier may name, which the link takes only where it is a module (#2573).</param>
+  private sealed record Request(Node Node, string Specifier, bool Optional = false);
 
   /// <summary>One file of the graph: its shape, its body, what it requires and exports and how its text changes.</summary>
   private sealed class Module {
@@ -452,6 +463,7 @@ internal sealed class ModuleGraph {
       // A block only for where require is, if (typeof require !== 'undefined') { require('./x.js'); }, is blanked as a probe; what it requires is loaded all the same.
       var probed = body.Body.OfType<IfStatement>().Where(inner => RequireProbes(inner.Test).Any());
       var kept = this.Kept.Skip(keptBefore).ToList();
+      var literals = Literals(body).Distinct(StringComparer.Ordinal).ToList();
       foreach (var inner in kept.Concat(probed.Where(inner => !kept.Contains(inner)))) {
         var blanked = !kept.Contains(inner);
         foreach (var effect in Effects(inner)) {
@@ -460,11 +472,68 @@ internal sealed class ModuleGraph {
             this.Blank(effect.Start, effect.End);
         }
 
-        if (!blanked)
+        // require('../hash/' + name + '.js') and require(path) load the file the specifier names when the call runs: the link
+        // takes, before the module, every file of the module's own strings it may name - the strings themselves, and lower-case
+        // without dashes, as a name of an algorithm becomes the name of its file (#2573).
+        foreach (var computed in ComputedEffects(inner)) {
+          foreach (var specifier in Candidates(computed.Arguments[0], literals))
+            this.Requests.Add(($"$required{computed.Start}:{specifier}", new Request(computed, specifier, true)));
+          if (!blanked)
+            this.Blank(computed.Start, computed.End);
+        }
+
+        if (!blanked) {
           foreach (var probe in RequireProbes(inner))
             this.Replace(probe.Start, probe.End, "\"function\"");
+          // Where the module is loaded with require, module is the object of CommonJS.
+          foreach (var probe in ModuleProbes(inner))
+            this.Replace(probe.Start, probe.End, "\"object\"");
+        }
       }
     }
+
+    /// <summary>The calls <c>require(…);</c> of a specifier that is no string literal, standing as statements anywhere in a node.</summary>
+    private static IEnumerable<CallExpression> ComputedEffects(Node node) {
+      if (node is ExpressionStatement { Expression: CallExpression { Callee: Identifier { Name: "require" }, Arguments: [var argument] } call } && argument is not StringLiteral)
+        yield return call;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in ComputedEffects(child))
+          yield return found;
+    }
+
+    /// <summary>The relative specifiers a computed one may be, of the strings of the module: a variable any of them that names a file, a concatenation its literal ends around any.</summary>
+    private static IEnumerable<string> Candidates(Expression argument, IReadOnlyCollection<string> literals) {
+      var parts = new List<Expression>();
+      void Flatten(Expression part) {
+        if (part is BinaryExpression { Operator: Operator.Addition } sum) {
+          Flatten(sum.Left);
+          Flatten(sum.Right);
+        } else {
+          parts.Add(part);
+        }
+      }
+
+      Flatten(argument);
+      var prefix = string.Concat(parts.TakeWhile(part => part is StringLiteral).Select(part => ((StringLiteral)part).Value));
+      var suffix = string.Concat(Enumerable.Reverse(parts).TakeWhile(part => part is StringLiteral).Reverse().Select(part => ((StringLiteral)part).Value));
+      var names = literals.SelectMany(literal => (string[])[literal, literal.ToLowerInvariant(), literal.ToLowerInvariant().Replace("-", "", StringComparison.Ordinal)]);
+      return names.Select(name => prefix + name + suffix).Where(specifier => specifier.StartsWith('.') && specifier.EndsWith(".js", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal);
+    }
+
+    /// <summary>The probes <c>typeof module</c> anywhere in a node.</summary>
+    private static IEnumerable<UnaryExpression> ModuleProbes(Node node) {
+      if (node is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier { Name: "module" } } probe)
+        yield return probe;
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in ModuleProbes(child))
+          yield return found;
+    }
+
+    /// <summary>The string literals anywhere in a node.</summary>
+    private static IEnumerable<string> Literals(Node node)
+      => node is StringLiteral { Value: var text } ? [text] : node.ChildNodes.SelectMany(Literals);
 
     /// <summary>The probes <c>typeof require</c> anywhere in a node.</summary>
     private static IEnumerable<UnaryExpression> RequireProbes(Node node) {
