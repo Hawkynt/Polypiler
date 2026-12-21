@@ -172,4 +172,30 @@ public sealed class ElementAliasEmitTests {
   public void ARowOfAListGivenToAFunctionThatMayWriteIt_IsRefused(string deep)
     => Assert.That(Problems(Reader.Replace("DEEP", deep, System.StringComparison.Ordinal)), Is.Not.Empty);
 
+  /// <summary>Two rows of a list swapped through a variable: the list is written while the variable lives, so it holds a copy of the row (#2563).</summary>
+  private const string Swap = """
+    /** @param {number} n @returns {number} */
+    export function f(n) {
+      /** @type {uint8[][]} */
+      const rows = [];
+      for (let i = 0; i < 3; ++i) rows[i] = [i, n];
+      for (let col = 0; col < 2; ++col) {
+        const pivot = col + 1;
+        if (pivot !== col) {
+          const temp = rows[col];
+          rows[col] = rows[pivot];
+          rows[pivot] = temp;
+        }
+      }
+      return rows[0][0] * 100 + rows[1][0] * 10 + rows[2][0];
+    }
+    """;
+
+  [Test]
+  public void ARowSwappedThroughAVariable_IsCopiedBeforeTheListIsWritten() {
+    var text = Emitted(Swap);
+    Assert.That(text, Does.Contain("let temp: Vec<f64> = rows[ply_list_index(col, rows.len())].clone();"));
+    Assert.That(text, Does.Contain("rows[index2] = temp;"));
+  }
+
 }

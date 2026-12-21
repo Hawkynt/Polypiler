@@ -179,8 +179,12 @@ public static partial class RustEmitter {
           _ => false
         };
         // The list named there only where an element of it is read or counted, or, a variable's, given to a function that only reads it (#2563).
-        var readOnly = nodes.Where(node => node.Equals(list)).All(node => nodes.Any(parent => parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read
-          && ReferenceEquals(read.Arguments[0], node) || list is IrLocalRef && this.ReadOnlyArgument(parent, node, [])));
+        // Every use is looked at where it stands, as an operand of its parent: one node may stand in several places, the list
+        // of a read and of a store alike (#2563), and a statement may name the list as a whole.
+        var readOnly = nodes.All(parent => IrTree.Operands(parent).All(operand => !operand.Equals(list)
+            || parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read && ReferenceEquals(read.Arguments[0], operand)
+            || list is IrLocalRef && this.ReadOnlyArgument(parent, operand, [])))
+          && ArrayOwnership.Statements(scope).All(statement => IrTree.Expressions(statement).All(root => !root.Equals(list)));
         if (!Stable(list) || Touched(list) || !readOnly)
           continue;
         if (Stable(index)) {
@@ -219,14 +223,16 @@ public static partial class RustEmitter {
           || nodes.Any(node => node is IrBind bind && ReferenceEquals(bind.Local, parameter) || node is IrLambda))
         return false;
 
-      var stores = ArrayOwnership.Statements(callee.Body).OfType<IrStore>().Select(store => store.Array).ToList();
-      var steps = nodes.OfType<IrStep>().Select(step => step.Target).ToList();
-      bool ReadElement(IrExpr row) => nodes.Any(node => node is IrArrayLoad load && ReferenceEquals(load.Array, row) && !steps.Any(step => ReferenceEquals(step, load)))
-        && !stores.Any(array => ReferenceEquals(array, row));
-      return nodes.Where(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, parameter)).All(reference => nodes.Any(node =>
-        node is IrCollection { Op: IrCollectionOp.ListCount } count && ReferenceEquals(count.Arguments[0], reference)
-        || node is IrCollection { Op: IrCollectionOp.ListGet } get && ReferenceEquals(get.Arguments[0], reference) && ReadElement(get)
-        || node is IrExpr expression && this.ReadOnlyArgument(expression, reference, visiting)));
+      // Each use where it stands: a row read is the array of an element read or measured, never stored into, stepped or named otherwise.
+      var statements = ArrayOwnership.Statements(callee.Body).ToList();
+      bool Names(IrExpr expression) => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, parameter);
+      bool IsRow(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Names(list);
+      return nodes.All(parent => IrTree.Operands(parent).All(operand =>
+          Names(operand) ? parent is IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet } use && ReferenceEquals(use.Arguments[0], operand) || this.ReadOnlyArgument(parent, operand, visiting)
+          : !IsRow(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
+        && !nodes.Any(node => node is IrStep { Target: IrArrayLoad { Array: var stepped } } && IsRow(stepped))
+        && statements.All(statement => statement is not IrStore { Array: var stored } || !IsRow(stored) && !Names(stored))
+        && statements.All(statement => IrTree.Expressions(statement).All(root => !Names(root) && (!IsRow(root) || statement is IrStore)));
 
       static int IndexOf(IReadOnlyList<IrExpr> arguments, IrExpr argument) {
         for (var at = 0; at < arguments.Count; ++at)
