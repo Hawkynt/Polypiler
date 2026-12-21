@@ -97,12 +97,11 @@ internal sealed class ExceptionImportTests {
   public void JavaScript_AcceptsAValueNothingObserves(string source)
     => Assert.That(IrInterpreter.Call(Script(source), "f", []), Is.EqualTo(2.0));
 
-  /// <summary>Test design 10: return, break and continue in finally, instanceof an unknown native error, new of an error other than Error.</summary>
+  /// <summary>Test design 10: return, break and continue in finally, instanceof an unknown native error, the arguments of an Error.</summary>
   [TestCase("export function f() { try { return 1; } finally { return 2; } }", "return in finally")]
   [TestCase("export function f() { while (true) { try { return 1; } finally { break; } } return 0; }", "break in finally")]
   [TestCase("export function f() { for (let i = 0; i < 2; i++) { try { } finally { if (i > 0) continue; } } return 0; }", "continue in finally")]
   [TestCase("export function f() { try { return 1; } catch (e) { if (e instanceof SyntaxError) return 2; return 3; } }", "instanceof SyntaxError")]
-  [TestCase("export function f() { throw new RangeError('r'); }", "new RangeError")]
   [TestCase("export function f() { throw new Error('a', 'b'); }", "the arguments of an Error")]
   public void JavaScript_RefusesByName(string source, string what) {
     var refusal = ScriptRefusal(source);

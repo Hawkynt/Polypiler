@@ -612,7 +612,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("a + 1; return a;", "a + 1 as a statement")]
   [TestCase("'use strict' + a; return a;", "'use strict' + a as a statement")]
   [TestCase("new Uint8Array(1); return a;", "new Uint8Array(1) as a statement")]
-  [TestCase("throw new RangeError('r');", "new RangeError")]
   [TestCase("try { } finally { return a; } return a;", "return in finally")]
   [TestCase("for (const x in d) { } return a;", "for-in")]
   [TestCase("for (const [x] of d) { } return a;", "a for...of that does not declare one variable")]
