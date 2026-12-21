@@ -246,7 +246,8 @@ internal enum FlowKind {
 
   /// <summary>
   /// A <see cref="Grow"/> of an array an element of another holds - <c>rows[r].push(x)</c>, <c>this.rows[r].splice(i, 1)</c> - which makes
-  /// the arrays of the holder lists; <see cref="Flow.Source"/> is the holder, a variable or a field (#2532).
+  /// the arrays of the holder lists; <see cref="Flow.Source"/> is the holder, a variable or a field (#2532). So does a write into
+  /// a row of a variable, <c>rows[r][c] = x</c>, that is not proven inside the row (#2513).
   /// </summary>
   ElementGrow,
 

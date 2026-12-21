@@ -737,6 +737,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
             model.Flows.Add(new Flow(FlowKind.Grow, assignment, holder));
         } else if (element is { Computed: true, Object: MemberExpression { Computed: false } field } && KeyOf(field) is not null) {
           model.Flows.Add(new Flow(FlowKind.FieldElement, assignment, Source: field));
+        } else if (element is { Computed: true, Object: MemberExpression { Computed: true, Object: Identifier rows } } && model.Bindings.GetValueOrDefault(rows) is Variable) {
+          // A write into a row of a variable's rows may grow the row (#2513).
+          model.Flows.Add(new Flow(FlowKind.ElementGrow, assignment, Source: rows));
         }
 
         break;

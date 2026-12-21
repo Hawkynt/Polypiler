@@ -11,7 +11,8 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 /// that is written past its length, so an Array a write of which is not proven inside is a list. Proven inside are an index
 /// that is a literal below the length, and the counter of a <c>for</c> loop from a non-negative literal up to below a literal
 /// no greater than the length, to below the length of the Array itself, or to below the variable the Array was made as long as.
-/// An Array the function does not make - a parameter, a result, a copy - is not decided here.
+/// A copy the function makes - <c>a.slice()</c>, <c>Array.from(a)</c> - is of the length of what it copies, unknown but to that
+/// length (#2513). An Array the function does not make - a parameter, a result - is not decided here.
 /// </summary>
 internal static class Bounds {
 
@@ -28,8 +29,13 @@ internal static class Bounds {
     if (store.Left is not MemberExpression { Computed: true, Property: var index })
       return true;
 
-    if (made.Count == 0 || !made.TrueForAll(node => node is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } }))
+    if (made.Count == 0 || !made.TrueForAll(node => node is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } } || Copied(node) is not null))
       return true;
+
+    // A copy is as long as what it copies: a loop up to its length proves the write as well.
+    var measuredArray = isArray;
+    isArray = measured => measuredArray(measured) || (measured is Identifier source && model.Bindings.GetValueOrDefault(source) is Variable copied && Unchanged(model, copied)
+      && made.Exists(node => Copied(node) is Identifier original && model.Bindings.GetValueOrDefault(original) == copied));
 
     if (made.Exists(node => node is ArrayExpression literal && literal.Elements.Any(element => element is null or SpreadElement)))
       return true;
@@ -62,6 +68,13 @@ internal static class Bounds {
 
     return false;
   }
+
+  /// <summary>What a copy copies - <c>a.slice()</c>, <c>a.slice(0)</c>, <c>Array.from(a)</c> - or <see langword="null"/> for anything else.</summary>
+  private static Expression? Copied(Node node) => node switch {
+    CallExpression { Callee: MemberExpression { Computed: false, Object: var source, Property: Identifier { Name: "slice" } }, Arguments: [] or [NumericLiteral { Value: 0 }] } => source,
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" }, Property: Identifier { Name: "from" } }, Arguments: [Expression source and not SpreadElement] } => source,
+    _ => null
+  };
 
   /// <summary>Whether a variable keeps its first value: a constant, or a parameter the function never writes.</summary>
   private static bool Unchanged(FunctionModel model, Variable variable)
