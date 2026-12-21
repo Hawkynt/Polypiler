@@ -935,6 +935,10 @@ public static partial class CSharpEmitter {
       this._iterator = IrSequences.IsIterator(function);
       this._scopes.Clear();
       this._scopes.Add(new Scope());
+      // A setter's value is the parameter value, which no local of its body may be named like.
+      if (this._value is not null)
+        this._scopes[0].Own.Add("value");
+
       var parameters = function.Parameters.Skip(skipped).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), this.Declare(parameter), Keyword(parameter.Mode))).ToList();
       var wraps = Expressions(statements).Any(this.Wraps);
       if (arrow && statements.Statements is [IrReturn { Value: { } result }] && this.Has(CSharpFeature.ExpressionBody) && !Unawaited(function)) {
