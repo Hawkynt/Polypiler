@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 
 /// <summary>
 /// JSDoc's optional parameter, <c>@param {T} [name]</c> and <c>@param {T} [name=default]</c> (#2525): the parameter <c>name</c>,
-/// of the type stated for it, whose default the code gives. The expected values are node's.
+/// of the type stated for it where the code gives it a default. The expected values are node's.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -72,11 +72,41 @@ public sealed class JavaScriptOptionalParameterDocTests {
   [Test]
   public void ArgumentAgainstTheStatedType_IsRefused() {
     var result = JavaScriptFrontend.Import("m.mjs", """
-      /** @param {string} [s] */
-      function h(s) { return s; }
+      /** @param {string} [s=''] */
+      function h(s = '') { return s; }
       /** @param {int32} n */
       export function f(n) { return h(n); }
       """);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("int32 where string is expected"));
+  }
+
+  /// <summary>
+  /// Boundary: an optional parameter the code gives no default may be undefined, which the stated type does not hold - it takes
+  /// what the calls pass, undefined among them, as a parameter without JSDoc does; an optional one of a spelling that is not
+  /// supported is no stated type either, where a required one is refused.
+  /// </summary>
+  [TestCase(1, 2.0)]
+  [TestCase(-3, 2.0)]
+  public void OptionalParameterWithoutDefault_TakesWhatTheCallsPass(int argument, double expected) {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      class BS {
+        /** @param {uint8[]} [data] - bytes @param {Object} [options={}] */
+        constructor(data, options = 0) { this.data = []; if (data) { for (let i = 0; i < data.length; ++i) this.data.push(data[i]); } }
+      }
+      /** @param {int32} n */
+      export function f(n) { const a = new BS(); const b = new BS([n, 2]); return a.data.length * 10 + b.data.length; }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [argument])), Is.EqualTo(expected));
+  }
+
+  /// <summary>Error path: a required parameter of a spelling that is not supported is refused, as before.</summary>
+  [Test]
+  public void RequiredParameterOfAnUnsupportedSpelling_IsRefused() {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      /** @param {Object} options */
+      export function f(options) { return 1; }
+      """);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("has no supported JSDoc type"));
   }
 }
