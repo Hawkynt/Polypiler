@@ -353,7 +353,11 @@ moves a clone of the `Rc` in. The nullness of the methods of one slot is one: wh
 null as a parameter, every method of the slot does, as the trait has one signature. A struct's `Rc` given where
 the trait object of a base is taken and nothing around it says the type - `Rc::clone(&x)`, an element of `vec!` -
 is converted, `Rc::clone(&x) as Rc<dyn Algorithm>`; one that may be null `x.map(\|o\| o as Rc<dyn Algorithm>)`.
-A method of a class something derives from that passes its object on is still refused.
+A method of a class something derives from that passes its object on, and that only the methods of the
+types reach (#2475), takes the `Rc` of a type of its own, `this: &Rc<T>` with `T: Base + 'static`, and hands it on
+as `Rc::<T>::clone(this)`, which the `Rc<dyn Base>` of the place takes. Its slot is required of the trait, whose
+`Self` may be unsized, and every struct's implementation calls it with its own `Rc`, `base_make(&self)`. One that a
+function calls directly (`super.make()`) is still refused: the object it is given may be any of the trait's.
 
 ## Function values
 

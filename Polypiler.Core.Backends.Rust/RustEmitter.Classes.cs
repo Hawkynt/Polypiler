@@ -290,6 +290,8 @@ public static partial class RustEmitter {
       return held switch {
         Held.Value or Held.Plain => Some(expression),
         Held.Place => Some(this.Cloned(new RsReference(false, expression))),
+        // The object of a function of a hierarchy is the Rc of a type of its own: Rc::<T>::clone, which the place's trait takes.
+        Held.Reference when this.IsSharedSelf(value) => Some(new RsCall(new RsPath("Rc::<T>::clone"), [expression]) { Type = value.Type }),
         Held.Reference => Some(this.Cloned(expression)),
         Held.OptionalValue => optional ? expression : this.NullReference(expression),
         Held.OptionalPlace => optional ? new RsMethodCall(expression, "clone", []) { Type = value.Type } : this.NullReference(new RsMethodCall(expression, "clone", [])),
@@ -297,6 +299,10 @@ public static partial class RustEmitter {
         _ => this.Refuse("the object of a method that is no Rc")
       };
     }
+
+    /// <summary>Whether a value is the object of a function of a class something derives from that takes the <c>Rc</c> of a type of its own, <c>this: &amp;Rc&lt;T&gt;</c>.</summary>
+    private bool IsSharedSelf(IrExpr value)
+      => value is IrLocalRef reference && this.TakesSizedSelf(this._function.Name) && this._function.Parameters[0] == reference.Local && !this._owned.Contains(reference.Local);
 
     /// <summary>A value of a class type as a reference to its <c>Rc</c>, for a parameter that is never null.</summary>
     private RsExpression ObjectBorrow(IrExpr value) {

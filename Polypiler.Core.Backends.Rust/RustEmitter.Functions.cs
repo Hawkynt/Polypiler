@@ -82,8 +82,10 @@ public static partial class RustEmitter {
       if (this._free.TryGetValue(function.Name, out var owner)) {
         // The object of a method of a hierarchy: a reference to its struct, or to any type of its class's trait.
         var polymorphic = this._traits.Contains(owner);
-        parameters[0] = parameters[0] with { TypeName = polymorphic ? "&T" : this._rcFree.Contains(function.Name) ? $"&Rc<{this.StructName(owner)}>" : "&" + this.StructName(owner) };
-        generics = polymorphic ? $"<T: {this._types[owner]} + ?Sized>" : "";
+        // Of a hierarchy that passes its object on, the Rc of a type of its own, which an Rc of any trait it implements takes.
+        var shared = this._rcFree.Contains(function.Name);
+        parameters[0] = parameters[0] with { TypeName = polymorphic ? shared ? "&Rc<T>" : "&T" : shared ? $"&Rc<{this.StructName(owner)}>" : "&" + this.StructName(owner) };
+        generics = polymorphic ? shared ? $"<T: {this._types[owner]} + 'static>" : $"<T: {this._types[owner]} + ?Sized>" : "";
       }
 
       if (member is { Kind: MemberKind.Maker })

@@ -40,14 +40,19 @@ public static partial class RustEmitter {
     /// <summary>
     /// Finds the functions of a hierarchy that pass their object on and the slots they make take an
     /// <c>Rc</c>, a fixed point: a call of a method through such a slot passes the object on too. A
-    /// function of a class something derives from that passes its object on is refused where it is written.
+    /// function of a class something derives from that passes its object on and that a function calls directly is
+    /// refused where it is written.
     /// </summary>
     private void SharedObjects(IrModule module) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+      // A function of a class something derives from takes the Rc of a type of its own, which only the methods of the
+      // types call, each with its own Rc: one called directly may be given any object of the trait, which is no Rc of a type.
+      var called = module.Functions.SelectMany(function => IrClosures.Within(function.Body)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+        .OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
       for (var changed = true; changed;) {
         changed = false;
         foreach (var (name, owner) in this._free) {
-          if (this._rcFree.Contains(name) || this._traits.Contains(owner) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
+          if (this._rcFree.Contains(name) || this._traits.Contains(owner) && called.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
             continue;
 
           changed |= this._rcFree.Add(name);
@@ -289,7 +294,7 @@ public static partial class RustEmitter {
           foreach (var field in classType.Fields)
             items.Add(new RsFunction(this.Accessor(field), "", [new RsParameter("&self", "")], "&" + this.ClassFieldType(field), Abstract));
           foreach (var method in classType.Methods.Where(method => method.IsVirtual && method.Overrides is null))
-            items.Add(this.SlotDeclaration(method, method.Dispatch == IrDispatch.Abstract ? null : method.Function));
+            items.Add(this.SlotDeclaration(method, method.Dispatch == IrDispatch.Abstract || this.TakesSizedSelf(method.Function) ? null : method.Function));
         }
 
         yield return new RsTrait(name, "pub", supertraits, items);
@@ -324,6 +329,13 @@ public static partial class RustEmitter {
     }
 
     private static readonly RsBlock Abstract = new([], null) { IsDeclaration = true };
+
+    /// <summary>
+    /// Whether a function of a class something derives from takes the <c>Rc</c> of a type of its own, <c>&amp;Rc&lt;T&gt;</c>
+    /// with <c>T</c> sized: its slot is required of the trait, whose own <c>Self</c> may be no type, and every struct's
+    /// implementation calls it with its own <c>Rc</c>.
+    /// </summary>
+    private bool TakesSizedSelf(string function) => this._rcFree.Contains(function) && this._free.TryGetValue(function, out var owner) && this._traits.Contains(owner);
 
     /// <summary><c>Rc&lt;dyn Trait&gt;</c> or <c>Rc&lt;Struct&gt;</c>.</summary>
     private string SharedType(IrTypeDeclaration type) => type switch {
@@ -374,7 +386,7 @@ public static partial class RustEmitter {
 
         foreach (var slot in classType.Methods.Where(method => method.IsVirtual && method.Overrides is null)) {
           var selected = type.Select(slot);
-          if (ReferenceEquals(selected, slot) && slot.Dispatch != IrDispatch.Abstract)
+          if (ReferenceEquals(selected, slot) && slot.Dispatch != IrDispatch.Abstract && !this.TakesSizedSelf(slot.Function))
             continue;
 
           yield return this.Delegate(slot, this._functions[selected.Function], null);

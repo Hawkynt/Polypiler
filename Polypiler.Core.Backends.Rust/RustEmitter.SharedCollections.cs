@@ -162,6 +162,9 @@ public static partial class RustEmitter {
     private RsExpression ElementArray(IrType list, RsExpression element, bool mutable)
       => !this._arrayNulls.ElementsMayBeNull(list) ? element : mutable ? this.NonNullMut(element) : this.NonNull(element);
 
+    /// <summary>Whether a value is a variable or a field reached from one through fields, <c>this.perm.S</c>: read twice, it is the same.</summary>
+    private static bool IsFieldPath(IrExpr value) => value is IrLocalRef || value is IrFieldLoad { Target: var target } && IsFieldPath(target);
+
     /// <summary>
     /// The array a shared list, or a list that may hold null, holds at an index, as the place an element of it is
     /// written to: <c>let at = ply_list_index(i, list.borrow().len());</c> bound first, then <c>list.borrow_mut()[at]</c>,
@@ -171,7 +174,7 @@ public static partial class RustEmitter {
     private RsExpression? SharedListTarget(IrExpr array, List<RsStatement> into) {
       if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var collection, var position] }
           || !this.IsSharedCollection(collection.Type) && !this._arrayNulls.ElementsMayBeNull(collection.Type)
-          || collection is not (IrLocalRef or IrFieldLoad { Target: IrLocalRef }))
+          || !IsFieldPath(collection))
         return null;
 
       var name = this.Temporary("at");
