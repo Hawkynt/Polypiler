@@ -203,18 +203,16 @@ public sealed class O0023Unrolling : IIrPass {
     }
 
     /// <summary>
-    /// A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice: a
-    /// variable a statement declares and one an expression binds for its later reads alike.
+    /// A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice; an
+    /// expression that binds such a variable binds the new one. A variable declared outside the body keeps its name where it is bound.
     /// </summary>
     private IrBlock Fresh(IrBlock body) {
       var renamed = new Dictionary<IrLocal, IrLocal>();
-      var declared = IrPassSupport.Statements(body).OfType<IrDeclare>().Select(declare => declare.Local)
-        .Concat(IrPassSupport.Nodes(body).OfType<IrBind>().Select(bind => bind.Local));
-      foreach (var declaredLocal in declared)
-        if (!renamed.ContainsKey(declaredLocal)) {
-          var local = declaredLocal with { Name = IrPassSupport.Fresh(declaredLocal.Name, this._taken) };
+      foreach (var declare in IrPassSupport.Statements(body).OfType<IrDeclare>())
+        if (!renamed.ContainsKey(declare.Local)) {
+          var local = declare.Local with { Name = IrPassSupport.Fresh(declare.Local.Name, this._taken) };
           this._locals.Add(local);
-          renamed[declaredLocal] = local;
+          renamed[declare.Local] = local;
         }
 
       return renamed.Count == 0 ? body : Renamed(body, renamed);
