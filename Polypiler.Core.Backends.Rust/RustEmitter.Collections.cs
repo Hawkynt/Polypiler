@@ -206,18 +206,47 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// An element, key or value where a collection takes it: a string as a vector of its own, an object
-    /// as an <c>Rc</c> of its own, an array as a vector, a shared collection as its <c>Rc</c>, any other
-    /// value as it is.
+    /// as an <c>Rc</c> of its own, an array as a vector (<see cref="ListedArray"/>), a shared collection as its
+    /// <c>Rc</c>, any other value as it is.
     /// </summary>
     private RsExpression Entry(IrExpr value, IrType? collection = null) => value switch {
       IrLocalRef reference when this._settledEntries.Contains(reference.Local) => new RsPath(this._locals[reference.Local]) { Type = value.Type },
       { Type.IsString: true } => this.StringValue(value),
       { Type.IsObject: true } when !this.IsPlain(value.Type) => this.ObjectValue(value, collection is not null && this._nullness.ElementsMayBeNull(collection), collection?.Element ?? value.Type),
       { Type.IsArray: true } when collection is not null && this._arrayNulls.ElementsMayBeNull(collection) => this.NullableArray(value, false),
-      { Type.IsArray: true } => this.Vector(value, false),
+      { Type.IsArray: true } => this.ListedArray(value),
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
       _ => this.Expression(value)
     };
+
+    /// <summary>
+    /// An array where a collection takes it, as a vector the collection owns: the variable's own where it is read for
+    /// the last time (#2497), otherwise a copy. A copy of a variable written afterwards is refused: in the source the
+    /// collection holds the array the writes reach.
+    /// </summary>
+    private RsExpression ListedArray(IrExpr value) {
+      if (value is not IrLocalRef reference)
+        return this.Vector(value, false);
+      if (!this._function.Parameters.Contains(reference.Local) && this.IsLastUse(reference))
+        return this.Vector(value, true);
+
+      return this.WrittenAfter(reference) ? this.Refuse("an array a collection holds written afterwards through its variable") : this.Vector(value, false);
+    }
+
+    /// <summary>Whether an element of the array a variable names is stored or stepped after a reference to it, before the variable is given another array.</summary>
+    private bool WrittenAfter(IrLocalRef reference) {
+      var statements = ArrayOwnership.Statements(this._function.Body).ToList();
+      var at = statements.FindIndex(statement => IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => ReferenceEquals(node, reference)));
+      bool Names(IrExpr array) => array is IrLocalRef target && target.Local == reference.Local;
+      foreach (var statement in statements.Skip(at + 1)) {
+        if (statement is IrAssign assign && assign.Local == reference.Local)
+          return false;
+        if (statement is IrStore store && Names(store.Array) || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Names(stepped.Array)))
+          return true;
+      }
+
+      return false;
+    }
 
     /// <summary>A key where a helper compares it: borrowed, a string variable the function owns in place.</summary>
     private RsExpression Key(IrExpr key) => key is IrLocalRef { Type.IsString: true } local && !this.IsBorrowedString(local)
