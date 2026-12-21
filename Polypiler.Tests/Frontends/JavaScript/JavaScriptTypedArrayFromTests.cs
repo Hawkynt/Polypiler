@@ -10,22 +10,23 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Tests.Frontends.JavaScript;
 
 /// <summary>
-/// <c>new Uint8Array(a)</c> of an Array, a list or another typed array (#2479): a new typed array of the source's elements,
-/// each converted as a store into it converts it, <c>null</c> the length 0. The expected texts are node's.
+/// <c>Uint8Array.from(a)</c> and the <c>from</c> of every typed array (#2515; ECMA-262 §23.2.2.1): the new typed array of the
+/// elements of an Array, a list or a typed array, each converted as a store into it converts it, as <c>new Uint8Array(a)</c> makes
+/// it. The expected values are node's.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class JavaScriptTypedArrayFromTests {
 
   private const string Source = """
-    function show(u) { let s = ""; for (let i = 0; i < u.length; i++) s += (i ? "," : "") + u[i]; return s; }
-    export function fromArray() { const a = [1, 300, -1, 2.7, -2.7]; return show(new Uint8Array(a)); }
-    export function fromList(n) { const a = []; for (let i = 0; i < n; i++) a.push(i * 100); return show(new Uint8Array(a)); }
-    export function fromTyped() { const a = new Uint32Array([4294967295, 256, 7]); return show(new Int8Array(a)); }
-    export function toWords() { const a = [1.5, -1, 65536]; return show(new Uint32Array(a)); }
-    export function toFloats() { const a = new Uint8Array([1, 2, 255]); return show(new Float64Array(a)); }
-    function pick(set) { return set ? [5, 6] : null; }
-    export function fromNull(set) { const held = pick(set); return new Uint8Array(held).length; }
-    export function copied() { const a = new Uint8Array([1, 2]); const b = new Uint8Array(a); b[0] = 9; return a[0] + "," + b[0]; }
+    /** @param {int32} n */
+    export function list(n) { const l = [1, 300, -1]; l.push(n); const a = Uint8Array.from(l); return a[0] + a[1] * 1000 + a[2] * 1000000 + a[3] * 1e9; }
+    /** @param {int32} n */
+    export function typed(n) { const a = new Uint8Array([n, 200]); const b = Int8Array.from(a); const c = Uint16Array.from(b); return b[1] + c[1] * 10 + b[0] * 1e6; }
+    /** @param {int32} n */
+    export function literal(n) { const e = Uint8Array.from([]); const f = Uint32Array.from([n, -1]); return e.length + f[0] + f[1] * 2; }
+    /** @param {int32} n */
+    export function count(n) { const l = []; for (let i = 0; i < n; ++i) l.push(i); return Uint8Array.from(l).length; }
     """;
 
   private static ImportResult _imported = null!;
@@ -40,28 +41,50 @@ public sealed class JavaScriptTypedArrayFromTests {
   }
 
   /// <summary>
-  /// Happy path, boundaries and equivalence classes: an Array with values past the range and fractions, a list grown by push
-  /// (empty and longer), a typed array of another type, an integer source into a float array and a float source into a word
-  /// array, a source that may be null - both ways - and the copy that leaves its source alone.
+  /// Happy path, boundaries and equivalence classes: a list whose numbers wrap past a byte, typed arrays of other elements, the
+  /// empty literal and a literal of a word, and a list of no, five and 256 elements.
   /// </summary>
-  [TestCase("fromArray", new object[0], "1,44,255,2,254")]
-  [TestCase("fromList", new object[] { 4.0 }, "0,100,200,44")]
-  [TestCase("fromList", new object[] { 0.0 }, "")]
-  [TestCase("fromTyped", new object[0], "-1,0,7")]
-  [TestCase("toWords", new object[0], "1,4294967295,65536")]
-  [TestCase("toFloats", new object[0], "1,2,255")]
-  [TestCase("copied", new object[0], "1,9")]
-  public void Copy_IsWhatNodeGives(string function, object[] arguments, string expected) {
-    Assert.That(IrInterpreter.Call(_imported.Module!, function, arguments), Is.EqualTo(expected));
-    Assert.That(_compiled.Method(function).Invoke(null, arguments), Is.EqualTo(expected));
+  [TestCase("list", 0, 255044001.0)]
+  [TestCase("list", 5, 5255044001.0)]
+  [TestCase("list", -2, 254255044001.0)]
+  [TestCase("list", 256, 255044001.0)]
+  [TestCase("typed", 0, 654744.0)]
+  [TestCase("typed", -2, -1345256.0)]
+  [TestCase("literal", 0, 8589934590.0)]
+  [TestCase("literal", -2, 12884901884.0)]
+  [TestCase("count", 0, 0.0)]
+  [TestCase("count", 5, 5.0)]
+  [TestCase("count", 256, 256.0)]
+  public void From_IsWhatNodeMakes(string function, int argument, double expected) {
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, [argument])), Is.EqualTo(expected));
+    Assert.That(System.Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
-  /// <summary>Boundary: <c>null</c> is the length 0, an array its own length.</summary>
-  [TestCase(1.0, 2)]
-  [TestCase(0.0, 0)]
-  public void NullSource_IsEmpty(double set, int length) {
-    Assert.That(System.Convert.ToInt32(IrInterpreter.Call(_imported.Module!, "fromNull", [set])), Is.EqualTo(length));
-    Assert.That(System.Convert.ToInt32(_compiled.Method("fromNull").Invoke(null, [set])), Is.EqualTo(length));
+  /// <summary>
+  /// Boundary: a field that may be null, as a key before it is set: <c>from</c> copies the array it holds, and of the null, which
+  /// JavaScript throws a TypeError for, the copy traps instead of making the empty array the constructor makes.
+  /// </summary>
+  [Test]
+  public void FromOfAFieldThatMayBeNull_CopiesOrTraps() {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      class K {
+        constructor() { /** @type {uint8[]} */ this.key = null; }
+        /** @param {int32} n */
+        copy(n) { if (n > 0) this.key = [n, n + 1]; return Uint8Array.from(this.key); }
+      }
+      /** @param {int32} n */
+      export function f(n) { return new K().copy(n)[1]; }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [4])), Is.EqualTo(5.0));
+    Assert.That(() => IrInterpreter.Call(result.Module!, "f", [0]), Throws.Exception);
   }
+
+  /// <summary>Error path: a mapping function and a value that is no array are refused by name.</summary>
+  [TestCase("Uint8Array.from([1, 2], (x) => x * 2)", "Uint8Array.from with 2 arguments")]
+  [TestCase("Uint8Array.from('ab')", "Uint8Array.from of string")]
+  public void OtherFroms_AreRefused(string call, string expected)
+    => Assert.That(JavaScriptFrontend.Import("m.mjs", $"export function f() {{ return {call}.length; }}").Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains(expected));
 
 }
