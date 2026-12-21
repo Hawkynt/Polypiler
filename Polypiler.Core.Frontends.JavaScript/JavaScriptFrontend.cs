@@ -312,11 +312,13 @@ public static partial class JavaScriptFrontend {
       }
 
       // A class is imported whole, whichever of its members the functions exported use; so is what the module does when it is loaded.
-      chosen.AddRange(candidates.Where(candidate => (candidate.Class is not null || candidate == collector.Initializer) && !chosen.Contains(candidate)));
+      // A constructor function an object holds is imported where a function makes its objects, as the object's functions are (#2521).
+      chosen.AddRange(candidates.Where(candidate => (candidate.Class is { Path: null } || candidate == collector.Initializer) && !chosen.Contains(candidate)));
     }
 
     // With an export list the functions the named ones call are imported too; the types are found for all of them together.
     var models = inference.Solve(chosen, candidate => candidate != collector.Initializer && (exports is null ? candidate.IsPublic : exports.Contains(candidate.Name)));
+    classes = [.. classes.Where(type => type.Path is null || models.Exists(model => model.Candidate == type.Constructor))];
     if (copies.Count == 0 && Wanted(inference, models) is { Count: > 0 } split) {
       wanted = split;
       return Refused([]);
@@ -487,7 +489,13 @@ public static partial class JavaScriptFrontend {
     var nodes = new Stack<Node>([node]);
     while (nodes.TryPop(out var current)) {
       if (current is NewExpression creation) {
-        if (creation.Callee is not Identifier { Name: var name })
+        // A constructor function an object holds is named after its property, new OpCodes._BitStream(…) (#2521).
+        var name = creation.Callee switch {
+          Identifier { Name: var named } => named,
+          MemberExpression { Computed: false, Property: Identifier { Name: var property } } path when FunctionCollector.Path(path) is not null => property,
+          _ => null
+        };
+        if (name is null)
           return null;
 
         made.Add(name);

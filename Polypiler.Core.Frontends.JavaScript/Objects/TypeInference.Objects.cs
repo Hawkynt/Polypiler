@@ -125,6 +125,13 @@ internal sealed partial class TypeInference {
       default:
         var call = (CallExpression)flow.Source!;
         var callee = (MemberExpression)call.Callee;
+        // The parameters a call of a method leaves out take undefined, as those of a function do (#2495, #2521).
+        if (flow.Missing)
+          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && receiver.Member(MemberKind.Method, called) is { } omitting
+            && this.ModelOf(omitting).Parameters.Skip(flow.Index).Where(parameter => parameter.Default is null || !IsLiteral(parameter.Default))
+              .Aggregate(false, (changed, parameter) => changed | (parameter.Declared is null ? this.Pass(parameter, JsType.UndefinedValue, flow.Node)
+                : !this.ModelOf(omitting).IsPublic && this.Absent(parameter)));
+
         if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 

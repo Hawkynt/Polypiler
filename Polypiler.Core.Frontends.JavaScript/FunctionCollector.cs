@@ -168,6 +168,8 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     // A file that exports nothing is a script, whose declarations are all visible to whoever loads it.
     var isScript = !program.Body.Any(statement => statement is ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration);
     var constructors = ConstructorFunctions(program);
+    this._created.UnionWith(Created(program));
+    this._named.UnionWith(Named(program));
     foreach (var statement in program.Body) {
       if (this.ClassOf(statement, isScript, constructors))
         continue;
@@ -319,6 +321,42 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// <summary>The names a function of the file reads, which a top-level <c>const</c> of them has to be state of the module for.</summary>
   private readonly HashSet<string> _readInFunctions = [];
 
+  /// <summary>The paths of the functions objects hold that a <c>new</c> calls, <c>OpCodes._BitStream</c> (#2521).</summary>
+  private readonly HashSet<string> _created = [];
+
+  /// <summary>The keys the program names a property by, <c>o.key</c>, but where it gives an object a function by that key (#2521).</summary>
+  private readonly HashSet<string> _named = [];
+
+  private static IEnumerable<string> Named(Node node) {
+    var nodes = new Stack<Node>([node]);
+    while (nodes.TryPop(out var current)) {
+      if (current is MemberExpression { Computed: false, Property: Identifier { Name: var key } })
+        yield return key;
+
+      // The key of a definition, o.key = function (…) { … }, is no use of it; its object and its function are looked at all the same.
+      if (current is AssignmentExpression { Left: MemberExpression { Computed: false } defined, Right: FunctionExpression function }) {
+        nodes.Push(defined.Object);
+        nodes.Push(function);
+        continue;
+      }
+
+      foreach (var child in current.ChildNodes)
+        nodes.Push(child);
+    }
+  }
+
+  /// <summary>The paths <c>new</c> calls through an object, <c>new A.B(…)</c> and <c>new A.B.C(…)</c>, anywhere in the program.</summary>
+  private static IEnumerable<string> Created(Node node)
+    => (node is NewExpression { Callee: MemberExpression path } && Path(path) is { } created ? [created] : System.Array.Empty<string>())
+      .Concat(node.ChildNodes.SelectMany(Created));
+
+  /// <summary>The dotted path a member expression of names spells, <c>A.B.C</c>, or <see langword="null"/>.</summary>
+  internal static string? Path(Expression expression) => expression switch {
+    Identifier { Name: var name } => name,
+    MemberExpression { Computed: false, Object: var inner, Property: Identifier { Name: var property } } when Path(inner) is { } outer => $"{outer}.{property}",
+    _ => null
+  };
+
   /// <summary>Notes every name read inside a function: not a key of a member or of a property, which names no variable.</summary>
   private void ReadInFunctions(Node node, Node? parent, bool inside) {
     if (inside && node is Identifier { Name: var name }
@@ -444,6 +482,13 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var named = property is { Computed: false, Key: Identifier };
+      // A function of an object that a new calls and that assigns properties of this is a constructor function (#2521).
+      if (named && owner is not null && function is FunctionExpression constructor && this._created.Contains($"{owner}.{((Identifier)property.Key).Name}")
+          && AssignsThis(constructor.Body)) {
+        this.ObjectConstructor(owner, ((Identifier)property.Key).Name, property, constructor);
+        continue;
+      }
+
       var problem = !named ? "a computed or quoted property name"
         : property.Kind == PropertyKind.Get ? "a getter"
         : property.Kind == PropertyKind.Set ? "a setter"

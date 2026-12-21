@@ -123,8 +123,9 @@ internal sealed partial class TypeInference {
     // nothing decided is that list (#2372).
     if (source is Identifier parameterName && model.Bindings.GetValueOrDefault(parameterName) is Variable { IsParameter: true, Type: { Kind: JsKind.Array, IsGrowable: false, IsView: false } stated } parameter
         && (stated.IsPlain || stated.IsStated) && parameter.Entry is { Kind: JsKind.Array, IsGrowable: false, IsView: false } entry && (entry.IsPlain || entry.IsStated)) {
-      parameter.Entry = JsType.ListOf(entry.Element!);
-      parameter.Type = JsType.ListOf(stated.Element!);
+      // The null or undefined a call may pass stays one the list may be (#2521).
+      parameter.Entry = entry.Grown;
+      parameter.Type = stated.Grown;
       this._known.Clear();
       return true;
     }

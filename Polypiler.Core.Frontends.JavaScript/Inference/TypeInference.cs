@@ -174,6 +174,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       models.Add(model);
       foreach (var callee in model.Callees.Concat(model.Nested.Values))
         pending.Enqueue(callee);
+
+      // The class of a constructor function an object holds comes whole with the constructor that makes its objects (#2521).
+      if (candidate is { Member: MemberKind.Constructor, Class: { Path: not null } made })
+        foreach (var member in made.Members)
+          pending.Enqueue(member);
     }
 
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
@@ -520,10 +525,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       parameter.IsCopiedIn = true;
     }
 
-    // A null passed before stays one the parameter takes (#2396), as does a null the argument may be (#2427), and so does an argument a call left out (#2407).
+    // A null passed before stays one the parameter takes (#2396), as does a null the argument may be (#2427), and so does an argument a call left out (#2407)
+    // or one that may be undefined, a parameter a caller's caller left out (#2521).
     if ((parameter.Entry.MayBeNull || argument.MayBeNull) && !entry.MayBeNull)
       entry = JsType.Join(entry, JsType.Null);
-    if (parameter.Entry.MayBeUndefined && !entry.MayBeUndefined)
+    if ((parameter.Entry.MayBeUndefined || argument.MayBeUndefined) && !entry.MayBeUndefined)
       entry = JsType.Join(entry, JsType.UndefinedValue);
 
     parameter.IsShaped = true;

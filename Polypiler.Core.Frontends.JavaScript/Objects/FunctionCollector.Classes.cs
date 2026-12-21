@@ -236,8 +236,51 @@ internal sealed partial class FunctionCollector {
     this._classes.Add(owner);
     this.ClassStatements.Add(statement);
     this.Member(owner, MemberKind.Constructor, "constructor", false, statement, declaration);
+    this.Defined(owner, declaration);
     this.Assigned(owner, declaration.Body);
   }
+
+  /// <summary>
+  /// A constructor function an object holds, <c>OpCodes._BitStream</c> (#2521): a class named after the property, which a
+  /// <c>new</c> names by its path. Its methods are those it gives each instance.
+  /// </summary>
+  private void ObjectConstructor(string owner, string name, Property property, FunctionExpression function) {
+    var type = new ClassModel(name, function) { IsPublic = property.Location.Start.Line >= this.EntryLine, Path = $"{owner}.{name}" };
+    if (this.ClassNamed(name) is not null)
+      type.Problem = $"a second class named {name}";
+
+    this._classes.Add(type);
+    this.Member(type, MemberKind.Constructor, "constructor", false, property, function);
+    this.Defined(type, function);
+    this.Assigned(type, function.Body);
+  }
+
+  /// <summary>
+  /// The methods a constructor function gives each instance at the top of its body, <c>this.m = function (…) { … }</c> (#2521): a
+  /// function that names no parameter and no variable of the constructor is the same for every instance, a method of the class.
+  /// One that names them closes over the call that made the instance and stays a statement of the constructor.
+  /// </summary>
+  private void Defined(ClassModel owner, IFunction constructor) {
+    var own = constructor.Params.OfType<Identifier>().Select(parameter => parameter.Name)
+      .Concat(((BlockStatement)constructor.Body).Body.OfType<VariableDeclaration>().SelectMany(declaration => declaration.Declarations).Select(declarator => declarator.Id).OfType<Identifier>().Select(name => name.Name))
+      .Concat(((BlockStatement)constructor.Body).Body.OfType<FunctionDeclaration>().Select(function => function.Id!.Name))
+      .ToHashSet();
+    foreach (var statement in ((BlockStatement)constructor.Body).Body)
+      if (statement is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } member, Right: FunctionExpression method } }
+          && KeyOf(member.Property) is { } key && !key.StartsWith('#') && owner.Members.All(other => other.Key != key)
+          && !Names(method).Any(own.Contains)) {
+        // A method a constructor function an object holds gives its instances, and that nothing names, is left out, whatever it
+        // would need (#2521): the object's functions the module imports are those it calls.
+        if (owner.Path is null || this._named.Contains(key))
+          this.Member(owner, MemberKind.Method, key, false, statement, method);
+
+        owner.Defining.Add(statement);
+      }
+  }
+
+  /// <summary>Every name a function reads or writes, at any depth.</summary>
+  private static IEnumerable<string> Names(Node node)
+    => (node is Identifier { Name: var name } ? [name] : System.Array.Empty<string>()).Concat(node.ChildNodes.SelectMany(Names));
 
   /// <summary>
   /// The fields a constructor assigns through <c>this</c>, at any depth of its body but inside another
@@ -246,6 +289,9 @@ internal sealed partial class FunctionCollector {
   /// that assigns a field first states its type.
   /// </summary>
   private void Assigned(ClassModel owner, Node node, Node? statement = null) {
+    if (owner.Defining.Contains(node))
+      return;
+
     if (node is AssignmentExpression { Left: MemberExpression { Object: ThisExpression, Computed: false } member } assignment
         && KeyOf(member.Property) is { } key && owner.Field(key) is null && !(key == "name" && assignment.Right is StringLiteral && owner.BaseName is not null))
       owner.Fields.Add(new ClassField(key, new Variable(ClassModel.IrName(key), member.Property, false), null) {

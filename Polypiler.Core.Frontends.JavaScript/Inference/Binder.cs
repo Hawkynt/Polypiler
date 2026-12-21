@@ -48,9 +48,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   public IReadOnlyDictionary<string, ClassModel> Classes { get; init; } = new Dictionary<string, ClassModel>();
 
   /// <summary>The class a name names: one of the file, where no local, parameter, variable or constant of its name hides it.</summary>
-  public ClassModel? ClassNamed(Node node)
-    => node is Identifier { Name: var name } && !this._scope.ContainsKey(name) && !this.Globals.ContainsKey(name) && !constants.ContainsKey(name)
-      && this.Classes.TryGetValue(name, out var type) ? type : null;
+  public ClassModel? ClassNamed(Node node) => node switch {
+    Identifier { Name: var name } when !this._scope.ContainsKey(name) && !this.Globals.ContainsKey(name) && !constants.ContainsKey(name)
+      => this.Classes.GetValueOrDefault(name),
+    // A constructor function an object holds is named by its path, new OpCodes._BitStream(…) (#2521).
+    MemberExpression member when FunctionCollector.Path(member) is { } path && !this._scope.ContainsKey(path[..path.IndexOf('.')])
+      => this.Classes.Values.FirstOrDefault(type => type.Path == path),
+    _ => null
+  };
 
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
@@ -247,6 +252,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   private void Statement(Statement statement) {
     switch (statement) {
+      // A method the constructor function gives each instance is a member of the class, which the constructor does not run (#2521).
+      case ExpressionStatement when model.Candidate is { Member: MemberKind.Constructor, Class: { } owner } && owner.Defining.Contains(statement):
+        break;
       case ExpressionStatement or ForOfStatement when this.KeyLoop(statement):
         break;
       case BlockStatement block:
@@ -815,8 +823,13 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     // A method called on an object is one of the class of the object, which only the types say.
     if (builtin is null && this.Callee(call.Callee) is null && call.Callee is MemberExpression { Computed: false } invoked && KeyOf(invoked) is not null
         && this.ClassNamed(invoked.Object) is null)
+    {
       for (var index = 0; index < call.Arguments.Count; ++index)
         model.Flows.Add(new Flow(FlowKind.MethodArgument, call.Arguments[index], null, null, index, call));
+
+      // The parameters past the arguments are undefined, as those of a call of a function are (#2495, #2521).
+      model.Flows.Add(new Flow(FlowKind.MethodArgument, call, null, null, call.Arguments.Count, call) { Missing = true });
+    }
 
     // The callback of Array.from({ length: n }, f) takes the element and the index, which only the types say (#2392).
     if (builtin == "Array.from" && call.Arguments.Count == 2)

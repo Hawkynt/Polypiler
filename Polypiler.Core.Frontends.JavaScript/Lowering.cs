@@ -222,6 +222,8 @@ internal sealed partial class Lowering(TypeInference types) {
 
   private void Statement(Statement statement, List<IrStmt> into) {
     switch (statement) {
+      case ExpressionStatement when this._model.Candidate is { Member: MemberKind.Constructor, Class: { } owner } && owner.Defining.Contains(statement):
+        break;
       case Acornima.Ast.Statement when this.Diverging(statement, into):
         break;
       case ExpressionStatement or ForOfStatement when this.KeyLoop(statement, into):
