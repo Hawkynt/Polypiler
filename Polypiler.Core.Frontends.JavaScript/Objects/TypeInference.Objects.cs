@@ -264,8 +264,10 @@ internal sealed partial class TypeInference {
         changed = true;
       }
 
+      // The type JSDoc states for a setter's value is a hint the property's values widen (#2570), but where it is a contract.
       foreach (var parameter in setters.Where(parameter => parameter.Entry != type))
-        changed |= parameter.Declared is null ? this.Pass(parameter, type, parameter.Declaration) : parameter.Declared.IsStated && this.Shape(parameter, type, parameter.Declaration);
+        changed |= parameter.Declared is null || (!this.Contracts && !parameter.Declared.IsStated) ? this.Pass(parameter, type, parameter.Declaration)
+          : parameter.Declared.IsStated && this.Shape(parameter, type, parameter.Declaration);
     }
 
     return changed;
