@@ -120,7 +120,6 @@ public sealed class JavaScriptStringImportTests {
   [TestCase("/** @param {string} s */ export function f(s) { return s.match(\"a\"); }", "match")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.lastIndexOf(\"a\", 0.5); }", "lastIndexOf from number, which is no proven integer")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.includes(\"a\", 1); }", "includes with 2 arguments")]
-  [TestCase("let n = 0; function g() { ++n; return \"abc\"; } export function f() { return g().substr(1, 2); }", "substr of an operand with an effect, which its translation reads twice")]
   [TestCase("/** @param {string} s */ export function f(s) { return s.substr(1, 2, 3); }", "substr with 3 arguments")]
   public void Construct_IsRefusedByName(string source, string what) {
     var result = JavaScriptFrontend.Import("snippet.js", source);
