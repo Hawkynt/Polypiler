@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.JavaScript;
-using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Acceptance.Prototype;
@@ -128,8 +127,10 @@ public sealed class JavaScriptImportTests {
     // A function that grows a list (#1328) - GetPooledArray(size) - is no scalar function: a drawn size allocates without bound.
     // Nor is one that takes a list - ConcatArrays(arrays), a list of byte arrays (#1416) - for which no number is drawn.
     // Nor is one that takes a BigInt with no bound - RotL64n(value, positions) (#2383) - for which no number is drawn either.
-    // The helpers of the JavaScript semantics - PlyJsInteger - are no function of the original.
-    var scalar = module.Functions.Where(function => !function.Name.StartsWith(JsHelpers.Prefix, StringComparison.Ordinal) && function.Parameters.Count > 0
+    // The helpers of the JavaScript semantics - PlyJsInteger - are no function of the original, nor are the methods of the classes
+    // its constructor functions are, which no name of OpCodes calls: only the imported functions are called.
+    var named = imported.ToHashSet();
+    var scalar = module.Functions.Where(function => named.Contains(function.Name) && function.Parameters.Count > 0
       && function.Parameters.All(parameter => !parameter.Type.IsArray && !parameter.Type.IsCollection && !parameter.Type.IsBigInt)
       && !Core.IR.IrTree.Nodes(function.Body).Any(node => node is Core.IR.IrCollection { Op: Core.IR.IrCollectionOp.ListAdd })).ToList();
     // A function that allocates an array of a length it is given - CreateArray(length, value) - makes
