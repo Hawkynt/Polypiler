@@ -147,8 +147,8 @@ public sealed class PowerBasicFloatTests {
   [Test]
   public void AModuleWithoutFloatOperations_CarriesNoneOfTheirHelpers() {
     var a = new IrLocal("a", IrType.F64);
-    var text = Emitted(Returning(IrType.F64, [a], new IrBinary(IrBinaryOp.Add, Ref(a), Ref(a))));
-    Assert.That(text, Does.Not.Contain("PlyIsNaN%").And.Not.Contain("PlyFmod#"));
+    var text = Emitted(Returning(IrType.F64, [a], new IrBinary(IrBinaryOp.Multiply, Ref(a), Float(IrType.F64, 2))));
+    Assert.That(text, Does.Not.Contain("PlyIsNaN%").And.Not.Contain("PlyFmod#").And.Not.Contain("PlyMulD#"));
   }
 
   [TestCase(IrBinaryOp.Less, "F% = PlyLtF%(a, b)", "PlyLtF%")]

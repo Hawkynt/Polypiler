@@ -36,14 +36,36 @@ public sealed class PowerBasicDifferentialTests {
   [TestCaseSource(typeof(PrototypeFixture), nameof(PrototypeFixture.Names))]
   public void PowerBasic36_Interpreter_AndCompiledFixture_Agree(string fixture) => this.Compare(fixture, PowerBasicProfile.Pb36);
 
+  [TestCase("powerbasic/pb35")]
+  [TestCase("powerbasic/pb36")]
+  public void DoubleTies_RoundOnce_AsTheCSharpBuildDoes(string profileName) {
+    const string fixture = "wide/OperatorsWide";
+    var profile = PowerBasicProfile.Parse(profileName);
+    var calls = DoubleTies();
+    var module = PrototypeFixture.Imported(fixture);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = Enumerable.Range(0, calls.Count)
+      .Select(index => (Call: calls[index], Oracle: PrototypeFixture.CompiledOutcome(fixture, calls[index]), Outcome: outcomes[index]))
+      .Where(result => result.Oracle != result.Outcome)
+      .Select(result => $"{result.Call}: oracle {result.Oracle}, powerbasic {result.Outcome}")
+      .ToList();
+    Assert.That(mismatches, Is.Empty);
+  }
+
   /// <summary>
-  /// The calls whose DOUBLE result the x87 rounds twice: to its 64-bit significand, onto a tie, then
-  /// to even on the store, one ulp from IEEE 754 (#2466, which removes this list).
+  /// The calls of <c>tests/fixtures/backend/powerbasic/double-ties.txt</c>: operands whose exact sum,
+  /// difference, product or quotient the x87 rounds onto a tie between two doubles (#2466).
   /// </summary>
-  internal static readonly HashSet<string> X87DoubleRounding = new(StringComparer.Ordinal) {
-    "DivideDouble(f:c1e0000000100000, f:ffefffffffffffff)",
-    "DivideAssignDouble(f:c1e0000000100000, f:ffefffffffffffff)",
-  };
+  internal static List<PrototypeCall> DoubleTies()
+    => [.. File.ReadLines(Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "backend", "powerbasic", "double-ties.txt"))
+      .Where(line => line.Length > 0 && line[0] != '#')
+      .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+      .Select(fields => new PrototypeCall(fields[0], [Bits(fields[1]), Bits(fields[2])]))];
+
+  private static double Bits(string hex) => BitConverter.Int64BitsToDouble(unchecked((long)Convert.ToUInt64(hex, 16)));
 
   /// <summary>The most calls of one procedure the emulator runs; the unit tests and the interpreter cover the rest.</summary>
   internal const int CallsPerProcedure = 12;
@@ -108,7 +130,7 @@ public sealed class PowerBasicDifferentialTests {
     var mismatches = new List<string>();
     for (var index = 0; index < crossing.Count; ++index) {
       var (oracle, reference) = (PrototypeFixture.CompiledOutcome(fixture, crossing[index]), PrototypeFixture.InterpretedOutcome(module, crossing[index]));
-      if ((outcomes[index] != oracle || reference != oracle) && !X87DoubleRounding.Contains(crossing[index].ToString()))
+      if ((outcomes[index] != oracle || reference != oracle))
         mismatches.Add($"{crossing[index]}: oracle {oracle}, powerbasic {outcomes[index]}, interpreter {reference}");
     }
 

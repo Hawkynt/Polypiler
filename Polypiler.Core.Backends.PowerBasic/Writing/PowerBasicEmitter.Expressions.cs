@@ -340,8 +340,9 @@ public static partial class PowerBasicEmitter {
     /// <summary>
     /// The value an assignment can store as it is, because the store itself gives the IR's result: a
     /// floating-point sum, difference, product or quotient (the store rounds the x87's result to the
-    /// type), and a wrapping sum or difference of two 32-bit variables or literals (the store wraps
-    /// it); <see langword="null"/> for any other value.
+    /// type, or the <c>DOUBLE</c> helper rounds it once, <see cref="FloatArithmetic"/>), and a wrapping
+    /// sum or difference of two 32-bit variables or literals (the store wraps it);
+    /// <see langword="null"/> for any other value.
     /// </summary>
     private PbExpression? Direct(IrType type, IrExpr value) {
       if (value is not IrBinary binary || binary.Left.Type.Kind != type.Kind || type.Kind != binary.Type.Kind)
@@ -349,7 +350,7 @@ public static partial class PowerBasicEmitter {
 
       if (type.IsFloat && binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Divide) {
         var operands = this.Sequence([binary.Left, binary.Right]);
-        return new PbBinary(operands[0], binary.Op == IrBinaryOp.Divide ? "/" : Arithmetic(binary.Op)!, operands[1]);
+        return this.FloatArithmetic(binary, operands[0], operands[1]);
       }
 
       if (type.Kind is IrTypeKind.I32 or IrTypeKind.U32 && binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract && Plain(binary.Left) && Plain(binary.Right)) {
@@ -395,12 +396,38 @@ public static partial class PowerBasicEmitter {
       if (binary.Op == IrBinaryOp.Remainder)
         return this.Kept(type, this.CallHelper(PowerBasicHelpers.RemainderFloat, operands[0], operands[1]));
 
-      var symbol = binary.Op == IrBinaryOp.Divide ? "/" : Arithmetic(binary.Op);
-      if (symbol is null)
+      if (binary.Op != IrBinaryOp.Divide && Arithmetic(binary.Op) is null)
         return this.Inexpressible($"{binary.Op} of {type}");
 
-      return this.Kept(type, new PbBinary(operands[0], symbol, operands[1]));
+      var arithmetic = this.FloatArithmetic(binary, operands[0], operands[1]);
+      return arithmetic is PbCall ? arithmetic : this.Kept(type, arithmetic);
     }
+
+    /// <summary>
+    /// A float sum, difference, product or quotient. The x87 rounds a <c>DOUBLE</c> result to its 64-bit
+    /// significand first and to the double on the store, and where the first rounding lands on a tie
+    /// between two doubles the second goes to even, one ulp from IEEE 754's result (#2466); so a
+    /// <c>DOUBLE</c> operation is a helper that rounds once. A product or quotient of a power of two is
+    /// exact in 64 bits and rounded once by the store, as is every <c>SINGLE</c> result: the 64-bit
+    /// significand holds more than twice its 24 bits and two more, where rounding twice is innocuous.
+    /// </summary>
+    private PbExpression FloatArithmetic(IrBinary binary, PbExpression left, PbExpression right) {
+      var symbol = binary.Op == IrBinaryOp.Divide ? "/" : Arithmetic(binary.Op)!;
+      var scaling = symbol == "/" && PowerOfTwo(binary.Right) || symbol == "*" && (PowerOfTwo(binary.Left) || PowerOfTwo(binary.Right));
+      if (binary.Left.Type.Kind != IrTypeKind.F64 || scaling)
+        return new PbBinary(left, symbol, right);
+
+      return this.CallHelper(symbol switch {
+        "+" => PowerBasicHelpers.AddDouble,
+        "-" => PowerBasicHelpers.SubtractDouble,
+        "*" => PowerBasicHelpers.MultiplyDouble,
+        _ => PowerBasicHelpers.DivideDouble
+      }, left, right);
+    }
+
+    /// <summary>Whether an operand is a <c>DOUBLE</c> constant that is a normal power of two, positive or negative.</summary>
+    private static bool PowerOfTwo(IrExpr value) => value is IrConst { Type.Kind: IrTypeKind.F64 } constant
+      && (constant.Value & 0xFFFFFFFFFFFFFL) == 0 && ((constant.Value >> 52) & 0x7FF) is > 0 and < 0x7FF;
 
     /// <summary>
     /// A comparison of floats that may be NaNs, through the helpers that answer as IEEE 754 does: every

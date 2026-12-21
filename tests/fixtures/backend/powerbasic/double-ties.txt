@@ -1,0 +1,74 @@
+# Operands of OperatorsWide's DOUBLE operations whose exact result the x87's rounding to a 64-bit
+# significand puts on a tie between two doubles, so that the store's rounding to even can miss IEEE
+# 754's result by one ulp (#2466). Each line: method, then the operands' bits in hexadecimal. The
+# operands were found by a search that rounds the exact rational result twice, to 64 bits and then
+# to 53 (or to the subnormal grid), and keeps the pairs where that differs from rounding once; the
+# expected results are the C# build's. The PB-Compiler build of the helpers agreed with .NET on 920
+# such pairs, 800 edge operands and 300 random quotients in pb35 and pb36 before these were picked.
+# The tie of the issue
+DivideDouble c1e0000000100000 ffefffffffffffff
+# Normal results
+DivideDouble c3cf4937db2a5a3f bda5367d0a8f72b5
+DivideDouble 43d68f6bd2abf968 3f8e1c21c6c809b8
+DivideDouble 428d9ec7ca2a4019 c125f42a63071247
+DivideDouble 3ecf779a9399e124 4239a4e628ef9068
+DivideDouble c2660aad365b8d16 bc5c70f305e3d5ef
+DivideDouble 3f67107a2ecc7a70 3d6ecec136a6d29d
+DivideDouble 3f0a06553e7bdc18 c30912d4066f12e5
+DivideDouble 3eb09130f93dce6e 3e2e6326f8491036
+MultiplyDouble bfc21193ecd346d7 3e8bf347c6f9b51c
+MultiplyDouble bec72c31390f14be 40f373234dbe9663
+MultiplyDouble 3c785edeb0f3dd57 43d8e3df1e867f01
+MultiplyDouble bf1206564cef744d 40a860b72d1da2e1
+MultiplyDouble 436d5654c4b8b4a9 c0f0df5882f11d18
+MultiplyDouble 3ce131056e6fb7d4 be398700ec9d83df
+MultiplyDouble 3ccf8d340e37b90d 3d4d24fc0a90929e
+MultiplyDouble c376db49578a1a59 be87df44da5c8cd6
+AddDouble 3ef4c000cf1704c8 41e0be2f89c310d3
+AddDouble c087ff4e49b323ca c3c6cd9fc170e32a
+AddDouble 3d07729915d17ff7 3e02a1c324d51d7c
+AddDouble 405208f4ac3b4594 bd24002e2d1807a1
+AddDouble becf03004a20018a c020f20626025de0
+AddDouble 407e387129ca5dd1 3e403583ff80f1b9
+AddDouble 4062192485057669 3f5fd636fc0f001d
+AddDouble 3cf787ff7954ba47 3fb0081e6431383b
+SubtractDouble 3ef4c000cf1704c8 41e0be2f89c310d3
+SubtractDouble c087ff4e49b323ca c3c6cd9fc170e32a
+SubtractDouble 3d07729915d17ff7 3e02a1c324d51d7c
+SubtractDouble 405208f4ac3b4594 bd24002e2d1807a1
+SubtractDouble becf03004a20018a c020f20626025de0
+SubtractDouble 407e387129ca5dd1 3e403583ff80f1b9
+SubtractDouble 4062192485057669 3f5fd636fc0f001d
+SubtractDouble 3cf787ff7954ba47 3fb0081e6431383b
+# Subnormal results
+DivideDouble 82f1d3efe22dc363 c2a8b824ab6c7164
+DivideDouble 83bf0d97df5e73e6 435f953f2837ff81
+DivideDouble 01f180133457a33c c0320289a09df887
+DivideDouble 01ebf10e404a08d0 c0f282a9323207d7
+DivideDouble 02eec14d0acda9fc 41dd00550e445c27
+DivideDouble 03a288604f9c01dd c0ecd83d6dc1edd9
+MultiplyDouble 16a7de54edacf695 30ffadefd9895432
+MultiplyDouble 944aadc116f5e290 abf89e746ffe5dd7
+MultiplyDouble 95207aad21eeb8e7 3cfa377395b083c3
+MultiplyDouble 14648a159f0ad7b6 b490eae384b801ee
+MultiplyDouble 165d319a932b9cdd a9e6fdbe12a4dc62
+MultiplyDouble 1f3b706822ef4864 bc05097f1fb75235
+# Products on the tie between the largest double and 2^1024: below it the largest double, above it infinity
+MultiplyDouble 3ff85cf0d394affa 7fe503f34fdd2415
+MultiplyDouble 3ffbb1cea507bc28 7fe27cc54e56314d
+MultiplyDouble 3ffa8caa3eef7507 7fe348e5834f9ba8
+MultiplyDouble bff53b7db8597558 7fe81d35f30eda59
+MultiplyDouble 3ff9aef8175b48b6 7fe3ef5c11a5e2a8
+MultiplyDouble bffae81a9792bcf9 7fe3075c18d77c52
+# Exact ties of a sum, which the store's rounding to even already gets right
+AddDouble 80065d746966277b 00255c973c5f32d5
+SubtractDouble ffd553bb6c26f9ff 7fe2c2bdf184ef6b
+# NaN, infinities and zeros
+DivideDouble 3ff0000000000000 0000000000000000
+DivideDouble bff0000000000000 0000000000000000
+DivideDouble 0000000000000000 0000000000000000
+MultiplyDouble 7ff0000000000000 0000000000000000
+SubtractDouble 7ff0000000000000 7ff0000000000000
+AddDouble 7ff8000000000000 3ff0000000000000
+MultiplyDouble 7fefffffffffffff 7fefffffffffffff
+DivideDouble 0000000000000001 4000000000000000
