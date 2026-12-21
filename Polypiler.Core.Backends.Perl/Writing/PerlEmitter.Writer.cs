@@ -22,12 +22,14 @@ public static partial class PerlEmitter {
     private readonly Dictionary<IrGlobal, string> _globalNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrEnumType, Dictionary<IrEnumMember, string>> _enumMembers = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrLocal, string> _locals = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrField, string> _fieldKeys = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<LoopFrame> _loops = new();
     private readonly Stack<TryFrame> _tryFrames = new();
 
     private IrModule _module = null!;
     private IrFunction? _currentFunction;
     private RangeAnalysis? _ranges;
+    private IrLocal? _receiver;
     private ProgramPoint _point;
     private bool _integerFunction;
     private bool _isIterator;
@@ -35,6 +37,8 @@ public static partial class PerlEmitter {
     private SeqReturnFrame? _seqReturnFrame;
     private bool _usesPosix;
     private bool _usesCarp;
+    private bool _usesBigInt;
+    private readonly Dictionary<string, string> _bigConstants = new(StringComparer.Ordinal);
     private int _tempCounter;
     private int _labelCounter;
 
@@ -95,13 +99,17 @@ public static partial class PerlEmitter {
 
       var classPackages = this.EmitClassAndInterfacePackages(module);
 
+      // The globals are package variables, declared above every sub that uses them, and given their
+      // first values after the class packages, whose @ISA the initialization may already need.
+      var declarations = new StringBuilder();
       var initCode = new StringBuilder();
       foreach (var global in module.Globals) {
         var gname = this._globalNames[global];
         var init = global.Initializer is { } expr
           ? this.EmitExpr(expr)
           : this.DefaultValue(global.Type);
-        initCode.Append("my $").Append(gname).Append(" = ").Append(init).Append(";\n");
+        declarations.Append("our $").Append(gname).Append(";\n");
+        initCode.Append('$').Append(gname).Append(" = ").Append(init).Append(";\n");
       }
 
       if (module.Initializer is { } initName && this._functionNames.TryGetValue(initName, out var perlInit))
@@ -130,6 +138,8 @@ public static partial class PerlEmitter {
         text.Append("use Carp ();\n");
       if (this._usesPosix)
         text.Append("use POSIX ();\n");
+      if (this._usesBigInt)
+        text.Append("use Math::BigInt ();\n");
       text.Append('\n');
       text.Append("our $VERSION = '").Append(this._options.ModuleVersion).Append("';\n");
       text.Append("our @EXPORT_OK = qw(").AppendJoin(' ', exports).Append(");\n");
@@ -138,8 +148,9 @@ public static partial class PerlEmitter {
 
       this.AppendEnums(text, module);
       this.AppendConstants(text, module);
-      if (initCode.Length > 0)
-        text.Append(initCode).Append('\n');
+      this.AppendBigConstants(text);
+      if (declarations.Length > 0)
+        text.Append(declarations).Append('\n');
 
       foreach (var helper in usedHelperList)
         text.Append(helper.Text).Append("\n\n");
@@ -155,6 +166,9 @@ public static partial class PerlEmitter {
 
       if (classPackages.Length > 0)
         text.Append(classPackages);
+
+      if (initCode.Length > 0)
+        text.Append(initCode).Append('\n');
 
       text.Append("1;\n");
       this.AppendPod(text, package, codeFunctions, module);
@@ -179,7 +193,11 @@ public static partial class PerlEmitter {
         }
         this._currentFunction = null;
         this._ranges = null;
-        var testSource = PerlTestWriter.Emit(package, exports, testBodies);
+        var constants = new StringBuilder();
+        if (this._bigConstants.Count > 0)
+          constants.Append("use Math::BigInt ();\n");
+        this.AppendBigConstants(constants);
+        var testSource = PerlTestWriter.Emit(package, exports, testBodies, constants.ToString());
         files.Add(new(PerlNaming.TestPath(package), testSource));
       }
 
@@ -462,7 +480,7 @@ public static partial class PerlEmitter {
       }
       foreach (var st in module.Types.OfType<IrStructType>()) {
         text.Append("=head2 Record ").Append(st.Name).Append("\n\nHash reference with keys: ")
-          .AppendJoin(", ", st.Fields.Select(f => PerlNaming.HashKey(f.Name))).Append(".\n\n");
+          .AppendJoin(", ", st.Fields.Select(this.FieldKey)).Append(".\n\n");
       }
       text.Append("=cut\n");
     }
@@ -474,6 +492,10 @@ public static partial class PerlEmitter {
         });
         return false;
       }
+      if (type.IsBigInt && this._profile.HasBigInt) {
+        this._usesBigInt = true;
+        return true;
+      }
       if (type.IsBigInt) {
         this.Problems.Add(Diagnostic.Create(TypeUnsupported, null, type.ToString(), this._profile.Name) with { Cause = $"function {functionName}" });
         return false;
@@ -484,13 +506,26 @@ public static partial class PerlEmitter {
     private void UseHelper(string name) {
       this._usedHelpers.Add(name);
       if (name is PerlHelpers.FloatDivide or PerlHelpers.FloatRemainder or PerlHelpers.FloatRemainder56
-          or PerlHelpers.FloatTrunc or PerlHelpers.FloatRoundAway or PerlHelpers.FloatRoundEven)
+          or PerlHelpers.FloatTrunc or PerlHelpers.FloatRoundAway or PerlHelpers.FloatRoundEven or PerlHelpers.FloatToBig or PerlHelpers.RoundHalfUp)
         this._usesPosix = true;
-      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat)
+      if (name == PerlHelpers.FixedEcma)
+        this._usedHelpers.Add(PerlHelpers.FormatFloat);
+      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat or PerlHelpers.FixedEcma)
         this._usedHelpers.Add(PerlHelpers.FloatSignBit);
+      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigToInteger or PerlHelpers.FloatToBig or PerlHelpers.FixedEcma
+          or PerlHelpers.BigNormal or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply or PerlHelpers.BigAnd or PerlHelpers.BigOr
+          or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot or PerlHelpers.BigText or PerlHelpers.BigToFloat)
+        this._usesBigInt = true;
+      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply
+          or PerlHelpers.BigAnd or PerlHelpers.BigOr or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot)
+        this._usedHelpers.Add(PerlHelpers.BigNormal);
       if (name == PerlHelpers.TrapMatches)
         this._usedHelpers.Add(PerlHelpers.TrapKind);
     }
+
+    /// <summary>An expression inside <c>@{...}</c> or <c>${...}</c>: a <c>do</c> block in parentheses, which perl would read as a slice of <c>%do</c>.</summary>
+    private static string Deref(string expression)
+      => expression.StartsWith("do ", StringComparison.Ordinal) || expression.StartsWith("do{", StringComparison.Ordinal) ? $"({expression})" : expression;
 
     private string HelperCall(string name) {
       this.UseHelper(name);

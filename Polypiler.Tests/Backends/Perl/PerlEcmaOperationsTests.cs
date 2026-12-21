@@ -1,0 +1,556 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Numerics;
+using NUnit.Framework;
+using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.IR;
+using static Polypiler.Tests.Backends.Perl.PerlIr;
+
+namespace Polypiler.Tests.Backends.Perl;
+
+/// <summary>
+/// The operations JavaScript brings into the IR, written as Perl (#2441): ECMA-262's <c>ToInt32</c> and
+/// <c>ToUint32</c>, <c>parseInt</c>, <c>parseFloat</c>, <c>toString(radix)</c> and a regular expression's
+/// <c>test</c>. Each runs under perl on the happy path, the boundaries of its range and the values
+/// JavaScript treats apart: NaN, the infinities, negative zero, numbers beyond 2^53 and 2^63.
+/// </summary>
+[TestFixture]
+public sealed class PerlEcmaOperationsTests {
+
+  private static readonly PerlProfile[] _profiles = [PerlProfile.Perl56, PerlProfile.Perl58, PerlProfile.Default];
+
+  private static IrModule Conversions() {
+    var d = L("d", IrType.F64);
+    var s = L("s", IrType.String);
+    var radix = L("radix", IrType.I32);
+    return new IrModule("EcmaOps", [
+      Function("toInt32", IrType.I32, [d], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [R(d)]))),
+      Function("toUint32", IrType.U32, [d], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [R(d)]))),
+      Function("parseInt", IrType.F64, [s], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, [R(s)]))),
+      Function("parseIntRadix", IrType.F64, [s, radix], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, [R(s), R(radix)]))),
+      Function("parseFloat", IrType.F64, [s], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseFloatEcma, IrType.F64, [R(s)])))
+    ]);
+  }
+
+  [Test]
+  public void NumberConversions_RunUnderPerl_OnEveryProfile() {
+    var module = Conversions();
+    foreach (var profile in _profiles) {
+      Assert.That(PerlEmitter.Check(module, profile), Is.Empty, profile.Name);
+      RunPerl(Emit(module, profile), "EcmaOps", """
+        my $nan = unpack('d', pack('Q', 9221120237041090560));
+        my $inf = 9**9**9;
+        sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+        sub negzero { my ($v) = @_; return $v == 0 && sprintf('%g', $v) eq '-0'; }
+        is(EcmaOps::to_int32($nan), 0, 'nan');
+        is(EcmaOps::to_int32($inf), 0, 'inf');
+        is(EcmaOps::to_int32(-$inf), 0, '-inf');
+        is(EcmaOps::to_int32(3.9), 3, 'fraction');
+        is(EcmaOps::to_int32(-3.9), -3, 'negative fraction');
+        is(EcmaOps::to_int32(2147483647), 2147483647, 'int32 max');
+        is(EcmaOps::to_int32(2147483648), -2147483648, 'int32 max + 1');
+        is(EcmaOps::to_int32(-2147483648), -2147483648, 'int32 min');
+        is(EcmaOps::to_int32(-2147483649), 2147483647, 'int32 min - 1');
+        is(EcmaOps::to_int32(4294967301), 5, '2^32 + 5');
+        is(EcmaOps::to_int32(1e20), 1661992960, 'beyond 2^63');
+        is(EcmaOps::to_int32(1e19), -1981284352, 'beyond 2^63, negative');
+        is(EcmaOps::to_int32(-1e20), -1661992960, 'below -2^63');
+        is(EcmaOps::to_uint32(-1), 4294967295, 'uint -1');
+        is(EcmaOps::to_uint32(4294967296), 0, 'uint 2^32');
+        is(EcmaOps::to_uint32(1e19), 2313682944, 'uint beyond 2^63');
+        is(EcmaOps::to_uint32($nan), 0, 'uint nan');
+        is(EcmaOps::parse_int('  42abc'), 42, 'leading space and trailing text');
+        is(EcmaOps::parse_int('0x1F'), 31, 'hexadecimal prefix');
+        is(EcmaOps::parse_int('+7'), 7, 'plus');
+        is(EcmaOps::parse_int('-12'), -12, 'minus');
+        die 'negative zero' unless negzero(EcmaOps::parse_int('-0'));
+        die 'empty' unless EcmaOps::parse_int('') != EcmaOps::parse_int('');
+        die 'no digit' unless EcmaOps::parse_int('x') != EcmaOps::parse_int('x');
+        is(EcmaOps::parse_int_radix('ff', 16), 255, 'radix 16');
+        is(EcmaOps::parse_int_radix('0xff', 16), 255, 'radix 16 with prefix');
+        is(EcmaOps::parse_int_radix('0xff', 10), 0, 'radix 10 keeps the prefix');
+        is(EcmaOps::parse_int_radix('Zz', 36), 35 * 36 + 35, 'radix 36');
+        is(EcmaOps::parse_int_radix('1012', 2), 5, 'radix 2 stops at a digit beyond it');
+        is(EcmaOps::parse_int_radix('ffffffffffffffffff', 16), 4.722366482869645e21, 'beyond 2^53, rounded once');
+        is(EcmaOps::parse_int_radix('17', 0), 17, 'radix 0 is 10');
+        my $low = EcmaOps::parse_int_radix('1', 1);
+        my $high = EcmaOps::parse_int_radix('1', 37);
+        die 'radix 1' unless $low != $low;
+        die 'radix 37' unless $high != $high;
+        is(EcmaOps::parse_float('3.25abc'), 3.25, 'trailing text');
+        is(EcmaOps::parse_float(' .5'), 0.5, 'leading point');
+        is(EcmaOps::parse_float('1e3x'), 1000, 'exponent');
+        is(EcmaOps::parse_float('-Infinityx'), -$inf, 'infinity');
+        is(EcmaOps::parse_float('+Infinity'), $inf, 'plus infinity');
+        die 'parseFloat negative zero' unless negzero(EcmaOps::parse_float('-0'));
+        my $none = EcmaOps::parse_float('abc');
+        die 'parseFloat nan' unless $none != $none;
+        """);
+    }
+  }
+
+  [Test]
+  public void Radix_WritesTwoComplementAndSignMagnitude() {
+    var i = L("i", IrType.I32);
+    var b = L("b", IrType.U8);
+    var l = L("l", IrType.I64);
+    var module = new IrModule("RadixOps", [
+      Function("hex8", IrType.String, [i], new IrReturn(NumberTextOperations.Radix(R(i), 16, 8, false, RadixMode.TwoComplement))),
+      Function("hexUpper", IrType.String, [i], new IrReturn(NumberTextOperations.Radix(R(i), 16, 0, true, RadixMode.TwoComplement))),
+      Function("octal", IrType.String, [i], new IrReturn(NumberTextOperations.Radix(R(i), 8, 0, false, RadixMode.TwoComplement))),
+      Function("bits", IrType.String, [b], new IrReturn(NumberTextOperations.Radix(R(b), 2, 8, false, RadixMode.TwoComplement))),
+      Function("long", IrType.String, [l], new IrReturn(NumberTextOperations.Radix(R(l), 16, 0, false, RadixMode.TwoComplement))),
+      Function("base36", IrType.String, [i], new IrReturn(NumberTextOperations.Radix(R(i), 36, 0, false, RadixMode.SignMagnitude))),
+      Function("base3", IrType.String, [l], new IrReturn(NumberTextOperations.Radix(R(l), 3, 4, false, RadixMode.SignMagnitude)))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "RadixOps", """
+      sub is { my ($got, $want) = @_; die "got '$got', want '$want'\n" unless $got eq $want; }
+      is(RadixOps::hex8(-1), 'ffffffff');
+      is(RadixOps::hex8(255), '000000ff');
+      is(RadixOps::hex_upper(-2147483648), '80000000');
+      is(RadixOps::hex_upper(48879), 'BEEF');
+      is(RadixOps::octal(8), '10');
+      is(RadixOps::bits(5), '00000101');
+      is(RadixOps::long(-1), 'ffffffffffffffff');
+      is(RadixOps::base36(-35), '-z');
+      is(RadixOps::base36(0), '0');
+      is(RadixOps::base36(2147483647), 'zik0zj');
+      is(RadixOps::base3(-5), '-0012');
+      is(RadixOps::base3(9223372036854775807), '2021110011022210012102010021220101220221');
+      """);
+  }
+
+  [Test]
+  public void RegularExpression_MatchesWhatECMAScriptMatches() {
+    var s = L("s", IrType.String);
+    var module = new IrModule("RegexOps", [
+      Function("isHex", IrType.Bool, [s], new IrReturn(RegexOperations.Test(R(s), "^[0-9a-f]+$", "i"))),
+      Function("hasDigits", IrType.Bool, [s], new IrReturn(RegexOperations.Test(R(s), "\\d{2,3}", ""))),
+      Function("never", IrType.Bool, [s], new IrReturn(RegexOperations.Test(R(s), "a[]", ""))),
+      Function("slashes", IrType.Bool, [s], new IrReturn(RegexOperations.Test(R(s), "^a/b|c\\.d$", "")))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("=~ m/"));
+    RunPerl(source, "RegexOps", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+      is(RegexOps::is_hex('00ffAB'), 1, 'hex in either case');
+      is(RegexOps::is_hex('0g'), 0, 'not hex');
+      is(RegexOps::is_hex("ab\n"), 0, 'the end is the end, not a line feed before it');
+      is(RegexOps::is_hex(''), 0, 'empty');
+      is(RegexOps::has_digits('a12b'), 1, 'two digits');
+      is(RegexOps::has_digits('a1b'), 0, 'one digit');
+      is(RegexOps::has_digits("\x{0661}\x{0662}"), 0, 'digits are ASCII');
+      is(RegexOps::never('a'), 0, 'an empty class matches nothing');
+      is(RegexOps::slashes('a/bc'), 1, 'a slash');
+      is(RegexOps::slashes('xc.d'), 1, 'a point');
+      is(RegexOps::slashes('xcxd'), 0, 'an escaped point');
+      """);
+  }
+
+  [Test]
+  public void PerlPatterns_WriteEveryCodeUnitOut() {
+    Assert.That(RegexOperations.ToPerl("^a.b$", ""), Is.EqualTo("^a[\\x{0000}-\\x{0009}\\x{000B}\\x{000C}\\x{000E}-\\x{2027}\\x{202A}-\\x{FFFF}]b\\z"));
+    Assert.That(RegexOperations.ToPerl("x[]", ""), Is.EqualTo("x(?!)"));
+    Assert.That(RegexOperations.ToPerl("(?:ab)*", "i"), Is.EqualTo("(?:[Aa][Bb])*"));
+    Assert.That(() => RegexOperations.ToPerl("a", "g"), Throws.ArgumentException);
+  }
+
+  /// <summary>
+  /// The module's initialization casts a subclass to its base, which needs the @ISA of the class
+  /// packages: the globals are package variables declared at the top and given their values after the
+  /// packages. An empty block is left out, and a list that is a field is cleared through @{(do ...)}.
+  /// </summary>
+  [Test]
+  public void Initialization_RunsAfterTheClassPackages_AndEmptyBlocksAndFieldListsAreValidPerl() {
+    var animal = new IrClassType("Animal");
+    var items = new IrField("Items", IrType.List(IrType.I32), false);
+    animal.Define([items]);
+    var animalCtor = new IrConstructor("Animal__ctor");
+    animal.DefineMembers([animalCtor], [], [], []);
+    var dog = new IrClassType("Dog");
+    dog.Inherit(animal, []);
+    dog.Define([]);
+    var dogCtor = new IrConstructor("Dog__ctor");
+    dog.DefineMembers([dogCtor], [], [], []);
+    var animalSelf = L("self", IrType.Object(animal));
+    var dogSelf = L("self", IrType.Object(dog));
+    var pet = new IrGlobal("Pet", IrType.Object(animal), null);
+    var count = new IrGlobal("Count", IrType.I32, I(3));
+    var module = new IrModule("Zoo", [
+      Function("Animal__ctor", false, IrType.Void, [animalSelf],
+        new IrFieldStore(R(animalSelf), items, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), [])),
+        new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrFieldLoad(R(animalSelf), items), I(1)])),
+        new IrReturn(null)),
+      Function("Dog__ctor", false, IrType.Void, [dogSelf], new IrExprStmt(new IrCall("Animal__ctor", IrType.Void, [R(dogSelf)])), new IrReturn(null)),
+      Function("Init", false, IrType.Void, [],
+        Block(),
+        Block(Block()),
+        new IrGlobalAssign(pet, new IrCast(IrType.Object(animal), new IrNew(IrType.Object(dog), dogCtor, []))),
+        new IrReturn(null)),
+      Function("Clear", IrType.I32, [],
+        new IrExprStmt(new IrCollection(IrCollectionOp.ListClear, IrType.Void, [new IrFieldLoad(new IrGlobalRef(pet), items)])),
+        new IrReturn(Bin(IrBinaryOp.Add, new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrFieldLoad(new IrGlobalRef(pet), items)]), new IrGlobalRef(count))))
+    ]) { Types = [animal, dog], Globals = [pet, count], Initializer = "Init" };
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("our $_g_pet;\nour $_g_count;\n"));
+    Assert.That(source.IndexOf("$_g_count = 3;", StringComparison.Ordinal), Is.GreaterThan(source.IndexOf("package Zoo::Dog;", StringComparison.Ordinal)));
+    Assert.That(source, Does.Not.Contain("{\n    }"));
+    RunPerl(source, "Zoo", """
+      die 'the pet' unless ref($Zoo::_g_pet) eq 'Zoo::Dog';
+      die 'the list' unless @{$Zoo::_g_pet->{items}} == 1;
+      die 'cleared' unless Zoo::clear() == 3;
+      """);
+  }
+
+  /// <summary>
+  /// A statement inside an expression that does not run first - under <c>&amp;&amp;</c> - is the call of a
+  /// closure where it stands (#1994): it runs only when the operand is evaluated, and what it assigns
+  /// to a variable of the sub is seen after it.
+  /// </summary>
+  [Test]
+  public void StatementInsideAnExpression_IsAClosureCall_ThatSharesTheVariablesOfTheSub() {
+    var x = L("x", IrType.I32);
+    var n = L("n", IrType.I32);
+    var block = new IrBlockValue(Block(new IrAssign(n, Bin(IrBinaryOp.Add, R(n), R(x)))), Bin(IrBinaryOp.Greater, R(n), I(5)));
+    var module = new IrModule("Values", [
+      Function("count", IrType.I32, [x],
+        new IrDeclare(n, I(1)),
+        new IrIf(Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Greater, R(x), I(0)), block), Block(new IrReturn(Bin(IrBinaryOp.Add, R(n), I(100)))), null),
+        new IrReturn(R(n)))
+    ]);
+    var source = Legalized(module);
+    Assert.That(source, Does.Contain("sub {"));
+    RunPerl(source, "Values", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+      is(Values::count(10), 111, 'the body ran and the value held');
+      is(Values::count(2), 3, 'the body ran and the value did not hold');
+      is(Values::count(-4), 1, 'the body did not run');
+      """);
+  }
+
+  /// <summary>
+  /// ECMA-262's <c>Math.round</c> rounds a half up, towards positive infinity, and keeps the sign of a
+  /// zero it rounds to: -0.5 and -0.3 give -0.
+  /// </summary>
+  [Test]
+  public void RoundHalfUp_IsMathRound_OnEveryProfile() {
+    var d = L("d", IrType.F64);
+    var module = new IrModule("Rounds", [
+      Function("round", IrType.F64, [d], new IrReturn(new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, IrType.F64, [R(d)])))
+    ]);
+    foreach (var profile in _profiles)
+      RunPerl(Emit(module, profile), "Rounds", """
+        sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+        sub negzero { my ($v) = @_; return $v == 0 && sprintf('%g', $v) eq '-0'; }
+        is(Rounds::round(2.5), 3, 'half up');
+        is(Rounds::round(-2.5), -2, 'negative half towards positive infinity');
+        is(Rounds::round(-2.6), -3, 'below the half');
+        is(Rounds::round(2.4999), 2, 'just below the half');
+        die "-0.5\n" unless negzero(Rounds::round(-0.5));
+        die "-0.3\n" unless negzero(Rounds::round(-0.3));
+        die "-0\n" unless negzero(Rounds::round(unpack('d', pack('Q', 9223372036854775808))));
+        die "0.3\n" if negzero(Rounds::round(0.3));
+        my $inf = 9**9**9;
+        is(Rounds::round($inf), $inf, 'infinity');
+        my $nan = Rounds::round(unpack('d', pack('Q', 9221120237041090560)));
+        die "nan\n" unless $nan != $nan;
+        """);
+  }
+
+  /// <summary>
+  /// ECMA-262's <c>toFixed</c>: the exact value of the double rounded, a tie to the larger magnitude,
+  /// the sign of a negative number kept where it rounds to zero, from 1e21 on the text of the number.
+  /// The results are node's.
+  /// </summary>
+  [TestCase(1.005, 2, "1.00")]
+  [TestCase(2.5, 0, "3")]
+  [TestCase(-2.5, 0, "-3")]
+  [TestCase(0.5, 0, "1")]
+  [TestCase(1.45, 1, "1.4")]
+  [TestCase(-0.0001, 2, "-0.00")]
+  [TestCase(-0.0, 2, "0.00")]
+  [TestCase(123.456, 10, "123.4560000000")]
+  [TestCase(1e21, 2, "1e+21")]
+  [TestCase(999.995, 2, "1000.00")]
+  [TestCase(0.000001, 7, "0.0000010")]
+  [TestCase(5e-324, 3, "0.000")]
+  [TestCase(9.995, 2, "9.99")]
+  [TestCase(99.5, 0, "100")]
+  [TestCase(1.23e20, 1, "123000000000000000000.0")]
+  [TestCase(double.NaN, 2, "NaN")]
+  public void Fixed_IsToFixed(double value, int digits, string expected) {
+    var module = new IrModule("Fixed", [
+      Function("fixed", IrType.String, [], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FixedEcma, IrType.String, [F64(value), I(digits)])))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Fixed", $$"""
+      my $got = Fixed::fixed();
+      die "got $got\n" unless $got eq '{{expected}}';
+      """);
+  }
+
+  /// <summary>
+  /// Perl adds and multiplies integers exactly, where IEEE 754 rounds a result beyond 2^53: a sum or a
+  /// product of <c>f64</c> whose bound is not known, and a 64-bit integer converted, are rounded to a
+  /// double as JavaScript rounds them (node's results). A product of bytes needs no rounding.
+  /// </summary>
+  [Test]
+  public void FloatArithmetic_BeyondTwoToTheFiftyThree_RoundsAsIeee() {
+    var a = L("a", IrType.F64);
+    var b = L("b", IrType.F64);
+    var u = L("u", IrType.U64);
+    var x = L("x", IrType.U8);
+    var module = new IrModule("Floats", [
+      Function("mul", IrType.U32, [a, b], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [Bin(IrBinaryOp.Multiply, R(a), R(b))]))),
+      Function("add", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("minus", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), R(b)))),
+      Function("wide", IrType.F64, [u], new IrReturn(new IrConvert(IrType.F64, R(u), IrConversion.Wrap))),
+      Function("square", IrType.F64, [x], new IrReturn(Bin(IrBinaryOp.Multiply, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, R(x), IrConversion.Wrap)))),
+      Function("bounded", IrType.F64, [x], new IrReturn(Bin(IrBinaryOp.Multiply,
+        new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [new IrConvert(IrType.F64, R(x), IrConversion.Wrap)]),
+        new IrConditional(Bin(IrBinaryOp.Greater, new IrConvert(IrType.I32, R(x), IrConversion.Wrap), I(3)),
+          new IrIntrinsic(IrIntrinsicOp.Max, IrType.F64, [new IrConvert(IrType.F64, R(x), IrConversion.Wrap), F64(-2.5)]),
+          F64(1.5)))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("my $_f = "));
+    var square = source[source.IndexOf("sub square", StringComparison.Ordinal)..];
+    Assert.That(square[..square.IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("pack"), "a product of bytes is exact");
+    var bounded = source[source.IndexOf("sub bounded", StringComparison.Ordinal)..];
+    Assert.That(bounded[..bounded.IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("$_f"), "roundings, choices and maxima of bytes are bounded");
+    RunPerl(source, "Floats", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+      is(Floats::mul(1099087573, 4160548829), 4206073856, 'a product beyond 2^53');
+      is(Floats::mul(3, 5), 15, 'a small product');
+      is(Floats::add(9007199254740992, 1), 9007199254740992, '2^53 + 1');
+      is(Floats::minus(-9007199254740992, 1), -9007199254740992, '-2^53 - 1');
+      is(Floats::add(0.5, 0.25), 0.75, 'fractions');
+      is(Floats::wide(1152921504606846977), 1152921504606846976, '2^60 + 1 converted');
+      is(Floats::wide(5), 5, 'a small integer converted');
+      is(Floats::square(255), 65025, 'bytes');
+      is(Floats::bounded(200), 40000, 'a bounded product');
+      is(Floats::bounded(2), 3, 'the other choice');
+      """);
+  }
+
+  /// <summary>
+  /// An integer that holds statements - a closure where it stands once legalized - is bounded by its
+  /// type alone: the analysis knows none of the variables those statements declare (lzf's
+  /// <c>input[ip++] + 7</c>).
+  /// </summary>
+  [Test]
+  public void FloatArithmetic_OfAStatementInsideAnExpression_AsksTheAnalysisNothing() {
+    var x = L("x", IrType.U8);
+    var t = L("t", IrType.U8);
+    var n = L("n", IrType.I32);
+    var stepped = new IrBlockValue(Block(new IrDeclare(t, R(x)), new IrAssign(n, Bin(IrBinaryOp.Add, R(n), I(1)))), R(t));
+    var module = new IrModule("Lowered", [
+      new IrFunction("lowered", true, IrType.F64, [x], [n, t], Block(
+        new IrDeclare(n, I(0)),
+        new IrReturn(Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, stepped, IrConversion.Wrap)))))
+    ]);
+    var source = Legalized(module);
+    Assert.That(source, Does.Contain("sub {"));
+    RunPerl(source, "Lowered", """
+      die "got " . Lowered::lowered(200) . "\n" unless Lowered::lowered(200) == 400;
+      """);
+  }
+
+  /// <summary>
+  /// The arbitrary-precision integer is a <c>Math::BigInt</c>: the operators work on the two's
+  /// complement, the division and the remainder truncate towards zero, a shift to the right floors, a
+  /// conversion to a fixed width wraps or traps and one from a float truncates and traps on a NaN.
+  /// </summary>
+  [Test]
+  public void BigInts_AreMathBigInt_WithTheSemanticsOfTheIr() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var d = L("d", IrType.F64);
+    var n = L("n", IrType.I32);
+    BigInteger big = BigInteger.Pow(2, 70) + 5;
+    var module = new IrModule("Bigs", [
+      Function("mul", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), R(b)))),
+      Function("plus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("exclusive", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Xor, R(a), R(b)))),
+      Function("small", IrType.BigInt, [], new IrReturn(Bin(IrBinaryOp.Add, new IrBigConst(-7), new IrBigConst(long.MaxValue)))),
+      Function("sum", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, Bin(IrBinaryOp.Add, R(a), R(b)), new IrBigConst(big)))),
+      Function("div", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Divide, R(a), R(b)))),
+      Function("rem", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), R(b)))),
+      Function("bits", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Xor, Bin(IrBinaryOp.And, R(a), R(b)), Bin(IrBinaryOp.Or, R(a), R(b))))),
+      Function("shl", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(a), R(n)))),
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n)))),
+      Function("neg", IrType.BigInt, [a], new IrReturn(new IrUnary(IrUnaryOp.Negate, R(a)))),
+      Function("complement", IrType.BigInt, [a], new IrReturn(new IrUnary(IrUnaryOp.BitNot, R(a)))),
+      Function("toU64", IrType.U64, [a], new IrReturn(new IrConvert(IrType.U64, R(a), IrConversion.Wrap))),
+      Function("toI8", IrType.I8, [a], new IrReturn(new IrConvert(IrType.I8, R(a), IrConversion.Wrap))),
+      Function("toI8Trap", IrType.I8, [a], new IrReturn(new IrConvert(IrType.I8, R(a), IrConversion.Trap))),
+      Function("toF64", IrType.F64, [a], new IrReturn(new IrConvert(IrType.F64, R(a), IrConversion.Wrap))),
+      Function("fromF64", IrType.BigInt, [d], new IrReturn(new IrConvert(IrType.BigInt, R(d), IrConversion.Trap)))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("use Math::BigInt ();"));
+    Assert.That(source, Does.Contain("my $_ply_big_0 = Math::BigInt->new('1180591620717411303429');\n"), "a constant is made once");
+    Assert.That(source, Does.Not.Contain("$_ply_big_1"), "and once only");
+    RunPerl(source, "Bigs", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub dies { my ($code, $want, $what) = @_; eval { $code->(); 1 } and die "$what: no error\n"; die "$what: $@" unless $@ =~ /$want/; }
+      is(Bigs::mul(B('18446744073709551615'), B(3)), '55340232221128654845', 'multiply beyond 64 bits');
+      is(Bigs::sum(B(1), B(2)), '-1180591620717411303426', 'constant beyond 64 bits');
+      is(Bigs::div(B(-7), B(2)), '-3', 'division truncates');
+      is(Bigs::rem(B(-7), B(2)), '-1', 'remainder takes the sign of the dividend');
+      is(Bigs::rem(B(7), B(-2)), '1', 'remainder of a negative divisor');
+      dies(sub { Bigs::div(B(1), B(0)) }, 'DivideByZero', 'division by zero');
+      is(Bigs::bits(B(-6), B(3)), '-7', 'two complement bitwise');
+      is(Bigs::shl(B(1), 70), '1180591620717411303424', 'shift left');
+      is(Bigs::shr(B(-5), 1), '-3', 'shift right floors');
+      is(Bigs::shl(B(8), -2), '2', 'negative count shifts the other way');
+      is(Bigs::neg(B(5)), '-5', 'negation');
+      is(Bigs::complement(B(0)), '-1', 'complement');
+      is(Bigs::to_u64(B(-1)), '18446744073709551615', 'u64 wraps');
+      is(Bigs::to_i8(B(200)), '-56', 'i8 wraps');
+      is(Bigs::to_i8_trap(B(-128)), '-128', 'i8 in range');
+      dies(sub { Bigs::to_i8_trap(B(128)) }, 'Overflow', 'i8 out of range');
+      is(Bigs::to_f64(B('9007199254740993')), '9.00719925474099e+15', 'to a float');
+      is(Bigs::from_f64(-2.5), '-2', 'from a float truncates');
+      dies(sub { Bigs::from_f64(9**9**9) }, '.', 'from infinity');
+      sub plain { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: a Math::BigInt\n" if ref $got; }
+      sub big { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: no Math::BigInt\n" unless ref $got; }
+      plain(Bigs::mul(3, 4), '12', 'a small product stays native');
+      big(Bigs::mul(4611686018427387904, 4), '18446744073709551616', 'a product beyond 64 bits');
+      big(Bigs::mul(-3037000500, 3037000500), '-9223372037000250000', 'a negative product beyond 64 bits');
+      plain(Bigs::plus(9223372036854775806, 1), '9223372036854775807', 'the largest sum that fits');
+      plain(Bigs::plus(9223372036854775807, 1), '9223372036854775808', 'a sum beyond 2^63 is an unsigned integer');
+      big(Bigs::plus(18446744073709551615, 1), '18446744073709551616', 'a sum beyond 2^64');
+      big(Bigs::plus(-9223372036854775807, -2), '-9223372036854775809', 'a sum below');
+      plain(Bigs::plus(B('18446744073709551616'), B('-18446744073709551615')), '1', 'a Math::BigInt that fits again');
+      plain(Bigs::plus(B('5'), 6), '11', 'a small Math::BigInt and a plain value');
+      plain(Bigs::sum(B('1180591620717411303429'), 0), '0', 'a constant beyond 64 bits cancelled');
+      plain(Bigs::small(), '9223372036854775800', 'constants that fit are plain');
+      plain(Bigs::bits(-6, 3), '-7', 'native bitwise');
+      plain(Bigs::shl(1, 62), '4611686018427387904', 'a shift that fits');
+      plain(Bigs::shl(1, 63), '9223372036854775808', 'a shift to 2^63');
+      big(Bigs::shl(1, 64), '18446744073709551616', 'a shift beyond');
+      big(Bigs::shl(-1, 70), '-1180591620717411303424', 'a long shift');
+      plain(Bigs::shr(-5, 1), '-3', 'a native shift right floors');
+      plain(Bigs::shr(-5, 80), '-1', 'a long shift right of a negative number');
+      plain(Bigs::shr(5, 80), '0', 'a long shift right');
+      plain(Bigs::div(-7, 2), '-3', 'a native division truncates');
+      plain(Bigs::rem(-7, 2), '-1', 'a native remainder');
+      plain(Bigs::div(-9223372036854775807 - 1, -1), '9223372036854775808', 'the one quotient beyond 2^63');
+      plain(Bigs::div(18446744073709551615, 5), '3689348814741910323', 'an unsigned quotient');
+      dies(sub { Bigs::rem(5, 0) }, 'DivideByZero', 'a native division by zero');
+      plain(Bigs::neg(5), '-5', 'a native negation');
+      plain(Bigs::neg(-9223372036854775807 - 1), '9223372036854775808', 'the negation of the smallest');
+      big(Bigs::neg(18446744073709551615), '-18446744073709551615', 'the negation of an unsigned integer');
+      big(Bigs::complement(9223372036854775808), '-9223372036854775809', 'the complement of 2^63');
+      big(Bigs::exclusive(-1, 9223372036854775808), '-9223372036854775809', 'xor of a negative and 2^63');
+      plain(Bigs::exclusive(-1, 5), '-6', 'xor of a negative and a positive');
+      plain(Bigs::exclusive(-1, -6), '5', 'xor of two negatives');
+      plain(Bigs::exclusive(18446744073709551615, 1), '18446744073709551614', 'xor of unsigned integers');
+      big(Bigs::bits(-1, 18446744073709551615), '-18446744073709551616', 'and, or and xor of -1 and 2^64 - 1');
+      is(Bigs::to_u64(18446744073709551615), '18446744073709551615', 'u64 of 2^64 - 1');
+      is(Bigs::to_i8(18446744073709551615), '-1', 'i8 of 2^64 - 1');
+      plain(Bigs::complement(5), '-6', 'a native complement');
+      is(Bigs::to_u64(-1), '18446744073709551615', 'u64 of a native -1');
+      is(Bigs::to_i8(200), '-56', 'i8 of a native 200');
+      dies(sub { Bigs::to_i8_trap(128) }, 'Overflow', 'a native value out of i8');
+      is(Bigs::to_i8_trap(-128), '-128', 'a native value in i8');
+      is(Bigs::to_f64(9007199254740993), '9.00719925474099e+15', 'a native value to a float');
+      plain(Bigs::from_f64(-2.5), '-2', 'a float in 64 bits');
+      plain(Bigs::from_f64(1e19), '10000000000000000000', 'a float below 2^64');
+      big(Bigs::from_f64(1e20), '100000000000000000000', 'a float beyond');
+      """);
+  }
+
+  /// <summary>A test file declares the BigInt constants its tests use, which the module's lexicals do not reach.</summary>
+  [Test]
+  public void BigIntConstantsOfATest_AreDeclaredInTheTestFile() {
+    var a = L("a", IrType.BigInt);
+    var module = new IrModule("Bigs", [
+      Function("twice", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), new IrBigConst(2)))),
+      Function("TestTwice", IrType.Void, [], new IrExprStmt(new IrCall("twice", IrType.BigInt, [new IrBigConst(BigInteger.Pow(2, 64))])), new IrReturn(null))
+    ]);
+    var files = EmitAll(module, options: new PerlEmitOptions { TestFunctions = new HashSet<string> { "TestTwice" } });
+    Assert.That(files[0].Content, Does.Not.Contain("$_ply_big_"), "a constant that fits 64 bits is a plain integer");
+    Assert.That(files[1].Content, Does.Contain("use Math::BigInt ();\nmy $_ply_big_0 = Math::BigInt->new('18446744073709551616');\n"), files[1].Content);
+  }
+
+  /// <summary>
+  /// Fields whose names have the same snake case - <c>KeySize</c> and <c>_keySize</c> - and one a
+  /// subclass adds keep keys of their own in the hash of the object.
+  /// </summary>
+  [Test]
+  public void FieldsWithTheSameSnakeCase_KeepKeysOfTheirOwn() {
+    var box = new IrClassType("Box");
+    var size = new IrField("KeySize", IrType.I32, false);
+    var hidden = new IrField("_keySize", IrType.I32, false);
+    box.Define([size, hidden]);
+    var boxCtor = new IrConstructor("Box__ctor");
+    box.DefineMembers([boxCtor], [], [], []);
+    var crate = new IrClassType("Crate");
+    crate.Inherit(box, []);
+    var own = new IrField("keySize", IrType.I32, false);
+    crate.Define([own]);
+    var crateCtor = new IrConstructor("Crate__ctor");
+    crate.DefineMembers([crateCtor], [], [], []);
+    var boxSelf = L("self", IrType.Object(box));
+    var crateSelf = L("self", IrType.Object(crate));
+    var c = L("c", IrType.Object(crate));
+    var module = new IrModule("Boxes", [
+      Function("Box__ctor", false, IrType.Void, [boxSelf],
+        new IrFieldStore(R(boxSelf), size, I(1)),
+        new IrFieldStore(R(boxSelf), hidden, I(20)),
+        new IrReturn(null)),
+      Function("Crate__ctor", false, IrType.Void, [crateSelf],
+        new IrExprStmt(new IrCall("Box__ctor", IrType.Void, [R(crateSelf)])),
+        new IrFieldStore(R(crateSelf), own, I(300)),
+        new IrReturn(null)),
+      Function("total", IrType.I32, [],
+        new IrDeclare(c, new IrNew(IrType.Object(crate), crateCtor, [])),
+        new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, new IrFieldLoad(R(c), size), new IrFieldLoad(R(c), hidden)), new IrFieldLoad(R(c), own))))
+    ]) { Types = [box, crate] };
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("$self->{key_size} = 1;"), "the receiver of a constructor is never undefined");
+    Assert.That(source, Does.Contain("die \"NullReference: null object\\n\" unless defined $_o; $_o->{key_size}"), "a variable may be");
+    RunPerl(source, "Boxes", """
+      die "total\n" unless Boxes::total() == 321;
+      """);
+  }
+
+  private static void RunPerl(string moduleSource, string packageName, string driverBody) {
+    if (!File.Exists("/usr/bin/perl"))
+      return;
+
+    var dir = Path.Combine(Path.GetTempPath(), "polypiler-perl-ecma-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try {
+      File.WriteAllText(Path.Combine(dir, packageName + ".pm"), moduleSource);
+      var script = Path.Combine(dir, "run.pl");
+      File.WriteAllText(script, $"use strict;\nuse warnings;\nuse lib '.';\nuse {packageName};\n{driverBody}\nprint \"ok\\n\";\n");
+      var psi = new ProcessStartInfo("/usr/bin/perl") {
+        WorkingDirectory = dir,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false
+      };
+      psi.ArgumentList.Add(script);
+      using var process = Process.Start(psi)!;
+      var stdout = process.StandardOutput.ReadToEnd();
+      var stderr = process.StandardError.ReadToEnd();
+      process.WaitForExit();
+      Assert.That((process.ExitCode, stdout.Trim(), stderr), Is.EqualTo((0, "ok", "")), $"{stderr}\n--- pm ---\n{moduleSource}");
+    } finally {
+      Directory.Delete(dir, true);
+    }
+  }
+
+}

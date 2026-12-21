@@ -16,6 +16,7 @@ public static partial class PerlEmitter {
 
       return expression switch {
         IrConst constant => FormatScalarConstant(constant.Type, constant.Value),
+        IrBigConst big => BigConstant(big),
         IrStrConst str => PerlNaming.StringLiteral(str.Value),
         IrConstRef constRef => "$" + this._constNames[constRef.Constant],
         IrLocalRef localRef => this.LocalName(localRef.Local),
@@ -63,6 +64,7 @@ public static partial class PerlEmitter {
         IrVariantTagOf tagOf => $"{this.EmitExpr(tagOf.Value)}->[0]",
         IrVariantValue { IsTested: true } payload => $"{this.EmitExpr(payload.Value)}->[1]",
         IrVariantValue payload => this.EmitUntestedPayload(payload),
+        IrHost host => this.EmitHost(host),
         _ => this.UnsupportedOp(expression.GetType().Name)
       };
     }
@@ -124,6 +126,8 @@ public static partial class PerlEmitter {
 
     private string EmitUnary(IrUnary unary) {
       var operand = this.EmitExpr(unary.Operand);
+      if (unary.Type.IsBigInt)
+        return this.EmitBigUnary(unary.Op, operand);
       var type = unary.Type.Integral;
       return unary.Op switch {
         IrUnaryOp.LogicalNot => $"(({operand}) ? 0 : 1)",
@@ -148,8 +152,15 @@ public static partial class PerlEmitter {
       }
 
       var type = binary.Type.Integral;
-      if (type.IsFloat)
-        return this.EmitFloatBinary(binary.Op, type, left, right);
+      if (type.IsFloat) {
+        var value = this.EmitFloatBinary(binary.Op, type, left, right);
+        return type.Representation == IrType.F64 && binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply && this.FloatBound(binary) > ExactIntegers
+          ? $"do {{ my $_f = {value}; $_f > 9007199254740992 || $_f < -9007199254740992 ? {ToDouble("$_f")} : $_f }}"
+          : value;
+      }
+
+      if (type.IsBigInt)
+        return this.EmitBigBinary(binary.Op, left, right);
 
       if (binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) {
         var tok = binary.Op == IrBinaryOp.Add ? "+" : binary.Op == IrBinaryOp.Subtract ? "-" : "*";
@@ -197,6 +208,50 @@ public static partial class PerlEmitter {
       return this.RoundFloat(type, $"{this.HelperCall(helper)}({left}, {right})");
     }
 
+    /// <summary>2^53: up to it every integer is a double, and perl's exact integer arithmetic agrees with IEEE 754's.</summary>
+    private const double ExactIntegers = 9007199254740992;
+
+    /// <summary>
+    /// A number as a double: perl computes with integers wherever both operands are integers - an
+    /// <c>NV</c> without a fraction among them - so a sum or a product beyond 2^53 is exact where
+    /// IEEE 754 rounds, and converting it through <c>pack</c> rounds it once, as JavaScript and C# do.
+    /// </summary>
+    private static string ToDouble(string expression) => $"unpack('d', pack('d', {expression}))";
+
+    /// <summary>
+    /// A bound of the magnitude of a number, <see cref="double.PositiveInfinity"/> where none is known:
+    /// constants, integers converted - their range where the analysis knows it - and the sums,
+    /// differences, products and roundings of those. The arithmetic of <c>f64</c> is checked for 2^53
+    /// only beyond <see cref="ExactIntegers"/>.
+    /// </summary>
+    private double FloatBound(IrExpr expression) => expression switch {
+      IrConst { Type.IsFloat: true } constant => Math.Abs(IrOperators.Float(constant.Type, constant.Value)),
+      IrConvert { Operand.Type.IsInteger: true } convert => this.IntegerBound(convert.Operand),
+      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } sum when sum.Type.IsFloat => this.FloatBound(sum.Left) + this.FloatBound(sum.Right),
+      IrBinary { Op: IrBinaryOp.Multiply } product when product.Type.IsFloat => this.FloatBound(product.Left) * this.FloatBound(product.Right),
+      IrIntrinsic { Op: IrIntrinsicOp.Abs or IrIntrinsicOp.Floor or IrIntrinsicOp.Ceiling or IrIntrinsicOp.Truncate or IrIntrinsicOp.RoundEven or IrIntrinsicOp.RoundAway or IrIntrinsicOp.RoundHalfUp } rounded
+        => this.FloatBound(rounded.Arguments[0]),
+      IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } chosen => Math.Max(this.FloatBound(chosen.Arguments[0]), this.FloatBound(chosen.Arguments[1])),
+      IrConditional choice => Math.Max(this.FloatBound(choice.WhenTrue), this.FloatBound(choice.WhenFalse)),
+      _ => double.PositiveInfinity
+    };
+
+    /// <summary>The largest magnitude of an integer: its range where the analysis knows it, else its type's.</summary>
+    private double IntegerBound(IrExpr expression) {
+      var range = this.RangeAt(expression, ValueRange.Of(expression.Type.Integral));
+      return range.IsEmpty ? 0 : Math.Max(Math.Abs((double)range.Min), Math.Abs((double)range.Max));
+    }
+
+    /// <summary>
+    /// The range of a value at the current statement, met with the range it is known to stay in; that
+    /// range alone where there is no analysis or where the value holds a function - statements lowered
+    /// into an expression, whose own variables the statement does not define.
+    /// </summary>
+    private ValueRange RangeAt(IrExpr value, ValueRange known)
+      => this._ranges is null || IrTree.Nodes(value).Any(node => node is IrLambda)
+        ? known
+        : RangeDomain.Instance.Meet(this._ranges.At(value, this._point), known);
+
     private string RoundFloat(IrType type, string expr) {
       if (type.Representation != IrType.F32)
         return expr;
@@ -209,8 +264,8 @@ public static partial class PerlEmitter {
         return false;
 
       var target = ValueRange.Of(type);
-      var left = RangeDomain.Instance.Meet(this._ranges.At(binary.Left, this._point), target);
-      var right = RangeDomain.Instance.Meet(this._ranges.At(binary.Right, this._point), target);
+      var left = this.RangeAt(binary.Left, target);
+      var right = this.RangeAt(binary.Right, target);
       if (left.IsEmpty || right.IsEmpty)
         return false;
 
@@ -309,12 +364,15 @@ public static partial class PerlEmitter {
       if (target == source)
         return operand;
 
+      if (target.IsBigInt || source.IsBigInt)
+        return this.EmitBigConvert(convert.Contract, source, target, operand);
+
       if (target == IrType.F32 && source.IsLong)
         return $"{this.HelperCall(PerlHelpers.IntToF32)}({operand})";
       if (target == IrType.F32)
         return this.RoundFloat(IrType.F32, $"({operand} + 0.0)");
       if (target == IrType.F64)
-        return $"({operand} + 0.0)";
+        return source.IsLong && this.FloatBound(convert) > ExactIntegers ? ToDouble(operand) : $"({operand} + 0.0)";
 
       if (source.IsFloat) {
         var upper = target.IsSigned
@@ -348,6 +406,8 @@ public static partial class PerlEmitter {
       var delta = step.Increment ? "+" : "-";
       var one = type.IsFloat ? "1.0" : "1";
       string nextExpr(string cur) {
+        if (type.IsBigInt)
+          return $"{this.HelperCall(step.Increment ? PerlHelpers.BigAdd : PerlHelpers.BigSubtract)}({cur}, 1)";
         if (type.IsFloat)
           return this.RoundFloat(type, $"({cur} {delta} {one})");
         if (step.Trap) {
@@ -435,6 +495,8 @@ public static partial class PerlEmitter {
             return this.RoundFloat(type, $"POSIX::round({args[0]})");
           }
           return this.RoundFloat(type, $"{this.HelperCall(PerlHelpers.FloatRoundAway)}({args[0]})");
+        case IrIntrinsicOp.RoundHalfUp:
+          return this.RoundFloat(type, $"{this.HelperCall(PerlHelpers.RoundHalfUp)}({args[0]})");
         case IrIntrinsicOp.FloatBits:
           return intrinsic.Arguments[0].Type.Representation == IrType.F32
             ? $"unpack('l', pack('f', {args[0]}))"
@@ -497,6 +559,8 @@ public static partial class PerlEmitter {
           return $"unpack('q', pack('Q', ((({args[0]}) & 0xFFFFFFFF) << 32) | (({args[1]}) & 0xFFFFFFFF)))";
         case IrIntrinsicOp.FormatDotNet or IrIntrinsicOp.FormatEcma: {
           var argType = intrinsic.Arguments[0].Type;
+          if (argType.IsBigInt)
+            return $"{this.HelperCall(PerlHelpers.BigText)}({args[0]})";
           if (argType.IsFloat) {
             var dotnet = intrinsic.Op == IrIntrinsicOp.FormatDotNet ? "1" : "0";
             var isF32 = argType.Representation == IrType.F32 ? "1" : "0";
@@ -504,6 +568,9 @@ public static partial class PerlEmitter {
           }
           return argType.Representation == IrType.U64 ? $"sprintf('%u', {args[0]})" : $"sprintf('%d', {args[0]})";
         }
+        case IrIntrinsicOp.FixedEcma:
+          // The exact value of the double, mantissa times a power of two, scaled by Math::BigInt and rounded with a tie to the larger magnitude.
+          return $"{this.HelperCall(PerlHelpers.FixedEcma)}({args[0]}, {NumberTextOperations.DigitsOf(intrinsic)!.Value.ToString(CultureInfo.InvariantCulture)})";
         case IrIntrinsicOp.FormatBoolDotNet:
           return $"(({args[0]}) ? 'True' : 'False')";
         case IrIntrinsicOp.FormatVisualBasic: {
@@ -514,6 +581,28 @@ public static partial class PerlEmitter {
         case IrIntrinsicOp.ParseNumberEcma:
           // ECMA-262's StringToNumber: perl's own numification takes other forms ("0 but true", " 12abc").
           return $"{this.HelperCall(PerlHelpers.ParseNumberEcma)}({args[0]})";
+        case IrIntrinsicOp.RegexTest: {
+          // Each code unit is a character of the Perl string, and the pattern names them all (#1399).
+          var (pattern, flags) = RegexOperations.Of(intrinsic);
+          return $"(({args[0]}) =~ m/{RegexOperations.ToPerl(pattern, flags)}/ ? 1 : 0)";
+        }
+        case IrIntrinsicOp.ParseIntEcma:
+          return $"{this.HelperCall(PerlHelpers.ParseIntEcma)}({args[0]}, {(args.Length > 1 ? args[1] : "0")})";
+        case IrIntrinsicOp.ParseFloatEcma:
+          return $"{this.HelperCall(PerlHelpers.ParseFloatEcma)}({args[0]})";
+        case IrIntrinsicOp.FormatRadix: {
+          var (radix, padding, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
+          var bits = intrinsic.Arguments[0].Type.Integral.Bits.ToString(CultureInfo.InvariantCulture);
+          return $"{this.HelperCall(PerlHelpers.FormatRadix)}({args[0]}, {bits}, {radix.ToString(CultureInfo.InvariantCulture)}, {padding.ToString(CultureInfo.InvariantCulture)}, {(upper ? 1 : 0)}, {(mode == RadixMode.TwoComplement ? 1 : 0)})";
+        }
+        case IrIntrinsicOp.ToUint32:
+          // ECMA-262's ToUint32: NaN and the infinities are 0, the rest is truncated and taken modulo 2^32.
+          this._usesPosix = true;
+          return $"{this.HelperCall(PerlHelpers.ToUint32)}({args[0]})";
+        case IrIntrinsicOp.ToInt32:
+          this._usesPosix = true;
+          this.UseHelper(PerlHelpers.ToUint32);
+          return $"{this.HelperCall(PerlHelpers.ToInt32)}({args[0]})";
         case IrIntrinsicOp.FormatBoolEcma:
           return $"(({args[0]}) ? 'true' : 'false')";
         default:

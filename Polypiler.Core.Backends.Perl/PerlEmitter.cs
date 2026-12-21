@@ -125,7 +125,9 @@ public static partial class PerlEmitter {
     _ = mode;
     var floats = FloatLegalization.Rewrite(Writes);
     var integers = PerlLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations,
+    // A statement inside an expression is the call of a closure made where it stands: perl's closures
+    // share the variables they capture with the sub around them (#1994).
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
