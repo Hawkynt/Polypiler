@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.JavaScript;
 
@@ -152,6 +155,25 @@ public sealed class JavaScriptFloatApiTests {
     var result = Imported("export function f() { let k = Number.MAX_SAFE_INTEGER; let p = Math.PI; return k + p; }");
     var locals = result.Explanations.Where(explanation => explanation.Role == "local").Select(explanation => $"{explanation.Name}:{explanation.Type}");
     Assert.That(locals, Is.EqualTo(new[] { "k:f64", "p:f64" }));
+  }
+
+  /// <summary>
+  /// Infinity and NaN of the global object (§19.1.1, §19.1.2): the least and the greatest of none, of one and of three values as
+  /// viterbi.js and huffman.js search them, a test against NaN, and a variable of the same name, in a function or in the module,
+  /// which hides the global one. The expected values are node's.
+  /// </summary>
+  [TestCase("export function f(n) { let low = Infinity; let high = -Infinity; for (let i = 0; i < n; i++) { const v = (i * 7) % 5; if (v < low) low = v; if (v > high) high = v; } return low * 10 + high; }", 0.0, double.NaN)]
+  [TestCase("export function f(n) { let low = Infinity; let high = -Infinity; for (let i = 0; i < n; i++) { const v = (i * 7) % 5; if (v < low) low = v; if (v > high) high = v; } return low * 10 + high; }", 1.0, 0.0)]
+  [TestCase("export function f(n) { let low = Infinity; let high = -Infinity; for (let i = 0; i < n; i++) { const v = (i * 7) % 5; if (v < low) low = v; if (v > high) high = v; } return low * 10 + high; }", 3.0, 4.0)]
+  [TestCase("export function f(n) { const m = n > 2 ? NaN : n; return m !== m ? -1 : m === Infinity ? -2 : m; }", 1.0, 1.0)]
+  [TestCase("export function f(n) { const m = n > 2 ? NaN : n; return m !== m ? -1 : m === Infinity ? -2 : m; }", 3.0, -1.0)]
+  [TestCase("export function f(n) { const Infinity = 2; return n + Infinity; }", 1.0, 3.0)]
+  [TestCase("const NaN = 4; export function f(n) { return n + NaN; }", 1.0, 5.0)]
+  public void GlobalInfinityAndNaN_AreTheDoubles(string source, double argument, double expected) {
+    var module = Module(source);
+    Assert.That(Call(module, argument), Is.EqualTo(expected));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(compiled.Method("f").Invoke(null, [argument]), Is.EqualTo(expected));
   }
 
   [TestCase("export function f(x) { return Math.sin(x); }", "(x: f64) -> f64")]
