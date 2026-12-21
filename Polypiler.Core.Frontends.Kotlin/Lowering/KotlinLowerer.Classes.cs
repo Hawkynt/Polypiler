@@ -651,8 +651,9 @@ internal sealed partial class KotlinLowerer {
           this.DefaultBody(container, method, function, parameters, result);
       }
 
-      overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result, isPublic, function) {
-        Owner = container, Kind = method is not null ? Callable.Method : instance && container.Enum is not null ? Callable.EnumMethod : Callable.Function, Method = method
+      overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
+        Owner = container, Kind = method is not null ? Callable.Method : instance && container.Enum is not null ? Callable.EnumMethod : Callable.Function, Method = method,
+        Infer = result is null ? this.Inferred : null
       });
     } finally {
       this._container = this._file;

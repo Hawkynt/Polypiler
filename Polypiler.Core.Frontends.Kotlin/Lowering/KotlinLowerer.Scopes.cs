@@ -22,6 +22,23 @@ internal sealed partial class KotlinLowerer {
 
     public Variable? Find(string name) => this._variables.TryGetValue(name, out var variable) ? variable : this.Outer?.Find(name);
 
+    private readonly Dictionary<string, LocalFunction> _functions = new(StringComparer.Ordinal);
+
+    public void AddFunction(string name, LocalFunction function) => this._functions[name] = function;
+
+    public LocalFunction? FindFunction(string name) => this._functions.TryGetValue(name, out var function) ? function : this.Outer?.FindFunction(name);
+
+  }
+
+  /// <summary>
+  /// A local function in scope: the function of the module it is, and for each value of the enclosing
+  /// function it reads the name of its parameter and the name the caller passes it by.
+  /// </summary>
+  private sealed record LocalFunction(Signature Signature, IReadOnlyList<(string Parameter, string Argument)> Captures) {
+
+    /// <summary>The local functions declared before it that it calls, which it passes the values they read.</summary>
+    public IReadOnlyList<LocalFunction> Calls { get; init; } = [];
+
   }
 
   /// <summary>A loop the statements are inside of: its Kotlin label, and the flags a labelled jump from an inner loop sets.</summary>

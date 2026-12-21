@@ -66,7 +66,8 @@ internal sealed partial class KotlinLowerer {
         spliced.Emit(into);
         break;
       default:
-        throw Refuse(KotlinFrontend.Function, statement, $"the local function '{((KLocalFunction)statement).Function.Name}' is outside the imported subset");
+        this.DeclareLocalFunction(((KLocalFunction)statement).Function);
+        break;
     }
   }
 

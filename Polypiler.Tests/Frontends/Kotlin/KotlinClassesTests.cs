@@ -153,7 +153,6 @@ public sealed class KotlinClassesTests {
   [TestCase("class C(val x: Int)\nfun f(c: C): Boolean = c < c", "PLY1601")]
   [TestCase("class C(val x: Int) { fun g(): Int = 1\n fun g(): Int = 2 }", "PLY1630")]
   [TestCase("class C { class D\n class D }", "PLY1640")]
-  [TestCase("class C(val x: Int) { fun g() = x }", "PLY1630")]
   [TestCase("class C { val x = y }", "PLY1630")]
   [TestCase("class C { private set }", "PLY1600")]
   [TestCase("class C { val x: Int get() = 1\n get() = 2 }", "PLY1600")]

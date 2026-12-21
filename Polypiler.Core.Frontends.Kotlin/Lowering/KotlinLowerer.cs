@@ -54,6 +54,22 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <summary>A function of the file, an object or a class: its name in the IR, its parameters, their defaults and its result.</summary>
   private sealed record Signature(string Name, string IrName, IReadOnlyList<IrType> Parameters, IReadOnlyList<KExpression?> Defaults, IrType Result, bool IsPublic, KFunction Declaration) {
 
+    /// <summary>The type of the result: where <see cref="Infer"/> is set, inferred from the expression body when first read.</summary>
+    public IrType Result {
+      get {
+        if (this.Infer is { } infer) {
+          field = infer(this);
+          this.Infer = null;
+        }
+
+        return field;
+      }
+      init;
+    } = Result;
+
+    /// <summary>The inference of the result of an expression body without a declared type, until it has run.</summary>
+    public Func<Signature, IrType>? Infer { get; set; }
+
     /// <summary>The file, object or class it is declared in.</summary>
     public Container Owner { get; init; } = null!;
 
@@ -244,6 +260,58 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// </summary>
   private IrFunction LowerFunction(Signature signature) {
     var function = signature.Declaration;
+    var (parameters, own) = this.BindFunction(signature);
+    var body = new List<IrStmt>();
+    if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
+      // The signature of an abstract member, which nothing calls: its body is empty.
+    } else if (signature.Kind == Callable.Constructor) {
+      this.ConstructorBody(signature.Owner, this._this!, own, body);
+    } else if (function.Expression is { } expression) {
+      if (signature.Result == IrType.Void) {
+        this.ExpressionStatement(expression, body);
+      } else {
+        this.Return(expression, body);
+      }
+    } else {
+      this.Block(function.Body!, body);
+      if (signature.Result != IrType.Void && !Terminates(body))
+        throw Refuse(KotlinFrontend.Control, function, $"the function '{function.Name}' can reach its end without a return");
+    }
+
+    body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
+    var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
+    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body));
+  }
+
+  /// <summary>The functions whose result is being inferred, outermost first: one met again is a recursion.</summary>
+  private readonly List<Signature> _inferring = [];
+
+  /// <summary>
+  /// The result type of an expression body without a declared one: the type of the expression,
+  /// lowered aside in a function of its own and forgotten. A function whose expression needs its own
+  /// result, directly or through others, is refused, as kotlinc refuses it.
+  /// </summary>
+  private IrType Inferred(Signature signature) {
+    var function = signature.Declaration;
+    if (this._inferring.Any(other => ReferenceEquals(other, signature)))
+      throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has an expression body without a declared result type that needs its own result, which kotlinc refuses as well");
+
+    this._inferring.Add(signature);
+    try {
+      IrType type = IrType.Void;
+      this.Aside(() => {
+        this.BindFunction(signature);
+        type = this.Probe(() => this.Expression(function.Expression!, null).Type);
+      });
+      return type;
+    } finally {
+      this._inferring.RemoveAt(this._inferring.Count - 1);
+    }
+  }
+
+  /// <summary>Starts a function: the receiver and the parameters in scope, all of them and its own.</summary>
+  private (List<IrLocal> Parameters, List<IrLocal> Own) BindFunction(Signature signature) {
+    var function = signature.Declaration;
     this.BeginFunction(signature);
     this._container = signature.Owner;
     var parameters = new List<IrLocal>();
@@ -269,26 +337,12 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     }
 
     parameters.AddRange(own);
-    var body = new List<IrStmt>();
-    if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
-      // The signature of an abstract member, which nothing calls: its body is empty.
-    } else if (signature.Kind == Callable.Constructor) {
-      this.ConstructorBody(signature.Owner, this._this!, own, body);
-    } else if (function.Expression is { } expression) {
-      if (signature.Result == IrType.Void) {
-        this.ExpressionStatement(expression, body);
-      } else {
-        this.Return(expression, body);
-      }
-    } else {
-      this.Block(function.Body!, body);
-      if (signature.Result != IrType.Void && !Terminates(body))
-        throw Refuse(KotlinFrontend.Control, function, $"the function '{function.Name}' can reach its end without a return");
-    }
+    // A local function calls itself with the values it reads, which are its own parameters.
+    if (this._localFunctions.TryGetValue(function, out var itself))
+      foreach (var called in itself.Calls.Append(itself))
+        this.Scope.AddFunction(called.Signature.Name, called with { Captures = [.. called.Captures.Select(capture => (capture.Parameter, capture.Parameter))] });
 
-    body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
-    var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
-    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body));
+    return (parameters, own);
   }
 
   /// <summary>
