@@ -827,8 +827,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Gives every class of a container its members, once the signatures are declared.</summary>
   private void DefineMembers(Container container) {
-    if (container.Type is { HasMembers: false } type)
+    if (container.Type is { HasMembers: false } type) {
       type.DefineMembers(container.Constructor?.Creator is { } creator ? [creator] : [], container.IrMethods, container.IrProperties, container.StaticFields);
+      // An object with supertypes is its class's one instance (#2598).
+      if (this._singletons.TryGetValue(container, out var instance))
+        type.DefineInstance(instance);
+    }
 
     if (container.Interface is { HasMembers: false } contract)
       contract.DefineMembers(container.IrMethods, container.IrProperties, [.. container.Interfaces.Select(super => super.Interface!)]);

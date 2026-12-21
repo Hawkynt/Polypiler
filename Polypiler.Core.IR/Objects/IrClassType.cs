@@ -292,6 +292,26 @@ public sealed class IrClassType : IrTypeDeclaration {
     this.HasMembers = true;
   }
 
+  /// <summary>
+  /// The global that holds the one instance of the class, as a Kotlin <c>object</c> has one (#2598);
+  /// <see langword="null"/> for a class whose objects any caller makes. The module's initializer makes the
+  /// instance, with the constructor that takes nothing, before it computes anything else, and nothing else
+  /// makes an object of the class or writes the global, so every read of it is the instance. A target may
+  /// write the global as a read-only static member of the class, made where it is first read, and the
+  /// constructor as one only the class can call.
+  /// </summary>
+  public IrGlobal? Instance { get; private set; }
+
+  /// <summary>Gives the class its one instance (see <see cref="Instance"/>), once its members are defined.</summary>
+  /// <param name="instance">The global that holds it.</param>
+  /// <exception cref="InvalidOperationException">The members are not defined yet, or the instance has been given before.</exception>
+  public void DefineInstance(IrGlobal instance) {
+    if (!this.HasMembers || this.Instance is not null)
+      throw new InvalidOperationException($"The class '{this.Name}' has no members yet or an instance already.");
+
+    this.Instance = instance;
+  }
+
   /// <summary>The names of the functions of the module that are bodies of the class: constructors and methods.</summary>
   public IEnumerable<string> Functions => this.Constructors.Select(constructor => constructor.Function).Concat(this.Methods.Select(method => method.Function));
 

@@ -27,6 +27,12 @@ Related: [repository README](../../README.md) · [value records](records.md) ·
   `Setter`).
 - **Static fields** are globals of the module ([module state](module-state.md)) named `Class.field`
   that the class owns; the backends write them as members of their class.
+- **One instance.** A class with an `Instance` (`DefineInstance`, #2598) has exactly one object, as a
+  Kotlin `object` has: the global `Instance` names, which the module's initializer makes first, with
+  the constructor that takes nothing, in one of the statements it begins with. Nothing else makes an
+  object of the class or writes the global, so every read of the global is the instance. A backend may
+  write it as a read-only static member of the class and the constructor as private; the others
+  read and write the global as any other.
 - **Identity.** An object is never copied: an assignment, an argument, a result and a field copy
   the reference, so a write through one copy is seen through every other. `IrReferenceEquals`
   compares identities; `null` (`IrNull`) is a reference that names no object.
@@ -54,6 +60,7 @@ Related: [repository README](../../README.md) · [value records](records.md) ·
 | `IrReferenceEquals(Left, Right)` | identity | two references of one class |
 | `IrFieldLoad` / `IrFieldStore` on an object | a field of the object | the field is one of the class's own; a read-only field is written only by a constructor of its class through the receiver |
 | `IrStructEquals` on a record class | null-safe value equality | the class is a record |
+| `IrClassType.Instance` | the one object of the class | a global of the module of the class's type without an initializer; a class that is not abstract, with a constructor that takes nothing; made by one of the statements the initializer begins with, each of which makes an instance; no other `IrNew` of the class and no other write of the global |
 | `IrMethodCall` with `Kind` `Virtual`, `Interface`, `Base` | the nearest override of the receiver's class; the implementation of an interface method; the method named, on `this` | see [dispatch](#inheritance-interfaces-and-dispatch) |
 | `IrTypeTest(Value, Target)` | whether the reference names an object of the class or interface; false for `null` | a reference; a class or interface of the module |
 | `IrCast(Type, Value)` | the reference itself for `null` or an object of the type; else the trap `InvalidCast` | the same |
@@ -144,6 +151,7 @@ outside and is a double unless JSDoc states otherwise.
 | get-only auto-property | a property over a `readonly` field | `{ get; private set; }` | `{ get; }` | same | same |
 | computed property | accessor blocks | same | a getter alone as `=> …` | same | same |
 | constructor | constructor; `: this(…)` for a chained one | same | same | same | same |
+| class with one instance | `public sealed class C` with a `private` constructor and `public static readonly C Instance = new C();`, as visible as the class; the module's initializer no longer makes it, and is left out where that was all it did | same | same | same | same |
 | record class | `sealed class C : IEquatable<C>` with `Equals(C)`, `Equals(object)`, `GetHashCode()` and null-safe `==`/`!=` | same | same | same | `public sealed record C(…)` where one constructor gives every init-only field its parameter |
 | `IrNull`, `IrReferenceEquals` | `null`; `x == null` for a class without operators, `Object.ReferenceEquals` otherwise | same | same | same | same |
 | `IrTrap.NullReference` | the runtime's own `NullReferenceException` | same | same | same | same |

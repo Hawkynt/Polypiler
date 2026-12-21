@@ -28,7 +28,7 @@ public static partial class IrModuleFormat {
   private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile];
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
-  public const int Version = 14;
+  public const int Version = 15;
 
   /// <summary>The byte that stands for the kind of an enum type, followed by its declaration: the kind of an enum type is that of its underlying type.</summary>
   private const byte EnumType = 0xFF;
@@ -257,6 +257,10 @@ public static partial class IrModuleFormat {
         this.Count(type.StaticFields.Count);
         foreach (var global in type.StaticFields)
           this.Global(global);
+
+        writer.Write(type.Instance is not null);
+        if (type.Instance is { } instance)
+          this.Global(instance);
       }
 
       foreach (var type in interfaces) {
@@ -1336,8 +1340,11 @@ public static partial class IrModuleFormat {
       for (var count = this.Count(); count > 0; --count)
         this._globals.Add(new IrGlobal(reader.ReadString(), this.Type(), this.OptionalNode<IrExpr>()));
 
-      foreach (var type in classes)
+      foreach (var type in classes) {
         type.DefineMembers(constructors[type], this.Methods(), properties[type], this.List(() => Of(this._globals, this.Count(), "global")));
+        if (reader.ReadBoolean())
+          type.DefineInstance(Of(this._globals, this.Count(), "global"));
+      }
 
       foreach (var type in interfaces)
         type.DefineMembers(this.Methods(), properties[type], this.List(this.Interface));

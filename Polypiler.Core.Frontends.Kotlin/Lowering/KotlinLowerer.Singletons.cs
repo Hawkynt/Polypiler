@@ -10,7 +10,8 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// Objects with supertypes (#2580): <c>object O : I { … }</c> and <c>data object O : S</c> are a class
 /// with one instance. The declaration is read as the class it stands for, whose constructor takes
 /// nothing; the module's initializer (#2579) makes the instance into a global, and <c>O</c> as a value,
-/// as a receiver and in a <c>when</c> is that global. Its members are the instance's.
+/// as a receiver and in a <c>when</c> is that global, which the class names as its
+/// <see cref="IrClassType.Instance"/> (#2598). Its members are the instance's.
 /// </summary>
 internal sealed partial class KotlinLowerer {
 

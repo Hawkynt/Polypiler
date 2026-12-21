@@ -108,9 +108,13 @@ public static class ModuleReachability {
       };
       foreach (var member in members)
         Mark(member, "type " + type.Name);
-      if (type is IrClassType owner)
+      if (type is IrClassType owner) {
         foreach (var field in owner.StaticFields)
           MarkGlobal(field, "type " + owner.Name);
+
+        if (owner.Instance is { } instance)
+          MarkGlobal(instance, "type " + owner.Name);
+      }
     }
 
     var effects = IrEffectQuery.Of(module);

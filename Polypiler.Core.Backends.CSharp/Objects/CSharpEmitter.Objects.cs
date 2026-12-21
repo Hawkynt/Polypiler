@@ -55,7 +55,7 @@ public static partial class CSharpEmitter {
 
     private bool IsMember(IrFunction function) => this.Owners.ContainsKey(function.Name) || this.Signatures.Contains(function.Name);
 
-    private bool IsOwned(IrGlobal global) => this._module.Types.OfType<IrClassType>().Any(type => type.StaticFields.Contains(global));
+    private bool IsOwned(IrGlobal global) => this.OwnerOf(global) is not null;
 
     /// <summary>Whether a property whose field the compiler declares can be written: from C# 3 on.</summary>
     private bool AutoProperties => this.Has(CSharpFeature.AutoProperty);
@@ -76,6 +76,8 @@ public static partial class CSharpEmitter {
       others.AddRange(type.Properties.Where(property => property.BackingField is null || !this.AutoProperties).Select(property => ((object)property, property.Name)));
       others.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, method.Name)));
       others.AddRange(type.StaticFields.Select(global => ((object)global, global.Name[(type.Name.Length + 1)..])));
+      if (type.Instance is { } instance)
+        others.Add((instance, "Instance"));
       // The members other than fields keep their names; a field that one of them already names takes a suffix (#1897).
       var spelledOthers = Names(others.Select(source => source.Name), [owner]);
       var spelledFields = Names(fields.Select(source => source.Item2), [owner, .. spelledOthers.Values.Select(name => name.TrimStart('@'))]);
@@ -186,6 +188,9 @@ public static partial class CSharpEmitter {
       var names = this.MemberNames(type);
       var functions = this._module.Functions.Where(function => this.Owners.GetValueOrDefault(function.Name) == type).ToDictionary(function => function.Name);
       var members = new List<CsMember>();
+      if (type.Instance is { } instance)
+        members.Add(this.InstanceField(type, instance, functions));
+
       foreach (var global in type.StaticFields)
         members.Add(this.Global(global) with { Modifiers = ["public", "static"], Name = names[global] });
 
@@ -362,7 +367,8 @@ public static partial class CSharpEmitter {
         (chained, toBase) = (new CsExpression[] { new CsCast(new CsType(this.Nested(CSharpCollectionClasses.UninitializedName)), new CsNullLiteral()) }, true);
 
       // : base() is what C# calls without being asked.
-      return new CsConstructor(Unsafe([Visibility(constructor.Visibility)], function), this._typeNames[type.Name], parameters, body!) {
+      // The class with one instance makes it itself (#2598).
+      return new CsConstructor(Unsafe([type.Instance is null ? Visibility(constructor.Visibility) : "private"], function), this._typeNames[type.Name], parameters, body!) {
         Chained = toBase && chained is [] ? null : chained, ChainsToBase = toBase && chained is not []
       };
     }

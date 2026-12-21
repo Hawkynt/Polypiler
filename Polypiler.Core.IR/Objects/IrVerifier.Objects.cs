@@ -71,7 +71,44 @@ public static partial class IrVerifier {
         Require(globals.Contains(global), $"the static field '{global.Name}' is not a global of the module");
     }
 
+    Instances(module, types, functions, diagnostics);
     return members;
+  }
+
+  /// <summary>
+  /// Checks the classes with one instance (<see cref="IrClassType.Instance"/>): the instance is a global of
+  /// the module without an initializer, of the class's own type, which is no abstract class and has a
+  /// constructor that takes nothing; the module's initializer makes it with that constructor in one of the
+  /// statements it begins with, each of which makes an instance; and no other statement makes an object of
+  /// the class or writes the global.
+  /// </summary>
+  private static void Instances(IrModule module, TypeTable types, Dictionary<string, IrFunction> functions, List<Diagnostic> diagnostics) {
+    var singles = types.Classes.Where(type => type.Instance is not null).ToList();
+    if (singles.Count == 0)
+      return;
+
+    var globals = module.Globals.ToHashSet();
+    var instances = singles.Select(type => type.Instance!).ToHashSet();
+    var initializer = module.Initializer is { } name ? functions.GetValueOrDefault(name) : null;
+    var leading = (initializer?.Body.Statements ?? []).TakeWhile(statement => statement is IrGlobalAssign { Value: IrNew { Arguments.Count: 0 } } assignment && instances.Contains(assignment.Global)).Cast<IrGlobalAssign>().ToList();
+    var all = module.Functions.SelectMany(function => function.Body.Statements.SelectMany(Statements)).ToList();
+    foreach (var type in singles) {
+      void Require(bool holds, string message) {
+        if (!holds)
+          diagnostics.Add(Error(type.Name, message));
+      }
+
+      var instance = type.Instance!;
+      Require(globals.Contains(instance) && instance.Initializer is null && instance.Type.Representation == IrType.Object(type),
+        $"the instance '{instance.Name}' is no global of the module of the class's type without an initializer");
+      Require(!type.IsAbstract && type.Constructors.Any(constructor => functions.GetValueOrDefault(constructor.Function) is { Parameters.Count: 1 }),
+        $"the class with one instance is abstract or has no constructor that takes nothing");
+      var made = leading.Where(assignment => assignment.Global == instance).ToList();
+      Require(made is [{ Value: IrNew creation }] && creation.Type.ClassType == type, $"the initializer of the module does not make the instance '{instance.Name}' first, once");
+      Require(all.OfType<IrGlobalAssign>().Count(assignment => assignment.Global == instance) == 1
+        && all.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).OfType<IrNew>().Count(creation => creation.Type.ClassType == type) == 1,
+        $"an object of the class with one instance is made, or its instance '{instance.Name}' written, outside the initializer's first statements");
+    }
   }
 
   private sealed partial class FunctionCheck {
