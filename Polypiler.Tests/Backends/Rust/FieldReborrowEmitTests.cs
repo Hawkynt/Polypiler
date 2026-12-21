@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Frontends.JavaScript;
@@ -42,6 +43,69 @@ public sealed class FieldReborrowEmitTests {
     var text = RustCrates.ModuleText(RustCrates.Emit(module));
     Assert.That(text, Does.Contain("let pn: u8 = self.p.borrow()[(i32::from(to_byte(self.n.get() as f64)) & 3) as usize];"));
     Assert.That(text, Does.Contain("self.p.borrow()[t3 as usize] as f64"));
+  }
+
+  /// <summary>Shapes of RadioGatun, CTW and LZRLE (#2516): a field stored twice in one statement, an object given another before its field is named, a plain struct's field read by a call in an index.</summary>
+  private const string Shapes = """
+    class F {
+      constructor() { /** @type {int32[]} */ this.counts = new Int32Array(4); /** @type {int32[]} */ this.n = new Int32Array(8); }
+      /** @param {int32} c @param {int32} v */
+      twice(c, v) { this.n[c] = this.n[c + 4] = v; }
+    }
+    class H {
+      constructor() { /** @type {int32[]} */ this.prev = new Int32Array(8); }
+      /** @param {int32} p @returns {int32} */
+      at(p) { return p & (this.prev.length - 1); }
+      /** @param {int32} p @returns {int32} */
+      chain(p) { this.prev[this.at(p)] = p; return this.prev[this.at(p + 9)]; }
+    }
+    /** @param {F} a @param {F} b @param {int32} k @returns {int32} */
+    function bump(a, b, k) {
+      let f = a;
+      if (k > 2) f = b;
+      f.counts[k & 3] = f.counts[k & 3] + 1;
+      return f.counts[k & 3];
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const a = new F(); const b = new F(); const h = new H();
+      let r = 0;
+      for (let i = 0; i < k; ++i) { r = r * 3 + bump(a, b, i) + h.chain(i); a.twice(i & 3, i + 1); }
+      return r + a.n[0] + a.n[5] * 7 + b.counts[3] * 11;
+    }
+    """;
+
+  [Test]
+  public void AFieldStoredTwiceInOneStatement_IsTheFieldBothTimes() {
+    var module = JavaScriptFrontend.Import("shapes.mjs", Shapes).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("self.n.borrow_mut()[index] = v;"));
+    Assert.That(text, Does.Contain("self.n.borrow_mut()[c as usize] = v;"));
+  }
+
+  [Test]
+  public void AnObjectGivenAnotherBeforeItsFieldIsNamed_IsReadWhereItStands() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("shapes.mjs", Shapes).Module!));
+    Assert.That(text, Does.Contain("f.counts.borrow_mut()[t2 as usize] = t3;"));
+  }
+
+  [Test]
+  public void APlainFieldACallReadsWhileItIsNamed_IsTheField() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("shapes.mjs", Shapes).Module!));
+    Assert.That(text, Does.Not.Contain("let t1: &mut [i32] = &mut self.prev;"));
+    Assert.That(text, Does.Contain("self.prev["));
+  }
+
+  /// <summary>The object given another while the field's variable lives: the variable would name the other object's field.</summary>
+  [Test]
+  public void AnObjectGivenAnotherWhileItsFieldIsNamed_IsRefused() {
+    const string source = """
+      class F { constructor() { /** @type {int32[]} */ this.c = new Int32Array(4); } }
+      /** @param {F} a @param {F} b @returns {int32} */
+      export function g(a, b) { let f = a; const s = f.c; f = b; s[0] = f.c[1] + 1; return s[0] + f.c[0]; }
+      """;
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("given.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("touches the field otherwise"));
   }
 
 }

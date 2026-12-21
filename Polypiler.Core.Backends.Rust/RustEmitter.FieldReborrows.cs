@@ -17,13 +17,28 @@ public static partial class RustEmitter {
     /// whole life, which such a touch would find held. Only where nothing replaces the field's array while the variable
     /// lives - no store of the field in the function or in what it calls - so the variable and the field name one array,
     /// as .NET has it; the variable never given another array, its object never another object, and no plain struct,
-    /// whose borrow ends at the variable's last use.
+    /// whose borrow ends at the variable's last use. A variable read as the field touches the field where it stands, which
+    /// may leave another variable of the field touched: the functions are looked at again until none changes (#2516).
     /// </summary>
     private IrModule ReborrowedFieldAliases(IrModule module) {
       var stored = FieldsStored(module, this._classes);
       var effects = new Lazy<IrEffectTable>(() => IrEffectQuery.Of(module));
-      var functions = module.Functions.Select(function => this.Reborrowed(function, stored, effects)).ToList();
+      var functions = module.Functions.Select(function => {
+        // Each round reads one variable or more as the field, which a function holds finitely many of.
+        for (var next = this.Reborrowed(function, stored, effects); !ReferenceEquals(next, function); next = this.Reborrowed(function, stored, effects))
+          function = next;
+        return function;
+      }).ToList();
       return functions.SequenceEqual(module.Functions, ReferenceEqualityComparer.Instance) ? module : module with { Functions = functions };
+    }
+
+    /// <summary>What follows the declaration of a variable while it holds the borrow: all of its block, or up to its last use where it borrows a plain struct's field.</summary>
+    private IReadOnlyList<IrStmt> Lived(IReadOnlyList<IrStmt> following, IrDeclare declare) {
+      if (declare.Initializer is not IrFieldLoad { Target: IrLocalRef { Local.Type: var owner } } || !this.IsPlain(owner))
+        return following;
+
+      var last = following.ToList().FindLastIndex(statement => IrTree.Nodes(statement).Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, declare.Local)));
+      return [.. following.Take(last + 1)];
     }
 
     /// <summary>A function with the variables of fields it touches otherwise read as the fields (<see cref="ReborrowedFieldAliases"/>).</summary>
@@ -33,19 +48,22 @@ public static partial class RustEmitter {
       var assigned = statements.OfType<IrAssign>().Select(assign => (object)assign.Local).ToHashSet(ReferenceEqualityComparer.Instance);
       var aliases = new Dictionary<IrLocal, IrExpr>(ReferenceEqualityComparer.Instance);
       var binds = statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).OfType<IrBind>().ToList();
-      IrFieldLoad? Named(IrLocal local, IrExpr? value)
-        => local.Type.IsArray && value is IrFieldLoad { Target: IrLocalRef { Local: var owner, Type.IsObject: true } } load && !this.IsPlain(owner.Type)
-          && !assigned.Contains(local) && !assigned.Contains(owner) && !captured.Contains(local) && !function.Parameters.Contains(local) ? load : null;
+      // The object is evaluated where each use stands: nothing may give its variable another object while the variable lives.
+      IrFieldLoad? Named(IrLocal local, IrExpr? value, IrBlock scope)
+        => local.Type.IsArray && value is IrFieldLoad { Target: IrLocalRef { Local: var owner, Type.IsObject: true } } load
+          && !assigned.Contains(local) && !ArrayOwnership.Statements(scope).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner))
+          && !captured.Contains(local) && !function.Parameters.Contains(local) ? load : null;
 
       // A variable declared with the field, or bound to it once inside an expression - an operand read twice -
       // and declared with no value: what follows its declaration, or the whole function, may touch the field.
+      // The borrow of a plain struct's field ends at the variable's last use: only what comes before it matters (#2516).
       var candidates = new List<(IrLocal Local, IrFieldLoad Load, IrBlock Scope)>();
       foreach (var declare in statements.OfType<IrDeclare>())
-        if (Named(declare.Local, declare.Initializer) is { } load && statements.OfType<IrDeclare>().Count(other => ReferenceEquals(other.Local, declare.Local)) == 1
-            && !binds.Any(bind => ReferenceEquals(bind.Local, declare.Local)))
-          candidates.Add((declare.Local, load, new IrBlock(Following(function.Body, declare.Local) ?? [])));
+        if (new IrBlock(this.Lived(Following(function.Body, declare.Local) ?? [], declare)) is var following && Named(declare.Local, declare.Initializer, following) is { } load
+            && statements.OfType<IrDeclare>().Count(other => ReferenceEquals(other.Local, declare.Local)) == 1 && !binds.Any(bind => ReferenceEquals(bind.Local, declare.Local)))
+          candidates.Add((declare.Local, load, following));
       foreach (var bind in binds)
-        if (Named(bind.Local, bind.Value) is { } load && binds.Count(other => ReferenceEquals(other.Local, bind.Local)) == 1
+        if (Named(bind.Local, bind.Value, function.Body) is { Target: IrLocalRef { Local.Type: var ownerType } } load && !this.IsPlain(ownerType) && binds.Count(other => ReferenceEquals(other.Local, bind.Local)) == 1
             && statements.OfType<IrDeclare>().All(declare => !ReferenceEquals(declare.Local, bind.Local) || declare.Initializer is null))
           candidates.Add((bind.Local, load, function.Body));
 
