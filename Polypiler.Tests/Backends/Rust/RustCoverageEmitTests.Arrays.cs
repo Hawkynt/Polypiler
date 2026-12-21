@@ -99,13 +99,4 @@ public sealed partial class RustCoverageEmitTests {
     => Assert.That(EmittedModule(TextOf(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [new IrLocalRef(_double)]), _double)),
       Does.Contain("    ply_format_f64(x, true)\n"));
 
-  [Test]
-  public void RadixText_OfASignAndMagnitudeOtherThanDecimal_IsRefused() {
-    var value = new IrLocal("v", IrType.I32);
-    var operation = new IrIntrinsic(IrIntrinsicOp.FormatRadix, IrType.String,
-      [new IrLocalRef(value), new IrConst(IrType.I32, 36), new IrConst(IrType.I32, 0), new IrConst(IrType.Bool, 0), new IrConst(IrType.I32, (long)RadixMode.SignMagnitude)]);
-    Assert.That(RustEmitter.Check(TextOf(operation, value), RustProfile.Default).Select(problem => problem.Message),
-      Has.Some.StartWith("'FormatRadix' cannot be expressed in Rust profile 'rust2024'"));
-  }
-
 }

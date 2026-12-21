@@ -603,6 +603,29 @@ internal static partial class Strings {
           }
       }
       """, ["ply_utf16"]),
+    ["ply_radix_digits"] = ("""
+      fn ply_radix_digits(value: i128, radix: u32, digits: usize, upper: bool) -> Vec<u16> {
+          let base = u128::from(radix);
+          let mut magnitude = value.unsigned_abs();
+          let mut text = Vec::new();
+          loop {
+              let digit = char::from_digit((magnitude % base) as u32, radix).unwrap_or('0');
+              text.push((if upper { digit.to_ascii_uppercase() } else { digit }) as u16);
+              magnitude /= base;
+              if magnitude == 0 {
+                  break;
+              }
+          }
+          while text.len() < digits {
+              text.push(u16::from(b'0'));
+          }
+          if value < 0 {
+              text.push(u16::from(b'-'));
+          }
+          text.reverse();
+          text
+      }
+      """, []),
     ["ply_parse_integer"] = ("""
       fn ply_parse_integer(text: &[u16], low: i128, high: i128) -> i128 {
           let mut start = 0;

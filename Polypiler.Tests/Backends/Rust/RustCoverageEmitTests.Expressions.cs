@@ -123,6 +123,21 @@ public sealed partial class RustCoverageEmitTests {
     Assert.That(Emitted("public static string F(double x) => x.ToString(\"F2\");"), Does.Contain("pub fn f(x: f64) -> Vec<u16> {\n    ply_fixed(x, 2)\n}"));
   }
 
+  /// <summary>JavaScript's <c>toString(radix)</c> of an integer, a minus sign in front of the digits of the magnitude (#2456): <c>ply_radix_digits</c>.</summary>
+  [Test]
+  public void SignAndMagnitude_InAnyRadix_IsItsHelper() {
+    var x = new IrLocal("x", IrType.I32);
+    IrExpr Radix(int radix, int digits, bool upper) => new IrIntrinsic(IrIntrinsicOp.FormatRadix, IrType.String,
+      [new IrLocalRef(x), new IrConst(IrType.I32, radix), new IrConst(IrType.I32, digits), new IrConst(IrType.Bool, upper ? 1 : 0), new IrConst(IrType.I32, (long)RadixMode.SignMagnitude)]);
+    var emitted = EmittedModule(new IrModule("Radix", [
+      new IrFunction("Hex", true, IrType.String, [x], [], new IrBlock([new IrReturn(Radix(16, 0, false))])),
+      new IrFunction("Base36", true, IrType.String, [x], [], new IrBlock([new IrReturn(Radix(36, 4, true))]))
+    ]));
+    Assert.That(emitted, Does.Contain("ply_radix_digits(i128::from(x), 16, 0, false)"), emitted);
+    Assert.That(emitted, Does.Contain("ply_radix_digits(i128::from(x), 36, 4, true)"), emitted);
+    Assert.That(emitted, Does.Contain("fn ply_radix_digits(value: i128, radix: u32, digits: usize, upper: bool) -> Vec<u16> {"), emitted);
+  }
+
   [Test]
   public void ParseIntEcma_WithAndWithoutRadix_IsItsHelper() {
     var text = new IrLocal("x", IrType.String);

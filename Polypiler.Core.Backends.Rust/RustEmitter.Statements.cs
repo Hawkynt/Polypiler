@@ -176,6 +176,9 @@ public static partial class RustEmitter {
           foreach (var task in all.Arguments)
             into.Add(new RsExpressionStatement(this.AwaitCall((IrCall)task)));
           return false;
+        case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError, Arguments: [{ Type.IsString: true }] } host }:
+          this.HostWrite(host, into);
+          return false;
         case IrExprStmt expression: {
           var written = this.Expression(expression.Expression);
           // A call that propagates inside a try body, its value unused: the error alone, if let Err(error) = f(x) { break 't0 error; }.

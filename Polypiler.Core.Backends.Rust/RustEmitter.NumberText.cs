@@ -48,7 +48,9 @@ public static partial class RustEmitter {
             return Text(Format(radix.MinDigits > 1 ? $"{{:0{minimum}{kind}}}" : $"{{:{kind}}}", this.Expression(value!)));
           }
 
-          break;
+          // JavaScript's toString(radix): a minus sign in front of the digits of the magnitude.
+          return Call("ply_radix_digits", new RsCall(new RsPath("i128::from"), [this.Expression(value!)]), new RsLiteral(radix.Radix.ToString(CultureInfo.InvariantCulture)),
+            new RsLiteral(minimum), new RsLiteral(radix.Upper ? "true" : "false"));
         }
         case IrIntrinsicOp.ParseDotNet when operation.Type.IsInteger: {
           var parsed = Call("ply_parse_integer", this.StringArgument(value!), new RsLiteral(IrOperators.Minimum(operation.Type).ToString(CultureInfo.InvariantCulture)),
