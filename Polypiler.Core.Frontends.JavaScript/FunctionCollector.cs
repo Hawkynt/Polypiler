@@ -301,6 +301,11 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator))
         continue;
 
+      // An object a var or let of the top level makes with new, which no function names, is a local of the module's initializer,
+      // which makes it when the module loads, as a const of one is: no initializer of a variable of the module makes objects (#2506).
+      if (!constant && !exported && declarator.Init is NewExpression && !IsArray(declarator.Init) && !this._readInFunctions.Contains(name))
+        continue;
+
       this._globals.Add(new Variable(name, id, false) {
         IsGlobal = true,
         IsConstant = constant,
