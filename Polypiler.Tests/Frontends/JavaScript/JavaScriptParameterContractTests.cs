@@ -95,7 +95,7 @@ public sealed class JavaScriptParameterContractTests {
   }
 
   [TestCase("function g([x] = [1]) { return x; } export function f() { return g(); }", "'a destructured parameter' is not supported yet")]
-  [TestCase("class K { m(a, b = 1) { return a + b; } } export function f() { return new K().m(); }", "'a call with 0 arguments for 2 parameters' is not supported yet")]
+  [TestCase("class K { m(a, b = 1) { return a + b; } } export function f() { return new K().m(); }", "'a call of K.m with 0 arguments for 2 parameters' is not supported yet")]
   public void DefaultThatIsNotSupported_IsRefusedByName(string source, string message)
     => Assert.That(Refusal(source), Is.EqualTo(message));
 
