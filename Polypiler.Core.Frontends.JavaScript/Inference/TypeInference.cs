@@ -353,6 +353,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           && (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
             | (array.Variable.Type is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } fixedField && !this.Inside(model, array, (AssignmentExpression)flow.Node, held)
               && this.Reach(array.Variable, fixedField.Grown, flow.Node)));
+      case FlowKind.Fill:
+        var fill = (CallExpression)flow.Node;
+        return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }
+          && this.Reach(flow.Target, JsType.ArrayOf(this.Of(fill.Arguments[0]), true), flow.Node);
       case FlowKind.StepElement:
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true } stepped
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);

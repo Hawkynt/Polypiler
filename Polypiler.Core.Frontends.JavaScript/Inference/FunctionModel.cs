@@ -198,6 +198,9 @@ internal enum FlowKind {
   /// <summary>The node is an assignment to an element of the array the variable holds.</summary>
   Store,
 
+  /// <summary>The node is a call of <c>fill</c> on the variable: where it holds an Array, its value is stored into every element (#2500).</summary>
+  Fill,
+
   /// <summary>The node steps an element of the array the variable holds.</summary>
   StepElement,
 
