@@ -138,7 +138,10 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The annotations without an effect on what a program computes.</summary>
   private static readonly HashSet<string> _inertAnnotations = new(StringComparer.Ordinal) {
     "JvmStatic", "JvmField", "JvmOverloads", "JvmName", "Suppress", "SuppressWarnings", "Deprecated", "file", "kotlin.jvm.JvmStatic", "kotlin.Suppress",
-    "Volatile", "kotlin.jvm.Volatile"
+    "Volatile", "kotlin.jvm.Volatile", "OptIn", "kotlin.OptIn", "androidx.annotation.OptIn", "Throws", "kotlin.Throws", "kotlin.jvm.Throws",
+    "PublishedApi", "kotlin.PublishedApi", "JvmSynthetic", "kotlin.jvm.JvmSynthetic", "JvmWildcard", "JvmSuppressWildcards", "Strictfp", "kotlin.jvm.Strictfp",
+    "SinceKotlin", "Keep", "VisibleForTesting", "RequiresApi", "ChecksSdkIntAtLeast", "CallSuper", "CheckResult", "MainThread", "WorkerThread", "UiThread",
+    "AnyThread", "Nullable", "NonNull"
   };
 
   /// <summary>The annotations whose guarantee the single-threaded IR drops, with a warning: the lock of a synchronized function.</summary>
@@ -176,15 +179,17 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// Refuses an annotation that changes what a program computes. <c>@Volatile</c> changes nothing in
-  /// the single-threaded IR; <c>@Synchronized</c> is kept with a warning that its lock is dropped.
+  /// Drops the annotations of a declaration. Those that change nothing a program computes
+  /// (<c>@Volatile</c> in the single-threaded IR, <c>@OptIn</c>, <c>@Throws</c> …) go silently;
+  /// <c>@Synchronized</c> with a warning that its lock is dropped, any other (<c>@Serializable</c>,
+  /// <c>@Inject</c>, one of the program) with a warning that what it means is dropped.
   /// </summary>
   private void CheckAnnotations(IEnumerable<string> annotations, KNode at) {
     foreach (var annotation in annotations)
       if (_droppedAnnotations.Contains(annotation))
         this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the lock of '@{annotation}' is dropped: the translated code does not synchronize");
       else if (!_inertAnnotations.Contains(annotation))
-        throw Refuse(KotlinFrontend.Type, at, $"the annotation '@{annotation}' is outside the imported subset");
+        this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the annotation '@{annotation}' is dropped: the translated code does nothing it would generate or mean");
   }
 
   private static void CheckModifiers(KDeclaration declaration, HashSet<string> allowed, string what) {

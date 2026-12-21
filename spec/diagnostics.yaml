@@ -2284,7 +2284,7 @@ codes:
     surfaces: "standard error of polypiler translate --from kotlin; stops import"
   - code: PLY1641
     severity: warning
-    title: Kotlin guarantee dropped by the single-threaded IR
+    title: Kotlin guarantee or annotation dropped
     message: "the lock of '@Synchronized' is dropped: the translated code does not synchronize"
     strict: true
     rule: kotlin.frontend.dropped
