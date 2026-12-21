@@ -233,13 +233,17 @@ public static partial class RustEmitter {
       return this.WrittenAfter(reference) ? this.Refuse("an array a collection holds written afterwards through its variable") : this.Vector(value, false);
     }
 
-    /// <summary>Whether an element of the array a variable names is stored or stepped after a reference to it, before the variable is given another array.</summary>
+    /// <summary>
+    /// Whether an element of the array a variable names is stored or stepped after a reference to it, before the variable
+    /// is given another array or declared again. The variable itself, not an equal one: two blocks may each declare a
+    /// variable of one name and type.
+    /// </summary>
     private bool WrittenAfter(IrLocalRef reference) {
       var statements = ArrayOwnership.Statements(this._function.Body).ToList();
       var at = statements.FindIndex(statement => IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => ReferenceEquals(node, reference)));
-      bool Names(IrExpr array) => array is IrLocalRef target && target.Local == reference.Local;
+      bool Names(IrExpr array) => array is IrLocalRef target && ReferenceEquals(target.Local, reference.Local);
       foreach (var statement in statements.Skip(at + 1)) {
-        if (statement is IrAssign assign && assign.Local == reference.Local)
+        if (statement is IrAssign assign && ReferenceEquals(assign.Local, reference.Local) || statement is IrDeclare declare && ReferenceEquals(declare.Local, reference.Local))
           return false;
         if (statement is IrStore store && Names(store.Array) || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Names(stepped.Array)))
           return true;

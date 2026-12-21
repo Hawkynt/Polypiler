@@ -88,6 +88,14 @@ public sealed class ListedArrayEmitTests {
   public void ARowOfAListTheFunctionIsGiven_StaysAndIsRefused()
     => Assert.That(Refusal("for (let r = 0; r < 3; ++r) { /** @type {int32[]} */ const cells = new Int32Array(3); rows.push(cells); cells[0] = r; } return rows.length;", "rows"), Does.Contain(Written));
 
+  /// <summary>Another variable of the name and type written in a later block is another array (#2497): the row is added as it is.</summary>
+  [Test]
+  public void ARowAdded_AndAnotherOfItsNameWrittenLater_IsAdded() {
+    var text = Emitted("for (let r = 0; r < 3; ++r) { /** @type {int32[]} */ const cells = new Int32Array(3); cells[0] = r; rows.push(cells); } "
+      + "let s = 0; for (let r = 0; r < 2; ++r) { /** @type {int32[]} */ const cells = new Int32Array(3); cells[1] = r; s += cells[1]; } return rows.length + s;", "rows");
+    Assert.That(text, Does.Contain(".push(cells"));
+  }
+
   [Test]
   public void ARowOfAListGivenAway_StaysAndIsRefused() {
     var module = JavaScriptFrontend.Import("given.mjs", """
