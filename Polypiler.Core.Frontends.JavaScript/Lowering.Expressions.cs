@@ -517,6 +517,8 @@ internal sealed partial class Lowering {
         return this.Expression(this.Frozen(call));
       case "Array.from":
         return this.ArrayFrom(call);
+      case { } typedFrom when typedFrom.EndsWith(".from", System.StringComparison.Ordinal) && TypeInference.TypedArrays.TryGetValue(typedFrom[..^5], out var typedElement):
+        return this.TypedArrayFrom(call, typedFrom, typedElement);
       case "Math.imul":
         Takes(2);
         return new IrBinary(IrBinaryOp.Multiply, this.Int32(arguments[0]), this.Int32(arguments[1]));
@@ -782,10 +784,8 @@ internal sealed partial class Lowering {
     if (name is null || !TypeInference.TypedArrays.TryGetValue(name, out var element))
       throw this.Unsupported(creation, $"new {types.Text(creation.Callee)}");
 
-    if (arguments is [ArrayExpression elements]) {
-      var coercion = element.IsInteger && !element.IsLong ? Coercion.Int32 : Coercion.None;
-      return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, this.Elements(elements).Select(item => this.Stored(this.Evaluate(item, coercion), element, false, item)).ToList());
-    }
+    if (arguments is [ArrayExpression elements])
+      return this.TypedOf(elements, type, element);
 
     if (arguments.Count != 1 || arguments[0] is SpreadElement)
       throw this.Unsupported(creation, $"new {name} with anything but one length or a list of elements");
@@ -797,17 +797,42 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// <c>Uint8Array.from(a)</c> of an Array, a list or a typed array (#2515; ECMA-262 §23.2.2.1 %TypedArray%.from, of an iterable and
+  /// no mapping function): the new typed array <c>new Uint8Array(a)</c> makes of it. Of <c>null</c>, which the constructor takes as
+  /// the length 0, <c>from</c> throws a TypeError: the copy reads the length of the null and traps. A mapping function is refused.
+  /// </summary>
+  private IrExpr TypedArrayFrom(CallExpression call, string name, IrType element) {
+    if (call.Arguments is not [not SpreadElement and var source])
+      throw this.Unsupported(call, $"{name} with {call.Arguments.Count} arguments");
+
+    if (source is ArrayExpression elements)
+      return this.TypedOf(elements, types.Of(call).Ir!, element);
+
+    var given = this.Evaluate(source);
+    if (given.Type.Kind != JsKind.Array)
+      throw this.Unsupported(call, $"{name} of {given.Type.Describe()}");
+
+    return this.TypedFrom(given, types.Of(call).Ir!, element, source, false);
+  }
+
+  /// <summary>The typed array of the elements an Array literal lists, each converted as a store into it converts it.</summary>
+  private IrExpr TypedOf(ArrayExpression elements, IrType type, IrType element) {
+    var coercion = element.IsInteger && !element.IsLong ? Coercion.Int32 : Coercion.None;
+    return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, this.Elements(elements).Select(item => this.Stored(this.Evaluate(item, coercion), element, false, item)).ToList());
+  }
+
+  /// <summary>
   /// <c>new Uint8Array(a)</c> of an Array, a list or a typed array (#2479; ECMA-262 §23.2.5.1.2, InitializeTypedArrayFromArrayLike
   /// and InitializeTypedArrayFromTypedArray): a new typed array of as many elements, each converted as a store into it converts
   /// it - ToUint8 of a number wraps, a fraction is cut. <c>null</c>, which is no object, is the length 0, and so is an empty array.
   /// </summary>
-  private IrExpr TypedFrom(Typed source, IrType type, IrType element, Node node) {
+  private IrExpr TypedFrom(Typed source, IrType type, IrType element, Node node, bool nullIsEmpty = true) {
     if (source.Type.MayBeUndefined || source.Type.Element is not { } items || source.Expr.Type is not { } given || !(given.IsArray || given.IsList))
       throw this.Unsupported(node, $"new {JsType.Spell(element)} array of {source.Type.Describe()}");
 
     IrExpr Converted(IrExpr item) => this.Stored(new Typed(item, items), element, false, node);
     IrExpr Copied(IrExpr array) => this.Copy(array.Type.IsList ? ListOp(IrCollectionOp.ListCopyToArray, array.Type, array) : array, type, Converted);
-    if (!source.Type.MayBeNull)
+    if (!source.Type.MayBeNull || !nullIsEmpty)
       return Copied(source.Expr);
 
     var into = new List<IrStmt>();

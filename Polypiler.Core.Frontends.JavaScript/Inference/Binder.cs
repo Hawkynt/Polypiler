@@ -918,6 +918,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       => $"{library.Name}.{property.Name}",
     { Computed: false, Object: Identifier { Name: "Array" } array, Property: Identifier { Name: "isArray" or "from" } name } when !model.Bindings.ContainsKey(array) => $"Array.{name.Name}",
     { Computed: false, Object: Identifier { Name: "Object" } holder, Property: Identifier { Name: "freeze" } } when !model.Bindings.ContainsKey(holder) => "Object.freeze",
+    { Computed: false, Object: Identifier { Name: var typed } holder, Property: Identifier { Name: "from" } } when TypeInference.TypedArrays.ContainsKey(typed) && !model.Bindings.ContainsKey(holder)
+      => $"{typed}.from",
     { Computed: false, Object: Identifier { Name: "ArrayBuffer" } buffer, Property: Identifier { Name: "isView" } } when !model.Bindings.ContainsKey(buffer) => "ArrayBuffer.isView",
     _ => null
   };
