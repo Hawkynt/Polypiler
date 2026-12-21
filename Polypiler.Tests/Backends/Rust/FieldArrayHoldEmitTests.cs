@@ -211,6 +211,83 @@ public sealed class FieldArrayHoldEmitTests {
       }
       """), Does.Contain(expected));
 
+  /// <summary>A field stepped as a value beside a variable that names another field's array, and a local stepped in a closure made where it stands (#2563).</summary>
+  private const string Feeder = """
+    class H {
+      constructor() { /** @type {uint8[]} */ this.buffer = new Uint8Array(4); /** @type {int32} */ this.pos = 0; /** @type {int32} */ this.sum = 0; }
+      _absorb() { for (let i = 0; i < 4; i++) this.sum = (this.sum + this.buffer[i]) | 0; }
+      /** @param {uint8[]} data */
+      feed(data) {
+        OFFSET
+        let offset = 0;
+        while (offset < data.length && this.pos < 4) {
+          STORE
+        }
+        while (this.pos === 4) {
+          this._absorb();
+          this.pos = 0;
+          while (offset < data.length && this.pos < 4) {
+            STORE
+          }
+        }
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const h = new H(); h.feed(new Uint8Array([n, 2, 3, 4, 5, 6, 7, 8, 9])); return h.sum; }
+    """;
+
+  /// <summary>A field's array saved, the field given a copy of it and put back (#2563).</summary>
+  private const string Snapshot = """
+    class S {
+      constructor() { /** @type {uint32[]} */ this.a = new Uint32Array([1, 2]); /** @type {uint32[]} */ this.b = new Uint32Array([3, 4]); }
+      mix() { this.a[0] = (this.a[0] + this.b[1]) >>> 0; this.b[0] = (this.b[0] ^ this.a[1]) >>> 0; }
+      /** @returns {number} */
+      finalize() {
+        const savedA = this.a;
+        const savedB = this.b;
+        this.a = this.a.slice();
+        this.b = this.b.slice();
+        this.mix();
+        const r = this.a[0] + this.b[0];
+        this.a = savedA;
+        this.b = savedB;
+        return r;
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const s = new S(); s.a[1] = n; return s.finalize() + s.finalize() + s.a[0]; }
+    """;
+
+  private static string Fed(string offset, string store) => Feeder.Replace("OFFSET", offset, System.StringComparison.Ordinal).Replace("STORE", store, System.StringComparison.Ordinal);
+
+  [TestCase("", "this.buffer[this.pos++] = data[offset++];", "self.pos = v1 + 1.0;\n            let t3: f64 = v1;", TestName = "AFieldSteppedAfterAValueBesideAFieldsArray_IsSteppedWhereItStands")]
+  [TestCase("", "this.buffer[++this.pos] = data[offset++];", "self.pos = v1 + 1.0;\n            let t3: f64 = v1 + 1.0;", TestName = "AFieldSteppedBeforeAValueBesideAFieldsArray_IsSteppedWhereItStands")]
+  [TestCase("/** @type {int32} */", "this.buffer[this.pos++] = data[offset++];", "self.pos = v1 + 1.0;", TestName = "AFieldSteppedBesideAClosureThatStepsALocal_Builds")]
+  [TestCase("/** @type {int32} */", "this.buffer[this.pos] = data[offset++]; this.pos++;", "move || {", TestName = "AFieldsArrayBesideAClosureThatStepsALocal_Builds")]
+  public void AFieldsArrayNamedBesideASteppedFieldOrAClosure_Builds(string offset, string store, string expected) {
+    var source = Fed(offset, store);
+    Assert.That(Problems(source), Is.Empty);
+    Assert.That(Emitted(source), Does.Contain(expected));
+  }
+
+  [Test]
+  public void AFieldSteppedThroughAnotherObject_IsCalled()
+    => Assert.That(Emitted(Fed("", "this.buffer[this.pos++] = data[offset++];") + "\n/** @param {H} h @returns {number} */\nexport function g(h) { return h.pos++; }\n"), Does.Contain("$step").Or.Contain("step0"));
+
+  [Test]
+  public void AFieldsArraySavedAndGivenACopyOfItself_IsTakenOutAndCopied() {
+    Assert.That(Problems(Snapshot), Is.Empty);
+    var text = Emitted(Snapshot);
+    Assert.That(text, Does.Contain("let saved_a = std::mem::take(&mut self.a);"));
+    Assert.That(text, Does.Contain("self.a = (&saved_a[..]).to_vec();"));
+  }
+
+  [TestCase("    this.mix();\n    this.a = this.a.slice();", TestName = "AFieldsArraySavedAndCopiedAfterACall_IsRefused")]
+  [TestCase("    this.a = this.mixed(this.a.slice());", TestName = "AFieldsArraySavedAndCopiedIntoACall_IsRefused")]
+  public void AFieldsArraySavedAndCopiedWhereSomethingMayChangeIt_IsRefused(string copy)
+    => Assert.That(Problems(Snapshot.Replace("    this.a = this.a.slice();", copy, System.StringComparison.Ordinal)
+      .Replace("  mix() {", "  /** @param {uint32[]} x @returns {uint32[]} */\n  mixed(x) { this.a = x; return x; }\n  mix() {", System.StringComparison.Ordinal)), Is.Not.Empty);
+
   private static string Emitted(string source) => RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("holds.mjs", source).Module!));
 
   private static string[] Problems(string source) => [.. RustCrates.Check(JavaScriptFrontend.Import("holds.mjs", source).Module!).Select(problem => problem.Message)];

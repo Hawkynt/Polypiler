@@ -51,6 +51,10 @@ public static partial class RustEmitter {
       module = Polypiler.Core.Backends.Rust.Emit.LambdaLifting.Run(module);
       // A variable declared with a row a method picks of a field's list names the row the list holds (#2563).
       module = Polypiler.Core.Backends.Rust.Emit.RowAccessorInlining.Run(module);
+      // A step of a field as a value touches that field only, not the object whole (#2563).
+      module = Polypiler.Core.Backends.Rust.Emit.FieldStepInlining.Run(module);
+      // A field's array saved and the field given a value made of it reads the variable there (#2563).
+      module = Polypiler.Core.Backends.Rust.Emit.FieldReadForwarding.Run(module);
       module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);

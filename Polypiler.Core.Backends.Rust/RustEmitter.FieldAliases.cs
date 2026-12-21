@@ -133,9 +133,11 @@ public static partial class RustEmitter {
       bool Given(IrExpr call) => owner is null || IrTree.Nodes(call).Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, owner));
       // A call that selects its method by its object touches what any method of its slot may (#2549).
       bool Reaches(string function) => this.FieldsTouched(function) is not { } fields || fields.Contains(field);
-      // A call of a closure a variable holds touches what the closure's body does.
+      // A call of a closure a variable holds touches what the closure's body does; so does one of a closure made where it is
+      // called, the form of a statement inside an expression, data[offset++] (#2563).
       return IrTree.Nodes(block).Any(node => node is IrFieldLoad other && other.Field == field && Same(other.Target)
-          || node is IrInvoke invoke && (invoke.Callee is not IrLocalRef { Local: var held } || !this._heldLambdas.TryGetValue(held, out var lambda) || this.TouchesField(lambda.Body, field, owner))
+          || node is IrInvoke invoke && (invoke.Callee is IrLambda made ? this.TouchesField(made.Body, field, owner)
+            : invoke.Callee is not IrLocalRef { Local: var held } || !this._heldLambdas.TryGetValue(held, out var lambda) || this.TouchesField(lambda.Body, field, owner))
           || node is IrMethodCall method && Given(method) && Implementations(method, this._classes).Any(Reaches)
           || node is IrCall call && Given(call) && Reaches(call.Function))
         || ArrayOwnership.Statements(block).Any(statement => statement is IrFieldStore store && store.Field == field && Same(store.Target));

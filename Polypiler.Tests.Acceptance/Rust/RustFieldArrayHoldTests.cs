@@ -211,4 +211,61 @@ public sealed class RustFieldArrayHoldTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
   }
 
+  /// <summary>A field stepped as a value beside a variable that names another field's array, a local stepped in a closure (#2563).</summary>
+  private const string Feeder = """
+    class H {
+      constructor() { /** @type {uint8[]} */ this.buffer = new Uint8Array(4); /** @type {int32} */ this.pos = 0; /** @type {int32} */ this.sum = 0; }
+      _absorb() { for (let i = 0; i < 4; i++) this.sum = (this.sum + this.buffer[i]) | 0; }
+      /** @param {uint8[]} data */
+      feed(data) {
+        /** @type {int32} */
+        let offset = 0;
+        while (offset < data.length && this.pos < 4) {
+          this.buffer[this.pos++] = data[offset++];
+        }
+        while (this.pos === 4) {
+          this._absorb();
+          this.pos = 0;
+          while (offset < data.length && this.pos < 4) {
+            this.buffer[this.pos++] = data[offset++];
+          }
+        }
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const h = new H(); h.feed(new Uint8Array([n, 2, 3, 4, 5, 6, 7, 8, 9])); return h.sum; }
+    """;
+
+  /// <summary>A field's array saved, the field given a copy of it and put back (#2563).</summary>
+  private const string Snapshot = """
+    class S {
+      constructor() { /** @type {uint32[]} */ this.a = new Uint32Array([1, 2]); /** @type {uint32[]} */ this.b = new Uint32Array([3, 4]); }
+      mix() { this.a[0] = (this.a[0] + this.b[1]) >>> 0; this.b[0] = (this.b[0] ^ this.a[1]) >>> 0; }
+      /** @returns {number} */
+      finalize() {
+        const savedA = this.a;
+        const savedB = this.b;
+        this.a = this.a.slice();
+        this.b = this.b.slice();
+        this.mix();
+        const r = this.a[0] + this.b[0];
+        this.a = savedA;
+        this.b = savedB;
+        return r;
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const s = new S(); s.a[1] = n; return s.finalize() + s.finalize() + s.a[0]; }
+    """;
+
+  [TestCase(Feeder, 1, 200, "36", "235")]
+  [TestCase(Snapshot, 5, 9, "23", "31")]
+  public async Task SteppedFieldsAndSnapshots_RunAsTheInterpreterDoes(string source, int first, int second, string firstResult, string secondResult) {
+    var module = JavaScriptFrontend.Import("steps.mjs", source).Module!;
+    PrototypeCall[] calls = [new("f", [(double)first]), new("f", [(double)second])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { firstResult, secondResult }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+  }
+
 }
