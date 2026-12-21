@@ -59,7 +59,7 @@ Combine64	imported
 AnsiToBytes	imported
 BytesToAnsi	imported
 AsciiToBytes	imported
-BytesToChars	OpCodes.js(2297,52): error PLY1102: 'a part of a typed array whose array or positions are more than variables, constants and arithmetic of them' is not supported yet
+BytesToChars	imported
 DoubleToBytes	imported
 BytesToDouble	imported
 Hex4ToBytes	imported
@@ -73,7 +73,7 @@ ClearArray	OpCodes.js(2489,26): error PLY1101: parameter 'arr' of 'ClearArray' i
 CopyBytes	imported
 CompareArrays	imported
 SecureCompare	imported
-SecureRandomBytes	OpCodes.js(2550,15): error PLY1102: 'new RangeError' is not supported yet
+SecureRandomBytes	OpCodes.js(2553,20): error PLY1102: 'typeof of globalThis, whose kind is not known' is not supported yet
 AddMod	imported
 SubMod	imported
 MulMod	imported
@@ -151,7 +151,6 @@ MulModN	imported
 SquareModN	imported
 ModPowN	imported
 GcdN	imported
-ModN	OpCodes.js(4214,26): error PLY1102: 'new RangeError' is not supported yet
-ModInverseN	OpCodes.js(4214,26): error PLY1102: 'new RangeError' is not supported yet
-ModInverseN	OpCodes.js(4243,30): error PLY1102: 'new RangeError' is not supported yet
+ModN	imported
+ModInverseN	imported
 BitCountN	imported
