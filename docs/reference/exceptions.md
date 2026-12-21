@@ -256,14 +256,17 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
-  class it writes), `new Error(m)`, `new Error(m, { cause })`, `e.message`, `e.cause`, and
-  `instanceof` a class of the file, `Error` (every exception), `RangeError` (the arithmetic family: in a
-  JavaScript source only a `BigInt` division by zero and an invalid array length raise it) and
-  `TypeError` (`NullReferenceException`: in a typed import only a member access on `null` raises it).
+  class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
+  of the same arguments, each the library exception its class stands for (#2499), `e.message`,
+  `e.cause`, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
+  arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
+  array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a
+  typed import only a member access on `null` raises it). An error made without a message has the
+  empty message, as in JavaScript, not the text of the library.
   A catch catches every exception into its binding and keeps the tests of its block as type tests;
   `throw e` of a binding that is never assigned is the rethrow. `return`, `break` and `continue`
-  leaving a `finally` block, `instanceof` another native error and `new` of a native error other
-  than `Error` are refused (`PLY1102`). A thrown value that is not an `Error` is accepted only where
+  leaving a `finally` block, `instanceof` another native error and `new` of one are refused
+  (`PLY1102`). A thrown value that is not an `Error` is accepted only where
   nothing observes it - a catch without a binding or with one it never reads - and is then the throw
   of an `Error`; where a catch reads it or it can leave the function it is refused with `PLY1107`
   ("a thrown value that is not an Error reaches {place}, which observes it"). A string that leaves
