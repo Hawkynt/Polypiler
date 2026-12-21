@@ -134,7 +134,8 @@ internal sealed partial class TypeInference {
           Variable variable => this._narrowed.GetValueOrDefault(variable) ?? variable.Type,
           ModuleConstant constant => constant.Type,
           _ => identifier.Name == "undefined" ? JsType.UndefinedValue
-            : this._scope.FunctionValues.TryGetValue(identifier, out var function) ? JsType.Function(function.Shape) : JsType.Unknown
+            : this._scope.FunctionValues.TryGetValue(identifier, out var function) ? JsType.Function(function.Shape)
+            : JavaScriptFloatApi.FindConstant(identifier.Name) is { } global ? JsType.Literal(global.Value) : JsType.Unknown
         };
       case ChainExpression chain:
         // a?.b is undefined where a is null or undefined.
