@@ -286,7 +286,13 @@ public static partial class RustEmitter {
       }
 
       var written = write(operation with { Arguments = arguments });
-      return statements.Count == 0 ? written : new RsBlockExpression(new RsBlock(statements, written)) { Type = operation.Type };
+      if (statements.Count == 0)
+        return written;
+
+      // A change that binds its own operands first joins them into one block, which a statement writes out flat.
+      return written is RsBlockExpression { Block: var own }
+        ? new RsBlockExpression(new RsBlock([.. statements, .. own.Statements], own.Tail)) { Type = operation.Type }
+        : new RsBlockExpression(new RsBlock(statements, written)) { Type = operation.Type };
     }
 
   }

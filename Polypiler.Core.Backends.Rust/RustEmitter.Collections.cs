@@ -316,6 +316,16 @@ public static partial class RustEmitter {
       RsExpression Call(string method, params IReadOnlyList<RsExpression> rest) => new RsMethodCall(place, method, rest) { Type = type };
       RsExpression Count() => new RsMethodCall(place, "len", []);
       RsExpression Index(IrExpr index, string helper) => this.Helper(helper, IrType.U64, this.Expression(index), Count());
+      // A shared list is borrowed for a change before the arguments are evaluated: the position, which reads its length, is bound first (#2503).
+      RsExpression At(IrExpr index, string helper, Func<RsExpression, RsExpression> change) {
+        if (!this.IsSharedCollection(collection.Type))
+          return change(Index(index, helper));
+
+        var at = this.Temporary("at");
+        var bound = new RsLet(at, false, null, this.Helper(helper, IrType.U64, this.Expression(index), new RsMethodCall(this.CollectionPlace(collection), "len", [])));
+        return new RsBlockExpression(new RsBlock([bound], change(new RsPath(at) { Type = IrType.U64 }))) { Type = type };
+      }
+
       switch (operation.Op) {
         case IrCollectionOp.ListCount:
           return this.Cast(Count(), IrType.I32);
@@ -328,9 +338,9 @@ public static partial class RustEmitter {
         case IrCollectionOp.ListAdd:
           return Call("push", this.Entry(arguments[1], collection.Type));
         case IrCollectionOp.ListInsert:
-          return Call("insert", Index(arguments[1], "ply_list_insert_index"), this.Entry(arguments[2], collection.Type));
+          return At(arguments[1], "ply_list_insert_index", at => Call("insert", at, this.Entry(arguments[2], collection.Type)));
         case IrCollectionOp.ListRemoveAt:
-          return Call("remove", Index(arguments[1], "ply_list_index"));
+          return At(arguments[1], "ply_list_index", at => Call("remove", at));
         case IrCollectionOp.ListRemoveLast:
           return Call("pop");
         case IrCollectionOp.ListClear or IrCollectionOp.MapClear or IrCollectionOp.SetClear:
