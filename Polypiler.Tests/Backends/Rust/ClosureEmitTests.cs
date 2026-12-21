@@ -148,7 +148,7 @@ public sealed class ClosureEmitTests {
     Assert.That(RustCrates.Text(files, "src/lib.rs"), Does.Contain("clippy::type_complexity"));
   }
 
-  [TestCase("public static int F() { var a = new int[2]; Func<int> f = () => a[0]; a[0] = 1; return f(); }", "'a closure that captures an array that is written'")]
+  [TestCase("public static int F() { var a = new int[2]; Func<int> f = () => a[0]; if (a.Length > 5) f = () => a[1]; a[0] = 1; return f(); }", "'a closure that captures an array that is written'")]
   [TestCase("static Func<int> Make(int[] a) => () => a[0]; public static int F(int[] b) { var f = Make(b); return f(); }", "'a closure that captures an array and may outlive the call it is made for'")]
   [TestCase("static int Keep(int[] a, Func<int, int> f) { Func<int, int> g = f; return g(a[0]); } public static int F(int[] b) => Keep(b, v => v + b[1]);", "'a closure that captures an array and may outlive the call it is made for'")]
   [TestCase("public static int F() { Func<string, int> f = a => a.Length; return f(\"abc\"); }", "'a function value that takes or gives str'")]

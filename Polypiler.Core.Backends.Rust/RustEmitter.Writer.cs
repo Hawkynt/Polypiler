@@ -47,6 +47,8 @@ public static partial class RustEmitter {
       this._source = module;
       module = LowerUsing(module);
       module = this.GeneralizedClasses(this.Generalized(module));
+      // Closures only their own function calls become functions of the module before the other passes see them (#2550).
+      module = Polypiler.Core.Backends.Rust.Emit.LambdaLifting.Run(module);
       module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);
