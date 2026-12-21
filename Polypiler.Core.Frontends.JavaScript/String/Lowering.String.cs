@@ -374,6 +374,9 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr Replace(CallExpression call, IrExpr text, string method) {
     var (needleNode, replacementNode) = (call.Arguments[0], call.Arguments[1]);
+    if (needleNode is RegExpLiteral expression)
+      return this.ReplaceUnits(call, text, method, expression);
+
     var needle = this.Needle(needleNode, method);
     if (method == "replaceAll" && needle is not IrStrConst { Value.Length: > 0 })
       throw this.Unsupported(needleNode, "replaceAll with a needle that may be empty");
