@@ -60,6 +60,9 @@ internal static class PerlHelpers {
   public const string BigNot = "_ply_bi_not";
   public const string BigText = "_ply_bi_str";
   public const string BigToFloat = "_ply_bi_to_f64";
+  public const string BigWrapAdd = "_ply_bi_wrap_add";
+  public const string BigWrapSubtract = "_ply_bi_wrap_sub";
+  public const string BigWrapMultiply = "_ply_bi_wrap_mul";
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
@@ -73,6 +76,7 @@ internal static class PerlHelpers {
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
+    BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform
   ];
 
@@ -557,6 +561,36 @@ internal static class PerlHelpers {
               return $difference if $difference > -9223372036854775808 && $difference < 18446744073709549568;
           }
           return _ply_bi_norm(Math::BigInt->new($left) - $right);
+      }
+      """,
+    [BigWrapAdd] = """
+      sub _ply_bi_wrap_add {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left + $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_add($left, $right), $mask);
+      }
+      """,
+    [BigWrapSubtract] = """
+      sub _ply_bi_wrap_sub {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left - $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_sub($left, $right), $mask);
+      }
+      """,
+    [BigWrapMultiply] = """
+      sub _ply_bi_wrap_mul {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left * $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_mul($left, $right), $mask);
       }
       """,
     [BigMultiply] = """

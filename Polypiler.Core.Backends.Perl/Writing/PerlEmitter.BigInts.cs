@@ -68,6 +68,33 @@ public static partial class PerlEmitter {
       };
     }
 
+    /// <summary>
+    /// A sum, a difference or a product of the arbitrary-precision integer masked with a constant
+    /// <c>2^k - 1</c>, <c>k</c> at most 64, as 64-bit code writes its wrapping arithmetic: only the low
+    /// <c>k</c> bits are wanted, which perl's integer arithmetic gives natively where both operands are
+    /// plain - it wraps modulo 2^64 under <c>use integer</c> - without the <c>Math::BigInt</c> of the
+    /// whole result. <see langword="null"/> for any other expression.
+    /// </summary>
+    private string? TryEmitWrapped(IrBinary binary) {
+      if (binary is not { Op: IrBinaryOp.And, Type.IsBigInt: true })
+        return null;
+
+      var (masked, mask) = binary.Right is IrBigConst right ? (binary.Left, right) : binary.Left is IrBigConst left ? (binary.Right, left) : (null, null);
+      if (masked is not IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } arithmetic || !IsLowBits(mask!.Value))
+        return null;
+
+      var helper = arithmetic.Op switch {
+        IrBinaryOp.Add => PerlHelpers.BigWrapAdd,
+        IrBinaryOp.Subtract => PerlHelpers.BigWrapSubtract,
+        _ => PerlHelpers.BigWrapMultiply
+      };
+      return $"{this.HelperCall(helper)}({this.EmitExpr(arithmetic.Left)}, {this.EmitExpr(arithmetic.Right)}, {this.BigConstant(mask)})";
+    }
+
+    /// <summary>Whether a constant is <c>2^k - 1</c> for a <c>k</c> from 1 to 64.</summary>
+    private static bool IsLowBits(System.Numerics.BigInteger value)
+      => value > 0 && value <= ulong.MaxValue && (value & (value + 1)) == 0;
+
     /// <summary>The negation and the complement of the arbitrary-precision integer, natively where the value is plain.</summary>
     private string EmitBigUnary(IrUnaryOp op, string operand)
       => $"{this.HelperCall(op == IrUnaryOp.BitNot ? PerlHelpers.BigNot : PerlHelpers.BigNegate)}({operand})";

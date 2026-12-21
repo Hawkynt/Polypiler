@@ -519,6 +519,14 @@ public static partial class PerlEmitter {
       if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply
           or PerlHelpers.BigAnd or PerlHelpers.BigOr or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot)
         this._usedHelpers.Add(PerlHelpers.BigNormal);
+      if (name is PerlHelpers.BigWrapAdd or PerlHelpers.BigWrapSubtract or PerlHelpers.BigWrapMultiply) {
+        this.UseHelper(PerlHelpers.BigAnd);
+        this.UseHelper(name switch {
+          PerlHelpers.BigWrapAdd => PerlHelpers.BigAdd,
+          PerlHelpers.BigWrapSubtract => PerlHelpers.BigSubtract,
+          _ => PerlHelpers.BigMultiply
+        });
+      }
       if (name == PerlHelpers.TrapMatches)
         this._usedHelpers.Add(PerlHelpers.TrapKind);
     }

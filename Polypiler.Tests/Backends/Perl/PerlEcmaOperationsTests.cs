@@ -470,6 +470,73 @@ public sealed class PerlEcmaOperationsTests {
       """);
   }
 
+  /// <summary>
+  /// A function that only wraps an operator of the arbitrary-precision integer is replaced by the
+  /// operator at its calls (mixmax's <c>OpCodes.AndN(OpCodes.MulN(a, b), mask)</c>), and a sum, a
+  /// difference or a product masked with <c>2^k - 1</c> is computed natively modulo 2^64 where both
+  /// operands are plain. A function that reads a parameter twice, out of order or traps stays a call.
+  /// </summary>
+  [Test]
+  public void BigIntWrappers_AreInlined_AndMaskedArithmeticWrapsNatively() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var t = L("t", IrType.BigInt);
+    var x = L("x", IrType.I32);
+    var y = L("y", IrType.I32);
+    IrExpr Call(string name, params IrExpr[] arguments) => new IrCall(name, IrType.BigInt, arguments);
+    IrFunction Wrapper(string name, IrExpr body) => Function(name, false, IrType.BigInt, [a, b], new IrReturn(body));
+    var mask64 = new IrBigConst(ulong.MaxValue);
+    var module = new IrModule("Wraps", [
+      Wrapper("andN", Bin(IrBinaryOp.And, R(a), R(b))),
+      Wrapper("mulN", Bin(IrBinaryOp.Multiply, R(a), R(b))),
+      Wrapper("addN", Bin(IrBinaryOp.Add, R(a), R(b))),
+      Wrapper("subN", Bin(IrBinaryOp.Subtract, R(a), R(b))),
+      Wrapper("swapped", Bin(IrBinaryOp.Subtract, R(b), R(a))),
+      Wrapper("quotient", Bin(IrBinaryOp.Divide, R(a), R(b))),
+      Function("twice", false, IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), R(a)))),
+      Function("low8", false, IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.And, R(a), new IrBigConst(255)))),
+      Function("nothing", false, IrType.Void, [], new IrReturn(null)),
+      Function("noted", false, IrType.BigInt, [a], new IrDeclare(t, R(a)), new IrReturn(R(t))),
+      Function("small", false, IrType.I32, [x, y], new IrReturn(Bin(IrBinaryOp.And, R(x), R(y)))),
+      Function("low", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Call("low8", Call("mulN", R(a), R(b))), Call("low8", R(a))))),
+      Function("zero", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), new IrBigConst(0)))),
+      Function("rest", IrType.I32, [x, y], new IrExprStmt(new IrCall("nothing", IrType.Void, [])), new IrReturn(Bin(IrBinaryOp.Add, new IrCall("small", IrType.I32, [R(x), R(y)]), new IrConvert(IrType.I32, Call("noted", new IrBigConst(5)), IrConversion.Wrap)))),
+      Function("mul64", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), mask64))),
+      Function("sub64", IrType.BigInt, [a, b], new IrReturn(Call("andN", mask64, Call("subN", R(a), R(b))))),
+      Function("add32", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("addN", R(a), R(b)), new IrBigConst(uint.MaxValue)))),
+      Function("odd", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), new IrBigConst(6)))),
+      Function("wide", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(b)), new IrBigConst(System.Numerics.BigInteger.Pow(2, 65) - 1)))),
+      Function("byMask", IrType.BigInt, [a, b], new IrReturn(Call("andN", Call("mulN", R(a), R(a)), R(b)))),
+      Function("others", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, Call("swapped", R(a), R(b)), Call("quotient", R(a), R(b))), Call("twice", R(a)))))
+    ]);
+    var source = Legalized(module);
+    var others = source[source.IndexOf("sub others", StringComparison.Ordinal)..];
+    others = others[..others.IndexOf("\n}", StringComparison.Ordinal)];
+    Assert.That(others, Does.Contain("_swapped(").And.Contain("_quotient(").And.Contain("_twice("), "no wrappers");
+    Assert.That(source, Does.Not.Contain("_and_n($").And.Contain("_ply_bi_wrap_mul(").And.Contain("_ply_bi_wrap_sub(").And.Contain("_ply_bi_wrap_add("));
+    var wide = source[source.IndexOf("sub wide", StringComparison.Ordinal)..];
+    Assert.That(wide[..wide.IndexOf("\n}", StringComparison.Ordinal)], Does.Not.Contain("_ply_bi_wrap"), "a mask beyond 64 bits");
+    RunPerl(source, "Wraps", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      is(Wraps::mul64(13787848793156543929, 10723151780598845931), '4815724677941504467', 'a product of 64-bit words');
+      is(Wraps::mul64(18446744073709551615, 18446744073709551615), '1', 'the largest words');
+      is(Wraps::mul64(9223372036854775808, 2), '0', '2^63 doubled');
+      is(Wraps::mul64(-1, 3), '18446744073709551613', 'a negative operand');
+      is(Wraps::mul64(B('1180591620717411303427'), 5), '15', 'an operand beyond 64 bits');
+      is(Wraps::sub64(0, 1), '18446744073709551615', 'a difference below zero');
+      is(Wraps::add32(4294967295, 1), '0', 'a sum masked to 32 bits');
+      is(Wraps::add32(18446744073709551615, 18446744073709551615), '4294967294', 'the largest words masked to 32 bits');
+      is(Wraps::odd(3, 5), '6', 'a mask of other bits');
+      is(Wraps::wide(18446744073709551615, 2), '36893488147419103230', 'a mask beyond 64 bits');
+      is(Wraps::by_mask(3, 4294967295), '9', 'a mask that is a variable');
+      is(Wraps::others(7, 2), '47', 'the calls that stay');
+      is(Wraps::low(255, 3), '508', 'a wrapper with a constant');
+      is(Wraps::zero(255, 3), '0', 'a mask of no bits');
+      is(Wraps::rest(6, 3), '7', 'functions of other forms');
+      """);
+  }
+
   /// <summary>A test file declares the BigInt constants its tests use, which the module's lexicals do not reach.</summary>
   [Test]
   public void BigIntConstantsOfATest_AreDeclaredInTheTestFile() {

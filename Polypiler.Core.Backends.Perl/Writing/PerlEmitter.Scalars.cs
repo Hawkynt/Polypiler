@@ -140,6 +140,9 @@ public static partial class PerlEmitter {
     }
 
     private string EmitBinary(IrBinary binary) {
+      if (this.TryEmitWrapped(binary) is { } wrapped)
+        return wrapped;
+
       var left = this.EmitExpr(binary.Left);
       var right = this.EmitExpr(binary.Right);
 
