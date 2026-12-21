@@ -314,8 +314,9 @@ public static partial class RustEmitter {
       return new RsAssign(place, "=", this.Expression(value));
     }
 
-    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>.</summary>
+    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>; none of a <c>bigint</c>, whose operators are helpers.</summary>
     private static string? Compound(IrBinary binary) => binary.Op switch {
+      _ when binary.Type.IsBigInt => null,
       IrBinaryOp.And => "&",
       IrBinaryOp.Or => "|",
       IrBinaryOp.Xor => "^",

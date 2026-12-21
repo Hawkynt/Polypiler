@@ -17,6 +17,9 @@ public static partial class RustEmitter {
     /// <summary>Whether a global has no atomic type and is held in a <c>Mutex</c>.</summary>
     private static bool IsLocked(IrGlobal global) => Atomic(global.Type) is null && !IsThreadLocalType(global.Type);
 
+    /// <summary>The effects of the module's functions, found when a first value made later needs them.</summary>
+    private IrEffectTable? _effects;
+
     /// <summary>
     /// A global that has no atomic form, as a static of the process behind a <c>Mutex</c> (Rust 1.63 made
     /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, a
@@ -66,6 +69,16 @@ public static partial class RustEmitter {
         initial = first switch {
           null => this.EnumConstant(new IrConst(global.Type, 0)),
           IrConst constant => this.EnumConstant(constant),
+          _ => this.Refuse("a global with a computed first value")
+        };
+      } else if (global.Type.IsBigInt) {
+        // No function of the struct is const: the first value is made on first use (#2502).
+        type = this.BigType();
+        lazy = true;
+        initial = first switch {
+          null => this.BigLiteral(0),
+          // Made later than the source makes it: only a value that reads and writes nothing is the same then.
+          _ when (this._effects ??= IrEffectQuery.Of(this._module)).Expression(first) is { WritesAnything: false, ReadsAnything: false } => this.Expression(first),
           _ => this.Refuse("a global with a computed first value")
         };
       } else {
@@ -130,9 +143,9 @@ public static partial class RustEmitter {
       return new RsPath(name) { Type = value.Type };
     }
 
-    /// <summary>The value of a locked global that is no array: a copy, <c>ply_with(&amp;TEXT, |text| text.clone())</c>.</summary>
+    /// <summary>The value of a locked global that is no array: a copy, <c>ply_with(&amp;TEXT, |text| text.clone())</c> of a string or a <c>bigint</c>.</summary>
     private RsExpression LockedValue(IrGlobal global)
-      => this.WithLocked(global, value => global.Type.IsString ? new RsMethodCall(value, "clone", []) { Type = global.Type } : new RsUnary("*", value) { Type = global.Type });
+      => this.WithLocked(global, value => global.Type.IsString || global.Type.IsBigInt ? new RsMethodCall(value, "clone", []) { Type = global.Type } : new RsUnary("*", value) { Type = global.Type });
 
     /// <summary>An element of a locked global array: <c>ply_with(&amp;TABLE, |table| table[i])</c>, a string cloned.</summary>
     private RsExpression LockedElement(IrGlobal global, IrExpr index) {

@@ -88,12 +88,12 @@ public static partial class RustEmitter {
     private string CollectionType(IrType type) => this.IsSharedCollection(type) ? this.SharedCollectionType(type) : this.VectorType(type);
 
     /// <summary>
-    /// The Rust type of an element of a collection: a value or a string as itself, an object as its
+    /// The Rust type of an element of a collection: a value, a string or a <c>bigint</c> as itself, an object as its
     /// <c>Rc</c> (in an <c>Option</c> where the module puts null into such a collection), an array of
     /// values as a vector, a shared collection as its <c>Rc</c>; any other refused.
     /// </summary>
     private string ElementTypeOf(IrType element, IrType collection) {
-      if (IsValue(element) || element.IsString)
+      if (IsValue(element) || element.IsString || element.IsBigInt)
         return this.Type(element);
       if (element.IsObject && !this.IsPlain(element))
         return this.ObjectType(element, this._nullness.ElementsMayBeNull(collection));
