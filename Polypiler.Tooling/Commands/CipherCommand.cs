@@ -68,7 +68,7 @@ public sealed class CipherCommand(IProcessRunner runner, string currentDirectory
       return Usage(error, "cipher kat needs the files to check or '--all', not both");
 
     var targets = new List<KatTarget>();
-    foreach (var name in Names(options.GetValueOrDefault("--targets") ?? "csharp,rust,perl")) {
+    foreach (var name in Names(options.GetValueOrDefault("--targets") ?? "csharp,rust,python,perl")) {
       if (!KatTarget.Known.TryGetValue(name, out var target))
         return Usage(error, $"unknown target '{name}'");
       targets.Add(target);
