@@ -1,0 +1,62 @@
+using System.Collections.Generic;
+using System.Linq;
+using Acornima;
+using Acornima.Ast;
+
+namespace Polypiler.Core.Frontends.JavaScript.Inference;
+
+/// <summary>
+/// Whether a write of an element of an Array the function makes stays inside its length (#2431). JavaScript grows an Array
+/// that is written past its length, so an Array a write of which is not proven inside is a list. Proven inside are an index
+/// that is a literal below the length, and the counter of a <c>for</c> loop from a non-negative literal up to below a literal
+/// no greater than the length, to below the length of the Array itself, or to below the variable the Array was made as long as.
+/// An Array the function does not make - a parameter, a result, a copy - is not decided here.
+/// </summary>
+internal static class Bounds {
+
+  /// <summary>Whether the store into an element of the array is proven inside it, or the array is not one the function makes.</summary>
+  public static bool Inside(FunctionModel model, Variable array, AssignmentExpression store) {
+    if (array.IsParameter || store.Left is not MemberExpression { Computed: true, Property: var index })
+      return true;
+
+    var made = model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == array).Select(flow => flow.Node).ToList();
+    if (made.Count == 0 || !made.TrueForAll(node => node is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } }))
+      return true;
+
+    if (made.Exists(node => node is ArrayExpression literal && literal.Elements.Any(element => element is null or SpreadElement)))
+      return true;
+
+    // The length every making gives: a literal count, or the variable new Array(n) is given.
+    var lengths = made.Select<Node, (double? Count, Variable? Name)>(node => node switch {
+      ArrayExpression literal => (literal.Elements.Count, null),
+      NewExpression { Arguments: [NumericLiteral { Value: var count }] } => (count, null),
+      NewExpression { Arguments: [Identifier size] } when model.Bindings.GetValueOrDefault(size) is Variable sized && Unchanged(model, sized) => (null, sized),
+      NewExpression { Arguments: [] } => (0, null),
+      _ => (null, null)
+    }).ToList();
+    // A making of no known length leaves no bound but the length of the Array itself.
+    var least = lengths.All(length => length.Count is not null) ? lengths.Min(length => length.Count) : null;
+    var named = lengths.Select(length => length.Name).Distinct().ToList() is [{ } only] && lengths.TrueForAll(length => length.Name == only) ? only : null;
+    if (index is NumericLiteral { Value: var at })
+      return least is { } bound && at >= 0 && at < bound;
+
+    if (index is not Identifier counted || model.Bindings.GetValueOrDefault(counted) is not Variable counter)
+      return false;
+
+    foreach (var (update, loop) in model.Counters)
+      if (update.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && loop is { Up: true, Start: NumericLiteral { Value: >= 0 } })
+        return loop.Bound switch {
+          NumericLiteral { Value: var limit } => least is { } bound && (loop.Inclusive ? limit < bound : limit <= bound),
+          MemberExpression { Computed: false, Object: Identifier measured, Property: Identifier { Name: "length" } } when !loop.Inclusive => model.Bindings.GetValueOrDefault(measured) == array,
+          Identifier size when !loop.Inclusive => named is not null && model.Bindings.GetValueOrDefault(size) == named,
+          _ => false
+        };
+
+    return false;
+  }
+
+  /// <summary>Whether a variable keeps its first value: a constant, or a parameter the function never writes.</summary>
+  private static bool Unchanged(FunctionModel model, Variable variable)
+    => variable.IsConstant || variable.IsParameter && !model.Flows.Exists(flow => flow.Target == variable && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
+
+}

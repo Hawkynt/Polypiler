@@ -113,6 +113,112 @@ internal sealed partial class Lowering {
       : throw this.Unsupported(call.Arguments[1], "parseInt with a radix that is no integer literal");
   }
 
+  /// <summary>The function of the module that writes a number in a radix, once it is needed.</summary>
+  private string? _radixText;
+
+  /// <summary>
+  /// The function of the module that writes a number with a fraction in a radix from 2 to 36 as V8 does
+  /// (src/numbers/conversions.cc, DoubleToRadixCString, BSD-3-Clause; #2450): the fraction digit by digit as
+  /// long as the digits are within the precision of the double, rounded to even with the carry taken back
+  /// into the digits written and the integer, then the integer digit by digit, the digits past 2^53 zeros.
+  /// ECMA-262 §21.1.3.6 leaves the digits of a fraction to the implementation; node writes these.
+  /// NaN, the infinities and both zeros are written as ToString writes them.
+  /// </summary>
+  private string RadixText() {
+    if (this._radixText is { } known)
+      return known;
+
+    var name = this._radixText = "$radix";
+    var digits = IrType.List(IrType.I32);
+    var (value, radix) = (new IrLocal("v", IrType.F64), new IrLocal("r", IrType.I32));
+    var (negative, integer, fraction, delta, power) = (new IrLocal("m", IrType.Bool), new IrLocal("n", IrType.F64), new IrLocal("f", IrType.F64), new IrLocal("d", IrType.F64), new IrLocal("p", IrType.F64));
+    var (written, digit, more, carry, count, text, at, rest) = (new IrLocal("w", digits), new IrLocal("g", IrType.I32), new IrLocal("o", IrType.Bool), new IrLocal("c", IrType.Bool),
+      new IrLocal("k", IrType.I32), new IrLocal("s", _str), new IrLocal("i", IrType.I32), new IrLocal("q", IrType.F64));
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    static IrExpr F(double number) => new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, number));
+    IrExpr Base() => new IrConvert(IrType.F64, Ref(radix));
+    IrExpr Binary(IrBinaryOp op, IrExpr left, IrExpr right) => new IrBinary(op, left, right);
+    IrStmt Set(IrLocal local, IrExpr to) => new IrAssign(local, to);
+    IrStmt Return(string constant) => new IrReturn(new IrStrConst(constant));
+    // A digit is 0-9, then a-z.
+    IrExpr Character(IrExpr number) => Str(IrIntrinsicOp.StrFromCodeUnit, _str, new IrConvert(IrType.U16,
+      new IrConditional(Binary(IrBinaryOp.Less, number, I32(10)), Binary(IrBinaryOp.Add, number, I32('0')), Binary(IrBinaryOp.Add, number, I32('a' - 10))), IrConversion.Wrap));
+    var body = new System.Collections.Generic.List<IrStmt> {
+      new IrIf(Binary(IrBinaryOp.NotEqual, Ref(value), Ref(value)), new IrBlock([Return("NaN")]), null),
+      new IrIf(Binary(IrBinaryOp.Equal, Ref(value), F(double.PositiveInfinity)), new IrBlock([Return("Infinity")]), null),
+      new IrIf(Binary(IrBinaryOp.Equal, Ref(value), F(double.NegativeInfinity)), new IrBlock([Return("-Infinity")]), null),
+      new IrIf(Binary(IrBinaryOp.Equal, Ref(value), F(0)), new IrBlock([Return("0")]), null),
+      new IrDeclare(negative, Binary(IrBinaryOp.Less, Ref(value), F(0))),
+      new IrIf(Ref(negative), new IrBlock([Set(value, new IrUnary(IrUnaryOp.Negate, Ref(value)))]), null),
+      new IrDeclare(integer, new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [Ref(value)])),
+      new IrDeclare(fraction, Binary(IrBinaryOp.Subtract, Ref(value), Ref(integer))),
+      // Half the distance to the next double: the power of two at or below the value, by halving or doubling, is exact, and the
+      // distance 2^-52 of it, at least the smallest double.
+      new IrDeclare(power, F(1)),
+      new IrWhile(Binary(IrBinaryOp.LessOrEqual, Binary(IrBinaryOp.Multiply, Ref(power), F(2)), Ref(value)), new IrBlock([Set(power, Binary(IrBinaryOp.Multiply, Ref(power), F(2)))])),
+      new IrWhile(Binary(IrBinaryOp.Greater, Ref(power), Ref(value)), new IrBlock([Set(power, Binary(IrBinaryOp.Divide, Ref(power), F(2)))])),
+      new IrDeclare(delta, new IrIntrinsic(IrIntrinsicOp.Max, IrType.F64, [F(double.Epsilon), Binary(IrBinaryOp.Multiply, F(0.5), Binary(IrBinaryOp.Multiply, Ref(power), F(System.Math.Pow(2, -52))))])),
+      new IrDeclare(written, ListOp(IrCollectionOp.ListNew, digits)),
+      new IrDeclare(digit, I32(0)),
+      new IrDeclare(count, I32(0)),
+      new IrDeclare(carry, new IrConst(IrType.Bool, 0)),
+      new IrDeclare(more, Binary(IrBinaryOp.GreaterOrEqual, Ref(fraction), Ref(delta))),
+      new IrWhile(Ref(more), new IrBlock([
+        Set(fraction, Binary(IrBinaryOp.Multiply, Ref(fraction), Base())),
+        Set(delta, Binary(IrBinaryOp.Multiply, Ref(delta), Base())),
+        Set(digit, new IrConvert(IrType.I32, Ref(fraction), IrConversion.Saturate)),
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, digits, Ref(written), Ref(digit))),
+        Set(fraction, Binary(IrBinaryOp.Subtract, Ref(fraction), new IrConvert(IrType.F64, Ref(digit)))),
+        Set(more, Binary(IrBinaryOp.GreaterOrEqual, Ref(fraction), Ref(delta))),
+        // Round to even; where the rounding carries, the digits written take it back, the last ones that overflow dropped.
+        new IrIf(Binary(IrBinaryOp.LogicalAnd,
+          Binary(IrBinaryOp.LogicalOr, Binary(IrBinaryOp.Greater, Ref(fraction), F(0.5)),
+            Binary(IrBinaryOp.LogicalAnd, Binary(IrBinaryOp.Equal, Ref(fraction), F(0.5)), Binary(IrBinaryOp.NotEqual, Binary(IrBinaryOp.And, Ref(digit), I32(1)), I32(0)))),
+          Binary(IrBinaryOp.Greater, Binary(IrBinaryOp.Add, Ref(fraction), Ref(delta)), F(1))), new IrBlock([
+          Set(more, new IrConst(IrType.Bool, 0)),
+          Set(carry, new IrConst(IrType.Bool, 1)),
+          new IrWhile(Ref(carry), new IrBlock([
+            Set(count, ListOp(IrCollectionOp.ListCount, digits, Ref(written))),
+            new IrIf(Binary(IrBinaryOp.Equal, Ref(count), I32(0)), new IrBlock([
+              Set(integer, Binary(IrBinaryOp.Add, Ref(integer), F(1))),
+              Set(carry, new IrConst(IrType.Bool, 0))
+            ]), new IrBlock([
+              Set(digit, ListOp(IrCollectionOp.ListGet, digits, Ref(written), Binary(IrBinaryOp.Subtract, Ref(count), I32(1)))),
+              new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, digits, Ref(written), Binary(IrBinaryOp.Subtract, Ref(count), I32(1)))),
+              new IrIf(Binary(IrBinaryOp.Less, Binary(IrBinaryOp.Add, Ref(digit), I32(1)), Ref(radix)), new IrBlock([
+                new IrExprStmt(ListOp(IrCollectionOp.ListAdd, digits, Ref(written), Binary(IrBinaryOp.Add, Ref(digit), I32(1)))),
+                Set(carry, new IrConst(IrType.Bool, 0))
+              ]), null)
+            ]))
+          ]))
+        ]), null)
+      ])),
+      // The digits past the precision of a double are zeros.
+      new IrDeclare(text, new IrStrConst("")),
+      new IrWhile(Binary(IrBinaryOp.GreaterOrEqual, Binary(IrBinaryOp.Divide, Ref(integer), Base()), F(9007199254740992)), new IrBlock([
+        Set(integer, Binary(IrBinaryOp.Divide, Ref(integer), Base())),
+        Set(text, Str(IrIntrinsicOp.StrConcat, _str, new IrStrConst("0"), Ref(text)))
+      ])),
+      new IrDeclare(rest, F(0)),
+      new IrDoWhile(new IrBlock([
+        Set(rest, Binary(IrBinaryOp.Remainder, Ref(integer), Base())),
+        Set(text, Str(IrIntrinsicOp.StrConcat, _str, Character(new IrConvert(IrType.I32, Ref(rest), IrConversion.Saturate)), Ref(text))),
+        Set(integer, Binary(IrBinaryOp.Divide, Binary(IrBinaryOp.Subtract, Ref(integer), Ref(rest)), Base()))
+      ]), Binary(IrBinaryOp.Greater, Ref(integer), F(0))),
+      new IrIf(Ref(negative), new IrBlock([Set(text, Str(IrIntrinsicOp.StrConcat, _str, new IrStrConst("-"), Ref(text)))]), null),
+      Set(count, ListOp(IrCollectionOp.ListCount, digits, Ref(written))),
+      new IrIf(Binary(IrBinaryOp.Greater, Ref(count), I32(0)), new IrBlock([Set(text, Str(IrIntrinsicOp.StrConcat, _str, Ref(text), new IrStrConst(".")))]), null),
+      new IrDeclare(at, I32(0)),
+      new IrWhile(Binary(IrBinaryOp.Less, Ref(at), Ref(count)), new IrBlock([
+        Set(text, Str(IrIntrinsicOp.StrConcat, _str, Ref(text), Character(ListOp(IrCollectionOp.ListGet, digits, Ref(written), Ref(at))))),
+        Set(at, Binary(IrBinaryOp.Add, Ref(at), I32(1)))
+      ])),
+      new IrReturn(Ref(text))
+    };
+    this.Callbacks.Add(new IrFunction(name, false, _str, [value, radix], [negative, integer, fraction, power, delta, written, digit, count, carry, more, text, rest, at], new IrBlock(body)));
+    return name;
+  }
+
   /// <summary>A method of a number, a <c>BigInt</c> or a truth value that makes text of it.</summary>
   private IrExpr NumberMethod(CallExpression call, MemberExpression callee, string method) {
     var arguments = call.Arguments;
@@ -132,7 +238,7 @@ internal sealed partial class Lowering {
 
         return value.Expr.Type.IsInteger
           ? NumberTextOperations.Radix(value.Expr, (int)radix, 0, false, RadixMode.SignMagnitude)
-          : throw this.Unsupported(call, "toString with a radix of a number with a fraction");
+          : new IrCall(this.RadixText(), _str, [this.Float(value, callee.Object), I32((int)radix)]);
       case "toFixed" when kind == JsKind.Number && arguments.Count <= 1:
         var digits = arguments.Count == 0 ? 0 : Literal(arguments[0]);
         if (digits is not { } count || count != System.Math.Truncate(count) || count is < 0 or > NumberTextOperations.MaxEcmaDigits)

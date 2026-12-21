@@ -36,9 +36,16 @@ internal sealed partial class Lowering {
 
     var source = this.Expression(member.Object);
     var element = source.Type.Element!;
-    // No view is made of arbitrary-precision integers: slice() copies the whole array, and the rest is refused (#2383).
-    if (element.IsBigInt)
-      return method == "slice" && call.Arguments.Count == 0 ? this.Copy(source) : throw this.Unsupported(call, $"{method} on {receiver.Describe()}");
+    // No view is made of arbitrary-precision integers: slice() copies the whole array (#2383), slice with positions copies the
+    // part as a list does (#2453), and the rest is refused.
+    if (element.IsBigInt) {
+      if (method != "slice" || call.Arguments.Count > 2)
+        throw this.Unsupported(call, $"{method} on {receiver.Describe()}");
+
+      var list = IrType.List(element);
+      return call.Arguments.Count == 0 ? this.Copy(source)
+        : ListOp(IrCollectionOp.ListCopyToArray, list, this.Sliced(call, list, ListOp(IrCollectionOp.ListFromArray, list, source)));
+    }
 
     var view = AsView(source);
     var arguments = call.Arguments;
@@ -67,6 +74,36 @@ internal sealed partial class Lowering {
         var part = arguments.Count == 0 ? view : this.Clamped(call, view, arguments[0], arguments.Count == 2 ? arguments[1] : null);
         return method == "subarray" ? part : new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(element), [part]);
     }
+  }
+
+  /// <summary>
+  /// <c>b ** e</c> of two <c>BigInt</c>s (ECMA-262 §6.1.6.2.3, BigInt::exponentiate): a negative exponent raises a <c>RangeError</c>,
+  /// the IR's <see cref="IrExceptionClass.ArithmeticException"/> as the frontend models it, and any other is the exact power, by
+  /// squaring and multiplying; <c>0n ** 0n</c> is <c>1n</c>.
+  /// </summary>
+  private IrBlockValue Power(IrExpr power, IrExpr exponent) {
+    var into = new List<IrStmt>();
+    IrLocal Declared(IrExpr value) {
+      var local = new IrLocal($"$t{this._locals.Count}", IrType.BigInt);
+      this._locals.Add(local);
+      into.Add(new IrDeclare(local, value));
+      return local;
+    }
+
+    var squared = Declared(power);
+    var left = Declared(exponent);
+    var result = Declared(new IrBigConst(1));
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    IrExpr Positive() => new IrBinary(IrBinaryOp.Greater, Ref(left), new IrBigConst(0));
+    into.Add(new IrIf(new IrBinary(IrBinaryOp.Less, Ref(left), new IrBigConst(0)), new IrBlock([new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException),
+      IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst("a negative exponent of a BigInt")]))]), null));
+    into.Add(new IrWhile(Positive(), new IrBlock([
+      new IrIf(new IrBinary(IrBinaryOp.NotEqual, new IrBinary(IrBinaryOp.And, Ref(left), new IrBigConst(1)), new IrBigConst(0)),
+        new IrBlock([new IrAssign(result, new IrBinary(IrBinaryOp.Multiply, Ref(result), Ref(squared)))]), null),
+      new IrAssign(left, new IrBinary(IrBinaryOp.ShiftRight, Ref(left), I32(1))),
+      new IrIf(Positive(), new IrBlock([new IrAssign(squared, new IrBinary(IrBinaryOp.Multiply, Ref(squared), Ref(squared)))]), null)
+    ])));
+    return new IrBlockValue(new IrBlock(into), Ref(result));
   }
 
   /// <summary>A new array of the elements of an array, which it copies whole.</summary>

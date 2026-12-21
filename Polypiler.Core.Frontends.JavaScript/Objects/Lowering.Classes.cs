@@ -190,17 +190,21 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>
-  private IrExpr Property(MemberExpression member, ClassModel owner) {
+  private IrExpr Property(MemberExpression member, ClassModel owner, IrExpr? held = null) {
     var key = Binder.KeyOf(member) ?? throw this.Unsupported(member, "a computed member name");
     // A field derived classes declare accessors over is read through the getter of the object's class (#1402).
     if (owner.Field(key) is { Getter: { } virtualGetter } read)
-      return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, this.Expression(member.Object), []) { Kind = IrMethodCallKind.Virtual }, member);
+      return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
 
     if (owner.Field(key) is { } field)
-      return Read(new IrFieldLoad(this.Expression(member.Object), field.Ir!));
+      return Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
 
     if (owner.Member(MemberKind.Getter, key) is { } getter)
-      return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), this.Expression(member.Object), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
+      return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
+
+    // A property a class below declares is read of the object as one of that class (#2437).
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
+      return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
 
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
       ? "a method taken from its object"

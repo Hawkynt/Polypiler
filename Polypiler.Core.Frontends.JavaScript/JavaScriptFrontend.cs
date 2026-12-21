@@ -236,22 +236,26 @@ public static partial class JavaScriptFrontend {
   /// with the files it requires (<see cref="Modules.ModuleGraph"/>), and diagnostics point into the
   /// file they are about.
   /// </param>
+  /// <param name="contracts">
+  /// Whether a JSDoc integer type of a parameter is a contract the calls of the file are checked against, trapping
+  /// where they pass more, rather than a hint the parameter widens past to hold what they pass (#2450, ADR 0300).
+  /// </param>
   /// <returns>The module, or the diagnostics that explain why there is none.</returns>
-  public static ImportResult Import(string path, string source, IReadOnlyCollection<string>? exports = null, System.Func<string, string?>? read = null) {
+  public static ImportResult Import(string path, string source, IReadOnlyCollection<string>? exports = null, System.Func<string, string?>? read = null, bool contracts = false) {
     if (read is null)
-      return Imported(path, source, exports, 0);
+      return Imported(path, source, exports, 0, contracts);
 
     var linked = Modules.ModuleGraph.Link(path, source, read, out var problems);
     if (problems.Count > 0)
       return Refused(problems);
     if (linked is null)
-      return Imported(path, source, exports, 0);
+      return Imported(path, source, exports, 0, contracts);
 
-    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine);
+    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts);
     return result with { Diagnostics = [.. result.Diagnostics.Select(linked.Locate)] };
   }
 
-  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine) {
+  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
     var comments = new List<Comment>();
     if (Parse(source, comments, out var failure) is not { } program)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
@@ -260,8 +264,8 @@ public static partial class JavaScriptFrontend {
       exports = null;
 
     // A function the file does not export that its calls pass values of two kinds is imported once more with a copy per kind.
-    var result = Imported(path, source, program, comments, exports, entryLine, [], out var copies);
-    return copies.Count == 0 ? result : Imported(path, source, program, comments, exports, entryLine, copies, out _);
+    var result = Imported(path, source, program, comments, exports, entryLine, contracts, [], out var copies);
+    return copies.Count == 0 ? result : Imported(path, source, program, comments, exports, entryLine, contracts, copies, out _);
   }
 
   /// <summary>
@@ -270,7 +274,7 @@ public static partial class JavaScriptFrontend {
   /// does not export pass values of other kinds than its other calls - each kind then gets a copy,
   /// and the file has to be imported again.
   /// </summary>
-  private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine,
+  private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
       Dictionary<Node, (IFunction Function, int Copy)> copies, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
     wanted = [];
     var errors = new ErrorLibrary(program);
@@ -286,7 +290,8 @@ public static partial class JavaScriptFrontend {
         .Concat(errors.ByName.Values.Where(error => classes.All(owner => owner.Name != error.Name))).ToDictionary(owner => owner.Name),
       Redirects = redirects,
       Enums = enums.ToDictionary(named => named.Name),
-      Typedefs = Typedefs.Read(program, source, comments)
+      Typedefs = Typedefs.Read(program, source, comments),
+      Contracts = contracts
     };
     var globals = collector.Globals;
     inference.DeclareGlobals(globals, program);

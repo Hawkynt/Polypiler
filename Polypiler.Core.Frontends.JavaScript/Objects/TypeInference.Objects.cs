@@ -94,6 +94,7 @@ internal sealed partial class TypeInference {
         return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && type.Member(MemberKind.Method, name) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
+            | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }
@@ -120,6 +121,18 @@ internal sealed partial class TypeInference {
   private static Expression Origin(Expression view)
     => view is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "subarray" } } part } ? Origin(part.Object) : view;
 
+  /// <summary>
+  /// The class below a class that declares a property the class itself lacks (#2437): the nearest one, from which every other class
+  /// that declares it derives; <see langword="null"/> where none does or two unrelated ones do. An object of the class read
+  /// for the property is one of that class - <c>this.algorithm.LC</c> of the instance of an algorithm whose field states
+  /// the framework's base class - and an object of no such class, which JavaScript reads undefined of, traps.
+  /// </summary>
+  public ClassModel? Declaring(ClassModel owner, string key) {
+    var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner)
+      && (type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null)).ToList();
+    return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
+  }
+
   /// <summary>The type of a property read of an object: a field, or the result of a getter; nothing for anything else.</summary>
   private JsType MemberType(ClassModel owner, MemberExpression member) {
     if (Binder.KeyOf(member) is not { } key)
@@ -128,7 +141,10 @@ internal sealed partial class TypeInference {
     if (owner.Field(key) is { } field)
       return field.Variable.Type;
 
-    return owner.Member(MemberKind.Getter, key) is { } getter ? this.ResultOf(this.ModelOf(getter)) : JsType.Unknown;
+    if (owner.Member(MemberKind.Getter, key) is { } getter)
+      return this.ResultOf(this.ModelOf(getter));
+
+    return this.Declaring(owner, key) is { } below ? this.MemberType(below, member) : JsType.Unknown;
   }
 
   /// <summary>

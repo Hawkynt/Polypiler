@@ -19,6 +19,7 @@ namespace Polypiler.Tests.Integer;
 /// overflow' outside the type (<c>js-stated-fraction</c>). A parameter its function reads only under
 /// <c>ToInt32</c> or <c>ToUint32</c> takes <c>ToInt32</c> or <c>ToUint32</c> of the double, which is all
 /// the function sees of it. The expected values are node's on the same source.
+/// JSDoc integer types are taken as contracts here (<c>--jsdoc-contracts</c>); by default they are hints (#2450).
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptStatedFractionTests {
@@ -46,7 +47,7 @@ public sealed class JavaScriptStatedFractionTests {
     """;
 
   private static ImportResult Imported(string source) {
-    var result = JavaScriptFrontend.Import("m.mjs", source);
+    var result = JavaScriptFrontend.Import("m.mjs", source, contracts: true);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
     return result;

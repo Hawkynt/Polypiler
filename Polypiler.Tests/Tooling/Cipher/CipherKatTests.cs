@@ -85,6 +85,9 @@ public sealed class CipherKatTests {
   [TestCase("""{"t":"array","v":[{"t":"number","v":1},{"t":"object","v":"Foo"}]}""", false)]
   [TestCase("""{"t":"array","v":[{"t":"number","v":1}]}""", true)]
   [TestCase("""{"t":"string","v":"a"}""", true)]
+  [TestCase("""{"t":"instance","file":"block/aes.js","algorithm":"AES","inverse":false,"steps":[]}""", true)]
+  [TestCase("""{"t":"instance","file":"block/aes.js","algorithm":"AES","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"00"}}]}""", true)]
+  [TestCase("""{"t":"instance","file":"block/aes.js","algorithm":"AES","inverse":false,"steps":[{"call":"use","args":[{"t":"object","v":"X"}]}]}""", false)]
   public void RecordedValue_IsDataUnlessItHoldsAnObject(string json, bool data) {
     using var document = JsonDocument.Parse(json);
     Assert.That(KatValue.Of(document.RootElement).IsData, Is.EqualTo(data));
@@ -98,6 +101,20 @@ public sealed class CipherKatTests {
     var steps = step.Length == 0 ? "[]" : $$"""[{"set":"cipher","value":{{step}}}]""";
     var vector = KatFile.Parse(Golden("a.js", Algorithm("A", Vector(outcome: outcome, steps: steps, deterministic: deterministic)))).Algorithms[0].Vectors[0];
     Assert.That(vector.Unchecked, Is.EqualTo(reason));
+  }
+
+  /// <summary>
+  /// Equivalence classes of the files of a vector's instances (#2439): none, one given to a call, one set as a property, one
+  /// nested in an array and in the steps of another, and the same file twice, which counts once.
+  /// </summary>
+  [TestCase("[]", "", "")]
+  [TestCase("""[{"call":"setBlockCipher","args":[{"t":"instance","file":"block/aes.js","algorithm":"AES","inverse":false,"steps":[]}]}]""", "", "block/aes.js")]
+  [TestCase("""[{"set":"cipher","value":{"t":"array","v":[{"t":"instance","file":"block/des.js","algorithm":"DES","inverse":true,"steps":[{"set":"inner","value":{"t":"instance","file":"block/aes.js","algorithm":"AES","inverse":false,"steps":[]}}]}]}},{"set":"other","value":{"t":"instance","file":"block/des.js","algorithm":"DES","inverse":false,"steps":[]}}]""", "", "block/des.js,block/aes.js")]
+  [TestCase("[]", """{"t":"instance","file":"block/x.js","algorithm":"X","inverse":false,"steps":[]}""", "block/x.js")]
+  public void Vector_NamesTheFilesOfItsInstances(string steps, string input, string files) {
+    var vector = KatFile.Parse(Golden("a.js", Algorithm("A", Vector(steps: steps, input: input)))).Algorithms[0].Vectors[0];
+    Assert.That(string.Join(",", vector.Files), Is.EqualTo(files));
+    Assert.That(KatValue.Of(JsonDocument.Parse("""{"t":"number","v":1}""").RootElement).Steps, Is.Empty);
   }
 
   [Test]
@@ -201,6 +218,30 @@ public sealed class CipherKatTests {
     Assert.That((a.Note, a.Targets[0].Stage, a.Targets[0].AllPassed), Is.EqualTo(("has no known-answer test", KatStage.Translated, false)));
     Assert.That(harness.Check("b.js", [KatTarget.CSharp]).Note, Is.EqualTo("registers no algorithm"));
     Assert.That(harness.Check("c.js", [KatTarget.CSharp]).Note, Is.EqualTo("node cannot load it: it throws"));
+  }
+
+  /// <summary>
+  /// A vector configured with an instance of an algorithm another file registers (#2439) is translated with that file: an entry
+  /// file of the same name in the work folder requires the algorithm file and every such file once, in order. A file whose
+  /// vectors hold no other file is translated itself.
+  /// </summary>
+  [Test]
+  public void VectorWithAnInstanceOfAnotherFile_TranslatesBothTogether() {
+    static string Instance(string file) => $$"""{"t":"instance","file":"{{file}}","algorithm":"X","inverse":false,"steps":[]}""";
+    var steps = $$"""[{"call":"use","args":[{{Instance("block/aes.js")}}]},{"set":"own","value":{{Instance("modes/gcm.js")}}}]""";
+    var runner = new FakeRunner { Translate = _ => new(4, "", "x.js(1,1): error PLY1102: stop\n", false) };
+    var harness = this.Harness(runner, ("modes/gcm.js", Golden("modes/gcm.js", Algorithm("G", Vector(steps: steps), Vector(steps: steps)))));
+    var refused = harness.Check("modes/gcm.js", [KatTarget.CSharp]).Targets[0];
+    var entry = Path.Combine(this._root, "work", "modes", "gcm", "csharp", "entry", "gcm.js");
+    Assert.That(runner.Calls[0][2], Is.EqualTo(entry));
+    Assert.That(File.ReadAllText(entry), Is.EqualTo("require('../../../../../corpus/algorithms/modes/gcm.js');\nrequire('../../../../../corpus/algorithms/block/aes.js');\n"));
+    // Refused together and alone: the refusal of the file itself.
+    Assert.That(runner.Calls[1][2], Is.EqualTo(Path.Combine(this._root, "corpus", "algorithms", "modes", "gcm.js")));
+    Assert.That((refused.Stage, refused.Reason), Is.EqualTo((KatStage.Refused, "PLY1102: stop")));
+    // Refused together only: translated, and why the two are not.
+    runner.Translate = argv => argv[2] == entry ? new(4, "", "x.js(1,1): error PLY1105: both\n", false) : new(0, "", "", false);
+    var alone = harness.Check("modes/gcm.js", [KatTarget.CSharp]).Targets[0];
+    Assert.That((alone.Stage, alone.Reason), Is.EqualTo((KatStage.Translated, "translated alone; with the files of its instances refused: PLY1105: both")));
   }
 
   [Test]

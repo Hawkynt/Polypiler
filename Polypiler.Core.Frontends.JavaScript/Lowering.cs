@@ -466,13 +466,15 @@ internal sealed partial class Lowering(TypeInference types) {
     var selector = this.Evaluate(choice.Discriminant);
     // A switch on a string chooses by the position of the section whose label is equal to the value, found in source order: the first of two equal labels wins.
     var text = selector.Type.Kind == JsKind.String ? this.Once(selector.Expr, into) : null;
-    var chosen = new List<(int Section, List<string> Labels)>();
-    var group = new List<string>();
-    if (text is null && !selector.Type.IsWord)
+    // So does one on a number that may be no integer of 32 bits, by ===: a NaN matches no label, -0 the label 0 (#2450).
+    var number = text is null && selector.Type is { Kind: JsKind.Number, Enum: null, IsWord: false } ? this.Once(this.Float(selector, choice.Discriminant), into) : null;
+    var chosen = new List<(int Section, List<IrExpr> Labels)>();
+    var group = new List<IrExpr>();
+    if (text is null && number is null && !selector.Type.IsWord)
       throw this.Unsupported(choice.Discriminant, $"a switch on {selector.Type.Describe()}");
 
     // A switch on a value of an enum chooses by its members.
-    var type = selector.Type.Enum is { } named ? named.Type : text is not null || selector.Type.Within(IrType.I32) ? IrType.I32 : IrType.U32;
+    var type = selector.Type.Enum is { } named ? named.Type : text is not null || number is not null || selector.Type.Within(IrType.I32) ? IrType.I32 : IrType.U32;
     var before = this._assigned;
     var sections = new List<IrSwitchSection>();
     var seen = new HashSet<long>();
@@ -489,7 +491,15 @@ internal sealed partial class Lowering(TypeInference types) {
       if (section.Test is null) {
         isDefault = true;
       } else if (text is not null) {
-        group.Add(section.Test is StringLiteral label ? label.Value : throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}"));
+        group.Add(section.Test is StringLiteral label ? Str(IrIntrinsicOp.StrEquals, IrType.Bool, text, new IrStrConst(label.Value)) : throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}"));
+        if (labels.Count == 0)
+          labels.Add(sections.Count);
+      } else if (number is not null) {
+        var label = types.Of(section.Test);
+        if (!label.IsInteger || !label.IsLiteral || label.Low != label.High)
+          throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}");
+
+        group.Add(new IrBinary(IrBinaryOp.Equal, number, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, (double)label.Low))));
         if (labels.Count == 0)
           labels.Add(sections.Count);
       } else {
@@ -539,12 +549,12 @@ internal sealed partial class Lowering(TypeInference types) {
     }
 
     this._assigned = hasDefault && after is not null ? after : before;
-    if (text is null)
+    if (text is null && number is null)
       return Fallen(new IrSwitch(Convert(selector.Expr, type), sections));
 
     IrExpr position = I32(-1);
     foreach (var (section, matches) in Enumerable.Reverse(chosen)) {
-      var test = matches.Select(label => (IrExpr)Str(IrIntrinsicOp.StrEquals, IrType.Bool, text, new IrStrConst(label))).Aggregate((a, b) => new IrBinary(IrBinaryOp.LogicalOr, a, b));
+      var test = matches.Aggregate((a, b) => new IrBinary(IrBinaryOp.LogicalOr, a, b));
       position = new IrConditional(test, I32(section), position);
     }
 

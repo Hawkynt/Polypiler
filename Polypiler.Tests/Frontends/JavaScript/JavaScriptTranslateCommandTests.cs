@@ -85,6 +85,19 @@ public sealed class JavaScriptTranslateCommandTests {
   }
 
   /// <summary>
+  /// <c>--jsdoc-contracts</c> takes a JSDoc integer type of a parameter as a contract (#2450): a call of the file that passes a
+  /// literal past it is refused, where by default the parameter holds it, as JavaScript passes it.
+  /// </summary>
+  [Test]
+  public void JsDocContracts_CheckTheStatedTypes() {
+    const string source = "/** @param {uint8} b @returns {number} */\nfunction byte(b) { return b * 2; }\nfunction f() { return byte(-1); }";
+    Assert.That(this.Translate(source).ExitCode, Is.EqualTo((int)ExitCode.Success));
+    var (exitCode, _, error) = this.Translate(source, "--jsdoc-contracts");
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.UnsupportedConstruct));
+    Assert.That(error, Does.Contain("where uint8 is expected"));
+  }
+
+  /// <summary>
   /// <c>--export</c> picks functions out of a file that does not import as a whole; the names are
   /// separated by commas or given by repeating the option, and what the functions do not use is not noted.
   /// </summary>

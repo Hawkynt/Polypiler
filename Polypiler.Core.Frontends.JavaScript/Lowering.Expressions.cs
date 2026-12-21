@@ -292,6 +292,9 @@ internal sealed partial class Lowering {
         this.Divides |= operation.Plan != Plan.BigShiftRight && quotient is null;
         expression = Convert(quotient ?? new IrBinary(Operation(op), dividend, divisor), operation.Result.Ir!);
         break;
+      case Plan.BigPower:
+        expression = Convert(this.Power(this.To(this.Evaluate(left), IrType.BigInt, left), this.To(this.Evaluate(right), IrType.BigInt, right)), operation.Result.Ir!);
+        break;
       case Plan.Float or Plan.CompareFloat:
         expression = new IrBinary(Operation(op), this.Float(left), this.Float(right));
         break;
@@ -887,6 +890,20 @@ internal sealed partial class Lowering {
         && (!number.IsWhole || !number.Within(type)))
       return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
 
+    // A typed array passed where a list the function only reads is expected is the list of its elements, copied (#2431);
+    // so is an Array of its own another call makes a list, and a list passed where an array is is the array of its elements:
+    // nobody writes the copy, so nobody sees it is one (#2453).
+    if (type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } own && (parameter.IsCopiedIn || Holds(type, own) && types.OnlyReads(parameter))
+        && this.Expression(argument) is { Type.IsArray: true } array) {
+      var element = type.Element!;
+      var copied = array.Type.Element == element ? array : this.Copy(array, IrType.Array(element), value => Convert(value, element));
+      return ListOp(IrCollectionOp.ListFromArray, type, copied);
+    }
+
+    if (type.IsArray && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: true } list && Holds(type, list) && types.OnlyReads(parameter)
+        && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
+      return ListOp(IrCollectionOp.ListCopyToArray, held.Type, held);
+
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
     if (parameter.IsBigIntOnly && types.Of(argument) is { Kind: JsKind.BigInt, IsAbsent: false } big && type.IsInteger && !type.IsEnum) {
       var fits = !big.IsUnbounded && big.Within(type);
@@ -896,6 +913,10 @@ internal sealed partial class Lowering {
 
     return this.Value(argument, type);
   }
+
+  /// <summary>Whether the elements of an array of one type hold every element of another, as a number of a wider type does.</summary>
+  private static bool Holds(IrType array, JsType given)
+    => given.Element?.Ir is { } element && (element == array.Element || element.IsNumeric && array.Element!.IsNumeric && JsType.Join(given.Element!, JsType.Of(array.Element!)).Ir == array.Element);
 
   private IrExpr Value(Node node, IrType type) {
     if (this.Diverges(node))
@@ -941,7 +962,7 @@ internal sealed partial class Lowering {
       // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
       // for elements no array holds - arrays, objects, collections - the null reference (#2341).
       if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
-        return type.Element!.IsNumeric || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
+        return type.Element!.IsNumeric || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
           ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
           : type.Element.IsNullable ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
           : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");

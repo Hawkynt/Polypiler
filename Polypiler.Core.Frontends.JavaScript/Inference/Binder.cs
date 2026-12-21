@@ -682,6 +682,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           if (element is { Object: Identifier { Name: var appended }, Property: MemberExpression { Computed: false, Object: Identifier { Name: var measured }, Property: Identifier { Name: "length" } } }
               && appended == measured)
             model.Flows.Add(new Flow(FlowKind.Grow, assignment, holder));
+        } else if (element is { Computed: true, Object: MemberExpression { Computed: false } field } && KeyOf(field) is not null) {
+          model.Flows.Add(new Flow(FlowKind.FieldElement, assignment, Source: field));
         }
 
         break;
@@ -833,7 +835,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// </summary>
   private (UpdateExpression Update, LoopCounter Counter)? Counter(ForStatement loop) {
     if (loop is not {
-      Init: VariableDeclaration { Declarations: [{ Id: Identifier declared, Init: { } start } declaration] },
+      Init: VariableDeclaration { Declarations: [{ Id: Identifier declared, Init: { } start } declaration] } init,
       Test: BinaryExpression { Operator: Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual, Left: Identifier tested, Right: var bound } test,
       Update: UpdateExpression { Argument: Identifier stepped } update
     })
@@ -858,7 +860,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       VariableDeclarator other => other != declaration && other.Init is not null && Writes(other.Id),
       _ => false
     }) || node.ChildNodes.Any(Written);
-    return Written(model.Candidate.Function.Body) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual));
+    // A counter the loop declares with let is the loop's own: only the loop can write it, so a loop after it may reuse the name (#2431).
+    var scope = init.Kind == VariableDeclarationKind.Var ? (Node)model.Candidate.Function.Body : loop;
+    return Written(scope) ? null : (update, new LoopCounter(start, bound, up, test.Operator is Operator.LessThanOrEqual or Operator.GreaterThanOrEqual));
   }
 
   /// <summary>

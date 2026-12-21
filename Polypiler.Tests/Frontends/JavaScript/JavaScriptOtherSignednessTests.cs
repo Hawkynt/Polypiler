@@ -17,6 +17,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// integer wrapped, and a whole double past its range as <c>ToInt32</c> makes it; one the function only adds
 /// under <c>&gt;&gt;&gt; 0</c>, as <c>Add32</c> does, too. The expected values are
 /// node's on the same source.
+/// JSDoc integer types are taken as contracts here (<c>--jsdoc-contracts</c>); by default they are hints (#2450).
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptOtherSignednessTests {
@@ -46,7 +47,7 @@ public sealed class JavaScriptOtherSignednessTests {
 
   [OneTimeSetUp]
   public static void Import() {
-    _imported = JavaScriptFrontend.Import("sign.mjs", Source);
+    _imported = JavaScriptFrontend.Import("sign.mjs", Source, contracts: true);
     Assert.That(_imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", _imported.Diagnostics));
     Assert.That(IrVerifier.Verify(_imported.Module!), Is.Empty);
     _compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(_imported.Module!, CSharpProfile.Default)[0].Content, false);
@@ -102,7 +103,7 @@ public sealed class JavaScriptOtherSignednessTests {
   /// <summary>Error path: a literal no value of the stated type holds stays refused.</summary>
   [Test]
   public void ALiteralPastTheStatedType_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", "/** @param {uint8} b @returns {number} */ function byte(b) { return b * 2; } export function f() { return byte(-1); }").Diagnostics.Select(diagnostic => diagnostic.Message),
+    => Assert.That(JavaScriptFrontend.Import("m.mjs", "/** @param {uint8} b @returns {number} */ function byte(b) { return b * 2; } export function f() { return byte(-1); }", contracts: true).Diagnostics.Select(diagnostic => diagnostic.Message),
       Has.Some.Contains("where uint8 is expected"));
 
 }
