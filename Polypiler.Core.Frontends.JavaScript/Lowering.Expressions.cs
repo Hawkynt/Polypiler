@@ -537,6 +537,17 @@ internal sealed partial class Lowering {
       case "Math.clz32":
         Takes(1);
         return new IrIntrinsic(IrIntrinsicOp.LeadingZeroCount, IrType.I32, [this.Uint32(arguments[0])]);
+      // The host's random numbers and clocks (#2574): Math.random a draw of [0, 1), performance.now the monotonic clock in
+      // milliseconds with their fraction, Date.now the wall clock in whole milliseconds since 1970 (ECMA-262 21.3.2.27, 21.4.3.1).
+      case "Math.random":
+        Takes(0);
+        return IrHost.Of(IrHostOp.Random);
+      case "performance.now":
+        Takes(0);
+        return new IrBinary(IrBinaryOp.Divide, new IrConvert(IrType.F64, IrHost.Of(IrHostOp.MonotonicClock)), Constant(1e6));
+      case "Date.now":
+        Takes(0);
+        return new IrConvert(IrType.F64, new IrBinary(IrBinaryOp.Divide, IrHost.Of(IrHostOp.WallClock), new IrConst(IrType.I64, 1_000_000L)));
       case "Math.fround":
         Takes(1);
         return new IrConvert(IrType.F32, this.Float(arguments[0]));

@@ -302,6 +302,11 @@ internal sealed partial class TypeInference {
     switch (builtin) {
       case "Math.imul" or "Math.clz32":
         return JsType.I32;
+      // A random number and the milliseconds of performance.now are doubles; those of Date.now whole ones, never a NaN (#2574).
+      case "Math.random" or "performance.now":
+        return JsType.F64;
+      case "Date.now":
+        return JsType.Whole(0, (System.Int128)1 << 53, false);
       case "Array.isArray" or "ArrayBuffer.isView":
         return JsType.Boolean;
       // Object.freeze yields the Array it is handed; Array.from of an array or a list a new Array of its elements.
