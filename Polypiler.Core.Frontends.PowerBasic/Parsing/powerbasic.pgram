@@ -301,7 +301,7 @@ SelectClose[PbToken]: k='END' &&'SELECT' { k } | t=&&(HERE) { t }
 
 Clauses[List<PbCaseClause>]: f=&&(Clause) r=(',' c=&&(Clause) { c })* { Gathered(f, r) }
 Clause[PbCaseClause]:
-    | 'IS'? o=COMPARISON v=&&(Expression) { new PbCaseClause(v, null, o.Text) }
+    | o=COMPARISON v=&&(Expression) { new PbCaseClause(v, null, o.Text) }
     | v=&&(Expression) u=('TO' e=&&(Expression) { e })? { new PbCaseClause(v, u, null) }
 
 # A call or an assignment: the expression the statement starts with, then what follows it.

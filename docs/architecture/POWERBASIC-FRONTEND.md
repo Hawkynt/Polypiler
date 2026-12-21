@@ -43,11 +43,26 @@ is parsed to a marker the lowering refuses with PLY1201, so a program reports ev
 ## Types and values
 
 Every numeric type is an IR type of its width: `BYTE` u8, `WORD` u16, `DWORD` u32, `INTEGER` i16,
-`LONG` i32, `QUAD` i64, `SINGLE` f32, `DOUBLE` and `EXT` f64 (`FIX` and `BCD` as `DOUBLE`). Integer
-`+`, `-` and `*` compute on 32 bits when both operands are of 16 bits or fewer, else on 64, and wrap
-when stored; a real stored into an integer rounds half to even, saturates at 64 bits and then wraps.
-`/` and `^` compute in double precision and keep whether the result is a `SINGLE` or a `DOUBLE`
-value, which `PRINT` shows with 7 or 15 digits. `\` and `MOD` round their operands first. Relations
+`LONG` i32, `QUAD` i64, `SINGLE` f32, `DOUBLE` and `EXT` f64. A `FIX` (`@`) is an i64 scaled by ten
+to the power of `pbvFixDigits`. A store rounds the value's product with that power, a tie to the even
+one, so `2.555` is 2.56 and `.125` is .12. A `BCD` (`@@`) is an `EXT` of ten bytes. Both compute as
+`EXT`, as PB-Compiler's build holds them. `GET` and `PUT` of either are refused, because PowerBASIC
+writes packed decimal digits there.
+
+The internal variables `pbvScrnCols`, `pbvFixDigits` and the rest of PB-Compiler's catalog are
+globals. They start with its values, which describe an 80 by 25 colour text screen.
+
+Integer `+`, `-` and `*` compute on 32 bits when both operands are of 16 bits or fewer, else on 64,
+and wrap when stored. The value is the real PowerBASIC types it: a `SINGLE` when both operands are of
+two bytes (an integer literal that an `INTEGER` holds counts as one), a `DOUBLE` otherwise. `PRINT`
+shows `30000 * 30000` as `9E+8`, while the full value still reaches a store. A `QUAD` prints through
+the 15 digits of a `DOUBLE`. With a real operand, a sum is at least a `DOUBLE`. A quotient takes the
+type of its real operand, or is a `SINGLE` of two narrow integers. `SQR`, `SIN` and the other
+functions of the x87 give an `EXT`. A float literal without a suffix is a `SINGLE` when it has seven
+significant digits or fewer and a normal `SINGLE` holds its magnitude. A `SINGLE` the x87 holds wider
+prints its value rounded to 7 digits; `DOUBLE`, `EXT` and `BCD` print 15. A real stored into an
+integer rounds half to even, saturates at 64 bits and then wraps. `CASE IS` is not PowerBASIC: `IS`
+is an ordinary variable there. `\` and `MOD` round their operands first. Relations
 are -1 and 0; `AND` and `OR` of relations whose right side calls nothing are the logical operators of
 the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length. `ASCIIZ * n` holds the
 characters before the first NUL of what is stored into it, at most n - 1 of them; `LEN` is that

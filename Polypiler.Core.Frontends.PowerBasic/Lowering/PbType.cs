@@ -15,6 +15,10 @@ internal enum PbKind {
   Single,
   Double,
   Ext,
+  /// <summary><c>FIX</c> (<c>@</c>): a decimal held in an <c>i64</c> scaled by ten to the power of <c>pbvFixDigits</c>.</summary>
+  Fix,
+  /// <summary><c>BCD</c> (<c>@@</c>): ten bytes that hold an <c>EXT</c>, as PB-Compiler's build holds them.</summary>
+  Bcd,
   String,
   Fixed,
   Asciiz,
@@ -65,6 +69,8 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   public static PbType Single { get; } = new(PbKind.Single, IrType.F32);
   public static PbType Double { get; } = new(PbKind.Double, IrType.F64);
   public static PbType Ext { get; } = new(PbKind.Ext, IrType.F64);
+  public static PbType Fix { get; } = new(PbKind.Fix, IrType.I64);
+  public static PbType Bcd { get; } = new(PbKind.Bcd, IrType.F64);
   public static PbType String { get; } = new(PbKind.String, IrType.String);
 
   /// <summary>A <c>SINGLE</c> value computed in double precision, as the x87 keeps it until it is stored.</summary>
@@ -79,6 +85,13 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   /// <summary>A record of a <c>TYPE</c>.</summary>
   public static PbType Of(PbRecord record) => new(PbKind.Record, IrType.Void) { Record = record };
 
+  /// <summary>
+  /// The real type PowerBASIC gives an integer sum, difference or product, whose value the x87 holds in full:
+  /// <c>SINGLE</c> of two operands of two bytes, <c>DOUBLE</c> of wider ones. It decides how <c>PRINT</c> and
+  /// <c>STR$</c> show the value; <see langword="null"/> for any other value.
+  /// </summary>
+  public PbKind? Shown { get; init; }
+
   /// <summary>The length of a fixed-length string, or the bytes of an <c>ASCIIZ</c> one.</summary>
   public int Length { get; init; }
 
@@ -90,9 +103,9 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
 
   public bool IsInteger => this.Kind <= PbKind.Dword;
 
-  public bool IsFloat => this.Kind is PbKind.Single or PbKind.Double or PbKind.Ext;
+  public bool IsFloat => this.Kind is PbKind.Single or PbKind.Double or PbKind.Ext or PbKind.Bcd;
 
-  public bool IsNumeric => this.IsInteger || this.IsFloat;
+  public bool IsNumeric => this.IsInteger || this.IsFloat || this.Kind == PbKind.Fix;
 
   public bool IsString => this.Kind is PbKind.String or PbKind.Fixed or PbKind.Asciiz;
 
@@ -110,6 +123,8 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
     PbKind.Single => Single,
     PbKind.Double => Double,
     PbKind.Ext => Ext,
+    PbKind.Fix => Fix,
+    PbKind.Bcd => Bcd,
     _ => this
   };
 
@@ -124,11 +139,13 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
     PbKind.Single => "!",
     PbKind.Double => "#",
     PbKind.Ext => "##",
+    PbKind.Fix => "@",
+    PbKind.Bcd => "@@",
     PbKind.String or PbKind.Fixed or PbKind.Asciiz => "$",
     _ => "." + this.Record!.Name
   };
 
-  /// <summary>The type a suffix declares, or <see langword="null"/> for none; <c>@</c> and <c>@@</c> (BCD) as <c>DOUBLE</c>.</summary>
+  /// <summary>The type a suffix declares, or <see langword="null"/> for none; <c>@</c> for <c>FIX</c> and <c>@@</c> for <c>BCD</c>.</summary>
   public static PbType? OfSuffix(string suffix) => suffix switch {
     "%" => Integer,
     "&" => Long,
@@ -139,7 +156,8 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
     "!" => Single,
     "#" => Double,
     "##" => Ext,
-    "@" or "@@" => Double,
+    "@" => Fix,
+    "@@" => Bcd,
     "$" => String,
     _ => null
   };
@@ -155,7 +173,8 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
     "SINGLE" => Single,
     "DOUBLE" => Double,
     "EXT" => Ext,
-    "FIX" or "BCD" => Double,
+    "FIX" => Fix,
+    "BCD" => Bcd,
     "STRING" or "FLEX" => String,
     _ => null
   };
@@ -170,7 +189,8 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
     "DEFDWD" => Dword,
     "DEFDBL" => Double,
     "DEFEXT" => Ext,
-    "DEFFIX" or "DEFBCD" => Double,
+    "DEFFIX" => Fix,
+    "DEFBCD" => Bcd,
     "DEFSTR" or "DEFFLX" => String,
     _ => Single
   };

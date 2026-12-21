@@ -116,13 +116,13 @@ internal sealed partial class PbLowerer {
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
     PbName name => this.NameValue(name),
-    PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? new(element.Load(), element.Type) : throw this.Unresolved(call.At, "a record is no value here"),
+    PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
     PbCall call => this.CallValue(call),
-    PbMember member => this.PlaceOf(member) is { Fields: null } place ? new(place.Load(), place.Type) : throw this.Unresolved(member.At, "a record is no value here"),
+    PbMember member => this.PlaceOf(member) is { Fields: null } place ? this.Read(place) : throw this.Unresolved(member.At, "a record is no value here"),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
-    PbDeref deref => this.Deref(deref) is { Fields: null } target ? new(target.Load(), target.Type) : throw this.Unresolved(deref.At, "a record is no value here"),
+    PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
   };
 
@@ -145,8 +145,11 @@ internal sealed partial class PbLowerer {
   }
 
   private static PbValue FloatLiteral(PbFloat literal) {
-    // A literal without a suffix is a SINGLE when its digits fit one, as the compiler types it.
-    var single = literal.Suffix == "!" || (literal.Suffix.Length == 0 && literal.Digits <= 7);
+    // A literal without a suffix is a SINGLE when its digits and its magnitude fit a normal one, as
+    // PB-Compiler's parser types it (Syntax/Parser.Expressions.cs, InferFloatSuffix).
+    var magnitude = Math.Abs(literal.Value);
+    var fits = magnitude == 0 || magnitude is <= float.MaxValue and >= 1.1754943508222875e-38;
+    var single = literal.Suffix == "!" || (literal.Suffix.Length == 0 && literal.Digits <= 7 && fits);
     return single ? new(Double((float)literal.Value), PbType.WideSingle) : new(Double(literal.Value), literal.Suffix == "##" ? PbType.Ext : PbType.Double);
   }
 
@@ -176,13 +179,54 @@ internal sealed partial class PbLowerer {
     return value.Expr is IrConst constant ? new IrConst(wide, IrOperators.Wrap(wide, constant.Value)) : new IrConvert(wide, value.Expr);
   }
 
+  /// <summary>
+  /// The real type of an integer <c>+</c>, <c>-</c> or <c>*</c>: <c>SINGLE</c> when both operands are of two bytes
+  /// or are such sums themselves, <c>DOUBLE</c> otherwise, a <c>QUAD</c> operand excepted, as PB-Compiler's binder
+  /// types them (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Semantics/Binder.cs,
+  /// ArithmeticResultType; LGPL-3.0-or-later).
+  /// </summary>
+  private static PbKind? ShownOf(PbValue left, PbValue right) {
+    if (left.Type.Shown is not null || right.Type.Shown is not null)
+      return left.Type.Shown == PbKind.Single && right.Type.Shown == PbKind.Single ? PbKind.Single : PbKind.Double;
+    if (left.Type.Kind == PbKind.Quad || right.Type.Kind == PbKind.Quad)
+      return null;
+    return IsNarrow(left.Type) && IsNarrow(right.Type) ? PbKind.Single : PbKind.Double;
+  }
+
+  /// <summary>The real kind of a value, a sum of integers counted as the real it is; <see langword="null"/> for an integer.</summary>
+  private static PbKind? RealKind(PbType type) => type.Shown ?? (type.IsFloat ? type.Kind : null);
+
+  /// <summary>
+  /// The precision of a sum, a difference or a product with a real: the wider of two reals, and with an integer at
+  /// least a <c>DOUBLE</c>, as PB-Compiler's binder widens them (Semantics/Binder.cs, Widest).
+  /// </summary>
+  private static PbType SumOf(PbType left, PbType right) {
+    var (a, b) = (RealKind(left), RealKind(right));
+    if (a is PbKind.Ext or PbKind.Bcd || b is PbKind.Ext or PbKind.Bcd)
+      return PbType.Ext;
+    return a == PbKind.Single && b == PbKind.Single ? PbType.WideSingle : PbType.Double;
+  }
+
+  /// <summary>
+  /// The precision of a quotient: of two integers <c>SINGLE</c> when both are of two bytes, <c>DOUBLE</c>
+  /// otherwise; of an integer and a real the real's; of two reals the wider (Semantics/Binder.cs, DivideResultType).
+  /// </summary>
+  private static PbType QuotientOf(PbType left, PbType right) {
+    var (a, b) = (RealKind(left), RealKind(right));
+    if (a is null && b is null)
+      return IsNarrow(left) && IsNarrow(right) ? PbType.WideSingle : PbType.Double;
+    if (a is PbKind.Ext or PbKind.Bcd || b is PbKind.Ext or PbKind.Bcd)
+      return PbType.Ext;
+    return (a ?? b) == PbKind.Single && (b ?? a) == PbKind.Single ? PbType.WideSingle : PbType.Double;
+  }
+
   private static PbType WideOf(PbValue left, PbValue right) => IsNarrow(left.Type) && IsNarrow(right.Type) ? PbType.Long : PbType.Quad;
 
   /// <summary>The precision of a real computed from two numbers: <c>DOUBLE</c> when either is a <c>DOUBLE</c>, an <c>EXT</c> or a wide integer.</summary>
   private static PbType RealOf(PbValue left, PbValue right)
     => IsDoubleLike(left.Type) || IsDoubleLike(right.Type) ? PbType.Double : PbType.WideSingle;
 
-  private static bool IsDoubleLike(PbType type) => type.Kind is PbKind.Double or PbKind.Ext || (type.IsInteger && !IsNarrow(type));
+  private static bool IsDoubleLike(PbType type) => type.Kind is PbKind.Double or PbKind.Ext or PbKind.Bcd || (type.IsInteger && !IsNarrow(type));
 
   private PbValue Unary(PbUnary unary) {
     var operand = this.Expression(unary.Operand);
@@ -226,6 +270,10 @@ internal sealed partial class PbLowerer {
     if (binary.Operator is "=" or "<>" && this.RecordPlace(binary.Left) is { } left)
       return this.RecordComparison(binary, left);
     var (a, b) = (this.Expression(binary.Left), this.Expression(binary.Right));
+    // An integer literal that an INTEGER holds counts as one of two bytes in arithmetic, whatever its suffix,
+    // as PB-Compiler's binder counts it (Semantics/Binder.cs, EffectiveDivideWidth).
+    if (binary.Operator is "+" or "-" or "*" or "/")
+      (a, b) = (Small(binary.Left, a), Small(binary.Right, b));
     // The result of arithmetic is a value of the x87, which compares with a DWORD as a real does, signed
     if (Relation(binary.Operator) is not null) {
       if (b.Type.Kind == PbKind.Dword && Computed(binary.Left) && a.Type.IsInteger)
@@ -236,6 +284,11 @@ internal sealed partial class PbLowerer {
 
     return this.Operate(binary.Operator, a, b, binary.At);
   }
+
+  private static PbValue Small(PbExpr expression, PbValue value)
+    => expression is PbInteger { Value: >= short.MinValue and <= short.MaxValue } literal && value.Expr is IrConst && value.Type.IsInteger && value.Type.Shown is null
+      ? new(new IrConst(IrType.I16, literal.Value), PbType.Integer)
+      : value;
 
   /// <summary>Whether an expression is arithmetic: a negation, or <c>+</c>, <c>-</c>, <c>*</c>, <c>\</c>, <c>MOD</c> and the like.</summary>
   private static bool Computed(PbExpr expression) => expression switch {
@@ -263,19 +316,20 @@ internal sealed partial class PbLowerer {
       case "+" or "-" or "*": {
         var arithmetic = op switch { "+" => IrBinaryOp.Add, "-" => IrBinaryOp.Subtract, _ => IrBinaryOp.Multiply };
         if (left.Type.IsFloat || right.Type.IsFloat)
-          return new(new IrBinary(arithmetic, AsFloat(left).Expr, AsFloat(right).Expr), RealOf(left, right));
+          return new(new IrBinary(arithmetic, AsFloat(left).Expr, AsFloat(right).Expr), SumOf(left.Type, right.Type));
         var wide = WideOf(left, right);
         var (a, b) = (Widen(left, wide.Ir), Widen(right, wide.Ir));
         if (a is IrConst x && b is IrConst y) {
           var folded = op switch { "+" => x.Value + y.Value, "-" => x.Value - y.Value, _ => x.Value * y.Value };
-          return Folded(folded, Least(left.Type, right.Type));
+          var constant = Folded(folded, Least(left.Type, right.Type));
+          return constant with { Type = constant.Type with { Shown = ShownOf(left, right) } };
         }
 
-        return new(new IrBinary(arithmetic, a, b), wide);
+        return new(new IrBinary(arithmetic, a, b), wide with { Shown = ShownOf(left, right) });
       }
 
       case "/":
-        return new(new IrBinary(IrBinaryOp.Divide, AsFloat(left).Expr, AsFloat(right).Expr), RealOf(left, right));
+        return new(new IrBinary(IrBinaryOp.Divide, AsFloat(left).Expr, AsFloat(right).Expr), QuotientOf(left.Type, right.Type));
       case "^":
         return new(Intrinsic(IrIntrinsicOp.Pow, IrType.F64, AsFloat(left).Expr, AsFloat(right).Expr), RealOf(left, right));
       case "\\" or "MOD": {
@@ -429,6 +483,10 @@ internal sealed partial class PbLowerer {
     if (!value.Type.IsNumeric)
       throw this.Unresolved(at, $"type mismatch: a {value.Type} is assigned to a {target}");
 
+    if (target.Kind == PbKind.Fix)
+      return value.Type.Kind == PbKind.Fix ? value.Expr : this.FixOf(value);
+    value = Decoded(value, this);
+
     if (target.IsFloat) {
       if (value.Expr is IrConst constant && !value.Type.IsFloat)
         return new IrConst(target.Ir, IrOperators.Bits(target.Ir, constant.Value));
@@ -469,6 +527,8 @@ internal sealed partial class PbLowerer {
       return this.ErrorCode;
     if (this._helper && name.StartsWith("PLYG", StringComparison.OrdinalIgnoreCase))
       return this.HelperGlobal(name, suffix);
+    if (suffix.Length == 0 && this.Internal(name) is { } internalVariable)
+      return internalVariable;
 
     var key = this.KeyOf(scope, name, suffix);
     if (scope.Variables.TryGetValue(key, out var variable))
@@ -539,7 +599,7 @@ internal sealed partial class PbLowerer {
       return this.Builtin(name.Name, name.Suffix, [], name.At)!.Value;
 
     var variable = this.Variable(name.Name, name.Suffix, name.At);
-    return variable.Fields is null ? new(variable.Load(), variable.Type) : throw this.Unresolved(name.At, $"the record '{name.Name}' is no value here");
+    return variable.Fields is null ? this.Read(variable) : throw this.Unresolved(name.At, $"the record '{name.Name}' is no value here");
   }
 
   private bool SuffixMatches(PbSignature function, string suffix) => suffix.Length == 0 || PbType.OfSuffix(suffix) is { } type && type.Stored == function.Returns;
@@ -553,7 +613,7 @@ internal sealed partial class PbLowerer {
 
     if (this.ArrayOf(name.Name, name.Suffix) is { } array) {
       var place = this.Element(array, call.Arguments, call.At);
-      return place.Fields is null ? new(place.Load(), place.Type) : throw this.Unresolved(call.At, $"the record '{name.Name}(…)' is no value here");
+      return place.Fields is null ? this.Read(place) : throw this.Unresolved(call.At, $"the record '{name.Name}(…)' is no value here");
     }
 
     if (this.ProcedureOf(name.Name) is { } procedure) {

@@ -206,7 +206,7 @@ internal sealed partial class PbLowerer {
       case PbIncrement increment: {
         var place = this.Target(increment.Target);
         var amount = increment.Amount is { } written ? this.Expression(written) : new PbValue(new IrConst(IrType.I16, 1), PbType.Integer);
-        var value = this.Operate(increment.Decrement ? "-" : "+", new(place.Load(), place.Type), amount, at);
+        var value = this.Operate(increment.Decrement ? "-" : "+", this.Read(place), amount, at);
         this.Store(place, value, at, into);
         break;
       }
