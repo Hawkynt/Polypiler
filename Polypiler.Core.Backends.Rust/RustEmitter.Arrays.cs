@@ -388,7 +388,18 @@ public static partial class RustEmitter {
         index = new RsPath(name);
       }
 
-      var element = this.Element(this.ArrayTarget(load.Array, true), index, load.Type, true);
+      // An element of an array a list holds: the list's slot bound first, read in a statement of its own, so that
+      // no borrow of the list is held while the change holds it.
+      var listed = this.SharedListTarget(load.Array, statements);
+      var element = this.Element(listed ?? this.ArrayTarget(load.Array, true), index, load.Type, true);
+      if (listed is not null) {
+        var before = this.Temporary("old");
+        statements.Add(new RsLet(before, false, null, this.Element(this.ArrayTarget(load.Array), index, load.Type, false)));
+        var previous = new RsPath(before) { Type = load.Type };
+        statements.Add(new RsExpressionStatement(new RsAssign(element, "=", this.Stepped(previous, step))));
+        return new RsBlockExpression(new RsBlock(statements, statement ? null : step.Postfix ? previous : this.Stepped(previous, step))) { Type = load.Type };
+      }
+
       if (statement && load.Type.IsFloat) {
         statements.Add(new RsExpressionStatement(new RsAssign(element, step.Increment ? "+=" : "-=", Literal(new IrConst(load.Type, IrOperators.Bits(load.Type, 1.0))))));
         return new RsBlockExpression(new RsBlock(statements, null));

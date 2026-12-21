@@ -39,7 +39,11 @@ public static partial class RustEmitter {
     /// <summary>Whether statements change a collection variable: an operation that writes it, or a call that changes the parameter it is passed as.</summary>
     private bool ChangesCollection(IrBlock body, IrLocal local) {
       bool Names(IrExpr expression) => expression is IrLocalRef reference && reference.Local == local;
-      return IrTree.Nodes(body).Any(node => node is IrCollection operation && !IrCollections.Constructs(operation.Op) && IrCollections.Mutates(operation.Op) && Names(operation.Arguments[0])
+      // An array the list holds, written in place: an element stored or stepped.
+      bool Holds(IrExpr array) => array is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Names(list);
+      return ArrayOwnership.Statements(body).Any(statement => statement is IrStore store && Holds(store.Array))
+        || IrTree.Nodes(body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Holds(stepped.Array)
+        || node is IrCollection operation && !IrCollections.Constructs(operation.Op) && IrCollections.Mutates(operation.Op) && Names(operation.Arguments[0])
         || node is IrCall call && this._changedCollections.TryGetValue(call.Function, out var changed) && changed.Any(position => position < call.Arguments.Count && Names(call.Arguments[position])));
     }
 
