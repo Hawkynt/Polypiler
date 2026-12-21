@@ -540,7 +540,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return a instanceof d;", "instanceof on number and uint8[]")]
   [TestCase("return d < d;", "< on uint8[] and uint8[]")]
   [TestCase("return t ? d : a;", "?: on uint8[] and number")]
-  [TestCase("return f(...d);", "a spread argument")]
+  [TestCase("return f(...d);", "uint8 where boolean is expected")]
   [TestCase("return f(a);", "a call of f with 1 arguments for 5 parameters")]
   [TestCase("return g(a);", "a call of g")]
   [TestCase("return a(1);", "a call of a")]

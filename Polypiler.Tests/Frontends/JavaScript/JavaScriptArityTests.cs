@@ -85,7 +85,7 @@ public sealed class JavaScriptArityTests {
   [TestCase("function g(a) { return a; } export function f(n) { let k = 0; return g(n, k = 2); }", "a call of g with 2 arguments for 1 parameters")]
   [TestCase("class B { constructor(a) { this.a = a; } } export function f(n) { return new B(n, new B(n)).a; }", "a call with 2 arguments for 1 parameters")]
   [TestCase("class P { m() { return 1; } } export function f(n) { return new P().m(n, Math.random()); }", "a call with 2 arguments for 0 parameters")]
-  [TestCase("function g(a) { return a; } export function f(n) { const xs = [1]; return g(n, ...xs); }", "a spread argument")]
+  [TestCase("function g(a) { return a; } export function f(n) { const xs = [1]; return g(n, ...xs); }", "a call of g with 2 arguments for 1 parameters")]
   public void Effect_PastTheParameters_IsRefused(string source, string message) {
     var result = JavaScriptFrontend.Import("refused.mjs", source);
     Assert.That(result.Module, Is.Null);

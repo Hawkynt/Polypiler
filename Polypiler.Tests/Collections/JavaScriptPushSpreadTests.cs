@@ -69,8 +69,8 @@ public sealed class JavaScriptPushSpreadTests {
     Assert.That(Convert.ToString(GeneratedCSharp.Compile(text, false).Method(function).Invoke(null, []), System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(expected), text);
   }
 
-  /// <summary>Exception: a spread argument of another call, <c>apply</c> on another receiver and a spread of a string are refused by name.</summary>
-  [TestCase("function g(x) { return x; } export function f() { const a = [1]; return g(...a); }", "'a spread argument' is not supported yet")]
+  /// <summary>Exception: two spread arguments of another call (one spread last gives the parameters, #2507), <c>apply</c> on another receiver and a spread of a string are refused by name.</summary>
+  [TestCase("function g(x) { return x; } export function f() { const a = [1]; return g(...a, ...a); }", "'a spread argument' is not supported yet")]
   [TestCase("export function f() { const a = [1]; const b = [2]; a.push(3); a.push.apply(b, a); return a.length; }", "a call of a.push.apply")]
   [TestCase("export function f() { const a = [1]; a.push(2); a.push.apply(a[0], a); return a.length; }", "a call of a.push.apply")]
   [TestCase("class H { constructor() { this.p = []; this.q = []; } m() { this.p.push(1); this.p.push.apply(this.q, [2]); return this.p.length; } } export function f() { return new H().m(); }", "a call of this.p.push.apply")]
