@@ -110,6 +110,15 @@ public sealed class CipherKatRustTests {
   public void Api_WithoutARegistryOfObjects_IsRefused(string registry, string reason)
     => Assert.That(() => Api("pub trait Algorithm {\n    fn field_name(&self) -> Vec<u16>;\n}\n\n" + registry + "\n"), Throws.TypeOf<KatRustException>().With.Message.EqualTo(reason));
 
+  /// <summary>A registry that may hold null gives Options of its algorithms: the tests look among those that are not none (#2563).</summary>
+  [Test]
+  public void Api_OfARegistryOfOptions_LooksAmongTheAlgorithmsThatAreNotNone() {
+    var api = Api(Framework.Replace("pub fn algorithms() -> Vec<Rc<dyn Algorithm>> {", "pub fn algorithms() -> Vec<Option<Rc<dyn Algorithm>>> {", StringComparison.Ordinal) + "pub trait Instance {\n" + Plain + "\n}\n");
+    Assert.That((api.Registered, api.Optional), Is.EqualTo(("Rc<dyn Algorithm>", true)));
+    Assert.That(KatRustCrate.Source(api, []), Does.Contain("for algorithm in algorithms().into_iter().flatten() {"));
+    Assert.That(Api(Framework + "pub trait Instance {\n" + Plain + "\n}\n").Optional, Is.False);
+  }
+
   [TestCase("fn field_name(&self) -> &RefCell<Vec<u16>>;", true)]
   [TestCase("fn field_name(&self) -> Vec<u16>;", true)]
   [TestCase("fn field_name(&self) -> &[u16];", true)]

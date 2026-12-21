@@ -55,6 +55,9 @@ public sealed class KatRustApi {
   /// <summary>The element type of the registry, <c>Rc&lt;dyn Algorithm&gt;</c>.</summary>
   public string Registered { get; private set; } = "";
 
+  /// <summary>Whether the registry gives the algorithms as <c>Option</c>s, <c>Vec&lt;Option&lt;Rc&lt;dyn Algorithm&gt;&gt;&gt;</c>, of which the tests take those that are not none.</summary>
+  public bool Optional { get; private set; }
+
   /// <summary>The type of the name accessor of an algorithm.</summary>
   public string NameType { get; private set; } = "";
 
@@ -108,6 +111,12 @@ public sealed class KatRustApi {
       throw new KatRustException("the translation has no registry the tests can reach, a pub fn algorithms()");
 
     var element = Generic(registry.Value.Function.Returns ?? "", "Vec");
+    // A registry whose list may hold null holds Options of the objects, the ones that are not none registered (#2563).
+    if (element is not null && Generic(element, "Option") is { } held && ObjectType(held) is not null) {
+      element = held;
+      api.Optional = true;
+    }
+
     var algorithm = element is null ? null : ObjectType(element);
     if (element is null || algorithm is null)
       throw new KatRustException($"the registry algorithms() gives {registry.Value.Function.Returns ?? "nothing"}, not a Vec of objects");
@@ -340,7 +349,7 @@ public static partial class KatRustCrate {
     var found = new RsIf(new RsBinary(name, "==", new RsPath("wanted")), new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath("algorithm")))], null), null);
     return new RsFunction("registered", "", [new RsParameter("name", "&str")], api.Registered, new RsBlock([
       new RsLet("wanted", false, null, wanted),
-      new RsExpressionStatement(new RsFor(null, "algorithm", new RsCall(new RsPath("algorithms"), []), new RsBlock([new RsExpressionStatement(found)], null))),
+      new RsExpressionStatement(new RsFor(null, "algorithm", api.Optional ? new RsMethodCall(new RsMethodCall(new RsCall(new RsPath("algorithms"), []), "into_iter", []), "flatten", []) : new RsCall(new RsPath("algorithms"), []), new RsBlock([new RsExpressionStatement(found)], null))),
       new RsExpressionStatement(new RsMacro("panic", [new RsString("the translation registers no algorithm named '{name}'")]))
     ], null));
   }
