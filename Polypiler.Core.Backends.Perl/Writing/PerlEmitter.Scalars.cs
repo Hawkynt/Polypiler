@@ -169,6 +169,25 @@ public static partial class PerlEmitter {
       if (type.IsBigInt)
         return this.EmitBigBinary(binary.Op, left, right);
 
+      // An operand whose own operators read their values as unsigned or as floats is computed before the
+      // use integer of this operation, which would make them signed and integral.
+      if (!this._integerFunction && ((!IsPlain(left) && ReadsUnsignedOrFloat(binary.Left)) || (!IsPlain(right) && ReadsUnsignedOrFloat(binary.Right))))
+        return BindBinary(left, right, this.EmitIntegerBinary(binary, type, "$_l", "$_r"));
+      return this.EmitIntegerBinary(binary, type, left, right);
+    }
+
+    /// <summary>
+    /// Whether an expression holds an operator that <c>use integer</c> would change: one on floats or
+    /// BigInts, or a comparison, a division or a shift to the right of unsigned 64-bit integers.
+    /// </summary>
+    private static bool ReadsUnsignedOrFloat(IrExpr expression)
+      => IrTree.Nodes(expression).Any(node => node.Type.IsFloat || node.Type.IsBigInt
+        || node is IrBinary {
+          Op: IrBinaryOp.Less or IrBinaryOp.LessOrEqual or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual
+            or IrBinaryOp.Divide or IrBinaryOp.Remainder or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical
+        } unsigned && unsigned.Left.Type.Representation == IrType.U64);
+
+    private string EmitIntegerBinary(IrBinary binary, IrType type, string left, string right) {
       if (binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply) {
         var tok = binary.Op == IrBinaryOp.Add ? "+" : binary.Op == IrBinaryOp.Subtract ? "-" : "*";
         var plain = $"({left} {tok} {right})";

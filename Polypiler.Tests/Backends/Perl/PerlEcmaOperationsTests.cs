@@ -699,6 +699,37 @@ public sealed class PerlEcmaOperationsTests {
       """);
   }
 
+  /// <summary>
+  /// The operands of an integer operation are computed before its <c>use integer</c>: a comparison of
+  /// unsigned 64-bit integers, a shift of one to the right and a comparison of floats read their values
+  /// as they are, not as signed integers.
+  /// </summary>
+  [Test]
+  public void IntegerOperations_ComputeUnsignedAndFloatOperandsOutsideUseInteger() {
+    var a = L("a", IrType.U64);
+    var b = L("b", IrType.U64);
+    var x = L("x", IrType.F64);
+    var y = L("y", IrType.F64);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Mixed", [
+      Function("carry", IrType.U64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a),
+        new IrConditional(Bin(IrBinaryOp.Less, R(b), R(a)), C(IrType.U64, 1), C(IrType.U64, 0))))),
+      Function("high", IrType.U64, [a, b], new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.ShiftRight, R(a), I(32)), R(b)))),
+      Function("count", IrType.I32, [x, y, n], new IrReturn(Bin(IrBinaryOp.Add, R(n),
+        new IrConditional(Bin(IrBinaryOp.Less, R(x), R(y)), I(1), I(0)))))
+    ]);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("my ($_l, $_r) = ("));
+    RunPerl(source, "Mixed", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      is(Mixed::carry(18446744073709551614, 1), '18446744073709551615', 'an unsigned comparison beyond 2^63');
+      is(Mixed::carry(1, 18446744073709551614), '1', 'and the other way');
+      is(Mixed::high(18446744073709551615, 1), '4294967296', 'an unsigned shift to the right beyond 2^63');
+      is(Mixed::count(1.2, 1.7, 1), '2', 'a comparison of floats in the same integer');
+      is(Mixed::count(1.7, 1.2, 1), '1', 'and the other way');
+      """);
+  }
+
   private static void RunPerl(string moduleSource, string packageName, string driverBody) {
     if (!File.Exists("/usr/bin/perl"))
       return;
