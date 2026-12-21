@@ -87,9 +87,10 @@ public sealed class CipherKatPythonTests {
     Assert.That(result.Failures, Is.EqualTo(new[] {
       "XorSum-0 #7: the translation of XorSumInstance has no setter of 'size'",
       "XorSum-0 #8: the number 1.5 is given where the translation takes an integer",
-      "XorSum-0 #9: a recorded value of the kind 'symbol' cannot be given to the translation"
+      "XorSum-0 #9: a recorded value of the kind 'symbol' cannot be given to the translation",
+      "XorSum-0 #11: the translation registers no algorithm named 'Nope'"
     }));
-    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, 7)));
+    Assert.That((result.Stage, result.Passed), Is.EqualTo((KatStage.Ran, 9)));
   }
 
   [Test]
@@ -118,6 +119,7 @@ public sealed class CipherKatPythonTests {
   [TestCase("hash/sha3.js", 15)]
   [TestCase("block/rijndael.js", 9)]
   [TestCase("compression/lzf.js", 11)]
+  [TestCase("modes/cbc.js", 2)]
   [RequiresToolchain(PythonCommands.Toolchain)]
   public void CorpusFile_PassesEveryVector(string file, int checkable) {
     var root = PrototypeFixture.RepositoryRoot;

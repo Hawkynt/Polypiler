@@ -23,17 +23,17 @@ writes one module, `<module in snake_case>.py`, and the manifest beside it.
 | `Library/` | `PythonLibrary`: which integer operations legalization binds from the IR's helper library |
 | `Helpers/` | `PythonHelpers` and its parts by area (objects, strings, collections, views, pointers, number text): the operations Python has no expression for and the classes that represent what Python has no type for (listed in [backends](BACKENDS.md#helpers-that-stay-with-a-backend)) |
 | `Writing/` | the writer: module, functions and names; expressions; statements; switches and counted loops; objects (classes, structs, interfaces); exceptions; functions and closures; values (strings, enums, optional values, collections); sequences; views and pointers; number text |
-| `Passes/` | `PythonTargetPasses`: O0501, which removes a helper and an `import` nothing names |
+| `Passes/` | `PythonTargetPasses`: O0502, which drops the conversions and masks a wider mask makes redundant, then O0501, which removes a helper and an `import` nothing names |
 
 ## Pipeline
 
 ```mermaid
 flowchart LR
-  IR["Optimized IR"] --> Legalize["Legalize: portable float<br/>implementations, integer helpers<br/>of the library"]
+  IR["Optimized IR"] --> Legalize["Legalize: operator wrappers inlined,<br/>portable float implementations,<br/>integer helpers of the library"]
   Legalize --> Check{"Check: types, operations,<br/>control, names"}
   Check -->|"refused"| Diagnose["PLY1850 / PLY1851 /<br/>PLY1858 / PLY1874"]
   Check -->|"accepted"| Build["Writer: Python tree"]
-  Build --> Passes["O0501"]
+  Build --> Passes["O0502, O0501"]
   Passes --> Print["PythonPrinter"]
   Print --> File["module.py"]
 ```

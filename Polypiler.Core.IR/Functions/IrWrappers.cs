@@ -1,33 +1,33 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Polypiler.Core.IR;
-
-namespace Polypiler.Core.Backends.Perl;
+namespace Polypiler.Core.IR;
 
 /// <summary>
 /// The functions of a module that only wrap operators - <c>return (a + b) &gt;&gt;&gt; 0;</c> - and their
-/// calls replaced by the operators themselves, as a call of a perl sub costs more than the operators
-/// and hides the expression it stands in from the emitter (a product of 64-bit words masked to 64
-/// bits). A wrapper returns one expression of its parameters, each read once and in their order,
+/// calls replaced by the operators themselves, as the call of a sub of perl or a function of Python
+/// costs more than the operators and hides the expression it stands in from the emitter (a product of
+/// 64-bit words masked to 64 bits). A wrapper returns one expression of its parameters, each read once and in their order,
 /// built only of constants and of operators that cannot trap: the wrapping arithmetic, the bitwise
 /// operators and the shifts of integers, the wrapping conversions between them, and the bitwise
 /// operators, the sum, the difference and the product of the arbitrary-precision integer. Its
 /// arguments are then evaluated as the call evaluates them, once each and in the same order; the
-/// emitter writes the operators for the function they now stand in, under its <c>use integer</c> or
-/// without.
+/// emitter writes the operators for the function they now stand in (in Perl under its <c>use integer</c>
+/// or without).
 /// </summary>
-internal sealed class PerlWrappers {
+public sealed class IrWrappers {
 
   private readonly Dictionary<string, IrFunction> _wrappers;
 
-  private PerlWrappers(Dictionary<string, IrFunction> wrappers) => this._wrappers = wrappers;
+  private IrWrappers(Dictionary<string, IrFunction> wrappers) => this._wrappers = wrappers;
 
   /// <summary>The wrappers among the functions of a module.</summary>
   /// <param name="module">The module.</param>
   /// <returns>The wrappers by name.</returns>
-  public static PerlWrappers Of(IrModule module)
-    => new(module.Functions.Where(IsWrapper).ToDictionary(function => function.Name, StringComparer.Ordinal));
+  public static IrWrappers Of(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    return new(module.Functions.Where(IsWrapper).ToDictionary(function => function.Name, StringComparer.Ordinal));
+  }
 
   /// <summary>A call of a wrapper as the wrapper's expression of the call's arguments; <see langword="null"/> for any other expression.</summary>
   /// <param name="expression">An expression whose operands are rewritten already.</param>
