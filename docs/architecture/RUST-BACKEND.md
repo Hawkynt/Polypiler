@@ -118,7 +118,7 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | a class (#462) | `#[derive(Default)] pub struct Name { count: Cell<i32>, name: RefCell<Vec<u16>>, items: RefCell<Vec<T>>, next: RefCell<Option<Rc<Other>>> }` - a value in a `Cell`, anything else in a `RefCell` - and its objects `Rc<Name>`; see [Objects](#objects) |
 | a single-owner class (#1393) | `#[derive(Default)] pub struct Xorshift32 { state: u32 }` - a value as itself, an array a `Vec<T>`, a field nothing reads left out - `pub fn new(seed: u32) -> Self { let mut this = Self::default(); this.init(seed); this }`, methods with `&self`, or `&mut self` where they write the object; parameters `&Name`/`&mut Name`, arguments `&x`/`&mut x`, a result the local moved out; see [Objects](#objects) |
 | `new T(..)`, a constructor | `Name::new(..) -> Rc<Self>`: `Rc::new(Self::default())` (`Rc::new(Self)` without fields), then the constructor's body, `init`, on it |
-| a method, a property accessor | a method of the `impl`: `&self`, or `self: &Rc<Self>` where it passes the object on; called `o.next()` |
+| a method, a property accessor | a method of the `impl`: `&self`, or `self: &Rc<Self>` where it passes the object on - a closure that captures the object owns `Rc::clone(self)`; called `o.next()` |
 | a field of an object | `o.count.get()`, `o.count.set(v)`; `o.name.borrow().clone()`; `*o.next.borrow_mut() = v` after the value is bound; an array field `o.items.borrow()[i]`, `o.items.borrow_mut()[i] = v` (index and value bound first) |
 | a variable that names a field's array, `var s = this._s;` | the field's cell borrowed for as long as the variable lives, `let mut s = self.s.borrow_mut();` where the function writes through it, `self.s.borrow()` where it only reads; indexed, measured and iterated through the guard, passed on as `&mut s[..]`; only where nothing in the function touches the field after it - no other read or write, no call that may reach the field (a fixed point over the calls), no other array given to the variable - since a second borrow would panic where .NET runs on |
 | a reference that may be null | `Option<Rc<Name>>` where the nullness analysis cannot rule null out; a member through it `ply_non_null(&o)`, which panics with `NullReference` |
@@ -149,7 +149,7 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | `PointerLoad`, `PointerStore` | `data[p as usize]`, or `data[ply_pointer(p, 1, data.len(), true).start]` where an empty region is the null pointer (`NullReference`); a wider number over bytes `u32::from_le_bytes(d[ply_pointer(p, 4, d.len(), true)].try_into().expect("4 bytes"))`, stored by `copy_from_slice(&value.to_le_bytes())` after the place is bound - the lowest byte first on every host, as the IR has it; an element of the same width `to_bits`, `from_bits`, `as`; through the address of a local the local, `d = f64::from_bits(…)` |
 | `Reinterpret` (`MemoryMarshal.Cast`, `AsBytes`) only read | a copy taken where it is made, as the IR allows: `&ply_overlay_u8_u32(source)`, built from `chunks_exact` and `from_le_bytes`, or `to_le_bytes` per element; only of memory the function never writes |
 | `Reinterpret` written | `PLY1567` unless `allowUnsafe`; then, as bytes only, `ply_rs_overlay_bytes_mut_<t>(&mut a)`, the one unsafe block ([Unsafe code](#unsafe-code)) |
-| a function type `fn(A, B) -> R` | `Rc<dyn Fn(A, B) -> R>`; `Option<Rc<dyn Fn(A, B) -> R>>` for a signature the module writes `null` of or makes an array of; see [Function values](#function-values) |
+| a function type `fn(A, B) -> R` | `Rc<dyn Fn(A, B) -> R>`; `Option<Rc<dyn Fn(A, B) -> R>>` for a signature the module writes `null` of, makes an array of or holds in a field (`None` until the constructor sets it); an array a function value takes or gives is a `Vec<T>` of its own, a copy where it is given, which no function value writes; a list the shared `Rc<RefCell<Vec<T>>>`; see [Function values](#function-values) |
 | a lambda | `Rc::new(move \|a: A, b: B\| body)`, what it captures bound first in a block around it (`{ let f = Rc::clone(&f); move \|v: i32\| f(v) }`), `move` only where it captures |
 | a local function that captures nothing but such functions | a `fn` at the start of the function's body, called by its name, recursion included; `Rc::new(f)` where it is a value |
 | a variable a closure captures and someone assigns after its declaration | `let c = Rc::new(Cell::new(0i32));`, read `c.get()`, written `c.set(v)`, the closure's own `Rc::clone(&c)` |
@@ -586,8 +586,9 @@ is no value, an array that may be null and is written (`an array that may be nul
 is a borrowed result, a collection in the order of insertion (JavaScript's `Map` and `Set`), a map or a set of
 objects or with floating-point keys, a collection changed in a loop over it, a collection only variables hold
 held by two of them or passed on where no variable holds it, an array a shared list holds written in place, a variable that names a field's array where the function touches the field otherwise while it
-lives or gives the array away whole, a function value that takes or gives more than values and other function values, two function values
-compared with each other, a closure that captures the object of a method, an array it captures that is
+lives or gives the array away whole, a function value that takes or gives more than values, other function values, arrays and shared lists,
+one that writes the array it is given, two function values
+compared with each other, an array a closure captures that is
 written, or a variable other than a value that is assigned, collections (`Collection`), `using`, a global
 array without a first value of a known length or used as a whole (passed on, iterated as a slice) unless it is a
 table nothing writes, a global function value without a first value, a module initializer that lets an exception out, a record with a floating-point field,

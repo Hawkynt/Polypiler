@@ -57,4 +57,18 @@ public sealed class NullableCollectionEmitTests {
     Assert.That(text, Does.Contain("    tag_size: Cell<i32>,\n    aad: RefCell<Vec<f64>>,\n    _aad: RefCell<Option<Rc<RefCell<Vec<f64>>>>>,\n    tag_size_holder: Cell<i32>,"));
   }
 
+
+  /// <summary>The public reader of a module's list that may be null (#2467): the copy of its elements in an <c>Option</c>.</summary>
+  [Test]
+  public void AGlobalListThatMayBeNull_IsReadAsTheOptionOfACopy() {
+    const string global = """
+      /** @type {number[]|null} */
+      let table = null;
+      /** @returns {number} */
+      export function f() { if (table === null) table = [1, 2]; table.push(3); return table.length; }
+      """;
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("table.mjs", global).Module!)),
+      Does.Contain("pub fn table() -> Option<Vec<i32>> {\n    TABLE.with(|table| table.borrow().as_ref().map(|list| list.borrow().clone()))\n}"));
+  }
+
 }

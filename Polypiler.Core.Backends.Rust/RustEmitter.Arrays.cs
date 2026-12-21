@@ -195,6 +195,9 @@ public static partial class RustEmitter {
           return this.Expression(array);
         case IrCall call:
           return new RsMethodCall(this.Expression(call), "to_vec", []) { Type = array.Type };
+        case IrInvoke:
+          // A function value gives a vector of its own.
+          return this.Expression(array);
         case IrConditional choice:
           return this.Choice(choice, branch => this.Vector(branch, move));
         default:

@@ -59,6 +59,9 @@ public static partial class RustEmitter {
           return new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow", []), borrowed ? "as_deref" : "clone", []) { Type = value.Type };
         case IrCollection { Op: IrCollectionOp.ListGet } when !borrowed:
           return this.Expression(value);
+        case IrCollection { Op: IrCollectionOp.ListGet } element:
+          // The slot of a list whose arrays may be null, borrowed where it stands: rows[i].as_deref().
+          return new RsMethodCall(this.Receiver(this.ListSlot(element, false)), "as_deref", []) { Type = value.Type };
         default:
           return this.Refuse("a borrow of an array that may be null and is made in place");
       }

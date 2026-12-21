@@ -62,6 +62,10 @@ public static partial class RustEmitter {
       var self = function.Parameters[0];
       bool Self(IrExpr? value) => value is IrLocalRef reference && reference.Local == self;
       var nodes = ArrayOwnership.Statements(function.Body).SelectMany(statement => IrTree.Expressions(statement)).SelectMany(IrTree.Nodes).ToList();
+      // A closure that captures the object holds an Rc of its own.
+      if (nodes.Any(node => node is IrLambda lambda && lambda.Captures.Contains(self)))
+        return true;
+
       var uses = nodes.Count(Self);
       var plain = nodes.Count(node => node is IrFieldLoad load && Self(load.Target)
         || node is IrCall { Arguments: [var receiver, ..] } call && Self(receiver) && this._free.ContainsKey(call.Function) && !this._rcFree.Contains(call.Function)

@@ -123,6 +123,10 @@ public static partial class RustEmitter {
 
       var self = function.Parameters[0];
       var nodes = ArrayOwnership.Statements(function.Body).SelectMany(statement => IrTree.Expressions(statement)).SelectMany(IrTree.Nodes).ToList();
+      // A closure that captures the object holds an Rc of its own.
+      if (nodes.Any(node => node is IrLambda lambda && lambda.Captures.Contains(self)))
+        return true;
+
       var uses = nodes.Count(node => node is IrLocalRef reference && reference.Local == self);
       var plain = nodes.Count(node => node is IrFieldLoad { Target: IrLocalRef target } && target.Local == self
         || node is IrCall { Arguments: [IrLocalRef receiver, ..] } call && receiver.Local == self && this._members.TryGetValue(call.Function, out var member)
@@ -184,9 +188,10 @@ public static partial class RustEmitter {
       switch (value) {
         case IrNull:
           return (new RsPath("None") { Type = value.Type }, Held.Null);
-        case IrLocalRef reference when this.CurrentMember is { Kind: MemberKind.Instance } && this._function.Parameters[0] == reference.Local && !this.IsKept(reference.Local):
+        case IrLocalRef reference when this.CurrentMember is { Kind: MemberKind.Instance } && this._function.Parameters[0] == reference.Local && !this.IsKept(reference.Local) && !this._owned.Contains(reference.Local):
           return (new RsPath("self") { Type = value.Type }, this._sharedSelf.Contains(this._function.Name) ? Held.Reference : Held.Self);
-        case IrLocalRef reference when this._free.ContainsKey(this._function.Name) && this._function.Parameters[0] == reference.Local:
+        // The object a closure captured is the Rc the closure owns, a place of its own.
+        case IrLocalRef reference when this._free.ContainsKey(this._function.Name) && this._function.Parameters[0] == reference.Local && !this._owned.Contains(reference.Local):
           return (new RsPath(this._locals[reference.Local]) { Type = value.Type }, this._rcFree.Contains(this._function.Name) ? Held.Reference : Held.Borrowed);
         case IrCast cast:
           return this.Conversion(cast.Value, cast.Type, true);
@@ -430,6 +435,7 @@ public static partial class RustEmitter {
         { IsArray: true } when this._arrayNulls.MayBeNull(field) => $"RefCell<Option<Vec<{this.ElementType(field.Type)}>>>",
         { IsArray: true } => $"RefCell<Vec<{this.ElementType(field.Type)}>>",
         _ when this.IsSharedCollection(field.Type) => $"RefCell<{this.SharedCollectionType(field.Type)}>",
+        { IsFunction: true } => $"RefCell<{this.FunctionType(field.Type)}>",
         _ => $"RefCell<{((RsPath)this.Refuse($"a field of the type {field.Type}")).Name}>"
       };
     }
@@ -465,6 +471,7 @@ public static partial class RustEmitter {
         : store.Field.Type.IsArray && this._arrayNulls.MayBeNull(store.Field) ? this.NullableArray(store.Value, false)
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)
         : store.Field.Type.IsCollection ? this.CollectionValue(store.Value)
+        : store.Field.Type.IsFunction ? this.FunctionValue(store.Value)
         : this._stringNulls.MayBeNull(store.Field) ? this.NullableStringValue(store.Value)
         : this.StringValue(store.Value);
       if (IrTree.Nodes(store.Value).Any(node => node is IrFieldLoad or IrCall)) {

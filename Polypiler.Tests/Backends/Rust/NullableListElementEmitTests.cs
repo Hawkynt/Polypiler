@@ -21,6 +21,10 @@ public sealed class NullableListElementEmitTests {
       for (let i = 0; i < n; ++i) s += rows[i][1];
       return s;
     }
+    /** @param {number[]} a @returns {number} */
+    function first(a) { return a === null ? -1 : a[0]; }
+    /** @param {number} n @returns {number} */
+    export function k(n) { const rows = new Array(2); rows[0] = [n]; return first(rows[0]) + first(rows[1]); }
     /** @returns {number} */
     export function h() { const rows = new Array(2); rows[1] = [4]; return rows[0] == null ? -1 : rows[0].length; }
     """;
@@ -37,6 +41,10 @@ public sealed class NullableListElementEmitTests {
   [Test]
   public void AnArrayOfTheList_WrittenInPlace_BindsTheIndexFirst()
     => Assert.That(Emitted(), Does.Contain("let at = ply_list_index(0, rows.len());\n    ply_non_null_mut(&mut rows[at])[1] = 7.0;"));
+
+  [Test]
+  public void AnArrayOfTheList_WhereAParameterThatMayBeNullTakesIt_IsItsSlotBorrowed()
+    => Assert.That(Emitted(), Does.Contain("first(rows[ply_list_index(0, rows.len())].as_deref())"));
 
   [Test]
   public void AnArrayOfTheList_TestedForNull_IsItsSlot()

@@ -302,11 +302,15 @@ public static partial class RustEmitter {
           return Call("pop");
         case IrCollectionOp.ListClear or IrCollectionOp.MapClear or IrCollectionOp.SetClear:
           return Call("clear");
-        case IrCollectionOp.ListContains when element.IsFloat:
+        case IrCollectionOp.ListIncludesSameValueZero when element.IsObject && (this.IsPlain(element) || element.ClassType is { IsRecord: true }):
+          // JavaScript's includes finds an object by its identity, which a value of a struct or a record has none of.
+          return this.Refuse("the identity of a value object a list searches for");
+        // JavaScript's includes is SameValueZero, the equality .NET's Contains has: a NaN finds a NaN, -0 finds 0, an object itself.
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero when element.IsFloat:
           return new RsMethodCall(new RsMethodCall(place, "iter", []), "any", [this.SameValue(element, arguments[1])]) { Type = IrType.Bool };
-        case IrCollectionOp.ListContains when element.IsObject && !this.IsPlain(element):
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero when element.IsObject && !this.IsPlain(element):
           return new RsMethodCall(new RsMethodCall(place, "iter", []), "any", [this.SameObjectAs(element, collection.Type, arguments[1])]) { Type = IrType.Bool };
-        case IrCollectionOp.ListContains:
+        case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero:
           return Call("contains", this.Key(arguments[1]));
         case IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict: {
           // JavaScript's indexOf compares with ==, Rust's == of a float: a NaN is not found, -0 is 0.
