@@ -177,6 +177,9 @@ internal sealed partial class KotlinLowerer {
         ? new IrNew(IrType.Object(exception), IrExceptionClass.Constructor(exception, 0), [])
         : this.NewException(exception, this.Text(this.Expression(arguments[0], IrType.String), arguments[0]));
 
+    if (this.ArrayCall(name, call, expected) is { } array)
+      return array;
+
     if (_arrayFactories.TryGetValue(name, out var element)) {
       var values = arguments.Select(argument => this.Coerce(this.Expression(argument, element), element, argument)).ToList();
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values);
@@ -192,43 +195,6 @@ internal sealed partial class KotlinLowerer {
       return this.Method(through, call with { Callee = through }, expected);
 
     throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' is not declared");
-  }
-
-  /// <summary>
-  /// <c>IntArray(n) { i -&gt; value }</c>: a new array, then a loop that stores every element's value
-  /// in index order, before the statement the array is used in; the array is a temporary.
-  /// </summary>
-  private IrExpr Filled(IrType arrayType, IrExpr length, KLambda initializer) {
-    if (initializer.Parameters.Count > 1)
-      throw Refuse(KotlinFrontend.Function, initializer, "the initializer of an array takes one parameter, the index");
-
-    var array = this.NewLocal("array", arrayType);
-    this._pending.Add(new IrDeclare(array, new IrNewArray(arrayType, length)));
-    var index = this.NewLocal("index", IrType.I32);
-    this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
-    var statements = this.Scoped(() => {
-      // The local may be named apart from another initializer's: the scope takes the Kotlin name.
-      var name = initializer.Parameters.Count == 1 ? initializer.Parameters[0].Name : "it";
-      var parameter = this.NewLocal(name, IrType.I32);
-      this.Scope.Add(name, new Variable(parameter, false));
-      var body = new List<IrStmt> { new IrDeclare(parameter, new IrLocalRef(index)) };
-      var saved = this._pending.ToList();
-      this._pending.Clear();
-      foreach (var statement in initializer.Body.Take(initializer.Body.Count - 1))
-        this.Statement(statement, body);
-
-      if (initializer.Body.LastOrDefault() is not KExpressionStatement { Expression: var last })
-        throw Refuse(KotlinFrontend.Function, initializer, "the initializer of an array ends with the element's value");
-
-      var value = this.Coerce(this.Expression(last, arrayType.Element), arrayType.Element!, last);
-      this.Flush(body);
-      body.Add(new IrStore(new IrLocalRef(array), new IrLocalRef(index), value));
-      this._pending.AddRange(saved);
-      return body;
-    });
-    this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(new IrLocalRef(array))), new IrBlock(statements),
-      new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
-    return new IrLocalRef(array);
   }
 
   /// <summary>

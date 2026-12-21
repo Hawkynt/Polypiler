@@ -182,7 +182,7 @@ internal sealed partial class KotlinLowerer {
         : IrType.Array(element);
 
     if (name == "Array" && type.Arguments is [{ } argument])
-      return IrType.Array(this.TypeOf(argument));
+      return this.Arrayed(this.TypeOf(argument), type);
 
     if (this.TypeNamed(type.Name) is { } container) {
       if (container.Class is null)
