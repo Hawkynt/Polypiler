@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Analysis;
+using Polypiler.Core.Analysis.FloatDomain;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
 using Polypiler.Core.IR;
 
@@ -54,6 +56,8 @@ public static partial class PowerBasicEmitter {
       this._out = [];
       this._result = null;
       this._parameters.Clear();
+      this._floats = null;
+      this._point = null;
       this.BeginRegions();
     }
 
@@ -116,6 +120,7 @@ public static partial class PowerBasicEmitter {
     /// </summary>
     private IEnumerable<PbProcedure> Function(IrFunction function, bool callsInit) {
       this.BeginFunction(function.Name, []);
+      this._floats = new FloatDomainAnalysis(function);
       var guarded = this._bodies.TryGetValue(function.Name, out var inner);
       this._procedure = guarded ? inner! : this._functions[function.Name];
       // A function that returns an array is a SUB that fills one more parameter, the caller's array.
@@ -153,9 +158,10 @@ public static partial class PowerBasicEmitter {
       this.Into(body, () => this.Block(function.Body, true));
       if (guarded)
         body = this.Handled(body);
-      // PB-Compiler (0d73acbe) reaches an array parameter through the block that first names it: an
-      // element written or read in two branches finds no array in the second. UBOUND in the entry block
-      // names every array parameter where each later use sees it.
+      // PB-Compiler 0d73acbe reached an array parameter through the block that first named it: an
+      // element written or read in two branches found no array in the second. UBOUND in the entry block
+      // names every array parameter where each later use sees it. The pin 8e2e3064 reads such arrays
+      // in IF, SELECT CASE and loop branches without it; the touch stays for older builds.
       var arrays = parameters.Where(parameter => parameter.IsArray).ToList();
       var touches = new List<PbStatement>();
       if (arrays.Count > 0) {
@@ -236,8 +242,12 @@ public static partial class PowerBasicEmitter {
       : IrTree.Blocks(statement).SelectMany(Flattened).Prepend(statement);
 
     private void Block(IrBlock block, bool last) {
-      for (var index = 0; index < block.Statements.Count; ++index)
+      for (var index = 0; index < block.Statements.Count; ++index) {
+        this._point = new(block, index);
         this.Statement(block.Statements[index], last && index == block.Statements.Count - 1);
+      }
+
+      this._point = null;
     }
 
     private void Statement(IrStmt statement, bool last) {
@@ -458,6 +468,7 @@ public static partial class PowerBasicEmitter {
       var branches = new List<PbIfBranch> { new(this.Expression(conditional.Condition), this.Statements(conditional.Then)) };
       var otherwise = conditional.Else;
       while (otherwise is { Statements: [IrIf next] }) {
+        this._point = new(otherwise, 0);
         var (statements, condition) = this.Isolated(next.Condition);
         if (statements.Count > 0)
           break;
@@ -477,6 +488,8 @@ public static partial class PowerBasicEmitter {
     /// </summary>
     private void Loop(IrExpr condition, bool pretest, IrBlock body, IrBlock? step) {
       var frame = new Frame(true) { TryDepth = this._tries.Count };
+      // The condition runs at the loop's head, which is no point of a block: the facts before the loop miss what its body changes.
+      this._point = null;
       var (testStatements, test) = this.Isolated(condition);
       this._frames.Push(frame);
       var pass = this.Statements(body);

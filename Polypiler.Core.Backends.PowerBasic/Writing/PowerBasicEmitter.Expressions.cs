@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Polypiler.Core.Analysis;
+using Polypiler.Core.Analysis.Dataflow;
+using Polypiler.Core.Analysis.FloatDomain;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
 using Polypiler.Core.IR;
 
@@ -414,7 +417,7 @@ public static partial class PowerBasicEmitter {
     private PbExpression FloatArithmetic(IrBinary binary, PbExpression left, PbExpression right) {
       var symbol = binary.Op == IrBinaryOp.Divide ? "/" : Arithmetic(binary.Op)!;
       var scaling = symbol == "/" && PowerOfTwo(binary.Right) || symbol == "*" && (PowerOfTwo(binary.Left) || PowerOfTwo(binary.Right));
-      if (binary.Left.Type.Kind != IrTypeKind.F64 || scaling)
+      if (binary.Left.Type.Kind != IrTypeKind.F64 || scaling || this.Exact(binary))
         return new PbBinary(left, symbol, right);
 
       return this.CallHelper(symbol switch {
@@ -424,6 +427,49 @@ public static partial class PowerBasicEmitter {
         _ => PowerBasicHelpers.DivideDouble
       }, left, right);
     }
+
+    /// <summary>The floating-point facts of the function being written, or <see langword="null"/> outside one.</summary>
+    private FloatDomainAnalysis? _floats;
+
+    /// <summary>The point of the statement being written, or <see langword="null"/> where no point says what holds: a loop's head, the module's initializer.</summary>
+    private ProgramPoint? _point;
+
+    /// <summary>The largest integer every smaller one of which a double holds exactly, 2^53.</summary>
+    private const double ExactIntegers = 9007199254740992.0;
+
+    /// <summary>
+    /// Whether a sum, difference or product of doubles is exact, so that neither the x87's rounding nor
+    /// the store's changes it and the operator gives IEEE 754's result: both operands are proven finite
+    /// integers, each within 2^52 for a sum or a difference, their magnitudes' product within 2^53 for a
+    /// product. A quotient is never proven exact. The facts are those before the statement, so an operand
+    /// is taken only where nothing of the statement writes what it reads.
+    /// </summary>
+    private bool Exact(IrBinary binary) {
+      if (this._floats is not { } floats || this._point is not { } point || binary.Op is not (IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply))
+        return false;
+
+      var statement = point.Block.Statements[point.Index];
+      var written = IrTree.Expressions(statement).SelectMany(TreeDataflow<FloatFact>.Writes).ToHashSet();
+      if (IrTree.Nodes(binary).OfType<IrLocalRef>().Any(reference => written.Contains(reference.Local)))
+        return false;
+
+      double left, right;
+      try {
+        if (Magnitude(floats.At(binary.Left, point)) is not { } l || Magnitude(floats.At(binary.Right, point)) is not { } r)
+          return false;
+        (left, right) = (l, r);
+      } catch (ArgumentException) {
+        return false;
+      } catch (FactUnavailableException) {
+        return false;
+      }
+
+      return binary.Op == IrBinaryOp.Multiply ? left * right <= ExactIntegers : left <= ExactIntegers / 2 && right <= ExactIntegers / 2;
+    }
+
+    /// <summary>The largest magnitude of a value proven a finite integer within a bounded interval; otherwise <see langword="null"/>.</summary>
+    private static double? Magnitude(FloatFact fact)
+      => fact is { IsFinite: true, Integral: true, Min: { } min, Max: { } max } && fact.HasNumbers ? Math.Max(Math.Abs(min), Math.Abs(max)) : null;
 
     /// <summary>Whether an operand is a <c>DOUBLE</c> constant that is a normal power of two, positive or negative.</summary>
     private static bool PowerOfTwo(IrExpr value) => value is IrConst { Type.Kind: IrTypeKind.F64 } constant
