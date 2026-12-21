@@ -205,7 +205,7 @@ public static partial class RustEmitter {
     }
 
     /// <summary>
-    /// Whether every use of an array the functions name is a read: an element, its length, the source of a copy,
+    /// Whether every use of an array the functions name is a read: an element, its length, a test for null, the source of a copy,
     /// the argument of a function of the module that neither writes the parameter nor gives it back and reads it
     /// the same way, the value of a field or of a variable only ever read so - a parameter or a field already being asked about
     /// counts as read.
@@ -214,7 +214,7 @@ public static partial class RustEmitter {
       fields ??= new HashSet<IrField>(ReferenceEqualityComparer.Instance);
       bool Reads(IrExpr parent, IrExpr operand) => parent switch {
         IrArrayLoad load => ReferenceEquals(load.Array, operand),
-        IrArrayLength => true,
+        IrArrayLength or IrIsNull => true,
         IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => ReferenceEquals(copy.Arguments[0], operand),
         IrCall call when this._arrays.TryGetValue(call.Function, out var facts) && this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } callee
           => call.Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, operand)) is var index && index >= 0 && index < callee.Parameters.Count
@@ -223,15 +223,44 @@ public static partial class RustEmitter {
         _ => false
       };
 
+      // The array itself, or a choice between it and a value that does not name it.
+      bool Gives(IrExpr value) => names(value) || value is IrConditional choice && !names(choice.Condition) && Expression(choice.Condition)
+        && (Gives(choice.WhenTrue) || Gives(choice.WhenFalse)) && new[] { choice.WhenTrue, choice.WhenFalse }.All(branch => Gives(branch) || !IrTree.Nodes(branch).Any(names));
       bool Kept(IrStmt statement) => statement switch {
-        IrFieldStore { Target.Type.IsObject: true } store => names(store.Value) && !IrTree.Nodes(store.Target).Any(names)
+        IrFieldStore { Target.Type.IsObject: true } store => Gives(store.Value) && !IrTree.Nodes(store.Target).Any(names)
           && (!fields.Add(store.Field) || this.OnlyRead(value => value is IrFieldLoad load && load.Field == store.Field, this._module.Functions, asked, fields)),
-        IrDeclare { Initializer: { } value } declare => names(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, functions, asked, fields),
+        // A list of arrays listed with it, whose rows are only read wherever the variable goes.
+        IrDeclare { Initializer: IrCollection { Op: IrCollectionOp.ListOf, Arguments: var rows } } declare
+          when rows.Any(names) => rows.All(row => names(row) || !IrTree.Nodes(row).Any(names))
+          && this.RowsOnlyRead(declare.Local, functions, asked, fields),
+        IrDeclare { Initializer: { } value } declare => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, functions, asked, fields),
         _ => false
       };
       bool Expression(IrExpr expression) => IrTree.Nodes(expression).All(node => IrTree.Operands(node).All(operand => !names(operand) || Reads(node, operand)));
       return functions.SelectMany(function => IrClosures.Within(function.Body))
         .All(statement => Kept(statement) || IrTree.Expressions(statement).All(expression => !names(expression) && Expression(expression)));
+    }
+
+    /// <summary>
+    /// Whether the rows of a list of arrays a variable holds are only read: the variable is only indexed,
+    /// asked for its length or handed to a function of the module whose parameter is the same, and every row
+    /// it gives is only read (<see cref="OnlyRead"/>).
+    /// </summary>
+    private bool RowsOnlyRead(IrLocal holder, IEnumerable<IrFunction> functions, HashSet<(string Function, int Index)> asked, HashSet<IrField> fields) {
+      bool Holder(IrExpr value) => value is IrLocalRef reference && reference.Local == holder;
+      bool Row(IrExpr value) => value is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Holder(list);
+      bool Used(IrExpr parent, IrExpr operand) => parent switch {
+        IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } list => ReferenceEquals(list.Arguments[0], operand),
+        IrCall call when this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } callee
+          => call.Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, operand)) is var index
+            && (!asked.Add((call.Function, index)) || this.RowsOnlyRead(callee.Parameters[index], [callee], asked, fields)),
+        _ => false
+      };
+      var statements = functions.SelectMany(function => IrClosures.Within(function.Body)).ToList();
+      return statements.All(statement => statement is not IrAssign assign || assign.Local != holder)
+        && statements.SelectMany(IrTree.Expressions).All(expression => !Holder(expression)
+          && IrTree.Nodes(expression).All(node => IrTree.Operands(node).All(operand => !Holder(operand) || Used(node, operand))))
+        && this.OnlyRead(Row, functions, asked, fields);
     }
 
     /// <summary>A copy of a global table that nothing writes: <c>ply_with(&amp;TABLE, |table| table.to_vec())</c>.</summary>
