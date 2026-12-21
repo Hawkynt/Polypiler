@@ -145,20 +145,34 @@ public sealed class JavaScriptArrayCopyInTests {
   public void SliceOfBigInts_CopiesThePart(double value, double from, double to, double expected)
     => Assert.That(Run("sliced", value, from, to), Is.EqualTo(expected));
 
-  /// <summary>Error path: a parameter that writes an element is no read-only one, and an array and a list both reaching it stay refused.</summary>
+  /// <summary>
+  /// Boundary: a parameter that writes an element is no read-only one; an Array of Arrays and a list both reaching it make the Array
+  /// hold lists (#2511), and node's 2 comes out.
+  /// </summary>
+  [Test]
+  public void WrittenParameter_TakesTheList() {
+    var result = JavaScriptFrontend.Import("m.mjs", Written("new Array(2).fill(3)", "uint8[][]"));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(2.0));
+  }
+
+  /// <summary>Error path: a typed array and a list both reaching a parameter that writes an element stay refused.</summary>
   [Test]
   public void WrittenParameter_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", """
-      /** @param {uint8[]} a @param {uint8[]} b */
-      function put(a, b) { a[0] = b[0]; }
-      export function f() {
-        const grown = []; grown.push(1, 2);
-        /** @type {uint8[][]} */
-        const rows = [new Array(2).fill(3)];
-        put(rows[0], grown);
-        put(grown, rows[0]);
-        return grown[0] + rows[0][0];
-      }
-      """).Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'uint8[] where uint8 list is expected' is not supported yet" }));
+    => Assert.That(JavaScriptFrontend.Import("m.mjs", Written("new Uint8Array(2).fill(3)", "Uint8Array[]")).Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.EqualTo("'a' holds both uint8[] and a list of number"));
+
+  private static string Written(string row, string rows) => $$"""
+    /** @param {uint8[]} a @param {uint8[]} b */
+    function put(a, b) { a[0] = b[0]; }
+    export function f() {
+      const grown = []; grown.push(1, 2);
+      /** @type {{{rows}}} */
+      const rows = [{{row}}];
+      put(rows[0], grown);
+      put(grown, rows[0]);
+      return grown[0] + rows[0][0];
+    }
+    """;
 
 }
