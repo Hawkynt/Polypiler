@@ -94,7 +94,7 @@ public sealed class JavaScriptListImportTests {
 
   /// <summary>Test design 11: what lists do not take is refused by name.</summary>
   [TestCase("export function f() { const a = [1]; a.length = 3; return 0; }", "a.length = 3, a length other than 0")]
-  [TestCase("export function f() { const a = [1]; a.splice(0, 2); return 0; }", "a.splice(0, 2) on a list")]
+  [TestCase("export function f() { const a = [1]; a.splice(0, 1, 2, 3); return 0; }", "a.splice(0, 1, 2, 3) on a list")]
   [TestCase("export function f() { const a = [1]; a.unshift(...a); return 0; }", "a spread argument")]
   [TestCase("export function f() { const a = [1]; return a.push(2); }", "the value of a.push(2)")]
   [TestCase("export function f() { const a = [\"x\"]; a.push(\"y\"); return a.pop(); }", "a string that may be undefined")]
