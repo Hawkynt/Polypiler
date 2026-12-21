@@ -14,7 +14,7 @@ public sealed class BigIntArrayEmitTests {
 
   private const string Source = """
     class H {
-      constructor() { /** @type {BigInt[]} */ this.h = [1n, 2n, 3n]; }
+      constructor() { /** @type {BigInt[]} */ this.h = [1n, 2n, 1180591620717411303424n]; }
       /** @param {number} n @returns {number} */
       step(n) {
         /** @type {BigInt[]} */
