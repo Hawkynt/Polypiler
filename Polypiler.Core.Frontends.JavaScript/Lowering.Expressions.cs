@@ -1037,6 +1037,12 @@ internal sealed partial class Lowering {
         && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
       return ListOp(IrCollectionOp.ListCopyToArray, held.Type, held);
 
+    // An array of narrower numbers passed where an array of wider ones the function only reads is expected is the array of its
+    // elements in the wider type, copied: nobody writes the copy, so nobody sees it is one (#2519).
+    if (type.IsArray && type.Element!.IsNumeric && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower && Holds(type, narrower)
+        && types.OnlyReads(parameter) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
+      return this.Copy(narrow, type, value => Convert(value, type.Element));
+
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
     if (parameter.IsBigIntOnly && types.Of(argument) is { Kind: JsKind.BigInt, IsAbsent: false } big && type.IsInteger && !type.IsEnum) {
       var fits = !big.IsUnbounded && big.Within(type);
