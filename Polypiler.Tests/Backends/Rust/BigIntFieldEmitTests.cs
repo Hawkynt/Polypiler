@@ -29,7 +29,7 @@ public sealed class BigIntFieldEmitTests {
   [Test]
   public void AFieldOfABigInt_IsARefCellOfTheStruct() {
     Assert.That(RustCrates.Check(JavaScriptFrontend.Import("gen.mjs", Source).Module!), Is.Empty);
-    Assert.That(Emitted(), Does.Contain("    state: RefCell<PlyBigInt>,"));
+    Assert.That(Emitted(), Does.Contain("    pub state: RefCell<PlyBigInt>,"));
   }
 
   [Test]

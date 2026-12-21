@@ -536,7 +536,8 @@ public static partial class RustEmitter {
 
       var name = this._types[type];
 
-      var fields = this.KeptFields(type).Select(field => new RsFieldDeclaration(this.FieldName(field), "", this.ClassFieldType(field))).ToList();
+      // A public field is part of the class's interface, as in the source, which code outside the module may set (#2563).
+      var fields = this.KeptFields(type).Select(field => new RsFieldDeclaration(this.FieldName(field), field.Visibility == IrVisibility.Private ? "" : "pub", this.ClassFieldType(field))).ToList();
       var derives = new List<string> { "Default" };
       var floats = this.KeptFields(type).Any(field => field.Type.IsFloat || field.Type.StructType is { } nested && HasFloat(nested));
       if (type.IsRecord && !floats)

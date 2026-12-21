@@ -33,6 +33,7 @@ public sealed class KatRustApi {
 
   private readonly Dictionary<string, RsTrait> _traits = new(StringComparer.Ordinal);
   private readonly List<RsImpl> _impls = [];
+  private readonly Dictionary<string, RsStruct> _structs = new(StringComparer.Ordinal);
   private readonly Dictionary<string, RsFunction> _functions = new(StringComparer.Ordinal);
 
   private KatRustApi(string crate, int edition) {
@@ -93,6 +94,9 @@ public sealed class KatRustApi {
             break;
           case RsImpl impl:
             api._impls.Add(impl);
+            break;
+          case RsStruct structure:
+            api._structs.TryAdd(structure.Name, structure);
             break;
           case RsFunction { Name: "algorithms", Visibility: "pub", Parameters.Count: 0 } function:
             registry ??= (path, function);
@@ -199,6 +203,10 @@ public sealed class KatRustApi {
     return this._functions.Values.FirstOrDefault(candidate => candidate.Parameters.Count == arguments + 1
       && candidate.Name.Replace("_", "", StringComparison.Ordinal) == squeezed);
   }
+
+  /// <summary>The type of a public field of a struct, <c>pub iv1: RefCell&lt;Option&lt;Vec&lt;u8&gt;&gt;&gt;</c>; <see langword="null"/> where it has none of the name (#2563).</summary>
+  public string? Field(string type, string name)
+    => this._structs.GetValueOrDefault(type)?.Fields.FirstOrDefault(field => field.Name == name && field.Visibility == "pub")?.TypeName;
 
   /// <summary>Whether a type is another or implements it, itself or through a supertrait.</summary>
   public bool Is(string type, string ancestor) => this.Lineage(type).Contains(ancestor, StringComparer.Ordinal);
@@ -525,14 +533,17 @@ public static partial class KatRustCrate {
     if (holder == "instance" && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
       return converted;
 
+    // The accessor of a field of a trait, else the public field of the class itself, concrete.iv1 (#2563).
     var accessor = api.Member(type, "field_" + RustNames.Snake(name, api.Edition), 0);
-    var cell = accessor?.Returns is { } returns ? KatRustApi.Generic(returns.TrimStart('&'), "Cell") : null;
-    var shared = accessor?.Returns is { } held ? KatRustApi.Generic(held.TrimStart('&'), "RefCell") : null;
+    var own = accessor is null ? api.Field(type, RustNames.Snake(name, api.Edition)) : null;
+    var held = accessor?.Returns ?? own;
+    var cell = held is null ? null : KatRustApi.Generic(held.TrimStart('&'), "Cell");
+    var shared = held is null ? null : KatRustApi.Generic(held.TrimStart('&'), "RefCell");
 
-    if (accessor is null || (cell ?? shared) is null)
+    if (held is null || (cell ?? shared) is null)
       throw new KatRustException($"the translation of {type} has no property '{name}' to set");
 
-    var field = new RsMethodCall(new RsPath(holder), accessor.Name, []);
+    RsExpression field = accessor is null ? new RsField(new RsPath(holder), RustNames.Snake(name, api.Edition)) : new RsMethodCall(new RsPath(holder), accessor.Name, []);
     return cell is not null
       ? new RsMethodCall(field, "set", [Value(value, cell, api)])
       : new RsAssign(new RsUnary("*", new RsMethodCall(field, "borrow_mut", [])), "=", Value(value, shared!, api));

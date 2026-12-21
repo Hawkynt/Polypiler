@@ -315,7 +315,8 @@ public static partial class RustEmitter {
       foreach (var type in this._classes.Where(this._hierarchy.Contains).Where(type => !type.IsAbstract)) {
         this._construct = $"the class '{type.Name}'";
         var name = this.StructName(type);
-        var fields = type.AllFields.Select(field => new RsFieldDeclaration(this.FieldName(field), "", this.ClassFieldType(field))).ToList();
+        // A public field is pub, as in Class (#2563).
+        var fields = type.AllFields.Select(field => new RsFieldDeclaration(this.FieldName(field), field.Visibility == IrVisibility.Private ? "" : "pub", this.ClassFieldType(field))).ToList();
         yield return new RsStruct(name, "pub", fields) { Attributes = ["derive(Default)"] };
         var makers = this._members.Where(pair => pair.Value.Class == type && pair.Value.Kind == MemberKind.Maker && this._written.ContainsKey(pair.Key))
           .Select(pair => (RsItem)this._written[pair.Key]).ToList();

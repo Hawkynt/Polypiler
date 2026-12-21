@@ -722,7 +722,7 @@ translation declares, through the syntax tree and `RustPrinter`. A translation i
 | look the algorithm up by name | a `pub fn algorithms()` without parameters giving `Vec<Rc<dyn Algorithm>>` (or `Vec<Rc<Struct>>`) - the reader of the framework's registry - each with an accessor `field_name` giving `&RefCell<Vec<u16>>`, `&RefCell<Option<Vec<u16>>>`, `Vec<u16>` or `&[u16]` |
 | `CreateInstance(isInverse)` | a method `create_instance` of the algorithm's type or of a trait it has, giving `Rc<dyn Instance>`, also in an `Option` or a `Result` |
 | call a method, `Feed`, `Result` | a method of the instance's type or of a trait it has, named in `snake_case`, with as many parameters; `result` giving a vector, slice or array of numbers |
-| set a property | an accessor `field_<name>` giving `&Cell<T>` or `&RefCell<T>` |
+| set a property | an accessor `field_<name>` giving `&Cell<T>` or `&RefCell<T>`, else the class's public field `iv1` of that type (#2563) |
 
 Where the crate lacks the registry or the name, the file counts as translated and nothing runs; where
 it lacks what one vector needs, that vector's test fails with the reason. A failing comparison names
@@ -732,4 +732,4 @@ compiler's first error. Since #1422 the framework's registry, metadata and insta
 crates clean under `cargo clippy -- -D warnings` (`CipherKatRustTests`, layer `rust`).
 A step whose value is an instance of a registered algorithm (`{"t":"instance"}`, the cipher of a mode) is
 made with `create_instance` and converted to the concrete class the step's parameter takes (`into_c()`); a step the
-trait lacks is called on that class (#2563).
+trait lacks is called on that class (#2563). A public field of a class is a `pub` field of its struct, as in the source; a private one stays private.

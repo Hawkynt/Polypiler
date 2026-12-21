@@ -371,6 +371,42 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Happy path, equivalence classes and the error path (#2563): a property no setter and no accessor has is set through the
+  /// public field of the class the object is, a cell of a value or of a list; a private field is no property to set.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyThroughThePublicFieldOfTheClass_NotAPrivateOne() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_instance(self: Rc<Self>) -> Option<Rc<dyn Instance>>;
+
+          fn into_mode(self: Rc<Self>) -> Option<Rc<Mode>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub struct Mode {
+          pub iv1: RefCell<Option<Vec<u8>>>,
+          pub rounds: Cell<i32>,
+          secret: Cell<i32>,
+      }
+
+      """);
+    Assert.That(api.Field("Mode", "iv1"), Is.EqualTo("RefCell<Option<Vec<u8>>>"));
+    Assert.That(api.Field("Mode", "secret"), Is.Null, "a private field is none the tests can reach");
+    Assert.That(api.Field("Other", "iv1"), Is.Null, "a type the translation has not is none");
+    var text = Body(api, Vector(steps: """[{"set":"iv1","value":{"t":"bytes","v":"0102"}},{"set":"rounds","value":{"t":"number","v":12}}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_mode() {"));
+    Assert.That(text, Does.Contain("Some(concrete) => *concrete.iv1.borrow_mut() = Some(vec![1, 2]),"));
+    Assert.That(text, Does.Contain("Some(concrete) => concrete.rounds.set(12),"));
+    Assert.That(Body(api, Vector(steps: """[{"set":"secret","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'secret' to set\""));
+  }
+
+  /// <summary>
   /// Happy path, error paths and equivalence classes (#2563): a step the trait lacks is called on the class the object is,
   /// and an instance a step is given - the block cipher of a mode - is made by the CreateInstance of the algorithm the
   /// translation registers under its name, set as recorded on each class that is the parameter's type and can be set so,
