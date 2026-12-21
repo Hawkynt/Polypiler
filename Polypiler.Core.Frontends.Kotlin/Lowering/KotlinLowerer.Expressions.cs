@@ -161,6 +161,9 @@ internal sealed partial class KotlinLowerer {
     if (name.Name is "PI" or "E" && this._imports.Any(import => import == "kotlin.math." + name.Name || import == "kotlin.math.*"))
       return new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, name.Name == "PI" ? Math.PI : Math.E));
 
+    if (this.SingletonValue(name) is { } instance)
+      return instance;
+
     if (this.StaticContainer(name) is { } owner)
       throw Refuse(KotlinFrontend.Type, name, $"the {(owner.Class is null ? "object" : "class")} '{owner.Name}' used as a value is outside the imported subset");
 
@@ -188,6 +191,9 @@ internal sealed partial class KotlinLowerer {
 
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
+
+    if (this.SingletonValue(member) is { } instance)
+      return instance;
 
     if (this.StaticMemberRead(member) is { } staticRead)
       return staticRead;
@@ -223,6 +229,11 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of a {receiver.Type} is outside the imported subset");
     }
   }
+
+  /// <summary>Of two types of classes or interfaces, the one the other derives from; <see langword="null"/> where neither does.</summary>
+  private IrType? Wider(IrType left, IrType right)
+    => this.ContainerOf(left) is not { } one || this.ContainerOf(right) is not { } other ? null
+      : one.Supers.Contains(other) ? right : other.Supers.Contains(one) ? left : null;
 
   /// <summary><c>Int.MAX_VALUE</c> and its siblings, <c>SIZE_BITS</c>, <c>SIZE_BYTES</c>, and the special values of the floating-point types.</summary>
   private IrExpr TypeConstant(IrType type, KMember member) {
@@ -429,6 +440,12 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (left.Type.IsObject && right.Type.IsObject && op is "==" or "!=" or "===" or "!==") {
+      // A value of a supertype and one of a class below it, neither a data class, are equal where they are the same object: P.Restart == p.
+      if (left.Type != right.Type && this.DataClassOf(left.Type) is null && this.DataClassOf(right.Type) is null && this.Wider(left.Type, right.Type) is { } wider) {
+        IrExpr identical = new IrReferenceEquals(this.Coerce(left, wider, at), this.Coerce(right, wider, at));
+        return op is "==" or "===" ? identical : new IrUnary(IrUnaryOp.LogicalNot, identical);
+      }
+
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
 

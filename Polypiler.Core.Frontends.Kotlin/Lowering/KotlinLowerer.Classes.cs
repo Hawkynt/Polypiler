@@ -919,8 +919,16 @@ internal sealed partial class KotlinLowerer {
       : type.EnumType is { } enumeration && this._byEnum.TryGetValue(enumeration, out var enumClass) ? enumClass
       : type.InterfaceType is { } contract && this._byInterface.TryGetValue(contract, out var implemented) ? implemented : null;
 
+  /// <summary>
+  /// The object or class a name or a qualified name stands for, where no variable or property of that
+  /// name hides it, through whose name its static members are reached: not an object with supertypes,
+  /// whose name is its instance (#2580).
+  /// </summary>
+  private Container? StaticContainer(KExpression expression)
+    => this.NamedContainer(expression) is { } container && !this._singletons.ContainsKey(container) ? container : null;
+
   /// <summary>The object or class a name or a qualified name stands for, where no variable or property of that name hides it.</summary>
-  private Container? StaticContainer(KExpression expression) {
+  private Container? NamedContainer(KExpression expression) {
     switch (expression) {
       case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name):
         foreach (var container in this.Containers) {
@@ -932,7 +940,7 @@ internal sealed partial class KotlinLowerer {
         }
 
         return null;
-      case KMember { Safe: false, Receiver: var receiver, Name: var name } when this.StaticContainer(receiver) is { } outer:
+      case KMember { Safe: false, Receiver: var receiver, Name: var name } when this.NamedContainer(receiver) is { } outer:
         return outer.Nested.GetValueOrDefault(name);
       default:
         return null;

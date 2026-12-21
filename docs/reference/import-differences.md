@@ -161,7 +161,8 @@ records two caveats:
 Kotlin initializes an `object` and a companion when it is first used, and the properties of the file
 when its class is first used. A property whose initializer is not static - it creates an object,
 calls a method, reads a field or needs statements before its value (#2579) - is assigned by the
-module's initializer instead, in source order, when the module is loaded. What it computes is the
+module's initializer instead, in source order, when the module is loaded; so is the one instance of an
+object with supertypes (#2580), before any of those properties. What it computes is the
 same; only a side effect of such an initializer - a write of another object's property, an exception
 it throws - happens at load rather than at the first use. MediaDroyd's initializers have none.
 

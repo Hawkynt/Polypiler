@@ -369,11 +369,14 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (value && defaults.Count == 0 && subject is { Type.IsObject: true } && this.ContainerOf(subject.Type) is { IsSealedHierarchy: true }
-        && choice.Entries.All(entry => entry.Conditions.All(condition => condition is KWhenIs { Negated: false }))) {
-      // A when over a sealed hierarchy kotlinc accepted without an else names every subtype: its last
-      // branch is the one that is left, where the subject is still of the type it names.
+        && choice.Entries.All(entry => entry.Conditions.All(condition => condition is KWhenIs { Negated: false } || this.SingletonValue(condition) is not null))) {
+      // A when over a sealed hierarchy kotlinc accepted without an else names every subtype, an object
+      // by its value (#2580): its last branch is the one that is left, where the subject is still of
+      // the type it names.
       var last = choice.Entries[^1] with { Conditions = [] };
-      this._leftOver[last] = (KWhenIs)choice.Entries[^1].Conditions[0];
+      if (choice.Entries[^1].Conditions[0] is KWhenIs test)
+        this._leftOver[last] = test;
+
       choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), last] };
       defaults = [choice.Entries[^1]];
     }
