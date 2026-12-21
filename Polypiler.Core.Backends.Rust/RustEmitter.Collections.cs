@@ -151,7 +151,7 @@ public static partial class RustEmitter {
       if (this.IsSharedCollection(collection.Type))
         return this.SharedCollectionValue(collection);
       // A collection the call makes or a call gives is a temporary the callee borrows for the statement.
-      if (collection is IrCollection or IrCall) {
+      if (collection is IrCollection or IrCall or IrMethodCall) {
         var made = this.CollectionValue(collection);
         // A list of its elements only read is borrowed as an array, not as a vector (clippy's useless_vec).
         return new RsReference(mutable, !mutable && made is RsMacro { Bracketed: true } vector ? vector.Arguments[0] : this.Operand(made, 15)) { Type = collection.Type };
@@ -162,10 +162,10 @@ public static partial class RustEmitter {
       return this.CollectionArgument(collection, mutable);
     }
 
-    /// <summary>A collection where a variable or a result takes it: a new one, the result of a call, a choice of two new ones, or a variable moved for good.</summary>
+    /// <summary>A collection where a variable or a result takes it: a new one, the result of a call of a function or a method, a choice of two new ones, or a variable moved for good.</summary>
     private RsExpression CollectionValue(IrExpr value) => value switch {
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
-      IrCollection or IrCall => this.Expression(value),
+      IrCollection or IrCall or IrMethodCall => this.Expression(value),
       IrConditional conditional when IsNewCollection(conditional) => this.Expression(value),
       IrLocalRef { Local: var local } reference when !this._function.Parameters.Contains(local) && this.IsLastUse(reference) => new RsPath(this._locals[local]) { Type = value.Type },
       _ => this.Refuse("a collection held by two variables")
@@ -173,7 +173,7 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a collection is one no variable holds yet: made, returned by a call, or chosen among such.</summary>
     private static bool IsNewCollection(IrExpr value)
-      => value is IrCollection or IrCall || value is IrConditional conditional && IsNewCollection(conditional.WhenTrue) && IsNewCollection(conditional.WhenFalse);
+      => value is IrCollection or IrCall or IrMethodCall || value is IrConditional conditional && IsNewCollection(conditional.WhenTrue) && IsNewCollection(conditional.WhenFalse);
 
     /// <summary>
     /// Whether a variable is read for the last time here, so that the collection it holds can be moved:
