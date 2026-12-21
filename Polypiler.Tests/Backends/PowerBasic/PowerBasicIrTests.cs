@@ -69,7 +69,7 @@ public sealed class PowerBasicIrTests {
   [TestCase("i32", IrBinaryOp.Remainder, "F& = PlyRem32&(a, b)")]
   [TestCase("f64", IrBinaryOp.Divide, "F# = a / b")]
   [TestCase("f32", IrBinaryOp.Subtract, "F! = a - b")]
-  [TestCase("f64", IrBinaryOp.NotEqual, "F% = a <> b")]
+  [TestCase("f64", IrBinaryOp.NotEqual, "F% = NOT PlyEqF%(a, b)")]
   [TestCase("bool", IrBinaryOp.Equal, "F% = a = b")]
   [TestCase("bool", IrBinaryOp.NotEqual, "F% = a <> b")]
   public void Binary_IsWrittenForEachTypeItTakes(string typeName, IrBinaryOp op, string expected) {

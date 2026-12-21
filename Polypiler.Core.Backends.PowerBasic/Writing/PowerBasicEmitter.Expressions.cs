@@ -381,7 +381,9 @@ public static partial class PowerBasicEmitter {
       var type = binary.Left.Type;
       var operands = this.Sequence([binary.Left, binary.Right]);
       if (Comparison(binary.Op) is { } comparison)
-        return new PbBinary(operands[0], comparison, operands[1]);
+        return NeverNaN(binary.Left) && NeverNaN(binary.Right)
+          ? new PbBinary(operands[0], comparison, operands[1])
+          : this.Unordered(binary.Op, operands[0], operands[1]);
 
       if (binary.Op == IrBinaryOp.Remainder)
         return this.Kept(type, this.CallHelper(PowerBasicHelpers.RemainderFloat, operands[0], operands[1]));
@@ -392,6 +394,29 @@ public static partial class PowerBasicEmitter {
 
       return this.Kept(type, new PbBinary(operands[0], symbol, operands[1]));
     }
+
+    /// <summary>
+    /// A comparison of floats that may be NaNs, through the helpers that answer as IEEE 754 does: every
+    /// ordered comparison with a NaN false and <c>&lt;&gt;</c> true. PowerBASIC compares a NaN as a
+    /// number - genuine PBC 3.50 and PB-Compiler alike, if not with the same answers - so the operators
+    /// cannot be written as they are. <c>&gt;</c> and <c>&gt;=</c> are the helpers of the swapped operands.
+    /// </summary>
+    private PbExpression Unordered(IrBinaryOp op, PbExpression left, PbExpression right) => op switch {
+      IrBinaryOp.Less => this.CallHelper(PowerBasicHelpers.LessFloat, left, right),
+      IrBinaryOp.LessOrEqual => this.CallHelper(PowerBasicHelpers.LessOrEqualFloat, left, right),
+      IrBinaryOp.Greater => this.CallHelper(PowerBasicHelpers.LessFloat, right, left),
+      IrBinaryOp.GreaterOrEqual => this.CallHelper(PowerBasicHelpers.LessOrEqualFloat, right, left),
+      IrBinaryOp.Equal => this.CallHelper(PowerBasicHelpers.EqualFloat, left, right),
+      _ => new PbUnary("NOT", this.CallHelper(PowerBasicHelpers.EqualFloat, left, right))
+    };
+
+    /// <summary>Whether a float operand cannot be a NaN: a constant that is a number, or an integer converted.</summary>
+    private static bool NeverNaN(IrExpr value) => value switch {
+      IrConst { Type.Kind: IrTypeKind.F64 } constant => !double.IsNaN(BitConverter.Int64BitsToDouble(constant.Value)),
+      IrConst { Type.Kind: IrTypeKind.F32 } constant => !float.IsNaN(BitConverter.Int32BitsToSingle(unchecked((int)constant.Value))),
+      IrConvert { Operand.Type.IsFloat: false } => true,
+      _ => false
+    };
 
     /// <summary>
     /// An operation on 64-bit integers that PowerBASIC computes exactly (<see cref="WritesLong"/>): its

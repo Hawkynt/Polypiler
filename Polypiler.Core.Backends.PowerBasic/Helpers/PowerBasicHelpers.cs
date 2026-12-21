@@ -106,6 +106,14 @@ internal static class PowerBasicHelpers {
   /// <summary>Whether a <c>DOUBLE</c> is a NaN, read from its bits: PowerBASIC compares a NaN as a number.</summary>
   public const string IsNaN = "PlyIsNaN%";
 
+  /// <summary>Whether a float is below another as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string LessFloat = "PlyLtF%";
+
+  /// <summary>Whether a float is at most another as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string LessOrEqualFloat = "PlyLeF%";
+
+  /// <summary>Whether two floats are equal as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string EqualFloat = "PlyEqF%";
 
   /// <summary>Whether a <c>DOUBLE</c> is an infinity, read from its bits.</summary>
   public const string IsInfinity = "PlyIsInf%";
@@ -432,6 +440,39 @@ internal static class PowerBasicHelpers {
       PlyIsNeg% = r
     END FUNCTION
 
+    FUNCTION PlyLtF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a < b THEN
+        r = -1
+      END IF
+      PlyLtF% = r
+    END FUNCTION
+
+    FUNCTION PlyLeF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a <= b THEN
+        r = -1
+      END IF
+      PlyLeF% = r
+    END FUNCTION
+
+    FUNCTION PlyEqF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a = b THEN
+        r = -1
+      END IF
+      PlyEqF% = r
+    END FUNCTION
+
     FUNCTION PlyMinF#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
       LOCAL r AS DOUBLE
       IF PlyIsNaN%(a) THEN
@@ -581,7 +622,7 @@ internal static class PowerBasicHelpers {
     WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
     MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
     High64, Low64, Join64, AsQuad, AsQword,
-    IsNaN, IsInfinity, IsNegative, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat, DoubleBits, BitsDouble
+    IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat, DoubleBits, BitsDouble
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
@@ -597,7 +638,7 @@ internal static class PowerBasicHelpers {
   /// <returns>Their names.</returns>
   public static IEnumerable<string> Needs(string name) => name switch {
     Multiply32 => [MultiplyU32],
-    Saturate or CheckFloat => [IsNaN],
+    Saturate or CheckFloat or LessFloat or LessOrEqualFloat or EqualFloat => [IsNaN],
     MinFloat or MaxFloat => [IsNaN, IsNegative],
     SignFloat or RoundEven or RoundAway => [IsNaN],
     RemainderFloat => [IsNaN, IsInfinity],

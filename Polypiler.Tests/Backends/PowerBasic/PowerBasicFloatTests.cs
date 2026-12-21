@@ -151,4 +151,36 @@ public sealed class PowerBasicFloatTests {
     Assert.That(text, Does.Not.Contain("PlyIsNaN%").And.Not.Contain("PlyFmod#"));
   }
 
+  [TestCase(IrBinaryOp.Less, "F% = PlyLtF%(a, b)", "PlyLtF%")]
+  [TestCase(IrBinaryOp.LessOrEqual, "F% = PlyLeF%(a, b)", "PlyLeF%")]
+  [TestCase(IrBinaryOp.Greater, "F% = PlyLtF%(b, a)", "PlyLtF%")]
+  [TestCase(IrBinaryOp.GreaterOrEqual, "F% = PlyLeF%(b, a)", "PlyLeF%")]
+  [TestCase(IrBinaryOp.Equal, "F% = PlyEqF%(a, b)", "PlyEqF%")]
+  [TestCase(IrBinaryOp.NotEqual, "F% = NOT PlyEqF%(a, b)", "PlyEqF%")]
+  public void AComparisonOfFloats_ThatMayBeNaNs_IsItsHelper(IrBinaryOp op, string expected, string helper) {
+    foreach (var type in new[] { IrType.F64, IrType.F32 }) {
+      var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
+      var text = Emitted(Returning(IrType.Bool, [a, b], new IrBinary(op, Ref(a), Ref(b))));
+      Assert.That(text, Does.Contain(expected).And.Contain($"FUNCTION {helper}(").And.Contain("FUNCTION PlyIsNaN%("));
+    }
+  }
+
+  [TestCase(double.NaN, "F% = PlyLtF%(a, CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255)))")]
+  [TestCase(2.5, "F% = PlyLtF%(a, 2.5")]
+  public void AComparisonWithAConstant_IsItsHelper_WhileTheOtherSideMayBeANaN(double constant, string expected) {
+    var a = new IrLocal("a", IrType.F64);
+    var text = Emitted(Returning(IrType.Bool, [a], new IrBinary(IrBinaryOp.Less, Ref(a), Float(IrType.F64, constant))));
+    Assert.That(text, Does.Contain(expected));
+  }
+
+  [Test]
+  public void AComparisonOfNumbersThatAreNeverNaNs_IsTheOperator() {
+    var i = new IrLocal("i", IrType.I32);
+    var widened = new IrConvert(IrType.F64, Ref(i), IrConversion.Wrap);
+    var text = Emitted(Returning(IrType.Bool, [i], new IrBinary(IrBinaryOp.Less, widened, Float(IrType.F64, 2.5))));
+    Assert.That(text, Does.Not.Contain("PlyLtF%").And.Contain(" < 2.5"));
+    var single = Emitted(Returning(IrType.Bool, [i],
+      new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.F32, Ref(i), IrConversion.Wrap), Float(IrType.F32, 1))));
+    Assert.That(single, Does.Not.Contain("PlyEqF%"));
+  }
 }
