@@ -78,7 +78,7 @@ public static class KatPerl {
           ["method"] = Method(step.Name),
           ["setter"] = Method("set_" + step.Name),
           ["key"] = Key(step.Name),
-          ["values"] = new JsonArray([.. step.Values.Select(value => JsonNode.Parse(value.Json.GetRawText()))])
+          ["values"] = new JsonArray([.. step.Values.Select(value => Named(JsonNode.Parse(value.Json.GetRawText())))])
         })]),
         ["input"] = JsonNode.Parse(vector.Input.Json.GetRawText()),
         ["answer"] = Convert.ToHexStringLower(vector.Answer!.Bytes!)
@@ -88,6 +88,35 @@ public static class KatPerl {
     File.WriteAllText(Path.Combine(folder, "kats.json"), vectors.ToJsonString(_json) + "\n");
     return ids;
   }
+
+  /// <summary>
+  /// A recorded value with the Perl names of what configures an instance in it (#2469): every step of an
+  /// <c>instance</c>, <c>{"call": name, "args": [..]}</c> or <c>{"set": name, "value": v}</c>, as the steps of a
+  /// vector are - whether it calls, the method, the setter, the key and the values - wherever it stands in the value.
+  /// </summary>
+  /// <param name="value">The value as the recording holds it.</param>
+  /// <returns>The value the driver takes.</returns>
+  public static JsonNode? Named(JsonNode? value) {
+    if (value is not JsonObject recorded)
+      return value;
+    if (recorded["t"]?.GetValue<string>() == "instance" && recorded["steps"] is JsonArray steps) {
+      recorded["steps"] = new JsonArray([.. steps.Select(step => (JsonNode)(step!["call"] is JsonNode called
+        ? Step(true, called.GetValue<string>(), [.. step["args"]!.AsArray().Select(argument => Named(argument?.DeepClone()))])
+        : Step(false, step["set"]!.GetValue<string>(), [Named(step["value"]?.DeepClone())])))]);
+    } else if (recorded["v"] is JsonArray items) {
+      recorded["v"] = new JsonArray([.. items.Select(item => Named(item?.DeepClone()))]);
+    }
+
+    return recorded;
+  }
+
+  private static JsonObject Step(bool call, string name, IReadOnlyList<JsonNode?> values) => new() {
+    ["call"] = call,
+    ["method"] = Method(name),
+    ["setter"] = Method("set_" + name),
+    ["key"] = Key(name),
+    ["values"] = new JsonArray([.. values])
+  };
 
   /// <summary>The outcomes of <see cref="Results"/> by the position of the vector; a line that is no outcome is left out.</summary>
   /// <param name="text">The text of the file.</param>
