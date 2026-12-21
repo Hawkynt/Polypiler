@@ -155,7 +155,13 @@ public sealed class PowerBasicWideTests {
     Assert.That(PowerBasicEmitter.WritesLong(convert, PowerBasicProfile.Pb35), Is.EqualTo(written));
 
     static IrType Kind(string name) => name switch {
-      "U8" => IrType.U8, "I8" => IrType.I8, "I16" => IrType.I16, "U32" => IrType.U32, "I32" => IrType.I32, "I64" => IrType.I64, _ => IrType.U64
+      "U8" => IrType.U8,
+      "I8" => IrType.I8,
+      "I16" => IrType.I16,
+      "U32" => IrType.U32,
+      "I32" => IrType.I32,
+      "I64" => IrType.I64,
+      _ => IrType.U64
     };
   }
 
