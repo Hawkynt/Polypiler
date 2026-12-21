@@ -13,7 +13,8 @@ public static partial class RustEmitter {
     /// <c>to_string</c> writes them, which .NET and ECMA-262 agree with; a truth value as .NET or
     /// ECMA-262 spells it; a floating-point number by the shortest digits Rust's <c>{:e}</c> gives, laid
     /// out as .NET or ECMA-262 does (<c>ply_layout</c>); a fixed notation by <c>{:.n}</c>, which rounds
-    /// the exact value with a tie to the even digit as .NET's <c>F</c> does; the digits of a radix by
+    /// the exact value with a tie to the even digit as .NET's <c>F</c> does, and ECMA-262's <c>toFixed</c>
+    /// by <c>ply_fixed_ecma</c>, which rounds the exact digits <c>{:.1074}</c> gives with a tie away from zero; the digits of a radix by
     /// <c>{:x}</c>, <c>{:o}</c> and <c>{:b}</c>, which write a negative number's bits; a parse by the
     /// helpers of .NET's syntax, ECMA-262's <c>parseInt</c> by <c>ply_parse_int_ecma</c>. Every other one is refused by name.
     /// </summary>
@@ -37,8 +38,8 @@ public static partial class RustEmitter {
           return Call("ply_utf16", new RsIf(this.Expression(value!), new RsBlock([], new RsString(dotNet ? "True" : "true")),
             new RsBlockExpression(new RsBlock([], new RsString(dotNet ? "False" : "false")))));
         }
-        case IrIntrinsicOp.FixedDotNet when NumberTextOperations.DigitsOf(operation) is { } digits:
-          return Call("ply_fixed", this.Expression(value!), new RsLiteral(digits.ToString(CultureInfo.InvariantCulture)));
+        case IrIntrinsicOp.FixedDotNet or IrIntrinsicOp.FixedEcma when NumberTextOperations.DigitsOf(operation) is { } digits:
+          return Call(operation.Op == IrIntrinsicOp.FixedEcma ? "ply_fixed_ecma" : "ply_fixed", this.Expression(value!), new RsLiteral(digits.ToString(CultureInfo.InvariantCulture)));
         case IrIntrinsicOp.FormatRadix when NumberTextOperations.RadixOf(operation) is { } radix: {
           var minimum = radix.MinDigits.ToString(CultureInfo.InvariantCulture);
           if (radix.Mode == RadixMode.SignMagnitude && radix.Radix == 10)

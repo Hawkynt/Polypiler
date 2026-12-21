@@ -631,7 +631,7 @@ public static partial class RustEmitter {
       if (!this._arrays.TryGetValue(call.Function, out var callee))
         return [.. call.Arguments.Select((argument, index) => argument.Type.IsLazySequence ? this.SequenceArgument(call, argument)
           : argument.Type.IsObject ? this.ObjectArgument(call.Function, index, argument)
-          : argument.Type.IsCollection ? this.CollectionPassed(argument, this._changedCollections.GetValueOrDefault(call.Function)?.Contains(index) == true)
+          : argument.Type.IsCollection ? this.CollectionGiven(call.Function, index, argument)
           : this.Argument(argument))];
 
       var arguments = new List<RsExpression>();
@@ -658,7 +658,7 @@ public static partial class RustEmitter {
         }
 
         if (argument.Type.IsCollection) {
-          arguments.Add(this.CollectionPassed(argument, this._changedCollections.GetValueOrDefault(call.Function)?.Contains(index) == true));
+          arguments.Add(this.CollectionGiven(call.Function, index, argument));
           continue;
         }
 

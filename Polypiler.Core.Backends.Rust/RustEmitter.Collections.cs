@@ -21,11 +21,46 @@ public static partial class RustEmitter {
     /// <summary>The functions of the module, by name, whose collection parameters they change (a fixed point over the calls).</summary>
     private Dictionary<string, HashSet<int>> _changedCollections = new(StringComparer.Ordinal);
 
+    /// <summary>The functions of the module, by name, whose collection parameters they take as their own vector and give back (#2536).</summary>
+    private Dictionary<string, HashSet<int>> _movedCollections = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a variable of the function being written is a parameter that borrows its collection or array, not one it was given to keep.</summary>
+    private bool IsBorrowedParameter(IrLocal local)
+      => this._function.Parameters.Contains(local) && this._movedCollections.GetValueOrDefault(this._function.Name)?.Contains(this._function.Parameters.ToList().IndexOf(local)) != true;
+
+    /// <summary>
+    /// Finds the collection parameters a function gives back, <c>function eta(s) { s[0] ^= 1; return s; }</c>:
+    /// every return gives the parameter, which nothing assigns, and the function is no method and no
+    /// function value. The function takes the vector and gives it back, as JavaScript hands one list in and
+    /// out; a caller moves one it holds for the last time, or makes, into the call.
+    /// </summary>
+    private void MovedCollections(IrModule module) {
+      var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
+      var values = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function).ToHashSet(StringComparer.Ordinal);
+      this._movedCollections = module.Functions.ToDictionary(function => function.Name, function => {
+        var moved = new HashSet<int>();
+        if (members.Contains(function.Name) || values.Contains(function.Name))
+          return moved;
+
+        var returns = ArrayOwnership.Statements(function.Body).OfType<IrReturn>().ToList();
+        for (var index = 0; index < function.Parameters.Count; ++index) {
+          var parameter = function.Parameters[index];
+          if (parameter.Type.IsCollection && !this.IsSharedCollection(parameter.Type) && returns.Count > 0
+            && returns.All(returned => returned.Value is IrLocalRef { Local: var given } && given == parameter)
+            && !ArrayOwnership.Statements(function.Body).Any(statement => statement is IrAssign { Local: var assigned } && assigned == parameter))
+            moved.Add(index);
+        }
+
+        return moved;
+      }, StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// Finds the collection parameters every function changes: by an operation that writes it, or by
     /// passing it on to a function that changes its parameter.
     /// </summary>
     private void CollectionParameters(IrModule module) {
+      this.MovedCollections(module);
       this._changedCollections = module.Functions.ToDictionary(function => function.Name, _ => new HashSet<int>(), StringComparer.Ordinal);
       for (var changed = true; changed;) {
         changed = false;
@@ -44,7 +79,8 @@ public static partial class RustEmitter {
       return ArrayOwnership.Statements(body).Any(statement => statement is IrStore store && Holds(store.Array))
         || IrTree.Nodes(body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Holds(stepped.Array)
         || node is IrCollection operation && !IrCollections.Constructs(operation.Op) && IrCollections.Mutates(operation.Op) && Names(operation.Arguments[0])
-        || node is IrCall call && this._changedCollections.TryGetValue(call.Function, out var changed) && changed.Any(position => position < call.Arguments.Count && Names(call.Arguments[position])));
+        || node is IrCall call && this._changedCollections.TryGetValue(call.Function, out var changed) && changed.Any(position => position < call.Arguments.Count && Names(call.Arguments[position])
+          && this._movedCollections.GetValueOrDefault(call.Function)?.Contains(position) != true));
     }
 
     /// <summary>Whether the function being written changes a collection variable of its own, itself or through a variable that borrows it.</summary>
@@ -60,13 +96,13 @@ public static partial class RustEmitter {
     /// (#1393): the other variable is read again only after the borrow's last use, or is itself such a borrow, handed on.
     /// </summary>
     private bool IsBorrowedCollection(IrLocal local)
-      => local.Type.IsCollection && !this.IsSharedCollection(local.Type) && !this._function.Parameters.Contains(local)
+      => local.Type.IsCollection && !this.IsSharedCollection(local.Type) && !this.IsBorrowedParameter(local)
         && (ArrayOwnership.BorrowsLocal(this._function, local) || this.BorrowedOwner(local) is { } owner && this.IsBorrowedCollection(owner));
 
     /// <summary>The variable a local is declared with, <c>let r = v;</c>, where it is no parameter; <see langword="null"/> for any other declaration.</summary>
     private IrLocal? BorrowedOwner(IrLocal local)
       => ArrayOwnership.Statements(this._function.Body).OfType<IrDeclare>().FirstOrDefault(declare => declare.Local == local)?.Initializer is IrLocalRef { Local: var owner }
-        && owner != local && !this._function.Parameters.Contains(owner) ? owner : null;
+        && owner != local && !this.IsBorrowedParameter(owner) ? owner : null;
 
     /// <summary>The Rust type of a collection variable that borrows another's: <c>&amp;mut Vec&lt;T&gt;</c> where it is changed through, else <c>&amp;Vec&lt;T&gt;</c>.</summary>
     private string BorrowedCollectionType(IrLocal local)
@@ -127,6 +163,9 @@ public static partial class RustEmitter {
         return this.SharedCollectionType(function.Parameters[index].Type);
 
       var vector = this.VectorType(function.Parameters[index].Type);
+      if (this._movedCollections.GetValueOrDefault(function.Name)?.Contains(index) == true)
+        return vector;
+
       return this._changedCollections.GetValueOrDefault(function.Name)?.Contains(index) == true ? "&mut " + vector : $"&[{vector[4..^1]}]";
     }
 
@@ -143,7 +182,7 @@ public static partial class RustEmitter {
       if (this.IsSharedCollection(collection.Type))
         return new RsReference(mutable, place) { Type = collection.Type };
 
-      return collection is IrLocalRef { Local: var local } && (this._function.Parameters.Contains(local) || this.IsBorrowedCollection(local)) ? place : new RsReference(mutable, place);
+      return collection is IrLocalRef { Local: var local } && (this.IsBorrowedParameter(local) || this.IsBorrowedCollection(local)) ? place : new RsReference(mutable, place);
     }
 
     /// <summary>A collection where a function takes it: the borrow its parameter is, of a variable or of the temporary a call or an operation makes.</summary>
@@ -162,12 +201,17 @@ public static partial class RustEmitter {
       return this.CollectionArgument(collection, mutable);
     }
 
+    /// <summary>A collection as the argument of a call: the vector itself where the callee takes it to give it back, else a borrow of it.</summary>
+    private RsExpression CollectionGiven(string function, int index, IrExpr argument)
+      => this._movedCollections.GetValueOrDefault(function)?.Contains(index) == true ? this.CollectionValue(argument)
+        : this.CollectionPassed(argument, this._changedCollections.GetValueOrDefault(function)?.Contains(index) == true);
+
     /// <summary>A collection where a variable or a result takes it: a new one, the result of a call of a function or a method, a choice of two new ones, or a variable moved for good.</summary>
     private RsExpression CollectionValue(IrExpr value) => value switch {
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
       IrCollection or IrCall or IrMethodCall => this.Expression(value),
       IrConditional conditional when IsNewCollection(conditional) => this.Expression(value),
-      IrLocalRef { Local: var local } reference when !this._function.Parameters.Contains(local) && this.IsLastUse(reference) => new RsPath(this._locals[local]) { Type = value.Type },
+      IrLocalRef { Local: var local } reference when !this.IsBorrowedParameter(local) && this.IsLastUse(reference) => new RsPath(this._locals[local]) { Type = value.Type },
       _ => this.Refuse("a collection held by two variables")
     };
 
@@ -335,9 +379,16 @@ public static partial class RustEmitter {
           return this.Cast(Count(), IrType.I32);
         case IrCollectionOp.MapCount or IrCollectionOp.SetCount:
           return this.Cast(new RsMethodCall(new RsMethodCall(new RsMethodCall(place, "iter", []), "flatten", []), "count", []), IrType.I32);
-        case IrCollectionOp.ListGet: {
+        case IrCollectionOp.ListGet when collection is IrLocalRef or IrFieldLoad or IrGlobalRef || this.IsSharedCollection(collection.Type): {
           RsExpression read = new RsIndex(place, Index(arguments[1], "ply_list_index")) { Type = element };
           return IsValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element };
+        }
+        case IrCollectionOp.ListGet: {
+          // A list a call gives is made once, before the position: its length and its element are read from it.
+          var held = this.Temporary("list");
+          var list = new RsPath(held) { Type = collection.Type };
+          RsExpression read = new RsIndex(list, this.Helper("ply_list_index", IrType.U64, this.Expression(arguments[1]), new RsMethodCall(list, "len", []))) { Type = element };
+          return new RsBlockExpression(new RsBlock([new RsLet(held, false, null, place)], IsValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element })) { Type = element };
         }
         case IrCollectionOp.ListAdd:
           return Call("push", this.Entry(arguments[1], collection.Type));

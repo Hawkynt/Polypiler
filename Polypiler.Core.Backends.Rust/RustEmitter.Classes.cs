@@ -564,6 +564,13 @@ public static partial class RustEmitter {
       RsExpression empty = this.KeptFields(member.Class).Count == 0 ? new RsPath("Self") : new RsCall(new RsPath("Self::default"), []);
       var make = new RsLet("this", false, null, new RsCall(new RsPath("Rc::new"), [empty]));
       var arguments = written.Parameters.Select(parameter => (RsExpression)new RsPath(parameter.Name)).ToList();
+      // An array the constructor takes as one that may be null, which the maker's callers never give null: Some of it.
+      var constructor = this._module.Functions.First(function => function.Name == member.Constructor!.Function);
+      var maker = this._module.Functions.First(function => function.Name == ObjectLowering.NewPrefix + constructor.Name);
+      for (var index = 0; index < arguments.Count; ++index)
+        if (maker.Parameters[index].Type.IsArray && !this._arrayNulls.MayBeNull(maker.Name, maker.Parameters[index])
+            && this._arrayNulls.MayBeNull(constructor.Name, constructor.Parameters[index + 1]))
+          arguments[index] = new RsCall(new RsPath("Some"), [arguments[index]]);
       RsStatement run;
       if (this._free.TryGetValue(member.Constructor!.Function, out var owner)) {
         // The constructor of a hierarchy is a function of the module, generic over the class's trait where it has one.

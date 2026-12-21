@@ -195,6 +195,18 @@ internal static class ArrayOwnership {
     }
   }
 
+  /// <summary>What may hold a parameter's own array: the parameter, and whatever is given the array of one that may.</summary>
+  private static HashSet<object> Holders(IrLocal parameter, List<(object Target, object Source)> flows) {
+    var holders = new HashSet<object>(ReferenceEqualityComparer.Instance) { parameter };
+    for (var grown = true; grown;) {
+      grown = false;
+      foreach (var (target, source) in flows)
+        grown |= holders.Contains(source) && holders.Add(target);
+    }
+
+    return holders;
+  }
+
   /// <summary>The variables of a statement that gives one array variable another's array, <c>x = y</c>; nulls for any other statement.</summary>
   internal static (IrLocal? Target, IrLocal? Source) MoveOf(IrStmt statement) => statement switch {
     IrDeclare { Local.Type.IsArray: true, Initializer: IrLocalRef { Local: var from } } declare => (declare.Local, from),
@@ -213,11 +225,14 @@ internal static class ArrayOwnership {
     var problems = new List<string>();
     // The variables given a choice of a field's array and another (#1422): each holds a copy of the field's, as a read of the field as a whole does.
     var copies = new List<object>();
+    // Who is given whose array, target from source: the variables that may hold a parameter's own array are those it reaches.
+    var flows = new List<(object Target, object Source)>();
 
     void Link(object node, IrExpr value) {
       switch (value) {
         case IrLocalRef reference:
           groups.Union(node, reference.Local);
+          flows.Add((node, reference.Local));
           // A variable returned leaves the function with its array: two returned on two paths never hold one at once (#2517).
           if (!(node is IrLocal && current is IrDeclare or IrAssign && Moves.IsLast(function.Body, current, reference.Local)) && !(node == _result && current is IrReturn))
             shared.Union(node, reference.Local);
@@ -283,6 +298,7 @@ internal static class ArrayOwnership {
         case IrBind bind:
           Link(bind.Local, bind.Value);
           groups.Union(node, bind.Local);
+          flows.Add((node, bind.Local));
           shared.Union(node, bind.Local);
           break;
         default:
@@ -411,11 +427,14 @@ internal static class ArrayOwnership {
         continue;
 
       var root = groups.Find(parameter);
-      if (owned.Contains(root) && writtenRoots.Contains(root))
+      // A parameter given a new array, where nothing that may still hold the caller's array is written
+      // (`if (short) { tmp = ...; key = tmp; }`): a copy of it, as one nothing writes is.
+      var callers = owned.Contains(root) && writtenRoots.Contains(root) ? Holders(parameter, flows) : null;
+      if (callers is not null && written.Any(callers.Contains))
         problems.Add($"the parameter '{parameter.Name}' and a new array in one variable");
       else if (owned.Contains(root))
         result.CopiedParameters.Add(index);
-      if (writtenRoots.Contains(root))
+      if (writtenRoots.Contains(root) && callers is null)
         result.MutableParameters.Add(index);
     }
 
