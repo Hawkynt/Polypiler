@@ -306,6 +306,7 @@ Primary[KExpression]:
     | at='super' q=[?same_line '<' x=&&(Type) &&'>' { x }] { new KSuper(q) { At = at.At } }
     | TryExpression
     | at='object' st=[Supertypes] b=&&(ClassBody) { new KObjectExpression(st ?? [], b.Members) { At = at.At } }
+    | ?this_label_ahead t=NAME '@' n=NAME { new KName("this@" + n.Text) { At = t.At } }
     | t=NAME { new KName(t.Text) { At = t.At } }
     | t='::' n=&&(NAME) { new KReference(null, n.Text) { At = t.At } }
     | h=HERE { throw this.Error("an expression expected, found " + this.Found()) }

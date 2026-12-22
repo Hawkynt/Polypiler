@@ -322,6 +322,11 @@ public sealed partial class KotlinParser {
   private bool lambda_label_ahead()
     => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1).Text == "@" && this.TokenAt(this.Mark + 2).Text == "{";
 
+  /// <summary>A qualified <c>this</c>, <c>this@Outer</c>: the label right after the keyword, without a space.</summary>
+  private bool this_label_ahead()
+    => this.Peek() is { Kind: KTokenKind.Name, Text: "this" } self && this.TokenAt(this.Mark + 1) is { Text: "@" } at
+      && at.At == new KPosition(self.At.Line, self.At.Column + 4) && this.TokenAt(this.Mark + 2).Kind == KTokenKind.Name;
+
   private bool loop_label_ahead()
     => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1) is { Text: "@" } at && !at.NewlineBefore
       && this.TokenAt(this.Mark + 2).Text is "while" or "do" or "for";

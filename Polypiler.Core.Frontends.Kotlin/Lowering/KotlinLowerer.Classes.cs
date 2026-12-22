@@ -1033,9 +1033,27 @@ internal sealed partial class KotlinLowerer {
   #region Members
 
   /// <summary>The receiver through which the body being lowered reaches the instance members of a class: <c>this</c> where the body is a member of it.</summary>
-  private IrExpr? ThisOf(Container container)
-    => this._this is { } self && (self.Type.EnumType is { } enumeration ? ReferenceEquals(enumeration, container.Enum) : this.ContainerOf(self.Type) is { } own && own.Supers.Contains(container))
-      ? new IrLocalRef(self) : null;
+  /// <remarks>The body of an inner class reaches the members of the classes around it through the instances it holds of them (#2725).</remarks>
+  private IrExpr? ThisOf(Container container) {
+    if (this._this is not { } self)
+      return null;
+
+    if (self.Type.EnumType is { } enumeration)
+      return ReferenceEquals(enumeration, container.Enum) ? new IrLocalRef(self) : null;
+
+    IrExpr instance = new IrLocalRef(self);
+    for (var own = this.ContainerOf(self.Type); own is not null; own = own.Outer) {
+      if (own.Supers.Contains(container))
+        return instance;
+
+      if (this.OuterOf(own, instance) is not { } outer)
+        return null;
+
+      instance = outer;
+    }
+
+    return null;
+  }
 
   /// <summary>The container of a class of the IR.</summary>
   private Container? ContainerOf(IrType type)
@@ -1291,7 +1309,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>A call of the constructor of a class.</summary>
-  private IrExpr Construct(Container type, KCall call) {
+  private IrExpr Construct(Container type, KCall call, IrExpr? receiver = null) {
     if (type.Constructor is not { } constructor)
       throw Refuse(KotlinFrontend.Type, call, type.Failed ? $"the class '{type.Name}' is outside the imported subset"
         : type.Enum is not null ? $"the enum class '{type.Name}' has no constructor to call" : $"the object '{type.Name}' is no class and has no constructor");
@@ -1300,7 +1318,7 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, call, $"the abstract class '{type.Name}' has no instances of its own");
 
     this.CheckAccess(type.IsPrivate, type.Outer!, type.Name, call);
-    return this.UserCall(type.Name, [constructor], call, null);
+    return this.UserCall(type.Name, [constructor], this.IsInner(type) ? this.WithOuter(type, call, receiver) : call, null);
   }
 
   /// <summary><c>Owner.f(…)</c> as a call of a function of an object or a class, or of a nested class's constructor; <see langword="null"/> where the receiver names none.</summary>
@@ -1315,7 +1333,7 @@ internal sealed partial class KotlinLowerer {
       return this.UserCall(member.Name, functions, call, null);
 
     if (owner.Nested.TryGetValue(member.Name, out var nested))
-      return this.Construct(nested, call);
+      return this.IsInner(nested) ? throw Refuse(KotlinFrontend.Type, call, $"the inner class '{nested.Name}' is made by an instance of '{owner.Name}'") : this.Construct(nested, call);
 
     throw Refuse(KotlinFrontend.Function, call, $"'{owner.Name}' has no function '{member.Name}'");
   }
@@ -1330,6 +1348,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsRegex(receiver.Type))
       return this.RegexCall(receiver, member, call);
+
+    if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
+      return this.Construct(inner, call, receiver);
 
     return this.MethodsOf(container, member.Name) is { } methods
       ? this.UserCall(member.Name, methods, call, receiver)
