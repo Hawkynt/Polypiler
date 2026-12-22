@@ -101,10 +101,14 @@ internal sealed partial class KotlinLowerer {
       case KName name when this.Scope.Find(name.Name) is { Local.Type.IsObject: true } variable:
         return this.OperatorInvoke(new IrLocalRef(variable.Local), call)
           ?? throw Refuse(KotlinFrontend.Function, call, $"the call of '{name.Name}', a {variable.Local.Type} whose class has no operator function invoke of {call.Arguments.Count + (call.Trailing is null ? 0 : 1)} parameters");
+      case KName name when this.Scope.FindFunction(name.Name) is { } local:
+        return this.LocalCall(local, call);
       case KName name:
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
+      case KMember member when this.JavaStatic(member, call) is { } java:
+        return java;
       case KMember member:
         return this.Method(member, call, expected);
       default:
@@ -175,6 +179,9 @@ internal sealed partial class KotlinLowerer {
         ? new IrNew(IrType.Object(exception), IrExceptionClass.Constructor(exception, 0), [])
         : this.NewException(exception, this.Text(this.Expression(arguments[0], IrType.String), arguments[0]));
 
+    if (this.ArrayCall(name, call, expected) is { } array)
+      return array;
+
     if (_arrayFactories.TryGetValue(name, out var element)) {
       var values = arguments.Select(argument => this.Coerce(this.Expression(argument, element), element, argument)).ToList();
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values);
@@ -193,46 +200,11 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// <c>IntArray(n) { i -&gt; value }</c>: a new array, then a loop that stores every element's value
-  /// in index order, before the statement the array is used in; the array is a temporary.
-  /// </summary>
-  private IrExpr Filled(IrType arrayType, IrExpr length, KLambda initializer) {
-    if (initializer.Parameters.Count > 1)
-      throw Refuse(KotlinFrontend.Function, initializer, "the initializer of an array takes one parameter, the index");
-
-    var array = this.NewLocal("array", arrayType);
-    this._pending.Add(new IrDeclare(array, new IrNewArray(arrayType, length)));
-    var index = this.NewLocal("index", IrType.I32);
-    this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
-    var statements = this.Scoped(() => {
-      var parameter = this.NewLocal(initializer.Parameters.Count == 1 ? initializer.Parameters[0].Name : "it", IrType.I32);
-      this.Scope.Add(parameter.Name == "it" ? "it" : initializer.Parameters[0].Name, new Variable(parameter, false));
-      var body = new List<IrStmt> { new IrDeclare(parameter, new IrLocalRef(index)) };
-      var saved = this._pending.ToList();
-      this._pending.Clear();
-      foreach (var statement in initializer.Body.Take(initializer.Body.Count - 1))
-        this.Statement(statement, body);
-
-      if (initializer.Body.LastOrDefault() is not KExpressionStatement { Expression: var last })
-        throw Refuse(KotlinFrontend.Function, initializer, "the initializer of an array ends with the element's value");
-
-      var value = this.Coerce(this.Expression(last, arrayType.Element), arrayType.Element!, last);
-      this.Flush(body);
-      body.Add(new IrStore(new IrLocalRef(array), new IrLocalRef(index), value));
-      this._pending.AddRange(saved);
-      return body;
-    });
-    this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(new IrLocalRef(array))), new IrBlock(statements),
-      new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
-    return new IrLocalRef(array);
-  }
-
-  /// <summary>
   /// A call of a function of the file: the overload whose parameters take the arguments, the missing
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
   private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
-    var candidates = overloads.Where(candidate => candidate.Parameters.Count >= call.Arguments.Count).ToList();
+    var candidates = overloads.Where(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
     if (candidates is [var only] && this.Arguments(only, call, receiver, strict: true) is { } fitting)
       return this.Invoke(only, fitting.Receiver, fitting.Values, call);
@@ -255,6 +227,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private (List<IrExpr> Values, IrExpr? Receiver)? Arguments(Signature signature, KCall call, IrExpr? receiver, bool strict = false) {
     var parameters = signature.Declaration.Parameters;
+    call = Packed(parameters, call);
     var given = new KExpression?[signature.Parameters.Count];
     var order = new List<int>();
     for (var position = 0; position < call.Arguments.Count; ++position) {
@@ -301,6 +274,90 @@ internal sealed partial class KotlinLowerer {
     } catch (KotlinRefusal) when (!strict) {
       return null;
     }
+  }
+
+  /// <summary>
+  /// A call of a function with a <c>vararg</c> parameter, its arguments for it gathered into one: the
+  /// positional ones from its place on, or the one named after it; none is an empty array, never the
+  /// default. The parameters after it take named arguments only, as in Kotlin.
+  /// </summary>
+  private static KCall Packed(IReadOnlyList<KParameter> parameters, KCall call) {
+    var at = Enumerable.Range(0, parameters.Count).FirstOrDefault(index => parameters[index].Vararg, -1);
+    if (at < 0)
+      return call;
+
+    var name = parameters[at].Name;
+    if (call.Arguments.OfType<KNamedArgument>().FirstOrDefault(argument => argument.Name == name) is { } named)
+      return call with { Arguments = [.. call.Arguments.Select(argument => ReferenceEquals(argument, named) ? new KNamedArgument(name, new KVarargs([named.Value]) { At = named.At }) { At = named.At } : argument)] };
+
+    // Named, the gathered arguments stand where the first of them stood, so they are evaluated there.
+    var positional = call.Arguments.TakeWhile(argument => argument is not KNamedArgument).ToList();
+    var gathered = new KNamedArgument(name, new KVarargs([.. positional.Skip(at)]) { At = call.At }) { At = call.At };
+    return call with { Arguments = [.. positional.Take(at), gathered, .. call.Arguments.Skip(positional.Count)] };
+  }
+
+  /// <summary>The type of a parameter of a function: a <c>vararg</c> one the array of its elements, which the IR has of scalars and strings.</summary>
+  private IrType ParameterType(KParameter parameter) {
+    var type = this.TypeOf(parameter.Type!);
+    return parameter.Vararg && type.Element is not ({ IsNumeric: true } or { Kind: IrTypeKind.Bool } or { IsString: true })
+      ? throw Refuse(KotlinFrontend.Type, parameter, $"a vararg parameter of {type.Element} elements is outside the imported subset")
+      : type;
+  }
+
+  /// <summary>
+  /// The array of a <c>vararg</c> parameter: its single values, and the elements of each spread
+  /// array, in the order they stand; every part is evaluated, in order, before the array is filled.
+  /// A spread copies, so the callee never writes the caller's array.
+  /// </summary>
+  private IrExpr Varargs(KVarargs varargs, IrType? expected) {
+    if (expected is not { IsArray: true } type)
+      throw Refuse(KotlinFrontend.Function, varargs, "the arguments of a vararg parameter whose type is not known");
+
+    var element = type.Element!;
+    if (varargs.Parts.All(part => part is not KSpread))
+      return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, [.. varargs.Parts.Select(part => this.Coerce(this.Expression(part, element), element, part))]);
+
+    // The array is made at its length and filled, which the IR has of elements with a zero only.
+    if (element.IsString)
+      throw Refuse(KotlinFrontend.Type, varargs.Parts.First(part => part is KSpread), "a spread into a vararg of strings is outside the imported subset");
+
+    var parts = new List<(IrExpr Value, bool Spread)>();
+    foreach (var part in varargs.Parts) {
+      if (part is KSpread spread) {
+        var array = this.Value(this.Expression(spread.Value, type));
+        if (array.Type != type)
+          throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
+
+        parts.Add((this.Copy(array, "spread"), true));
+      } else {
+        parts.Add((this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
+      }
+    }
+
+    IrExpr length = new IrConst(IrType.I32, parts.Count(part => !part.Spread));
+    foreach (var (value, _) in parts.Where(part => part.Spread))
+      length = new IrBinary(IrBinaryOp.Add, length, new IrArrayLength(value));
+
+    var result = this.NewLocal("varargs", type);
+    var at = this.NewLocal("position", IrType.I32);
+    this._pending.Add(new IrDeclare(result, new IrNewArray(type, length)));
+    this._pending.Add(new IrDeclare(at, new IrConst(IrType.I32, 0)));
+    IrStmt Step() => new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), new IrConst(IrType.I32, 1)));
+    foreach (var (value, spread) in parts) {
+      if (!spread) {
+        this._pending.Add(new IrStore(new IrLocalRef(result), new IrLocalRef(at), value));
+        this._pending.Add(Step());
+        continue;
+      }
+
+      var index = this.NewLocal("index", IrType.I32);
+      this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
+      this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(value)),
+        new IrBlock([new IrStore(new IrLocalRef(result), new IrLocalRef(at), new IrArrayLoad(value, new IrLocalRef(index))), Step()]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
+    }
+
+    return new IrLocalRef(result);
   }
 
   /// <summary>A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values, <c>this</c> its receiver.</summary>
@@ -386,6 +443,9 @@ internal sealed partial class KotlinLowerer {
     if (raw.Type.IsOptional && this.ExtensionCall(raw, member, call) is { } nullableCall)
       return nullableCall;
 
+    if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmpty(raw);
+
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
@@ -416,10 +476,7 @@ internal sealed partial class KotlinLowerer {
       return this.StringMethod(member.Name, receiver, arguments, call);
 
     if (type.IsArray)
-      return member.Name switch {
-        "fill" when arguments.Count == 1 => new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [receiver, this.Coerce(this.Expression(arguments[0], type.Element), type.Element!, arguments[0])]),
-        _ => throw Refuse(KotlinFrontend.Memory, call, $"the member '{member.Name}' of a {type} is outside the imported subset")
-      };
+      return this.ArrayMethod(member.Name, receiver, call);
 
     if (type.IsCollection)
       return this.CollectionMethod(member.Name, receiver, arguments, call);
@@ -596,7 +653,8 @@ internal sealed partial class KotlinLowerer {
         return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [text, start, new IrBinary(IrBinaryOp.Subtract, end, start)]);
       }
       default:
-        throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
+        return this.StringMember(name, receiver, arguments, call)
+          ?? throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
     }
   }
 

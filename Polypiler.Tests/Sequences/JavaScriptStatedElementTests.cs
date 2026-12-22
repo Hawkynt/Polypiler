@@ -499,24 +499,38 @@ public sealed class JavaScriptStatedElementTests {
     => Assert.That(JavaScriptFrontend.Import("m.mjs", Narrowing.Replace("VALUE", value)).Diagnostics.Select(diagnostic => diagnostic.Message),
       Is.EquivalentTo(new[] { refusal }));
 
-  /// <summary>Boundary: an element of a literal past the stated ones, of which no value fits them, is refused where the stated place takes it.</summary>
-  [Test]
-  public void FreshArrayPastTheElements_IsRefused() {
-    var refusal = Refusal("""
-      class K {
-        constructor() {
-          /** @type {uint8[]} */
-          this.k = [1, 256];
-        }
+  private const string PastTheElements = """
+    class K {
+      constructor() {
+        /** @type {uint8[]} */
+        this.k = [1, 256];
       }
-      /**
-       * @param {uint8[]} b
-       * @returns {number}
-       */
-      function count(b) { return b.length; }
-      export function f() { return count(new K().k); }
-      """);
-    Assert.That(refusal.Message, Is.EqualTo("'int32 where uint8 is expected' is not supported yet"));
+    }
+    /**
+     * @param {uint8[]} b
+     * @returns {number}
+     */
+    function count(b) { return b.length * 1000 + b[1]; }
+    export function f() { return count(new K().k); }
+    """;
+
+  /// <summary>
+  /// Boundary: an element of a literal past the stated ones widens the field and the parameter, as JSDoc states a hint
+  /// (#2569): node's 2256, the 256 kept in an array of 16-bit integers.
+  /// </summary>
+  [Test]
+  public void FreshArrayPastTheElements_WidensTheHint() {
+    var module = Import(PastTheElements);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "f", [])), Is.EqualTo(2256.0));
+    Assert.That(Taken(PastTheElements), Is.EqualTo(IrType.Array(IrType.U16)));
+  }
+
+  /// <summary>Error path: under <c>--jsdoc-contracts</c> the literal past the stated elements is refused where the contract takes it.</summary>
+  [Test]
+  public void FreshArrayPastTheContract_IsRefused() {
+    var result = JavaScriptFrontend.Import("m.mjs", PastTheElements, contracts: true);
+    Assert.That(result.Module, Is.Null);
+    Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Message, Is.EqualTo("'int32 where uint8 is expected' is not supported yet"));
   }
 
   private const string Places = """

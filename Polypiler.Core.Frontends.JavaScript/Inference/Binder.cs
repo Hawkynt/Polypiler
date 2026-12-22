@@ -57,6 +57,29 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => null
   };
 
+  /// <summary>
+  /// A branch of an <c>if</c> whose test is <c>Array.isArray</c> of a variable, alone or under !, and the flows of it, which run
+  /// only where the test comes out as <paramref name="side"/> (#2650): a branch the type of the variable decides against is
+  /// not lowered, so what it does reaches nothing.
+  /// </summary>
+  private void Guarded(Expression test, bool side, Statement branch) {
+    var first = model.Flows.Count;
+    this.Body(branch);
+    if (KindTest(test, side) is not { } guard)
+      return;
+
+    for (var index = first; index < model.Flows.Count; ++index)
+      model.Flows[index] = model.Flows[index] with { Guards = [.. model.Flows[index].Guards, guard] };
+  }
+
+  /// <summary>The variable <c>Array.isArray</c> tests and the side the branch needs, through any !; <see langword="null"/> for any other test.</summary>
+  private KindGuard? KindTest(Expression test, bool side) => test switch {
+    UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated } => this.KindTest(negated, !side),
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
+      when !this._scope.ContainsKey(holder.Name) && model.Bindings.GetValueOrDefault(tested) is Variable variable => new KindGuard(variable, side),
+    _ => null
+  };
+
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
     { Computed: false, Property: Identifier { Name: var name } } => name,
@@ -276,9 +299,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         break;
       case IfStatement conditional:
         this.Test(conditional.Test);
-        this.Body(conditional.Consequent);
+        this.Guarded(conditional.Test, true, conditional.Consequent);
         if (conditional.Alternate is not null)
-          this.Body(conditional.Alternate);
+          this.Guarded(conditional.Test, false, conditional.Alternate);
 
         break;
       case WhileStatement loop:
@@ -600,6 +623,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
         break;
       case CallExpression call when Inheritance.Of(call, model.Candidate.Class, this.ClassNamed) is { } inherited:
+        if (inherited.Receiver is { } receiver)
+          this.Expression(receiver);
         foreach (var argument in inherited.Arguments)
           this.Expression(argument);
 
@@ -813,6 +838,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         && call.Arguments is [Identifier tested] && this._scope.TryGetValue(tested.Name, out var array))
       array.TestedAsArray ??= call;
 
+    // So is x.concat(…): an Array has the method, no typed array has it (#2657).
+    if (call.Callee is MemberExpression { Computed: false, Object: Identifier joined, Property: Identifier { Name: "concat" } } && this._scope.TryGetValue(joined.Name, out var head))
+      head.TestedAsArray ??= call;
+
     // Number(s), parseFloat(s) and parseInt(s) parse their first argument, which is text (#1315).
     if (call.Callee is Identifier { Name: "Number" or "parseFloat" or "parseInt" } parser && !this._scope.ContainsKey(parser.Name) && this.Callee(parser) is null
         && call.Arguments is [Identifier argument, ..] && this._scope.TryGetValue(argument.Name, out var parsed))
@@ -850,6 +879,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       else if (pushedOnto is MemberExpression appliedField && KeyOf(appliedField) is not null)
         model.Flows.Add(new Flow(FlowKind.FieldGrow, call, Source: appliedField));
     }
+
+    // A method no Number has, called of a variable, says it is no Number (#2617).
+    if (call.Callee is MemberExpression { Computed: false, Object: Identifier methodOwner, Property: Identifier { Name: not ("toString" or "toFixed" or "toPrecision" or "toExponential" or "toLocaleString" or "valueOf") } }
+        && model.Bindings.GetValueOrDefault(methodOwner) is Variable called)
+      called.CalledAsObject ??= call;
 
     var builtin = this.Builtin(call);
     for (var index = 0; index < call.Arguments.Count; ++index) {
@@ -978,6 +1012,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     { Computed: false, Object: Identifier { Name: var typed } holder, Property: Identifier { Name: "from" } } when TypeInference.TypedArrays.ContainsKey(typed) && !model.Bindings.ContainsKey(holder)
       => $"{typed}.from",
     { Computed: false, Object: Identifier { Name: "ArrayBuffer" } buffer, Property: Identifier { Name: "isView" } } when !model.Bindings.ContainsKey(buffer) => "ArrayBuffer.isView",
+    // The clocks of the host (#2574): node's and the browser's performance.now, and Date.now.
+    { Computed: false, Object: Identifier { Name: "performance" or "Date" } clock, Property: Identifier { Name: "now" } } when !model.Bindings.ContainsKey(clock) => $"{clock.Name}.now",
     _ => null
   };
 

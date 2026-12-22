@@ -213,9 +213,22 @@ public static partial class PythonEmitter {
         case IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError } host:
           // console.log and console.warn of JavaScript: the text as it is, flushed with the stream.
           return this.Helper(PythonHelpers.Write, new PyAttribute(Name("sys"), host.Op == IrHostOp.WriteOutput ? "stdout" : "stderr"), this.Expression(host.Arguments[0]));
+        case IrHost { Op: IrHostOp.Random or IrHostOp.MonotonicClock or IrHostOp.WallClock } host when this.Host(host.Op) is { } call:
+          // Math.random, performance.now and Date.now of JavaScript (#2585).
+          return call;
         default:
           return this.Inexpressible(KindOf(expression));
       }
+    }
+
+    /// <summary>The call of the standard library a host operation is, where the profile has it; <see langword="null"/> where it does not.</summary>
+    private PyExpression? Host(IrHostOp op) {
+      var (capability, module, function) = op switch {
+        IrHostOp.Random => (PythonCapabilities.Random, "random", "random"),
+        IrHostOp.MonotonicClock => (PythonCapabilities.MonotonicClock, "time", "perf_counter_ns"),
+        _ => (PythonCapabilities.WallClock, "time", "time_ns")
+      };
+      return this.Has(capability) ? new PyCall(new PyAttribute(Name(module), function), []) : null;
     }
 
     /// <summary>An index: as it is where it cannot be negative, otherwise checked, because Python counts a negative index from the end.</summary>

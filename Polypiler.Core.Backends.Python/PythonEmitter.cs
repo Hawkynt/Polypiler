@@ -43,7 +43,8 @@ public static partial class PythonEmitter {
 
   /// <summary>
   /// O0030 as Python's legalization runs it (#264): the expressions of integral floats converted to an
-  /// integer or compared, computed with Python's integers (<see cref="IrIntegralFloats"/>).
+  /// integer or compared, the float variables they write and the functions of their results, computed
+  /// with Python's integers (<see cref="IrIntegralFloats"/>).
   /// </summary>
   public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
 

@@ -200,14 +200,17 @@ public static partial class RustEmitter {
 
       bool Itself(IrExpr target) => target is IrGlobalRef { Global: var other } && other == global;
       // A global that only ever is read - never given a variable, a field or a function that keeps or writes it -
-      // is written where it is named or nowhere; any other may be written through an array of its type.
+      // is written where it is named or nowhere; any other may be written through any array of its type that is
+      // not made where it is written: a variable, a field, a row of a list, an element of an array of arrays (#2609).
       var read = this.OnlyRead(Itself, this._module.Functions, []);
-      bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is IrFieldLoad or IrLocalRef;
+      bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is not (IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf });
       return !this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
         && !this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => Shares(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => Shares(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => Shares(fill.Arguments[0]),
+          // A writable view of it, which a fill, a copy or a store may write through.
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => Shares(view.Arguments[0]),
           _ => false
         });
     }
@@ -244,7 +247,9 @@ public static partial class RustEmitter {
         IrDeclare { Initializer: { } value } declare => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, functions, asked, fields),
         _ => false
       };
-      bool Expression(IrExpr expression) => IrTree.Nodes(expression).All(node => IrTree.Operands(node).All(operand => !names(operand) || Reads(node, operand)));
+      // An element stepped is written, though it is the element of an array load (#2609).
+      bool Expression(IrExpr expression) => IrTree.Nodes(expression).All(node => node is not IrStep { Target: IrArrayLoad stepped } || !names(stepped.Array))
+        && IrTree.Nodes(expression).All(node => IrTree.Operands(node).All(operand => !names(operand) || Reads(node, operand)));
       return functions.SelectMany(function => IrClosures.Within(function.Body))
         .All(statement => Kept(statement) || IrTree.Expressions(statement).All(expression => !names(expression) && Expression(expression)));
     }

@@ -42,7 +42,7 @@ public sealed record JavaScriptFloatConstant(string Name, double Value) {
 /// translates, read by the frontend and by the tests. A member of <c>Math</c> or <c>Number</c> that
 /// is neither here nor one the frontend handles itself (<c>Math.imul</c>, <c>clz32</c>, <c>fround</c>,
 /// <c>trunc</c>, <c>floor</c>, <c>ceil</c>, <c>round</c>, <c>abs</c>, <c>sign</c>, <c>sqrt</c>,
-/// <c>min</c>, <c>max</c>) is refused by its name, <c>Math.random</c> among them.
+/// <c>min</c>, <c>max</c>, <c>random</c>) is refused by its name.
 /// </summary>
 public static class JavaScriptFloatApi {
 

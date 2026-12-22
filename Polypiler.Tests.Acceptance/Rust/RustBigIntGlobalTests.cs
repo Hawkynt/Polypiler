@@ -24,7 +24,7 @@ public sealed class RustBigIntGlobalTests {
     let counter = 5n;
     /** @param {number} n @returns {number} */
     export function f(n) {
-      counter = (counter * 3n + BigInt(n)) & MASK64;
+      counter = (counter * 3n + BigInt(n)) % MASK64;
       /** @type {BigInt[]} */
       const t = [T1_FINAL, 7n];
       t[1] &= ~T1_FINAL;

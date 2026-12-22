@@ -290,7 +290,6 @@ public sealed class JavaScriptFloatApiTests {
   }
 
   /// <summary>Test design: what is outside the table is refused with PLY1102 by the name of the member.</summary>
-  [TestCase("export function f() { return Math.random(); }", "Math.random")]
   [TestCase("export function f() { return Math.random; }", "Math.random")]
   [TestCase("export function f(x) { return Number.parseFloat(x); }", "Number.parseFloat")]
   [TestCase("export function f() { return Number.MAX_VALUE(1); }", "Number.MAX_VALUE")]

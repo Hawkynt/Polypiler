@@ -101,7 +101,6 @@ public sealed class KotlinExceptionsTests {
   [TestCase("fun f() { val x = try { throw IllegalStateException() } catch (e: Exception) { throw e } }", "PLY1610")]
   [TestCase("fun g(x: Int): Int = x\nfun f(): Int { return g(try { return 1 } catch (e: Exception) { 2 }) }", "PLY1630")]
   [TestCase("fun f(): Int = runCatching { 1 }.map { it }.getOrNull() ?: 0", "PLY1630")]
-  [TestCase("fun f() { try { } finally { fun g(): Int { return 1 } } }", "PLY1630")]
   [TestCase("fun f(): Int { val s = \"x\"\n  return s.message.length }", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);

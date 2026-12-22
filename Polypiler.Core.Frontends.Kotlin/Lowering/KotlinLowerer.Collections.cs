@@ -261,6 +261,7 @@ internal sealed partial class KotlinLowerer {
       new IrBinary(IrBinaryOp.Equal, Bits(a), Bits(b))),
     { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
     { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
+    { IsObject: true } when this.IsProgression(type) => new IrCall(this.ProgressionEquals(this._progression!.Class!), IrType.Bool, [a, b]),
     { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
     { IsArray: true } => new IrReferenceEquals(a, b),
     { IsCollection: true } => new IrCall(this.CollectionEquals(type), IrType.Bool, [a, b]),
@@ -658,7 +659,7 @@ internal sealed partial class KotlinLowerer {
       return false;
 
     if (probed is not null && probed.IsMap())
-      throw Refuse(KotlinFrontend.Control, loop.Range, "a for loop over the entries of a map is outside the imported subset: loop over its keys");
+      throw Refuse(KotlinFrontend.Control, loop.Range, "a for loop over the entries of a map is outside the imported subset: loop over its keys or destructure the entry, for ((k, v) in map)");
 
     var sequence = this.Value(this.Expression(part?.Receiver ?? loop.Range, null));
     var keys = part?.Name != "values";

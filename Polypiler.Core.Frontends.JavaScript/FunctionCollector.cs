@@ -165,6 +165,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
     this.ReadInFunctions(program, null, false);
+    this.ReadByState(program);
     // A file that exports nothing is a script, whose declarations are all visible to whoever loads it.
     var isScript = !program.Body.Any(statement => statement is ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration);
     var constructors = ConstructorFunctions(program);
@@ -243,7 +244,10 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     this.Effects = [.. program.Body.Where(statement => statement switch {
       FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
       VariableDeclaration declaration => !declaration.Declarations.Select(declarator => declarator.Id).OfType<Identifier>().Any(id => held.Contains(id.Name)),
-      _ => !this.ClassStatements.Contains(statement) && Wrapped(statement) is null
+      // A function invoked on the spot that declares no function or class runs as the module loads: it fills a table (#2572).
+      // A TypeScript-style enum stays refused by name.
+      _ => !this.ClassStatements.Contains(statement) && (Wrapped(statement) is not { } wrapped || !wrapped.Body.Any(inner => inner is FunctionDeclaration or ClassDeclaration))
+        && Lowering.TypeScriptEnum(statement) is null
     })];
     if (this.Effects.Count == 0)
       return;
@@ -280,9 +284,19 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       return;
 
     foreach (var declarator in declaration.Declarations)
-      if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && ConstantOf(name, value) is { } constant)
+      if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && (ConstantOf(name, value) ?? this.Alias(name, value)) is { } constant)
         this._constants.Add(constant);
   }
+
+  /// <summary>
+  /// A <c>const</c> that names a constant of a number, a truth value or a string declared before it, <c>const FOLD = N</c>
+  /// (#2663): a constant of the same value. A table is left out: two names of one array share its elements, which two
+  /// constants do not.
+  /// </summary>
+  private ModuleConstant? Alias(string name, Node value)
+    => value is Identifier { Name: var other } && this._constants.Where(constant => constant.Name == other).ToList() is [{ Type.Kind: not JsKind.Array } named]
+      ? new ModuleConstant(name, named.Type, named.Constant with { Name = name })
+      : null;
 
   /// <summary>
   /// Takes the variables a declaration at the top level of the file declares: those of a <c>let</c> or
@@ -313,7 +327,8 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         IsConstant = constant,
         IsUninitialized = declarator.Init is null,
         Initializer = declarator.Init,
-        Problem = exported ? $"the exported variable {name}" : null
+        Problem = exported ? $"the exported variable {name}" : null,
+        Spelling = declaration.Declarations.Count == 1 ? JsDoc.TypeSpelling(this.Documentation(statement)) : null
       });
     }
   }
@@ -356,6 +371,22 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     MemberExpression { Computed: false, Object: var inner, Property: Identifier { Name: var property } } when Path(inner) is { } outer => $"{outer}.{property}",
     _ => null
   };
+
+  /// <summary>
+  /// Notes every name the initializer of a variable of the top level reads whose name a function reads, until no more are
+  /// found (#2666): <c>const GF = build(); const EXP = GF[0];</c> with a function reading <c>EXP</c> makes <c>GF</c> state of the
+  /// module as well, which the module's initializer gives its value before <c>EXP</c>'s, rather than a local of the initializer
+  /// that no variable of the module can read.
+  /// </summary>
+  private void ReadByState(Program program) {
+    var declarators = program.Body.Select(statement => statement is ExportNamedDeclaration { Declaration: VariableDeclaration exported } ? exported : statement as VariableDeclaration)
+      .OfType<VariableDeclaration>().SelectMany(declaration => declaration.Declarations).Where(declarator => declarator is { Id: Identifier, Init: not null }).ToList();
+    for (var count = -1; count != this._readInFunctions.Count;) {
+      count = this._readInFunctions.Count;
+      foreach (var declarator in declarators.Where(declarator => this._readInFunctions.Contains(((Identifier)declarator.Id).Name)))
+        this.ReadInFunctions(declarator.Init!, declarator, true);
+    }
+  }
 
   /// <summary>Notes every name read inside a function: not a key of a member or of a property, which names no variable.</summary>
   private void ReadInFunctions(Node node, Node? parent, bool inside) {

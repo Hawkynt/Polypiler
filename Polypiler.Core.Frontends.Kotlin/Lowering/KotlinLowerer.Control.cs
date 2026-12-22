@@ -113,6 +113,11 @@ internal sealed partial class KotlinLowerer {
   /// every pass.
   /// </summary>
   private void For(KFor loop, List<IrStmt> into) {
+    if (loop.Names.Count > 0) {
+      this.DestructuringFor(loop, into);
+      return;
+    }
+
     if (loop.Range is KCall { Callee: KMember { Name: "withIndex" } })
       throw Refuse(KotlinFrontend.Control, loop, "a for loop over withIndex is outside the imported subset");
 
@@ -125,6 +130,11 @@ internal sealed partial class KotlinLowerer {
       return;
 
     var sequence = this.Expression(loop.Range, null);
+    if (this.IsProgression(sequence.Type)) {
+      this.ProgressionFor(loop, sequence, into);
+      return;
+    }
+
     if (!sequence.Type.IsArray && !sequence.Type.IsString)
       throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over a {sequence.Type} is outside the imported subset");
 
@@ -147,6 +157,74 @@ internal sealed partial class KotlinLowerer {
       return (IrStmt)new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), length), new IrBlock(body),
         new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))]));
     }));
+  }
+
+  /// <summary>
+  /// The mark that starts a name the lowering gives a value of its own in the scope, which no Kotlin
+  /// name can reach; the local of the IR drops it.
+  /// </summary>
+  private const char HiddenMark = '#';
+
+  /// <summary>The count of the hidden names given so far, which keeps each one apart.</summary>
+  private int _hiddenNames;
+
+  /// <summary>
+  /// <c>for ((a, b) in range)</c>: over <c>withIndex()</c> of a list, an array or a string, the index
+  /// and the element of a copy of the receiver; over a map, the key and the value of each entry;
+  /// otherwise a loop of a hidden variable whose body starts with <c>val (a, b) = variable</c>.
+  /// </summary>
+  private void DestructuringFor(KFor loop, List<IrStmt> into) {
+    var at = loop.Range;
+    if (loop.Range is KCall { Callee: KMember { Name: "withIndex", Safe: false } indexed, Arguments.Count: 0, Trailing: null }) {
+      if (loop.Names.Count > 2)
+        throw Refuse(KotlinFrontend.Function, loop, $"an IndexedValue has no component{loop.Names.Count}()");
+
+      var receiver = this.Expression(indexed.Receiver, null);
+      if (!receiver.Type.IsArray && !receiver.Type.IsString && !receiver.Type.IsList)
+        throw Refuse(KotlinFrontend.Control, loop.Range, $"a for loop over withIndex() of a {receiver.Type} is outside the imported subset");
+
+      // withIndex() iterates the object it was called on, whatever the body assigns to the name.
+      var source = this.Copy(this.Value(receiver), "indexed");
+      var hiddenSource = $"{HiddenMark}indexed{++this._hiddenNames}";
+      this.Scope.Add(hiddenSource, new Variable(((IrLocalRef)source).Local, false));
+      var hiddenIndex = $"{HiddenMark}index{this._hiddenNames}";
+      var sequence = new KName(hiddenSource) { At = at.At };
+      var length = new KMember(sequence, receiver.Type.IsString ? "length" : "size", false) { At = at.At };
+      var parts = new List<KStatement>();
+      if (loop.Names[0] != "_")
+        parts.Add(new KVariable(false, loop.Names[0], null, new KName(hiddenIndex) { At = at.At }) { At = loop.At });
+      if (loop.Names.Count > 1 && loop.Names[1] != "_")
+        parts.Add(new KVariable(false, loop.Names[1], null, new KIndex(sequence, new KName(hiddenIndex) { At = at.At }) { At = at.At }) { At = loop.At });
+
+      parts.Add((KStatement)loop.Body);
+      this.For(new KFor(loop.Label, hiddenIndex, new KBinary(new KInteger(0, false, false) { At = at.At }, "until", length) { At = at.At }, new KBlock(parts) { At = loop.Body.At }) { At = loop.At }, into);
+      return;
+    }
+
+    if (this.ProbedType(loop.Range) is { } probed && probed.IsMap()) {
+      if (loop.Names.Count > 2)
+        throw Refuse(KotlinFrontend.Function, loop, $"a Map.Entry has no component{loop.Names.Count}()");
+
+      var map = this.Value(this.Expression(loop.Range, null));
+      this.Flush(into);
+      this.Looped(loop.Label, into, () => this.Scoped(() => {
+        var key = loop.Names[0] == "_" ? null : this.NewLocal(loop.Names[0], map.Type.Key!);
+        var value = loop.Names.Count < 2 || loop.Names[1] == "_" ? null : this.NewLocal(loop.Names[1], map.Type.Element!);
+        if (key is not null)
+          this.Scope.Add(loop.Names[0], new Variable(key, false));
+        if (value is not null)
+          this.Scope.Add(loop.Names[1], new Variable(value, false));
+
+        // An entry neither name reads still steps the loop: its key is taken into a local no one sees.
+        key ??= value is null ? this.NewLocal("entry", map.Type.Key!) : null;
+        return (IrStmt)new IrForEachCollection(map, EnumerationMode.Checked, key, value, this.Body(loop.Body));
+      }));
+      return;
+    }
+
+    var element = $"{HiddenMark}element{++this._hiddenNames}";
+    var body = new KBlock([new KDestructuring(false, loop.Names, new KName(element) { At = loop.At }) { At = loop.At }, (KStatement)loop.Body]) { At = loop.Body.At };
+    this.For(loop with { Variable = element, Body = body, Names = [] }, into);
   }
 
   /// <summary>A range of a <c>for</c> loop: its first and last element or end, its step and direction, the end inclusive or not.</summary>
@@ -239,39 +317,54 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private void When(KWhen choice, List<IrStmt> into, Action<KNode, List<IrStmt>> branch, bool value) {
     var outerSubject = this._whenSubject;
-    this._whenSubject = choice.Subject is KName { Name: var subjectName } ? subjectName : null;
+    this._whenSubject = choice.Subject switch {
+      KName { Name: var subjectName } => subjectName,
+      KWhenVariable { Name: var variableName } => variableName,
+      _ => null
+    };
     try {
-      this.WhenOf(choice, into, branch, value);
+      // The variable a subject declares is the when's own.
+      this.Scoped(() => {
+        this.WhenOf(choice, into, branch, value);
+        return 0;
+      });
     } finally {
       this._whenSubject = outerSubject;
     }
   }
 
+  /// <summary>
+  /// The subject of a <c>when</c>, evaluated once: a temporary, or the <c>val</c> it declares,
+  /// <c>when (val x = e)</c>, in the scope of the <c>when</c> so that its branches read it by name.
+  /// </summary>
+  private IrExpr Subject(KExpression subject) {
+    if (subject is not KWhenVariable variable)
+      return this.Once(this.Expression(subject, null), "subject");
+
+    var declared = variable.Type is { } type ? this.TypeOf(type) : null;
+    var value = this.Expression(variable.Value, declared);
+    var local = this.NewLocal(variable.Name, declared ?? value.Type);
+    value = this.Coerce(value, local.Type, variable.Value);
+    this._pending.Add(new IrDeclare(local, value));
+    this.Scope.Add(variable.Name, new Variable(local, false));
+    this.MarkChar(local, variable.Type, variable.Value);
+    if (variable.Type is null && this.IsChar(value))
+      this._charLocals.Add(local);
+
+    return new IrLocalRef(local);
+  }
+
   private void WhenOf(KWhen choice, List<IrStmt> into, Action<KNode, List<IrStmt>> branch, bool value) {
     IrExpr? subject = null;
     if (choice.Subject is { } expression) {
-      subject = this.Once(this.Expression(expression, null), "subject");
+      subject = this.Subject(expression);
       this.Flush(into);
     }
 
-    var defaults = choice.Entries.Where(entry => entry.Conditions.Count == 0).ToList();
-    if (value && defaults.Count == 0 && subject?.Type.EnumType is { } enumeration && this.Covers(choice, subject, enumeration)) {
-      // A when over every entry of an enum needs no else: its last branch is the one that is left.
-      choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), choice.Entries[^1] with { Conditions = [] }] };
-      defaults = [choice.Entries[^1]];
-    }
+    if (value)
+      choice = this.Exhaustive(choice, subject);
 
-    if (value && defaults.Count == 0 && subject is { Type.IsObject: true } && this.ContainerOf(subject.Type) is { IsSealedHierarchy: true }
-        && choice.Entries.All(entry => entry.Conditions.All(condition => condition is KWhenIs { Negated: false }))) {
-      // A when over a sealed hierarchy kotlinc accepted without an else names every subtype: its last
-      // branch is the one that is left, where the subject is still of the type it names.
-      var last = choice.Entries[^1] with { Conditions = [] };
-      this._leftOver[last] = (KWhenIs)choice.Entries[^1].Conditions[0];
-      choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), last] };
-      defaults = [choice.Entries[^1]];
-    }
-
-    if (value && defaults.Count == 0)
+    if (value && !choice.Entries.Any(entry => entry.Conditions.Count == 0))
       throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
 
     if (subject is not null && subject.Type.IsInteger && !choice.Entries.Any(entry => Jumps(entry.Body)) && this.Switch(choice, subject, branch) is { } selection) {
@@ -280,6 +373,30 @@ internal sealed partial class KotlinLowerer {
     }
 
     into.AddRange(this.Chain(choice.Entries, 0, subject, branch));
+  }
+
+  /// <summary>
+  /// A <c>when</c> without an else that kotlinc accepted as exhaustive, with its last branch as the one
+  /// that is left: over every entry of an enum, or over a sealed hierarchy whose every subtype it names,
+  /// an object by its value (#2580), where the subject is still of the type the last branch names.
+  /// Any other <c>when</c> as it is.
+  /// </summary>
+  private KWhen Exhaustive(KWhen choice, IrExpr? subject) {
+    if (choice.Entries.Count == 0 || choice.Entries.Any(entry => entry.Conditions.Count == 0))
+      return choice;
+
+    if (subject?.Type.EnumType is { } enumeration && this.Covers(choice, subject, enumeration))
+      return choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), choice.Entries[^1] with { Conditions = [] }] };
+
+    if (subject is not { Type.IsObject: true } || this.ContainerOf(subject.Type) is not { IsSealedHierarchy: true }
+        || !choice.Entries.All(entry => entry.Conditions.All(condition => condition is KWhenIs { Negated: false } || this.SingletonValue(condition) is not null)))
+      return choice;
+
+    var last = choice.Entries[^1] with { Conditions = [] };
+    if (choice.Entries[^1].Conditions[0] is KWhenIs test)
+      this._leftOver[last] = test;
+
+    return choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), last] };
   }
 
   /// <summary>Whether the conditions of a <c>when</c> name every entry of an enum.</summary>

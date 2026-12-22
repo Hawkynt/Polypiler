@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Acornima;
 using Acornima.Ast;
 
 namespace Polypiler.Core.Frontends.JavaScript.Inference;
@@ -30,7 +31,7 @@ internal sealed partial class TypeInference {
 
     IEnumerable<Node> added = flow.Node switch {
       CallExpression apply when Binder.PushApply(apply) is { Spread: var spread } => [spread],
-      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push => push.Arguments,
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" or "unshift" } } } push => push.Arguments,
       CallExpression { Callee: MemberExpression { Property: Identifier { Name: "splice" } } } splice => splice.Arguments.Skip(2),
       _ => []
     };
@@ -39,6 +40,9 @@ internal sealed partial class TypeInference {
       ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
       : this.Of(argument)));
     var changed = this.Reach(flow.Target, JsType.ListOf(element), flow.Node);
+    // Either array a spread choice gives holds what the choice does, as a choice assigned does (#2569).
+    foreach (var spread in added.OfType<SpreadElement>().Where(spread => spread.Argument is ConditionalExpression or LogicalExpression))
+      changed |= this.Alias(model, spread.Argument, this.Of(spread.Argument));
     // An array pushed into a list of lists is a list itself, as one assigned to an element of it is (#2431).
     if (flow.Target.Type.Element is { Kind: JsKind.Array, IsPlain: true } inner)
       foreach (var argument in added)
@@ -49,6 +53,7 @@ internal sealed partial class TypeInference {
         && (holds.Kind == JsKind.Number && entry.Element is { Kind: JsKind.Number } entered && JsType.Join(entered, holds) is var wider && wider != entered ? JsType.ListOf(wider) : JsType.ListOf(entry.Element!)) is var list
         && (!entry.IsGrowable || list.Element != entry.Element)) {
       parameter.Entry = entry.MayBeNull ? JsType.Join(list, JsType.Null) : list;
+      parameter.HoldsWider |= list.Element != entry.Element;
       this._known.Clear();
       changed = true;
     }
@@ -74,7 +79,7 @@ internal sealed partial class TypeInference {
     }
 
     IEnumerable<Node> added = flow.Node switch {
-      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push => push.Arguments,
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" or "unshift" } } } push => push.Arguments,
       CallExpression { Callee: MemberExpression { Property: Identifier { Name: "splice" } } } splice => splice.Arguments.Skip(2),
       _ => []
     };
@@ -102,7 +107,7 @@ internal sealed partial class TypeInference {
         rows.AddRange(flow.Node is ArrayExpression literal ? literal.Elements.OfType<Node>() : []);
       else if (flow.Kind == FlowKind.Store && flow.Target == holder && flow.Node is AssignmentExpression { Left: MemberExpression { Object: var into }, Right: var stored } && IsHolder(into))
         rows.Add(stored);
-      else if (flow.Kind == FlowKind.Grow && flow.Target == holder && flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push)
+      else if (flow.Kind == FlowKind.Grow && flow.Target == holder && flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" or "unshift" } } } push)
         rows.AddRange(push.Arguments);
     }
 
@@ -128,6 +133,12 @@ internal sealed partial class TypeInference {
   /// there. Says whether a type changed.
   /// </summary>
   private bool Alias(FunctionModel model, Node source, JsType place) {
+    // Either array a choice gives is the array it reaches, as each of a || b and a ?? b is (#2569).
+    if (source is ConditionalExpression choice)
+      return this.Alias(model, choice.Consequent, place) | this.Alias(model, choice.Alternate, place);
+    if (source is LogicalExpression { Operator: Operator.LogicalOr or Operator.NullishCoalescing } either)
+      return this.Alias(model, either.Left, place) | this.Alias(model, either.Right, place);
+
     // The arrays an Array literal holds are its elements themselves: where it is one of lists, each element is that list (#2431).
     if (source is ArrayExpression literal && place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array } inner })
       return literal.Elements.OfType<Expression>().Aggregate(false, (changed, element) => changed | this.Alias(model, element, inner));
@@ -149,6 +160,24 @@ internal sealed partial class TypeInference {
     if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: true } }
         && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } nested } holder)
       return this.Widen(model, source, holder.IsGrowable ? JsType.ListOf(nested.Grown) : JsType.ArrayOf(nested.Grown, true));
+
+    // An Array no element has reached yet is the array of the place it is stored into: the elements stored through
+    // the place - this.rk[i] = … after this.rk = roundKeys - are its own (#2632). So is one only null has reached, as
+    // block/bassomatic.js clears its tables before it fills them through the field (#2654).
+    if (source is Identifier unfilled && model.Bindings.GetValueOrDefault(unfilled) is Variable { IsParameter: false, Type: { Kind: JsKind.Array, IsPlain: true, IsView: false } stored } empty
+        && (stored.Element!.Kind is JsKind.Unknown or JsKind.Null || empty.IsFilledThrough)
+        && place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: not JsKind.Unknown and not JsKind.Conflict }) {
+      empty.IsFilledThrough = true;
+      return this.Reach(empty, place, source);
+    }
+
+    // So is the one a function of the file returns, newCvStack() of a helper that makes the empty stack.
+    if (source is CallExpression making && this.Names.Callee(making.Callee) is { } maker && this.ModelOf(maker) is { Result: { Kind: JsKind.Array, IsPlain: true, IsView: false } made } makes
+        && (made.Element!.Kind == JsKind.Unknown || makes.IsFilledThrough)
+        && place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: not JsKind.Unknown and not JsKind.Conflict }) {
+      makes.IsFilledThrough = true;
+      return this.Widened(makes, place);
+    }
 
     if (!place.IsGrowable)
       return false;
@@ -175,7 +204,7 @@ internal sealed partial class TypeInference {
 
     // The array a method of a class returns, and the array a field holds, are the list as well (#2372).
     if (source is CallExpression { Callee: MemberExpression { Computed: false } invoked } && this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
-        && type.Member(MemberKind.Method, name) is { } method && this.ModelOf(method) is { Result: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } yielded } called) {
+        && this.MethodOf(type, name) is { } method && this.ModelOf(method) is { Result: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } yielded } called) {
       called.Result = yielded.Grown;
       this._known.Clear();
       return true;
@@ -237,7 +266,7 @@ internal sealed partial class TypeInference {
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
-          && type.Member(MemberKind.Method, name) is { } method:
+          && this.MethodOf(type, name) is { } method:
         return this.Widened(this.ModelOf(method), list);
       default:
         return false;
@@ -272,7 +301,8 @@ internal sealed partial class TypeInference {
       "slice" when this.Of(member.Object).IsGrowable => JsType.ListOf(element),
       // shift is pop at the other end; reverse yields the list itself, splice a new list of what it removes (#2488).
       "shift" when this.Of(member.Object).IsGrowable => JsType.Join(element.Float == 32 ? JsType.F64 : element, JsType.UndefinedValue),
-      "reverse" when this.Of(member.Object).IsGrowable && call.Arguments.Count == 0 => this.Of(member.Object),
+      // reverse of an Array whose length never changes and of a typed array yields the array itself as well (#2639).
+      "reverse" when !this.Of(member.Object).IsView && call.Arguments.Count == 0 => this.Of(member.Object),
       "splice" when this.Of(member.Object).IsGrowable && call.Arguments.Count is 1 or 2 => JsType.ListOf(element),
       _ => null
     };

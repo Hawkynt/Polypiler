@@ -60,11 +60,11 @@ public sealed class JavaScriptListStepValueTests {
     Assert.That(System.Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: a prefix step of an element of a fixed Array inside an expression stays refused.</summary>
+  /// <summary>Happy path: a prefix step of an element of a fixed Array inside an expression yields the new element (#2679).</summary>
   [Test]
-  public void PrefixStepOfAnArrayElement_IsRefused() {
-    var result = JavaScriptFrontend.Import("m.mjs", "/** @param {int32} n */ export function f(n) { const a = [n, 2]; const v = ++a[0]; return v + a[1]; }");
-    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
-      Has.Some.Contains("a prefix ++ or -- on an array element inside an expression"));
+  public void PrefixStepOfAnArrayElement_YieldsTheNewElement() {
+    var result = JavaScriptFrontend.Import("m.mjs", "/** @param {int32} n */ export function f(n) { const a = [n, 2]; const v = ++a[0]; return v + a[1] * 10 + a[0] * 100; }");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [4])), Is.EqualTo(525.0));
   }
 }

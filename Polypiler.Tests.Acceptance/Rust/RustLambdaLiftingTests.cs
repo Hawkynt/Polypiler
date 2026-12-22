@@ -55,7 +55,7 @@ public sealed class RustLambdaLiftingTests {
     }
     /** @param {int32} k @returns {int32} */
     export function run(k) {
-      const key = [k, k + 1, k + 2, k + 3];
+      const key = [k, (k + 1) | 0, (k + 2) | 0, (k + 3) | 0];
       const c = new Coder();
       const sk = schedule(key);
       let r = c.mix(key);

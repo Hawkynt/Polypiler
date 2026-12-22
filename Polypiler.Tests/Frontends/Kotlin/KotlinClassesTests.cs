@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -127,7 +128,6 @@ public sealed class KotlinClassesTests {
   [TestCase("class C { const val x = 1 }", "PLY1640")]
   [TestCase("class C(val x: Int) { val x = 2 }", "PLY1630")]
   [TestCase("class C { val x: Int get() = 1\n val x: Int get() = 2 }", "PLY1630")]
-  [TestCase("object O { val x: Int get() = 1 }", "PLY1640")]
   [TestCase("object O { lateinit var x: String }", "PLY1640")]
   [TestCase("object O\nobject O", "PLY1640")]
   [TestCase("class C { companion object { } }\nobject D { companion object { } }", "PLY1640")]
@@ -153,13 +153,10 @@ public sealed class KotlinClassesTests {
   [TestCase("class C(val x: Int)\nfun f(c: C): Boolean = c < c", "PLY1601")]
   [TestCase("class C(val x: Int) { fun g(): Int = 1\n fun g(): Int = 2 }", "PLY1630")]
   [TestCase("class C { class D\n class D }", "PLY1640")]
-  [TestCase("class C(val x: Int) { fun g() = x }", "PLY1630")]
   [TestCase("class C { val x = y }", "PLY1630")]
   [TestCase("class C { private set }", "PLY1600")]
   [TestCase("class C { val x: Int get() = 1\n get() = 2 }", "PLY1600")]
   [TestCase("class C(val x: Int) { companion object { fun g(): Int = x } }", "PLY1630")]
-  [TestCase("class C @Inject constructor(val x: Int)", "PLY1640")]
-  [TestCase("class C { val x: Int\n  @Ann get() = 1 }", "PLY1640")]
   [TestCase("object O { interface I : Runnable }", "PLY1640")]
   [TestCase("class C(var x: Int)\nfun f(c: C) { c?.x = 1 }", "PLY1610")]
   [TestCase("class C<in T, out U>", "PLY1640")]
@@ -191,8 +188,52 @@ public sealed class KotlinClassesTests {
 
   [Test]
   public void ASynchronizedFunction_ThatIsRefused_KeepsBothDiagnostics() {
-    var result = KotlinFrontend.Import("Snippet.kt", "@Synchronized fun g(): Int = 1\n@Inject fun h() {}");
-    Assert.That((result.Module, result.Diagnostics.Select(diagnostic => diagnostic.Code)), Is.EqualTo(((IrModule?)null, new[] { "PLY1641", "PLY1640" })));
+    var result = KotlinFrontend.Import("Snippet.kt", "@Synchronized fun g(): Int = 1\n@Inject fun h() {}\nclass C<in T>");
+    Assert.That((result.Module, result.Diagnostics.Select(diagnostic => diagnostic.Code)), Is.EqualTo(((IrModule?)null, new[] { "PLY1640", "PLY1641", "PLY1641" })));
+  }
+
+  [TestCase("@OptIn(ExperimentalStdlibApi::class)\nfun f(a: Int): Int = a")]
+  [TestCase("@Throws(IllegalStateException::class)\nfun f(a: Int): Int = a")]
+  [TestCase("@kotlin.jvm.Throws(IllegalStateException::class) @PublishedApi internal fun f(a: Int): Int = a")]
+  [TestCase("@androidx.annotation.OptIn(markerClass = [X::class])\nclass C(@VisibleForTesting val x: Int)\nfun f(a: Int): Int = C(a).x")]
+  [TestCase("@Keep\nobject O { @JvmSynthetic @MainThread fun g(x: Int): Int = x }\nfun f(a: Int): Int = O.g(a)")]
+  [TestCase("class C { @RequiresApi(26) @CheckResult fun g(x: Int): Int = x }\nfun f(a: Int): Int = C().g(a)")]
+  public void AnnotationsWithoutMeaningAtRunTime_PassSilently(string source) {
+    var result = KotlinFrontend.Import("Snippet.kt", source);
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Not.Null, string.Join("\n", result.Diagnostics));
+      Assert.That(result.Diagnostics, Is.Empty);
+      Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2])), Is.EqualTo("2"));
+    });
+  }
+
+  [TestCase("@Serializable\ndata class C(val x: Int)\nfun f(a: Int): Int = C(a).x", "@Serializable", 1)]
+  [TestCase("class C @Inject constructor(val x: Int)\nfun f(a: Int): Int = C(a).x", "@Inject", 1)]
+  [TestCase("class C { val x: Int\n  @Ann get() = 2 }\nfun f(a: Int): Int = C().x + a - 2", "@Ann", 1)]
+  [TestCase("class C(@SerialName(\"y\") val x: Int)\n@DBusInterfaceName(\"a.b\") interface I\nfun f(a: Int): Int = C(a).x", "@DBusInterfaceName", 2)]
+  [TestCase("@kotlinx.serialization.Serializable class C(val x: Int)\nfun f(a: Int): Int = C(a).x", "@kotlinx.serialization.Serializable", 1)]
+  public void AnnotationsWithMeaning_AreDroppedWithAWarning(string source, string first, int warnings) {
+    var result = KotlinFrontend.Import("Snippet.kt", source);
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Not.Null, string.Join("\n", result.Diagnostics));
+      Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Severity)), Is.EqualTo(Enumerable.Repeat(("PLY1641", DiagnosticSeverity.Warning), warnings)));
+      Assert.That(result.Diagnostics[0].Message, Does.Contain($"'{first}' is dropped"));
+      Assert.That(result.Diagnostics.All(diagnostic => diagnostic.Line > 0), Is.True);
+      Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2])), Is.EqualTo("2"));
+    });
+  }
+
+  // A private class or interface nested in an object or a class stands beside it in the IR, at the
+  // namespace in C#, where it is internal: C# has no private type there (CS1527).
+  [Test]
+  public void APrivateNestedClass_IsInternalInCSharp() {
+    var result = KotlinFrontend.Import("Snippet.kt", "object O {\n  private interface K {\n    fun v(): Int\n  }\n  private class R(val x: Int) : K {\n    override fun v(): Int = x\n  }\n  fun g(a: Int): Int = R(a).v()\n}\nfun f(a: Int): Int = O.g(a)");
+    var csharp = CSharpEmitter.Emit(result.Module!, CSharpProfile.Default).Single().Content;
+    Assert.Multiple(() => {
+      Assert.That(csharp, Does.Contain("internal sealed class O_R").And.Contain("internal interface O_K"));
+      Assert.That(csharp, Does.Not.Contain("private sealed class").And.Not.Contain("private interface"));
+      Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2])), Is.EqualTo("2"));
+    });
   }
 
   [TestCase("val x = 1\nfun f(): Double = PI", "PLY1630")]

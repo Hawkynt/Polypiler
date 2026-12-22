@@ -176,14 +176,105 @@ public sealed class JavaScriptModuleGraphTests {
   public void FileOfRequiresOnly_OfAFileThatIsNoModule_IsRefused()
     => Assert.That(Refusal("entry.js", ("entry.js", "require('./plain');\n"), ("plain.js", "function g() { return 1; }\n")).Message, Does.Contain("which is no module"));
 
-  /// <summary>Error path: a value a function of the factory requires stays refused (#2409 loads files for their effect only).</summary>
-  [Test]
-  public void ValueRequiredInsideTheFactory_IsRefused() {
-    var refusal = Refusal("a.js",
-      ("a.js", Factory("", "", "  function f() { const R = require('./reg'); return R.count(); }\n  return { f };")),
-      ("reg.js", Factory("", "", "  function count() { return 0; }\n  return { count };")));
-    Assert.That(refusal.Message, Does.Contain("require"));
+  /// <summary>
+  /// A file a function of the factory requires by a computed specifier (#2573), as <c>mac/hmac.js</c> loads
+  /// <c>'../hash/' + file + '.js'</c> and <c>kdf/pbkdf1.js</c> a path it picks: every file the module's own strings may name - as they
+  /// are, and lower-case without dashes - is linked before the module, the call is gone, and <c>typeof module</c> is <c>"object"</c>.
+  /// Happy path and equivalence classes: a concatenation, a variable, a name of other case and dashes, a probe of module; boundaries: a
+  /// string that names no file and one that names no module are no file the call loads, and the try that catches its error goes on, as
+  /// node does. Node gives 2, 2, 2, 2, 0 and 0.
+  /// </summary>
+  [TestCase("  const NAME = 'plugin';\n  function f() { if (Reg.count() === 0) { try { require('./' + NAME + '.js'); } catch (e) { } } return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { let m = ''; if (Reg.count() === 0) m = './plugin.js'; if (m) require(m); return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { const n = 'Plu-gin'; if (Reg.count() === 0) require('./' + n.toLowerCase().replace(/-/g, '') + '.js'); return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { if (Reg.count() === 0 && typeof module !== 'undefined' && typeof require !== 'undefined') require('./plugin.js'); return Reg.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { try { require('./' + 'missing' + '.js'); } catch (e) { } return Reg.count(); }\n  return { f };", 0.0)]
+  [TestCase("  function f() { const n = 'plain'; try { require('./' + n + '.js'); } catch (e) { } return Reg.count(); }\n  return { f };", 0.0)]
+  public void FileAComputedSpecifierMayName_IsLinkedBeforeTheModule(string body, double expected) {
+    var module = Imported("a.js",
+      ("a.js", Factory("Reg", "require('./reg')", body)),
+      ("plugin.js", Factory("Reg", "require('./reg')", "  Reg.add(5);\n  Reg.add(6);\n  return {};")),
+      ("plain.js", "function g() { return 1; }\n"),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
   }
+
+  /// <summary>
+  /// A file a function of the factory binds to a name, <c>const M = require('…')</c> (#2615), as <c>block/lion.js</c> loads SHA-1
+  /// in its hash: the file is linked before the module and <c>M.x</c> is the name <c>x</c> has in it. Happy path and equivalence classes:
+  /// one function, two functions binding one name to one file, a probing <c>if</c> around a <c>try</c>, two names of one file in one
+  /// declaration, and one probing <c>if</c> of the factory itself, which is blanked. The registry is one object wherever it is
+  /// required, as in node, which gives 1, 2, 10, 2 and 0.
+  /// </summary>
+  [TestCase("  function f() { const R = require('./reg'); R.add(4); return R.count(); }\n  return { f };", 1.0)]
+  [TestCase("  function g() { const R = require('./reg'); R.add(1); }\n  function f() { g(); const R = require('./reg'); R.add(2); return R.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { if (typeof require !== 'undefined') { try { const R = require('./reg'); R.add(3); return R.count() * 10; } catch (e) { } } return -1; }\n  return { f };", 10.0)]
+  [TestCase("  function f() { const R = require('./reg'), Q = require('./reg'); R.add(1); Q.add(2); return Q.count(); }\n  return { f };", 2.0)]
+  [TestCase("  if (typeof require !== 'undefined') { try { const R = require('./reg'); } catch (e) { } }\n  function f() { const R = require('./reg'); return R.count(); }\n  return { f };", 0.0)]
+  public void FileAFunctionOfTheFactoryBinds_IsLinkedUnderItsName(string body, double expected) {
+    var module = Imported("a.js",
+      ("a.js", Factory("", "", body)),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error paths: a name a function binds to one file and another function to another, and one the module declares as another value
+  /// as well, a parameter or a variable, are refused by name rather than read as the file everywhere.
+  /// </summary>
+  [TestCase("  function f() { const R = require('./reg'); return R.count(); }\n  function g() { const R = require('./other'); return R.count(); }\n  return { f, g };", "binds two required files")]
+  [TestCase("  function f() { const R = require('./reg'); return R.count(); }\n  function g(R) { return R; }\n  return { f, g };", "declared as another value")]
+  [TestCase("  function f() { const R = require('./reg'); return R.count(); }\n  function g() { const R = 3; return R; }\n  return { f, g };", "declared as another value")]
+  public void NameBoundToARequiredFileAndAnotherValue_IsRefused(string body, string message) {
+    var refusal = Refusal("a.js",
+      ("a.js", Factory("", "", body)),
+      ("reg.js", Factory("", "", "  function count() { return 0; }\n  return { count };")),
+      ("other.js", Factory("", "", "  function count() { return 1; }\n  return { count };")));
+    Assert.That(refusal.Message, Does.Contain(message));
+  }
+
+  /// <summary>
+  /// A wrapper that requires a file into the global object inside a probing <c>if</c> and registers what it makes, exporting nothing
+  /// (#2610), as <c>hash/subterranean-hash.js</c> loads OpCodes: the file is linked under the name of the property, read by that name,
+  /// through <c>global.X</c> under its own name or another, destructured, or put on <c>window</c>.
+  /// </summary>
+  [TestCase("global.Ops = require('./ops');", "", "Ops.Add(x, 1)")]
+  [TestCase("global.Ops = require('./ops');", "const Ops = global.Ops;", "Ops.Add(x, 1)")]
+  [TestCase("{ window.Ops = require('./ops'); }", "", "Ops.Add(x, 1)")]
+  [TestCase("global.Lib = require('./lib');", "const L = global.Lib;", "(L.square(x) - 1639) | 0")]
+  [TestCase("global.Lib = require('./lib');", "const { square } = global.Lib;", "(square(x) - 1639) | 0")]
+  public void FileRequiredIntoTheGlobalObject_IsLinkedUnderItsName(string load, string take, string use) {
+    var module = Imported("main.js",
+      ("main.js", $$"""
+        (function(global) {
+          'use strict';
+          if (!global.Ops && !global.Lib && typeof require !== 'undefined')
+            {{load}}
+          {{take}}
+          /** @param {int32} x @returns {int32} */
+          function f(x) { return {{use}}; }
+          Register(f);
+        })(typeof window !== 'undefined' ? window : this);
+        """),
+      ("ops.js", Helpers),
+      ("lib.js", Factory("", "", Library)));
+    Assert.That(IrInterpreter.Call(module, "f", [41]), Is.EqualTo(42));
+  }
+
+  /// <summary>Error path: an export of a file required into the global object destructured under another name stays refused.</summary>
+  [Test]
+  public void ExportOfTheGlobalObjectUnderAnotherName_IsRefused()
+    => Assert.That(Refusal("main.js",
+      ("main.js", """
+        (function(global) {
+          if (!global.Ops && typeof require !== 'undefined') global.Ops = require('./ops');
+          const { Add: plus } = global.Ops;
+          /** @param {int32} x @returns {int32} */
+          function f(x) { return plus(x, 1); }
+          Register(f);
+        })(this);
+        """),
+      ("ops.js", Helpers)).Message, Does.Contain("a destructured export under another name"));
 
   [Test]
   public void CommonJs_IsImportedWithWhatItRequires() {

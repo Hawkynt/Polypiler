@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
 using Polypiler.Core.IR;
@@ -48,10 +49,83 @@ internal sealed partial class Lowering {
         throw this.Unsupported(made, $"an object made by new in the variable {global.Name} of the module, which a function reads");
 
       var initializer = global.Initializer is null ? null : this.Value(global.Initializer, type);
+      // An initializer the IR does not take as static - objects made with new, the length of an array - is assigned by the
+      // module's initializer when the module loads, and so is one that reads a variable assigned so, in source order (#2641),
+      // and one that calls a function that reads or writes a variable of the module, as those declared before it (#2652).
+      if (initializer is not null && (!IrVerifier.IsStaticInitializer(initializer) || this.ReadsDeferred(initializer) || !type.IsArray && types.CallsModuleReader(global.Initializer!))) {
+        // An array global holds one array for the whole life of the module: a listed one is made of its length and filled, a
+        // computed one of the length it has whatever the module did before (#2660) and filled with a copy of its elements.
+        var length = initializer is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } listed ? listed.Arguments.Count : type.IsArray ? this.StaticLength(initializer) : 0;
+        if (length is null)
+          throw this.Unsupported(global.Initializer!, $"an array in the variable {global.Name} of the module that is computed when the module loads");
+
+        // Until then the variable holds an empty value of its type, which nothing reads.
+        IrExpr? placeholder = type.Kind switch {
+          IrTypeKind.Array => new IrNewArray(type, new IrConst(IrType.I32, length.Value)),
+          IrTypeKind.String => new IrStrConst(""),
+          IrTypeKind.List => new IrCollection(IrCollectionOp.ListNew, type, []),
+          _ => null
+        };
+        global.Global = new IrGlobal(global.Name, type, placeholder);
+        this.Deferred.Add(new(global, initializer, [.. this._locals]));
+        return;
+      }
+
       global.Global = new IrGlobal(global.Name, type, initializer);
+      if (global.IsConstant)
+        this._constantGlobals.Add(global.Global);
     } catch (Refusal refusal) {
       diagnostics.Add(refusal.Diagnostic);
     }
+  }
+
+  /// <summary>The variables of the module declared <c>const</c> whose initializers are static, which keep their first values (#2660).</summary>
+  private readonly HashSet<IrGlobal> _constantGlobals = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The length of an array the module computes when it loads, when it is the same whatever the module ran before (#2660): the
+  /// value calls no function and reads constants and the variables of the module this lowering saw declared <c>const</c> with a
+  /// static value - a numeric one keeps it, and an array keeps its length - so the interpreter computes it from their initializers.
+  /// </summary>
+  private int? StaticLength(IrExpr value) {
+    var read = new List<IrGlobal>();
+    var constants = new HashSet<IrModuleConst>(ReferenceEqualityComparer.Instance);
+    var pending = new Queue<IrExpr>([value]);
+    while (pending.TryDequeue(out var next)) {
+      foreach (var node in IrTree.Nodes(next)) {
+        switch (node) {
+          case IrCall or IrForeignCall or IrInvoke or IrMethodCall or IrNew:
+            return null;
+          case IrConstRef constant:
+            constants.Add(constant.Constant);
+            break;
+          case IrGlobalRef reference when !this._constantGlobals.Contains(reference.Global):
+            return null;
+          case IrGlobalRef reference when !read.Contains(reference.Global):
+            read.Add(reference.Global);
+            pending.Enqueue(reference.Global.Initializer!);
+            break;
+        }
+      }
+    }
+
+    var module = new IrModule("length", [new IrFunction("length", false, IrType.I32, [], [], new IrBlock([new IrReturn(new IrArrayLength(value))]))], [.. constants]) {
+      Globals = [.. this._constantGlobals.Where(read.Contains)]
+    };
+    try {
+      return (int)IrInterpreter.Call(module, "length", [])!;
+    } catch (IrException) {
+      return null;
+    }
+  }
+
+  /// <summary>The variables of the module whose values the module's initializer assigns, in source order, with the locals their values declare (#2641).</summary>
+  public List<DeferredGlobal> Deferred { get; } = [];
+
+  /// <summary>Whether a value reads a variable of the module that the module's initializer assigns (#2641).</summary>
+  private bool ReadsDeferred(IrExpr value) {
+    var deferred = this.Deferred.Select(each => each.Variable.Global!).ToHashSet(ReferenceEqualityComparer.Instance);
+    return IrTree.Nodes(value).Any(node => node is IrGlobalRef reference && deferred.Contains(reference.Global));
   }
 
   /// <summary>Refuses a statement at the top level of a module that has variables: it would run, and change them, when the module is loaded.</summary>
@@ -69,3 +143,9 @@ internal sealed partial class Lowering {
     => this.Unsupported(initializer, $"an initializer that calls {function}, which reads or writes a variable of the module").Diagnostic;
 
 }
+
+/// <summary>A variable of the module that the module's initializer gives its value (#2641).</summary>
+/// <param name="Variable">The variable, lowered to its global with a placeholder value.</param>
+/// <param name="Value">The value of its initializer.</param>
+/// <param name="Locals">The locals the value declares.</param>
+internal sealed record DeferredGlobal(Variable Variable, IrExpr Value, IReadOnlyList<IrLocal> Locals);
