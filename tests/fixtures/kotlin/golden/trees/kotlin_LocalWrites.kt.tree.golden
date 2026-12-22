@@ -126,4 +126,22 @@ KFile(At: 0:0, Declarations: [
   KFunction(At: 108:1, Expression: KBinary(At: 108:43, Left: KCall(Arguments: [
     KName(At: 108:40, Name: "a")], At: 108:39, Callee: KMember(At: 108:33, Name: "weave", Receiver: KName(At: 108:27, Name: "Weaver"))), Operator: "+", Right: KMember(At: 108:54, Name: "bias", Receiver: KCall(Arguments: [
     KName(At: 108:52, Name: "a")], At: 108:51, Callee: KName(At: 108:45, Name: "Weaver")))), Name: "weaver", Parameters: [
-    KParameter(At: 108:12, Name: "a", Type: KTypeRef(At: 108:15, Name: "Int"))], Result: KTypeRef(At: 108:21, Name: "Int"))], Package: "localwrites")
+    KParameter(At: 108:12, Name: "a", Type: KTypeRef(At: 108:15, Name: "Int"))], Result: KTypeRef(At: 108:21, Name: "Int"))
+  KFunction(At: 112:1, Body: KBlock(At: 112:25, Statements: [
+    KVariable(At: 113:5, Initializer: KInteger(At: 113:16, Value: 40), Mutable: true, Name: "best")
+    KVariable(At: 114:5, Initializer: KInteger(At: 114:16, Value: 0), Mutable: true, Name: "pred")
+    KLocalFunction(At: 115:5, Function: KFunction(At: 115:5, Body: KBlock(At: 115:32, Statements: [
+      KVariable(At: 116:9, Initializer: KBinary(At: 116:31, Left: KBinary(At: 116:24, Left: KName(At: 116:22, Name: "a"), Operator: "xor", Right: KName(At: 116:28, Name: "j")), Operator: "and", Right: KInteger(At: 116:35, Value: 63)), Name: "score")
+      KExpressionStatement(At: 117:9, Expression: KIf(At: 117:9, Condition: KBinary(At: 117:19, Left: KName(At: 117:13, Name: "score"), Operator: ">=", Right: KName(At: 117:22, Name: "best")), Then: KReturn(At: 117:28, Value: KBoolean(At: 117:35))))
+      KAssignment(At: 118:9, Operator: "=", Target: KName(At: 118:9, Name: "best"), Value: KName(At: 118:16, Name: "score"))
+      KAssignment(At: 119:9, Operator: "=", Target: KName(At: 119:9, Name: "pred"), Value: KName(At: 119:16, Name: "j"))
+      KReturn(At: 120:9, Value: KBoolean(At: 120:16, Value: true))]), Name: "check", Parameters: [
+      KParameter(At: 115:15, Name: "j", Type: KTypeRef(At: 115:18, Name: "Int"))], Result: KTypeRef(At: 115:24, Name: "Boolean")))
+    KExpressionStatement(At: 122:5, Expression: KIf(At: 122:5, Condition: KCall(Arguments: [
+      KPrefix(At: 122:15, Operand: KInteger(At: 122:16, Value: 1), Operator: "-")], At: 122:14, Callee: KName(At: 122:9, Name: "check")), Then: KExpressionStatement(At: 122:20, Expression: KCall(Arguments: [
+      KPrefix(At: 122:26, Operand: KInteger(At: 122:27, Value: 2), Operator: "-")], At: 122:25, Callee: KName(At: 122:20, Name: "check")))))
+    KExpressionStatement(At: 123:5, Expression: KIf(At: 123:5, Condition: KCall(Arguments: [
+      KInteger(At: 123:15, Value: 1)], At: 123:14, Callee: KName(At: 123:9, Name: "check")), Then: KExpressionStatement(At: 123:19, Expression: KCall(Arguments: [
+      KInteger(At: 123:25, Value: 2)], At: 123:24, Callee: KName(At: 123:19, Name: "check")))))
+    KReturn(At: 124:5, Value: KBinary(At: 124:23, Left: KBinary(At: 124:17, Left: KName(At: 124:12, Name: "best"), Operator: "*", Right: KInteger(At: 124:19, Value: 100)), Operator: "+", Right: KName(At: 124:25, Name: "pred")))]), Name: "scored", Parameters: [
+    KParameter(At: 112:12, Name: "a", Type: KTypeRef(At: 112:15, Name: "Int"))], Result: KTypeRef(At: 112:21, Name: "Int"))], Package: "localwrites")
