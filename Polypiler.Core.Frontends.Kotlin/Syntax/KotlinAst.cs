@@ -409,7 +409,16 @@ public sealed record KClass(string Name, IReadOnlyList<string> TypeParameters, I
   /// <summary>Whether the declaration is an interface, <c>interface I { … }</c>, rather than a class.</summary>
   public bool IsInterface { get; init; }
 
+  /// <summary>The type parameters as declared, with their variance and bound.</summary>
+  public IReadOnlyList<KTypeParameter> TypeParameterDeclarations { get; init; } = [];
+
 }
+
+/// <summary>A type parameter of a declaration, <c>out T : Bound</c>.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Variance">The variance or <c>reified</c> written before it, or <see langword="null"/>.</param>
+/// <param name="Bound">The upper bound after <c>:</c>, or <see langword="null"/>.</param>
+public sealed record KTypeParameter(string Name, string? Variance, KTypeRef? Bound) : KNode;
 
 /// <summary>An object declaration, or a companion object.</summary>
 /// <param name="Name">The name; <see langword="null"/> for a companion without one.</param>

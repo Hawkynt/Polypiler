@@ -113,7 +113,6 @@ public sealed class KotlinClassesTests {
 
   [TestCase("object O : Runnable { }", "PLY1640")]
   [TestCase("class C : Base()", "PLY1640")]
-  [TestCase("class C<T>(val x: T)", "PLY1640")]
   [TestCase("open class C\nclass D : C", "PLY1640")]
   [TestCase("abstract class C\nfun f(): Int { C(); return 1 }", "PLY1640")]
   [TestCase("sealed class C\nclass D : C(), C()", "PLY1640")]

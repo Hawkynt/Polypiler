@@ -78,7 +78,7 @@ internal sealed partial class KotlinLowerer {
       if (index < 0 || index >= parameters.Count || value is KLambda || this.TypeOfArgument(value) is not { } type)
         continue;
 
-      this.Unify(parameters[index].Type!, type, names, bound, function, value);
+      this.Unify(parameters[index].Type!, type, names, bound, $"the call of '{function.Name}'", value);
     }
 
     var missing = names.FirstOrDefault(name => !bound.ContainsKey(name));
@@ -99,21 +99,28 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Binds the type parameters a parameter's type mentions to what the argument's type has in their
   /// place: <c>T</c> the whole type, <c>T?</c> the value of an optional, <c>List&lt;T&gt;</c> the
-  /// element. Two arguments that bind one parameter to different types are
-  /// refused, where Kotlin would take a common supertype.
+  /// element, <c>G&lt;T&gt;</c> of a generic class of the file the type argument of the instantiation.
+  /// Two arguments that bind one parameter to different types are refused, where Kotlin would take a
+  /// common supertype.
   /// </summary>
-  private void Unify(KTypeRef parameter, IrType argument, IReadOnlyList<string> names, Dictionary<string, IrType> bound, KFunction function, KNode at) {
+  private void Unify(KTypeRef parameter, IrType argument, IReadOnlyList<string> names, Dictionary<string, IrType> bound, string call, KNode at) {
     if (parameter.Arguments.Count == 0 && !parameter.IsFunction && names.Contains(parameter.Name)) {
       var type = parameter.Nullable && argument.IsOptional ? argument.Underlying! : argument;
       if (bound.TryGetValue(parameter.Name, out var earlier) && earlier != type)
-        throw Refuse(KotlinFrontend.Type, at, $"the type argument '{parameter.Name}' of the call of '{function.Name}' is both {earlier} and {type}, whose common supertype is outside the imported subset");
+        throw Refuse(KotlinFrontend.Type, at, $"the type argument '{parameter.Name}' of {call} is both {earlier} and {type}, whose common supertype is outside the imported subset");
 
       bound[parameter.Name] = type;
       return;
     }
 
-    if (parameter is { Name: "List" or "MutableList", Arguments: [var element] } && argument.IsList && argument.Element is { } inner)
-      this.Unify(element, inner, names, bound, function, at);
+    if (parameter is { Name: "List" or "MutableList", Arguments: [var element] } && argument.IsList && argument.Element is { } inner) {
+      this.Unify(element, inner, names, bound, call, at);
+      return;
+    }
+
+    if (this.ContainerOf(argument) is { GenericName: { } generic, Reference: { } reference } && parameter.Name == generic && parameter.Arguments.Count == reference.Arguments.Count)
+      for (var index = 0; index < parameter.Arguments.Count; ++index)
+        this.Unify(parameter.Arguments[index], this.TypeOf(reference.Arguments[index]), names, bound, call, at);
   }
 
   /// <summary>

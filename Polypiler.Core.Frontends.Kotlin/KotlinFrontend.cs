@@ -143,13 +143,23 @@ public static class KotlinFrontend {
 
     // A declared Map or Set a HashMap or a HashSet in the JVM's order reaches takes that order: a refused
     // lowering that found such a place is lowered again knowing it, until one finds none new (#2796).
+    // A round that meets instantiations of generic classes it did not know lowers the file once more, knowing them.
+    var (names, moduleName) = (sources.Select(source => source.FileName).ToList(), ModuleName(sources[0].FileName));
     var ordered = new HashSet<KPosition>();
+    var instances = new List<KTypeRef>();
     KotlinLowerer lowerer;
     IrModule module;
-    do {
-      lowerer = new KotlinLowerer([.. sources.Select(source => source.FileName)], ModuleName(sources[0].FileName)) { JavaOrdered = ordered };
+    for (var round = 1; ; ++round) {
+      lowerer = new KotlinLowerer(names, moduleName, instances) { JavaOrdered = ordered };
       module = lowerer.Lower(files);
-    } while (lowerer.FoundJavaOrdered && lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+      if (lowerer.MissingInstances.Count > 0 && round < KotlinLowerer.InstanceRounds) {
+        instances.AddRange(lowerer.MissingInstances);
+        continue;
+      }
+
+      if (!lowerer.FoundJavaOrdered || !lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+        break;
+    }
 
     if (lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
       return new(null, lowerer.Diagnostics);
