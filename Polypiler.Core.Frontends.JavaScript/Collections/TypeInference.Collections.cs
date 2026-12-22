@@ -300,7 +300,8 @@ internal sealed partial class TypeInference {
       "slice" when this.Of(member.Object).IsGrowable => JsType.ListOf(element),
       // shift is pop at the other end; reverse yields the list itself, splice a new list of what it removes (#2488).
       "shift" when this.Of(member.Object).IsGrowable => JsType.Join(element.Float == 32 ? JsType.F64 : element, JsType.UndefinedValue),
-      "reverse" when this.Of(member.Object).IsGrowable && call.Arguments.Count == 0 => this.Of(member.Object),
+      // reverse of an Array whose length never changes and of a typed array yields the array itself as well (#2639).
+      "reverse" when !this.Of(member.Object).IsView && call.Arguments.Count == 0 => this.Of(member.Object),
       "splice" when this.Of(member.Object).IsGrowable && call.Arguments.Count is 1 or 2 => JsType.ListOf(element),
       _ => null
     };
