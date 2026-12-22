@@ -296,7 +296,15 @@ internal sealed record Flow(FlowKind Kind, Node Node, Variable? Target = null, C
   /// <summary>Whether an argument is missing from the call, so that the parameter is <c>undefined</c> (#1322).</summary>
   public bool Missing { get; init; }
 
+  /// <summary>The <c>Array.isArray</c> tests the flow lies behind, each with the side it needs (#2650).</summary>
+  public IReadOnlyList<KindGuard> Guards { get; init; } = [];
+
 }
+
+/// <summary>A branch an <c>Array.isArray</c> of a variable guards (#2650).</summary>
+/// <param name="Tested">The variable tested.</param>
+/// <param name="IsArray">Whether the branch runs where the variable is an <c>Array</c>, or where it is not.</param>
+internal sealed record KindGuard(Variable Tested, bool IsArray);
 
 /// <summary>A constant of the scope that encloses the functions: a number, or a table of numbers.</summary>
 /// <param name="Name">The name.</param>

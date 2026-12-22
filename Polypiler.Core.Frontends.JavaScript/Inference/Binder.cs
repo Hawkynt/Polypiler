@@ -57,6 +57,29 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => null
   };
 
+  /// <summary>
+  /// A branch of an <c>if</c> whose test is <c>Array.isArray</c> of a variable, alone or under !, and the flows of it, which run
+  /// only where the test comes out as <paramref name="side"/> (#2650): a branch the type of the variable decides against is
+  /// not lowered, so what it does reaches nothing.
+  /// </summary>
+  private void Guarded(Expression test, bool side, Statement branch) {
+    var first = model.Flows.Count;
+    this.Body(branch);
+    if (KindTest(test, side) is not { } guard)
+      return;
+
+    for (var index = first; index < model.Flows.Count; ++index)
+      model.Flows[index] = model.Flows[index] with { Guards = [.. model.Flows[index].Guards, guard] };
+  }
+
+  /// <summary>The variable <c>Array.isArray</c> tests and the side the branch needs, through any !; <see langword="null"/> for any other test.</summary>
+  private KindGuard? KindTest(Expression test, bool side) => test switch {
+    UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated } => this.KindTest(negated, !side),
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
+      when !this._scope.ContainsKey(holder.Name) && model.Bindings.GetValueOrDefault(tested) is Variable variable => new KindGuard(variable, side),
+    _ => null
+  };
+
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
     { Computed: false, Property: Identifier { Name: var name } } => name,
@@ -276,9 +299,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         break;
       case IfStatement conditional:
         this.Test(conditional.Test);
-        this.Body(conditional.Consequent);
+        this.Guarded(conditional.Test, true, conditional.Consequent);
         if (conditional.Alternate is not null)
-          this.Body(conditional.Alternate);
+          this.Guarded(conditional.Test, false, conditional.Alternate);
 
         break;
       case WhileStatement loop:

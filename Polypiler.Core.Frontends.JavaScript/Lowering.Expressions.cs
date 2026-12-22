@@ -977,10 +977,13 @@ internal sealed partial class Lowering {
 
     // Of a typed array or a view ArrayBuffer.isView is what Array.isArray is of an Array (#2373).
     var tested = value.Type is { Kind: JsKind.Array } array && array.IsPlain != view;
-    if (tested && value.Expr.Type.IsNullable && !(value.Expr.Type.IsList && !value.Type.IsAbsent))
+    // One whose type has no absent value is an Array where it is read, an array of fixed length as well as a list (#2650);
+    // an array of fixed length that an effect makes is read for the effect, and tested for null.
+    var effect = IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection);
+    if (tested && value.Expr.Type.IsNullable && (value.Type.IsAbsent || effect && !value.Expr.Type.IsList))
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
 
-    if (IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection))
+    if (effect)
       throw this.Unsupported(node, $"{name} of an operand with an effect");
 
     // A field of a class of a required file that no array reaches holds null alone, which no Array is (#2379).

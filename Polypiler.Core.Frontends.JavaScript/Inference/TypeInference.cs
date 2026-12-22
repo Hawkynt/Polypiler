@@ -228,7 +228,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         changed = false;
         foreach (var model in this.Flowing(models)) {
           this.Enter(model);
-          foreach (var flow in model.Flows)
+          foreach (var flow in model.Flows.Where(Reached))
             changed |= this.Apply(model, flow);
         }
 
@@ -357,6 +357,21 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (parameter.ComparedWithUndefined)
       parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
   }
+
+  /// <summary>
+  /// Whether a flow may run: one behind an <c>Array.isArray</c> whose variable's type decides the test against its branch does not
+  /// (#2650), as the lowering leaves that branch out. Types only widen, so a branch skipped while the variable is decided is taken
+  /// up once it no longer is.
+  /// </summary>
+  private static bool Reached(Flow flow) => flow.Guards.All(guard => IsArray(guard.Tested.Type) != !guard.IsArray);
+
+  /// <summary>What <c>Array.isArray</c> of a value of a type is: true of an <c>Array</c> no absent value reaches, false of a number, a string, a boolean or a BigInt; <see langword="null"/> where the type does not decide it.</summary>
+  private static bool? IsArray(JsType type) => type switch {
+    { IsMixed: true } => null,
+    { Kind: JsKind.Array, IsPlain: true, IsAbsent: false } => true,
+    { Kind: JsKind.Number or JsKind.String or JsKind.Boolean or JsKind.BigInt } => false,
+    _ => null
+  };
 
   /// <summary>Lets the value of one flow reach its place; says whether the type of the place changed.</summary>
   private bool Apply(FunctionModel model, Flow flow) {
@@ -777,7 +792,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     foreach (var model in models) {
       this.Enter(model);
-      foreach (var flow in model.Flows) {
+      foreach (var flow in model.Flows.Where(Reached)) {
         if (flow.Kind == FlowKind.Argument && this.ModelOf(flow.Callee!).Parameters.ElementAtOrDefault(flow.Index) is { Type.Kind: JsKind.Unknown } parameter)
           promoted |= this.Pass(parameter, JsType.F64, flow.Node);
         else if (flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step && flow.Target!.Type.Kind == JsKind.Unknown)
