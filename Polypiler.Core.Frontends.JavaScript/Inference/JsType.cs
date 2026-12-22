@@ -309,6 +309,9 @@ internal sealed record JsType {
       ? new(JsKind.Number) { Low = (Int128)value, High = (Int128)value, IsLiteral = true }
       : F64;
 
+  /// <summary>A <c>BigInt</c> between two bounds a 64-bit integer holds.</summary>
+  public static JsType BigWhole(Int128 low, Int128 high) => new(JsKind.BigInt) { Low = low, High = high };
+
   /// <summary>The type of a <c>BigInt</c> literal: bounded when 64 bits hold it.</summary>
   public static JsType BigLiteral(System.Numerics.BigInteger value)
     => value >= long.MinValue && value <= ulong.MaxValue

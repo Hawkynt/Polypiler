@@ -563,6 +563,13 @@ internal sealed partial class TypeInference {
     return JsType.I32;
   }
 
+  /// <summary>The type of <c>a &amp; b</c> where an operand is a <c>BigInt</c> no smaller than 0 with a 64-bit bound: from 0 to the smaller such bound; <see langword="null"/> where neither is one.</summary>
+  private static JsType? Masked(JsType left, JsType right) {
+    static System.Int128? Bound(JsType type) => type is { Kind: JsKind.BigInt, IsUnbounded: false, IsAbsent: false } && type.Low >= 0 ? type.High : null;
+    var (one, other) = (Bound(left), Bound(right));
+    return one is null && other is null ? null : JsType.BigWhole(0, System.Int128.Min(one ?? other!.Value, other ?? one!.Value));
+  }
+
   /// <summary>
   /// A <c>BigInt</c> operator. Directly under <c>BigInt.asIntN(64, …)</c> or <c>asUintN</c> the
   /// operators that are the same modulo 2^64 - <c>+ - * &amp; | ^</c> and <c>&lt;&lt;</c> by a literal -
@@ -586,6 +593,10 @@ internal sealed partial class TypeInference {
 
         // Integers of which one has no bound compare as arbitrary-precision integers.
         return new(Plan.Compare, JsType.Boolean, IrType.BigInt);
+      // x & m of a BigInt m between 0 and 2^64 - 1 is between 0 and m, whatever x is (#2651): ECMA-262 §6.1.6.2.20 ands the two's
+      // complements, so the bits above m's are 0, and the low 64 bits of x, which a wrap into the 64-bit type keeps, are all it needs.
+      case Operator.BitwiseAnd when wide is null && Masked(this.Of(left), this.Of(right)) is { } masked:
+        return new(Plan.Big, masked, masked.Ir!);
       case Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.BitwiseAnd or Operator.BitwiseOr or Operator.BitwiseXor:
         return new(Plan.Big, wide ?? JsType.UnboundedBigInt, wide?.Ir ?? IrType.BigInt);
       // Without a wrapper a shift is one of arbitrary-precision integers: no bit is lost.
