@@ -146,7 +146,10 @@ internal sealed partial class TypeInference {
         return chained.Kind is JsKind.Unknown or JsKind.Conflict ? chained : JsType.Join(chained, JsType.UndefinedValue);
       case UpdateExpression step:
         var stepped = this.Of(step.Argument);
-        return step.Argument is not Identifier ? stepped : stepped.Kind is JsKind.Number or JsKind.BigInt ? Stepped(stepped) : JsType.Unknown;
+        // A postfix step of an element yields the element from before; a prefix one the Number one away from it, which a typed
+        // array then wraps as it stores (#2679).
+        return step.Argument is not Identifier ? (step.Prefix && stepped.Kind == JsKind.Number ? JsType.F64 : stepped)
+          : stepped.Kind is JsKind.Number or JsKind.BigInt ? Stepped(stepped) : JsType.Unknown;
       case UnaryExpression unary:
         return this.Unary(unary, coercion);
       case LogicalExpression logical:

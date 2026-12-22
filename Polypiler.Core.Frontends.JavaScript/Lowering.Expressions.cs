@@ -203,7 +203,11 @@ internal sealed partial class Lowering {
     }
 
     if (step.Argument is not Identifier target)
-      return step.Prefix ? throw this.Unsupported(step, "a prefix ++ or -- on an array element inside an expression") : Read(this.StepElement(step));
+      // A prefix step yields the old value plus or minus one as a Number, which a typed array then wraps as it stores (#2679).
+      return step.Prefix && types.Of(step.Argument).Kind == JsKind.BigInt ? throw this.Unsupported(step, "a prefix ++ or -- on an element of BigInts inside an expression")
+        : step.Prefix
+        ? new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, Convert(Read(this.StepElement(step)), IrType.F64), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1.0)))
+        : Read(this.StepElement(step));
 
     var read = this.Expression(target);
     if (read.Type == IrType.Variant)
