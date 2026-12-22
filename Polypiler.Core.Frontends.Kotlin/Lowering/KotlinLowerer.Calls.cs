@@ -467,6 +467,12 @@ internal sealed partial class KotlinLowerer {
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
       return this.OrEmpty(raw);
 
+    if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name is "isNullOrEmpty" or "isNullOrBlank" && arguments.Count == 0) {
+      var text = this.Once(raw, "text");
+      var unwrapped = new IrUnwrap(text) { IsTested = true };
+      return new IrBinary(IrBinaryOp.LogicalOr, new IrIsNone(text), this.StringMember(member.Name == "isNullOrEmpty" ? "isEmpty" : "isBlank", unwrapped, [], call)!);
+    }
+
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
@@ -478,6 +484,9 @@ internal sealed partial class KotlinLowerer {
       return extensionCall;
 
     var type = receiver.Type;
+    if (type.IsString && this.StringNumber(member.Name, receiver, arguments) is { } number)
+      return number;
+
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)
       return this.Conversion(receiver, target, member, member.Name == "toChar");
 
@@ -659,6 +668,15 @@ internal sealed partial class KotlinLowerer {
     IrExpr Text(int index) => this.Expression(arguments[index], IrType.String) is { Type.IsString: true } text ? text
       : throw Refuse(KotlinFrontend.Memory, arguments[index], $"{name} of a string takes a string here");
     switch (name) {
+      case "startsWith" or "endsWith" when arguments.Count == 1 && this.Probe(() => this.Expression(arguments[0], null)) is { Type: var probed } && probed == IrType.U16: {
+        var text = this.Once(receiver, "text");
+        var unit = this.CharArgument(arguments[0], name);
+        IrExpr at = name == "startsWith" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), Integer(1));
+        return new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.Greater, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), Integer(0)),
+          new IrBinary(IrBinaryOp.Equal, new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [text, at])), new IrConvert(IrType.I32, unit)));
+      }
+      case "equals" or "startsWith" or "endsWith" when arguments.Count == 2:
+        return this.Compared(name, receiver, arguments, call);
       case "startsWith" or "endsWith" or "contains" when arguments.Count == 1:
         return new IrIntrinsic(name switch { "startsWith" => IrIntrinsicOp.StrStartsWith, "endsWith" => IrIntrinsicOp.StrEndsWith, _ => IrIntrinsicOp.StrContains }, IrType.Bool, [receiver, Text(0)]);
       case "equals" when arguments.Count == 1:

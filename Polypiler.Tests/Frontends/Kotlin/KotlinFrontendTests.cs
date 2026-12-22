@@ -240,7 +240,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: UInt): UInt = a ushr 2", "PLY1601")]
   [TestCase("fun f(a: Boolean): Boolean = a + a", "PLY1601")]
   [TestCase("fun f(a: Byte): Byte { var b = a; b += 1; return b }", "PLY1601")]
-  [TestCase("fun f(a: String): Int = a.toInt()", "PLY1601")]
+  [TestCase("fun f(a: String): Byte = a.toByte()", "PLY1601")]
   [TestCase("fun f(a: Int): Int = a.unknown()", "PLY1601")]
   [TestCase("fun f(a: Double): Double = a.unknown()", "PLY1601")]
   [TestCase("fun f(a: Char): Int = a * 2", "PLY1601")]
