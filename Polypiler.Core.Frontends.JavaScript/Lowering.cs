@@ -317,13 +317,14 @@ internal sealed partial class Lowering(TypeInference types) {
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
     var then = this.Within(whenTrue, conditional.Consequent, () => this.Body(conditional.Consequent));
-    var afterThen = Leaves(conditional.Consequent) ? null : this._assigned;
+    // A branch that never reaches its end - it jumps, returns or throws on every path - assigns nothing behind the if (#2621).
+    var afterThen = Ends(conditional.Consequent) ? null : this._assigned;
     this._assigned = before;
     IrBlock? otherwise = null;
     var afterElse = before;
     if (conditional.Alternate is not null) {
       otherwise = this.Within(whenFalse, conditional.Alternate, () => this.Body(conditional.Alternate));
-      afterElse = Leaves(conditional.Alternate) ? null : this._assigned;
+      afterElse = Ends(conditional.Alternate) ? null : this._assigned;
     }
 
     this._assigned = afterThen is null ? afterElse ?? before
@@ -386,6 +387,9 @@ internal sealed partial class Lowering(TypeInference types) {
     IfStatement { Alternate: not null } choice => Leaves(choice.Consequent) && Leaves(choice.Alternate),
     _ => false
   };
+
+  /// <summary>Whether a branch never runs to its end: it leaves by a jump, or every path returns or throws.</summary>
+  private static bool Ends(Statement branch) => Leaves(branch) || !Completes.MayComplete([branch]);
 
   /// <summary>Whether a node or anything inside it, other than a function, matches.</summary>
   internal static bool Contains(Node node, Func<Node, bool> matches)
