@@ -11,8 +11,8 @@ namespace Polypiler.Tests.Acceptance.Rust;
 /// Shapes of the Cipher corpus built by <c>rustc</c> (#2563): a row of a field's list written while a method reads rows of the list
 /// (stream/tsc-4.js), the length and a slice of a string constant whose helper is inlined (block/frog.js), a field's array handed
 /// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js), a catch of every exception around code that
-/// may panic (ecc/cortex-code.js), a variable given a value that borrows it (compression/huffman.js, block/darkcrypt-rijndael256.js), and a new array a closure
-/// writes (compression/snappy.js). They give what the interpreter gives, which is node's.
+/// may panic (ecc/cortex-code.js), a variable given a value that borrows it (compression/huffman.js, block/darkcrypt-rijndael256.js), a new array a closure
+/// writes (compression/snappy.js), and tables functions make, made on first use (compression/bcm.js). They give what the interpreter gives, which is node's.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd")]
 [Layer("rust")]
@@ -215,6 +215,46 @@ public sealed class RustCipherShapeTests {
     PrototypeCall[] calls = [new("run", [3]), new("run", [300])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected, Is.EqualTo(new[] { "10", "51" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  private const string Tables = """
+    /** @param {float64} x @param {float64[]} low @returns {float64} */
+    function split(x, low) { low[0] = x - Math.floor(x); return Math.floor(x); }
+    /** @returns {int16[]} */
+    function buildSquash() {
+      /** @type {int16[]} */
+      const table = new Int16Array(8);
+      for (let i = 0; i < 8; ++i) {
+        /** @type {float64[]} */
+        const low = new Float64Array(1);
+        const p = 1.0 / (1.0 + Math.exp(-(i - 4) / 2.0));
+        table[i] = split(p * 4096.0, low) + (low[0] > 0.5 ? 1 : 0);
+      }
+      return table;
+    }
+    /** @param {int16[]} squash @returns {int16[]} */
+    function buildStretch(squash) {
+      /** @type {int16[]} */
+      const table = new Int16Array(8);
+      for (let i = 0; i < 8; ++i) table[i] = squash[7 - i] + 1;
+      return table;
+    }
+    /** @type {int16[]} */
+    const SQUASH = buildSquash();
+    /** @type {int16[]} */
+    const STRETCH = buildStretch(SQUASH);
+    /** @param {int32} k @returns {int32} */
+    export function run(k) { return SQUASH[k & 7] + STRETCH[(k + 1) & 7]; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task TablesMadeOnFirstUse_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("tables.mjs", Tables).Module!;
+    PrototypeCall[] calls = [new("run", [0]), new("run", [3]), new("run", [6])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "3483", "3093", "3483" }));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
