@@ -65,8 +65,12 @@ internal sealed partial class Lowering {
         if (arguments.Count is not (1 or 2))
           throw this.Unsupported(call, $"set with {arguments.Count} arguments");
 
+        // An Array whose elements are of the typed array's element type gives them as they are (ECMA-262 §23.2.3.26.1), a list
+        // through a copy of them (#2653).
         var copied = this.Expression(arguments[0]);
-        if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory) || types.Of(arguments[0]).IsPlain)
+        if (copied.Type is { IsList: true } listed && listed.Element == element)
+          copied = ListOp(IrCollectionOp.ListCopyToArray, listed, copied);
+        if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory))
           throw this.Unsupported(arguments[0], $"set of {types.Of(arguments[0]).Describe()} into {receiver.Describe()}");
 
         IrExpr target = arguments.Count == 1 ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, Word(this.Position(arguments[1]))]);
