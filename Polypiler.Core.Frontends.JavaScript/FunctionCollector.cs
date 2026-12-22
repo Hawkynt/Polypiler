@@ -327,7 +327,8 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         IsConstant = constant,
         IsUninitialized = declarator.Init is null,
         Initializer = declarator.Init,
-        Problem = exported ? $"the exported variable {name}" : null
+        Problem = exported ? $"the exported variable {name}" : null,
+        Spelling = declaration.Declarations.Count == 1 ? JsDoc.TypeSpelling(this.Documentation(statement)) : null
       });
     }
   }
