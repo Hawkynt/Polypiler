@@ -89,6 +89,15 @@ internal sealed partial class TypeInference {
         _ => false
       });
 
+  /// <summary>
+  /// What a value stored into a field is made as: where it is a local of the function, every value the local is given, so that
+  /// <c>const a = []; this.v = a</c> makes the field empty as <c>this.v = []</c> does (#2634); any other value as it stands.
+  /// </summary>
+  private static IEnumerable<Node> Making(FunctionModel model, Expression value)
+    => value is Identifier name && model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: false } local
+      && model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == local).Select(flow => flow.Node).ToList() is { Count: > 0 } given
+      ? given : [value];
+
   /// <summary>Whether an expression makes an Array of no elements: <c>[]</c>, <c>new Array()</c> or <c>new Array(0)</c>.</summary>
   private static bool Empty(Node made)
     => made is ArrayExpression { Elements.Count: 0 } or NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] };
@@ -105,7 +114,7 @@ internal sealed partial class TypeInference {
         if ((owner.Field(key) ?? Added(owner, key, store)) is { } field) {
           value = Fresh(field.Variable.Type, store.Right, value);
           if (Binder.Compound(store.Operator) is null)
-            this.Made(field).Add(store.Right);
+            this.Made(field).UnionWith(Making(model, store.Right));
 
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source
