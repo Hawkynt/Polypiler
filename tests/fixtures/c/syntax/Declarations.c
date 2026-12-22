@@ -1,0 +1,37 @@
+/* Declarators: pointers, arrays and functions, and the specifiers and qualifiers around them. */
+int plain;
+int *pointer;
+int *array_of_pointers[3];
+int (*pointer_to_array)[3];
+int *function_returning_pointer(void);
+int (*function_pointer)(int, char *);
+char **argv_like;
+const volatile int qualified = 1;
+static int file_static;
+extern int declared_elsewhere;
+int sized[] = { 1, 2, 3 };
+unsigned long long wide;
+long double extended;
+short int small;
+signed char tiny;
+unsigned u;
+long long int ll;
+_Bool flag;
+void (*handlers[4])(int);
+int (*(*nested)(void))[2];
+int *restrict restricted;
+_Atomic int atomic_int;
+_Atomic(long) atomic_long;
+_Alignas(16) char aligned[16];
+_Alignas(double) char aligned_as_type[8];
+_Thread_local static int per_thread;
+_Noreturn void stop(void);
+inline static int square(int x) { return x * x; }
+_Static_assert(sizeof(int) >= 2, "int has at least 16 bits");
+int a, *b, c[2], (*d)(void);
+const char *const names[] = { "a", "b" };
+void takes(int n, int a[static 10], int m[const], int q[*]);
+void vla_parameter(int n, int grid[n][n]);
+int one_more(int (*)(int), int (*[2])(void));
+float f1; double d1; char c1;
+signed s1; long l1; unsigned short us1;

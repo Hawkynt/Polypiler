@@ -1,0 +1,412 @@
+# Small sources and clang 23's verdict on each (-std=c17 -fsyntax-only), recorded as the fixtures' verdicts are:
+# <verdict> TAB <source, its \\ \n \r \t \0 escaped> [TAB outside <the construct the frontend names, PLY1301>].
+refused 1:15 expected ';' after top level declarator	/* é */ int x
+refused 1:16 expected ';' after top level declarator	/* 中 */ int x
+refused 1:17 expected ';' after top level declarator	/* 😀 */ int x
+refused 2:6 expected ';' after top level declarator	int a;\rint b
+refused 2:6 expected ';' after top level declarator	int a;\r\nint b
+accepted	int \\  \nx;
+accepted	int \\\r\nx;
+refused 1:6 expected ';' after top level declarator	int x\\\n
+accepted	??=include <stdio.h>\nFILE *f;
+accepted	int a ??( 2 ??);
+accepted	int x = 1 ??! 2;
+accepted	char c = '??/'';
+accepted	int x;\n\n
+refused 1:6 expected ';' after top level declarator	int x
+refused 1:6 expected ';' after top level declarator	int x\n\r
+refused 1:6 expected ';' after top level declarator	int x\r\n\r\n
+refused 1:6 expected ';' after top level declarator	int x\n\n\n
+accepted	\\\n
+accepted	# /* c */ include <stdio.h>\nFILE *f;
+accepted	#pragma once /* a\n b */\nint x;
+accepted	%:include <stddef.h>\nsize_t n;
+accepted	# 12 "file.c"\nint x;
+accepted	#line 5\nint x;
+accepted	#\nint x;
+refused 1:2 no	#error no\n	outside the preprocessor directive '#error'
+accepted	#undef X\n	outside the preprocessor directive '#undef'
+accepted	#ifdef X\n#endif\n	outside the preprocessor directive '#ifdef'
+refused 1:10 'unknown.h' file not found	#include <unknown.h>\nint x;	outside the header <unknown.h>, which is no standard header (the frontend reads the source alone)
+accepted	#include <stdio.h> // c\nFILE *f;
+refused 1:10 'local.h' file not found	#include "local.h"\nint x;	outside the header "local.h", which is no standard header (the frontend reads the source alone)
+accepted	#  \t  pragma x\nint y;
+accepted	#include <stdbool.h>\nbool b = true;
+accepted	#include <stdbool.h>\nint f(void) { return false; }
+accepted	#include <assert.h>\nstatic_assert(1, "x");
+accepted	#include <stdalign.h>\nalignas(4) int x; int y = alignof(int);
+accepted	#include <stdnoreturn.h>\nnoreturn void f(void);
+accepted	#include <threads.h>\nthread_local int x;
+accepted	#include <complex.h>\ndouble complex z;	outside '_Complex'
+accepted	#include <iso646.h>\nint f(int a, int b) { return a and b or not a; }
+accepted	#include <iso646.h>\nint f(int a) { a and_eq 1; a or_eq 2; a xor_eq 3; return compl a bitand a bitor a xor a not_eq 0; }
+accepted	#include <stddef.h>\nstruct S { int a[2]; struct { int b; } c; };\nsize_t n = offsetof(struct S, c.b) + offsetof(struct S, a[1]);
+accepted	#include <stdarg.h>\nint f(int n, ...) { va_list ap; va_start(ap, n); int x = va_arg(ap, int); va_end(ap); return x; }
+refused 2:28 expected a type	#include <stdarg.h>\nint f(va_list ap) { return va_arg(ap, ); }
+refused 2:12 expected identifier	#include <stddef.h>\nsize_t n = offsetof(struct S, );
+refused 3:12 use of undeclared identifier 'offsetof'	#include <stddef.h>\nstruct S { int a; };\nsize_t n = offsetof(struct S a);
+accepted	#include <stdint.h>\nint8_t a; uint64_t b; intptr_t c; intmax_t d;
+accepted	#include <inttypes.h>\nuint32_t a; imaxdiv_t d;
+accepted	#include <time.h>\n#include <signal.h>\n#include <setjmp.h>\ntime_t t; sig_atomic_t s; jmp_buf j;
+accepted	#include <wchar.h>\n#include <wctype.h>\n#include <uchar.h>\nwchar_t w; wint_t i; wctrans_t t; char16_t c; mbstate_t m;
+accepted	#include <fenv.h>\n#include <math.h>\n#include <stdatomic.h>\nfenv_t e; float_t f; atomic_int a;
+accepted	#include <stdlib.h>\n#include <string.h>\ndiv_t d; size_t n;
+accepted	#include <tgmath.h>\ndouble x;
+refused 1:1 unknown type name 'size_t'	size_t n;\n#include <stddef.h>
+accepted	int caf\\u00e9;	outside an identifier with a universal character name or a character outside the basic character set, 'caf\u00e9'
+accepted	int \\U0001F600x;	outside an identifier with a universal character name or a character outside the basic character set, '\U0001F600x'
+accepted	int $x;
+refused 1:6 expected ';' after top level declarator	int a\\u;	outside an identifier with a universal character name or a character outside the basic character set, 'a\u'
+accepted	int x = L'a' + u'b' + U'c';
+refused 1:33 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	char *s = u8"x"; int *w = L"y"; char16_t;
+refused 1:9 use of undeclared identifier 'u8'	int c = u8'a';	outside a UTF-8 character constant (C23)
+accepted	__attribute__((unused)) int x;	outside the GNU extension '__attribute__'
+refused 1:8 expected parameter declarator	typeof(1) x;	outside 'typeof' (C23)
+refused 1:1 GNU decimal type extension not supported	_Decimal32 d;	outside '_Decimal32' (C23)
+accepted	_BitInt(3) x;	outside '_BitInt' (C23)
+accepted	int L = 1; int u8 = 2;
+refused 1:10 invalid suffix 'x' on integer constant	int x = 0x;
+refused 1:15 hexadecimal floating constant requires a significand	double d = 0x.p1;
+refused 1:16 hexadecimal floating constant requires an exponent	double d = 0x1.;
+refused 1:13 exponent has no digits	double d = 1e;
+refused 1:13 exponent has no digits	double d = 1e+;
+refused 1:15 exponent has no digits	double d = 0x1p;
+accepted	double d = 1.0q;	outside a __float128 constant '1.0q' (GNU)
+refused 1:10 invalid digit '8' in octal constant	int x = 08;
+accepted	double d = 09.5;
+refused 1:10 invalid digit 'b' in octal constant	int x = 0b;	outside a binary integer constant (C23)
+accepted	int x = 0b101;	outside a binary integer constant (C23)
+accepted	unsigned long x = 1ul + 2LLU + 3uLL + 4lu;
+refused 1:11 invalid suffix 'lL' on integer constant	long x = 1lL;
+refused 1:10 invalid suffix 'uu' on integer constant	int x = 1uu;
+refused 1:24 integer literal is too large to be represented in any integer type	unsigned long long x = 99999999999999999999;
+refused 1:24 integer literal is too large to be represented in any integer type	unsigned long long x = 0xFFFFFFFFFFFFFFFFF;
+accepted	unsigned long long x = 18446744073709551615u;
+refused 1:10 expected ';' after top level declarator	int x = 1'000;	outside a digit separator (C23)
+accepted	float f = .5f + 1.e5 + 0x1.8p+1L + 1E-3l + 0X1P0F;
+refused 1:10 invalid digit 'a' in decimal constant	int x = 1a;
+refused 1:12 invalid suffix 'g' on integer constant	int x = 0x1g;
+refused 1:11 invalid digit '9' in octal constant	int x = 019;
+refused 1:12 invalid digit '8' in octal constant	int x = 0778;
+refused 1:15 invalid suffix 'x' on floating constant	double d = 1.5x;
+refused 1:18 invalid suffix 'fl' on floating constant	double d = 1.0e10fl;
+refused 1:14 hexadecimal floating constant requires an exponent	int x = 0x1.0;
+refused 1:12 invalid suffix '.3' on floating constant	int x = 1.2.3;
+refused 1:12 invalid suffix '+1' on integer constant	int x = 0xe+1;
+refused 1:12 invalid digit 'a' in decimal constant	int x = 123abc;
+refused 1:15 expected ';' after top level declarator	double d = 1e1'0;	outside a digit separator (C23)
+refused 1:11 expected expression	char *s = "abc
+refused 1:10 expected expression	char c = 'a
+refused 1:10 expected expression	char c = '';
+refused 1:11 \x used with no following hex digits	char c = '\\x';
+refused 1:11 incomplete universal character name	char c = '\\u12';
+refused 1:9 character too large for enclosing character literal type	int c = '\\U0001F600';
+refused 1:11 octal escape sequence out of range	char c = '\\777';
+accepted	char *s = "\\q";
+refused 1:11 expected expression	char *s = "\\
+accepted	char *s = "a\\"b";
+accepted	char *s = "\\x41\\101\\n\\0";
+accepted	char *s = "ab" "cd";
+refused 1:15 unsupported non-standard concatenation of string literals	int *s = L"a" u"b";
+accepted	int *s = "a" L"b";
+accepted	char c = 'ab';
+refused 1:11 expected expression	char *s = "a\nb";
+refused 1:10 expected expression	char c = '\n';
+accepted	char *s = "\\u00e9";
+refused 1:12 incomplete universal character name	char *s = "\\U0000";
+accepted	int a<:2:> = <%1, 2%>;
+refused 1:1 expected identifier or '('	%:%: x
+refused 1:1 expected identifier or '('	## x
+refused 1:16 invalid suffix 'ji' on integer constant	int x = 1il + 2ji + 3.0if;	outside an imaginary constant '1il' (GNU)
+accepted	double d = 1.0Q;	outside a __float128 constant '1.0Q' (GNU)
+refused 1:11 missing ',' between enumerators	enum E { A B C };
+refused 1:15 missing ',' between enumerators	enum E { A = 1 B };
+refused 1:1 declaration of anonymous struct must be a definition	struct 1;
+refused 1:1 declaration of anonymous union must be a definition	union ;
+refused 1:10 character too large for enclosing character literal type	char c = '\\u00e9';
+refused 1:10 character 'A' cannot be specified by a universal character name	int c = '\\u0041';
+refused 1:12 octal escape sequence out of range	char *s = "\\777";
+accepted	int c = L'\\777';
+refused 1:10 octal escape sequence out of range	int c = '\\400';
+refused 1:9 character too large for enclosing character literal type	int c = u'\\U0001F600';
+accepted	int c = U'\\U0001F600';
+refused 1:10 hex escape sequence out of range	int c = '\\xFFF';
+refused 1:11 hex escape sequence out of range	int c = L'\\xFFFFFFFFF';
+refused 1:12 hex escape sequence out of range	char *s = "\\xFFF";
+refused 1:9 character too large for enclosing character literal type	int c = 'é';
+refused 1:9 character too large for enclosing character literal type	int c = u'😀';
+accepted	int c = '\\u0024' + '\\u0060' + '\\u0040';
+refused 1:11 universal character name refers to a control character	int c = L'\\u0007';
+refused 1:11 invalid universal character	int c = L'\\uD800';
+refused 1:11 invalid universal character	int c = L'\\U00110000';
+refused 1:12 character 'A' cannot be specified by a universal character name	char *s = "\\u0041";
+refused 1:11 octal escape sequence out of range	int c = 'a\\777';
+refused 1:12 octal escape sequence out of range	char *s = "\\777\\xZ";
+accepted	int f(int a, ...);
+refused 1:26 expected identifier	void f(int a, int b) { a..b; }
+refused 1:5 expected identifier or '('	int @;
+refused 1:5 expected identifier or '('	int `;
+refused 1:10 expected ';' after top level declarator	int x = 1 \\ 2;
+accepted	void f(int a, int b, int c) { a <<= b >>= c; }
+accepted	struct S { int x; }; void f(struct S *p) { p->x; }
+accepted	void f(void) { int a; a %= 1; a ^= 2; a |= 3; a &= 4; a <<= 1; a >>= 1; a *= 2; a /= 2; a += 1; a -= 1; }
+accepted	int f(void) { goto done; done: return 0; }
+refused 1:20 expected identifier	int f(void) { goto ; }
+accepted	void f(void) { for (;;) { continue; break; } }
+refused 1:31 expected ';' after break statement	void f(void) { while (1) break }
+refused 1:34 expected ';' after continue statement	void f(void) { while (1) continue }
+refused 1:25 expected ';' after goto statement	void f(void) { x: goto x }
+refused 1:30 expected ';' after do/while statement	void f(void) { do ; while (1) }
+refused 1:21 expected 'while' in do/while loop	void f(void) { do ; }
+refused 1:21 expected 'while' in do/while loop	void f(void) { do ; until (1); }
+refused 1:19 expected '(' after 'if'	void f(void) { if 1; }
+refused 1:22 expected '(' after 'while'	void f(void) { while 1; }
+refused 1:20 expected '(' after 'for'	void f(void) { for ;;; }
+refused 1:24 expected '(' after 'switch'	void f(int x) { switch x; }
+accepted	void f(void) { if (1) ; else ; }
+refused 1:22 expected ')'	void f(void) { if (1 ; }
+refused 1:31 expected ';' in 'for' statement specifier	void f(void) { for (int i = 0 i < 3; ++i) ; }
+refused 1:38 expected ';' in 'for' statement specifier	void f(void) { for (int i = 0; i < 3 i++) ; }
+refused 1:43 expected ')'	void f(void) { for (int i = 0; i < 3; ++i ; }
+refused 1:25 expected statement	void f(void) { for (;;) }
+accepted	void f(void) { lbl: }	outside a label at the end of a compound statement (C23)
+accepted	void f(void) { lbl: int x; }	outside a label before a declaration (C23)
+accepted	void f(int x) { switch (x) { case 1: default: ; } }
+refused 1:37 expected ':' after 'case'	void f(int x) { switch (x) { case 1 ; } }
+refused 1:38 expected ':' after 'default'	void f(int x) { switch (x) { default ; } }
+refused 1:29 expected identifier	void f(void) { int x = 1; x.; }
+refused 1:26 expected identifier	void f(void) { int x; x->; }
+refused 1:28 expected expression	void f(void) { int x; x(1, ; }
+refused 1:26 expected ']'	void f(void) { int x; x[1; }
+refused 1:29 expected ')'	void f(void) { int x; x = (1; }
+refused 1:32 expected ':'	void f(void) { int x; x = 1 ? 2; }
+accepted	void f(void) { int x; x = 1 ? : 2; }
+refused 1:32 expected expression	void f(void) { int x; x = (int); }
+refused 1:34 expected ')'	void f(void) { int x = sizeof(int; }
+refused 1:36 expected ')'	void f(void) { int x = _Alignof(int; }
+refused 1:32 expected parentheses around type name in _Alignof expression	void f(void) { int x = _Alignof int; }
+accepted	void f(void) { int x = sizeof x + sizeof(x) + sizeof(int[2]) + sizeof(int (*)(void)) + sizeof (int){1}; }
+accepted	void f(void) { void *p = (int (*)[3])0; }
+accepted	void f(void) { int x = _Generic(1, int: 1, default: 2); }
+refused 1:36 expected a type	void f(void) { int x = _Generic(1, 1: 1); }
+refused 1:39 expected ':'	void f(void) { int x = _Generic(1, int 1); }
+refused 1:34 expected ','	void f(void) { int x = _Generic(1 int: 1); }
+refused 1:42 expected ')'	void f(void) { int x = _Generic(1, int: 1; }
+refused 1:34 expected ','	void f(void) { int x = _Generic(1); }
+accepted	_Alignas(4) int a; _Alignas(int) int b;
+refused 1:12 expected ')'	_Alignas(4 int a;
+accepted	_Atomic(int) a; _Atomic int b; int *_Atomic c;
+refused 1:13 expected ')'	_Atomic(int a;
+accepted	_Static_assert(1);	outside _Static_assert without a message (C23)
+refused 1:19 expected string literal for diagnostic message in static_assert	_Static_assert(1, 2);
+refused 1:16 expected '('	_Static_assert 1;
+refused 1:23 expected ';' after '_Static_assert'	_Static_assert(1, "x")
+refused 1:7 use of empty enum	enum {} e;
+accepted	enum { A, } e;
+accepted	enum E;
+refused 1:6 expected identifier or '{'	enum ;
+accepted	enum E { A = 1, B = A + 1 };
+refused 1:11 missing ',' between enumerators	enum E { A B };
+refused 1:10 expected identifier	enum E { 1 };
+refused 1:11 expected '= constant-expression' or end of enumerator definition	enum E { A
+refused 1:1 declaration of anonymous struct must be a definition	struct ;
+refused 1:11 expected '}'	struct S {
+refused 1:20 expected ';' after struct	struct S { int x; }
+accepted	struct S { int : 3; int a : 2; unsigned b : 1, c : 2; };
+refused 1:20 expected expression	struct S { int a : ; };
+accepted	struct S { int n; int a[]; };
+refused 1:19 expected ';' after struct	struct S { int a }
+accepted	struct S { int a, b };
+accepted	struct S { _Static_assert(1, "x"); int a; };
+accepted	struct S { struct { int a; }; union { int b; float c; }; };
+accepted	struct S { int; };
+refused 1:12 type name does not allow storage class to be specified	struct S { static int a; };
+refused 1:12 type name does not allow storage class to be specified	struct S { typedef int T; };
+refused 1:17 expected ';' at end of declaration list	struct S { int a = 1; };
+refused 1:12 type name does not allow function specifier to be specified	struct S { inline int a; }; struct T { _Thread_local int b; };
+accepted	struct S { ; };
+accepted	union U { int a; } u = { 1 };
+refused 1:12 unknown type name 'T'	struct S { T x; };
+accepted	struct S { int a; } s, *p;
+accepted	struct S { int a; } const s;
+refused 1:20 expected ';' after struct	struct S { int a; } int x;
+accepted	struct S { int a; } ( x );
+refused 1:20 expected ';' after struct	struct S { int a; } = 1;
+accepted	struct S { int a; } static s;
+accepted	void f(int a[static 3], int b[const 3], int c[*], int d[static const 2], int e[const static 2]);
+refused 1:14 'static' may not be used without an array size	void f(int a[static]);
+refused 1:14 'static' may not be used without an array size	void f(int a[static restrict]); void g(int a[const]);
+accepted	int *const volatile restrict p;
+accepted	int (*fp)(int, int);
+accepted	int (*fa[3])(void);
+accepted	int (*(*f)(int))[3];
+accepted	void f(int (*)(int), int (*)[3], int *[3], int [3], int (void));
+accepted	void f(int, char, ...);
+refused 1:8 ISO C requires a named parameter before '...'	void f(...);
+refused 1:18 expected ')'	void f(int a, ..., int b);
+refused 1:14 expected parameter declarator	void f(int a,);
+accepted	void f(register int a);
+refused 1:14 expected ')'	void f(int a b);
+refused 1:13 expected ')'	void f(int a
+accepted	void f(int (a));
+accepted	void f(int ());
+refused 1:8 unknown type name 'T'	void f(T a);
+refused 1:8 a parameter list without types is only allowed in a function definition	void f(T);	outside a function declarator with an identifier list (K&R)
+refused 1:15 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	void f(int a, b);
+accepted	void f(a, b) int a, b; { }	outside a function declarator with an identifier list (K&R)
+accepted	int f(), g();
+accepted	int f() { return 0; }
+refused 1:12 expected ';' after top level declarator	int f(void) int x;
+refused 1:12 invalid suffix 'w' on floating constant	int x = 1.0w;
+refused 1:21 expected ';' after top level declarator	int f(void), g(void) { }
+accepted	int x = 1, y = { 2 }, z[2] = { 3, 4 };
+accepted	int x[] = { [0] = 1, [2] = 3 };
+accepted	struct P { int x, y; } p = { .x = 1, .y = 2 };
+refused 1:30 expected '=' or another designator	struct P { int x; } p = { .x 1 };
+refused 1:29 expected a field designator, such as '.field = 4'	struct P { int x; } p = { . = 1 };
+accepted	struct P { int x; } p = { .x = 1, };
+accepted	int a[2][2] = { [0][1] = 1, [1] = { 2 } };
+accepted	int a[2] = { [0 ] 1 };
+refused 1:19 expected '}'	int a[2] = { 1, 2 ;
+accepted	int a[2] = { };	outside an empty initializer (C23)
+accepted	int a = { { 1 } };
+accepted	typedef int T; T x; typedef T *P; P p;
+accepted	typedef int T; void f(void) { T T; }
+accepted	typedef int T; void f(void) { int T; T = 1; }
+accepted	typedef int T; void f(T T) { }
+accepted	typedef int T; void f(void) { T * p; }
+accepted	typedef int T; void f(void) { { int T; } T x; }
+accepted	typedef struct S S; struct S { S *next; };
+accepted	typedef int F(void); F f;
+accepted	void f(void) { int a, *b, c[2], (*d)(void); }
+accepted	void f(void) { static int x = 1; extern int y; register int z; auto int w; }
+accepted	void f(void) { typedef int T; T x = 1; }
+accepted	void f(void) { struct S { int a; } s; enum E { X } e = X; }
+refused 1:27 expected identifier or '('	void f(void) { int x = 1, ; }
+refused 1:22 extraneous ']' before ';'	void f(void) { int x ]; }
+refused 1:16 use of undeclared identifier 'x'	void f(void) { x y; }
+accepted	void f(int x, int y) { x * y; }
+refused 1:24 expected ';' after expression	void f(void) { int a; a b; }
+accepted	inline static int f(void) { return 0; }
+accepted	_Noreturn void f(void);
+accepted	static;
+accepted	const;
+accepted	int;
+accepted	typedef;
+refused 1:1 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	x;
+refused 1:1 unknown type name 'x'	x y;
+refused 1:1 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	x = 1;
+refused 1:1 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	x(1);
+refused 1:1 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	f(void) { }
+refused 1:1 extraneous closing brace ('}')	}
+refused 1:8 extraneous closing brace ('}')	int x; }
+refused 1:1 expected identifier or '('	)
+refused 1:1 expected identifier or '('	1;
+refused 1:1 expected identifier or '('	"s";
+accepted	void f(void) { return; }
+refused 1:23 expected ';' after return statement	int f(void) { return 1 }
+accepted	void f(void) { ; ; {} }
+accepted	int f(int a, int b) { return (a * b / a % b + a - b << 1 >> 1 < a) + (a > b) + (a <= b) + (a >= b) + (a == b) + (a != b) + (a & b ^ a | b) + (a && b || a); }
+accepted	int f(int a) { return -a + +a + !a + ~a + *&a + ++a + --a + a++ + a--; }
+accepted	int f(int a) { return (a, a), a; }
+accepted	int f(int **a) { return a[0][0]; }
+accepted	int f(int a) { return a ? a : a ? 1 : 2; }
+accepted	int f(int a) { a = a = a += 1; return a; }
+accepted	int f(int a) { return (char)(short)a; }
+accepted	struct P { int x; }; int f(void) { return (struct P){ 1 }.x; }
+accepted	int f(void) { return ((int[]){ 1, 2 })[1]; }
+refused 1:28 expected expression	void f(void) { int x = 1 + ; }
+refused 1:26 expected expression	void f(void) { int x = * ; }
+refused 1:30 expected ')'	void f(void) { int x = (1 + 2; }
+refused 1:18 expected expression	void f(void) { f(; }
+refused 1:20 expected ')'	void f(void) { f(1 2); }
+refused 1:25 expected ';' at end of declaration	void f(void) { int x = 1 2; }
+accepted	void f(void) { "a" L"b"; }
+accepted	void f(void) { u8"a" "b"; }
+refused 1:22 unsupported non-standard concatenation of string literals	void f(void) { u8"a" L"b"; }
+refused 1:21 unsupported non-standard concatenation of string literals	void f(void) { u"a" U"b"; }
+accepted	void f(int a) { a = 2, 3; }
+refused 1:22 expected ';' after expression	void f(int a) { a = 1, }
+refused 1:22 expected ';' after expression	void f(int a) { a = 1, for (;;); }
+refused 1:22 expected ';' after expression	void f(int a) { a = 1, int b; }
+accepted	void f(int a) { a = a ?: 1; }
+refused 1:22 expected expression	void f(void) { sizeof; }
+refused 1:23 expected expression	void f(void) { sizeof(); }
+refused 1:24 expected '('	void f(void) { _Generic; }
+refused 1:24 expected expression	void f(void) { int x = ++; }
+refused 1:27 expected expression	void f(void) { int x = --(; }
+refused 1:26 expected expression	void f(void) { (int)(1 + ); }
+refused 1:17 expected expression	void f(void) { (); }
+refused 1:32 expected expression	void f(void) { int x = 1 ? 2 : ; }
+accepted	void f(void) { int x = .5 + 1.5f + 0x1p3 + 'a' + "s"[0]; }
+accepted	void f(void) { char *p = "a" "b" "c"; }
+accepted	struct S { int (*f[2])(int); } *p; void f(void) { p->f[1](2); }
+accepted	;
+accepted	;\nint x;;
+refused 1:10 expected "FILENAME" or <FILENAME>	#include HEADER\nint x;
+refused 1:9 expected "FILENAME" or <FILENAME>	#include\nint x;
+refused 1:15 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	void f(const *);
+accepted	void f(void) { [[maybe_unused]] int x; }	outside an attribute specifier sequence (C23)
+accepted	typedef int T; _Alignas(T) T x;
+refused 1:20 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	_Alignas(8) static x;
+refused 1:13 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	void f(const);
+refused 1:16 expected member name or ';' after declaration specifiers	struct S { int };
+refused 1:18 unknown type name 'x'	struct S { const x y; };
+refused 1:16 expected member name or ';' after declaration specifiers	struct S { int , a; };
+refused 1:16 expected member name or ';' after declaration specifiers	struct S { int [2]; };
+refused 1:23 expected identifier or '('	void f(void) { static [; }
+refused 1:16 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	void f(const (*));
+refused 1:2 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	(x);
+refused 1:3 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	(*x)(void);
+refused 1:9 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	static (x);
+refused 2:9 use of undeclared identifier 'offsetof'	#include <stddef.h>\nint x = offsetof;
+accepted	#include <stdarg.h>\nint f(va_list ap) { return va_arg(ap, int) + va_arg((ap), int); }
+refused 1:14 unknown type name 'x'	void f(const x y);
+refused 1:22 expected ';' after expression	void f(int a) { a = 1, if (a); }
+refused 1:22 expected ';' after expression	void f(int a) { a = 1, while (a); }
+refused 1:22 expected ';' after expression	void f(int a) { a = 1, goto x; x: ; }
+refused 1:29 expected ';' after expression	void f(int a) { if (a) a = 1, else ; }
+refused 1:22 expected ';' after expression	void f(int a) { a = 1, static int b; }
+refused 1:6 expected ';' after top level declarator	int x { }
+refused 1:20 expected ';' after struct	struct S { int a; } const int x;
+refused 1:20 expected ';' after struct	struct S { int a; } static struct T *t;
+accepted	struct S { int a; } const x;
+refused 1:14 'static' may not be used with an unspecified variable length array size	void f(int a[static *]);
+refused 1:19 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	struct S { const (x); };
+refused 1:9 expected "FILENAME" or <FILENAME>	#include
+refused 1:18 expected '>'	#include <stdio.h
+refused 1:10 expected "FILENAME" or <FILENAME>	#include "x	outside the header "x", which is no standard header (the frontend reads the source alone)
+refused 1:9 unterminated /* comment	#pragma /* x
+accepted	#pragma a / b\nint x;
+accepted	#pragma a // b\nint x;
+refused 1:6 expected ';' after top level declarator	int a\\b;
+refused 1:6 expected ';' after top level declarator	int x'a';
+refused 1:12 expected expression	int x = 1 <
+refused 1:11 invalid digit 'a' in octal constant	int x = 07a;
+refused 1:12 expected expression	int x = 1 %
+refused 1:12 expected identifier	int x = 1 .
+refused 1:12 expected ')'	_Alignas(4 static x;
+accepted	typedef int T; _Alignas(4) T x;
+refused 1:15 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	void f(const (x));
+refused 1:9 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	void f(*p);
+refused 1:9 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]	void f((p));
+refused 1:6 expected identifier or '('	int *;
+refused 1:15 expected '}'	void f(void) {
+refused 1:14 expected '}'	int a[] = { 1
+refused 1:18 expected '}'	struct S { int a;
+refused 1:23 expected statement	void f(void) { if (1) }
+accepted	void f(int x) { switch (x) { case 1: } }	outside a label at the end of a compound statement (C23)
+refused 1:18 expected expression	int x = _Alignof();
+refused 1:16 expected expression	void f(void) { else; }
+refused 1:26 expected statement	void f(void) { while (1) }
+refused 1:22 expected expression	int f(void) { return }
+refused 1:19 expected statement	void f(void) { do }
+refused 1:23 expected ';' after struct	struct S { int a : 1 }
+refused 1:13 expected ')'	int a = (int
+refused 1:8 expected ']'	int a[3
+refused 1:15 expected parameter declarator	void f(int a, 
+refused 1:8 expected parameter declarator	int f( = 1
+accepted	int *a[3]; int (*b)[3]; int *f(void);
+accepted	void f(void) { _Static_assert(1, "x"); }
+accepted	char *s = "a\tb";
+accepted	char *s = "a\\\nb";

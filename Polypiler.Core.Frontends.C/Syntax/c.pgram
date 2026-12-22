@@ -1,0 +1,356 @@
+# The syntax of C17 - the productions of ISO/IEC 9899:2018 §6.5 to §6.9 (Annex A.2) - over the
+# frontend's lexer (CLexer.cs: trigraphs and splices translated, digraphs held as the punctuators they
+# spell, the directives that need no macro taken). The actions build the uniform tree of CTree.cs
+# through the helpers of CGrammarParser.cs, the hand-written half. clang decides what a source is:
+# tests/fixtures/c/clang-verdicts.txt holds its verdicts with -std=c17 -fsyntax-only.
+#
+# How the grammar reads:
+#   - It decides on the first token or two of an alternative and forces (&&) what follows, as clang's
+#     recursive descent does, so that the first error is clang's at clang's place: "expected ';'" and
+#     the other tokens clang's ExpectAndConsume asks for at the end of the token before, a missing
+#     closing token and "expected expression" at the token that is there (CGrammarParser.ForcedResultMissing).
+#   - The typedef-name rule (§6.7.8): an identifier is a type where a typedef declares it in a scope
+#     the parse is in and no declaration of an inner scope hides it, or where a standard header the
+#     source includes declares it. The actions declare every name as its declarator completes, the
+#     hooks open and close the scopes (scope, body, params), and the predicates read the result:
+#     ?specifiers_ahead, ?typedef_name_specifier, ?cast_ahead, ?compound_literal_ahead,
+#     ?nested_declarator_ahead. A typedef name is a type specifier only where no other came before
+#     it in the same specifiers, as clang reads "unsigned T;".
+#   - Where clang reads an identifier as the name of an unknown type, or a declaration without a type
+#     specifier, the half raises clang's error there; a C23 keyword spelled as an identifier, which
+#     clang refuses in C17 or takes as an extension, is named as outside the subset instead.
+#   - The binary operators are one loop that the action folds by C's precedence, so that a level of
+#     parentheses costs a fixed number of rules, and clang's 2048 levels of braces fit.
+#   - The C23 forms clang takes in C17 as extensions - attributes, a label at the end of a block or
+#     before a declaration, an empty initializer, _Static_assert without a message - and the K&R
+#     identifier list are named as outside the subset; so are _Complex and _Imaginary.
+# Regenerate CGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class CGrammarParser
+@namespace "Polypiler.Core.Frontends.C.Syntax"
+@token_type CToken
+@token_kind CTokenKind
+@literals_by_text
+@hooks "decl scope body params nest switch"
+@start "TranslationUnit Expression"
+@tokens """
+INTEGER Integer
+FLOAT Float
+CHARACTER Character
+STRING String
+END End
+NAME - Name CToken
+BINARY - BinaryOperator CToken
+HERE ~ Here CToken
+"""
+
+# ---------------------------------------------------------------- External definitions (§6.9)
+
+TranslationUnit[CNode]: h=&&(HERE) ds=ExternalDeclaration* e=&&(UnitEnd) { this.Make(CKind.TranslationUnit, h, null, ds) }
+UnitEnd[CToken]: e=END { e }
+
+ExternalDeclaration[CNode]:
+    | t=';' { this.Make(CKind.Empty, t, null) }
+    | s=StaticAssert { s }
+    | ?attribute_ahead h=HERE { throw this.Outside(h, "an attribute specifier sequence (C23)") }
+    | ?specifiers_ahead d=decl(TopDeclaration) { d }
+    | ?implicit_declaration_ahead d=decl(ImplicitDeclaration) { d }
+
+# A declaration without specifiers: clang reads its declarator, and refuses it at its name once the declarator is complete.
+ImplicitDeclaration[CNode]: d=Declarator { throw this.ImplicitInt(d) }
+
+TopDeclaration[CNode]: s=Specifiers r=&&(TopDeclarationRest) { this.Declaration(s, r) }
+TopDeclarationRest[DeclarationRest]:
+    | t=';' { DeclarationRest.None }
+    | ?unknown_type_name h=HERE { throw this.UnknownTypeName() }
+    | d=&&(DeclaredName) r=&&(TopDeclaratorRest) { r.After(d) }
+TopDeclaratorRest[DeclarationRest]:
+    | ?function_body_ahead b=body(FunctionBlock) { DeclarationRest.Definition(b) }
+    | i=[Initialization] ds=MoreDeclarator* e=&&(TopEnd) { DeclarationRest.Declarators(i, ds) }
+TopEnd[CToken]: t=';' { t }
+# After a comma, what starts no declarator is clang's missing semicolon at the comma, unless it is the semicolon.
+MoreDeclarator[CNode]: ',' x=&&(NextDeclarator) { x }
+NextDeclarator[CNode]: ?declarator_start d=InitDeclarator { d }
+# In a for, clang's semicolon wanted there comes at the token, after its own missing declarator.
+ForMoreDeclarator[CNode]: ',' x=&&(ForNextDeclarator) { x }
+ForNextDeclarator[CNode]: ?declarator_start d=InitDeclarator { d }
+
+# ---------------------------------------------------------------- Declarations (§6.7)
+
+StaticAssert[CNode]: t='_Static_assert' &&(StaticAssertParen) c=&&(Conditional) r=&&(StaticAssertRest) &&')' &&';' { this.Make(CKind.StaticAssert, t, null, c, r) }
+StaticAssertParen[CToken]: t='(' { t }
+StaticAssertRest[CNode]:
+    | &')' t=HERE { throw this.Outside(t, "_Static_assert without a message (C23)") }
+    | &&',' m=&&(StringLiteral) { m }
+StringLiteral[CNode]: ss=STRING+ { this.Strings(ss) }
+
+Specifiers[CNode]: h=&&(HERE) ss=Specifier+ { this.Specifiers(h, ss) }
+Specifier[CNode]:
+    | t=('typedef' | 'extern' | 'static' | '_Thread_local' | 'auto' | 'register') { this.Make(CKind.StorageClass, t, t.Text) }
+    | t=('void' | 'char' | 'short' | 'int' | 'long' | 'float' | 'double' | 'signed' | 'unsigned' | '_Bool') { this.Make(CKind.TypeSpecifier, t, t.Text) }
+    | t=('_Complex' | '_Imaginary') { throw this.Outside(t, $"'{t.Text}'") }
+    | ?atomic_type_ahead t='_Atomic' '(' n=&&(TypeName) &&')' { this.Make(CKind.Atomic, t, null, n) }
+    | t=('const' | 'restrict' | 'volatile' | '_Atomic') { this.Make(CKind.Qualifier, t, t.Text) }
+    | t=('inline' | '_Noreturn') { this.Make(CKind.FunctionSpecifier, t, t.Text) }
+    | t='_Alignas' &&'(' a=&&(AlignasOperand) &&')' { this.Make(CKind.Alignas, t, null, a) }
+    | s=StructOrUnion { s }
+    | e=EnumSpecifier { e }
+    | ?typedef_name_specifier n=NAME { this.Make(CKind.TypedefName, n, n.Text) }
+AlignasOperand[CNode]:
+    | ?type_name_here n=TypeName { n }
+    | e=Conditional { e }
+
+StructOrUnion[CNode]: t=('struct' | 'union') r=&&(TagRest) { this.Tag(t, r, t.Text == "struct" ? CKind.Struct : CKind.Union) }
+TagRest[TagParts]:
+    | n=NAME b=[StructBody] { new TagParts(n, b) }
+    | b=StructBody { new TagParts(null, b) }
+StructBody[List<CNode>]: '{' ms=MemberDeclaration* &&(StructClose) { ms }
+StructClose[CToken]: t='}' { t }
+
+MemberDeclaration[CNode]:
+    | t=';' { this.Make(CKind.Empty, t, null) }
+    | s=StaticAssert { s }
+    | ?unknown_type_here h=HERE { throw this.UnknownTypeName() }
+    | ?specifiers_ahead m=decl(MemberBody) { m }
+    | ?member_without_specifiers h=HERE { throw this.Error(h.At, "type name requires a specifier or qualifier") }
+    | !'}' !END h=HERE { throw this.ExpectedAfterPrevious("';' at end of declaration list") }
+MemberBody[CNode]: ?member_frame s=Specifiers ?member_specifiers_valid ds=&&(MemberRest) { this.Make(CKind.Member, s.At, null, [s, .. ds]) }
+MemberRest[List<CNode>]:
+    | ';' { [] }
+    | ?unknown_type_name h=HERE { throw this.UnknownTypeName() }
+    | &('}' | '[' | ',') h=HERE { throw this.Error(h.At, "expected member name or ';' after declaration specifiers") }
+    | ?member_declarator_ahead d=MemberDeclarator ds=(',' x=&&(NextMemberDeclarator) { x })* &&(MemberEnd) { Gathered(d, ds) }
+    | h=HERE { throw this.ExpectedAfterPrevious("';' at end of declaration list") }
+MemberDeclarator[CNode]:
+    | t=':' w=&&(Conditional) { this.Make(CKind.BitField, t, null, w) }
+    | d=Declarator w=[':' x=&&(Conditional) { x }] { this.MemberDeclarator(d, w) }
+NextMemberDeclarator[CNode]: ?member_declarator_ahead d=MemberDeclarator { d }
+# A member list may end without its last ';' (clang's extension, a warning).
+MemberEnd[CToken]:
+    | t=';' { t }
+    | &'}' t=HERE { t }
+
+EnumSpecifier[CNode]: t='enum' r=&&(EnumRest) { this.Tag(t, r, CKind.Enum) }
+EnumRest[TagParts]:
+    | n=NAME b=[EnumBody] { new TagParts(n, b) }
+    | b=EnumBody { new TagParts(null, b) }
+EnumBody[List<CNode>]: '{' e=&&(Enumerator) es=(',' !'}' x=&&(Enumerator) { x })* [','] ?enumerator_separated &&(EnumClose) { Gathered(e, es) }
+EnumClose[CToken]: t='}' { t }
+Enumerator[CNode]: n=NAME v=['=' x=&&(Conditional) { x }] { this.Enumerator(n, v) }
+
+# A declarator of a declaration: its name is declared, as a typedef name where the specifiers say typedef, once it is complete (§6.2.1 ¶7).
+DeclaredName[DeclaratorInfo]: d=Declarator { this.Declare(d) }
+InitDeclarator[CNode]: d=DeclaredName i=[Initialization] { this.InitDeclarator(d, i) }
+Initialization[CNode]: '=' v=&&(Initializer) { v }
+
+Declarator[DeclaratorInfo]: h=&&(HERE) ps=Pointer* d=&&(DirectDeclarator) { this.Declarator(h, ps, d) }
+DirectDeclarator[DeclaratorInfo]:
+    | n=NAME c=NameCheck ss=DeclaratorSuffix* { this.Direct(n, null, ss) }
+    | t='(' d=&&(nest(Declarator)) &&')' ss=DeclaratorSuffix* { this.Direct(t, d, ss) }
+    | ?nameless_bracket ss=DeclaratorSuffix+ { throw this.Nameless() }
+# The name of a declaration without a type specifier, outside parentheses: clang's error there, whatever follows.
+NameCheck[CToken]: ?typed_name h=HERE { h }
+Pointer[CNode]: t='*' qs=PointerQualifier* { this.Make(CKind.Pointer, t, null, qs) }
+PointerQualifier[CNode]: t=('const' | 'restrict' | 'volatile' | '_Atomic') { this.Make(CKind.Qualifier, t, t.Text) }
+
+DeclaratorSuffix[Suffix]:
+    | ?attribute_ahead h=HERE { throw this.Outside(h, "an attribute specifier sequence (C23)") }
+    | t='[' r=ArrayRest { new Suffix(this.Make(CKind.Array, t, r.Star ? "*" : null, r.Parts), null, t.At) }
+    | t='(' h=HERE ps=params(ParameterListRest) { new Suffix(this.Make(CKind.Function, t, null, ps), this.LastParameters, h.At) }
+ArrayRest[ArrayParts]:
+    | s1=['static'] qs=PointerQualifier* s2=['static'] r=&&(ArraySize) { this.ArraySuffix(s1 ?? s2, qs, r) }
+ArraySize[ArrayParts]:
+    | ']' { new ArrayParts(false, []) }
+    | ?star_size '*' ']' { new ArrayParts(true, []) }
+    | e=&&(Assignment) &&']' { new ArrayParts(false, [e]) }
+
+ParameterListRest[List<CNode>]:
+    | ')' { [] }
+    | ?identifier_list_ahead h=HERE { throw this.Outside(h, "a function declarator with an identifier list (K&R)") }
+    | p=&&(ParameterDeclaration) ps=(',' !'...' x=&&(ParameterDeclaration) { x })* e=[ParameterEllipsis] &&(ParameterClose) { Parameters(p, ps, e) }
+ParameterEllipsis[CNode]: ',' t='...' { this.Make(CKind.Ellipsis, t, null) }
+ParameterClose[CToken]: t=')' { t }
+ParameterDeclaration[CNode]: p=decl(ParameterBody) { p }
+ParameterBody[CNode]:
+    | ?unknown_type_here h=HERE { throw this.UnknownTypeName() }
+    | ?implicit_parameter_ahead d=ParameterDeclarator { throw this.ImplicitInt(d!) }
+    | ?specifiers_ahead s=Specifiers v=ParameterSpecifiersCheck d=[ParameterDeclarator] c=MissingTypeCheck a=[DefaultArgument] { this.Parameter(s, d) }
+ParameterSpecifiersCheck[CToken]: ?parameter_specifiers_valid h=HERE { h }
+MissingTypeCheck[CToken]: ?type_present h=HERE { h }
+DefaultArgument[CNode]: t='=' e=&&(Assignment) { throw this.Error(t.At, "C does not support default arguments") }
+
+# A declarator that may leave out its name: of a parameter, which declares the name it has, and of a type name, which has none.
+ParameterDeclarator[DeclaratorInfo]: h=HERE ps=Pointer* d=[AbstractDirect] { this.Abstract(h, ps, d, declare: true) }
+AbstractDirect[DeclaratorInfo]:
+    | n=NAME c=NameCheck ss=DeclaratorSuffix* { this.Direct(n, null, ss) }
+    | ?nested_declarator_ahead t='(' d=&&(nest(ParameterDeclarator)) &&')' ss=DeclaratorSuffix* { this.Direct(t, d, ss) }
+    | ss=DeclaratorSuffix+ { this.Direct(null, null, ss) }
+AbstractDeclarator[DeclaratorInfo]: h=HERE ps=Pointer* d=[TypeNameDirect] { this.Abstract(h, ps, d, declare: false) }
+TypeNameDirect[DeclaratorInfo]:
+    | ?nested_declarator_ahead t='(' d=&&(AbstractDeclarator) &&')' ss=DeclaratorSuffix* { this.Direct(t, d, ss) }
+    | ss=DeclaratorSuffix+ { this.Direct(null, null, ss) }
+
+TypeName[CNode]: d=decl(TypeNameBody) { d }
+TypeNameBody[CNode]: ?type_name_here s=Specifiers d=[AbstractDeclarator] c=MissingTypeCheck { this.TypeName(s, d) }
+
+# ---------------------------------------------------------------- Initialization (§6.7.9)
+
+# One element designator without its '=' is GNU's older form, which clang takes with a warning.
+
+Initializer[CNode]:
+    | l=InitializerList { l }
+    | e=Assignment { e }
+InitializerList[CNode]:
+    | t='{' &'}' { throw this.Outside(t, "an empty initializer (C23)") }
+    | t='{' i=&&(InitializerItem) items=(',' !'}' x=&&(InitializerItem) { x })* [','] &&(InitializerClose) { this.Make(CKind.InitializerList, t, null, Gathered(i, items)) }
+InitializerClose[CToken]: t='}' { t }
+InitializerItem[CNode]:
+    | d=Designator ?gnu_designation v=Initializer { this.Make(CKind.Designation, d.At, null, [d, v]) }
+    | ds=Designator+ &&(DesignationEquals) v=&&(Initializer) { this.Make(CKind.Designation, ds[0].At, null, [.. ds, v]) }
+    | v=Initializer { v }
+DesignationEquals[CToken]: t='=' { t }
+Designator[CNode]:
+    | t='[' x=&&(Assignment) &&']' { this.Make(CKind.IndexDesignator, t, null, x) }
+    | t='.' n=&&(FieldName) { this.Make(CKind.MemberDesignator, t, n.Text) }
+FieldName[CToken]: n=NAME { n }
+
+# ---------------------------------------------------------------- Statements (§6.8)
+
+FunctionBlock[CNode]: t='{' ss=BlockItem* &&(CompoundClose) { this.Make(CKind.Compound, t, null, ss) }
+Compound[CNode]: t='{' ss=scope(BlockItems) &&(CompoundClose) { this.Make(CKind.Compound, t, null, ss) }
+BlockItems[List<CNode>]: ss=BlockItem* { [.. ss] }
+CompoundClose[CToken]: t='}' { t }
+
+BlockItem[CNode]:
+    | ?label_ahead s=Statement { s }
+    | s=StaticAssert { s }
+    | ?attribute_ahead h=HERE { throw this.Outside(h, "an attribute specifier sequence (C23)") }
+    | ?unknown_type_ahead h=HERE { throw this.UnknownTypeName() }
+    | ?specifiers_ahead d=decl(BlockDeclaration) { d }
+    | s=Statement { s }
+
+BlockDeclaration[CNode]: s=Specifiers r=&&(BlockDeclarationRest) { this.Declaration(s, r) }
+BlockDeclarationRest[DeclarationRest]:
+    | ';' { DeclarationRest.None }
+    | ?unknown_type_name h=HERE { throw this.UnknownTypeName() }
+    | d=&&(DeclaredName) r=&&(BlockDeclaratorRest) { r.After(d) }
+BlockDeclaratorRest[DeclarationRest]:
+    | ?function_body_ahead h=HERE { throw this.Error(h.At, "function definition is not allowed here") }
+    | i=[Initialization] ds=MoreDeclarator* &&(BlockEnd) { DeclarationRest.Declarators(i, ds) }
+BlockEnd[CToken]: t=';' { t }
+
+Statement[CNode]:
+    | ?label_ahead n=NAME ':' s=&&(LabeledBody) { this.Make(CKind.Label, n, n.Text, s) }
+    | t='case' v=&&(CaseValue) &&(CaseColon) s=&&(LabeledBody) { this.Make(CKind.Case, t, null, v, s) }
+    | t='default' &&(DefaultColon) s=&&(LabeledBody) { this.Make(CKind.Default, t, null, s) }
+    | c=Compound { c }
+    | t='if' &&(IfParen) c=&&(Expression) &&')' s=&&(Statement) e=['else' x=&&(Statement) { x }] { this.Make(CKind.If, t, null, c, s, e) }
+    | t='switch' &&(SwitchParen) c=&&(Expression) &&')' s=&&(switch(Statement)) { this.Make(CKind.Switch, t, null, c, s) }
+    | t='while' &&(WhileParen) c=&&(Expression) &&')' s=&&(Statement) { this.Make(CKind.While, t, null, c, s) }
+    | t='do' s=&&(Statement) &&(DoWhile) &&(WhileParen) c=&&(Expression) &&')' &&(DoSemicolon) { this.Make(CKind.Do, t, null, s, c) }
+    | t='for' &&(ForParen) r=scope(ForRest) { this.For(t, r) }
+    | t='goto' n=&&(LabelName) &&(GotoSemicolon) { this.Make(CKind.Goto, t, n.Text) }
+    | t='continue' &&(ContinueSemicolon) { this.Make(CKind.Continue, t, null) }
+    | t='break' &&(BreakSemicolon) { this.Make(CKind.Break, t, null) }
+    | t='return' v=OptionalExpression &&(ReturnSemicolon) { this.Make(CKind.Return, t, null, v.Node) }
+    | t=';' { this.Make(CKind.Empty, t, null) }
+    | ?statement_here h=HERE e=Expression ?case_present &&(ExpressionSemicolon) { this.Make(CKind.ExpressionStatement, h, null, e) }
+
+# What follows a label: a statement; the end of a block or a declaration there is C23.
+LabeledBody[CNode]:
+    | &'}' h=HERE { throw this.Outside(h, "a label at the end of a compound statement (C23)") }
+    | ?specifiers_ahead h=HERE { throw this.Outside(h, "a label before a declaration (C23)") }
+    | s=Statement { s }
+
+IfParen[CToken]: t='(' { t }
+SwitchParen[CToken]: t='(' { t }
+WhileParen[CToken]: t='(' { t }
+ForParen[CToken]: t='(' { t }
+DoWhile[CToken]: t='while' { t }
+LabelName[CToken]: n=NAME { n }
+GotoSemicolon[CToken]: t=';' { t }
+ContinueSemicolon[CToken]: t=';' { t }
+BreakSemicolon[CToken]: t=';' { t }
+ReturnSemicolon[CToken]: t=';' { t }
+DoSemicolon[CToken]: t=';' { t }
+ExpressionSemicolon[CToken]: t=';' { t }
+
+ForRest[ForParts]: i=ForInit c=OptionalExpression &&(ForSemicolon) s=ForStep &&')' b=&&(Statement) { new ForParts(i, c.Node, s.Node, b) }
+ForInit[CNode]:
+    | t=';' { this.Make(CKind.Empty, t, null) }
+    | ?specifiers_ahead d=decl(ForDeclaration) { d }
+    | h=HERE e=&&(Expression) &&(ForSemicolon) { this.Make(CKind.ExpressionStatement, h, null, e) }
+ForDeclaration[CNode]: s=Specifiers r=&&(ForDeclarationRest) { this.Declaration(s, r) }
+ForDeclarationRest[DeclarationRest]:
+    | ?unknown_type_name h=HERE { throw this.UnknownTypeName() }
+    | d=&&(DeclaredName) i=[Initialization] ds=ForMoreDeclarator* &&(ForSemicolon) { DeclarationRest.Declarators(i, ds).After(d) }
+ForSemicolon[CToken]: t=';' { t }
+
+# Where clang reads an expression unless the token that would end it is there - a return's value, a for's condition and step.
+OptionalExpression[Optional]:
+    | &';' { Optional.Nothing }
+    | e=&&(Expression) { new Optional(e) }
+ForStep[Optional]:
+    | &')' { Optional.Nothing }
+    | e=&&(Expression) { new Optional(e) }
+
+CaseValue[CNode]: e=Conditional { e }
+CaseColon[CToken]: t=':' { t }
+DefaultColon[CToken]: t=':' { t }
+
+# ---------------------------------------------------------------- Expressions (§6.5)
+
+Expression[CNode]: e=Assignment es=CommaTail* { this.Comma(e, es) }
+# A comma that what starts no expression follows ends the expression there, as clang's isNotExpressionStart has it.
+CommaTail[Operation]: t=',' ?comma_continues x=&&(Assignment) { new Operation(t, x) }
+Assignment[CNode]: c=Conditional a=[AssignmentTail] { this.Assignment(c, a) }
+AssignmentTail[Operation]: t=('=' | '*=' | '/=' | '%=' | '+=' | '-=' | '<<=' | '>>=' | '&=' | '^=' | '|=') v=&&(Assignment) { new Operation(t, v) }
+Conditional[CNode]: c=Binary t=[ConditionalTail] { this.Conditional(c, t) }
+# GNU's 'a ?: b', which clang takes with a warning, leaves the middle operand out.
+ConditionalTail[ConditionalParts]:
+    | q='?' ':' b=&&(Conditional) { new ConditionalParts(q, null, b) }
+    | q='?' a=&&(Expression) &&(ConditionalColon) b=&&(Conditional) { new ConditionalParts(q, a, b) }
+ConditionalColon[CToken]: t=':' { t }
+Binary[CNode]: x=Cast os=BinaryTail* { this.Binary(x, os) }
+BinaryTail[Operation]: t=BINARY y=&&(Cast) { new Operation(t, y) }
+
+Cast[CNode]:
+    | ?cast_ahead t='(' n=TypeName &&')' x=&&(Cast) { this.Make(CKind.Cast, t, null, n, x) }
+    | u=Unary { u }
+Unary[CNode]:
+    | t=('++' | '--') x=&&(IncrementOperand) { this.Make(CKind.Unary, t, t.Text, x) }
+    | t=('&' | '*' | '+' | '-' | '~' | '!') x=&&(Cast) { this.Make(CKind.Unary, t, t.Text, x) }
+    | t='sizeof' ?compound_literal_ahead x=Unary { this.Make(CKind.SizeofExpression, t, null, x) }
+    | t='_Alignof' ?compound_literal_ahead x=Unary { this.Make(CKind.Alignof, t, null, x) }
+    | t='sizeof' ?cast_ahead '(' n=TypeName &&')' { this.Make(CKind.SizeofType, t, null, n) }
+    | t='sizeof' x=&&(Unary) { this.Make(CKind.SizeofExpression, t, null, x) }
+    | t='_Alignof' &&'(' n=&&(TypeName) &&')' { this.Make(CKind.Alignof, t, null, n) }
+    | p=Postfix { p }
+IncrementOperand[CNode]: x=Unary { x }
+Postfix[CNode]:
+    | ?compound_literal_ahead t='(' n=TypeName &&')' l=InitializerList ss=PostfixSuffix* { this.Postfix(this.Make(CKind.CompoundLiteral, t, null, n, l), ss) }
+    | p=Primary ss=PostfixSuffix* { this.Postfix(p, ss) }
+PostfixSuffix[Operation]:
+    | t='[' i=&&(Expression) &&']' { new Operation(t, i) }
+    | t='(' args=[Arguments] &&')' { new Operation(t, this.Make(CKind.Call, t, null, args ?? [])) }
+    | t=('.' | '->') n=&&(MemberName) { new Operation(t, this.Make(CKind.MemberAccess, t, t.Text + n.Text)) }
+    | t=('++' | '--') { new Operation(t, null) }
+Arguments[List<CNode>]: a=Assignment rest=(',' x=&&(Assignment) { x })* { Gathered(a, rest) }
+MemberName[CToken]: n=NAME { n }
+
+Primary[CNode]:
+    | n=NAME { this.IdentifierExpression(n) }
+    | t=INTEGER { this.Make(CKind.Integer, t, t.Text) }
+    | t=FLOAT { this.Make(CKind.Floating, t, t.Text) }
+    | t=CHARACTER { this.Make(CKind.Character, t, t.Text) }
+    | s=StringLiteral { s }
+    | t='(' e=&&(Expression) &&')' { this.Make(CKind.Parenthesized, t, null, e) }
+    | t='_Generic' &&'(' c=&&(Assignment) &&',' a=&&(Association) rest=(',' x=&&(Association) { x })* &&')' { this.Make(CKind.Generic, t, null, [c, a, .. rest]) }
+    | t='va_arg' ?macro_call &&'(' a=&&(Assignment) &&',' n=&&(TypeName) &&')' { this.Expanded(this.Make(CKind.VaArg, t, null, a, n)) }
+    | t='offsetof' ?macro_call &&'(' n=&&(TypeName) &&',' d=&&(MemberName) ds=OffsetofStep* &&')' { this.Expanded(this.Make(CKind.Offsetof, t, null, [n, this.Make(CKind.MemberDesignator, d, d.Text), .. ds])) }
+Association[CNode]:
+    | t='default' &&':' e=&&(Assignment) { this.Make(CKind.Association, t, null, e) }
+    | ?type_name_here n=TypeName &&':' e=&&(Assignment) { this.Make(CKind.Association, n.At, null, [n, e]) }
+OffsetofStep[CNode]:
+    | t='.' n=&&(MemberName) { this.Make(CKind.MemberDesignator, t, n.Text) }
+    | t='[' x=&&(Expression) &&']' { this.Make(CKind.IndexDesignator, t, null, x) }

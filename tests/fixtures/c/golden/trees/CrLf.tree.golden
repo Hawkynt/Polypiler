@@ -1,0 +1,22 @@
+(TranslationUnit 1:1
+  (Declaration 1:1
+    (Specifiers 1:1
+      (TypeSpecifier 1:1 "int")
+    )
+    (InitDeclarator 1:5
+      (Declarator 1:5
+        (Name 1:5 "crlf")
+      )
+    )
+  )
+  (Declaration 2:1
+    (Specifiers 2:1
+      (TypeSpecifier 2:1 "int")
+    )
+    (InitDeclarator 2:5
+      (Declarator 2:5
+        (Name 2:5 "more")
+      )
+    )
+  )
+)

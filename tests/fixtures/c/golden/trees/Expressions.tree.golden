@@ -1,0 +1,765 @@
+(TranslationUnit 2:1
+  (Declaration 2:1
+    (Specifiers 2:1
+      (Struct 2:1 "P"
+        (Member 2:12
+          (Specifiers 2:12
+            (TypeSpecifier 2:12 "int")
+          )
+          (Declarator 2:16
+            (Name 2:16 "x")
+          )
+          (Declarator 2:19
+            (Name 2:19 "y")
+          )
+        )
+        (Member 2:22
+          (Specifiers 2:22
+            (Struct 2:22 "P")
+          )
+          (Declarator 2:31
+            (Pointer 2:31)
+            (Name 2:32 "next")
+          )
+        )
+      )
+    )
+  )
+  (Declaration 3:1
+    (Specifiers 3:1
+      (TypeSpecifier 3:1 "int")
+    )
+    (InitDeclarator 3:5
+      (Declarator 3:5
+        (Name 3:5 "values")
+        (Array 3:11
+          (Integer 3:12 "8")
+        )
+      )
+    )
+  )
+  (FunctionDefinition 4:1
+    (Specifiers 4:1
+      (TypeSpecifier 4:1 "int")
+    )
+    (Declarator 4:5
+      (Name 4:5 "call")
+      (Function 4:9
+        (Parameter 4:10
+          (Specifiers 4:10
+            (TypeSpecifier 4:10 "int")
+          )
+          (Declarator 4:14
+            (Name 4:14 "a")
+          )
+        )
+        (Parameter 4:17
+          (Specifiers 4:17
+            (TypeSpecifier 4:17 "int")
+          )
+          (Declarator 4:21
+            (Name 4:21 "b")
+          )
+        )
+      )
+    )
+    (Compound 4:24
+      (Return 4:26
+        (Binary 4:35 "+"
+          (Identifier 4:33 "a")
+          (Identifier 4:37 "b")
+        )
+      )
+    )
+  )
+  (FunctionDefinition 5:1
+    (Specifiers 5:1
+      (TypeSpecifier 5:1 "void")
+    )
+    (Declarator 5:6
+      (Name 5:6 "expressions")
+      (Function 5:17
+        (Parameter 5:18
+          (Specifiers 5:18
+            (TypeSpecifier 5:18 "void")
+          )
+        )
+      )
+    )
+    (Compound 5:24
+      (Declaration 6:3
+        (Specifiers 6:3
+          (TypeSpecifier 6:3 "int")
+        )
+        (InitDeclarator 6:7
+          (Declarator 6:7
+            (Name 6:7 "a")
+          )
+          (Integer 6:11 "1")
+        )
+        (InitDeclarator 6:14
+          (Declarator 6:14
+            (Name 6:14 "b")
+          )
+          (Integer 6:18 "2")
+        )
+        (InitDeclarator 6:21
+          (Declarator 6:21
+            (Name 6:21 "c")
+          )
+          (Integer 6:25 "3")
+        )
+        (InitDeclarator 6:28
+          (Declarator 6:28
+            (Pointer 6:28)
+            (Name 6:29 "p")
+          )
+          (Unary 6:33 "&"
+            (Identifier 6:34 "a")
+          )
+        )
+      )
+      (Declaration 7:3
+        (Specifiers 7:3
+          (Struct 7:3 "P")
+        )
+        (InitDeclarator 7:12
+          (Declarator 7:12
+            (Name 7:12 "s")
+          )
+          (InitializerList 7:16
+            (Integer 7:18 "1")
+            (Integer 7:21 "2")
+            (Integer 7:24 "0")
+          )
+        )
+        (InitDeclarator 7:29
+          (Declarator 7:29
+            (Pointer 7:29)
+            (Name 7:30 "ps")
+          )
+          (Unary 7:35 "&"
+            (Identifier 7:36 "s")
+          )
+        )
+      )
+      (Declaration 8:3
+        (Specifiers 8:3
+          (TypeSpecifier 8:3 "double")
+        )
+        (InitDeclarator 8:10
+          (Declarator 8:10
+            (Name 8:10 "d")
+          )
+          (Floating 8:14 "0.5")
+        )
+      )
+      (ExpressionStatement 9:3
+        (Assignment 9:5 "="
+          (Identifier 9:3 "a")
+          (Binary 9:17 "-"
+            (Binary 9:9 "+"
+              (Identifier 9:7 "b")
+              (Binary 9:13 "*"
+                (Identifier 9:11 "c")
+                (Identifier 9:15 "a")
+              )
+            )
+            (Binary 9:25 "%"
+              (Binary 9:21 "/"
+                (Identifier 9:19 "b")
+                (Identifier 9:23 "c")
+              )
+              (Integer 9:27 "2")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 10:3
+        (Assignment 10:5 "="
+          (Identifier 10:3 "a")
+          (Binary 10:14 ">>"
+            (Binary 10:9 "<<"
+              (Identifier 10:7 "b")
+              (Integer 10:12 "2")
+            )
+            (Integer 10:17 "1")
+          )
+        )
+      )
+      (ExpressionStatement 11:3
+        (Comma 11:35
+          (Comma 11:23
+            (Comma 11:12
+              (Assignment 11:5 "="
+                (Identifier 11:3 "a")
+                (Binary 11:9 "<"
+                  (Identifier 11:7 "b")
+                  (Identifier 11:11 "c")
+                )
+              )
+              (Assignment 11:16 "="
+                (Identifier 11:14 "a")
+                (Binary 11:20 ">"
+                  (Identifier 11:18 "b")
+                  (Identifier 11:22 "c")
+                )
+              )
+            )
+            (Assignment 11:27 "="
+              (Identifier 11:25 "a")
+              (Binary 11:31 "<="
+                (Identifier 11:29 "b")
+                (Identifier 11:34 "c")
+              )
+            )
+          )
+          (Assignment 11:39 "="
+            (Identifier 11:37 "a")
+            (Binary 11:43 ">="
+              (Identifier 11:41 "b")
+              (Identifier 11:46 "c")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 12:3
+        (Assignment 12:5 "="
+          (Identifier 12:3 "a")
+          (Binary 12:14 "!="
+            (Binary 12:9 "=="
+              (Identifier 12:7 "b")
+              (Identifier 12:12 "c")
+            )
+            (Identifier 12:17 "a")
+          )
+        )
+      )
+      (ExpressionStatement 13:3
+        (Assignment 13:5 "="
+          (Identifier 13:3 "a")
+          (Binary 13:17 "|"
+            (Binary 13:13 "^"
+              (Binary 13:9 "&"
+                (Identifier 13:7 "b")
+                (Identifier 13:11 "c")
+              )
+              (Identifier 13:15 "a")
+            )
+            (Identifier 13:19 "b")
+          )
+        )
+      )
+      (ExpressionStatement 14:3
+        (Assignment 14:5 "="
+          (Identifier 14:3 "a")
+          (Binary 14:14 "||"
+            (Binary 14:9 "&&"
+              (Identifier 14:7 "b")
+              (Identifier 14:12 "c")
+            )
+            (Unary 14:17 "!"
+              (Identifier 14:18 "a")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 15:3
+        (Assignment 15:5 "="
+          (Identifier 15:3 "a")
+          (Conditional 15:9
+            (Identifier 15:7 "b")
+            (Identifier 15:11 "c")
+            (Conditional 15:17
+              (Identifier 15:15 "a")
+              (Identifier 15:19 "b")
+              (Identifier 15:23 "c")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 16:3
+        (Assignment 16:5 "+="
+          (Identifier 16:3 "a")
+          (Integer 16:8 "1")
+        )
+      )
+      (ExpressionStatement 16:11
+        (Assignment 16:13 "-="
+          (Identifier 16:11 "a")
+          (Integer 16:16 "1")
+        )
+      )
+      (ExpressionStatement 16:19
+        (Assignment 16:21 "*="
+          (Identifier 16:19 "a")
+          (Integer 16:24 "2")
+        )
+      )
+      (ExpressionStatement 16:27
+        (Assignment 16:29 "/="
+          (Identifier 16:27 "a")
+          (Integer 16:32 "2")
+        )
+      )
+      (ExpressionStatement 16:35
+        (Assignment 16:37 "%="
+          (Identifier 16:35 "a")
+          (Integer 16:40 "3")
+        )
+      )
+      (ExpressionStatement 16:43
+        (Assignment 16:45 "<<="
+          (Identifier 16:43 "a")
+          (Integer 16:49 "1")
+        )
+      )
+      (ExpressionStatement 16:52
+        (Assignment 16:54 ">>="
+          (Identifier 16:52 "a")
+          (Integer 16:58 "1")
+        )
+      )
+      (ExpressionStatement 16:61
+        (Assignment 16:63 "&="
+          (Identifier 16:61 "a")
+          (Integer 16:66 "7")
+        )
+      )
+      (ExpressionStatement 16:69
+        (Assignment 16:71 "|="
+          (Identifier 16:69 "a")
+          (Integer 16:74 "8")
+        )
+      )
+      (ExpressionStatement 16:77
+        (Assignment 16:79 "^="
+          (Identifier 16:77 "a")
+          (Integer 16:82 "1")
+        )
+      )
+      (ExpressionStatement 17:3
+        (Assignment 17:5 "="
+          (Identifier 17:3 "a")
+          (Binary 17:15 "-"
+            (Binary 17:10 "+"
+              (Unary 17:7 "-"
+                (Identifier 17:8 "b")
+              )
+              (Unary 17:12 "+"
+                (Identifier 17:13 "c")
+              )
+            )
+            (Unary 17:17 "~"
+              (Identifier 17:18 "a")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 18:3
+        (Assignment 18:5 "="
+          (Identifier 18:3 "a")
+          (Binary 18:49 "+"
+            (Binary 18:41 "+"
+              (Binary 18:35 "+"
+                (Binary 18:22 "+"
+                  (Binary 18:10 "+"
+                    (Unary 18:7 "*"
+                      (Identifier 18:8 "p")
+                    )
+                    (Index 18:18
+                      (Identifier 18:12 "values")
+                      (Integer 18:19 "2")
+                    )
+                  )
+                  (Call 18:28
+                    (Identifier 18:24 "call")
+                    (Identifier 18:29 "a")
+                    (Identifier 18:32 "b")
+                  )
+                )
+                (MemberAccess 18:38 ".x"
+                  (Identifier 18:37 "s")
+                )
+              )
+              (MemberAccess 18:45 "->y"
+                (Identifier 18:43 "ps")
+              )
+            )
+            (MemberAccess 18:62 ".x"
+              (Index 18:59
+                (MemberAccess 18:53 "->next"
+                  (Identifier 18:51 "ps")
+                )
+                (Integer 18:60 "0")
+              )
+            )
+          )
+        )
+      )
+      (ExpressionStatement 19:3
+        (Postfix 19:4 "++"
+          (Identifier 19:3 "a")
+        )
+      )
+      (ExpressionStatement 19:8
+        (Postfix 19:9 "--"
+          (Identifier 19:8 "a")
+        )
+      )
+      (ExpressionStatement 19:13
+        (Unary 19:13 "++"
+          (Identifier 19:15 "a")
+        )
+      )
+      (ExpressionStatement 19:18
+        (Unary 19:18 "--"
+          (Identifier 19:20 "a")
+        )
+      )
+      (ExpressionStatement 20:3
+        (Assignment 20:5 "="
+          (Identifier 20:3 "p")
+          (Unary 20:7 "&"
+            (Index 20:14
+              (Identifier 20:8 "values")
+              (Integer 20:15 "1")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 21:3
+        (Assignment 21:5 "="
+          (Identifier 21:3 "a")
+          (Binary 21:60 "+"
+            (Binary 21:47 "+"
+              (Binary 21:30 "+"
+                (Binary 21:16 "+"
+                  (SizeofExpression 21:7
+                    (Identifier 21:14 "a")
+                  )
+                  (SizeofType 21:18
+                    (TypeName 21:25
+                      (Specifiers 21:25
+                        (TypeSpecifier 21:25 "int")
+                      )
+                    )
+                  )
+                )
+                (SizeofType 21:32
+                  (TypeName 21:39
+                    (Specifiers 21:39
+                      (TypeSpecifier 21:39 "int")
+                    )
+                    (Declarator 21:42
+                      (Array 21:42
+                        (Integer 21:43 "3")
+                      )
+                    )
+                  )
+                )
+              )
+              (SizeofExpression 21:49
+                (Parenthesized 21:56
+                  (Identifier 21:57 "a")
+                )
+              )
+            )
+            (Alignof 21:62
+              (TypeName 21:71
+                (Specifiers 21:71
+                  (TypeSpecifier 21:71 "double")
+                )
+              )
+            )
+          )
+        )
+      )
+      (ExpressionStatement 22:3
+        (Assignment 22:5 "="
+          (Identifier 22:3 "a")
+          (Binary 22:14 "+"
+            (Cast 22:7
+              (TypeName 22:8
+                (Specifiers 22:8
+                  (TypeSpecifier 22:8 "int")
+                )
+              )
+              (Identifier 22:12 "d")
+            )
+            (Cast 22:16
+              (TypeName 22:17
+                (Specifiers 22:17
+                  (TypeSpecifier 22:17 "int")
+                )
+              )
+              (Cast 22:21
+                (TypeName 22:22
+                  (Specifiers 22:22
+                    (TypeSpecifier 22:22 "long")
+                  )
+                )
+                (Identifier 22:27 "d")
+              )
+            )
+          )
+        )
+      )
+      (ExpressionStatement 23:3
+        (Assignment 23:5 "="
+          (Identifier 23:3 "p")
+          (CompoundLiteral 23:7
+            (TypeName 23:8
+              (Specifiers 23:8
+                (TypeSpecifier 23:8 "int")
+              )
+              (Declarator 23:11
+                (Array 23:11)
+              )
+            )
+            (InitializerList 23:14
+              (Integer 23:16 "1")
+              (Integer 23:19 "2")
+              (Integer 23:22 "3")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 24:3
+        (Assignment 24:5 "="
+          (Identifier 24:3 "s")
+          (CompoundLiteral 24:7
+            (TypeName 24:8
+              (Specifiers 24:8
+                (Struct 24:8 "P")
+              )
+            )
+            (InitializerList 24:17
+              (Designation 24:19
+                (MemberDesignator 24:19 "x")
+                (Integer 24:24 "1")
+              )
+              (Designation 24:27
+                (MemberDesignator 24:27 "y")
+                (Integer 24:32 "2")
+              )
+            )
+          )
+        )
+      )
+      (ExpressionStatement 25:3
+        (Assignment 25:5 "="
+          (Identifier 25:3 "a")
+          (Generic 25:7
+            (Identifier 25:16 "d")
+            (Association 25:19
+              (TypeName 25:19
+                (Specifiers 25:19
+                  (TypeSpecifier 25:19 "int")
+                )
+              )
+              (Integer 25:24 "1")
+            )
+            (Association 25:27
+              (TypeName 25:27
+                (Specifiers 25:27
+                  (TypeSpecifier 25:27 "double")
+                )
+              )
+              (Integer 25:35 "2")
+            )
+            (Association 25:38
+              (Integer 25:47 "0")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 26:3
+        (Assignment 26:5 "="
+          (Identifier 26:3 "a")
+          (Binary 26:57 "+"
+            (Binary 26:48 "+"
+              (Binary 26:39 "+"
+                (Binary 26:32 "+"
+                  (Binary 26:25 "+"
+                    (Binary 26:18 "+"
+                      (Binary 26:11 "+"
+                        (Character 26:7 "'a'")
+                        (Character 26:13 "L'b'")
+                      )
+                      (Character 26:20 "u'c'")
+                    )
+                    (Character 26:27 "U'd'")
+                  )
+                  (Character 26:34 "'\\n'")
+                )
+                (Character 26:41 "'\\x41'")
+              )
+              (Character 26:50 "'\\101'")
+            )
+            (Character 26:59 "'ab'")
+          )
+        )
+      )
+      (Declaration 27:3
+        (Specifiers 27:3
+          (Qualifier 27:3 "const")
+          (TypeSpecifier 27:9 "char")
+        )
+        (InitDeclarator 27:14
+          (Declarator 27:14
+            (Pointer 27:14)
+            (Name 27:15 "t")
+          )
+          (String 27:19 "\"con\" \"cat\" \"enation\"")
+        )
+      )
+      (Declaration 28:3
+        (Specifiers 28:3
+          (Qualifier 28:3 "const")
+          (TypeSpecifier 28:9 "char")
+        )
+        (InitDeclarator 28:14
+          (Declarator 28:14
+            (Pointer 28:14)
+            (Name 28:15 "t2")
+          )
+          (String 28:20 "u8\"utf8\" \"plain\"")
+        )
+      )
+      (Declaration 29:3
+        (Specifiers 29:3
+          (Qualifier 29:3 "const")
+          (TypeSpecifier 29:9 "int")
+        )
+        (InitDeclarator 29:13
+          (Declarator 29:13
+            (Pointer 29:13)
+            (Name 29:14 "t3")
+          )
+          (Cast 29:19
+            (TypeName 29:20
+              (Specifiers 29:20
+                (Qualifier 29:20 "const")
+                (TypeSpecifier 29:26 "int")
+              )
+              (Declarator 29:30
+                (Pointer 29:30)
+              )
+            )
+            (String 29:32 "L\"\" \"wide\"")
+          )
+        )
+      )
+      (ExpressionStatement 30:3
+        (Cast 30:3
+          (TypeName 30:4
+            (Specifiers 30:4
+              (TypeSpecifier 30:4 "void")
+            )
+          )
+          (Identifier 30:9 "t3")
+        )
+      )
+      (ExpressionStatement 31:3
+        (Assignment 31:5 "="
+          (Identifier 31:3 "d")
+          (Binary 31:62 "+"
+            (Binary 31:56 "+"
+              (Binary 31:45 "+"
+                (Binary 31:37 "+"
+                  (Binary 31:28 "+"
+                    (Binary 31:21 "+"
+                      (Binary 31:16 "+"
+                        (Binary 31:11 "+"
+                          (Floating 31:7 "1.0")
+                          (Floating 31:13 "2.")
+                        )
+                        (Floating 31:18 ".5")
+                      )
+                      (Floating 31:23 "1e10")
+                    )
+                    (Floating 31:30 "1.5e-3")
+                  )
+                  (Floating 31:39 "0x1p3")
+                )
+                (Floating 31:47 "0x1.8p-1")
+              )
+              (Floating 31:58 "1.f")
+            )
+            (Floating 31:64 "2.0L")
+          )
+        )
+      )
+      (ExpressionStatement 32:3
+        (Assignment 32:5 "="
+          (Identifier 32:3 "a")
+          (Binary 32:39 "+"
+            (Binary 32:32 "+"
+              (Binary 32:26 "+"
+                (Binary 32:19 "+"
+                  (Binary 32:11 "+"
+                    (Integer 32:7 "077")
+                    (Integer 32:13 "0xFFu")
+                  )
+                  (Integer 32:21 "10UL")
+                )
+                (Integer 32:28 "1LL")
+              )
+              (Integer 32:34 "2ull")
+            )
+            (Integer 32:41 "0")
+          )
+        )
+      )
+      (ExpressionStatement 33:3
+        (Assignment 33:5 "="
+          (Identifier 33:3 "a")
+          (Parenthesized 33:7
+            (Comma 33:12
+              (Comma 33:9
+                (Identifier 33:8 "a")
+                (Identifier 33:11 "b")
+              )
+              (Identifier 33:14 "c")
+            )
+          )
+        )
+      )
+      (ExpressionStatement 34:3
+        (Assignment 34:5 "="
+          (Identifier 34:3 "a")
+          (Parenthesized 34:7
+            (Parenthesized 34:8
+              (Parenthesized 34:9
+                (Parenthesized 34:10
+                  (Identifier 34:11 "a")
+                )
+              )
+            )
+          )
+        )
+      )
+      (ExpressionStatement 35:3
+        (Cast 35:3
+          (TypeName 35:4
+            (Specifiers 35:4
+              (TypeSpecifier 35:4 "void")
+            )
+          )
+          (Identifier 35:9 "t")
+        )
+      )
+      (ExpressionStatement 35:12
+        (Cast 35:12
+          (TypeName 35:13
+            (Specifiers 35:13
+              (TypeSpecifier 35:13 "void")
+            )
+          )
+          (Identifier 35:18 "t2")
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,269 @@
+(TranslationUnit 2:1
+  (FunctionDefinition 2:1
+    (Specifiers 2:1
+      (TypeSpecifier 2:1 "int")
+    )
+    (Declarator 2:5
+      (Name 2:5 "statements")
+      (Function 2:15
+        (Parameter 2:16
+          (Specifiers 2:16
+            (TypeSpecifier 2:16 "int")
+          )
+          (Declarator 2:20
+            (Name 2:20 "n")
+          )
+        )
+      )
+    )
+    (Compound 2:23
+      (Declaration 3:3
+        (Specifiers 3:3
+          (TypeSpecifier 3:3 "int")
+        )
+        (InitDeclarator 3:7
+          (Declarator 3:7
+            (Name 3:7 "total")
+          )
+          (Integer 3:15 "0")
+        )
+      )
+      (If 4:3
+        (Binary 4:9 ">"
+          (Identifier 4:7 "n")
+          (Integer 4:11 "0")
+        )
+        (ExpressionStatement 4:14
+          (Assignment 4:20 "="
+            (Identifier 4:14 "total")
+            (Integer 4:22 "1")
+          )
+        )
+      )
+      (If 5:3
+        (Binary 5:9 ">"
+          (Identifier 5:7 "n")
+          (Integer 5:11 "1")
+        )
+        (ExpressionStatement 5:14
+          (Assignment 5:20 "="
+            (Identifier 5:14 "total")
+            (Integer 5:22 "2")
+          )
+        )
+        (If 5:30
+          (Binary 5:36 ">"
+            (Identifier 5:34 "n")
+            (Integer 5:38 "2")
+          )
+          (ExpressionStatement 5:41
+            (Assignment 5:47 "="
+              (Identifier 5:41 "total")
+              (Integer 5:49 "3")
+            )
+          )
+          (ExpressionStatement 5:57
+            (Assignment 5:63 "="
+              (Identifier 5:57 "total")
+              (Integer 5:65 "4")
+            )
+          )
+        )
+      )
+      (If 6:3
+        (Identifier 6:7 "n")
+        (If 6:10
+          (Binary 6:16 ">"
+            (Identifier 6:14 "n")
+            (Integer 6:18 "5")
+          )
+          (ExpressionStatement 6:21
+            (Assignment 6:27 "="
+              (Identifier 6:21 "total")
+              (Integer 6:29 "5")
+            )
+          )
+          (ExpressionStatement 6:37
+            (Assignment 6:43 "="
+              (Identifier 6:37 "total")
+              (Integer 6:45 "6")
+            )
+          )
+        )
+      )
+      (Switch 7:3
+        (Identifier 7:11 "n")
+        (Compound 7:14
+          (Case 8:3
+            (Integer 8:8 "0")
+            (ExpressionStatement 9:5
+              (Assignment 9:11 "+="
+                (Identifier 9:5 "total")
+                (Integer 9:14 "1")
+              )
+            )
+          )
+          (Case 10:3
+            (Integer 10:8 "1")
+            (Case 11:3
+              (Integer 11:8 "2")
+              (Compound 11:11
+                (ExpressionStatement 12:5
+                  (Assignment 12:11 "+="
+                    (Identifier 12:5 "total")
+                    (Integer 12:14 "2")
+                  )
+                )
+                (Break 13:5)
+              )
+            )
+          )
+          (Default 15:3
+            (ExpressionStatement 16:5
+              (Assignment 16:11 "="
+                (Identifier 16:5 "total")
+                (Integer 16:13 "0")
+              )
+            )
+          )
+        )
+      )
+      (While 18:3
+        (Binary 18:14 ">"
+          (Postfix 18:11 "--"
+            (Identifier 18:10 "n")
+          )
+          (Integer 18:16 "0")
+        )
+        (ExpressionStatement 18:19
+          (Postfix 18:24 "++"
+            (Identifier 18:19 "total")
+          )
+        )
+      )
+      (Do 19:3
+        (ExpressionStatement 19:6
+          (Postfix 19:11 "--"
+            (Identifier 19:6 "total")
+          )
+        )
+        (Binary 19:28 ">"
+          (Identifier 19:22 "total")
+          (Integer 19:30 "100")
+        )
+      )
+      (For 20:3
+        (Declaration 20:8
+          (Specifiers 20:8
+            (TypeSpecifier 20:8 "int")
+          )
+          (InitDeclarator 20:12
+            (Declarator 20:12
+              (Name 20:12 "i")
+            )
+            (Integer 20:16 "0")
+          )
+        )
+        (Binary 20:21 "<"
+          (Identifier 20:19 "i")
+          (Identifier 20:23 "n")
+        )
+        (Postfix 20:27 "++"
+          (Identifier 20:26 "i")
+        )
+        (ExpressionStatement 20:31
+          (Assignment 20:37 "+="
+            (Identifier 20:31 "total")
+            (Identifier 20:40 "i")
+          )
+        )
+      )
+      (For 21:3
+        (ExpressionStatement 21:8
+          (Assignment 21:14 "="
+            (Identifier 21:8 "total")
+            (Integer 21:16 "0")
+          )
+        )
+        (Binary 21:25 "<"
+          (Identifier 21:19 "total")
+          (Integer 21:27 "3")
+        )
+        (Empty 21:3)
+        (ExpressionStatement 21:32
+          (Postfix 21:37 "++"
+            (Identifier 21:32 "total")
+          )
+        )
+      )
+      (For 22:3
+        (Empty 22:8)
+        (Empty 22:3)
+        (Empty 22:3)
+        (Break 22:12)
+      )
+      (For 23:3
+        (Declaration 23:8
+          (Specifiers 23:8
+            (TypeSpecifier 23:8 "int")
+          )
+          (InitDeclarator 23:12
+            (Declarator 23:12
+              (Name 23:12 "i")
+            )
+            (Integer 23:16 "0")
+          )
+          (InitDeclarator 23:19
+            (Declarator 23:19
+              (Name 23:19 "j")
+            )
+            (Integer 23:23 "1")
+          )
+        )
+        (Binary 23:28 "<"
+          (Identifier 23:26 "i")
+          (Identifier 23:30 "j")
+        )
+        (Comma 23:36
+          (Postfix 23:34 "++"
+            (Identifier 23:33 "i")
+          )
+          (Postfix 23:39 "--"
+            (Identifier 23:38 "j")
+          )
+        )
+        (Continue 23:43)
+      )
+      (Goto 24:3 "done")
+      (Empty 25:3)
+      (Compound 26:3
+        (Compound 27:5
+          (Empty 28:7)
+        )
+      )
+      (Label 31:1 "done"
+        (Return 32:3
+          (Identifier 32:10 "total")
+        )
+      )
+    )
+  )
+  (FunctionDefinition 34:1
+    (Specifiers 34:1
+      (TypeSpecifier 34:1 "void")
+    )
+    (Declarator 34:6
+      (Name 34:6 "returns")
+      (Function 34:13
+        (Parameter 34:14
+          (Specifiers 34:14
+            (TypeSpecifier 34:14 "void")
+          )
+        )
+      )
+    )
+    (Compound 34:20
+      (Return 35:3)
+    )
+  )
+)
