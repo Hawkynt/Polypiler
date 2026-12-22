@@ -343,6 +343,7 @@ public static partial class IrInterpreter {
     IrTypeKind.F32 => typeof(float),
     IrTypeKind.F64 => typeof(double),
     IrTypeKind.String => typeof(string),
+    IrTypeKind.Bool => typeof(bool),
     _ => typeof(object)
   };
 

@@ -177,7 +177,7 @@ internal sealed partial class KotlinLowerer {
       return IrType.Array(IrType.U16);
 
     if (name == "BooleanArray")
-      throw Refuse(KotlinFrontend.Memory, type, "a BooleanArray is outside the imported subset: the IR has no array of truth values");
+      return IrType.Array(IrType.Bool);
 
     if (name.EndsWith("Array", StringComparison.Ordinal) && name != "Array" && Scalar(name[..^5]) is { } element)
       return element.IsInteger && !element.IsSigned
