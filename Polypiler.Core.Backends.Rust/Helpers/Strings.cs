@@ -484,6 +484,55 @@ internal static partial class Strings {
           &source[start as usize..]
       }
       """, []),
+    // The host operations of JavaScript's Math.random, performance.now and Date.now (#2584), with the
+    // standard library alone. The draw is SplitMix64 (Steele, Lea and Flood; the constants of Vigna's
+    // public-domain splitmix64.c), its state the static PLY_RANDOM_STATE seeded once from the random
+    // keys of RandomState; the monotonic clock counts from the Instant PLY_MONOTONIC_START takes on its
+    // first reading. The emitter writes both statics (RustEmitter.HostValue).
+    ["ply_random"] = ("""
+      fn ply_random() -> f64 {
+          let mut current = PLY_RANDOM_STATE.load(std::sync::atomic::Ordering::Relaxed);
+          let mut next = ply_random_step(current);
+          while let Err(actual) = PLY_RANDOM_STATE.compare_exchange_weak(current, next, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed) {
+              current = actual;
+              next = ply_random_step(current);
+          }
+          let mut mixed = next;
+          mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+          mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+          mixed ^= mixed >> 31;
+          (mixed >> 11) as f64 / 9007199254740992.0
+      }
+      """, ["ply_random_step"]),
+    ["ply_random_step"] = ("""
+      fn ply_random_step(state: u64) -> u64 {
+          let base = if state == 0 { ply_random_seed() } else { state };
+          base.wrapping_add(0x9e37_79b9_7f4a_7c15)
+      }
+      """, ["ply_random_seed"]),
+    ["ply_random_seed"] = ("""
+      fn ply_random_seed() -> u64 {
+          let keys = std::collections::hash_map::RandomState::new();
+          std::hash::Hasher::finish(&std::hash::BuildHasher::build_hasher(&keys)) | 1
+      }
+      """, []),
+    ["ply_monotonic_clock"] = ("""
+      fn ply_monotonic_clock() -> i64 {
+          let elapsed = PLY_MONOTONIC_START.get_or_init(std::time::Instant::now).elapsed();
+          elapsed.as_secs() as i64 * 1_000_000_000 + i64::from(elapsed.subsec_nanos())
+      }
+      """, []),
+    ["ply_wall_clock"] = ("""
+      fn ply_wall_clock() -> i64 {
+          match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+              Ok(after) => after.as_secs() as i64 * 1_000_000_000 + i64::from(after.subsec_nanos()),
+              Err(before) => {
+                  let span = before.duration();
+                  -(span.as_secs() as i64 * 1_000_000_000 + i64::from(span.subsec_nanos()))
+              }
+          }
+      }
+      """, []),
     ["ply_view_mut"] = ("""
       fn ply_view_mut<T>(source: &mut [T], start: i32, length: i32) -> &mut [T] {
           if start < 0 || length < 0 || start as usize + length as usize > source.len() {

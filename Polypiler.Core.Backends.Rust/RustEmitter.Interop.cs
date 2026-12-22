@@ -66,6 +66,33 @@ public static partial class RustEmitter {
     private void WriteLine(IrWriteLine write, List<RsStatement> into) => this.Write(write.Value, "println", into);
 
     /// <summary>
+    /// A draw or a clock of the host (#2584): <c>Random</c> an <c>f64</c> in [0, 1) as <c>Math.random</c>
+    /// gives, <c>MonotonicClock</c> the nanoseconds since the first reading, <c>WallClock</c> those since
+    /// 1970 - each a helper of the standard library alone, where the profile's Rust has what it needs;
+    /// refused by name where it has not.
+    /// </summary>
+    private RsExpression HostValue(IrHostOp op) {
+      var (capability, helper, type) = op switch {
+        IrHostOp.Random => (RustCapabilities.HostRandom, "ply_random", IrType.F64),
+        IrHostOp.MonotonicClock => (RustCapabilities.HostMonotonicClock, "ply_monotonic_clock", IrType.I64),
+        _ => (RustCapabilities.HostWallClock, "ply_wall_clock", IrType.I64)
+      };
+      if (!this.Has(capability))
+        return this.Refuse("Host");
+
+      // The state of the draw and the start of the monotonic clock, one static each that the helper names.
+      if (op == IrHostOp.Random)
+        this._hostStatics.TryAdd("PLY_RANDOM_STATE", new RsConst("PLY_RANDOM_STATE", "", "std::sync::atomic::AtomicU64", new RsCall(new RsPath("std::sync::atomic::AtomicU64::new"), [new RsLiteral("0")])) { IsStatic = true });
+      else if (op == IrHostOp.MonotonicClock)
+        this._hostStatics.TryAdd("PLY_MONOTONIC_START", new RsConst("PLY_MONOTONIC_START", "", "std::sync::OnceLock<std::time::Instant>", new RsCall(new RsPath("std::sync::OnceLock::new"), [])) { IsStatic = true });
+
+      return new RsCall(new RsPath(this.StringHelper(helper)), []) { Type = type };
+    }
+
+    /// <summary>The statics the helpers of the host operations name, by name.</summary>
+    private readonly SortedDictionary<string, RsConst> _hostStatics = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Writes a string to standard output or standard error without a line terminator (<see cref="IrHostOp.WriteOutput"/>,
     /// <see cref="IrHostOp.WriteError"/>): <c>print!</c> or <c>eprint!</c> as <see cref="WriteLine"/> writes a line; null
     /// or the empty string writes nothing.

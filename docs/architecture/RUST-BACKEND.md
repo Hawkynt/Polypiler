@@ -58,9 +58,11 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 
 | Row | Since | Without it |
 | --- | --- | --- |
+| `SystemTime` since `UNIX_EPOCH` (the host's wall clock, `WallClock`, #2584) | 1.8 | (every profile has it) |
 | `checked_abs`, `wrapping_abs` | 1.13 | the helper of the library |
 | `to_bits`, `from_bits` | 1.20 | refused (`PLY1550`) |
 | `TryFrom` (checked narrowing) | 1.34 | the spelling function `ply_i2i_trap_<from>_<to>`, a range test through `i128` |
+| `AtomicU64` in a `static` (the state of the host's draw, `Random`, #2584) | 1.34 | `Math.random` is refused (`PLY1550`, 'Host') |
 | `copysign` | 1.35 | the portable implementation |
 | `reverse_bits` | 1.37 | the helper of the library |
 | `is_subnormal` | 1.53 | the portable implementation |
@@ -68,8 +70,17 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | a `const` first value of a static of each thread (`const_thread_local`) | 1.59 | `thread_local!` without `const { }`, checked at each use |
 | `Mutex::new` in a `static` (`const_mutex_new`) | 1.63 | a global that has no atomic form is refused (`PLY1550`) |
 | labelled blocks (`label_break_value`) | 1.65 | a `continue` in a `do`-`while` and a `break` inside a switch section are refused (`PLY1550`) |
+| `OnceLock` (the start of the host's monotonic clock, `MonotonicClock`, #2584) | 1.70 | `performance.now` is refused (`PLY1550`, 'Host') |
 | `round_ties_even` | 1.77 | the helper `RoundEven` of the library |
 | `LazyLock` | 1.80 | a global whose first value Rust cannot make in a constant (a string that is not empty) is refused |
+
+The host operations of JavaScript's `Math.random`, `performance.now` and `Date.now` (#2584) are helpers of the
+standard library alone, no crate: `ply_random()` is SplitMix64 (the constants of Vigna's public-domain
+`splitmix64.c`) over `static PLY_RANDOM_STATE: AtomicU64`, seeded on the first draw from the random keys of
+`RandomState` and advanced with a compare-and-swap, so threads never draw the same state; its top 53 bits
+divided by 2^53 are the `f64` in [0, 1). `ply_monotonic_clock()` is the nanoseconds since the `Instant`
+`static PLY_MONOTONIC_START: OnceLock<Instant>` takes on the first reading, `ply_wall_clock()` the
+nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 
 ## Lowering
 

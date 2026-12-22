@@ -50,6 +50,15 @@ public sealed class RustCapabilities {
   /// <summary>A static of each thread whose value is a constant, <c>thread_local! { static X: T = const { v }; }</c> (Rust 1.59).</summary>
   public const string ConstThreadLocal = "const_thread_local";
 
+  /// <summary>The draw of a random number in [0, 1), <c>IrHostOp.Random</c>: its state an <c>AtomicU64</c> in a static (Rust 1.34).</summary>
+  public const string HostRandom = "AtomicU64";
+
+  /// <summary>The nanoseconds of the monotonic clock, <c>IrHostOp.MonotonicClock</c>: an <c>Instant</c> taken once in a <c>OnceLock</c> (Rust 1.70).</summary>
+  public const string HostMonotonicClock = "OnceLock";
+
+  /// <summary>The nanoseconds since 1970 of the wall clock, <c>IrHostOp.WallClock</c>: <c>SystemTime</c> since <c>UNIX_EPOCH</c> (Rust 1.8).</summary>
+  public const string HostWallClock = "SystemTime";
+
   /// <summary>The key <c>rust-version</c> of <c>Cargo.toml</c>, which Cargo reads from Rust 1.56.</summary>
   public const string RustVersionKey = "rust-version";
 
@@ -67,7 +76,10 @@ public sealed class RustCapabilities {
     [LabeledBlock] = new(1, 65),
     [RoundTiesEven] = new(1, 77),
     [LazyLock] = new(1, 80),
-    [CountOnes] = new(1, 46)
+    [CountOnes] = new(1, 46),
+    [HostWallClock] = new(1, 8),
+    [HostRandom] = new(1, 34),
+    [HostMonotonicClock] = new(1, 70)
   });
 
   private readonly IReadOnlyDictionary<string, Version?> _rows;

@@ -118,6 +118,7 @@ public static partial class RustEmitter {
       IrLocalRef reference when IsBuffer(reference.Type) => this.BufferValue(reference),
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = reference.Type },
       IrLambda lambda => this.Closure(lambda),
+      IrHost { Op: IrHostOp.Random or IrHostOp.MonotonicClock or IrHostOp.WallClock } host => this.HostValue(host.Op),
       IrSome or IrNone or IrIsNone or IrUnwrap or IrCoalesce or IrBind => this.Optional(expression),
       IrCollection operation => this.Settled(operation, this.Collection),
       IrInvoke invoke => this.Invoke(invoke),

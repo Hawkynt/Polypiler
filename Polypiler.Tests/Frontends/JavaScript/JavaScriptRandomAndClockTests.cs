@@ -11,9 +11,11 @@ using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
+using Polypiler.Core.Backends.Rust.Syntax;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Target;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.JavaScript;
@@ -24,7 +26,8 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// <c>performance.now</c> is the monotonic clock in milliseconds and <c>Date.now</c> the wall clock in
 /// whole milliseconds since 1970 (ECMA-262 21.3.2.27 and 21.4.3.1, W3C High Resolution Time). C# and
 /// JavaScript write them, Python as <c>random.random()</c>, <c>time.perf_counter_ns()</c> and <c>time.time_ns()</c>
-/// (#2585); a backend without the host refuses them by a diagnostic.
+/// (#2585), Rust with helpers of its standard library (#2584); a backend without the host refuses them
+/// by a diagnostic.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptRandomAndClockTests {
@@ -220,13 +223,98 @@ public sealed class JavaScriptRandomAndClockTests {
     Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("True True True True\nTrue 1 False\n"), script);
   }
 
+  private static string Rust(RustProfile profile, RustCapabilities? capabilities = null) {
+    var module = RustEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, profile, capabilities);
+    Assert.That(RustEmitter.Check(module, profile, capabilities), Is.Empty, profile.Name);
+    return RustEmitter.Emit(module, profile, capabilities, TargetPassOptions.Default, null).Files.Single(file => file.Path == "src/random.rs").Content;
+  }
+
+  /// <summary>#2584: Rust draws with SplitMix64 in an atomic static and reads Instant and SystemTime, with no crate.</summary>
+  [Test]
+  public void Rust_DrawsAndReadsTheClocksWithTheStandardLibrary() {
+    var text = Rust(RustProfile.Default);
+    Assert.That(text, Does.Contain("fn ply_random() -> f64").And.Contain("fn ply_monotonic_clock() -> i64").And.Contain("fn ply_wall_clock() -> i64"));
+    Assert.That(text, Does.Contain("static PLY_RANDOM_STATE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);")
+      .And.Contain("static PLY_MONOTONIC_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();").And.Contain("std::time::UNIX_EPOCH"));
+    Assert.That(text.Split("ply_random()").Length - 1, Is.EqualTo(5), "the helper, draw, both of same, waste");
+    Assert.That(RustSyntaxReader.Read(text).Items, Is.Not.Empty);
+  }
+
+  /// <summary>Boundaries: each operation from the Rust that has what it needs - SystemTime 1.8, so every profile down to rust2018 at 1.31; AtomicU64 1.34; OnceLock 1.70 - so rust2021 at its 1.56 refuses the monotonic clock and a later rust-version takes it.</summary>
+  [TestCase(RustCapabilities.HostWallClock, "1.31", true)]
+  [TestCase(RustCapabilities.HostRandom, "1.33", false)]
+  [TestCase(RustCapabilities.HostRandom, "1.34", true)]
+  [TestCase(RustCapabilities.HostMonotonicClock, "1.69", false)]
+  [TestCase(RustCapabilities.HostMonotonicClock, "1.70", true)]
+  public void Rust_EachOperationNeedsItsRelease(string capability, string version, bool has) {
+    Assert.That(RustProfile.TryParse("rust2021", version, out var profile, out _) || RustProfile.TryParse("rust2018", version, out profile, out _), Is.True);
+    Assert.That(RustCapabilities.Default.Has(capability, profile!), Is.EqualTo(has));
+  }
+
+  /// <summary>Error path: a profile without an operation refuses the module by name, never by an internal error.</summary>
+  [TestCase(RustCapabilities.HostRandom)]
+  [TestCase(RustCapabilities.HostMonotonicClock)]
+  [TestCase(RustCapabilities.HostWallClock)]
+  public void Rust_AProfileWithoutTheOperation_RefusesByName(string missing) {
+    var table = RustCapabilities.Default.With(missing, null);
+    var module = RustEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, RustProfile.Default, table);
+    var problems = RustEmitter.Check(module, RustProfile.Default, table);
+    Assert.That(problems.Select(problem => problem.Code), Has.None.EqualTo("PLY0001"));
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("'Host'"));
+  }
+
+  /// <summary>The program rustc builds at every profile that has the three: a thousand draws in [0, 1), two readings of the monotonic clock in order, the wall clock within a second.</summary>
+  [Test, Category("EndToEnd")]
+  public void Rust_TheProgram_DrawsAndReadsAsJavaScriptDoes() {
+    RustProfile.TryParse("rust2021", "1.70", out var rust2021, out _);
+    foreach (var profile in new[] { rust2021!, RustProfile.Rust2024 }) {
+      var module = RustEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, profile);
+      var files = RustEmitter.Emit(module, profile, null, TargetPassOptions.Default, null).Files;
+      var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ply-rs-random-" + System.Guid.NewGuid().ToString("N"));
+      try {
+        foreach (var file in files) {
+          var path = System.IO.Path.Combine(directory, file.Path);
+          System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+          System.IO.File.WriteAllText(path, file.Content);
+        }
+
+        var library = System.IO.Path.Combine(directory, "librandom.rlib");
+        Run("rustc", directory, "--edition", profile.Edition.ToString(System.Globalization.CultureInfo.InvariantCulture), "--crate-type", "lib", "--crate-name", "random", "-D", "warnings", "-o", library, "src/lib.rs");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "main.rs"), """
+          use random::random::*;
+          fn main() {
+              let draws: Vec<f64> = (0..1000).map(|_| draw()).collect();
+              let first = draws[0];
+              println!("{} {} {} {}", draws.iter().all(|value| (0.0..1.0).contains(value)), draws.iter().any(|value| *value != first), elapsed() >= 0.0, now() >= 0.0);
+              let host = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+              println!("{} {} {}", (wall() - host).abs() < 1000.0, waste(), same());
+          }
+          """);
+        Run("rustc", directory, "--edition", profile.Edition.ToString(System.Globalization.CultureInfo.InvariantCulture), "--extern", "random=" + library, "-o", "driver", "main.rs");
+        Assert.That(Run(System.IO.Path.Combine(directory, "driver"), directory).ReplaceLineEndings("\n"), Is.EqualTo("true true true true\ntrue 1 false\n"), profile.Name);
+      } finally {
+        if (System.IO.Directory.Exists(directory))
+          System.IO.Directory.Delete(directory, true);
+      }
+    }
+  }
+
+  private static string Run(string program, string directory, params string[] arguments) {
+    var start = new ProcessStartInfo(program, arguments) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    Assert.That(process.ExitCode, Is.Zero, program + ": " + error.Result + output);
+    return output;
+  }
+
   private static IrModule DrawOnly() => Imported("export function draw() { return Math.random(); }");
 
   /// <summary>Error path: a backend without the host refuses the draw by a diagnostic, never by an internal error.</summary>
   [Test]
   public void OtherBackends_RefuseTheDrawByADiagnostic() {
     var refusals = new Dictionary<string, IReadOnlyList<Diagnostic>> {
-      ["rust"] = RustEmitter.Check(DrawOnly(), RustProfile.Default),
       ["perl"] = PerlEmitter.Check(DrawOnly()),
       ["powerbasic"] = PowerBasicEmitter.Check(DrawOnly(), PowerBasicProfile.Default)
     };
