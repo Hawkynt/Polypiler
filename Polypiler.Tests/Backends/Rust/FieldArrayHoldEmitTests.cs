@@ -312,7 +312,7 @@ public sealed class FieldArrayHoldEmitTests {
 
   [Test]
   public void AFieldGivenAnotherArray_HasItsArrayTakenOut()
-    => Assert.That(Emitted(Shapes), Does.Contain("let old = std::mem::take(&mut self.keys);"));
+    => Assert.That(Emitted(Shapes), Does.Contain("let old = std::mem::take(&mut *self.keys.borrow_mut());"));
 
   [Test]
   public void AFieldThatMayBeNull_HasItsOptionTakenOut()
@@ -332,7 +332,7 @@ public sealed class FieldArrayHoldEmitTests {
   [Test]
   public void APartReadNoMore_IsCopiedAndWritten() {
     var text = Emitted(Shapes);
-    Assert.That(text, Does.Contain("x = out.a.clone();"));
+    Assert.That(text, Does.Contain("x = out.a.borrow().clone();"));
   }
 
   /// <summary>An element of a list at a constant position, copied and written where the list is read no more; read again it is refused (C#, whose lists of arrays JavaScript now writes as lists of lists).</summary>
