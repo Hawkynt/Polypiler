@@ -1,0 +1,1 @@
+class LexHexEmpty { int x = 0x; }

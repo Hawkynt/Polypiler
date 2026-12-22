@@ -1,0 +1,259 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParYields"
+    (Modifiers 1:1)
+    (Body 1:17
+      (Method 2:7 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "int")
+        (Parameters 2:8
+          (Parameter 2:13 "k"
+            (Modifiers 2:9)
+            (PrimitiveType 2:9 "int")
+          )
+          (Parameter 2:20 "x"
+            (Modifiers 2:16)
+            (PrimitiveType 2:16 "int")
+          )
+          (Parameter 2:31 "b"
+            (Modifiers 2:23)
+            (PrimitiveType 2:23 "boolean")
+          )
+          (Parameter 2:40 "a"
+            (Modifiers 2:34)
+            (ArrayType 2:37
+              (PrimitiveType 2:34 "int")
+            )
+          )
+        )
+        (Block 2:43
+          (Return 3:5
+            (SwitchExpression 3:12
+              (Name 3:20 "k")
+              (Case 4:7 "->"
+                (Labels 4:7
+                  (Literal 4:12 "0")
+                )
+                (Block 4:17
+                  (Yield 4:19
+                    (Name 4:25 "x")
+                  )
+                )
+              )
+              (Case 5:7 "->"
+                (Labels 5:7
+                  (Literal 5:12 "1")
+                )
+                (Block 5:17
+                  (Yield 5:19
+                    (Literal 5:25 "1")
+                  )
+                )
+              )
+              (Case 6:7 "->"
+                (Labels 6:7
+                  (Literal 6:12 "2")
+                )
+                (Block 6:17
+                  (Yield 6:19
+                    (Conditional 6:33
+                      (Binary 6:29 ">"
+                        (Literal 6:25 "1.5")
+                        (Name 6:31 "x")
+                      )
+                      (Literal 6:35 "1")
+                      (Literal 6:39 "0")
+                    )
+                  )
+                )
+              )
+              (Case 7:7 "->"
+                (Labels 7:7
+                  (Literal 7:12 "3")
+                )
+                (Block 7:17
+                  (Yield 7:19
+                    (Literal 7:25 "'c'")
+                  )
+                )
+              )
+              (Case 8:7 "->"
+                (Labels 8:7
+                  (Literal 8:12 "4")
+                )
+                (Block 8:17
+                  (Yield 8:19
+                    (MethodCall 8:29 "length"
+                      (Literal 8:25 "\"s\"")
+                      (Arguments 8:35)
+                    )
+                  )
+                )
+              )
+              (Case 9:7 "->"
+                (Labels 9:7
+                  (Literal 9:12 "5")
+                )
+                (Block 9:17
+                  (Yield 9:19
+                    (MethodCall 10:16 "length"
+                      (Literal 9:25 "\"\"\"\n          t\"\"\"")
+                      (Arguments 10:22)
+                    )
+                  )
+                )
+              )
+              (Case 11:7 "->"
+                (Labels 11:7
+                  (Literal 11:12 "6")
+                )
+                (Block 11:17
+                  (Yield 11:19
+                    (ArrayAccess 11:40
+                      (NewArray 11:25
+                        (PrimitiveType 11:29 "int")
+                        (Dimension 11:32)
+                        (ArrayInitializer 11:35
+                          (Literal 11:37 "1")
+                        )
+                      )
+                      (Literal 11:41 "0")
+                    )
+                  )
+                )
+              )
+              (Case 12:7 "->"
+                (Labels 12:7
+                  (Literal 12:12 "7")
+                )
+                (Block 12:17
+                  (Yield 12:19
+                    (MethodCall 12:30 "hashCode"
+                      (This 12:25)
+                      (Arguments 12:38)
+                    )
+                  )
+                )
+              )
+              (Case 13:7 "->"
+                (Labels 13:7
+                  (Literal 13:12 "8")
+                )
+                (Block 13:17
+                  (Yield 13:19
+                    (Parenthesized 13:25
+                      (Name 13:26 "x")
+                    )
+                  )
+                )
+              )
+              (Case 14:7 "->"
+                (Labels 14:7
+                  (Literal 14:12 "9")
+                )
+                (Block 14:17
+                  (Yield 14:19
+                    (Conditional 14:28
+                      (Unary 14:25 "!"
+                        (Name 14:26 "b")
+                      )
+                      (Literal 14:30 "1")
+                      (Literal 14:34 "0")
+                    )
+                  )
+                )
+              )
+              (Case 15:7 "->"
+                (Labels 15:7
+                  (Literal 15:12 "10")
+                )
+                (Block 15:18
+                  (Yield 15:20
+                    (Unary 15:26 "~"
+                      (Name 15:27 "x")
+                    )
+                  )
+                )
+              )
+              (Case 16:7 "->"
+                (Labels 16:7
+                  (Literal 16:12 "11")
+                )
+                (Block 16:18
+                  (Yield 16:20
+                    (Unary 16:26 "+"
+                      (Name 16:27 "x")
+                    )
+                  )
+                )
+              )
+              (Case 17:7 "->"
+                (Labels 17:7
+                  (Literal 17:12 "12")
+                )
+                (Block 17:18
+                  (Yield 17:20
+                    (Unary 17:26 "-"
+                      (Name 17:27 "x")
+                    )
+                  )
+                )
+              )
+              (Case 18:7 "->"
+                (Labels 18:7
+                  (Literal 18:12 "13")
+                )
+                (Block 18:18
+                  (Yield 18:20
+                    (Unary 18:26 "++"
+                      (Name 18:28 "x")
+                    )
+                  )
+                )
+              )
+              (Case 19:7 "->"
+                (Labels 19:7
+                  (Literal 19:12 "14")
+                )
+                (Block 19:18
+                  (Yield 19:20
+                    (Unary 19:26 "--"
+                      (Name 19:28 "x")
+                    )
+                  )
+                )
+              )
+              (Case 20:7 "->"
+                (Labels 20:7
+                  (Literal 20:12 "15")
+                )
+                (Block 20:18
+                  (Yield 20:20
+                    (SwitchExpression 20:26
+                      (Name 20:34 "x")
+                      (Case 20:39 "->"
+                        (Default 20:39)
+                        (ExpressionStatement 20:50
+                          (Literal 20:50 "0")
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+              (Case 21:7 "->"
+                (Default 21:7)
+                (Block 21:18
+                  (Yield 21:20
+                    (FieldAccess 21:28 "length"
+                      (Name 21:26 "a")
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,1 @@
+class LexCharAtEnd { char c = '

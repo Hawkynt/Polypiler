@@ -1,0 +1,1 @@
+class LexNegIntTooLarge { int a = -2147483649; }

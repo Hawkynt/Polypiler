@@ -1,0 +1,1 @@
+class LexOctalTrailingUnderscore { int x = 07_; }

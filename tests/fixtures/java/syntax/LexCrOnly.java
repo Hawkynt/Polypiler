@@ -1,0 +1,1 @@
+class LexCrOnly {  int x =}
