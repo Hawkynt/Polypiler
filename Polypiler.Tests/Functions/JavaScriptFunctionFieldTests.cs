@@ -277,17 +277,17 @@ public sealed class JavaScriptFunctionFieldTests {
       export function f() { const c = new C(); c.twice(); c.twice(); return c.n; }
       """), "f", 2.0);
 
-  /// <summary>An arrow whose body is an assignment yields the value it stores where reading the place again is that value: a local and a field, not an element.</summary>
+  /// <summary>An arrow whose body is an assignment yields the value it stores: a local, a field and an element (#2681).</summary>
   [Test]
   public void AnAssigningArrow_YieldsWhatItStores() {
     AssertEverywhere(Import("""
       class Box { /** @param {function(int):int} f */ constructor(f) { this._f = f; } /** @param {int} x */ put(x) { return this._f(x); } }
       export function f() { let s = 0; const b = new Box(v => s += v); return b.put(3) * 100 + b.put(4) * 10 + s; }
       """), "f", 377.0);
-    Assert.That(Refusals("""
+    AssertEverywhere(Import("""
       class Box { /** @param {function(int):int} f */ constructor(f) { this._f = f; } /** @param {int} x */ put(x) { return this._f(x); } }
-      export function f() { const a = [0]; const b = new Box(v => a[0] = v); return b.put(3); }
-      """), Does.Contain(("PLY1102", "'an assignment inside an expression' is not supported yet")));
+      export function f() { const a = [0]; const b = new Box(v => a[0] = v); return b.put(3) * 10 + a[0]; }
+      """), "f", 33.0);
   }
 
   /// <summary>Test design 5: a function type of a spelling that is no type, a stated function no call passes, and a value that is no function.</summary>

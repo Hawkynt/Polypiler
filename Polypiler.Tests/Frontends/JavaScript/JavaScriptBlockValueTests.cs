@@ -164,10 +164,12 @@ public sealed class JavaScriptBlockValueTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("set"));
   }
 
+  /// <summary>An assignment to an element inside an expression yields what it stores (#2681).</summary>
   [Test]
-  public void AnAssignmentToAnElementInsideAnExpression_StaysRefused() {
-    var result = JavaScriptFrontend.Import("e.mjs", "export function g() { const a = [1]; let y = 0; y = (a[0] = 2) + 1; return y; }");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("an assignment inside an expression"));
+  public void AnAssignmentToAnElementInsideAnExpression_YieldsItsValue() {
+    var result = JavaScriptFrontend.Import("e.mjs", "/** @param {number} n @returns {number} */ export function g(n) { const a = [1]; let y = 0; y = (a[0] = n) + 1; return y * 10 + a[0]; }");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "g", [4.0])), Is.EqualTo(54.0));
   }
 
 }
