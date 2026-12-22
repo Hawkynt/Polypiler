@@ -295,8 +295,8 @@ internal sealed record JsType {
     IrTypeKind.F32 => F32,
     IrTypeKind.F64 => F64,
     IrTypeKind.String => String,
-    // An array of strings is a JavaScript Array: no typed array holds a string.
-    IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString),
+    // An array of strings or of truth values is a JavaScript Array: no typed array holds either (#2655).
+    IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString || type.Element == IrType.Bool),
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan => ViewOf(Of(type.Element!)),
     IrTypeKind.Sequence => SequenceOf(Of(type.Element!)),
     IrTypeKind.BigInt => UnboundedBigInt,
