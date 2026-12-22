@@ -293,7 +293,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("/** @param {symbol} a */ function f(a) { }")]
   [TestCase("/** @param {Int32} a */ function f(a) { }")]
   [TestCase("/** @param {{x: int32}} a */ function f(a) { }")]
-  [TestCase("/** @param {boolean[]} a */ function f(a) { }")]
+  [TestCase("/** @param {symbol[]} a */ function f(a) { }")]
   [TestCase("/** @param {Uint8ClampedArray} a */ function f(a) { }")]
   public void ParameterWithAnUnsupportedType_IsRefused(string source) {
     var refusal = Refusal(source);
