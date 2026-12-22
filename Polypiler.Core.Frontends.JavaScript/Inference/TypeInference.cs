@@ -429,7 +429,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
-          | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
+          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(flow.Callee!), called) && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
@@ -624,6 +624,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             || scope.Bindings.GetValueOrDefault(node) is Variable other && other != parameter)
           return true;
 
+        // A test of the reference, !a or a == null, and a typed array or an Array made of its elements read it as well (#2611).
+        if (parent is UnaryExpression { Operator: Acornima.Operator.LogicalNot }
+            || parent is BinaryExpression { Operator: Acornima.Operator.Equality or Acornima.Operator.Inequality or Acornima.Operator.StrictEquality or Acornima.Operator.StrictInequality } compared
+              && (compared.Left == node ? compared.Right : compared.Left) is Literal { Value: null } or Identifier { Name: "undefined" }
+            || parent is NewExpression { Callee: Identifier { Name: var made }, Arguments: [var copied] } && copied == node && TypedArrays.ContainsKey(made)
+            || parent is CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" }, Property: Identifier { Name: "from" } }, Arguments: [var from] } && from == node)
+          return true;
+
         return parent is MemberExpression { Object: var held } read && held == node && (read.Computed || read.Property is Identifier { Name: "length" })
           && above switch {
             AssignmentExpression assignment => assignment.Left != parent,
@@ -677,6 +685,17 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
 
+  /// <summary>
+  /// Whether the calls of a function get a copy per kind of array they pass to a parameter it writes (#2611): one the file does not
+  /// export, of no class, not nested, whose array parameter JSDoc does not state and holds no wider numbers than enter it. Its
+  /// callers' arrays then keep their own elements, a list of bytes and one of words, rather than all becoming the widest.
+  /// </summary>
+  internal bool IsCopiedPerArray(FunctionModel model, Variable parameter)
+    => !model.IsPublic && model.Candidate is { Class: null, IsNested: false } && parameter is { Declared: null, Entry: { Kind: JsKind.Array, IsPlain: true } entry }
+      && !parameter.HoldsWider && model.Flows.Exists(flow => flow.Kind == FlowKind.Store && flow.Target == parameter)
+      && !model.Parameters.Exists(other => other.Declared is null && other.Entry.Kind == JsKind.Conflict)
+      && !this.Initializers.Flows.Exists(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate);
+
   /// <summary>Joins a type into a variable. What was computed from the old type of the variable is forgotten.</summary>
   private bool Reach(Variable variable, JsType type, Node evidence) {
     var joined = JsType.Join(variable.Type, type);
@@ -692,6 +711,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
       var widened = joined.IsGrowable ? JsType.ListOf(holds) : JsType.ArrayOf(holds, true);
       variable.Entry = entry.MayBeNull ? JsType.Join(widened, JsType.Null) : widened;
+      variable.HoldsWider = true;
     }
 
     this._known.Clear();

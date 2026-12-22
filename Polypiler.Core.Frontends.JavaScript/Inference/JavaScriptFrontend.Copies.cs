@@ -10,7 +10,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// The copies of a function that JavaScript uses as a generic: a function the file does not export,
 /// that is no member of a class and that its calls pass values of several kinds - an
 /// <c>Int32Array</c> here, a <c>Float64Array</c> there - gets one copy per combination of the kinds
-/// its calls pass, each typed on its own, and each call calls the copy of its kind. A copy is named
+/// its calls pass, each typed on its own, and each call calls the copy of its kind; so does one whose array parameter the function
+/// writes and its calls pass arrays of different elements, <c>ClearArray</c> of bytes and of words (#2611). A copy is named
 /// in the IR as an instantiation is, <c>middle&lt;i32[]&gt;</c>, without an origin. An exported
 /// function keeps one type per parameter, which a caller outside the file relies on.
 /// </summary>
@@ -26,14 +27,16 @@ public static partial class JavaScriptFrontend {
     var initialized = inference.Initializers.Flows.Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
     foreach (var model in models.Where(model => !model.IsPublic && model.Candidate is { Class: null, IsNested: false } && !initialized.Contains(model.Candidate)
         // A parameter JSDoc states keeps one type: calls that pass an Array and a typed array to its T[] are refused, not copied (#1374).
-        && model.Parameters.Exists(parameter => parameter.Entry.Kind == JsKind.Conflict && parameter.Declared is null))) {
+        && model.Parameters.Exists(parameter => (parameter.Declared is null && parameter.Entry.Kind == JsKind.Conflict) || inference.IsCopiedPerArray(model, parameter)))) {
+      // An array the function writes an element of is the caller's: a list of bytes and one of words are two copies, not one of words (#2611).
+      var fine = !model.Parameters.Exists(parameter => parameter.Declared is null && parameter.Entry.Kind == JsKind.Conflict);
       var calls = models
         .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
         .DistinctBy(entry => entry.Call)
         .Select(entry => {
           inference.Enter(entry.Caller);
           // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
-          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => Kind(inference.Of(argument)))));
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => Kind(inference.Of(argument), fine))));
         })
         .ToList();
       var kinds = calls.Select(call => call.Kinds).Distinct().ToList();
@@ -47,8 +50,14 @@ public static partial class JavaScriptFrontend {
     return wanted;
   }
 
-  /// <summary>The kind of a value a call passes, as the copies tell them apart: what it is when it is present.</summary>
-  private static string Kind(JsType type) => type.Kind != JsKind.Null && type.IsAbsent ? type.Present.Describe() : type.Describe();
+  /// <summary>
+  /// The kind of a value a call passes, as the copies tell them apart: what it is when it is present; with <paramref name="fine"/>,
+  /// an array or a list by the IR type of its elements as well (#2611).
+  /// </summary>
+  private static string Kind(JsType type, bool fine) {
+    var present = type.Kind != JsKind.Null && type.IsAbsent ? type.Present : type;
+    return fine && present is { Kind: JsKind.Array, Element.Ir: { } element } ? $"{present.Describe()} of {element}" : present.Describe();
+  }
 
   /// <summary>
   /// Replaces every function that calls need copies of by its copies, named after it with the number

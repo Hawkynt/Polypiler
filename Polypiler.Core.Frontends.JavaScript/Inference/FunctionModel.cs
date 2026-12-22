@@ -75,6 +75,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public Expression? Computed { get; init; }
 
+  /// <summary>
+  /// Whether a parameter holds wider numbers than its callers' arrays, which its entry then takes (#2428): their arrays become
+  /// those, rather than a copy of the function for each (#2611).
+  /// </summary>
+  public bool HoldsWider { get; set; }
+
   /// <summary>The type of every value that reaches the variable.</summary>
   public JsType Type { get; set; } = JsType.Unknown;
 

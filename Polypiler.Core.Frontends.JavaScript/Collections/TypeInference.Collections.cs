@@ -53,6 +53,7 @@ internal sealed partial class TypeInference {
         && (holds.Kind == JsKind.Number && entry.Element is { Kind: JsKind.Number } entered && JsType.Join(entered, holds) is var wider && wider != entered ? JsType.ListOf(wider) : JsType.ListOf(entry.Element!)) is var list
         && (!entry.IsGrowable || list.Element != entry.Element)) {
       parameter.Entry = entry.MayBeNull ? JsType.Join(list, JsType.Null) : list;
+      parameter.HoldsWider |= list.Element != entry.Element;
       this._known.Clear();
       changed = true;
     }
