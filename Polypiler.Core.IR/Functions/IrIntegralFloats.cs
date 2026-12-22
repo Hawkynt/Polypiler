@@ -50,7 +50,17 @@ public static class IrIntegralFloats {
     if (integer != IrType.BigInt && integer != IrType.I64)
       throw new ArgumentException("The trees are computed in a bigint or a 64-bit integer.", nameof(integer));
 
-    return new Lowering(integer).Module(module);
+    // A variable passed to a call stays an integer only where the call becomes one of a copy: a function
+    // relied on that gains none is left out and the module lowered again, so a second lowering finds nothing to do.
+    IReadOnlySet<string>? allowed = null;
+    while (true) {
+      var lowering = new Lowering(integer, allowed);
+      var lowered = lowering.Module(module);
+      if (lowering.Relied.IsSubsetOf(lowering.Gained))
+        return lowered;
+
+      allowed = lowering.Gained.Where(name => allowed?.Contains(name) ?? true).ToHashSet(StringComparer.Ordinal);
+    }
   }
 
   /// <summary>
@@ -87,10 +97,47 @@ public static class IrIntegralFloats {
         // |r| < |divisor|, with the sign of the dividend.
         var most = BigInteger.Max(BigInteger.Abs(c), BigInteger.Abs(d)) - 1;
         return (a >= 0 ? BigInteger.Zero : BigInteger.Max(-most, a), b <= 0 ? BigInteger.Zero : BigInteger.Min(most, b));
+      case IrBinaryOp.Divide when Exact(binary) is { } divisor:
+        // Every dividend is a multiple of the divisor: the quotient is exact, and truncating its bounds keeps them outside it.
+        return divisor > 0 ? (a / divisor, b / divisor) : (b / divisor, a / divisor);
       default:
         return null;
     }
   }
+
+  /// <summary>The divisor of a division that leaves no remainder: a constant integer other than zero that divides every value of the dividend.</summary>
+  private static BigInteger? Exact(IrBinary division)
+    => division.Right is IrConst { Type.Kind: IrTypeKind.F64 } constant && Integral(BitConverter.Int64BitsToDouble(constant.Value)) is var (divisor, _)
+      && !divisor.IsZero && (Multiple(division.Left) % divisor).IsZero ? divisor : null;
+
+  /// <summary>
+  /// A number every value of an integral tree is a multiple of (zero for a tree that is always zero): a
+  /// constant of itself, a sum or difference of what both operands are, a product of the two, and of two
+  /// at least where one factor is the other plus or minus an odd constant, for one of two numbers next to
+  /// each other is even; a remainder or a quotient by a constant keeps what it can.
+  /// </summary>
+  private static BigInteger Multiple(IrExpr expression) => expression switch {
+    IrConst { Type.Kind: IrTypeKind.F64 } constant when Integral(BitConverter.Int64BitsToDouble(constant.Value)) is var (value, _) => BigInteger.Abs(value),
+    IrUnary { Op: IrUnaryOp.Negate } negation => Multiple(negation.Operand),
+    IrConditional choice => BigInteger.GreatestCommonDivisor(Multiple(choice.WhenTrue), Multiple(choice.WhenFalse)),
+    IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } sum => BigInteger.GreatestCommonDivisor(Multiple(sum.Left), Multiple(sum.Right)),
+    IrBinary { Op: IrBinaryOp.Multiply } product => Neighbours(product.Left, product.Right) || Neighbours(product.Right, product.Left)
+      ? Even(Multiple(product.Left) * Multiple(product.Right))
+      : Multiple(product.Left) * Multiple(product.Right),
+    IrBinary { Op: IrBinaryOp.Remainder } remainder => BigInteger.GreatestCommonDivisor(Multiple(remainder.Left), Multiple(remainder.Right)),
+    IrBinary { Op: IrBinaryOp.Divide } quotient when Exact(quotient) is { } divisor => Multiple(quotient.Left) / BigInteger.Abs(divisor),
+    _ => BigInteger.One
+  };
+
+  /// <summary>Whether one operand is the other plus or minus an odd constant.</summary>
+  private static bool Neighbours(IrExpr value, IrExpr other) => other is IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } shifted
+    && ((Equals(shifted.Left, value) && Odd(shifted.Right)) || (shifted.Op == IrBinaryOp.Add && Equals(shifted.Right, value) && Odd(shifted.Left)));
+
+  private static bool Odd(IrExpr expression) => expression is IrConst { Type.Kind: IrTypeKind.F64 } constant
+    && Integral(BitConverter.Int64BitsToDouble(constant.Value)) is var (value, _) && !value.IsEven;
+
+  /// <summary>The least multiple of two that a number is a divisor of; zero stays zero.</summary>
+  private static BigInteger Even(BigInteger multiple) => multiple.IsEven ? multiple : multiple * 2;
 
   private static (BigInteger, BigInteger)? Union((BigInteger Low, BigInteger High)? left, (BigInteger Low, BigInteger High)? right)
     => left is var (a, b) && right is var (c, d) ? (BigInteger.Min(a, c), BigInteger.Max(b, d)) : null;
@@ -116,8 +163,8 @@ public static class IrIntegralFloats {
   /// <summary>
   /// Whether an integral tree may be a negative zero, the one value its integer does not hold: a constant
   /// <c>-0</c>, a negation of what may be <c>+0</c>, a product of what may be zero with what may be
-  /// negative or of a negative zero, a remainder of a dividend that may be negative, a sum or difference
-  /// of two zeros of the right signs; an integer made a float never is.
+  /// negative or of a negative zero, a quotient of a zero, a remainder of a dividend that may be
+  /// negative, a sum or difference of two zeros of the right signs; an integer made a float never is.
   /// </summary>
   private static bool NegativeZero(IrExpr expression, Func<IrExpr, (BigInteger, BigInteger)?> known, Func<IrExpr, bool> signed) {
     bool Zero(IrExpr operand) => Range(operand, known) is var (low, high) && low <= 0 && high >= 0;
@@ -133,6 +180,8 @@ public static class IrIntegralFloats {
       // A zero times a negative number, or a negative zero times anything not negative.
       IrBinary { Op: IrBinaryOp.Multiply } product => (Zero(product.Left) && Negative(product.Right)) || (Zero(product.Right) && Negative(product.Left))
         || NegativeZero(product.Left, known, signed) || NegativeZero(product.Right, known, signed),
+      // +0 divided by a negative divisor is -0, and -0 by a positive one.
+      IrBinary { Op: IrBinaryOp.Divide } quotient => Exact(quotient)!.Value.Sign < 0 ? Zero(quotient.Left) : NegativeZero(quotient.Left, known, signed),
       // The remainder, the last node an integral tree has.
       _ => Negative(((IrBinary)expression).Left)
     };
@@ -140,8 +189,9 @@ public static class IrIntegralFloats {
 
   /// <summary>
   /// For each operand of an expression, whether the sign of a zero it has can be seen: not by a conversion
-  /// to an integer nor by a comparison, and through <c>+</c>, <c>-</c>, <c>*</c>, a remainder, a
-  /// negation and the branches of a choice only as far as the expression's own; by every other operation.
+  /// to an integer, ECMA-262's <c>ToInt32</c> and <c>ToUint32</c> among them, nor by a comparison, and through <c>+</c>, <c>-</c>, <c>*</c>, a remainder, a
+  /// dividend, a negation and the branches of a choice only as far as the expression's own; by every
+  /// other operation.
   /// </summary>
   /// <param name="expression">The expression.</param>
   /// <param name="hidden">Whether the sign of a zero the expression has is unseen.</param>
@@ -152,11 +202,14 @@ public static class IrIntegralFloats {
   /// <returns>Whether it is unseen in each operand, in the order of <see cref="IrTree.Operands"/>.</returns>
   private static bool[] Hidden(IrExpr expression, bool hidden, Func<IrExpr, bool>? integral = null) => expression switch {
     IrConvert { Type: { IsInteger: true } or { IsBigInt: true }, Operand.Type.Kind: IrTypeKind.F64 } => [true],
+    IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32, Arguments: [{ Type.Kind: IrTypeKind.F64 }] } => [true],
     IrBinary {
       Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual or IrBinaryOp.Less or IrBinaryOp.LessOrEqual or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual,
       Left.Type.Kind: IrTypeKind.F64
     } comparison => integral is null || (integral(comparison.Left) && integral(comparison.Right)) ? [true, true] : [false, false],
     IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Remainder, Type.Kind: IrTypeKind.F64 } => [hidden, hidden],
+    // A zero dividend gives a zero of some sign, a zero divisor an infinity of its sign, which nothing hides.
+    IrBinary { Op: IrBinaryOp.Divide, Type.Kind: IrTypeKind.F64 } => [hidden, false],
     IrUnary { Op: IrUnaryOp.Negate, Type.Kind: IrTypeKind.F64 } => [hidden],
     IrConditional { Type.Kind: IrTypeKind.F64 } => [false, hidden, hidden],
     IrBlockValue => [hidden],
@@ -174,9 +227,13 @@ public static class IrIntegralFloats {
   /// The variables among some whose reads show the sign of a zero, outside lambdas, a variable made an
   /// integer read as an integer made a float. The value of a variable of the web is no such place: if it
   /// may be a negative zero, the variable is watched itself, and if it may not, the sign of a zero read
-  /// changes none of its values.
+  /// changes none of its values. Given a set for them, the variables passed as they are to a call of a
+  /// function or a method that may gain an integer copy go there instead, and the function into the set
+  /// of those relied on: the float made of the integer is the value passed, the sign of a zero aside, and
+  /// the call may become one of the copy.
   /// </summary>
-  private static HashSet<IrLocal> Exposed(IrBlock body, IReadOnlySet<IrLocal> watched, bool results, IReadOnlySet<IrLocal>? web = null, Func<IrExpr, bool>? integral = null) {
+  private static HashSet<IrLocal> Exposed(IrBlock body, IReadOnlySet<IrLocal> watched, bool results, IReadOnlySet<IrLocal>? web = null, Func<IrExpr, bool>? integral = null,
+    HashSet<IrLocal>? passed = null, Func<string, bool>? copyable = null, HashSet<string>? relied = null) {
     var exposed = new HashSet<IrLocal>();
     if (watched.Count == 0)
       return exposed;
@@ -200,6 +257,22 @@ public static class IrIntegralFloats {
 
       if (expression is IrLambda)
         return;
+
+      if (passed is not null && expression is IrCall or IrMethodCall) {
+        var (callee, target, arguments) = expression is IrMethodCall method ? (method.Method.Function, method.Target, method.Arguments) : (((IrCall)expression).Function, null, ((IrCall)expression).Arguments);
+        if (copyable!(callee)) {
+          if (target is not null)
+            Walk(target, false);
+          foreach (var argument in arguments)
+            if (argument is IrLocalRef { Local: var given } && watched.Contains(given)) {
+              passed.Add(given);
+              relied!.Add(callee);
+            } else {
+              Walk(argument, false);
+            }
+          return;
+        }
+      }
 
       var operands = IrTree.Operands(expression);
       var flags = Hidden(expression, hidden, integral);
@@ -284,7 +357,7 @@ public static class IrIntegralFloats {
         case IrRef { Place: IrLocalRef referenced }:
           pinned.Add(referenced.Local);
           break;
-        case IrIntrinsic intrinsic:
+        case IrIntrinsic intrinsic when IrPointers.IsPointerOperation(intrinsic.Op):
           // An address taken, a pin: the variable itself is the operand, not its value.
           pinned.UnionWith(intrinsic.Arguments.OfType<IrLocalRef>().Select(reference => reference.Local));
           break;
@@ -296,6 +369,166 @@ public static class IrIntegralFloats {
     return pinned;
   }
 
+  /// <summary>
+  /// The intervals of the integer variables of a function that only constants and the steps of their
+  /// loops write: a write of a constant is a value; a step <c>i = i + c</c> or <c>i++</c> (or the same
+  /// down) that ends the body of a <see cref="IrWhile"/> or is the step of a <see cref="IrFor"/>, whose
+  /// condition bounds the variable, and which is the only write of it in that loop, takes the bound plus
+  /// the step at most (or the bound minus it at least). Steps of both directions, a step that may wrap
+  /// and any other write leave a variable its type's interval, as does a variable whose place a body
+  /// takes or a lambda captures.
+  /// </summary>
+  private static Dictionary<IrLocal, (BigInteger, BigInteger)> Counters(IrFunction function) {
+    var statements = Statements(function.Body).ToList();
+    var nodes = Nodes(function.Body).ToList();
+    var placed = new HashSet<IrLocal>();
+    foreach (var statement in statements)
+      switch (statement) {
+        case IrForEachSequence loop:
+          placed.Add(loop.Element);
+          break;
+        case IrForEachCollection { Element: var element, Value: var value }:
+          placed.UnionWith(new[] { element, value }.OfType<IrLocal>());
+          break;
+        case IrUsing scope:
+          placed.Add(scope.Resource);
+          break;
+      }
+
+    foreach (var node in nodes)
+      switch (node) {
+        case IrBind bind:
+          placed.Add(bind.Local);
+          break;
+        case IrRef { Place: IrLocalRef referenced }:
+          placed.Add(referenced.Local);
+          break;
+        case IrIntrinsic intrinsic when IrPointers.IsPointerOperation(intrinsic.Op):
+          placed.UnionWith(intrinsic.Arguments.OfType<IrLocalRef>().Select(reference => reference.Local));
+          break;
+        case IrLambda lambda:
+          placed.UnionWith(lambda.Captures);
+          break;
+      }
+
+    var counters = new Dictionary<IrLocal, (BigInteger, BigInteger)>();
+    foreach (var local in function.Locals.Where(local => local.Type.IsInteger && !local.IsReference && !placed.Contains(local)).Distinct())
+      if (Counter(local, statements, nodes) is { } range)
+        counters[local] = range;
+
+    return counters;
+  }
+
+  /// <summary>The interval of one integer variable written only by constants and the steps of its loops; <see langword="null"/> for any other.</summary>
+  private static (BigInteger, BigInteger)? Counter(IrLocal local, List<IrStmt> statements, List<IrExpr> nodes) {
+    var (least, most) = Of(local.Type);
+    var values = new List<BigInteger>();
+    var steps = new List<IrStmt>();
+    foreach (var statement in statements)
+      switch (statement) {
+        case IrDeclare declaration when declaration.Local == local:
+          if (declaration.Initializer is not IrConst constant)
+            return null;
+          values.Add(Value(constant));
+          break;
+        case IrAssign assignment when assignment.Local == local:
+          if (assignment.Value is IrConst written)
+            values.Add(Value(written));
+          else if (Step(assignment, local) is not null)
+            steps.Add(assignment);
+          else
+            return null;
+          break;
+        case IrExprStmt { Expression: IrStep { Target: IrLocalRef stepped } } stepping when stepped.Local == local:
+          steps.Add(stepping);
+          break;
+      }
+
+    // A step anywhere else - inside an expression, say - writes it as well.
+    if (values.Count == 0 || nodes.OfType<IrStep>().Count(step => step.Target is IrLocalRef stepped && stepped.Local == local) != steps.Count(step => step is IrExprStmt))
+      return null;
+
+    var (low, high) = (values.Min(), values.Max());
+    var directions = new HashSet<int>();
+    foreach (var step in steps) {
+      var by = Step(step, local)!.Value;
+      directions.Add(by.Sign);
+      if (Bound(step, local, statements) is not var (bound, inclusive))
+        return null;
+
+      // The value tested last, which the step changes: below the bound going up, above it going down.
+      var last = by > 0 ? (inclusive ? bound.High : bound.High - 1) : (inclusive ? bound.Low : bound.Low + 1);
+      var next = last + by;
+      if (next < least || next > most)
+        return null;
+
+      (low, high) = (BigInteger.Min(low, next), BigInteger.Max(high, next));
+    }
+
+    return directions.Count > 1 ? null : (low, high);
+  }
+
+  /// <summary>The value of an integer constant, an unsigned 64-bit one read as unsigned.</summary>
+  private static BigInteger Value(IrConst constant) => constant.Type.IsSigned || constant.Type.Bits < 64 ? new BigInteger(constant.Value) : new BigInteger((ulong)constant.Value);
+
+  /// <summary>The amount a statement steps a variable by: <c>i = i + c</c>, <c>i = c + i</c>, <c>i = i - c</c> or <c>i++</c>, <c>i--</c>; <see langword="null"/> for any other.</summary>
+  private static BigInteger? Step(IrStmt statement, IrLocal local) {
+    static bool Of(IrExpr expression, IrLocal local) => expression is IrLocalRef reference && reference.Local == local;
+    return statement switch {
+      IrExprStmt { Expression: IrStep step } => step.Increment ? 1 : -1,
+      IrAssign { Value: IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.AddChecked, Right: IrConst { Value: > 0 } by } sum } when Of(sum.Left, local) => by.Value,
+      IrAssign { Value: IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.AddChecked, Left: IrConst { Value: > 0 } by } sum } when Of(sum.Right, local) => by.Value,
+      IrAssign { Value: IrBinary { Op: IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked, Right: IrConst { Value: > 0 } by } difference } when Of(difference.Left, local) => -by.Value,
+      _ => null
+    };
+  }
+
+  /// <summary>
+  /// The bound of the loop a step is the step of - the last statement of the body of a while, or a
+  /// statement of the step of a for - when its condition compares the variable with it and the step is
+  /// the loop's only write of the variable: the bound's interval and whether the variable may equal it.
+  /// </summary>
+  private static ((BigInteger Low, BigInteger High) Bound, bool Inclusive)? Bound(IrStmt step, IrLocal local, List<IrStmt> statements) {
+    var (condition, inside) = statements.Select(statement => statement switch {
+      IrWhile loop when loop.Body.Statements.Count > 0 && ReferenceEquals(loop.Body.Statements[^1], step) => (loop.Condition, (IReadOnlyList<IrBlock>)[loop.Body]),
+      IrFor loop when loop.Step.Statements.Any(stepped => ReferenceEquals(stepped, step)) => (loop.Condition, [loop.Body, loop.Step]),
+      _ => default((IrExpr, IReadOnlyList<IrBlock>)?)
+    }).FirstOrDefault(found => found is not null) ?? default;
+    if (condition is not IrBinary comparison)
+      return null;
+
+    var writes = inside.SelectMany(block => Statements(block)).Count(statement => statement is IrDeclare declaration && declaration.Local == local
+      || statement is IrAssign assignment && assignment.Local == local)
+      + inside.SelectMany(block => Nodes(block)).Count(node => node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local);
+    if (writes != 1)
+      return null;
+
+    // local OP e, or e OP local turned round.
+    var (op, other) = comparison.Left is IrLocalRef left && left.Local == local ? (comparison.Op, comparison.Right)
+      : comparison.Right is IrLocalRef right && right.Local == local ? (comparison.Op switch {
+        IrBinaryOp.Less => IrBinaryOp.Greater,
+        IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual,
+        IrBinaryOp.Greater => IrBinaryOp.Less,
+        IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual,
+        var same => same
+      }, comparison.Left) : (IrBinaryOp.Equal, comparison.Right);
+    if (other.Type != local.Type)
+      return null;
+
+    var bound = other switch {
+      IrConst constant => (Value(constant), Value(constant)),
+      _ => Of(other.Type)
+    };
+    var by = Step(step, local)!.Value;
+    return (op, by > 0) switch {
+      (IrBinaryOp.Less, true) => (bound, false),
+      (IrBinaryOp.LessOrEqual, true) => (bound, true),
+      (IrBinaryOp.Greater, false) => (bound, false),
+      (IrBinaryOp.GreaterOrEqual, false) => (bound, true),
+      _ => null
+    };
+  }
+
   /// <summary>The copy of a function, the indices of its float parameters among the arguments of a call, and whether the function is a method with a receiver its calls pass.</summary>
   /// <param name="Function">The copy.</param>
   /// <param name="Parameters">The indices of its integer parameters among the arguments of a call.</param>
@@ -303,7 +536,16 @@ public static class IrIntegralFloats {
   private sealed record Copy(IrFunction Function, IReadOnlyList<int> Parameters, bool Loose);
 
   /// <summary>One lowering of a module, with the intervals proven of the variables and results it made integers.</summary>
-  private sealed class Lowering(IrType integer) {
+  private sealed class Lowering(IrType integer, IReadOnlySet<string>? allowed) {
+
+    /// <summary>The functions whose copies a variable passed to a call of them was kept an integer for.</summary>
+    public HashSet<string> Relied { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The functions that gained an integer copy.</summary>
+    public HashSet<string> Gained { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The functions of the module: those a call of which may gain a copy.</summary>
+    private HashSet<string> _functions = new(StringComparer.Ordinal);
 
     /// <summary>The proven intervals of the integer variables of the webs, by function.</summary>
     private readonly Dictionary<string, Dictionary<IrLocal, (BigInteger, BigInteger)>> _variables = new(StringComparer.Ordinal);
@@ -317,7 +559,14 @@ public static class IrIntegralFloats {
     /// <summary>The copies whose results may stand for a negative zero.</summary>
     private readonly HashSet<string> _loose = new(StringComparer.Ordinal);
 
+    /// <summary>The intervals of the counters of the loops of the module's functions, by function.</summary>
+    private readonly Dictionary<string, Dictionary<IrLocal, (BigInteger, BigInteger)>> _counters = new(StringComparer.Ordinal);
+
     public IrModule Module(IrModule module) {
+      this._functions = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+      foreach (var function in module.Functions)
+        this._counters[function.Name] = Counters(function);
+
       var webbed = this.Variables(module);
       var called = this.Calls(webbed);
       if (!ReferenceEquals(called, webbed))
@@ -338,9 +587,11 @@ public static class IrIntegralFloats {
     /// <summary>What the lowering knows of the leaves of a function: its integer variables of the webs, the results of the copies, and the float variables a web being settled gives.</summary>
     private Func<IrExpr, (BigInteger, BigInteger)?> Known(string function, Func<IrLocal, (BigInteger, BigInteger)?> pending) {
       var variables = this._variables.GetValueOrDefault(function);
+      var counters = this._counters.GetValueOrDefault(function);
       return leaf => leaf switch {
         IrLocalRef { Type.Kind: IrTypeKind.F64 } reference => pending(reference.Local),
         IrLocalRef reference when variables is not null && variables.TryGetValue(reference.Local, out var range) => range,
+        IrLocalRef reference when counters is not null && counters.TryGetValue(reference.Local, out var counted) => counted,
         IrCall call when this._results.TryGetValue(call.Function, out var range) => range,
         _ => null
       };
@@ -464,7 +715,11 @@ public static class IrIntegralFloats {
           if (growing.Count == 0) {
             leaving.UnionWith(web.Where(local => function.Locals.Concat(function.Parameters).Contains(new IrLocal(local.Name, this.Storage(ranges[local])))));
             // A variable read where the float itself is needed gains nothing and loses a conversion per read, and the sign of a zero may be seen there.
-            leaving.UnionWith(Exposed(function.Body, web, false, web, value => Range(value, known) is not null));
+            var passed = new HashSet<IrLocal>();
+            leaving.UnionWith(Exposed(function.Body, web, false, web, value => Range(value, known) is not null, passed,
+              callee => this._functions.Contains(callee) && (allowed?.Contains(callee) ?? true), this.Relied));
+            // Passed to a call, a variable that may be a negative zero would pass the float of its integer, which is +0.
+            leaving.UnionWith(passed.Where(zeros.Contains));
             if (leaving.Count == 0)
               return (ranges, zeros);
           } else if (round == Rounds) {
@@ -519,6 +774,7 @@ public static class IrIntegralFloats {
 
         names.Add(name);
         copies[function.Name] = new Copy(copy, parameters, this._loose.Contains(name));
+        this.Gained.Add(function.Name);
       }
 
       if (copies.Count == 0)
@@ -769,6 +1025,12 @@ public static class IrIntegralFloats {
   /// <summary>The rewriting of the trees of a function, from the outside in, given what is known of its leaves.</summary>
   private sealed class Trees(IrType integer, Func<IrExpr, (BigInteger, BigInteger)?> known) {
 
+    /// <summary>
+    /// The contract of a conversion of an integer the type holds, under which it converts alike: a wrap
+    /// of a machine integer costs nothing, a bigint's costs a mask, its check one comparison.
+    /// </summary>
+    private IrConversion Held => integer == IrType.BigInt ? IrConversion.Trap : IrConversion.Wrap;
+
     public IrBlock Block(IrBlock block) {
       var statements = block.Statements.Select(this.Statement).ToList();
       return statements.Zip(block.Statements).All(pair => ReferenceEquals(pair.First, pair.Second)) ? block : block with { Statements = statements };
@@ -799,7 +1061,7 @@ public static class IrIntegralFloats {
           when conversion.Type != IrType.BigInt && Node(operand) && Range(operand, known) is { } range
             && (Inside(range, conversion.Type) || conversion.Contract != IrConversion.Saturate):
           // A value the type holds converts alike under every contract; a saturation of one it does not stays a float's.
-          return conversion with { Operand = Integer(operand, integer, this.Expression), Contract = Inside(range, conversion.Type) ? IrConversion.Wrap : conversion.Contract };
+          return conversion with { Operand = Integer(operand, integer, this.Expression), Contract = Inside(range, conversion.Type) ? this.Held : conversion.Contract };
         case IrBinary {
           Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual or IrBinaryOp.Less or IrBinaryOp.LessOrEqual or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual,
           Left.Type.Kind: IrTypeKind.F64, Right.Type.Kind: IrTypeKind.F64
@@ -807,6 +1069,10 @@ public static class IrIntegralFloats {
           when (Node(comparison.Left) || Node(comparison.Right) || (Leaf(comparison.Left) && Leaf(comparison.Right)))
             && Range(comparison.Left, known) is not null && Range(comparison.Right, known) is not null:
           return comparison with { Left = Integer(comparison.Left, integer, this.Expression), Right = Integer(comparison.Right, integer, this.Expression) };
+        case IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32, Arguments: [{ Type.Kind: IrTypeKind.F64 } operand] } conversion
+          when (Node(operand) || Leaf(operand)) && Range(operand, known) is { } wrapped:
+          // ToInt32 of an integer is the integer modulo 2^32: a wrap, which an integer the type holds does not need.
+          return new IrConvert(conversion.Type, Integer(operand, integer, this.Expression), Inside(wrapped, conversion.Type) ? this.Held : IrConversion.Wrap) { Origins = conversion.Origins };
         case IrLambda:
           return expression;
       }

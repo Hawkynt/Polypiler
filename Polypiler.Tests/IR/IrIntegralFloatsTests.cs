@@ -93,10 +93,12 @@ public sealed class IrIntegralFloatsTests {
   }
 
   [Test]
-  public void ASaturation_TheTypeAlwaysHolds_IsAWrap_OneItMayNotHold_StaysAFloats() {
+  public void ASaturation_TheTypeAlwaysHolds_IsAConversionOfAHeldValue_OneItMayNotHold_StaysAFloats() {
     var small = Op(IrBinaryOp.Remainder, F(A), C(17));
-    var lowered = Same(Returning(IrType.I32, new IrConvert(IrType.I32, small, IrConversion.Saturate)));
-    Assert.That(lowered.Functions[0].Body.Statements[0] is IrReturn { Value: IrConvert { Contract: IrConversion.Wrap } }, Is.True);
+    var saturated = Returning(IrType.I32, new IrConvert(IrType.I32, small, IrConversion.Saturate));
+    // A bigint the type holds is checked, a comparison, rather than wrapped, a mask; a machine integer is wrapped, which costs nothing.
+    Assert.That(Same(saturated).Functions[0].Body.Statements[0] is IrReturn { Value: IrConvert { Contract: IrConversion.Trap, Operand.Type.Kind: IrTypeKind.BigInt } }, Is.True);
+    Assert.That(IrIntegralFloats.Lower(saturated, IrType.I64).Functions[0].Body.Statements[0] is IrReturn { Value: IrConvert { Contract: IrConversion.Wrap } }, Is.True);
     var large = Op(IrBinaryOp.Multiply, F(A), C(16));
     var module = Returning(IrType.I32, new IrConvert(IrType.I32, large, IrConversion.Saturate));
     Assert.That(IrIntegralFloats.Lower(module, IrType.BigInt), Is.SameAs(module));
@@ -225,7 +227,7 @@ public sealed class IrIntegralFloatsTests {
     Assert.That(Typed(module, IrType.BigInt), Is.EqualTo("p:bigint n:f64 q:bigint"));
     Assert.That(Typed(module, IrType.I64), Is.EqualTo("p:i32 n:f64 q:i32"));
     var returned = IrIntegralFloats.Lower(module, IrType.BigInt).Functions[0].Body.Statements[^1];
-    Assert.That(returned is IrReturn { Value: IrConvert { Contract: IrConversion.Wrap, Operand.Type.Kind: IrTypeKind.BigInt } }, Is.True);
+    Assert.That(returned is IrReturn { Value: IrConvert { Contract: IrConversion.Trap, Operand.Type.Kind: IrTypeKind.BigInt } }, Is.True);
   }
 
   [Test]
@@ -513,5 +515,200 @@ public sealed class IrIntegralFloatsTests {
     Assert.That(() => IrIntegralFloats.Lower(module, null!), Throws.ArgumentNullException);
     Assert.That(IrIntegralFloats.Lower(module, IrType.I64).Functions[0].Body.Statements[0] is IrReturn { Value: IrConvert { Operand.Type.Kind: IrTypeKind.I64 } }, Is.True);
   }
+
+  private static readonly IrLocal I = new("i", IrType.I32);
+  private static readonly IrLocal P = new("p", IrType.F64);
+
+  private static IrConst Int(IrLocal local, long value) => new(local.Type, value);
+  private static IrStmt Plus(IrLocal local, long by) => new IrAssign(local, Op(IrBinaryOp.Add, Read(local), Int(local, by)));
+  private static IrStmt Minus(IrLocal local, long by) => new IrAssign(local, Op(IrBinaryOp.Subtract, Read(local), Int(local, by)));
+
+  /// <summary>One pass of a loop: <c>p = (i * 5) % 17; G(p);</c>, which may pass G a negative zero where <c>i</c> may be negative.</summary>
+  private static IrStmt[] Pass(IrLocal counter, IrExpr? call = null) => [
+    new IrAssign(P, Op(IrBinaryOp.Remainder, Op(IrBinaryOp.Multiply, F(counter), C(5)), C(17))),
+    new IrExprStmt(call ?? new IrCall("G", IrType.F64, [Read(P)]))
+  ];
+
+  /// <summary><c>R(a, b)</c> with a counter, its loops and <c>return (int)p</c>; G adds one.</summary>
+  private static IrModule Counted(IrLocal counter, params IrStmt[] statements) => new("M", [
+    new IrFunction("R", true, IrType.I32, [A, B], [counter, P], new IrBlock([new IrDeclare(P, C(0)), .. statements, new IrReturn(ToI32(Read(P)))])),
+    new IrFunction("G", false, IrType.F64, [D], [], new IrBlock([new IrReturn(Op(IrBinaryOp.Add, Read(D), C(1)))]))
+  ]);
+
+  private static IrStmt While(IrExpr condition, params IrStmt[] body) => new IrWhile(condition, new IrBlock(body));
+
+  [Test]
+  public void ACounter_ThatOnlyConstantsAndTheStepsOfItsLoopsWrite_HasTheIntervalTheirBoundsGive() {
+    var wide = new IrLocal("i", IrType.U64);
+    var upTo = Counted(I, new IrDeclare(I, Int(I, 0)), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)]));
+    var counted = new Dictionary<string, IrModule> {
+      ["while i < 17, i = i + 1"] = upTo,
+      ["while i <= 16, i = 1 + i"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        While(Op(IrBinaryOp.LessOrEqual, Read(I), Int(I, 16)), [.. Pass(I), new IrAssign(I, Op(IrBinaryOp.Add, Int(I, 1), Read(I)))])),
+      ["for i < 17, step i = i + 2"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        new IrFor(Less(Read(I), Int(I, 17)), new IrBlock(Pass(I)), new IrBlock([Plus(I, 2)]))),
+      ["for i < 17, step i++"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        new IrFor(Less(Read(I), Int(I, 17)), new IrBlock(Pass(I)), new IrBlock([new IrExprStmt(new IrStep(Read(I), true, false, false))]))),
+      ["while 0 < i, i = i - 1, from 16"] = Counted(I, new IrDeclare(I, Int(I, 16)), While(Less(Int(I, 0), Read(I)), [.. Pass(I), Minus(I, 1)])),
+      ["for i >= 1, step i--, from 16"] = Counted(I, new IrDeclare(I, Int(I, 16)),
+        new IrFor(Op(IrBinaryOp.GreaterOrEqual, Read(I), Int(I, 1)), new IrBlock(Pass(I)), new IrBlock([new IrExprStmt(new IrStep(Read(I), false, false, false))]))),
+      ["while i < a, a bound of its type"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Less(Read(I), new IrLocalRef(A)), [.. Pass(I), Plus(I, 1)])),
+      ["two loops, each declaring it, and a constant written"] = Counted(I,
+        new IrBlock([new IrDeclare(I, Int(I, 0)), While(Less(Read(I), Int(I, 4)), [.. Pass(I), Plus(I, 1)])]),
+        new IrBlock([new IrDeclare(I, Int(I, 5)), new IrAssign(I, Int(I, 3)), While(Less(Read(I), Int(I, 9)), [.. Pass(I), Plus(I, 1)])])),
+      ["a u64 counter"] = Counted(wide, new IrDeclare(wide, Int(wide, 0)), While(Less(Read(wide), Int(wide, 17)), [.. Pass(wide), Plus(wide, 1)])),
+      ["while 16 >= i"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Op(IrBinaryOp.GreaterOrEqual, Int(I, 16), Read(I)), [.. Pass(I), Plus(I, 1)])),
+      ["while 17 > i, beside another variable stepped and declared"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        new IrExprStmt(new IrStep(new IrLocalRef(new IrLocal("k", IrType.I32)), true, false, false)),
+        While(Op(IrBinaryOp.Greater, Int(I, 17), Read(I)), [new IrBlock([new IrDeclare(new IrLocal("k", IrType.I32), new IrConst(IrType.I32, 1))]), .. Pass(I), Plus(I, 1)])),
+      ["while 1 <= i, from 16"] = Counted(I, new IrDeclare(I, Int(I, 16)), While(Op(IrBinaryOp.LessOrEqual, Int(I, 1), Read(I)), [.. Pass(I), Minus(I, 1)]))
+    };
+    foreach (var (name, module) in counted)
+      Assert.That(Typed(module, IrType.BigInt), Does.EndWith("p:bigint"), name);
+    Assert.That(Integral(Same(upTo)), Is.True);
+
+    var other = new IrLocal("o", IrType.Object(new IrClassType("O")));
+    var captured = IrLambda.Of([], IrType.I32, [], new IrBlock([new IrReturn(Read(I))]));
+    var unknown = new Dictionary<string, IrModule> {
+      ["from -1"] = Counted(I, new IrDeclare(I, Int(I, -1)), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["from a"] = Counted(I, new IrDeclare(I, new IrLocalRef(A)), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["declared alone"] = Counted(I, new IrDeclare(I, null), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["never written"] = Counted(I, While(Less(Read(I), Int(I, 17)), Pass(I))),
+      ["doubled"] = Counted(I, new IrDeclare(I, Int(I, 1)), While(Less(Read(I), Int(I, 17)), [.. Pass(I), new IrAssign(I, Op(IrBinaryOp.Multiply, Read(I), Int(I, 2)))])),
+      ["stepped by itself"] = Counted(I, new IrDeclare(I, Int(I, 1)), While(Less(Read(I), Int(I, 17)), [.. Pass(I), new IrAssign(I, Op(IrBinaryOp.Add, Read(I), Read(I)))])),
+      ["stepped first"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Less(Read(I), Int(I, 17)), [Plus(I, 1), .. Pass(I)])),
+      ["stepped twice in its loop"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        While(Less(Read(I), Int(I, 17)), [.. Pass(I), new IrIf(Less(Read(I), Int(I, 3)), new IrBlock([Plus(I, 1)]), null), Plus(I, 1)])),
+      ["stepped in an expression"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        new IrExprStmt(new IrCall("G", IrType.F64, [new IrConvert(IrType.F64, new IrStep(Read(I), true, false, false))])), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["up and down"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)]), While(Op(IrBinaryOp.Greater, Read(I), Int(I, 0)), [.. Pass(I), Minus(I, 1)])),
+      ["up, tested from above"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Op(IrBinaryOp.Greater, Read(I), Int(I, -5)), [.. Pass(I), Plus(I, 1)])),
+      ["declared again in its loop"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        While(Less(Read(I), Int(I, 17)), [new IrBlock([new IrDeclare(I, Int(I, 2))]), .. Pass(I), Plus(I, 1)])),
+      ["while i >= the least i32, going down"] = Counted(I, new IrDeclare(I, Int(I, 0)),
+        While(Op(IrBinaryOp.GreaterOrEqual, Read(I), Int(I, int.MinValue)), [.. Pass(I), Minus(I, 1)])),
+      ["while 17 == i"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Op(IrBinaryOp.Equal, Int(I, 17), Read(I)), [.. Pass(I), Plus(I, 1)])),
+      ["while i != 17"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Op(IrBinaryOp.NotEqual, Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["while a < 17"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Less(new IrLocalRef(A), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["while i <= the largest i32"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Op(IrBinaryOp.LessOrEqual, Read(I), Int(I, int.MaxValue)), [.. Pass(I), Plus(I, 1)])),
+      ["while i - 1 < 17"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Less(Op(IrBinaryOp.Subtract, Read(I), Int(I, 1)), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["while b < 17, of another type"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(Less(new IrConvert(IrType.I64, Read(I)), new IrConst(IrType.I64, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["while a condition no comparison"] = Counted(I, new IrDeclare(I, Int(I, 0)), While(new IrConst(IrType.Bool, 0), [.. Pass(I), Plus(I, 1)])),
+      ["stepped outside a loop"] = Counted(I, new IrDeclare(I, Int(I, 0)), Plus(I, 1), While(Less(Read(I), Int(I, 17)), Pass(I))),
+      ["captured"] = Counted(I, new IrDeclare(I, Int(I, 0)), new IrExprStmt(new IrInvoke(IrType.I32, captured, [])), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["bound"] = Counted(I, new IrDeclare(I, Int(I, 0)), new IrExprStmt(new IrBind(I, Int(I, 2))), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["referenced"] = Counted(I, new IrDeclare(I, Int(I, 0)), new IrExprStmt(new IrRef(Read(I))), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["its address taken"] = Counted(I, new IrDeclare(I, Int(I, 0)), new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.AddressOf, IrType.Pointer(IrType.I32), [Read(I)])),
+        While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["the element of a sequence"] = Counted(I, new IrDeclare(I, Int(I, 0)), new IrForEachSequence(I, Int(I, 0), new IrBlock([])), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["the element of a collection"] = Counted(I, new IrDeclare(I, Int(I, 0)), new IrForEachCollection(Int(I, 0), EnumerationMode.Checked, I, null, new IrBlock([])),
+        While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["a resource"] = Counted(I, new IrUsing(I, Int(I, 0), new IrMethod("Dispose", "Dispose", false), new IrBlock([])), While(Less(Read(I), Int(I, 17)), [.. Pass(I), Plus(I, 1)])),
+      ["passed to a method of another object"] = Counted(I, new IrDeclare(I, Int(I, -1)),
+        While(Less(Read(I), Int(I, 17)), [.. Pass(I, new IrMethodCall(IrType.F64, new IrMethod("G", "G", false), new IrLocalRef(other), [Read(P)])), Plus(I, 1)]))
+    };
+    foreach (var (name, module) in unknown)
+      Assert.That(Typed(module, IrType.BigInt), Does.EndWith("p:f64"), name);
+  }
+
+  [Test]
+  public void AQuotient_ThatLeavesNoRemainder_IsComputedInIntegers() {
+    var x = Op(IrBinaryOp.Remainder, F(A), C(1000));
+    IrExpr Halved(IrExpr value) => Op(IrBinaryOp.Divide, value, C(2));
+    var exact = new IrExpr[] {
+      Halved(Op(IrBinaryOp.Multiply, x, Op(IrBinaryOp.Add, x, C(1)))),
+      Halved(Op(IrBinaryOp.Multiply, x, Op(IrBinaryOp.Subtract, x, C(3)))),
+      Halved(Op(IrBinaryOp.Multiply, Op(IrBinaryOp.Add, x, C(1)), x)),
+      Halved(Op(IrBinaryOp.Multiply, Op(IrBinaryOp.Add, C(1), x), x)),
+      Op(IrBinaryOp.Divide, Op(IrBinaryOp.Multiply, x, C(6)), C(-3)),
+      Op(IrBinaryOp.Divide, Op(IrBinaryOp.Remainder, Op(IrBinaryOp.Multiply, x, C(4)), C(8)), C(4)),
+      Halved(Op(IrBinaryOp.Divide, Op(IrBinaryOp.Multiply, x, C(12)), C(3))),
+      Halved(new IrConditional(Less(new IrLocalRef(A), new IrConst(IrType.I32, 0)), Op(IrBinaryOp.Multiply, x, C(2)), C(4))),
+      Halved(new IrUnary(IrUnaryOp.Negate, Op(IrBinaryOp.Multiply, x, C(2)))),
+      Halved(Op(IrBinaryOp.Subtract, Op(IrBinaryOp.Multiply, x, C(2)), C(0))),
+      Halved(Op(IrBinaryOp.Multiply, Op(IrBinaryOp.Multiply, x, C(2)), Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, x, C(2)), C(1))))
+    };
+    foreach (var value in exact)
+      Assert.That(Integral(Same(Returning(IrType.I32, ToI32(value)))), Is.True, DataFlowText(value));
+
+    var inexact = new IrExpr[] {
+      Halved(Op(IrBinaryOp.Multiply, x, Op(IrBinaryOp.Add, x, C(2)))),
+      Halved(Op(IrBinaryOp.Multiply, x, Op(IrBinaryOp.Add, x, C(0.5)))),
+      Halved(Op(IrBinaryOp.Multiply, x, Op(IrBinaryOp.Add, F(B), C(1)))),
+      Halved(Op(IrBinaryOp.Multiply, x, Op(IrBinaryOp.Multiply, x, C(1)))),
+      Halved(Op(IrBinaryOp.Multiply, x, C(3))),
+      Op(IrBinaryOp.Divide, Op(IrBinaryOp.Multiply, x, C(2)), C(0)),
+      Op(IrBinaryOp.Divide, Op(IrBinaryOp.Multiply, x, C(2)), C(0.5)),
+      Op(IrBinaryOp.Divide, Op(IrBinaryOp.Multiply, x, C(2)), F(B)),
+      Halved(Op(IrBinaryOp.Divide, x, C(3)))
+    };
+    foreach (var value in inexact) {
+      var module = Returning(IrType.I32, ToI32(value));
+      Assert.That(IrIntegralFloats.Lower(module, IrType.BigInt), Is.SameAs(module), DataFlowText(value));
+    }
+
+    // A quotient by a negative divisor is -0 where the dividend is +0, and one by a positive divisor where it is -0: passed on, it stays a float.
+    var y = Op(IrBinaryOp.Remainder, F(B), C(1000));
+    IrModule Passed(IrExpr value) => new("M", [
+      new IrFunction("R", true, IrType.I32, [A, B], [P], new IrBlock([
+        new IrDeclare(P, value), new IrExprStmt(new IrCall("G", IrType.F64, [Read(P)])), new IrReturn(ToI32(Read(P)))
+      ])),
+      new IrFunction("G", false, IrType.F64, [D], [], new IrBlock([new IrReturn(Read(D))]))
+    ]);
+    Assert.That(Typed(Passed(Halved(Op(IrBinaryOp.Multiply, y, Op(IrBinaryOp.Add, y, C(1))))), IrType.BigInt), Is.EqualTo("p:bigint"));
+    Assert.That(Typed(Passed(Op(IrBinaryOp.Divide, Op(IrBinaryOp.Multiply, y, C(2)), C(-2))), IrType.BigInt), Is.EqualTo("p:f64"));
+    Assert.That(Typed(Passed(Halved(Op(IrBinaryOp.Multiply, x, C(2)))), IrType.BigInt), Is.EqualTo("p:f64"));
+    Assert.That(Typed(Passed(Op(IrBinaryOp.Divide, Op(IrBinaryOp.Multiply, y, C(2)), C(1))), IrType.BigInt), Is.EqualTo("p:bigint"));
+  }
+
+  [Test]
+  public void AVariable_PassedToAFunctionThatGainsNoCopy_StaysAFloat_SoASecondLoweringChangesNothing() {
+    // G gains a copy, H writes its parameter and Ext is no function of the module: only what goes to G is an integer.
+    var q = Float("q");
+    var value = Op(IrBinaryOp.Remainder, F(B), C(1000));
+    IrModule Passing(string callee) => new("M", [
+      new IrFunction("R", true, IrType.I32, [A, B], [P, q], new IrBlock([
+        new IrDeclare(P, value), new IrDeclare(q, value),
+        new IrExprStmt(new IrCall("G", IrType.F64, [Read(P)])), new IrExprStmt(new IrCall(callee, IrType.F64, [Read(q)])),
+        new IrReturn(ToI32(Op(IrBinaryOp.Add, Read(P), Read(q))))
+      ])),
+      new IrFunction("G", false, IrType.F64, [D], [], new IrBlock([new IrReturn(Read(D))])),
+      new IrFunction("H", false, IrType.F64, [D], [], new IrBlock([new IrAssign(D, Op(IrBinaryOp.Add, Read(D), C(0.5))), new IrReturn(Read(D))]))
+    ]);
+    foreach (var callee in new[] { "H", "Ext" }) {
+      var module = Passing(callee);
+      Assert.That(Typed(module, IrType.BigInt), Is.EqualTo("p:bigint q:f64"), callee);
+      var once = IrIntegralFloats.Lower(module, IrType.BigInt);
+      Assert.That(Polypiler.Prototype.Testing.IrText.Of(IrIntegralFloats.Lower(once, IrType.BigInt)), Is.EqualTo(Polypiler.Prototype.Testing.IrText.Of(once)), callee);
+    }
+
+    Assert.That(Typed(Passing("G"), IrType.BigInt), Is.EqualTo("p:bigint q:bigint"));
+  }
+
+  [Test]
+  public void ToInt32_AndToUint32_OfAnIntegralValue_AreWraps() {
+    var x = Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, F(A), C(3)), C(1));
+    foreach (var (op, type) in new[] { (IrIntrinsicOp.ToInt32, IrType.I32), (IrIntrinsicOp.ToUint32, IrType.U32) }) {
+      var lowered = Same(Returning(type, new IrIntrinsic(op, type, [x])));
+      Assert.That(lowered.Functions[0].Body.Statements[0] is IrReturn { Value: IrConvert { Contract: IrConversion.Wrap, Operand.Type.Kind: IrTypeKind.BigInt } }, Is.True, op.ToString());
+    }
+
+    // Of a value the type holds the wrap changes nothing: a bigint is checked instead, a machine integer still wrapped.
+    var held = Returning(IrType.I32, new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [Op(IrBinaryOp.Remainder, F(A), C(17))]));
+    Assert.That(Same(held).Functions[0].Body.Statements[0] is IrReturn { Value: IrConvert { Contract: IrConversion.Trap, Operand.Type.Kind: IrTypeKind.BigInt } }, Is.True);
+    Assert.That(IrIntegralFloats.Lower(held, IrType.I64).Functions[0].Body.Statements[0] is IrReturn { Value: IrConvert { Contract: IrConversion.Wrap } }, Is.True);
+
+    // A variable read by ToInt32 alone is an integer; ToInt32 of a float that is no integral tree stays.
+    var read = new IrModule("M", [new IrFunction("R", true, IrType.I32, [A, B], [P], new IrBlock([
+      new IrDeclare(P, Op(IrBinaryOp.Multiply, F(A), C(3))), new IrReturn(new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [Read(P)]))
+    ]))]);
+    Assert.That(Typed(read, IrType.BigInt), Is.EqualTo("p:bigint"));
+    Same(read);
+    var halved = Returning(IrType.I32, new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [Op(IrBinaryOp.Multiply, F(A), C(0.5))]));
+    Assert.That(IrIntegralFloats.Lower(halved, IrType.BigInt), Is.SameAs(halved));
+  }
+
+  private static string DataFlowText(IrExpr value) => value.ToString() ?? "";
 
 }
