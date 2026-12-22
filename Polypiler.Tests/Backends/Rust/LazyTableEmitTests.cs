@@ -90,6 +90,7 @@ public sealed class LazyTableEmitTests {
     yield return new TestCaseData(null, new[] { Low() }, new IrStmt[] { new IrExprStmt(new IrCall("low", IrType.Void, [source])) }).SetName("AHelperHandedTheTableToWrite_IsRefused");
     yield return new TestCaseData(null, new[] { Low(), Pass() }, new IrStmt[] { new IrExprStmt(new IrCall("pass", IrType.Void, [source])) }).SetName("AHelperHandedTheTableToHandOnToWrite_IsRefused");
     yield return new TestCaseData(new IrGlobalRef(Other), new IrFunction[0], new IrStmt[0]).SetName("ACallHandedATableTheModuleWrites_IsRefused");
+    yield return new TestCaseData(null, new[] { Low() }, new IrStmt[] { new IrExprStmt(new IrCall("low", IrType.Void, [source])), new IrExprStmt(new IrCall("low", IrType.Void, [source])) }).SetName("AHelperHandedTheTableTwiceToWrite_IsRefused");
   }
 
   [TestCaseSource(nameof(Unalike))]

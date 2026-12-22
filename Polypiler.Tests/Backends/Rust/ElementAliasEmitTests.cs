@@ -213,6 +213,16 @@ public sealed class ElementAliasEmitTests {
   public void ARowOfAFieldsListNamedWhileAMethodMayChangeIt_IsRefused(string feedback)
     => Assert.That(Problems(Clocked.Replace("FEEDBACK", feedback, System.StringComparison.Ordinal)), Is.Not.Empty);
 
+  /// <summary>A method that names a row or the list otherwise than to read an element or count it is no reader: the row is not read from the list again where it is used.</summary>
+  [TestCase("let reg = this.regs[k]; reg = this.regs[0]; return reg[0];", TestName = "ARowOfAFieldsListNamedWhileAMethodGivesItsRowVariableAnother_IsNotReadAgain")]
+  [TestCase("const g = () => this.regs[k][0]; return g();", TestName = "ARowOfAFieldsListNamedWhileAMethodMakesAClosure_IsNotReadAgain")]
+  [TestCase("const all = this.regs; return all.length;", TestName = "ARowOfAFieldsListNamedWhileAMethodNamesTheWholeList_IsNotReadAgain")]
+  [TestCase("const reg = this.regs[k]; const other = reg; return other[0];", TestName = "ARowOfAFieldsListNamedWhileAMethodHandsTheRowOn_IsNotReadAgain")]
+  public void ARowOfAFieldsListNamedWhileAMethodNamesItOtherwise_IsNotReadAgain(string feedback) {
+    var source = Clocked.Replace("FEEDBACK", feedback, System.StringComparison.Ordinal);
+    Assert.That(Problems(source).Length > 0 || Emitted(source).Contains("let reg", System.StringComparison.Ordinal), Is.True);
+  }
+
   /// <summary>Two rows of a list swapped through a variable: the list is written while the variable lives, so it holds a copy of the row (#2563).</summary>
   private const string Swap = """
     /** @param {number} n @returns {number} */

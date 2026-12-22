@@ -49,4 +49,18 @@ public sealed class ClosureArrayEmitTests {
     Assert.That(text, Does.Not.Contain("let mut a"), text);
   }
 
+  /// <summary>A new array a closure steps an element of, or fills, is written too: <c>let mut</c>.</summary>
+  [TestCase("a[1]++;", TestName = "ANewArrayAClosureStepsAnElementOf_IsMutable")]
+  [TestCase("a.fill(k);", TestName = "ANewArrayAClosureFills_IsMutable")]
+  public void ANewArrayAClosureWritesOtherwise_IsMutable(string write) {
+    var text = Emitted($$"""
+      /** @param {int32} k @returns {int32} */
+      export function run(k) {
+        const f = () => { const a = [k, 2, 3]; {{write}} return a[0] + a[1]; };
+        return f();
+      }
+      """);
+    Assert.That(text, Does.Contain("let mut a"), text);
+  }
+
 }

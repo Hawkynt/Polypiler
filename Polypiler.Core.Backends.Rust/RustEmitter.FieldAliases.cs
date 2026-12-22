@@ -176,8 +176,8 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// Whether a variable holds an object its function makes and that no other code can reach once the function returns: declared
-    /// once with a new object and never assigned, named only to read or store its fields and to be given to functions of the module or
-    /// methods called directly - its constructor among them - that do the same with it (#2563).
+    /// once with a new object and never assigned, named only to read or store its fields and to be given to functions of the module - its
+    /// constructor and the methods called directly among them, which are such functions once objects are lowered - that do the same with it (#2563).
     /// </summary>
     private bool Confined(IrFunction function, IrLocal owner) {
       var statements = ArrayOwnership.Statements(function.Body).ToList();
@@ -232,8 +232,6 @@ public static partial class RustEmitter {
       bool Kept(IrExpr parent, IrExpr operand) => parent switch {
         IrFieldLoad load => ReferenceEquals(load.Target, operand),
         IrCall call => Position(call.Arguments, operand) is >= 0 and var at && this.KeptBy(call.Function, at, visiting),
-        IrMethodCall { Kind: IrMethodCallKind.Direct } method => ReferenceEquals(method.Target, operand) ? this.KeptBy(method.Method.Function, 0, visiting)
-          : Position(method.Arguments, operand) is >= 0 and var at && this.KeptBy(method.Method.Function, at + 1, visiting),
         _ => false
       };
       return nodes.All(parent => IrTree.Operands(parent).All(operand => !names(operand) || Kept(parent, operand)))
