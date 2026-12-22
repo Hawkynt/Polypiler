@@ -266,7 +266,7 @@ public sealed class NullableRowEmitTests {
   public void ARowAMethodPicksOfAFieldsList_IsNamedWhereTheListHoldsIt() {
     Assert.That(Problems(Accessor), Is.Empty);
     var text = Emitted(Accessor);
-    Assert.That(text, Does.Contain("let index1: i32 = ply_rs_f2i_wrap_i32(n as f64 + k as f64) & c.mask.get() ^ 1;"));
+    Assert.That(text, Does.Contain("let index1: i32 = i64::from(n).wrapping_add(i64::from(k)) as i32 & c.mask.get() ^ 1;"));
     Assert.That(text, Does.Contain("ply_list_row_mut(&mut c.rows.borrow().clone().borrow_mut(), index1),"));
   }
 
