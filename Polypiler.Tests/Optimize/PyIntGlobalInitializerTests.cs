@@ -23,13 +23,13 @@ public sealed class PyIntGlobalInitializerTests {
 
   private const string Mask = """
     /** @param {BigInt} v @returns {uint64} */
-    function q(v) { return v & 0xFFFFFFFFFFFFFFFFn; }
+    function q(v) { return (v % 1000n) + 1n; }
 
     """;
 
-  /// <summary>Happy path and boundary: a table of calls of a global, with a value just past 2^64 masked to 3; node gives 5 and 3.</summary>
-  [TestCase(0, 5.0)]
-  [TestCase(1, 3.0)]
+  /// <summary>Happy path and boundary: a table of calls of a global, with a value past 2^64 taken modulo 1000 and stepped; node gives 6 and 428.</summary>
+  [TestCase(0, 6.0)]
+  [TestCase(1, 428.0)]
   public void AFunctionAGlobalCalls_KeepsItsResult(int index, double node) {
     var module = Imported(Mask + "/** @type {uint64[]} */\nconst P = [q(5n), q((1n << 70n) | 3n)];\n/** @param {number} i @returns {number} */\nexport function g(i) { return Number(P[i]); }\n");
     var specialized = PyIntSpecialization.Run(module).Module;
@@ -38,13 +38,13 @@ public sealed class PyIntGlobalInitializerTests {
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(specialized, "g", [(double)index])), Is.EqualTo(node));
   }
 
-  /// <summary>Equivalence class: a function only functions call is still narrowed, and its calls widened back; node gives 3.</summary>
+  /// <summary>Equivalence class: a function only functions call is still narrowed, and its calls widened back; node gives 428.</summary>
   [Test]
   public void AFunctionOnlyFunctionsCall_IsNarrowed() {
     var module = Imported(Mask + "/** @returns {number} */\nexport function g() { return Number(q((1n << 70n) | 3n)); }\n");
     var specialized = PyIntSpecialization.Run(module).Module;
     Assert.That(IrVerifier.Verify(specialized), Is.Empty);
-    Assert.That(specialized.Functions.Single(function => function.Name == "q").ReturnType, Is.EqualTo(IrType.U64));
-    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(specialized, "g", [])), Is.EqualTo(3.0));
+    Assert.That(specialized.Functions.Single(function => function.Name == "q").ReturnType, Is.EqualTo(IrType.I32));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(specialized, "g", [])), Is.EqualTo(428.0));
   }
 }
