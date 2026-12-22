@@ -434,6 +434,13 @@ internal sealed partial class TypeInference {
     if ((a.IsDynamic || b.IsDynamic) && DecideDynamic(op, a, b) is { } variant)
       return variant;
 
+    // An operand no value has reached yet may still be a BigInt, as a helper's parameter is before its calls are seen: an
+    // operator BigInts have as well waits for it, rather than make the result a Number for good (#2677).
+    if ((a.Kind == JsKind.Unknown || b.Kind == JsKind.Unknown) && op is Operator.Subtraction or Operator.Multiplication
+        or Operator.Division or Operator.Remainder or Operator.Exponentiation or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd
+        or Operator.LeftShift or Operator.RightShift)
+      return new(Plan.Invalid, JsType.Unknown);
+
     var typed = this.DecideTyped(op, left, right, coercion);
     return typed.Plan == Plan.Invalid && DecideDynamic(op, a, b) is { } dynamic ? dynamic : typed;
   }

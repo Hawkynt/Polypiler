@@ -148,9 +148,10 @@ internal static class JsDoc {
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal) && !spelling[..^2].EndsWith("[]", System.StringComparison.Ordinal) && TypeOf(spelling) is { } array)
       return array.Element!.IsNumeric ? JsType.Of(array).AsStated().AdmittingWhole() : JsType.Of(array);
 
-    // A BigInt JSDoc states without a range is one of any magnitude, and an array of them an Array (#2383).
+    // A BigInt JSDoc states without a range is one of any magnitude, and an array of them an Array (#2383). Like a stated 64-bit
+    // integer it is a hint the values decide: a helper of a ^ b the file calls with Numbers computes on Numbers (#2677).
     if (spelling is "BigInt" or "bigint")
-      return JsType.UnboundedBigInt;
+      return JsType.UnboundedBigInt.AsStated();
 
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal))
       // An array of stated arrays is one the calls decide as well, its elements to the arrays they pass (#2431).
