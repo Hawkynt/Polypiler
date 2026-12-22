@@ -66,7 +66,7 @@ public sealed class GlobalTablesWholeEmitTests {
     /** @type {uint32[]} */
     const T = [0x64F9001B, 0xFEDDCDF6, 0x7C8FF1E2, 0x11D71514];
     /** @param {uint32[][]} boxes @param {int32} i @returns {uint32} */
-    function pick(boxes, i) { return (boxes[i & 1][i & 3] + boxes.length) >>> 0; }
+    function pick(boxes, i) { return PICK; }
     /** @param {int32} k @returns {uint32} */
     export function run(k) {
       /** @type {uint32[][]} */
@@ -79,16 +79,29 @@ public sealed class GlobalTablesWholeEmitTests {
     }
     """;
 
-  [Test]
-  public void AListOfAGlobal_WhoseRowsAreOnlyRead_HoldsCopies() {
-    var text = Emitted(Listed.Replace("WRITE", ""));
+  // A sum of a row's element and a count is a double in JavaScript, so the other array of the function holds doubles;
+  // a sum taken as uint32 keeps it an array of the global's element type, which is written too.
+  private const string Doubles = "boxes[i & 1][i & 3] + boxes.length";
+  private const string Elements = "(boxes[i & 1][i & 3] + boxes.length) >>> 0";
+
+  private static string Listing(string pick, string write) => Listed.Replace("PICK", pick).Replace("WRITE", write);
+
+  [TestCase(Doubles, TestName = "AListOfAGlobal_WhoseRowsAreOnlyRead_HoldsCopies")]
+  [TestCase(Elements, TestName = "AListOfAGlobal_WhoseRowsAreOnlyRead_HoldsCopies_BesideAWrittenArrayOfItsType")]
+  public void AListOfAGlobal_WhoseRowsAreOnlyRead_HoldsCopies(string pick) {
+    var text = Emitted(Listing(pick, ""));
     Assert.That(text, Does.Contain("vec![ply_with(&T, |t| t.to_vec()), ply_with(&T, |t| t.to_vec())]"), text);
   }
 
-  [TestCase("both[0][1] = 5;", TestName = "AListOfAGlobal_WhoseRowIsWritten_IsRefused")]
-  [TestCase("both = [w];", TestName = "AListOfAGlobal_GivenAnotherList_IsRefused")]
-  public void AListOfAGlobal_ThatMayWriteIt_IsRefused(string write)
-    => Assert.That(Problems(Listed.Replace("const both", "let both").Replace("WRITE", write)), Has.Some.Contains(Refusal));
+  // A copy of the global in the list would take the write the global never sees (#2609).
+  [TestCase(Doubles, "both[0][1] = 5;", TestName = "AListOfAGlobal_WhoseRowIsWritten_IsRefused")]
+  [TestCase(Elements, "both[0][1] = 5;", TestName = "AListOfAGlobal_WhoseRowIsWritten_BesideAWrittenArrayOfItsType_IsRefused")]
+  [TestCase(Doubles, "both[1][2]++;", TestName = "AListOfAGlobal_WhoseRowIsStepped_IsRefused")]
+  [TestCase(Doubles, "both[k & 1][0] += 3;", TestName = "AListOfAGlobal_WhoseRowIsCompounded_IsRefused")]
+  [TestCase(Doubles, "both[0].fill(0);", TestName = "AListOfAGlobal_WhoseRowIsFilled_IsRefused")]
+  [TestCase(Doubles, "both = [w];", TestName = "AListOfAGlobal_GivenAnotherList_IsRefused")]
+  public void AListOfAGlobal_ThatMayWriteIt_IsRefused(string pick, string write)
+    => Assert.That(Problems(Listing(pick, write).Replace("const both", "let both")), Has.Some.Contains(Refusal));
 
   [Test]
   public void AFieldGivenAChoiceOfAGlobal_HoldsACopy_AndTheMakerHandsItOn() {
