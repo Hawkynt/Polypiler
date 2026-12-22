@@ -270,8 +270,10 @@ public static partial class JavaScriptFrontend {
 
   private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
     var comments = new List<Comment>();
-    if (Parse(source, comments, out var failure) is not { } program)
+    if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
+
+    var program = ArrayCalls.Rewrite(parsed);
 
     if (exports is { Count: 0 })
       exports = null;
