@@ -97,11 +97,14 @@ public sealed class CipherKatRustTests {
 
   /// <summary>
   /// The scenario files of #1365 through polypiler and cargo (#1422): each translates, builds and passes
-  /// every checked vector of its golden file.
+  /// every checked vector of its golden file. <c>block/darkcrypt-cobra128576.js</c> and <c>hash/fugue.js</c> use global
+  /// tables the module initializer fills as a whole (#2668).
   /// </summary>
   [TestCase("checksum/adler.js", 11)]
   [TestCase("checksum/check-digit.js", 12)]
   [TestCase("checksum/isbn.js", 6)]
+  [TestCase("block/darkcrypt-cobra128576.js", 5)]
+  [TestCase("hash/fugue.js", 8)]
   [RequiresToolchain(RustRunner.Toolchain)]
   public void ScenarioFile_PassesEveryVector(string file, int checkable) {
     var root = PrototypeFixture.RepositoryRoot;

@@ -471,14 +471,41 @@ public static partial class RustEmitter {
     /// <summary>
     /// <c>Array.Copy</c>: within one array the spelling function <c>ply_copy_within</c>
     /// (<c>copy_within</c>), between two <c>ply_copy</c> (<c>copy_from_slice</c>); each checks both
-    /// ranges with <c>ply_range</c> before it copies anything.
+    /// ranges with <c>ply_range</c> before it copies anything. Into a global table (#2668): the positions that may take
+    /// a lock bound first, a table as the source copied out under its own lock, then the copy while the lock holds the
+    /// target, <c>ply_with(&amp;LOW, |low| ply_copy(&amp;source, 0, low, 0, 3))</c>.
     /// </summary>
     private RsExpression ArrayCopy(IrIntrinsic copy) {
       var (source, sourceIndex, target, targetIndex, count) = (copy.Arguments[0], copy.Arguments[1], copy.Arguments[2], copy.Arguments[3], copy.Arguments[4]);
+      if (target is IrGlobalRef { Global: var into } && into.Type.IsArray && IsLocked(into))
+        return this.CopyIntoTable(source, sourceIndex, into, targetIndex, count);
+
       if (source is IrLocalRef { Local: var a } && target is IrLocalRef { Local: var b } && a == b)
         return this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [this.Borrow(target, true), this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)]));
 
       return this.Spelled(new RsCall(new RsPath(this.CopyHelper(false)), [this.Borrow(source, false), this.Expression(sourceIndex), this.Borrow(target, true), this.Expression(targetIndex), this.Expression(count)]));
+    }
+
+    /// <summary>A copy into a global table, within it where the source is the table itself.</summary>
+    private RsExpression CopyIntoTable(IrExpr source, IrExpr sourceIndex, IrGlobal into, IrExpr targetIndex, IrExpr count) {
+      var before = new List<RsStatement>();
+      RsExpression? from = null;
+      var within = source is IrGlobalRef { Global: var same } && same == into;
+      if (!within && source is IrGlobalRef { Global: var table } && table.Type.IsArray && IsLocked(table)) {
+        var copied = this.Temporary("source");
+        before.Add(new RsLet(copied, false, null, this.LockedCopy(table)));
+        from = new RsReference(false, new RsPath(copied) { Type = table.Type }) { Type = table.Type };
+      } else if (!within) {
+        from = this.Borrow(source, false);
+      }
+
+      var at = this.Settled(sourceIndex, "from", before, this.Expression);
+      var to = this.Settled(targetIndex, "to", before, this.Expression);
+      var length = this.Settled(count, "length", before, this.Expression);
+      var copying = this.WithLocked(into, place => this.Spelled(within
+        ? new RsCall(new RsPath(this.CopyHelper(true)), [place, at, to, length])
+        : new RsCall(new RsPath(this.CopyHelper(false)), [from!, at, place, to, length])));
+      return before.Count == 0 ? copying : new RsBlockExpression(new RsBlock(before, copying));
     }
 
     /// <summary>The spelling function of a copy between two arrays, or within one.</summary>

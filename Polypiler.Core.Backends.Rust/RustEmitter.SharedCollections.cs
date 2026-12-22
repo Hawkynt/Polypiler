@@ -199,13 +199,16 @@ public static partial class RustEmitter {
         return false;
 
       bool Itself(IrExpr target) => target is IrGlobalRef { Global: var other } && other == global;
+      // The fill of the module initializer, which runs before any function that names the global (ply_load), is the
+      // global's first value where the initializer names it only to fill it and read its elements (#2668).
+      var functions = this.FilledByTheInitializer(Itself) is { } initializer ? this._module.Functions.Where(function => function != initializer).ToList() : this._module.Functions;
       // A global that only ever is read - never given a variable, a field or a function that keeps or writes it -
       // is written where it is named or nowhere; any other may be written through any array of its type that is
       // not made where it is written: a variable, a field, a row of a list, an element of an array of arrays (#2609).
-      var read = this.OnlyRead(Itself, this._module.Functions, []);
+      var read = this.OnlyRead(Itself, functions, []);
       bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is not (IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf });
-      return !this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
-        && !this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
+      return !functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
+        && !functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => Shares(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => Shares(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => Shares(fill.Arguments[0]),
@@ -213,6 +216,34 @@ public static partial class RustEmitter {
           IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => Shares(view.Arguments[0]),
           _ => false
         });
+    }
+
+    /// <summary>
+    /// The module initializer where it names a global only to fill it - the array of a store, the target of a copy, a fill
+    /// or a clear - and to read it - an element, its length, the source of a copy, a part copied out at once
+    /// (<c>STREAM.slice(0, 3)</c>) - and has no function value; <see langword="null"/> otherwise.
+    /// </summary>
+    private IrFunction? FilledByTheInitializer(Func<IrExpr, bool> names) {
+      if (this._module.Initializer is not { } name || this._module.Functions.FirstOrDefault(function => function.Name == name) is not { } initializer)
+        return null;
+
+      var copiedOut = IrTree.Nodes(initializer.Body).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray)
+        .Select(node => node.Arguments[0]).ToHashSet(ReferenceEqualityComparer.Instance);
+      bool Fills(IrExpr parent, IrExpr operand) => parent switch {
+        IrArrayLoad load => ReferenceEquals(load.Array, operand),
+        IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } view => ReferenceEquals(view.Arguments[0], operand) && copiedOut.Contains(view),
+        IrArrayLength => true,
+        IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => ReferenceEquals(copy.Arguments[0], operand) || ReferenceEquals(copy.Arguments[2], operand),
+        IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear } fill => ReferenceEquals(fill.Arguments[0], operand),
+        _ => false
+      };
+      bool Expression(IrExpr expression) => IrTree.Nodes(expression).All(node => node is not IrLambda && IrTree.Operands(node).All(operand => !names(operand) || Fills(node, operand)));
+      // A function value is refused whole, where it names the global or not: it may run after the fill, or keep the global.
+      var filled = Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Statements(initializer.Body).All(statement => statement switch {
+        IrStore store when names(store.Array) => Expression(store.Index) && Expression(store.Value),
+        _ => IrTree.Expressions(statement).All(expression => !names(expression) && Expression(expression))
+      });
+      return filled ? initializer : null;
     }
 
     /// <summary>
@@ -245,6 +276,8 @@ public static partial class RustEmitter {
           when rows.Any(names) => rows.All(row => names(row) || !IrTree.Nodes(row).Any(names))
           && this.RowsOnlyRead(declare.Local, functions, asked, fields),
         IrDeclare { Initializer: { } value } declare => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, functions, asked, fields),
+        // A variable given it later, as one of several tables a branch picks (#2668).
+        IrAssign { Local.Type.IsArray: true } assign => Gives(assign.Value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == assign.Local, functions, asked, fields),
         _ => false
       };
       // An element stepped is written, though it is the element of an array load (#2609).
