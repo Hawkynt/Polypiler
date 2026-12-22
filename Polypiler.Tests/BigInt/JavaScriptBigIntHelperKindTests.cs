@@ -99,6 +99,22 @@ public sealed class JavaScriptBigIntHelperKindTests {
     Assert.That(result.Module!.Functions.Single(function => function.Name.StartsWith("XorN", System.StringComparison.Ordinal)).Parameters[0].Type.IsBigInt, Is.False);
   }
 
+  /// <summary>
+  /// Equivalence classes of the operators over a helper's result: + and ~ of a call whose helper has not decided its result yet wait for
+  /// it, as block/hpc.js and block/present.js compute (#2677), and a field the operator itself computes is a Number.
+  /// </summary>
+  [TestCase("export function f() { return Ops.Shl(1n, 4n) + 1n; }", "17")]
+  [TestCase("export function f() { return ~Ops.Shl(0xFn, 4n) & 0xFFn; }", "15")]
+  [TestCase("export function f() { const m = ~Ops.Shl(0xFn, 4n); return Ops.And(m, 0xFFn); }", "15")]
+  [TestCase("class C { constructor() { this.count = 0; } step() { this.count = (this.count | 0) + 1; return this.count; } }\nexport function f() { const c = new C(); c.step(); return c.step(); }", "2")]
+  public void AnOperatorOverAHelpersResult_WaitsForIt(string body, string expected) {
+    const string helpers = "const Ops = {\n  /**\n   * @param {BigInt} value\n   * @param {BigInt} n\n   * @returns {BigInt}\n   */\n  Shl: function(value, n) { return value << n; },\n"
+      + "  /**\n   * @param {BigInt} a\n   * @param {BigInt} b\n   * @returns {BigInt}\n   */\n  And: function(a, b) { return a & b; }\n};\n";
+    var result = JavaScriptFrontend.Import("waits.mjs", helpers + body, ["f"]);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", [])!.ToString(), Is.EqualTo(expected));
+  }
+
   /// <summary>Error path: one call that passes a Number and a BigInt together, which throws a TypeError in JavaScript, stays refused.</summary>
   [Test]
   public void ANumberBesideABigInt_IsRefused() {
