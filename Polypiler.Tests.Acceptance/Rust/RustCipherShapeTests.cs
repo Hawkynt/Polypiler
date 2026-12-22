@@ -1,0 +1,90 @@
+using System.Threading.Tasks;
+using NUnit.Framework;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.Verification.Runners;
+using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Infra;
+
+namespace Polypiler.Tests.Acceptance.Rust;
+
+/// <summary>
+/// Shapes of the Cipher corpus built by <c>rustc</c> (#2563): a row of a field's list written while a method reads rows of the list
+/// (stream/tsc-4.js), the length and a slice of a string constant whose helper is inlined (block/frog.js), and a field's array handed
+/// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js). They give what the interpreter gives, which is node's.
+/// </summary>
+[TestFixture, Category("Acceptance"), Category("EndToEnd")]
+[Layer("rust")]
+public sealed class RustCipherShapeTests {
+
+  private const string Source = """
+    class L {
+      constructor() { /** @type {uint8[][]} */ this.regs = [new Uint8Array([1, 0, 1, 1]), new Uint8Array([0, 1, 1, 0])]; }
+      /** @param {number} k @returns {number} */
+      feedback(k) { const reg = this.regs[k]; return reg[3] ^ reg[2]; }
+      /** @param {number} k @returns {number} */
+      clock(k) {
+        const reg = this.regs[k];
+        const fb = this.feedback(k);
+        const out = reg[3];
+        for (let i = 3; i > 0; i--) reg[i] = reg[i - 1];
+        reg[0] = fb;
+        return out;
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const l = new L(); let s = 0; for (let i = 0; i < n; ++i) s = s * 2 + l.clock(i & 1); return s; }
+    const DIGITS = "0123456789";
+    /** @param {number} i @returns {number} */
+    export function g(i) { return parseInt(DIGITS.substring(i, i + 2), 10) + DIGITS.length; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task RowsReadByAMethod_AndAnInlinedStringConstant_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("shapes.mjs", Source).Module!;
+    PrototypeCall[] calls = [new("f", [5.0]), new("f", [12.0]), new("g", [1.0]), new("g", [7.0])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "22", "2918", "22", "88" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  private const string Found = """
+    class Found {
+      constructor() {
+        /** @type {uint8[]} */
+        this.best = null;
+        /** @type {int32} */
+        this.score = -1;
+      }
+    }
+    class D {
+      constructor() { /** @type {Found} */ this.last = null; }
+      /** @param {uint8[]} data @param {Found} found */
+      search(data, found) { if (data[0] > found.score) { found.best = data.slice(0, 2); found.score = data[0]; } }
+      /** @param {uint8[]} data @returns {uint8[]} */
+      decode(data) {
+        const found = new Found();
+        this.search(data, found);
+        /** @type {uint8[]} */
+        const best = found.best;
+        const score = found.score;
+        
+        if (best === null || score < 0) throw new Error("none");
+        return best;
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const r = new D().decode(new Uint8Array([n, 2, 3])); return r[0] * 10 + r[1]; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task AFieldsArrayHandedBackFromAnObjectTheFunctionKeeps_RunsAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("found.mjs", Found).Module!;
+    PrototypeCall[] calls = [new("f", [5.0]), new("f", [9.0])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "52", "92" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+}
