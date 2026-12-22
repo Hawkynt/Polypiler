@@ -173,6 +173,8 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
 
     switch (name) {
+      case "minOf" or "maxOf" when arguments.Count > 2 && arguments.All(argument => argument is not (KNamedArgument or KSpread or KLambda)):
+        return this.Extremes(name, arguments, call, expected);
       case "minOf" or "maxOf" when arguments.Count == 2: {
         var left = this.Expression(arguments[0], expected);
         var right = this.Expression(arguments[1], left.Type);
@@ -408,6 +410,27 @@ internal sealed partial class KotlinLowerer {
     var temporary = this.NewLocal(name, value.Type);
     this._pending.Add(new IrDeclare(temporary, value));
     return temporary;
+  }
+
+  /// <summary>
+  /// <c>maxOf(a, b, c, …)</c> and <c>minOf</c> of three or more numbers (#2694): every value
+  /// evaluated in its order, all of one type - that of the first that is no integer literal, the
+  /// literals converted to it - and the extreme of the first and the extreme of the rest, as
+  /// <c>kotlin.comparisons</c> computes it: a NaN wins, and <c>-0.0</c> is below <c>0.0</c>.
+  /// </summary>
+  private IrExpr Extremes(string name, IReadOnlyList<KExpression> arguments, KCall call, IrType? expected) {
+    var typed = arguments.FirstOrDefault(argument => argument is not KInteger);
+    var type = typed is not null ? this.Probe(() => this.Value(this.Expression(typed, expected))).Type
+      : this.Probe(() => this.Value(this.Expression(arguments.FirstOrDefault(argument => argument is KInteger { Long: true } or KInteger { Unsigned: true }) ?? arguments[0], null))).Type;
+    if (!type.IsNumeric || this.Probe(() => arguments.Any(argument => this.IsChar(this.Value(this.Expression(argument, type))))))
+      throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {type}");
+
+    var values = arguments.Select(argument => this.Once(this.Coerce(this.Value(this.Expression(argument, type)), type, argument), "value")).ToList();
+    var op = name == "minOf" ? IrIntrinsicOp.Min : IrIntrinsicOp.Max;
+    var result = values[^1];
+    for (var index = values.Count - 2; index >= 0; --index)
+      result = Extreme(op, values[index], result);
+    return result;
   }
 
   /// <summary>
