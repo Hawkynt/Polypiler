@@ -600,6 +600,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
         break;
       case CallExpression call when Inheritance.Of(call, model.Candidate.Class, this.ClassNamed) is { } inherited:
+        if (inherited.Receiver is { } receiver)
+          this.Expression(receiver);
         foreach (var argument in inherited.Arguments)
           this.Expression(argument);
 

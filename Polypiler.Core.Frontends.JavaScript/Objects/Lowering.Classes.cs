@@ -275,6 +275,9 @@ internal sealed partial class Lowering {
   /// selects that very method.
   /// </summary>
   private IrExpr Inherited(BaseReference reference, Node node) {
+    if (reference.Receiver is { } receiver)
+      return this.Explicit(reference, receiver, node);
+
     var self = new IrLocalRef(this._receiver ?? throw this.Unsupported(node, "super outside a method"));
     if (reference.IsConstructor) {
       if (this._model.Candidate.Member != MemberKind.Constructor)
@@ -291,6 +294,27 @@ internal sealed partial class Lowering {
     return new IrMethodCall(types.ModelOf(method).ReturnType, called, self, this.Arguments(node, reference.Arguments, method)) {
       Kind = called.IsVirtual ? IrMethodCallKind.Base : IrMethodCallKind.Direct
     };
+  }
+
+  /// <summary>
+  /// <c>C.prototype.m.call(o, …)</c> (#2616): the method of C itself, not an override, runs on an object of C or of a class below it.
+  /// That is the call of the method of the object where every class the object may be of has C's method - the object is made there
+  /// by <c>new C(…)</c>, or no class below its own replaces the method - and is refused elsewhere, as is an object of another class.
+  /// </summary>
+  private IrMethodCall Explicit(BaseReference reference, Expression receiver, Node node) {
+    if (reference.Member is not { } method)
+      throw this.Unsupported(node, $"the method {reference.Key} of {reference.Owner.Name}, which it does not have");
+
+    if (types.Of(receiver).Class is not { } held || !held.Lineage.Contains(reference.Owner))
+      throw this.Unsupported(receiver, $"{types.Text(receiver)}, which is no object of {reference.Owner.Name}, as the object of a method of its prototype");
+
+    var made = receiver is NewExpression creation && types.Names.ClassNamed(creation.Callee) == held;
+    if (!(made ? held.Member(MemberKind.Method, reference.Key) == method
+        : types.Names.Classes.Values.Where(type => type.Lineage.Contains(held)).All(type => type.Member(MemberKind.Method, reference.Key) == method)))
+      throw this.Unsupported(node, $"the method {reference.Key} of {reference.Owner.Name} on an object whose class may replace it");
+
+    var called = ClassModel.MethodOf(method);
+    return this.Site(new IrMethodCall(types.ModelOf(method).ReturnType, called, this.Expression(receiver), this.Arguments(node, reference.Arguments, method)) { Kind = Dispatch(called) }, node);
   }
 
   /// <summary><c>++</c> and <c>--</c> of a static field or of a field of an object, as statements, in doubles; says whether it was one.</summary>
