@@ -32,7 +32,8 @@ public static partial class JavaScriptEmitter {
       if (operation.Op == IrHostOp.Random)
         return Invoke("Math.random");
 
-      if (!this._capabilities.Has(IrHostOperations.IsFile(operation.Op) ? "process.getBuiltinModule" : "process", this._profile)) {
+      // Secure random bytes come from node's crypto module (#2687), which process.getBuiltinModule gives as it gives fs.
+      if (!this._capabilities.Has(IrHostOperations.IsFile(operation.Op) || operation.Op == IrHostOp.SecureRandomBytes ? "process.getBuiltinModule" : "process", this._profile)) {
         // A write of the process and one of a file share their name, not their refusal.
         var refusal = IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
         if (this._refused.Add(refusal))
@@ -53,6 +54,7 @@ public static partial class JavaScriptEmitter {
         IrHostOp.Environment => this.Helper("$hostEnv", [this.Text(operation.Arguments[0])]),
         IrHostOp.Platform => this.Helper("$hostPlatform", (IrExpr[])[]),
         IrHostOp.Program => this.Helper("$hostProgram", (IrExpr[])[]),
+        IrHostOp.SecureRandomBytes => this.Helper("$hostSecure", operation.Arguments[0]),
         IrHostOp.Open => this.Helper("$fileOpen", [
           this.Text(operation.Arguments[0]),
           new JsNumber((int)operation.File!.Mode),

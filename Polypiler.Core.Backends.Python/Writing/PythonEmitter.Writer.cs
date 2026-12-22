@@ -130,7 +130,7 @@ public static partial class PythonEmitter {
       if (this._declaresTypes || this._lazyAnnotations)
         imports.Add(new PyImportFrom("__future__", ["annotations"]) { Leading = PyTrivia.Blank });
 
-      foreach (var library in new[] { "asyncio", "copy", "ctypes", "dataclasses", "enum", "math", "re", "struct", "sys" }.Where(names.Contains))
+      foreach (var library in new[] { "asyncio", "copy", "ctypes", "dataclasses", "enum", "math", "os", "re", "struct", "sys" }.Where(names.Contains))
         imports.Add(new PyImport(library) { Leading = imports.Count == 0 ? PyTrivia.Blank : PyTrivia.None });
 
       foreach (var (library, members) in new[] { ("collections.abc", new[] { "Callable", "Iterable", "Iterator" }), ("dataclasses", ["dataclass", "field"]), ("typing", ["List"]) }) {
@@ -184,7 +184,7 @@ public static partial class PythonEmitter {
     /// <summary>Takes the names of the helpers and of what the module imports, which nothing of the module may have.</summary>
     private void Reserve() {
       this._moduleNames.UnionWith(PythonHelpers.Order);
-      this._moduleNames.UnionWith(["asyncio", "ctypes", "math", "re", "struct", "sys", "List", "__all__", "copy", "dataclasses", "dataclass", "field", "enum", "Callable", "Iterable", "Iterator", "annotations"]);
+      this._moduleNames.UnionWith(["asyncio", "ctypes", "math", "os", "re", "struct", "sys", "List", "__all__", "copy", "dataclasses", "dataclass", "field", "enum", "Callable", "Iterable", "Iterator", "annotations"]);
     }
 
     /// <summary>A name at the level of the module that no other name there has.</summary>

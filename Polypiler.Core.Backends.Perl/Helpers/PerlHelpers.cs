@@ -67,6 +67,7 @@ internal static class PerlHelpers {
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
   public const string HostPlatform = "_ply_host_platform";
+  public const string HostSecure = "_ply_host_secure";
 
   public static IReadOnlyList<string> Order { get; } = [
     FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
@@ -77,7 +78,7 @@ internal static class PerlHelpers {
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
-    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform
+    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -434,6 +435,22 @@ internal static class PerlHelpers {
     [HostPlatform] = """
       sub _ply_host_platform {
           return $^O eq 'MSWin32' ? 'windows' : $^O eq 'linux' ? 'linux' : $^O eq 'darwin' ? 'darwin' : 'other';
+      }
+      """,
+    // The secure random bytes of the host (#2687) as a string, read from the system's /dev/urandom; a negative count overflows as an array's length does.
+    [HostSecure] = """
+      sub _ply_host_secure {
+          my $n = $_[0];
+          die "Overflow: negative array length\n" if $n < 0;
+          return '' if $n == 0;
+          open(my $fh, '<:raw', '/dev/urandom') or die "IoError: /dev/urandom: $!\n";
+          my $data = '';
+          while (length($data) < $n) {
+              my $got = read($fh, $data, $n - length($data), length($data));
+              die "IoError: /dev/urandom: $!\n" unless $got;
+          }
+          close($fh);
+          return $data;
       }
       """,
     [ToUint32] = """

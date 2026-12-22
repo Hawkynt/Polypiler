@@ -308,6 +308,9 @@ internal sealed partial class TypeInference {
       // A random number and the milliseconds of performance.now are doubles; those of Date.now whole ones, never a NaN (#2574).
       case "Math.random" or "performance.now":
         return JsType.F64;
+      // getRandomValues gives back the array it fills (#2687).
+      case "crypto.getRandomValues" when call.Arguments.Count == 1:
+        return this.Of(call.Arguments[0]);
       case "Date.now":
         return JsType.Whole(0, (System.Int128)1 << 53, false);
       case "Array.isArray" or "ArrayBuffer.isView":

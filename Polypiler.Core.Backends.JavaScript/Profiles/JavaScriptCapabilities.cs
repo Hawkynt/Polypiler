@@ -53,6 +53,8 @@ public sealed class JavaScriptCapabilities {
     // The host (ADR 0010): node's process, which a browser has not.
     new("process", 5, Node: true),
     new("process.getBuiltinModule", 5, Node: true),
+    // The secure random bytes of node's crypto module (#2687).
+    new(".randomBytes", 5, Node: true),
 
     // The clock (#2068): a sleep blocks with Atomics.wait where the thread may, else waits busily.
     new("Atomics.wait", 2017, "a busy wait on Date.now"),

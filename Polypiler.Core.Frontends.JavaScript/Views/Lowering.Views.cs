@@ -215,6 +215,32 @@ internal sealed partial class Lowering {
     return new IrBlock(statements);
   }
 
+  /// <summary>
+  /// <c>crypto.getRandomValues(bytes)</c> of a Uint8Array or a view of one (#2687): the view filled with as many bytes of the host's
+  /// secure source, the array given back as the call gives it. As Web Crypto does, more than 65536 bytes throws a
+  /// QuotaExceededError before anything is filled (W3C Web Cryptography API, 10.1.1).
+  /// </summary>
+  private IrExpr RandomValues(CallExpression call) {
+    var given = this.Expression(call.Arguments[0]);
+    if (given.Type.Element != IrType.U8 || !(given.Type.IsArray || given.Type.IsView || given.Type.IsMemory))
+      throw this.Unsupported(call.Arguments[0], $"crypto.getRandomValues of {types.Of(call.Arguments[0]).Describe()}");
+
+    var steps = new List<IrStmt>();
+    var held = this.Once(given, steps);
+    var view = this.Once(AsView(held), steps);
+    var length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view]);
+    var quota = new IrThrow(new IrNew(IrExceptionClass.Reference, IrExceptionClass.Constructor(IrExceptionClass.Exception, 1),
+      [new IrStrConst("QuotaExceededError: getRandomValues fills at most 65536 bytes")]));
+    steps.Add(new IrIf(new IrBinary(IrBinaryOp.Greater, length, new IrConst(IrType.I32, 65536L)), new IrBlock([quota]), null));
+    var filled = new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(IrType.U8), [new IrHost(IrHostOp.SecureRandomBytes, IrType.Array(IrType.U8), [length])]), view]);
+    // A view given is no value a variable holds: the call stands for its effect.
+    if (held.Type.IsView)
+      return new IrBlockValue(new IrBlock(steps), filled);
+
+    steps.Add(new IrExprStmt(filled));
+    return new IrBlockValue(new IrBlock(steps), held);
+  }
+
   /// <summary>An array, a view or a memory as a writable view: the view itself, or a view of the whole array or memory.</summary>
   private static IrExpr AsView(IrExpr sequence)
     => sequence.Type.IsView ? sequence : new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(sequence.Type.Element!), [sequence]);
@@ -320,6 +346,8 @@ internal sealed partial class Lowering {
     IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type.IsFloat: true } quotient => Repeatable(quotient.Left) && Repeatable(quotient.Right),
     IrConvert { Contract: not IrConversion.Trap } conversion => Repeatable(conversion.Operand),
     IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [var number] } => Repeatable(number),
+    // Math.min and Math.max of such positions, which read nothing but them (#2687).
+    IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } bound => bound.Arguments.All(Repeatable),
     IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } => Repeatable(whole),
     _ => false
   };
