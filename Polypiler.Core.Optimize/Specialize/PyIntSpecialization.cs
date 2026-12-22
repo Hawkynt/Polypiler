@@ -420,8 +420,9 @@ public static class PyIntSpecialization {
           return new IrConst(type, IrBigInts.Wrap(type, constant.Value));
         case IrLocalRef reference when this._narrowed.TryGetValue(reference.Local, out var narrowed):
           return Converted(type, new IrLocalRef(narrowed));
+        // A call whose narrowed result is widened back: its arguments may name narrowed locals too (#2640).
         case IrConvert { Operand.Type.IsInteger: true } conversion when conversion.Type.IsBigInt:
-          return Converted(type, conversion.Operand);
+          return Converted(type, this.Rewrite(conversion.Operand));
         case IrBinary { Op: IrBinaryOp.And } mask when Mask(mask.Right) is { } bits:
           return Converted(type, this.Masked(mask.Left, bits));
         case IrBinary { Op: IrBinaryOp.And } mask when Mask(mask.Left) is { } bits:
@@ -489,7 +490,7 @@ public static class PyIntSpecialization {
         case IrLocalRef reference when this._narrowed.TryGetValue(reference.Local, out var narrowed):
           return Converted(type, new IrLocalRef(narrowed));
         case IrConvert { Operand.Type.IsInteger: true } conversion when conversion.Type.IsBigInt:
-          return Converted(type, conversion.Operand);
+          return Converted(type, this.Rewrite(conversion.Operand));
         case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary:
           return new IrBinary(binary.Op, this.Low(binary.Left, type), this.Low(binary.Right, type));
         case IrUnary { Op: IrUnaryOp.Negate } negation:
