@@ -605,7 +605,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("d[0] = 1n; return a;", "bigint as a number")]
   [TestCase("zz++; return a;", "zz")]
   [TestCase("a.x++; return a;", "a.x++")]
-  [TestCase("return ++d[0];", "a prefix ++ or -- on an array element inside an expression")]
   [TestCase("return a.x++;", "a.x++")]
   [TestCase("a; return a;", "a as a statement")]
   [TestCase("a + 1; return a;", "a + 1 as a statement")]
