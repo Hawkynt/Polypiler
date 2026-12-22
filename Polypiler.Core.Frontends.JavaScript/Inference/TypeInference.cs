@@ -437,6 +437,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
+          | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(flow.Callee!), called) && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
@@ -463,6 +464,24 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       && flow.Node is AssignmentExpression { Left: MemberExpression { Computed: true, Object: var into } } store && IsParameter(into)
       && !Bounds.Inside(callee, made, store, IsParameter));
     return past && this.Reach(local, fixedArray.Grown, argument);
+  }
+
+  /// <summary>
+  /// A list a call of the file passes where JSDoc states an Array of strings, objects or arrays (#2637): JavaScript passes the one
+  /// Array, which may grow, so the parameter is the list. The Arrays other calls pass become lists in turn, as an Array that reaches
+  /// a list does (#2372). Says whether a type changed.
+  /// </summary>
+  private bool Listed(Variable parameter, JsType argument) {
+    if (argument is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: true, IsView: false }
+        || parameter.Entry is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } entry
+        || parameter.Type is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } type
+        || JsType.Join(entry.Element!, argument.Element!).Kind == JsKind.Conflict)
+      return false;
+
+    parameter.Entry = entry.Grown;
+    parameter.Type = type.Grown;
+    this._known.Clear();
+    return true;
   }
 
   /// <summary>
