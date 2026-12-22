@@ -24,7 +24,8 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// <c>performance.now</c> is the monotonic clock in milliseconds and <c>Date.now</c> the wall clock in
 /// whole milliseconds since 1970 (ECMA-262 21.3.2.27 and 21.4.3.1, W3C High Resolution Time). C# and
 /// JavaScript write them, Python as <c>random.random()</c>, <c>time.perf_counter_ns()</c> and <c>time.time_ns()</c>
-/// (#2585); a backend without the host refuses them by a diagnostic.
+/// (#2585), Perl as <c>rand()</c> and the clocks of <c>Time::HiRes</c> (#2586); a backend without the host refuses
+/// them by a diagnostic.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptRandomAndClockTests {
@@ -220,6 +221,59 @@ public sealed class JavaScriptRandomAndClockTests {
     Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("True True True True\nTrue 1 False\n"), script);
   }
 
+  private static string Perl(PerlProfile profile) {
+    var module = PerlEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, profile);
+    Assert.That(PerlEmitter.Check(module, profile), Is.Empty);
+    return PerlEmitter.Emit(module, profile).Single(file => file.Path.EndsWith(".pm", System.StringComparison.Ordinal)).Content;
+  }
+
+  private static IEnumerable<PerlProfile> PerlClockProfiles => [PerlProfile.Perl58, PerlProfile.Default];
+
+  /// <summary>#2586: Perl draws with <c>rand()</c> and reads the clocks through <c>Time::HiRes</c>, in each dialect that has it in core.</summary>
+  [TestCaseSource(nameof(PerlClockProfiles))]
+  public void Perl_DrawsWithRand_AndReadsTheClocksOfTimeHiRes(PerlProfile profile) {
+    var text = Perl(profile);
+    Assert.That(text.Split("rand()").Length - 1, Is.EqualTo(4), "draw, both of same, waste");
+    Assert.That(text, Does.Contain("sub _ply_host_wall_ns {").And.Contain("Time::HiRes::gettimeofday()"));
+    Assert.That(text, Does.Contain("sub _ply_host_monotonic_ns {").And.Contain("Time::HiRes::CLOCK_MONOTONIC()"));
+  }
+
+  /// <summary>Boundary of the dialects: Perl 5.6 has no <c>Time::HiRes</c> in core, so it refuses the clocks by name and still draws.</summary>
+  [Test]
+  public void Perl56_RefusesTheClocksByName_AndDraws() {
+    var problems = PerlEmitter.Check(PerlEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, PerlProfile.Perl56), PerlProfile.Perl56);
+    Assert.That(problems.Select(problem => problem.Code), Has.None.EqualTo("PLY0001"));
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("HostWallClock").And.Some.Contains("HostMonotonicClock"));
+    Assert.That(problems.Select(problem => problem.Message), Has.None.Contains("HostRandom"));
+    Assert.That(PerlEmitter.Check(PerlEmitter.Legalize(DrawOnly(), () => PrecomputedImplementations.Module, PerlProfile.Perl56), PerlProfile.Perl56), Is.Empty);
+  }
+
+  /// <summary>The program perl runs: a thousand draws in [0, 1), two readings of the monotonic clock in order, the wall clock within a second.</summary>
+  [Test, Category("EndToEnd")]
+  public void Perl_TheProgram_DrawsAndReadsAsJavaScriptDoes() {
+    var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "polypiler-perl-random-" + System.Guid.NewGuid().ToString("N"));
+    System.IO.Directory.CreateDirectory(directory);
+    try {
+      var module = Perl(PerlProfile.Default);
+      System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "Random.pm"), module);
+      var start = new ProcessStartInfo("perl", ["-w", "-I", directory, "-MRandom", "-MTime::HiRes", "-e", """
+        my @d = map { Random::draw() } 1 .. 1000;
+        my %u = map { $_ => 1 } @d;
+        print join(' ', (grep { $_ < 0 || $_ >= 1 } @d) ? 0 : 1, keys(%u) > 1 ? 1 : 0, Random::elapsed() >= 0 ? 1 : 0, Random::now() >= 0 ? 1 : 0), "\n";
+        print join(' ', abs(Random::wall() - Time::HiRes::time() * 1000) < 1000 ? 1 : 0, Random::waste(), Random::same() ? 1 : 0), "\n";
+        """]) { RedirectStandardOutput = true, RedirectStandardError = true };
+      using var process = Process.Start(start)!;
+      var output = process.StandardOutput.ReadToEnd();
+      var error = process.StandardError.ReadToEnd();
+      process.WaitForExit();
+      Assert.That(process.ExitCode, Is.Zero, error + "\n" + module);
+      Assert.That(error, Is.Empty, module);
+      Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("1 1 1 1\n1 1 0\n"), module);
+    } finally {
+      System.IO.Directory.Delete(directory, true);
+    }
+  }
+
   private static IrModule DrawOnly() => Imported("export function draw() { return Math.random(); }");
 
   /// <summary>Error path: a backend without the host refuses the draw by a diagnostic, never by an internal error.</summary>
@@ -227,7 +281,6 @@ public sealed class JavaScriptRandomAndClockTests {
   public void OtherBackends_RefuseTheDrawByADiagnostic() {
     var refusals = new Dictionary<string, IReadOnlyList<Diagnostic>> {
       ["rust"] = RustEmitter.Check(DrawOnly(), RustProfile.Default),
-      ["perl"] = PerlEmitter.Check(DrawOnly()),
       ["powerbasic"] = PowerBasicEmitter.Check(DrawOnly(), PowerBasicProfile.Default)
     };
     foreach (var (backend, problems) in refusals) {

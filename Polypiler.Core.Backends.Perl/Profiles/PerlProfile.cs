@@ -90,6 +90,9 @@ public sealed record PerlProfile {
   /// <summary>Whether <c>Hash::Util::FieldHash</c> is in core for inside-out objects (Perl 5.10+).</summary>
   public bool HasFieldHash => this.Dialect == PerlDialect.Perl5;
 
+  /// <summary>Whether <c>Time::HiRes</c>, the clocks of a resolution below a second, is in core (Perl 5.8+).</summary>
+  public bool HasHiResClocks => this.Dialect != PerlDialect.Perl5_6;
+
   /// <summary>Whether <c>Scalar::Util</c> is in core (Perl 5.8+).</summary>
   public bool HasScalarUtil => this.Dialect != PerlDialect.Perl5_6;
 

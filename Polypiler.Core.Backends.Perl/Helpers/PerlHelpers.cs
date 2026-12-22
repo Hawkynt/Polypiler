@@ -67,6 +67,8 @@ internal static class PerlHelpers {
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
   public const string HostPlatform = "_ply_host_platform";
+  public const string HostWallClock = "_ply_host_wall_ns";
+  public const string HostMonotonicClock = "_ply_host_monotonic_ns";
 
   public static IReadOnlyList<string> Order { get; } = [
     FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
@@ -77,7 +79,7 @@ internal static class PerlHelpers {
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
-    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform
+    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostWallClock, HostMonotonicClock
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -434,6 +436,20 @@ internal static class PerlHelpers {
     [HostPlatform] = """
       sub _ply_host_platform {
           return $^O eq 'MSWin32' ? 'windows' : $^O eq 'linux' ? 'linux' : $^O eq 'darwin' ? 'darwin' : 'other';
+      }
+      """,
+    [HostWallClock] = """
+      sub _ply_host_wall_ns {
+          require Time::HiRes;
+          my ($s, $us) = Time::HiRes::gettimeofday();
+          return $s * 1000000000 + $us * 1000;
+      }
+      """,
+    [HostMonotonicClock] = """
+      sub _ply_host_monotonic_ns {
+          require Time::HiRes;
+          my $t = eval { Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) };
+          return int((defined $t ? $t : Time::HiRes::time()) * 1000000000);
       }
       """,
     [ToUint32] = """

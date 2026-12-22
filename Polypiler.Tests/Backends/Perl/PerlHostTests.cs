@@ -54,10 +54,12 @@ public sealed class PerlHostTests {
     Assert.That(exit, Is.EqualTo(3));
   }
 
-  [TestCase(IrHostOp.WallClock)]
+  // The wall clock and the monotonic clock are written (#2586); the zone of the clock and the files are not.
+  [TestCase(IrHostOp.LocalOffset)]
   [TestCase(IrHostOp.Input)]
-  public void FilesAndClock_AreRefused(IrHostOp op) {
-    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op)), new IrReturn(null))]);
+  public void FilesAndTheClocksZone_AreRefused(IrHostOp op) {
+    IrExpr[] operands = op == IrHostOp.LocalOffset ? [IrHost.Of(IrHostOp.WallClock)] : [];
+    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op, operands)), new IrReturn(null))]);
     Assert.That(Problems(module), Has.Some.Contains($"PLY1751: operation '{IrHostOperations.Name(op)}'"));
   }
 
