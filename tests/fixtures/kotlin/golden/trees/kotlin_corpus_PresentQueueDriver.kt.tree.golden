@@ -1,0 +1,18 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:47, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(Arguments: [
+      KName(At: 6:30, Name: "slots")], At: 6:29, Callee: KName(At: 6:17, Name: "PresentQueue")), Name: "queue")
+    KVariable(At: 7:5, Initializer: KInteger(At: 7:18, Value: 0), Mutable: true, Name: "result")
+    KFor(At: 8:5, Body: KBlock(At: 8:27, Statements: [
+      KExpressionStatement(At: 9:9, Expression: KWhen(At: 9:9, Entries: [
+        KWhenEntry(At: 10:13, Body: KAssignment(At: 10:18, Operator: "=", Target: KName(At: 10:18, Name: "result"), Value: KBinary(At: 10:38, Left: KBinary(At: 10:34, Left: KName(At: 10:27, Name: "result"), Operator: "*", Right: KInteger(At: 10:36, Value: 7)), Operator: "+", Right: KCall(At: 10:55, Callee: KMember(At: 10:45, Name: "writeSlot", Receiver: KName(At: 10:40, Name: "queue"))))), Conditions: [
+          KInteger(At: 10:13, Value: 0)])
+        KWhenEntry(At: 11:13, Body: KExpressionStatement(At: 11:18, Expression: KCall(Arguments: [
+          KCall(At: 11:44, Callee: KMember(At: 11:34, Name: "writeSlot", Receiver: KName(At: 11:29, Name: "queue")))], At: 11:28, Callee: KMember(At: 11:23, Name: "post", Receiver: KName(At: 11:18, Name: "queue")))), Conditions: [
+          KInteger(At: 11:13, Value: 1)])
+        KWhenEntry(At: 12:13, Body: KAssignment(At: 12:18, Operator: "=", Target: KName(At: 12:18, Name: "result"), Value: KBinary(At: 12:38, Left: KBinary(At: 12:34, Left: KName(At: 12:27, Name: "result"), Operator: "*", Right: KInteger(At: 12:36, Value: 7)), Operator: "+", Right: KBinary(At: 12:54, Left: KCall(At: 12:51, Callee: KMember(At: 12:46, Name: "take", Receiver: KName(At: 12:41, Name: "queue"))), Operator: "?:", Right: KInteger(At: 12:57, Value: 6)))), Conditions: [
+          KInteger(At: 12:13, Value: 2)])
+        KWhenEntry(At: 13:13, Body: KAssignment(At: 13:21, Operator: "+=", Target: KName(At: 13:21, Name: "result"), Value: KBinary(At: 13:43, Left: KMember(At: 13:36, Name: "shown", Receiver: KName(At: 13:31, Name: "queue")), Operator: "?:", Right: KPrefix(At: 13:46, Operand: KInteger(At: 13:47, Value: 1), Operator: "-"))))], Subject: KBinary(At: 9:38, Left: KBinary(At: 9:24, Left: KName(At: 9:16, Name: "pattern"), Operator: "ushr", Right: KBinary(At: 9:32, Left: KInteger(At: 9:30, Value: 2), Operator: "*", Right: KName(At: 9:34, Name: "i"))), Operator: "and", Right: KInteger(At: 9:42, Value: 3))))]), Range: KBinary(At: 8:17, Left: KInteger(At: 8:15, Value: 0), Operator: "until", Right: KInteger(At: 8:23, Value: 10)), Variable: "i")
+    KReturn(At: 16:5, Value: KName(At: 16:12, Name: "result"))]), Name: "probeQueue", Parameters: [
+    KParameter(At: 5:16, Name: "slots", Type: KTypeRef(At: 5:23, Name: "Int"))
+    KParameter(At: 5:28, Name: "pattern", Type: KTypeRef(At: 5:37, Name: "Int"))], Result: KTypeRef(At: 5:43, Name: "Int"))], Package: "com.hawkynt.mediadroyd.engine.desktop")

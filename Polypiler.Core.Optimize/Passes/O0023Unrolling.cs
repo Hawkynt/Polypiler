@@ -202,7 +202,10 @@ public sealed class O0023Unrolling : IIrPass {
       return new IrBlock([.. body.Statements.Select(statement => IrPassSupport.Map(statement, Expression, inner => Substituted(inner, counter, value)))]);
     }
 
-    /// <summary>A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice.</summary>
+    /// <summary>
+    /// A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice; an
+    /// expression that binds such a variable binds the new one. A variable declared outside the body keeps its name where it is bound.
+    /// </summary>
     private IrBlock Fresh(IrBlock body) {
       var renamed = new Dictionary<IrLocal, IrLocal>();
       foreach (var declare in IrPassSupport.Statements(body).OfType<IrDeclare>())
@@ -219,6 +222,7 @@ public sealed class O0023Unrolling : IIrPass {
       IrExpr Expression(IrExpr expression) => IrShape.Map(expression, node => node switch {
         IrLocalRef reference when renamed.TryGetValue(reference.Local, out var local) => new IrLocalRef(local),
         IrRefLoad through when renamed.TryGetValue(through.Reference, out var local) => new IrRefLoad(local),
+        IrBind bind when renamed.TryGetValue(bind.Local, out var local) => bind with { Local = local },
         _ => null
       });
       return new IrBlock([.. block.Statements.Select(statement => IrPassSupport.Map(statement, Expression, inner => Renamed(inner, renamed)) switch {

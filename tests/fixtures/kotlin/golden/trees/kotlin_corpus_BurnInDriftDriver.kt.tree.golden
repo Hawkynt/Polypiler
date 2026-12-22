@@ -1,0 +1,25 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:48, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(Arguments: [
+      KBinary(At: 6:50, Left: KName(At: 6:43, Name: "height"), Operator: "and", Right: KInteger(At: 6:54, Value: 4095))], At: 6:42, Callee: KMember(At: 6:32, Name: "amplitude", Receiver: KName(At: 6:21, Name: "BurnInDrift"))), Name: "amplitude")
+    KDestructuring(At: 7:5, Initializer: KCall(Arguments: [
+      KBinary(At: 7:51, Left: KCall(At: 7:48, Callee: KMember(At: 7:41, Name: "toLong", Receiver: KName(At: 7:37, Name: "time"))), Operator: "*", Right: KInteger(At: 7:53, Long: true, Value: 1000))
+      KName(At: 7:60, Name: "amplitude")], At: 7:36, Callee: KMember(At: 7:29, Name: "offset", Receiver: KName(At: 7:18, Name: "BurnInDrift"))), Names: [
+      "x"
+      "y"])
+    KVariable(At: 8:5, Initializer: KCall(Arguments: [
+      KCall(At: 8:46, Callee: KMember(At: 8:39, Name: "toLong", Receiver: KName(At: 8:35, Name: "time")))
+      KInteger(At: 8:50, Value: 0)], At: 8:34, Callee: KMember(At: 8:27, Name: "offset", Receiver: KName(At: 8:16, Name: "BurnInDrift"))), Name: "zero")
+    KReturn(At: 9:5, Value: KTemplate(At: 9:12, Parts: [
+      KName(At: 9:12, Name: "amplitude")
+      KString(At: 9:12, Value: "/")
+      KName(At: 9:12, Name: "x")
+      KString(At: 9:12, Value: ",")
+      KName(At: 9:12, Name: "y")
+      KString(At: 9:12, Value: "/")
+      KName(At: 9:12, Name: "zero")
+      KString(At: 9:12, Value: "/")
+      KCall(Arguments: [
+        KName(At: 1:20, Name: "amplitude")], At: 1:19, Callee: KMember(At: 1:12, Name: "period", Receiver: KName(At: 1:1, Name: "BurnInDrift")))]))]), Name: "probeDrift", Parameters: [
+    KParameter(At: 5:16, Name: "time", Type: KTypeRef(At: 5:22, Name: "Int"))
+    KParameter(At: 5:27, Name: "height", Type: KTypeRef(At: 5:35, Name: "Int"))], Result: KTypeRef(At: 5:41, Name: "String"))], Package: "com.hawkynt.mediadroyd.player")

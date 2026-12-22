@@ -1,7 +1,92 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
-<!-- status: planned -->
-> **Status: planned.** Not implemented yet — tracked in [#264](https://github.com/Hawkynt/Polypiler/issues/264). Once implemented it is switched off with `--disable-opt O0030`.
+<!-- status: implemented (prototype) -->
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)). The Python backend's legalization runs it, with Python's integers; a backend passes `i64` to get the 32-bit and 64-bit integers instead. Switched off with `--disable-opt O0030`, off at `--opt none`. Ranges of integer loop counters, and the other backends' pipelines, are still to come.
+
+## What runs today
+
+A conversion of an `f64` expression to an integer, or a comparison of two `f64` expressions, is
+computed with integers when it is an integral tree. Its leaves are integers of at most 32 bits made
+floats, or constants without a fraction. Its nodes are `+`, `-`, `*`, negation, and a remainder whose
+divisor interval excludes 0. Interval arithmetic must keep every value of the tree, partial results
+included, inside `±2^53`. Python computes the tree with its own integers, which need no mask; the IR
+function takes `i64` as well. The remainder of doubles has the sign of the dividend, as the IR's integer
+remainder does. The one thing integers lose is the sign of a zero, and it is never seen: the tree is
+only converted to an integer or compared. The conversion keeps its contract. A saturation whose value
+range always fits the type becomes a wrap; any other saturation stays a float's.
+
+```python
+# before: darkcrypt-iraqi's index j * 16 + col, where j and col are integers
+_ply_f2i_trap(float(j) * 16.0 + float(col), -2147483648, 2147483647)
+# after
+_ply_checked(j * 16 + col, -2147483648, 2147483647)
+```
+
+The tree is left as it is when:
+
+- a range reaches 2^53;
+- a constant has a fraction, or is infinite or NaN;
+- it contains a division;
+- a remainder's divisor may be 0;
+- a leaf is a 64-bit integer, an `f32` or an `f64` variable outside the webs below;
+- it is a leaf alone, unless it is an integer made a float and converted back to a type that holds it
+  (which is the integer itself) or compared with another such leaf;
+- its result stays a float.
+
+### The webs of variables
+
+An `f64` variable that only its declaration and its assignments write, each with an integral tree,
+holds the integers of the interval those values give one another. The intervals are found to a fixed
+point; a variable still growing after 16 rounds, or one with a value that is no integral tree, leaves
+the web and the rest settle again. So does a variable read where no integral tree takes it: every read
+must reach, through `+`, `-`, `*`, a remainder, a negation or a choice, a conversion to an integer, a
+comparison with another integral tree, or the value of a variable of the web. A read as a float would
+gain nothing and cost a conversion; it would also see the sign of a zero, which the integers lose. A
+variable of the web becomes an integer: Python's integer, or with `i64` the `i32` or `i64` holding its
+interval. Each read becomes the integer made a float, each write the integer of its tree, and the trees
+that read it know its interval. A variable stepped, bound, passed by reference, captured by a lambda,
+iterated over, taken the address of or bound anew each iteration stays a float.
+
+```python
+# before: p = (a * 5) % 17, then p = (p + 1) % 17 in a loop, and (int)(p * 2 + 1)
+p: float = _ply_fmod(5.0 * float(a), 17.0)
+# after: p in [-16, 16]
+p: int = _ply_big_rem(5 * a, 17)
+```
+
+### The calls
+
+The integers lose the sign of a zero, which a call may see. `-0.0` comes of a constant `-0.0`, a
+negation of what may be zero, a product of what may be zero with what may be negative, a remainder of
+a dividend that may be negative, and a sum of two negative zeros.
+
+A function returning `f64`, whose `f64` parameters it never writes, gains a copy that takes and returns
+integers when every result is an integral tree. A method qualifies only if it is not virtual and does
+not read its receiver. The calls of the function whose `f64` arguments are integral trees call the
+copy, and the copy's parameters hold the union of those arguments' intervals. A method call on the
+caller's own receiver qualifies too, the receiver being dropped. The function itself stays for every
+other caller, the public signature included. The function is left without a copy when it names itself,
+is referenced or called otherwise than directly, or reads a parameter that may be `-0.0` where the sign
+is seen. A copy whose result may be `-0.0` is called only where the sign is unseen.
+
+```python
+# before: panama's a(i) = a[((i)*13+16) % 17], with JavaScript's numbers
+self.a[_ply_index(_ply_f2i_trap(self.a_index(float(i) + 9.0), -2147483648, 2147483647))]
+# after
+self.a[_ply_index(((_panama_core__a_index_integral(i + 9) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
+
+def _panama_core__a_index_integral(i: int) -> int:
+    return _ply_big_rem(i * 13 + 16, 17)
+```
+
+A call whose argument is the float result of another call is proven on that argument as written, so it
+keeps the float function. panama's `pos = (5 * i) % 17` stays a float: `pos * (pos + 1) / 2` divides
+it, and with `i` an `i32` loop counter that may be negative as far as the types tell, `pos` may be
+`-0.0`.
+
+`IrIntegralFloatsTests` compares the interpreter on the floats and on both integer forms over the
+edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
+5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
 
 ## What it does
 

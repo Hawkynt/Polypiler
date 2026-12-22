@@ -86,7 +86,7 @@ public sealed class SharedStateEmitTests {
       + "public static class S { public static int Hold(int y, bool d) { var h = new Holder(); h.Bytes.Add((byte)y); if (d) h.Year = y; if (d) h.Data = new byte[] { 1 }; "
       + "return h.Bytes.Count + (h.Year ?? 7) + (h.Data == null ? 0 : h.Data.Length); } }");
     var text = RustCrates.ModuleText(files);
-    Assert.That(text, Does.Contain("    bytes: RefCell<Rc<RefCell<Vec<u8>>>>,\n    year: Cell<Option<i32>>,\n    data: RefCell<Option<Vec<u8>>>,"));
+    Assert.That(text, Does.Contain("    pub bytes: RefCell<Rc<RefCell<Vec<u8>>>>,\n    pub year: Cell<Option<i32>>,\n    pub data: RefCell<Option<Vec<u8>>>,"));
     Assert.That(text, Does.Contain("let value = y as u8;\n    h.bytes.borrow().clone().borrow_mut().push(value);"), "the element is made before the exclusive borrow");
     Assert.That(text, Does.Contain("h.year.set(Some(y));"));
     Assert.That(text, Does.Contain("*h.data.borrow_mut() = Some(vec![1]);"));
@@ -183,8 +183,17 @@ public sealed class SharedStateEmitTests {
   }
 
   [Test]
-  public void ArrayOfASharedList_WrittenInPlace_IsRefused()
-    => Assert.That(RustCrates.Check(JavaScript(Tables)).Select(problem => problem.Message), Has.Some.Contain("'an array a shared list holds written in place'"));
+  public void ArrayOfASharedList_WrittenInPlace_IsTheElementOfTheBorrowedList() {
+    Assert.That(RustCrates.Check(JavaScript(Tables)), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScript(Tables))),
+      Does.Contain("let at = ply_list_index(0, self.table.borrow().clone().borrow().len());\n        self.table.borrow().clone().borrow_mut()[at][1] = 5;"));
+  }
+
+  [Test]
+  public void ArrayOfASharedListThatIsNoVariable_WrittenInPlace_IsRefused()
+    => Assert.That(RustCrates.Check(JavaScript(Tables.Replace("this.table[0][1] = 5;", "this.made()[0][1] = 5;", System.StringComparison.Ordinal)
+      .Replace("check(i) {", "made() { return this.table; } check(i) {", System.StringComparison.Ordinal))).Select(problem => problem.Message),
+      Has.Some.Contain("'an array a shared list holds written in place'"));
 
   [Test]
   public void StaticOfEachThread_IsPrintedAndReadBack() {

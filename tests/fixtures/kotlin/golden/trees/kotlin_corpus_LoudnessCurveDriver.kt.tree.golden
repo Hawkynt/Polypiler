@@ -1,0 +1,15 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Expression: KCall(Arguments: [
+    KName(At: 5:61, Name: "db")], At: 5:60, Callee: KMember(At: 5:50, Name: "factorFor", Receiver: KName(At: 5:37, Name: "LoudnessCurve"))), Name: "probeFactor", Parameters: [
+    KParameter(At: 5:17, Name: "db", Type: KTypeRef(At: 5:21, Name: "Float"))], Result: KTypeRef(At: 5:29, Name: "Float"))
+  KFunction(At: 7:1, Expression: KCall(Arguments: [
+    KName(At: 7:75, Name: "sample")
+    KName(At: 7:83, Name: "factor")], At: 7:74, Callee: KMember(At: 7:68, Name: "apply", Receiver: KName(At: 7:55, Name: "LoudnessCurve"))), Name: "probeApply", Parameters: [
+    KParameter(At: 7:16, Name: "sample", Type: KTypeRef(At: 7:24, Name: "Short"))
+    KParameter(At: 7:31, Name: "factor", Type: KTypeRef(At: 7:39, Name: "Float"))], Result: KTypeRef(At: 7:47, Name: "Short"))
+  KFunction(At: 9:1, Expression: KCall(At: 9:136, Callee: KMember(At: 9:130, Name: "toInt", Receiver: KCall(Arguments: [
+    KCall(At: 9:81, Callee: KMember(At: 9:73, Name: "toShort", Receiver: KName(At: 9:67, Name: "sample")))
+    KCall(Arguments: [
+      KCall(At: 9:126, Callee: KMember(At: 9:118, Name: "toFloat", Receiver: KBinary(At: 9:113, Left: KName(At: 9:110, Name: "db"), Operator: "%", Right: KInteger(At: 9:115, Value: 60))))], At: 9:108, Callee: KMember(At: 9:98, Name: "factorFor", Receiver: KName(At: 9:85, Name: "LoudnessCurve")))], At: 9:66, Callee: KMember(At: 9:60, Name: "apply", Receiver: KName(At: 9:47, Name: "LoudnessCurve"))))), Name: "probeApplyDb", Parameters: [
+    KParameter(At: 9:18, Name: "sample", Type: KTypeRef(At: 9:26, Name: "Int"))
+    KParameter(At: 9:31, Name: "db", Type: KTypeRef(At: 9:35, Name: "Int"))], Result: KTypeRef(At: 9:41, Name: "Int"))], Package: "com.hawkynt.mediadroyd.player")

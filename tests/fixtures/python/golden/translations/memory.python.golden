@@ -252,20 +252,20 @@ class UnicodeEncodeError(ValueError):
 
 def index(i: int) -> int:
     a: list[int] = []
-    a = _py_list_of5_list_bigint(1, 2, 3, 4, 5)
+    a = list([1, 2, 3, 4, 5])
     return _py_list_get_list_bigint(a, _ply_checked(i, -9223372036854775808, 9223372036854775807))
 
 
 def store(i: int, v: int) -> int:
     a: list[int] = []
-    a = _py_list_of3_list_bigint(10, 20, 30)
+    a = list([10, 20, 30])
     _py_list_set_list_bigint(a, _ply_checked(i, -9223372036854775808, 9223372036854775807), v)
     return _py_list_get_list_bigint(a, 0) * 100 + _py_list_get_list_bigint(a, 1) * 10 + _py_list_get_list_bigint(a, 2)
 
 
 def augmented_store(i: int) -> int:
     a: list[int] = []
-    a = _py_list_of3_list_bigint(1, 2, 3)
+    a = list([1, 2, 3])
     _py_list_set_list_bigint(a, _ply_checked(i, -9223372036854775808, 9223372036854775807), _py_list_get_list_bigint(a, _ply_checked(i, -9223372036854775808, 9223372036854775807)) + 10)
     _py_list_set_list_bigint(a, -1, _py_list_get_list_bigint(a, -1) * 2)
     return _py_list_get_list_bigint(a, 0) + _py_list_get_list_bigint(a, 1) + _py_list_get_list_bigint(a, 2)
@@ -275,7 +275,7 @@ def slice_sum(start: int, stop: int, step: int) -> int:
     a: list[int] = []
     total: int = 0
     x: int = 0
-    a = _py_list_of5_list_bigint(1, 2, 3, 4, 5)
+    a = list([1, 2, 3, 4, 5])
     total = 0
     held: list[int] = _py_slice_list_bigint(a, True, _ply_checked(start, -9223372036854775808, 9223372036854775807), True, _ply_checked(stop, -9223372036854775808, 9223372036854775807), True, _ply_checked(step, -9223372036854775808, 9223372036854775807))
     i: int = 0
@@ -288,17 +288,17 @@ def slice_sum(start: int, stop: int, step: int) -> int:
 
 def slice_open(n: int) -> int:
     a: list[int] = []
-    a = _py_list_of5_list_bigint(1, 2, 3, 4, 5)
+    a = list([1, 2, 3, 4, 5])
     return len(_py_slice_list_bigint(a, True, _ply_checked(n, -9223372036854775808, 9223372036854775807), False, 0, False, 0)) * 100 + len(_py_slice_list_bigint(a, False, 0, True, _ply_checked(n, -9223372036854775808, 9223372036854775807), False, 0)) * 10 + len(_py_slice_list_bigint(_py_slice_list_bigint(a, False, 0, False, 0, True, -1), False, 0, True, _ply_checked(n, -9223372036854775808, 9223372036854775807), False, 0))
 
 
 def repeat(n: int) -> int:
-    return len(_py_repeat_list_bigint(_py_list_of1_list_bigint(7), _ply_checked(n, -9223372036854775808, 9223372036854775807))) + len(_py_repeat_list_bigint_count_first(_ply_checked(n, -9223372036854775808, 9223372036854775807), _py_list_of1_list_bigint(0)))
+    return len(_py_repeat_list_bigint(list([7]), _ply_checked(n, -9223372036854775808, 9223372036854775807))) + len(_py_repeat_list_bigint_count_first(_ply_checked(n, -9223372036854775808, 9223372036854775807), list([0])))
 
 
 def aliased_rows(alias: bool) -> int:
     m: list[list[int]] = []
-    m = _py_repeat_list_list_bigint(_py_list_of1_list_list_bigint(_py_repeat_list_bigint(_py_list_of1_list_bigint(0), 2)), 2) if alias else _aliased_rows_to_list_bound(_py_once_seq_bigint(_py_range(0, 2, 1)))
+    m = _py_repeat_list_list_bigint(_py_list_of1_list_list_bigint(_py_repeat_list_bigint(list([0]), 2)), 2) if alias else _aliased_rows_to_list_bound(_py_once_seq_bigint(_py_range(0, 2, 1)))
     _py_list_set_list_bigint(_py_list_get_list_list_bigint(m, 0), 0, 1)
     return _py_list_get_list_bigint(_py_list_get_list_list_bigint(m, 1), 0)
 
@@ -320,7 +320,7 @@ def append_pop(n: int) -> int:
 
 def pop_empty(n: int) -> int:
     a: list[int] = []
-    a = _py_list_of1_list_bigint(n)
+    a = list([n])
     _py_pop_list_bigint(a)
     return _py_pop_list_bigint(a)
 
@@ -328,7 +328,7 @@ def pop_empty(n: int) -> int:
 def extend_self(n: int) -> int:
     a: list[int] = []
     __: int = 0
-    a = _py_list_of2_list_bigint(1, 2)
+    a = list([1, 2])
     __ = 0
     while __ < n:
         _py_extend_list_bigint(a, a)
@@ -341,8 +341,8 @@ def concat_copy(n: int) -> int:
     b: list[int] = []
     c: list[int] = []
     d: list[int] = []
-    a = _py_list_of3_list_bigint(1, 2, 3)
-    b = _py_list_concat_list_bigint(a, _py_list_of1_list_bigint(n))
+    a = list([1, 2, 3])
+    b = _py_list_concat_list_bigint(a, list([n]))
     c = _py_list_copy_list_bigint(a)
     d = _py_slice_list_bigint(a, False, 0, False, 0, False, 0)
     c.append(9)
@@ -351,18 +351,18 @@ def concat_copy(n: int) -> int:
 
 
 def contains(x: int) -> bool:
-    return _py_contains_list_bigint(x, _py_list_of5_list_bigint(3, 1, 4, 1, 5)) and not _py_contains_list_bigint(x, _py_list_of2_list_bigint(9, 2))
+    return _py_contains_list_bigint(x, list([3, 1, 4, 1, 5])) and not _py_contains_list_bigint(x, list([9, 2]))
 
 
 def list_equal(a: int, b: int) -> bool:
-    return _py_list_equal_list_bigint(_py_list_of2_list_bigint(a, b), _py_list_of2_list_bigint(1, 2)) or _py_list_equal_list_list_bigint(_py_list_of2_list_list_bigint(_py_list_of1_list_bigint(a), _py_list_of1_list_bigint(b)), _py_list_of2_list_list_bigint(_py_list_of1_list_bigint(b), _py_list_of1_list_bigint(a)))
+    return _py_list_equal_list_bigint(list([a, b]), list([1, 2])) or _py_list_equal_list_list_bigint(_py_list_of2_list_list_bigint(list([a]), list([b])), _py_list_of2_list_list_bigint(list([b]), list([a])))
 
 
 def iterate_growing(n: int) -> int:
     a: list[int] = []
     count: int = 0
     x: int = 0
-    a = _py_list_of1_list_bigint(1)
+    a = list([1])
     count = 0
     i: int = 0
     while i < len(a):
@@ -379,7 +379,7 @@ def enumerated(start: int) -> int:
     i: int = 0
     x: int = 0
     total = 0
-    held: list[int] = _py_list_of3_list_bigint(5, 6, 7)
+    held: list[int] = list([5, 6, 7])
     i1: int = 0
     while i1 < len(held):
         i = start + i1
@@ -394,8 +394,8 @@ def zipped(n: int) -> int:
     x: int = 0
     y: int = 0
     total = 0
-    held: list[int] = _py_list_of4_list_bigint(1, 2, 3, 4)
-    held1: list[int] = _py_list_of3_list_bigint(10, 20, n)
+    held: list[int] = list([1, 2, 3, 4])
+    held1: list[int] = list([10, 20, n])
     i: int = 0
     while i < len(held) and i < len(held1):
         held2: int = _ply_list_get(held, i)
@@ -411,7 +411,7 @@ def reversed_loop(n: int) -> int:
     a: list[int] = []
     total: int = 0
     x: int = 0
-    a = _py_list_of4_list_bigint(1, 2, 3, 4)
+    a = list([1, 2, 3, 4])
     total = 0
     i: int = (((len(a) - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     while i >= 0 and i < len(a):
@@ -427,7 +427,7 @@ def sorted_values(reverse: bool) -> int:
     total: int = 0
     x: int = 0
     total = 0
-    held: list[int] = _py_sorted_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of5_list_bigint(3, 1, 2, 5, 4)), reverse)
+    held: list[int] = _py_sorted_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(list([3, 1, 2, 5, 4])), reverse)
     i: int = 0
     while i < len(held):
         x = _ply_list_get(held, i)
@@ -439,7 +439,7 @@ def sorted_values(reverse: bool) -> int:
 def sorted_by_key(n: int) -> int:
     x: int = 0
     total: int = 0
-    held: list[int] = _py_sorted_bigint_by_bigint_seq_bigint__single_pass_bound(_py_list_iterator_list_bigint(_py_list_of4_list_bigint(n, -5, 3, -2)), False)
+    held: list[int] = _py_sorted_bigint_by_bigint_seq_bigint__single_pass_bound(_py_list_iterator_list_bigint(list([n, -5, 3, -2])), False)
     i: int = 0
     while i < len(held):
         x = _ply_list_get(held, i)
@@ -450,7 +450,7 @@ def sorted_by_key(n: int) -> int:
 
 def folds(n: int) -> int:
     a: list[int] = []
-    a = _py_list_of4_list_bigint(n, 3, -1, 8)
+    a = list([n, 3, -1, 8])
     return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(a), 0) * 1000 + _py_max_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(a)) * 100 + _py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(a)) * 10 + (1 if _folds_any_where_bound(_py_list_iterator_list_bigint(a)) else 0) + (1 if _folds_all_bound(_py_list_iterator_list_bigint(a)) else 0)
 
 
@@ -467,11 +467,11 @@ def min_empty(n: int) -> int:
 
 
 def max_args(a: int, b: int) -> int:
-    return _py_max_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(a, b, 3))) - _py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of2_list_bigint(a, b)))
+    return _py_max_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(list([a, b, 3]))) - _py_min_bigint_seq_bigint__single_pass(_py_list_iterator_list_bigint(list([a, b])))
 
 
 def sum_start(n: int) -> int:
-    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, 2, 3)), n) + _py_sum_seq_bigint__single_pass(_sum_start_select(_py_once_seq_bigint(_py_range(0, n, 1)), lambda x: x * x), 0)
+    return _py_sum_seq_bigint__single_pass(_py_list_iterator_list_bigint(list([1, 2, 3])), n) + _py_sum_seq_bigint__single_pass(_sum_start_select(_py_once_seq_bigint(_py_range(0, n, 1)), lambda x: x * x), 0)
 
 
 def comprehension(n: int) -> int:
@@ -500,7 +500,7 @@ def nested_comprehension(n: int) -> int:
 
 
 def generator_any(n: int) -> bool:
-    return _generator_any_any_where_bound(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, 5, 9)), n) and _generator_any_all_bound(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, 5, 9)))
+    return _generator_any_any_where_bound(_py_list_iterator_list_bigint(list([1, 5, 9])), n) and _generator_any_all_bound(_py_list_iterator_list_bigint(list([1, 5, 9])))
 
 
 def list_of(n: int) -> int:
@@ -532,7 +532,7 @@ def bytearray_store(v: int) -> int:
 
 def bytes_of_list(v: int) -> int:
     b: list[int] = None
-    b = _py_bytes_of_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_list_of3_list_bigint(1, v, 3)))
+    b = _py_bytes_of_seq_bigint__single_pass(_py_list_iterator_list_bigint(list([1, v, 3])))
     return _py_bytes_get(b, 1) + len(b)
 
 
@@ -553,7 +553,7 @@ def from_bytes(little: bool) -> int:
 
 def from_bytes_signed(n: int) -> int:
     b: list[int] = None
-    b = _py_bytes_of_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_repeat_list_bigint(_py_list_of1_list_bigint(255), _ply_checked(n, -9223372036854775808, 9223372036854775807))))
+    b = _py_bytes_of_seq_bigint__single_pass(_py_list_iterator_list_bigint(_py_repeat_list_bigint(list([255]), _ply_checked(n, -9223372036854775808, 9223372036854775807))))
     return _py_from_bytes_big_signed(b) + _py_from_bytes_little(_py_slice_u8(b, False, 0, True, 1, False, 0))
 
 
@@ -641,7 +641,7 @@ def tuples(a: int, b: int) -> int:
     y = unpacked.item1
     value: Tuple3 = Tuple3(3)
     u = Tuple1(t.item0, t.item1, value.item0)
-    return x * 100 + y * 10 + u.item2 + (((((((u.item2 * 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + (1 if _py_tuple_equal_tuple2(t, Tuple2(_ply_checked(a, -9223372036854775808, 9223372036854775807), _ply_checked(b, -9223372036854775808, 9223372036854775807))) else 0)
+    return x * 100 + y * 10 + u.item2 + ((((u.item2 * 0) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) + (1 if _py_tuple_equal_tuple2(t, Tuple2(_ply_checked(a, -9223372036854775808, 9223372036854775807), _ply_checked(b, -9223372036854775808, 9223372036854775807))) else 0)
 
 
 def swap_return(a: int, b: int) -> int:
@@ -709,30 +709,12 @@ def float_list(x: float) -> float:
     return _py_max_f64_seq_f64__single_pass(_py_list_iterator_list_f64(a)) - _py_min_f64_seq_f64__single_pass(_py_list_iterator_list_f64(a)) + _py_list_get_list_f64(a, 0)
 
 
-def _py_list_of5_list_bigint(v0: int, v1: int, v2: int, v3: int, v4: int) -> list[int]:
-    list_: list[int] = []
-    list_.append(v0)
-    list_.append(v1)
-    list_.append(v2)
-    list_.append(v3)
-    list_.append(v4)
-    return list_
-
-
 def _py_list_get_list_bigint(list_: list[int], index_2: int) -> int:
     if index_2 < 0:
         index_2 = (((index_2 + len(list_)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     if index_2 < 0 or index_2 >= len(list_):
         raise IndexError("list index out of range")
     return _ply_list_get(list_, ((index_2 & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
-
-
-def _py_list_of3_list_bigint(v0: int, v1: int, v2: int) -> list[int]:
-    list_: list[int] = []
-    list_.append(v0)
-    list_.append(v1)
-    list_.append(v2)
-    return list_
 
 
 def _py_list_set_list_bigint(list_: list[int], index_2: int, value: int) -> None:
@@ -776,7 +758,7 @@ def _py_slice_list_bigint(
             stop = -1 if step < 0 else 0
     if stop >= length:
         stop = (((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if step < 0 else length
-    count: int = ((((_ply_sdiv(((((((start - stop) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv(((((((stop - start) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
+    count: int = ((((_ply_sdiv((((start - stop - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv((((stop - start - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
     k: int = 0
     at = start
     result: list[int] = []
@@ -785,12 +767,6 @@ def _py_slice_list_bigint(
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
         at = (((at + step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
-
-
-def _py_list_of1_list_bigint(v0: int) -> list[int]:
-    list_: list[int] = []
-    list_.append(v0)
-    return list_
 
 
 def _py_repeat_list_bigint(sequence: list[int], times: int) -> list[int]:
@@ -888,13 +864,6 @@ def _py_pop_list_bigint(list_: list[int]) -> int:
     return last
 
 
-def _py_list_of2_list_bigint(v0: int, v1: int) -> list[int]:
-    list_: list[int] = []
-    list_.append(v0)
-    list_.append(v1)
-    return list_
-
-
 def _py_extend_list_bigint(list_: list[int], other: list[int]) -> None:
     n: int = len(other)
     i: int = 0
@@ -967,15 +936,6 @@ def _py_list_equal_list_list_bigint(a: list[list[int]], b: list[list[int]]) -> b
             return False
         i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return len(a) == len(b)
-
-
-def _py_list_of4_list_bigint(v0: int, v1: int, v2: int, v3: int) -> list[int]:
-    list_: list[int] = []
-    list_.append(v0)
-    list_.append(v1)
-    list_.append(v2)
-    list_.append(v3)
-    return list_
 
 
 def _py_list_iterator_list_bigint(list_: list[int]) -> Iterable[int]:
@@ -1135,7 +1095,7 @@ def _py_slice_u8(
             stop = -1 if step < 0 else 0
     if stop >= length:
         stop = (((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if step < 0 else length
-    count: int = ((((_ply_sdiv(((((((start - stop) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv(((((((stop - start) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
+    count: int = ((((_ply_sdiv((((start - stop - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv((((stop - start - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
     k: int = 0
     at = start
     result: list[int] = [0] * _ply_length(((count & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
@@ -1231,12 +1191,12 @@ def _py_repeat_u8(sequence: list[int], times: int) -> list[int]:
         raise OverflowError("repeated sequence is too long")
     k: int = 0
     i: int = 0
-    result: list[int] = [0] * _ply_length(((((((times * length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+    result: list[int] = [0] * _ply_length((((times * length) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
     while k < times:
         i = 0
         while i < ((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000:
             _t1 = result
-            _t2 = (((((((((k * length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + i) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+            _t2 = (((k * length + i) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
             _t1[_ply_index(_t2)] = sequence[_ply_index(i)]
             i = (((i + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
@@ -1248,16 +1208,16 @@ def _py_from_bytes_little(bytes_: list[int]) -> int:
     negative: bool = False
     extension: int = 255 if negative else 0
     k: int = 0
-    while (((n - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 > 8 and bytes_[_ply_index(((((((n - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] == extension:
+    while (((n - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 > 8 and bytes_[_ply_index((((n - 1 - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] == extension:
         k = (((k + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     if (((n - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 > 8:
         raise OverflowError("int too large to convert")
     value: int = 0
     for j in range(k, n):
-        value = ((value << 8) & 0xFFFF_FFFF_FFFF_FFFF) | bytes_[_ply_index(((((((n - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 - j) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
+        value = ((value << 8) & 0xFFFF_FFFF_FFFF_FFFF) | bytes_[_ply_index((((n - 1 - j) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
     remaining: int = (((n - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     if negative and remaining < 8:
-        value = value | ((18446744073709551615 << (((((remaining * 8) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF)
+        value = value | ((18446744073709551615 << ((remaining * 8) & 63)) & 0xFFFF_FFFF_FFFF_FFFF)
     if remaining == 8 and (value >> 63 == 1) != negative:
         raise OverflowError("int too large to convert")
     return ((value & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
@@ -1277,7 +1237,7 @@ def _py_from_bytes_big(bytes_: list[int]) -> int:
         value = ((value << 8) & 0xFFFF_FFFF_FFFF_FFFF) | bytes_[_ply_index(j)]
     remaining: int = (((n - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     if negative and remaining < 8:
-        value = value | ((18446744073709551615 << (((((remaining * 8) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF)
+        value = value | ((18446744073709551615 << ((remaining * 8) & 63)) & 0xFFFF_FFFF_FFFF_FFFF)
     if remaining == 8 and (value >> 63 == 1) != negative:
         raise OverflowError("int too large to convert")
     return ((value & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
@@ -1297,7 +1257,7 @@ def _py_from_bytes_big_signed(bytes_: list[int]) -> int:
         value = ((value << 8) & 0xFFFF_FFFF_FFFF_FFFF) | bytes_[_ply_index(j)]
     remaining: int = (((n - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     if negative and remaining < 8:
-        value = value | ((18446744073709551615 << (((((remaining * 8) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF)
+        value = value | ((18446744073709551615 << ((remaining * 8) & 63)) & 0xFFFF_FFFF_FFFF_FFFF)
     if remaining == 8 and (value >> 63 == 1) != negative:
         raise OverflowError("int too large to convert")
     return ((value & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
@@ -1312,13 +1272,13 @@ def _py_to_bytes_little_signed(value: int, length: int) -> list[int]:
         if value != 0:
             raise OverflowError("int too big to convert")
     if length > 0 and length < 8:
-        if value < (((0 - ((((1 << (((((((((((length * 8) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 or value >= (((1 << (((((((((((length * 8) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000:
+        if value < (((0 - (1 << ((length * 8 - 1) & 63))) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 or value >= (((1 << ((length * 8 - 1) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000:
             raise OverflowError("int too big to convert")
     result: list[int] = [0] * _ply_length(((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
     k: int = 0
     octet: int = 0
     while k < length:
-        octet = (value >> ((((((((k * 8) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 255 if k < 8 else 255 if value < 0 else 0
+        octet = (value >> ((k * 8) & 63)) & 255 if k < 8 else 255 if value < 0 else 0
         result[_ply_index(((k & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] = octet & 0xFF
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
@@ -1335,14 +1295,14 @@ def _py_to_bytes_big(value: int, length: int) -> list[int]:
         if value != 0:
             raise OverflowError("int too big to convert")
     if length > 0 and length < 8:
-        if value >= (((1 << ((((((((length * 8) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000:
+        if value >= (((1 << ((length * 8) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000:
             raise OverflowError("int too big to convert")
     result: list[int] = [0] * _ply_length(((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
     k: int = 0
     octet: int = 0
     while k < length:
-        octet = (value >> ((((((((k * 8) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 255 if k < 8 else 255 if value < 0 else 0
-        result[_ply_index((((((((((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - k) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] = octet & 0xFF
+        octet = (value >> ((k * 8) & 63)) & 255 if k < 8 else 255 if value < 0 else 0
+        result[_ply_index((((length - 1 - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] = octet & 0xFF
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
 
@@ -1366,7 +1326,7 @@ def _py_unpack_little_hsbi(buffer: list[int]) -> Tuple1:
     offset: int = 0
     if length != 7:
         raise struct.error("unpack requires a buffer of 7 bytes")
-    return Tuple1(int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "little"), ((buffer[_ply_index(((((((offset + 2) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] & 0xFF) ^ 0x80) - 0x80, int.from_bytes(_ply_bytes(buffer, ((((((offset + 3) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4), "little"))
+    return Tuple1(int.from_bytes(_ply_bytes(buffer, (((offset + 0) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "little"), ((buffer[_ply_index((((offset + 2) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] & 0xFF) ^ 0x80) - 0x80, int.from_bytes(_ply_bytes(buffer, (((offset + 3) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4), "little"))
 
 
 def _py_pack_big_shq(v0: int, v1: int) -> list[int]:
@@ -1385,10 +1345,10 @@ def _py_unpack_big_shq(buffer: list[int]) -> Tuple2:
     offset: int = 0
     if length != 10:
         raise struct.error("unpack requires a buffer of 10 bytes")
-    q1: int = int.from_bytes(_ply_bytes(buffer, ((((((offset + 2) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8), "big")
+    q1: int = int.from_bytes(_ply_bytes(buffer, (((offset + 2) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8), "big")
     if q1 > 9223372036854775807:
         raise OverflowError("int too large")
-    return Tuple2(int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "big", signed=True), ((q1 & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000)
+    return Tuple2(int.from_bytes(_ply_bytes(buffer, (((offset + 0) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "big", signed=True), ((q1 & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000)
 
 
 def _py_unpack_from_big_q(buffer: list[int], offset: int) -> Tuple3:
@@ -1399,7 +1359,7 @@ def _py_unpack_from_big_q(buffer: list[int], offset: int) -> Tuple3:
         raise struct.error("offset out of range for the buffer")
     if (((length - offset) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 < 8:
         raise struct.error("unpack_from requires a buffer of at least 8 bytes")
-    q0: int = int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8), "big")
+    q0: int = int.from_bytes(_ply_bytes(buffer, (((offset + 0) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8), "big")
     if q0 > 9223372036854775807:
         raise OverflowError("int too large")
     return Tuple3(((q0 & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000)
@@ -1422,7 +1382,7 @@ def _py_unpack_from_little_h(buffer: list[int], offset: int) -> Tuple3:
         raise struct.error("offset out of range for the buffer")
     if (((length - offset) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 < 2:
         raise struct.error("unpack_from requires a buffer of at least 2 bytes")
-    return Tuple3(int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "little"))
+    return Tuple3(int.from_bytes(_ply_bytes(buffer, (((offset + 0) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 2), "little"))
 
 
 def _py_pack_little_sfsdt(v0: float, v1: float, v2: bool) -> list[int]:
@@ -1441,7 +1401,7 @@ def _py_unpack_little_sfsdt(buffer: list[int]) -> Tuple4:
     offset: int = 0
     if length != 13:
         raise struct.error("unpack requires a buffer of 13 bytes")
-    return Tuple4(struct.unpack("<f", _ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4))[0], struct.unpack("<d", _ply_bytes(buffer, ((((((offset + 4) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8))[0], buffer[_ply_index(((((((offset + 12) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] != 0)
+    return Tuple4(struct.unpack("<f", _ply_bytes(buffer, (((offset + 0) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4))[0], struct.unpack("<d", _ply_bytes(buffer, (((offset + 4) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 8))[0], buffer[_ply_index((((offset + 12) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] != 0)
 
 
 def _py_unpack_little_i(buffer: list[int]) -> Tuple3:
@@ -1449,7 +1409,7 @@ def _py_unpack_little_i(buffer: list[int]) -> Tuple3:
     offset: int = 0
     if length != 4:
         raise struct.error("unpack requires a buffer of 4 bytes")
-    return Tuple3(int.from_bytes(_ply_bytes(buffer, ((((((offset + 0) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4), "little"))
+    return Tuple3(int.from_bytes(_ply_bytes(buffer, (((offset + 0) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000, 4), "little"))
 
 
 def _py_pack_little_b(v0: int) -> list[int]:
@@ -1511,7 +1471,7 @@ def _py_slice_str(
     if not has_stop:
         stop = -9223372036854775808 if step < 0 else 9223372036854775807
     length: int = _py_str_length(sequence)
-    offsets: list[int] = [0] * _ply_length((((((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+    offsets: list[int] = [0] * _ply_length((((length + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
     i: int = 0
     at: int = 0
     while i < ((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000:
@@ -1531,12 +1491,12 @@ def _py_slice_str(
             stop = -1 if step < 0 else 0
     if stop >= length:
         stop = (((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if step < 0 else length
-    count: int = ((((_ply_sdiv(((((((start - stop) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv(((((((stop - start) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
+    count: int = ((((_ply_sdiv((((start - stop - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv((((stop - start - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
     k: int = 0
     at = start
     result: str = ""
     while k < count:
-        result = result + _ply_substring(sequence, offsets[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)], (((offsets[_ply_index((((((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] - offsets[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+        result = result + _ply_substring(sequence, offsets[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)], (((offsets[_ply_index((((at + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] - offsets[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
         at = (((at + step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
@@ -1608,7 +1568,7 @@ def _py_chr(point: int) -> str:
     if point < 65536:
         return chr(point & 0xFFFF)
     offset: int = (((point - 65536) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
-    return chr(((((55296 + (offset >> 10)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFF) + chr(((((56320 + (offset & 1023)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) & 0xFFFF)
+    return chr((55296 + (offset >> 10)) & 0xFFFF) + chr((56320 + (offset & 1023)) & 0xFFFF)
 
 
 def _py_str_contains(needle: str, haystack: str) -> bool:
@@ -1774,7 +1734,7 @@ def _aliased_rows_to_list_bound(source: Iterable[int]) -> list[list[int]]:
     _cursor = source
     try:
         for x in _cursor:
-            aliased_rows_lambda: list[int] = _py_repeat_list_bigint(_py_list_of1_list_bigint(0), 2)
+            aliased_rows_lambda: list[int] = _py_repeat_list_bigint(list([0]), 2)
             list_.append(aliased_rows_lambda)
     finally:
         _cursor.close()
@@ -1913,7 +1873,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "f39c5c34323f49e933df6b64b676a8aa476118d5556f9591da763970038fc44b",
+      "sha256": "c7476ee6b4aa66fdf16aa2ba37e93ab76892b27ff42044a0abc9e8ba066beb4b",
       "role": "source"
     }
   ],
@@ -2353,15 +2313,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "fallbackRung": "native"
     },
     {
-      "name": "PyListOf5_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
       "name": "PyListGet_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf3_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -2370,10 +2322,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
     },
     {
       "name": "PySlice_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf1_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -2409,10 +2357,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "fallbackRung": "native"
     },
     {
-      "name": "PyListOf2_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
       "name": "PyExtend_list_bigint",
       "fallbackRung": "native"
     },
@@ -2438,10 +2382,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
     },
     {
       "name": "PyListEqual_list_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf4_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -2990,9 +2930,9 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 589,
+    "places": 564,
     "levels": {
-      "exact": 571,
+      "exact": 546,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -3000,7 +2940,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "variant": 0
     },
     "certainty": {
-      "proven": 589,
+      "proven": 564,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -4219,28 +4159,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "variants": []
     },
     {
-      "name": "PyListOf5_list_bigint",
-      "counts": {
-        "places": 7,
-        "levels": {
-          "exact": 7,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 7,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -4254,28 +4172,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -4320,28 +4216,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
         },
         "certainty": {
           "proven": 13,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf1_list_bigint",
-      "counts": {
-        "places": 3,
-        "levels": {
-          "exact": 3,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -4527,28 +4401,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "variants": []
     },
     {
-      "name": "PyListOf2_list_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyExtend_list_bigint",
       "counts": {
         "places": 4,
@@ -4694,28 +4546,6 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
         },
         "certainty": {
           "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf4_list_bigint",
-      "counts": {
-        "places": 6,
-        "levels": {
-          "exact": 6,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 6,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

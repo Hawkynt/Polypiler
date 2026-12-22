@@ -97,14 +97,27 @@ public static class RegexOperations {
   /// <param name="flags">The flags.</param>
   /// <returns>The .NET pattern.</returns>
   /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
-  public static string ToDotNet(string pattern, string flags) => Write(Parse(pattern, flags), false);
+  public static string ToDotNet(string pattern, string flags) => Write(Parse(pattern, flags), Dialect.DotNet);
 
   /// <summary>The pattern in the syntax of Python's <c>re</c> module that matches on UTF-16 code-unit strings exactly what the ECMAScript pattern matches.</summary>
   /// <param name="pattern">The pattern, as ECMAScript writes it between the slashes.</param>
   /// <param name="flags">The flags.</param>
   /// <returns>The Python <c>re</c> pattern.</returns>
   /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
-  public static string ToPython(string pattern, string flags) => Write(Parse(pattern, flags), true);
+  public static string ToPython(string pattern, string flags) => Write(Parse(pattern, flags), Dialect.Python);
+
+  /// <summary>
+  /// The pattern in Perl's syntax that matches exactly what ECMAScript matches on the same string of
+  /// UTF-16 code units, each a character of the Perl string: every set written out as code units
+  /// <c>\x{HHHH}</c>, the end <c>\z</c>.
+  /// </summary>
+  /// <param name="pattern">The pattern.</param>
+  /// <param name="flags">The flags.</param>
+  /// <returns>The Perl pattern, for <c>qr/.../</c> without modifiers.</returns>
+  /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
+  public static string ToPerl(string pattern, string flags) => Write(Parse(pattern, flags), Dialect.Perl);
+
+  private enum Dialect { DotNet, Python, Perl }
 
   /// <summary>A compiled Thompson NFA bytecode program for a regular expression in the subset: instructions and inclusive UTF-16 code-unit ranges.</summary>
   /// <param name="Instructions">Opcodes: 0 Match, 1 Start (<c>^</c>), 2 End (<c>$</c>), 3 Class (<c>First..Second</c> into <paramref name="Ranges"/>), 4 Jump (<c>First</c>), 5 Split (<c>First</c>, <c>Second</c>).</param>
@@ -123,6 +136,33 @@ public static class RegexOperations {
   /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
   public static RegexProgram? ToProgram(string pattern, string flags, int maxInstructions = 4096)
     => new ProgramCompiler(maxInstructions).Compile(Parse(pattern, flags));
+
+  /// <summary>
+  /// The code units a pattern matches when every match is one of them or a run of them (#2473): a
+  /// class or a character, alone, in a group, or under a quantifier that takes exactly one unit
+  /// (<c>{1}</c>, a lazy <c>+?</c>) or as many as follow (a greedy <c>+</c>, <c>{1,}</c>). A replacement
+  /// over such a pattern is a walk over the code units, which every backend writes without a regular
+  /// expression engine.
+  /// </summary>
+  /// <param name="pattern">The pattern, as ECMAScript writes it between the slashes.</param>
+  /// <param name="flags">The flags, without <c>g</c>.</param>
+  /// <returns>The sorted ranges of the units and whether a run of them is one match; <see langword="null"/> for any other pattern.</returns>
+  /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
+  public static (IReadOnlyList<(char First, char Last)> Ranges, bool Run)? UnitClass(string pattern, string flags) {
+    static Node Bare(Node node) {
+      while (node is SequenceNode { Items.Count: 1 } or GroupNode)
+        node = node is SequenceNode sequence ? sequence.Items[0] : ((GroupNode)node).Inner;
+      return node;
+    }
+
+    return Bare(Parse(pattern, flags)) switch {
+      CharsetNode charset => (charset.Units.Ranges, false),
+      QuantifiedNode { Min: 1 } quantified when Bare(quantified.Inner) is CharsetNode charset
+        && (quantified.Max == 1 || quantified.Raw.EndsWith('?')) => (charset.Units.Ranges, false),
+      QuantifiedNode { Min: 1, Max: null } quantified when Bare(quantified.Inner) is CharsetNode charset => (charset.Units.Ranges, true),
+      _ => null
+    };
+  }
 
   private static Node Parse(string pattern, string flags) {
     var ignoreCase = false;
@@ -217,16 +257,16 @@ public static class RegexOperations {
   private sealed record GroupNode(Node Inner, bool Capturing) : Node;
   private sealed record QuantifiedNode(Node Inner, string Raw, int Min, int? Max) : Node;
 
-  /// <summary>Writes a parsed regular expression in .NET's or Python's <c>re</c> syntax.</summary>
-  private static string Write(Node root, bool python) {
+  /// <summary>Writes a parsed regular expression in .NET's, Python's <c>re</c> or Perl's syntax.</summary>
+  private static string Write(Node root, Dialect dialect) {
     var written = new StringBuilder();
     void Emit(Node node) {
       switch (node) {
         case AnchorNode anchor:
-          written.Append(anchor.IsEnd ? (python ? @"\Z" : @"\z") : "^");
+          written.Append(anchor.IsEnd ? (dialect == Dialect.Python ? @"\Z" : @"\z") : "^");
           break;
         case CharsetNode charset:
-          WriteUnits(charset.Units, written, python);
+          WriteUnits(charset.Units, written, dialect);
           break;
         case SequenceNode sequence:
           foreach (var item in sequence.Items)
@@ -257,10 +297,13 @@ public static class RegexOperations {
   }
 
   /// <summary>A set as a character class, escaping every character that is not an ASCII letter, digit or underscore.</summary>
-  private static void WriteUnits(Units units, StringBuilder written, bool python) {
+  private static void WriteUnits(Units units, StringBuilder written, Dialect dialect) {
     string Unit(char unit) => char.IsAsciiLetterOrDigit(unit) || unit == '_' ? unit.ToString()
-      : python ? (unit <= 0x7F ? $"\\x{(int)unit:X2}" : unit.ToString())
-      : $"\\u{(int)unit:X4}";
+      : dialect switch {
+        Dialect.Python => unit <= 0x7F ? $"\\x{(int)unit:X2}" : unit.ToString(),
+        Dialect.Perl => $"\\x{{{(int)unit:X4}}}",
+        _ => $"\\u{(int)unit:X4}"
+      };
     if (units.Ranges is [var (single, end)] && single == end) {
       written.Append(Unit(single));
       return;
@@ -268,7 +311,7 @@ public static class RegexOperations {
 
     if (units.Ranges.Count == 0) {
       // A class that matches nothing; neither .NET nor Python has an empty class.
-      written.Append(python ? "(?!)" : @"[^\u0000-\uFFFF]");
+      written.Append(dialect == Dialect.DotNet ? @"[^\u0000-\uFFFF]" : "(?!)");
       return;
     }
 

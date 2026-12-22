@@ -230,6 +230,15 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY1200](PLY1200.md) | error | 4 (InvalidSource) | `PowerBASIC syntax error: <detail>` | #2348 |
+| [PLY1201](PLY1201.md) | error | 3 (UnsupportedConstruct) | `PowerBASIC construct '<construct>' is not supported` | #2348 |
+| [PLY1202](PLY1202.md) | error | 4 (InvalidSource) | `unresolved PowerBASIC symbol: <detail>` | #2348 |
+| [PLY1203](PLY1203.md) | error | 4 (InvalidSource) | `the $INCLUDE file '<file>' is not found` | #2348 |
+| [PLY1250](PLY1250.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1251](PLY1251.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1255](PLY1255.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1265](PLY1265.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| ~~[PLY1267](PLY1267.md)~~ (retired) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
 | [PLY1291](PLY1291.md) | error | 6 (TargetBuildFailure) | `PB-Compiler rejected the input: <file>(<line>,<column>): <message>` | #248 |
 | [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
@@ -311,6 +320,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1620](PLY1620.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #423 |
 | [PLY1630](PLY1630.md) | error | 3 (UnsupportedConstruct) | `<the function or name and why>` | #422 |
 | [PLY1640](PLY1640.md) | error | 3 (UnsupportedConstruct) | `<the class, interface, object or nullable type>` | #425 |
+| [PLY1641](PLY1641.md) | warning | — (3 with --strict) | `the lock of '@Synchronized' is dropped: the translated code does not synchronize` | #2361 |
 | [PLY1650](PLY1650.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Kotlin representation in profile '<profile>'` | #419 |
 | [PLY1651](PLY1651.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Kotlin profile '<profile>'` | #419 |
 | [PLY1658](PLY1658.md) | error | 3 (UnsupportedConstruct) | `<the statement or jump and why>` | #416 |

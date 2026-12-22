@@ -17,38 +17,47 @@ public static partial class RustEmitter {
     /// </summary>
     private void Statements(IReadOnlyList<IrStmt> statements, List<RsStatement> into) {
       for (var index = 0; index < statements.Count; ++index) {
-        if (this.ValueLoop(statements, index) is { } valued) {
-          into.Add(valued);
+        var start = index;
+        if (this.StatementsAt(statements, ref index, into))
           return;
-        }
 
-        if (this.InclusiveLoop(statements, index) is { } inclusive) {
-          into.Add(inclusive);
-          index += 2;
-          continue;
-        }
-
-        if (this.CountedLoop(statements, index) is { } counted) {
-          into.Add(counted);
-          ++index;
-          continue;
-        }
-
-        if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
-          into.Add(parallel);
-          index += consumed - 1;
-          continue;
-        }
-
-        if (this.SplitViews(statements, index) is { } split) {
-          into.Add(split);
-          ++index;
-          continue;
-        }
-
-        if (this.Statement(statements[index], into))
-          return;
+        if (this._dropsAfter.Count > 0)
+          this.DropGuards(statements.Skip(start).Take(index - start + 1), into);
       }
+    }
+
+    /// <summary>Writes the statement at a position, or the run of statements one Rust statement stands for, leaving the position at the last of them; <see langword="true"/> when control never goes on after it.</summary>
+    private bool StatementsAt(IReadOnlyList<IrStmt> statements, ref int index, List<RsStatement> into) {
+      if (this.ValueLoop(statements, index) is { } valued) {
+        into.Add(valued);
+        return true;
+      }
+
+      if (this.InclusiveLoop(statements, index) is { } inclusive) {
+        into.Add(inclusive);
+        index += 2;
+        return false;
+      }
+
+      if (this.CountedLoop(statements, index) is { } counted) {
+        into.Add(counted);
+        ++index;
+        return false;
+      }
+
+      if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
+        into.Add(parallel);
+        index += consumed - 1;
+        return false;
+      }
+
+      if (this.SplitViews(statements, index) is { } split) {
+        into.Add(split);
+        ++index;
+        return false;
+      }
+
+      return this.Statement(statements[index], into);
     }
 
     private RsBlock Block(IReadOnlyList<IrStmt> statements) {
@@ -112,7 +121,7 @@ public static partial class RustEmitter {
           return false;
         case IrDeclare declare:
           into.Add(new RsLet(this._locals[declare.Local], this._mutable.Contains(declare) || this.IsWrittenVector(declare.Local) || this._fieldWritten.Contains(declare.Local) || this.IsChangedCollection(declare.Local) && !this.IsBorrowedCollection(declare.Local)
-            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner)
+            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && (this._takenAliases.Contains(declare.Local) || this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner))
             || this.IsMutatedObject(declare.Local), this.LocalType(declare.Local),
             declare.Initializer switch {
               null => null,
@@ -175,6 +184,9 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrAwait { Operand: IrAsync { Op: IrAsyncOp.WhenAll } all, Type.Kind: IrTypeKind.Void } }:
           foreach (var task in all.Arguments)
             into.Add(new RsExpressionStatement(this.AwaitCall((IrCall)task)));
+          return false;
+        case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError, Arguments: [{ Type.IsString: true }] } host }:
+          this.HostWrite(host, into);
           return false;
         case IrExprStmt expression: {
           var written = this.Expression(expression.Expression);
@@ -304,15 +316,19 @@ public static partial class RustEmitter {
       if (local.Type.IsCollection)
         return new RsAssign(place, "=", this.CollectionValue(value));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
-        return new RsAssign(place, op + "=", this.Operand(this.Expression(binary.Right), 2));
+        return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
       if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
-        return new RsAssign(place, bitwise + "=", this.Operand(this.Expression(swapped.Left), 2));
+        return new RsAssign(place, bitwise + "=", this.CompoundOperand(this.Expression(swapped.Left)));
 
       return new RsAssign(place, "=", this.Expression(value));
     }
 
-    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>.</summary>
+    /// <summary>The operator of a compound assignment for a binary node, or <see langword="null"/>; none of a <c>bigint</c>, whose operators are helpers.</summary>
+    /// <summary>The operand of a compound assignment: a choice or a block as it is, which needs no parentheses there (rustc's <c>unused_parens</c>), anything else as precedence asks.</summary>
+    private RsExpression CompoundOperand(RsExpression operand) => operand is RsIf or RsMatch or RsBlockExpression ? operand : this.Operand(operand, 2);
+
     private static string? Compound(IrBinary binary) => binary.Op switch {
+      _ when binary.Type.IsBigInt => null,
       IrBinaryOp.And => "&",
       IrBinaryOp.Or => "|",
       IrBinaryOp.Xor => "^",

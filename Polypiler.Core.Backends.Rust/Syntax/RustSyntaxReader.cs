@@ -101,9 +101,10 @@ public static class RustSyntaxReader {
         continue;
       }
 
-      // A character literal, 'x' or '\x', reads as the literal it is; anything else after a quote is a lifetime.
-      var quote = index + 1 < text.Length && text[index + 1] == '\\' ? index + 3 : index + 2;
-      if (c == '\'' && quote < text.Length && text[quote] == '\'') {
+      // A character literal, 'x' or '\x', and a byte literal, b'x', read as the literal they are; anything else after a quote is a lifetime.
+      var bytes = c == 'b' && index + 1 < text.Length && text[index + 1] == '\'' ? 1 : 0;
+      var quote = index + bytes + 1 < text.Length && text[index + bytes + 1] == '\\' ? index + bytes + 3 : index + bytes + 2;
+      if (text[index + bytes] == '\'' && quote < text.Length && text[quote] == '\'') {
         tokens.Add(new(Kind.Number, text[index..(quote + 1)]));
         index = quote + 1;
         continue;

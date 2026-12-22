@@ -13,6 +13,7 @@ public static class IrHostEffects {
   private static readonly IrPlace _environment = IrResources.Of(IrResourceKind.Environment);
   private static readonly IrPlace _files = IrResources.Of(IrResourceKind.FileSystem);
   private static readonly IrPlace _clock = IrResources.Of(IrResourceKind.Clock);
+  private static readonly IrPlace _random = IrResources.Of(IrResourceKind.Random);
 
   private static readonly IrEffects _environmentRead = Reading(_environment);
   private static readonly IrEffects _filesRead = Reading(_files);
@@ -56,7 +57,9 @@ public static class IrHostEffects {
     [IrHostOp.MakeDirectory] = _ => _filesWritten,
     [IrHostOp.RemoveDirectory] = _ => _filesWritten,
     [IrHostOp.List] = _ => _filesRead with { Allocates = true, MayTrap = true },
-    [IrHostOp.Size] = _ => _filesRead with { MayTrap = true }
+    [IrHostOp.Size] = _ => _filesRead with { MayTrap = true },
+    // A random number reads and moves the state of the source (#2574): two draws neither merge nor swap with another.
+    [IrHostOp.Random] = _ => new() { Reads = Set(_random), Writes = Set(_random) }
   };
 
   /// <summary>Whether an operation has its row.</summary>

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 
@@ -183,15 +184,20 @@ public sealed class JavaScriptDifferentialTests {
     var expected = JavaScriptFixture.OpCodesExpectation();
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Caveats, Is.Empty);
-    // Beside the functions of the list, the whole file has the functions of the object literals inside the literal.
+    // Beside the functions of the list, the whole file has the functions of the object literals inside the literal. A constructor
+    // function of the object is a class, which no export list names (#2521): the whole file has no diagnostic about that.
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()),
-      Is.SupersetOf(expected.Select(line => line.Status).Where(status => status != JavaScriptFixture.Imported).Select(status => _decidedByTheirCallers.GetValueOrDefault(status, status)).Distinct()));
+      Is.SupersetOf(expected.Select(line => line.Status).Where(status => status != JavaScriptFixture.Imported && !status.Contains("PLY1104", StringComparison.Ordinal))
+        .Select(status => _decidedByTheirCallers.GetValueOrDefault(status, status)).Distinct()));
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Line, diagnostic.Column)), Is.Ordered.And.Unique);
 
-    // The functions that import one by one also import together, and are all there is beside the refused ones and the functions the lowering adds ($fill0).
+    // The functions that import one by one also import together, and are all there is beside the refused ones, the functions the
+    // lowering adds ($fill0), the helpers of the JavaScript semantics (PlyJsInteger) and the members of the class CreateBitStream
+    // makes objects of (#2521).
     var imported = expected.Where(line => line.Status == JavaScriptFixture.Imported).Select(line => line.Function).ToList();
     var together = JavaScriptFrontend.Import("OpCodes.js", _opCodes, imported);
-    Assert.That(together.Module!.Functions.Select(function => function.Name).Where(name => !name.StartsWith('$')), Is.EquivalentTo(imported));
+    Assert.That(together.Module!.Functions.Select(function => function.Name)
+        .Where(name => !name.StartsWith('$') && !name.StartsWith(JsHelpers.Prefix, StringComparison.Ordinal) && !name.StartsWith("_BitStream.", StringComparison.Ordinal)), Is.EquivalentTo(imported));
     Assert.That(IrVerifier.Verify(together.Module), Is.Empty);
   }
 

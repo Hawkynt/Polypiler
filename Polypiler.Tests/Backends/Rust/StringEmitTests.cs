@@ -34,9 +34,15 @@ public sealed class StringEmitTests {
     Assert.That(text, Does.Contain("s.len() as i32"));
     Assert.That(text, Does.Contain("s[1]"));
     Assert.That(text, Does.Contain("s == t"));
-    Assert.That(text, Does.Contain("(s.cmp(t) as i32) < 0"));
+    Assert.That(text, Does.Contain("(Ord::cmp(s, t) as i32) < 0"));
     Assert.That(text, Does.Contain("s.starts_with(&ply_utf16(\"a\"))"));
     Assert.That(text, Does.Contain("s.ends_with(t)"));
+  }
+
+  [Test]
+  public void AnOrdinalComparison_OfAStringThatIsNoVariable_ComparesTheSlices() {
+    var text = Emitted("public static int F(string s) => string.CompareOrdinal(\"0\", s) < 0 ? 1 : 0;");
+    Assert.That(text, Does.Contain("Ord::cmp(&ply_utf16(\"0\")[..], s) as i32"));
   }
 
   [Test]

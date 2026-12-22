@@ -1,0 +1,177 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 7:1, Constructor: [
+    KClassParameter(At: 7:13, Binding: "val", Name: "width", Type: KTypeRef(At: 7:24, Name: "Int"))
+    KClassParameter(At: 7:29, Binding: "val", Name: "height", Type: KTypeRef(At: 7:41, Name: "Int"))], Members: [
+    KProperty(At: 8:5, Initializer: KCall(Arguments: [
+      KBinary(At: 8:41, Left: KName(At: 8:35, Name: "width"), Operator: "*", Right: KName(At: 8:43, Name: "height"))], At: 8:34, Callee: KName(At: 8:26, Name: "IntArray")), Modifiers: [
+      "private"], Name: "pixels")
+    KFunction(At: 10:5, Expression: KIndex(At: 10:51, Index: KBinary(At: 10:62, Left: KBinary(At: 10:54, Left: KName(At: 10:52, Name: "y"), Operator: "*", Right: KName(At: 10:56, Name: "width")), Operator: "+", Right: KName(At: 10:64, Name: "x")), Receiver: KName(At: 10:45, Name: "pixels")), Modifiers: [
+      "operator"], Name: "get", Parameters: [
+      KParameter(At: 10:22, Name: "x", Type: KTypeRef(At: 10:25, Name: "Int"))
+      KParameter(At: 10:30, Name: "y", Type: KTypeRef(At: 10:33, Name: "Int"))], Result: KTypeRef(At: 10:39, Name: "Int"))
+    KFunction(At: 12:5, Body: KBlock(At: 12:50, Statements: [
+      KAssignment(At: 13:9, Operator: "=", Target: KIndex(At: 13:15, Index: KBinary(At: 13:26, Left: KBinary(At: 13:18, Left: KName(At: 13:16, Name: "y"), Operator: "*", Right: KName(At: 13:20, Name: "width")), Operator: "+", Right: KName(At: 13:28, Name: "x")), Receiver: KName(At: 13:9, Name: "pixels")), Value: KName(At: 13:33, Name: "value"))]), Modifiers: [
+      "operator"], Name: "set", Parameters: [
+      KParameter(At: 12:22, Name: "x", Type: KTypeRef(At: 12:25, Name: "Int"))
+      KParameter(At: 12:30, Name: "y", Type: KTypeRef(At: 12:33, Name: "Int"))
+      KParameter(At: 12:38, Name: "value", Type: KTypeRef(At: 12:45, Name: "Int"))])], Name: "Plane")
+  KClass(At: 17:1, Constructor: [
+    KClassParameter(At: 17:11, Binding: "val", Name: "x", Type: KTypeRef(At: 17:18, Name: "Int"))
+    KClassParameter(At: 17:23, Binding: "val", Name: "y", Type: KTypeRef(At: 17:30, Name: "Int"))], Members: [
+    KFunction(At: 18:5, Expression: KCall(Arguments: [
+      KBinary(At: 18:44, Left: KName(At: 18:42, Name: "x"), Operator: "+", Right: KMember(At: 18:47, Name: "x", Receiver: KName(At: 18:46, Name: "o")))
+      KBinary(At: 18:53, Left: KName(At: 18:51, Name: "y"), Operator: "+", Right: KMember(At: 18:56, Name: "y", Receiver: KName(At: 18:55, Name: "o")))], At: 18:41, Callee: KName(At: 18:38, Name: "Vec")), Modifiers: [
+      "operator"], Name: "plus", Parameters: [
+      KParameter(At: 18:23, Name: "o", Type: KTypeRef(At: 18:26, Name: "Vec"))], Result: KTypeRef(At: 18:32, Name: "Vec"))
+    KFunction(At: 19:5, Expression: KCall(Arguments: [
+      KBinary(At: 19:45, Left: KName(At: 19:43, Name: "x"), Operator: "-", Right: KMember(At: 19:48, Name: "x", Receiver: KName(At: 19:47, Name: "o")))
+      KBinary(At: 19:54, Left: KName(At: 19:52, Name: "y"), Operator: "-", Right: KMember(At: 19:57, Name: "y", Receiver: KName(At: 19:56, Name: "o")))], At: 19:42, Callee: KName(At: 19:39, Name: "Vec")), Modifiers: [
+      "operator"], Name: "minus", Parameters: [
+      KParameter(At: 19:24, Name: "o", Type: KTypeRef(At: 19:27, Name: "Vec"))], Result: KTypeRef(At: 19:33, Name: "Vec"))
+    KFunction(At: 20:5, Expression: KCall(Arguments: [
+      KBinary(At: 20:45, Left: KName(At: 20:43, Name: "x"), Operator: "*", Right: KName(At: 20:47, Name: "k"))
+      KBinary(At: 20:52, Left: KName(At: 20:50, Name: "y"), Operator: "*", Right: KName(At: 20:54, Name: "k"))], At: 20:42, Callee: KName(At: 20:39, Name: "Vec")), Modifiers: [
+      "operator"], Name: "times", Parameters: [
+      KParameter(At: 20:24, Name: "k", Type: KTypeRef(At: 20:27, Name: "Int"))], Result: KTypeRef(At: 20:33, Name: "Vec"))
+    KFunction(At: 21:5, Expression: KCall(Arguments: [
+      KBinary(At: 21:43, Left: KName(At: 21:41, Name: "x"), Operator: "/", Right: KName(At: 21:45, Name: "k"))
+      KBinary(At: 21:50, Left: KName(At: 21:48, Name: "y"), Operator: "/", Right: KName(At: 21:52, Name: "k"))], At: 21:40, Callee: KName(At: 21:37, Name: "Vec")), Modifiers: [
+      "operator"], Name: "div", Parameters: [
+      KParameter(At: 21:22, Name: "k", Type: KTypeRef(At: 21:25, Name: "Int"))], Result: KTypeRef(At: 21:31, Name: "Vec"))
+    KFunction(At: 22:5, Expression: KCall(Arguments: [
+      KBinary(At: 22:43, Left: KName(At: 22:41, Name: "x"), Operator: "%", Right: KName(At: 22:45, Name: "k"))
+      KBinary(At: 22:50, Left: KName(At: 22:48, Name: "y"), Operator: "%", Right: KName(At: 22:52, Name: "k"))], At: 22:40, Callee: KName(At: 22:37, Name: "Vec")), Modifiers: [
+      "operator"], Name: "rem", Parameters: [
+      KParameter(At: 22:22, Name: "k", Type: KTypeRef(At: 22:25, Name: "Int"))], Result: KTypeRef(At: 22:31, Name: "Vec"))
+    KFunction(At: 23:5, Expression: KCall(Arguments: [
+      KPrefix(At: 23:42, Operand: KName(At: 23:43, Name: "x"), Operator: "-")
+      KPrefix(At: 23:46, Operand: KName(At: 23:47, Name: "y"), Operator: "-")], At: 23:41, Callee: KName(At: 23:38, Name: "Vec")), Modifiers: [
+      "operator"], Name: "unaryMinus", Result: KTypeRef(At: 23:32, Name: "Vec"))
+    KFunction(At: 24:5, Expression: KCall(Arguments: [
+      KBinary(At: 24:37, Left: KName(At: 24:35, Name: "x"), Operator: "+", Right: KInteger(At: 24:39, Value: 1))
+      KName(At: 24:42, Name: "y")], At: 24:34, Callee: KName(At: 24:31, Name: "Vec")), Modifiers: [
+      "operator"], Name: "inc", Result: KTypeRef(At: 24:25, Name: "Vec"))
+    KFunction(At: 25:5, Expression: KCall(Arguments: [
+      KBinary(At: 25:37, Left: KName(At: 25:35, Name: "x"), Operator: "-", Right: KInteger(At: 25:39, Value: 1))
+      KName(At: 25:42, Name: "y")], At: 25:34, Callee: KName(At: 25:31, Name: "Vec")), Modifiers: [
+      "operator"], Name: "dec", Result: KTypeRef(At: 25:25, Name: "Vec"))
+    KFunction(At: 26:5, Expression: KBinary(At: 26:59, Left: KBinary(At: 26:50, Left: KBinary(At: 26:46, Left: KName(At: 26:44, Name: "x"), Operator: "*", Right: KName(At: 26:48, Name: "x")), Operator: "+", Right: KBinary(At: 26:54, Left: KName(At: 26:52, Name: "y"), Operator: "*", Right: KName(At: 26:56, Name: "y"))), Operator: "-", Right: KBinary(At: 26:72, Left: KBinary(At: 26:66, Left: KMember(At: 26:63, Name: "x", Receiver: KName(At: 26:62, Name: "o")), Operator: "*", Right: KMember(At: 26:69, Name: "x", Receiver: KName(At: 26:68, Name: "o"))), Operator: "+", Right: KBinary(At: 26:78, Left: KMember(At: 26:75, Name: "y", Receiver: KName(At: 26:74, Name: "o")), Operator: "*", Right: KMember(At: 26:81, Name: "y", Receiver: KName(At: 26:80, Name: "o"))))), Modifiers: [
+      "operator"], Name: "compareTo", Parameters: [
+      KParameter(At: 26:28, Name: "o", Type: KTypeRef(At: 26:31, Name: "Vec"))], Result: KTypeRef(At: 26:37, Name: "Int"))
+    KFunction(At: 27:5, Expression: KBinary(At: 27:56, Left: KBinary(At: 27:48, Left: KName(At: 27:46, Name: "k"), Operator: "in", Right: KBinary(At: 27:52, Left: KName(At: 27:51, Name: "y"), Operator: "..", Right: KName(At: 27:54, Name: "x"))), Operator: "||", Right: KBinary(At: 27:61, Left: KName(At: 27:59, Name: "k"), Operator: "in", Right: KBinary(At: 27:65, Left: KName(At: 27:64, Name: "x"), Operator: "..", Right: KName(At: 27:67, Name: "y")))), Modifiers: [
+      "operator"], Name: "contains", Parameters: [
+      KParameter(At: 27:27, Name: "k", Type: KTypeRef(At: 27:30, Name: "Int"))], Result: KTypeRef(At: 27:36, Name: "Boolean"))
+    KFunction(At: 28:5, Expression: KBinary(At: 28:46, Left: KBinary(At: 28:42, Left: KName(At: 28:40, Name: "x"), Operator: "*", Right: KName(At: 28:44, Name: "k")), Operator: "+", Right: KName(At: 28:48, Name: "y")), Modifiers: [
+      "operator"], Name: "invoke", Parameters: [
+      KParameter(At: 28:25, Name: "k", Type: KTypeRef(At: 28:28, Name: "Int"))], Result: KTypeRef(At: 28:34, Name: "Int"))
+    KFunction(At: 29:5, Expression: KBinary(At: 29:42, Left: KBinary(At: 29:37, Left: KName(At: 29:35, Name: "x"), Operator: "==", Right: KInteger(At: 29:40, Value: 0)), Operator: "&&", Right: KBinary(At: 29:47, Left: KName(At: 29:45, Name: "y"), Operator: "==", Right: KInteger(At: 29:50, Value: 0))), Modifiers: [
+      "operator"], Name: "not", Result: KTypeRef(At: 29:25, Name: "Boolean"))], Name: "Vec")
+  KFunction(At: 32:1, Expression: KTemplate(At: 32:36, Parts: [
+    KString(At: 32:36, Value: "(")
+    KMember(At: 1:2, Name: "x", Receiver: KName(At: 1:1, Name: "v"))
+    KString(At: 32:36, Value: ", ")
+    KMember(At: 1:2, Name: "y", Receiver: KName(At: 1:1, Name: "v"))
+    KString(At: 32:36, Value: ")")]), Modifiers: [
+    "private"], Name: "show", Parameters: [
+    KParameter(At: 32:18, Name: "v", Type: KTypeRef(At: 32:21, Name: "Vec"))], Result: KTypeRef(At: 32:27, Name: "String"))
+  KClass(At: 34:1, Members: [
+    KProperty(At: 35:5, Initializer: KInteger(At: 35:17, Value: 0), Mutable: true, Name: "count")
+    KProperty(At: 36:5, Initializer: KInteger(At: 36:15, Value: 0), Mutable: true, Name: "sum")
+    KFunction(At: 38:5, Body: KBlock(At: 38:37, Statements: [
+      KAssignment(At: 39:9, Operator: "+=", Target: KName(At: 39:9, Name: "count"), Value: KInteger(At: 39:18, Value: 1))
+      KAssignment(At: 40:9, Operator: "+=", Target: KName(At: 40:9, Name: "sum"), Value: KName(At: 40:16, Name: "k"))]), Modifiers: [
+      "operator"], Name: "plusAssign", Parameters: [
+      KParameter(At: 38:29, Name: "k", Type: KTypeRef(At: 38:32, Name: "Int"))])], Name: "Tally")
+  KFunction(At: 44:1, Body: KBlock(At: 44:32, Statements: [
+    KVariable(At: 45:5, Initializer: KCall(Arguments: [
+      KInteger(At: 45:23, Value: 4)
+      KInteger(At: 45:26, Value: 3)], At: 45:22, Callee: KName(At: 45:17, Name: "Plane")), Name: "plane")
+    KVariable(At: 46:5, Initializer: KBinary(At: 46:22, Left: KName(At: 46:16, Name: "index"), Operator: "%", Right: KInteger(At: 46:24, Value: 100)), Name: "seed")
+    KFor(At: 47:5, Body: KBlock(At: 47:26, Statements: [
+      KFor(At: 48:9, Body: KBlock(At: 48:30, Statements: [
+        KAssignment(At: 49:13, Operator: "=", Target: KIndex(At: 49:18, Index: KName(At: 49:19, Name: "x"), Receiver: KName(At: 49:13, Name: "plane"), Rest: [
+          KName(At: 49:22, Name: "y")]), Value: KBinary(At: 49:41, Left: KBinary(At: 49:32, Left: KName(At: 49:27, Name: "seed"), Operator: "+", Right: KBinary(At: 49:36, Left: KName(At: 49:34, Name: "x"), Operator: "*", Right: KInteger(At: 49:38, Value: 10))), Operator: "+", Right: KName(At: 49:43, Name: "y")))]), Range: KBinary(At: 48:21, Left: KInteger(At: 48:19, Value: 0), Operator: "until", Right: KInteger(At: 48:27, Value: 4)), Variable: "x")]), Range: KBinary(At: 47:17, Left: KInteger(At: 47:15, Value: 0), Operator: "until", Right: KInteger(At: 47:23, Value: 3)), Variable: "y")
+    KVariable(At: 52:5, Initializer: KInteger(At: 52:13, Value: 0), Mutable: true, Name: "n")
+    KAssignment(At: 53:5, Operator: "+=", Target: KIndex(At: 53:10, Index: KPostfix(At: 53:12, Operand: KName(At: 53:11, Name: "n"), Operator: "++"), Receiver: KName(At: 53:5, Name: "plane"), Rest: [
+      KInteger(At: 53:16, Value: 1)]), Value: KInteger(At: 53:22, Value: 7))
+    KAssignment(At: 54:5, Operator: "*=", Target: KIndex(At: 54:10, Index: KInteger(At: 54:11, Value: 3), Receiver: KName(At: 54:5, Name: "plane"), Rest: [
+      KInteger(At: 54:14, Value: 2)]), Value: KInteger(At: 54:20, Value: 2))
+    KVariable(At: 55:5, Initializer: KPostfix(At: 55:29, Operand: KIndex(At: 55:23, Index: KInteger(At: 55:24, Value: 1), Receiver: KName(At: 55:18, Name: "plane"), Rest: [
+      KInteger(At: 55:27, Value: 1)]), Operator: "++"), Name: "before")
+    KVariable(At: 56:5, Initializer: KPrefix(At: 56:17, Operand: KIndex(At: 56:24, Index: KInteger(At: 56:25, Value: 2), Receiver: KName(At: 56:19, Name: "plane"), Rest: [
+      KInteger(At: 56:28, Value: 0)]), Operator: "--"), Name: "after")
+    KReturn(At: 57:5, Value: KTemplate(At: 57:12, Parts: [
+      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 0), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
+        KInteger(At: 1:10, Value: 1)])
+      KString(At: 57:12, Value: " ")
+      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 3), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
+        KInteger(At: 1:10, Value: 2)])
+      KString(At: 57:12, Value: " ")
+      KName(At: 57:12, Name: "before")
+      KString(At: 57:12, Value: " ")
+      KName(At: 57:12, Name: "after")
+      KString(At: 57:12, Value: " ")
+      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 1), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
+        KInteger(At: 1:10, Value: 1)])
+      KString(At: 57:12, Value: " ")
+      KIndex(At: 1:6, Index: KInteger(At: 1:7, Value: 2), Receiver: KName(At: 1:1, Name: "plane"), Rest: [
+        KInteger(At: 1:10, Value: 0)])
+      KString(At: 57:12, Value: " ")
+      KName(At: 57:12, Name: "n")]))]), Name: "planes", Parameters: [
+    KParameter(At: 44:12, Name: "index", Type: KTypeRef(At: 44:19, Name: "Int"))], Result: KTypeRef(At: 44:25, Name: "String"))
+  KFunction(At: 60:1, Body: KBlock(At: 60:33, Statements: [
+    KVariable(At: 61:5, Initializer: KBinary(At: 61:19, Left: KName(At: 61:13, Name: "index"), Operator: "%", Right: KInteger(At: 61:21, Value: 50)), Name: "k")
+    KVariable(At: 62:5, Initializer: KCall(Arguments: [
+      KName(At: 62:17, Name: "k")
+      KInteger(At: 62:20, Value: 2)], At: 62:16, Callee: KName(At: 62:13, Name: "Vec")), Name: "a")
+    KVariable(At: 63:5, Initializer: KCall(Arguments: [
+      KInteger(At: 63:17, Value: 1)
+      KPrefix(At: 63:20, Operand: KInteger(At: 63:21, Value: 3), Operator: "-")], At: 63:16, Callee: KName(At: 63:13, Name: "Vec")), Name: "b")
+    KVariable(At: 64:5, Initializer: KBinary(At: 64:23, Left: KBinary(At: 64:15, Left: KName(At: 64:13, Name: "a"), Operator: "+", Right: KBinary(At: 64:19, Left: KName(At: 64:17, Name: "b"), Operator: "*", Right: KInteger(At: 64:21, Value: 2))), Operator: "-", Right: KPrefix(At: 64:25, Operand: KName(At: 64:26, Name: "b"), Operator: "-")), Mutable: true, Name: "c")
+    KAssignment(At: 65:5, Operator: "+=", Target: KName(At: 65:5, Name: "c"), Value: KCall(Arguments: [
+      KInteger(At: 65:14, Value: 1)
+      KInteger(At: 65:17, Value: 1)], At: 65:13, Callee: KName(At: 65:10, Name: "Vec")))
+    KAssignment(At: 66:5, Operator: "/=", Target: KName(At: 66:5, Name: "c"), Value: KInteger(At: 66:10, Value: 1))
+    KVariable(At: 67:5, Initializer: KPostfix(At: 67:16, Operand: KName(At: 67:15, Name: "c"), Operator: "++"), Name: "old")
+    KVariable(At: 68:5, Initializer: KPrefix(At: 68:15, Operand: KName(At: 68:17, Name: "c"), Operator: "++"), Name: "new")
+    KExpressionStatement(At: 69:5, Expression: KPostfix(At: 69:6, Operand: KName(At: 69:5, Name: "c"), Operator: "--"))
+    KReturn(At: 70:5, Value: KTemplate(At: 70:12, Parts: [
+      KCall(Arguments: [
+        KName(At: 1:6, Name: "c")], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+      KString(At: 70:12, Value: " ")
+      KCall(Arguments: [
+        KName(At: 1:6, Name: "old")], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+      KString(At: 70:12, Value: " ")
+      KCall(Arguments: [
+        KName(At: 1:6, Name: "new")], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+      KString(At: 70:12, Value: " ")
+      KCall(Arguments: [
+        KBinary(At: 1:8, Left: KName(At: 1:6, Name: "a"), Operator: "%", Right: KInteger(At: 1:10, Value: 3))], At: 1:5, Callee: KName(At: 1:1, Name: "show"))
+      KString(At: 70:12, Value: " ")
+      KBinary(At: 1:3, Left: KName(At: 1:1, Name: "a"), Operator: "<", Right: KName(At: 1:5, Name: "b"))
+      KString(At: 70:12, Value: " ")
+      KBinary(At: 1:3, Left: KName(At: 1:1, Name: "a"), Operator: ">=", Right: KName(At: 1:6, Name: "b"))
+      KString(At: 70:12, Value: " ")
+      KBinary(At: 1:3, Left: KName(At: 1:1, Name: "k"), Operator: "in", Right: KName(At: 1:6, Name: "a"))
+      KString(At: 70:12, Value: " ")
+      KBinary(At: 1:3, Left: KInteger(At: 1:1, Value: 3), Operator: "in", Right: KName(At: 1:6, Name: "b"))
+      KString(At: 70:12, Value: " ")
+      KCall(Arguments: [
+        KName(At: 1:3, Name: "k")], At: 1:2, Callee: KName(At: 1:1, Name: "a"))
+      KString(At: 70:12, Value: " ")
+      KPrefix(At: 1:1, Operand: KCall(Arguments: [
+        KInteger(At: 1:6, Value: 0)
+        KInteger(At: 1:9, Value: 0)], At: 1:5, Callee: KName(At: 1:2, Name: "Vec")), Operator: "!")
+      KString(At: 70:12, Value: " ")
+      KPrefix(At: 1:1, Operand: KName(At: 1:2, Name: "a"), Operator: "!")]))]), Name: "vectors", Parameters: [
+    KParameter(At: 60:13, Name: "index", Type: KTypeRef(At: 60:20, Name: "Int"))], Result: KTypeRef(At: 60:26, Name: "String"))
+  KFunction(At: 73:1, Body: KBlock(At: 73:33, Statements: [
+    KVariable(At: 74:5, Initializer: KCall(At: 74:22, Callee: KName(At: 74:17, Name: "Tally")), Name: "tally")
+    KAssignment(At: 75:5, Operator: "+=", Target: KName(At: 75:5, Name: "tally"), Value: KBinary(At: 75:20, Left: KName(At: 75:14, Name: "index"), Operator: "%", Right: KInteger(At: 75:22, Value: 1000)))
+    KAssignment(At: 76:5, Operator: "+=", Target: KName(At: 76:5, Name: "tally"), Value: KInteger(At: 76:14, Value: 5))
+    KAssignment(At: 77:5, Operator: "+=", Target: KName(At: 77:5, Name: "tally"), Value: KPrefix(At: 77:14, Operand: KInteger(At: 77:15, Value: 2), Operator: "-"))
+    KReturn(At: 78:5, Value: KTemplate(At: 78:12, Parts: [
+      KMember(At: 1:6, Name: "count", Receiver: KName(At: 1:1, Name: "tally"))
+      KString(At: 78:12, Value: " ")
+      KMember(At: 1:6, Name: "sum", Receiver: KName(At: 1:1, Name: "tally"))]))]), Name: "tallies", Parameters: [
+    KParameter(At: 73:13, Name: "index", Type: KTypeRef(At: 73:20, Name: "Int"))], Result: KTypeRef(At: 73:26, Name: "String"))], Package: "operators")

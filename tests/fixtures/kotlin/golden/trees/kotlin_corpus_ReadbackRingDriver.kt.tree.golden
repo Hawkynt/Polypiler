@@ -1,0 +1,23 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:47, Statements: [
+    KVariable(At: 6:5, Initializer: KBinary(At: 6:33, Left: KBinary(At: 6:26, Left: KName(At: 6:20, Name: "shape"), Operator: "and", Right: KInteger(At: 6:30, Value: 3)), Operator: "+", Right: KInteger(At: 6:35, Value: 1)), Name: "buffers")
+    KVariable(At: 7:5, Initializer: KCall(Arguments: [
+      KName(At: 7:29, Name: "buffers")
+      KBinary(At: 7:52, Left: KBinary(At: 7:45, Left: KName(At: 7:39, Name: "shape"), Operator: "shr", Right: KInteger(At: 7:49, Value: 2)), Operator: "and", Right: KInteger(At: 7:56, Value: 3))], At: 7:28, Callee: KName(At: 7:16, Name: "ReadbackRing")), Name: "ring")
+    KVariable(At: 8:5, Initializer: KString(At: 8:16, Value: ""), Mutable: true, Name: "text")
+    KFor(At: 9:5, Body: KBlock(At: 9:30, Statements: [
+      KExpressionStatement(At: 10:9, Expression: KIf(At: 10:9, Condition: KBinary(At: 10:43, Left: KBinary(At: 10:38, Left: KBinary(At: 10:31, Left: KBinary(At: 10:21, Left: KName(At: 10:15, Name: "steps"), Operator: "shr", Right: KName(At: 10:25, Name: "step")), Operator: "and", Right: KInteger(At: 10:35, Value: 1)), Operator: "==", Right: KInteger(At: 10:41, Value: 1)), Operator: "&&", Right: KBinary(At: 10:60, Left: KMember(At: 10:50, Name: "inFlight", Receiver: KName(At: 10:46, Name: "ring")), Operator: "<", Right: KName(At: 10:62, Name: "buffers"))), Else: KExpressionStatement(At: 12:16, Expression: KIf(At: 12:16, Condition: KBinary(At: 12:34, Left: KMember(At: 12:24, Name: "inFlight", Receiver: KName(At: 12:20, Name: "ring")), Operator: ">", Right: KInteger(At: 12:36, Value: 0)), Then: KBlock(At: 12:39, Statements: [
+        KAssignment(At: 13:13, Operator: "+=", Target: KName(At: 13:13, Name: "text"), Value: KTemplate(At: 13:21, Parts: [
+          KString(At: 13:21, Value: "f")
+          KCall(At: 1:12, Callee: KMember(At: 1:5, Name: "finish", Receiver: KName(At: 1:1, Name: "ring")))]))]))), Then: KBlock(At: 10:71, Statements: [
+        KAssignment(At: 11:13, Operator: "+=", Target: KName(At: 11:13, Name: "text"), Value: KTemplate(At: 11:21, Parts: [
+          KString(At: 11:21, Value: "s")
+          KCall(At: 1:11, Callee: KMember(At: 1:5, Name: "start", Receiver: KName(At: 1:1, Name: "ring")))]))])))
+      KAssignment(At: 15:9, Operator: "+=", Target: KName(At: 15:9, Name: "text"), Value: KIf(At: 15:17, Condition: KMember(At: 15:25, Name: "mustCollect", Receiver: KName(At: 15:21, Name: "ring")), Else: KExpressionStatement(At: 15:48, Expression: KString(At: 15:48, Value: ".")), Then: KExpressionStatement(At: 15:39, Expression: KString(At: 15:39, Value: "!"))))
+      KAssignment(At: 16:9, Operator: "+=", Target: KName(At: 16:9, Name: "text"), Value: KTemplate(At: 16:17, Parts: [
+        KBinary(At: 1:13, Left: KMember(At: 1:5, Name: "oldest", Receiver: KName(At: 1:1, Name: "ring")), Operator: "?:", Right: KPrefix(At: 1:16, Operand: KInteger(At: 1:17, Value: 1), Operator: "-"))
+        KString(At: 16:17, Value: " ")]))
+      KExpressionStatement(At: 17:9, Expression: KIf(At: 17:9, Condition: KBinary(At: 17:23, Left: KBinary(At: 17:18, Left: KName(At: 17:13, Name: "step"), Operator: "==", Right: KInteger(At: 17:21, Value: 8)), Operator: "&&", Right: KBinary(At: 17:41, Left: KBinary(At: 17:33, Left: KName(At: 17:27, Name: "shape"), Operator: "and", Right: KInteger(At: 17:37, Value: 16)), Operator: "!=", Right: KInteger(At: 17:44, Value: 0))), Then: KExpressionStatement(At: 17:47, Expression: KCall(At: 17:57, Callee: KMember(At: 17:51, Name: "reset", Receiver: KName(At: 17:47, Name: "ring"))))))]), Range: KBinary(At: 9:20, Left: KInteger(At: 9:18, Value: 0), Operator: "until", Right: KInteger(At: 9:26, Value: 12)), Variable: "step")
+    KReturn(At: 19:5, Value: KBinary(At: 19:17, Left: KName(At: 19:12, Name: "text"), Operator: "+", Right: KMember(At: 19:23, Name: "inFlight", Receiver: KName(At: 19:19, Name: "ring"))))]), Name: "probeRing", Parameters: [
+    KParameter(At: 5:15, Name: "steps", Type: KTypeRef(At: 5:22, Name: "Int"))
+    KParameter(At: 5:27, Name: "shape", Type: KTypeRef(At: 5:34, Name: "Int"))], Result: KTypeRef(At: 5:40, Name: "String"))], Package: "com.hawkynt.mediadroyd.engine.desktop")

@@ -70,6 +70,8 @@ public sealed class IrCollectionsTests {
     Assert.That(IrType.List(IrType.Void).IsStorable, Is.False);
     Assert.That(IrType.List(IntList).IsStorable, Is.True);
     Assert.That(IrType.Set(IntList, MapOrder.Insertion).IsStorable, Is.False);
+    Assert.That(IrType.Array(IrType.Bool).IsStorable && IrType.List(IrType.Bool).IsStorable, Is.True);
+    Assert.That(IrType.Span(IrType.Bool).IsStorable, Is.False);
   }
 
   [Test]

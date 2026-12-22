@@ -1,0 +1,12 @@
+probeOutput(0) => false -1 0
+probeOutput(1) => true 1 1
+probeOutput(-1) => true -1 -1
+probeOutput(2) => true 2 2
+probeOutput(7) => true 7 7
+probeOutput(-7) => true -7 -7
+probeOutput(31) => true 31 31
+probeOutput(32) => true 32 32
+probeOutput(33) => false -1 33
+probeOutput(65521) => true 65521 65521
+probeOutput(2147483647) => true 2147483647 2147483647
+probeOutput(-2147483648) => true -2147483648 -2147483648

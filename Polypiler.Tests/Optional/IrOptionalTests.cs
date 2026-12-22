@@ -34,7 +34,9 @@ public sealed class IrOptionalTests {
     // A reference has an optional type of its own since #1756 (IrOptionalReferenceTests); an optional and void have none.
     Assert.That(IrType.Optional(IrType.String).IsStorable, Is.True);
     Assert.That(IrType.Optional(IrType.Array(IrType.I32)).IsStorable, Is.True);
-    Assert.That(IrType.Optional(IrType.Array(IrType.Array(IrType.I32))).IsStorable, Is.False);
+    // An array of arrays is an array of references since #2568; an array of optional numbers is none.
+    Assert.That(IrType.Optional(IrType.Array(IrType.Array(IrType.I32))).IsStorable, Is.True);
+    Assert.That(IrType.Optional(IrType.Array(Int)).IsStorable, Is.False);
     Assert.That(IrType.Optional(Int).IsStorable, Is.False);
     Assert.That(IrType.Optional(IrType.Void).IsStorable, Is.False);
     Assert.That(IrType.I32.Underlying, Is.Null);

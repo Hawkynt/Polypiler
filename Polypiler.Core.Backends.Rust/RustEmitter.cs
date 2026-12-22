@@ -308,7 +308,7 @@ public static partial class RustEmitter {
     module = IrOptionalReferences.ToNullable(IrMissingSets.ToStructs(module), held => !held.IsList);
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, table));
     LibraryRewrite helpers = (expression, calls) => expression is IrIntrinsic intrinsic && !Writes(intrinsic, profile, table) ? Library(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The helper of the library for an intrinsic the profile does not write, or <see langword="null"/> where there is none.</summary>
@@ -440,13 +440,14 @@ public static partial class RustEmitter {
     var generalized = GeneralizedExports(module, profile.Edition);
     var root = options?.CrateRoot == true || moduleName is "lib" or "main";
     var names = module.Functions.Select(function => RustNames.Snake(function.Name, profile.Edition)).ToHashSet(StringComparer.Ordinal);
+    var kept = Writer.CaseKept([.. module.Functions.Where(function => function.IsPublic && !IrGenerics.IsInstance(function.Name))], profile.Edition);
     foreach (var function in module.Functions.Where(function => function.IsPublic)) {
       if (generalized.TryGetValue(function.Name, out var generic)) {
         exports[function.Name] = root ? generic : $"{moduleName}::{generic}";
         continue;
       }
 
-      var name = RustNames.Snake(function.Name, profile.Edition);
+      var name = kept.Contains(function.Name) ? function.Name : RustNames.Snake(function.Name, profile.Edition);
       if (!taken.Add(name))
         continue;
 

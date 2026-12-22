@@ -40,14 +40,19 @@ public static partial class RustEmitter {
     /// <summary>
     /// Finds the functions of a hierarchy that pass their object on and the slots they make take an
     /// <c>Rc</c>, a fixed point: a call of a method through such a slot passes the object on too. A
-    /// function of a class something derives from that passes its object on is refused where it is written.
+    /// function of a class something derives from that passes its object on and that a function calls directly is
+    /// refused where it is written.
     /// </summary>
     private void SharedObjects(IrModule module) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+      // A function of a class something derives from takes the Rc of a type of its own, which only the methods of the
+      // types call, each with its own Rc: one called directly may be given any object of the trait, which is no Rc of a type.
+      var called = module.Functions.SelectMany(function => IrClosures.Within(function.Body)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+        .OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
       for (var changed = true; changed;) {
         changed = false;
         foreach (var (name, owner) in this._free) {
-          if (this._rcFree.Contains(name) || this._traits.Contains(owner) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
+          if (this._rcFree.Contains(name) || this._traits.Contains(owner) && called.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
             continue;
 
           changed |= this._rcFree.Add(name);
@@ -62,6 +67,10 @@ public static partial class RustEmitter {
       var self = function.Parameters[0];
       bool Self(IrExpr? value) => value is IrLocalRef reference && reference.Local == self;
       var nodes = ArrayOwnership.Statements(function.Body).SelectMany(statement => IrTree.Expressions(statement)).SelectMany(IrTree.Nodes).ToList();
+      // A closure that captures the object holds an Rc of its own.
+      if (nodes.Any(node => node is IrLambda lambda && lambda.Captures.Contains(self)))
+        return true;
+
       var uses = nodes.Count(Self);
       var plain = nodes.Count(node => node is IrFieldLoad load && Self(load.Target)
         || node is IrCall { Arguments: [var receiver, ..] } call && Self(receiver) && this._free.ContainsKey(call.Function) && !this._rcFree.Contains(call.Function)
@@ -106,7 +115,7 @@ public static partial class RustEmitter {
         this._traits.Add(type);
         foreach (var method in type.Methods) {
           this._bodiless.Add(method.Function);
-          this._slots[method] = RustNames.Snake(method.Name, this.Edition);
+          this._slots[method] = this.SlotName(method);
         }
       }
 
@@ -118,13 +127,25 @@ public static partial class RustEmitter {
           else if (!method.IsStatic)
             this._free[method.Function] = type;
           if (method.IsVirtual && method.Overrides is null)
-            this._slots[method] = RustNames.Snake(method.Name, this.Edition);
+            this._slots[method] = this.SlotName(method);
         }
 
         foreach (var constructor in type.Constructors)
           this._free[constructor.Function] = type;
       }
+
+      // A class whose objects a function gives out as one of its traits, which has public members of its own beside
+      // them: a conversion to it, so that whoever holds the trait object can reach them (a Cipher instance's key, #2487).
+      foreach (var made in module.Functions.Where(function => function.ReturnType.Declaration is { } returned && this._traits.Contains(returned))
+          .SelectMany(function => ArrayOwnership.Statements(function.Body)).OfType<IrReturn>()
+          .Select(result => result.Value?.Type.ClassType).OfType<IrClassType>().Distinct())
+        if (this._hierarchy.Contains(made) && !this._traits.Contains(made) && !made.IsAbstract
+            && made.Methods.Any(method => !method.IsStatic && method.Visibility == IrVisibility.Public && method.Overrides is null && method.Implements.Count == 0))
+          this._converted.Add(made);
     }
+
+    /// <summary>The name of a slot's method in its trait: the method's own, <c>set_</c> before a setter's, which shares its name with the getter.</summary>
+    private string SlotName(IrMethod method) => RustNames.Snake((method.Kind == IrMethodKind.Setter ? "set_" : "") + method.Name, this.Edition);
 
     /// <summary>The traits a struct implements: its own class's, its base classes', its interfaces' and theirs.</summary>
     private IEnumerable<IrTypeDeclaration> TraitsOf(IrClassType type)
@@ -162,9 +183,21 @@ public static partial class RustEmitter {
       var callee = this._module.Functions.FirstOrDefault(function => function.Name == call.Method.Function);
       arguments.AddRange(call.Arguments.Select((argument, index) => argument.Type.IsObject ? this.ObjectArgument(call.Method.Function, index + 1, argument)
         : argument.Type.IsString ? (this.TakesNullString(call.Method.Function, index + 1) ? this.NullableStringValue(argument) : this.StringArgument(argument))
-        : argument.Type.IsArray ? this.Borrow(argument, callee is not null && this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index + 1))
+        : argument.Type.IsArray ? this.VirtualArrayArgument(callee, index + 1, argument)
+        // A shared collection is the Rc of it, handed on as a clone (#2551).
+        : argument.Type.IsCollection && this.IsSharedCollection(argument.Type) ? this.SharedCollectionValue(argument)
         : this.Expression(argument)));
       return new RsCall(new RsPath($"{trait}::{name}"), arguments) { Type = call.Type };
+    }
+
+    /// <summary>An array a method of a slot takes: a borrow, or the <c>Option</c> of one where the parameter may be null.</summary>
+    private RsExpression VirtualArrayArgument(IrFunction? callee, int index, IrExpr argument) {
+      var mutable = callee is not null && this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index);
+      if (callee is null || index >= callee.Parameters.Count || !this._arrayNulls.MayBeNull(callee.Name, callee.Parameters[index]))
+        return this.Borrow(argument, mutable);
+
+      // A method that gives no array back keeps no borrow of the argument past the call (#2563).
+      return mutable ? this.WrittenNullableArgument(argument) : callee.ReturnType.IsArray ? this.NullableArray(argument, true) : this.LentNullableArray(argument);
     }
 
     /// <summary>A field of an object of a trait: through the accessor the trait of the field's class has, <c>Trait::field_f(o)</c>.</summary>
@@ -273,7 +306,7 @@ public static partial class RustEmitter {
           foreach (var field in classType.Fields)
             items.Add(new RsFunction(this.Accessor(field), "", [new RsParameter("&self", "")], "&" + this.ClassFieldType(field), Abstract));
           foreach (var method in classType.Methods.Where(method => method.IsVirtual && method.Overrides is null))
-            items.Add(this.SlotDeclaration(method, method.Dispatch == IrDispatch.Abstract ? null : method.Function));
+            items.Add(this.SlotDeclaration(method, method.Dispatch == IrDispatch.Abstract || this.TakesSizedSelf(method.Function) ? null : method.Function));
         }
 
         yield return new RsTrait(name, "pub", supertraits, items);
@@ -282,7 +315,8 @@ public static partial class RustEmitter {
       foreach (var type in this._classes.Where(this._hierarchy.Contains).Where(type => !type.IsAbstract)) {
         this._construct = $"the class '{type.Name}'";
         var name = this.StructName(type);
-        var fields = type.AllFields.Select(field => new RsFieldDeclaration(this.FieldName(field), "", this.ClassFieldType(field))).ToList();
+        // A public field is pub, as in Class (#2563).
+        var fields = type.AllFields.Select(field => new RsFieldDeclaration(this.FieldName(field), field.Visibility == IrVisibility.Private ? "" : "pub", this.ClassFieldType(field))).ToList();
         yield return new RsStruct(name, "pub", fields) { Attributes = ["derive(Default)"] };
         var makers = this._members.Where(pair => pair.Value.Class == type && pair.Value.Kind == MemberKind.Maker && this._written.ContainsKey(pair.Key))
           .Select(pair => (RsItem)this._written[pair.Key]).ToList();
@@ -309,6 +343,13 @@ public static partial class RustEmitter {
 
     private static readonly RsBlock Abstract = new([], null) { IsDeclaration = true };
 
+    /// <summary>
+    /// Whether a function of a class something derives from takes the <c>Rc</c> of a type of its own, <c>&amp;Rc&lt;T&gt;</c>
+    /// with <c>T</c> sized: its slot is required of the trait, whose own <c>Self</c> may be no type, and every struct's
+    /// implementation calls it with its own <c>Rc</c>.
+    /// </summary>
+    private bool TakesSizedSelf(string function) => this._rcFree.Contains(function) && this._free.TryGetValue(function, out var owner) && this._traits.Contains(owner);
+
     /// <summary><c>Rc&lt;dyn Trait&gt;</c> or <c>Rc&lt;Struct&gt;</c>.</summary>
     private string SharedType(IrTypeDeclaration type) => type switch {
       IrClassType classType when !this._traits.Contains(type) => $"Rc<{this.StructName(classType)}>",
@@ -318,7 +359,7 @@ public static partial class RustEmitter {
     /// <summary>A method of a trait: required, or with a body that calls its function.</summary>
     private RsFunction SlotDeclaration(IrMethod method, string? function) {
       var source = this._module.Functions.FirstOrDefault(candidate => candidate.Name == method.Function);
-      var name = this._slots.GetValueOrDefault(method) ?? RustNames.Snake(method.Name, this.Edition);
+      var name = this._slots.GetValueOrDefault(method) ?? this.SlotName(method);
       if (source is null)
         return new RsFunction(name, "", [new RsParameter("&self", "")], null, Abstract);
 
@@ -358,7 +399,7 @@ public static partial class RustEmitter {
 
         foreach (var slot in classType.Methods.Where(method => method.IsVirtual && method.Overrides is null)) {
           var selected = type.Select(slot);
-          if (ReferenceEquals(selected, slot) && slot.Dispatch != IrDispatch.Abstract)
+          if (ReferenceEquals(selected, slot) && slot.Dispatch != IrDispatch.Abstract && !this.TakesSizedSelf(slot.Function))
             continue;
 
           yield return this.Delegate(slot, this._functions[selected.Function], null);
@@ -395,7 +436,7 @@ public static partial class RustEmitter {
       var callee = function is null ? null : this._functions.FirstOrDefault(pair => pair.Value == function).Key;
       var arguments = new List<RsExpression> { this.SelfFor(slot, callee) };
       arguments.AddRange(parameters.Skip(1).Select(parameter => (RsExpression)new RsPath(parameter.Name)));
-      return new RsFunction(this._slots.GetValueOrDefault(slot.Root) ?? RustNames.Snake(slot.Name, this.Edition), "", parameters, returns,
+      return new RsFunction(this._slots.GetValueOrDefault(slot.Root) ?? this.SlotName(slot), "", parameters, returns,
         new RsBlock([], new RsCall(new RsPath(function ?? method!), arguments)));
     }
 

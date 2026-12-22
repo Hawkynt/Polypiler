@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
@@ -54,16 +55,58 @@ public sealed class JavaScriptCoercedParameterTests {
     Assert.That(module.Functions.Single().Parameters.Single().Type, Is.EqualTo(IrType.U16));
   }
 
-  /// <summary>Error path: a parameter read without a coercion keeps its contract, which a wider argument breaks.</summary>
-  [Test]
-  public void ParameterReadAsItIs_RefusesAWiderArgument() {
+  /// <summary>
+  /// Boundaries: a parameter the function only adds to under <c>| 0</c> sees its value modulo 2^32 (#2384), so an
+  /// argument of the other signedness is wrapped into it - the largest int32 and one past it - as node computes.
+  /// </summary>
+  [TestCase(2147483646u, 2147483647)]
+  [TestCase(2147483648u, -2147483647)]
+  [TestCase(4294967295u, 0)]
+  public void ParameterOfASumUnderACoercion_TakesTheOtherSignednessWrapped(uint x, int expected) {
     var result = JavaScriptFrontend.Import("m.mjs", """
       /** @param {int32} a @returns {int32} */
       function plus(a) { return a + 1 | 0; }
       /** @param {uint32} x */
       export function f(x) { return plus(x); }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo("'uint32 where int32 is expected' is not supported yet"));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", [x]), Is.EqualTo(expected));
+  }
+
+  private const string Tested = """
+    /** @param {uint32} value @returns {int32} */
+    function popCount(value) { let count = 0; while (value) { count += value & 1; value >>>= 1; } return count; }
+    /** @param {uint32} s @param {uint32} p */
+    export function parity(s, p) { return popCount(s & p) & 1; }
+    export function half(x) { return popCount(x / 2); }
+    """;
+
+  /// <summary>
+  /// Happy path and boundaries: a parameter the function also tests whether it is zero, as OpCodes' <c>PopCount</c>
+  /// does with <c>while (value)</c>, takes the int32 of <c>s &amp; p</c> wrapped - a negative one too, which is not
+  /// zero where its wrapped value is not (#2384).
+  /// </summary>
+  [TestCase(0x80000001u, 0xFFFFFFFFu, 0)]
+  [TestCase(0x80000000u, 0x80000000u, 1)]
+  [TestCase(3u, 1u, 1)]
+  [TestCase(0u, 0u, 0)]
+  public void ATestedParameter_TakesTheOtherSignednessWrapped(uint s, uint p, int expected) {
+    var result = JavaScriptFrontend.Import("m.mjs", Tested);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToInt32(IrInterpreter.Call(result.Module!, "parity", [s, p])), Is.EqualTo(expected));
+    var text = LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content;
+    Assert.That(System.Convert.ToInt32(GeneratedCSharp.Compile(text, false).Method("parity").Invoke(null, [s, p])), Is.EqualTo(expected), text);
+  }
+
+  /// <summary>
+  /// Error path: a fraction is not cut into a parameter the function tests - 0.5 is not zero where 0 is - but
+  /// checked against the contract the parameter states, which it breaks (caveat <c>js-stated-integer</c>).
+  /// </summary>
+  [Test]
+  public void AFractionPassedToATestedParameter_IsNotCut() {
+    var result = JavaScriptFrontend.Import("m.mjs", Tested);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "half", [4.0])), Is.EqualTo(1.0));
+    Assert.That(() => IrInterpreter.Call(result.Module!, "half", [3.0]), Throws.InstanceOf<IrException>().With.Message.Contains("no integer"));
   }
 
 }
