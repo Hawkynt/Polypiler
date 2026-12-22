@@ -1,0 +1,173 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:21, Binding: "val", Name: "key", Type: KTypeRef(At: 8:30, Name: "K"))
+    KClassParameter(At: 8:33, Binding: "val", Name: "count", Type: KTypeRef(At: 8:44, Name: "Int"))], Modifiers: [
+    "data"], Name: "Place", TypeParameterDeclarations: [
+    KTypeParameter(At: 8:18, Name: "K")], TypeParameters: [
+    "K"])
+  KClass(At: 10:1, Constructor: [
+    KClassParameter(At: 10:17, Binding: "val", Name: "first", Type: KTypeRef(At: 10:28, Name: "A"))
+    KClassParameter(At: 10:31, Binding: "val", Name: "second", Type: KTypeRef(At: 10:43, Name: "B"))], Members: [
+    KFunction(At: 11:5, Expression: KCall(Arguments: [
+      KName(At: 11:36, Name: "second")
+      KName(At: 11:44, Name: "first")], At: 11:35, Callee: KName(At: 11:32, Name: "Duo")), Name: "swapped", Result: KTypeRef(Arguments: [
+      KTypeRef(At: 11:24, Name: "B")
+      KTypeRef(At: 11:27, Name: "A")], At: 11:20, Name: "Duo"))
+    KFunction(At: 12:5, Expression: KTemplate(At: 12:30, Parts: [
+      KName(At: 12:30, Name: "first")
+      KString(At: 12:30, Value: "/")
+      KName(At: 12:30, Name: "second")]), Name: "describe", Result: KTypeRef(At: 12:21, Name: "String"))], Name: "Duo", TypeParameterDeclarations: [
+    KTypeParameter(At: 10:11, Name: "A")
+    KTypeParameter(At: 10:14, Name: "B")], TypeParameters: [
+    "A"
+    "B"])
+  KClass(At: 15:1, Constructor: [
+    KClassParameter(At: 15:17, Binding: "val", Name: "items", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 15:33, Name: "T")], At: 15:28, Name: "List"))
+    KClassParameter(At: 15:37, Binding: "var", Name: "picked", Type: KTypeRef(At: 15:49, Name: "T", Nullable: true))], Members: [
+    KFunction(At: 16:5, Expression: KMember(At: 16:28, Name: "size", Receiver: KName(At: 16:23, Name: "items")), Name: "size", Result: KTypeRef(At: 16:17, Name: "Int"))
+    KFunction(At: 17:5, Body: KBlock(At: 17:30, Statements: [
+      KAssignment(At: 18:9, Operator: "=", Target: KName(At: 18:9, Name: "picked"), Value: KIf(At: 18:18, Condition: KBinary(At: 18:28, Left: KName(At: 18:22, Name: "index"), Operator: "in", Right: KMember(At: 18:36, Name: "indices", Receiver: KName(At: 18:31, Name: "items"))), Else: KExpressionStatement(At: 18:64, Expression: KNull(At: 18:64)), Then: KExpressionStatement(At: 18:46, Expression: KIndex(At: 18:51, Index: KName(At: 18:52, Name: "index"), Receiver: KName(At: 18:46, Name: "items")))))
+      KReturn(At: 19:9, Value: KName(At: 19:16, Name: "picked"))]), Name: "pick", Parameters: [
+      KParameter(At: 17:14, Name: "index", Type: KTypeRef(At: 17:21, Name: "Int"))], Result: KTypeRef(At: 17:27, Name: "T", Nullable: true))], Name: "Holder", TypeParameterDeclarations: [
+    KTypeParameter(At: 15:14, Name: "T")], TypeParameters: [
+    "T"])
+  KClass(At: 23:1, Constructor: [
+    KClassParameter(At: 23:15, Binding: "val", Name: "value", Type: KTypeRef(At: 23:26, Name: "T"))], Members: [
+    KFunction(At: 24:5, Expression: KTemplate(At: 24:27, Parts: [
+      KName(At: 24:27, Name: "value")
+      KName(At: 24:27, Name: "value")]), Name: "twice", Result: KTypeRef(At: 24:18, Name: "String"))], Name: "Once", TypeParameterDeclarations: [
+    KTypeParameter(At: 23:12, Name: "T")], TypeParameters: [
+    "T"])
+  KClass(At: 27:1, Constructor: [
+    KClassParameter(At: 27:17, Binding: "val", Name: "value", Type: KTypeRef(At: 27:28, Name: "T"))], Name: "Unmade", TypeParameterDeclarations: [
+    KTypeParameter(At: 27:14, Name: "T")], TypeParameters: [
+    "T"])
+  KFunction(At: 29:1, Expression: KCall(At: 29:77, Callee: KMember(At: 29:72, Name: "map", Receiver: KName(At: 29:66, Name: "genres")), Trailing: KLambda(At: 29:77, Body: [
+    KExpressionStatement(At: 29:79, Expression: KCall(Arguments: [
+      KName(At: 29:85, Name: "it")
+      KMember(At: 29:91, Name: "length", Receiver: KName(At: 29:89, Name: "it"))], At: 29:84, Callee: KName(At: 29:79, Name: "Place")))])), Modifiers: [
+    "private"], Name: "byGenre", Parameters: [
+    KParameter(At: 29:21, Name: "genres", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 29:34, Name: "String")], At: 29:29, Name: "List"))], Result: KTypeRef(Arguments: [
+    KTypeRef(Arguments: [
+      KTypeRef(At: 29:55, Name: "String")], At: 29:49, Name: "Place")], At: 29:44, Name: "List"))
+  KFunction(At: 31:1, Expression: KCall(At: 31:68, Callee: KMember(At: 31:63, Name: "map", Receiver: KName(At: 31:58, Name: "years")), Trailing: KLambda(At: 31:68, Body: [
+    KExpressionStatement(At: 31:70, Expression: KCall(Arguments: [
+      KName(At: 31:76, Name: "it")
+      KBinary(At: 31:83, Left: KName(At: 31:80, Name: "it"), Operator: "%", Right: KInteger(At: 31:85, Value: 7))], At: 31:75, Callee: KName(At: 31:70, Name: "Place")))])), Modifiers: [
+    "private"], Name: "byYear", Parameters: [
+    KParameter(At: 31:20, Name: "years", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 31:32, Name: "Int")], At: 31:27, Name: "List"))], Result: KTypeRef(Arguments: [
+    KTypeRef(Arguments: [
+      KTypeRef(At: 31:50, Name: "Int")], At: 31:44, Name: "Place")], At: 31:39, Name: "List"))
+  KFunction(At: 33:1, Expression: KMember(At: 33:50, Name: "key", Receiver: KName(At: 33:45, Name: "place")), Modifiers: [
+    "private"], Name: "keyOf", Parameters: [
+    KParameter(At: 33:23, Name: "place", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 33:36, Name: "K")], At: 33:30, Name: "Place"))], Result: KTypeRef(At: 33:41, Name: "K"), TypeParameters: [
+    "K"])
+  KFunction(At: 35:1, Expression: KCall(At: 35:48, Callee: KName(At: 35:42, Name: "listOf")), Modifiers: [
+    "private"], Name: "none", Result: KTypeRef(Arguments: [
+    KTypeRef(Arguments: [
+      KTypeRef(At: 35:33, Name: "Long")], At: 35:26, Name: "Unmade")], At: 35:21, Name: "List"))
+  KFunction(At: 37:1, Expression: KCall(At: 37:86, Callee: KMember(At: 37:79, Name: "sumOf", Receiver: KCall(Arguments: [
+    KCall(Arguments: [
+      KString(At: 37:42, Value: "rock")
+      KString(At: 37:50, Value: "jazz")
+      KCall(Arguments: [
+        KBinary(At: 37:71, Left: KName(At: 37:69, Name: "a"), Operator: "and", Right: KInteger(At: 37:75, Value: 7))], At: 37:68, Callee: KMember(At: 37:61, Name: "repeat", Receiver: KString(At: 37:58, Value: "a")))], At: 37:41, Callee: KName(At: 37:35, Name: "listOf"))], At: 37:34, Callee: KName(At: 37:27, Name: "byGenre"))), Trailing: KLambda(At: 37:86, Body: [
+    KExpressionStatement(At: 37:88, Expression: KMember(At: 37:90, Name: "count", Receiver: KName(At: 37:88, Name: "it")))])), Name: "genres", Parameters: [
+    KParameter(At: 37:12, Name: "a", Type: KTypeRef(At: 37:15, Name: "Int"))], Result: KTypeRef(At: 37:21, Name: "Int"))
+  KFunction(At: 39:1, Expression: KCall(At: 39:64, Callee: KMember(At: 39:57, Name: "sumOf", Receiver: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 39:40, Name: "a")
+      KBinary(At: 39:45, Left: KName(At: 39:43, Name: "a"), Operator: "+", Right: KInteger(At: 39:47, Value: 1))
+      KBinary(At: 39:52, Left: KName(At: 39:50, Name: "a"), Operator: "*", Right: KInteger(At: 39:54, Value: 3))], At: 39:39, Callee: KName(At: 39:33, Name: "listOf"))], At: 39:32, Callee: KName(At: 39:26, Name: "byYear"))), Trailing: KLambda(At: 39:64, Body: [
+    KExpressionStatement(At: 39:66, Expression: KBinary(At: 39:75, Left: KMember(At: 39:68, Name: "count", Receiver: KName(At: 39:66, Name: "it")), Operator: "+", Right: KMember(At: 39:79, Name: "key", Receiver: KName(At: 39:77, Name: "it"))))])), Name: "years", Parameters: [
+    KParameter(At: 39:11, Name: "a", Type: KTypeRef(At: 39:14, Name: "Int"))], Result: KTypeRef(At: 39:20, Name: "Int"))
+  KFunction(At: 41:1, Expression: KTemplate(At: 41:34, Parts: [
+    KCall(Arguments: [
+      KTemplate(At: 1:7, Parts: [
+        KString(At: 1:7, Value: "g")
+        KName(At: 1:7, Name: "a")])
+      KName(At: 1:14, Name: "a")], At: 1:6, Callee: KName(At: 1:1, Name: "Place"))]), Name: "stringText", Parameters: [
+    KParameter(At: 41:16, Name: "a", Type: KTypeRef(At: 41:19, Name: "Int"))], Result: KTypeRef(At: 41:25, Name: "String"))
+  KFunction(At: 43:1, Expression: KTemplate(At: 43:31, Parts: [
+    KCall(Arguments: [
+      KName(At: 1:12, Name: "a")
+      KBinary(At: 1:17, Left: KName(At: 1:15, Name: "a"), Operator: "*", Right: KInteger(At: 1:19, Value: 2))], At: 1:11, Callee: KName(At: 1:1, Name: "Place"), TypeArguments: [
+      KTypeRef(At: 1:7, Name: "Int")])]), Name: "intText", Parameters: [
+    KParameter(At: 43:13, Name: "a", Type: KTypeRef(At: 43:16, Name: "Int"))], Result: KTypeRef(At: 43:22, Name: "String"))
+  KFunction(At: 45:1, Body: KBlock(At: 45:29, Statements: [
+    KVariable(At: 46:5, Initializer: KCall(Arguments: [
+      KBinary(At: 46:47, Left: KCall(At: 46:44, Callee: KMember(At: 46:37, Name: "toLong", Receiver: KName(At: 46:36, Name: "a"))), Operator: "*", Right: KInteger(At: 46:49, Value: 3))
+      KName(At: 46:52, Name: "a")], At: 46:35, Callee: KName(At: 46:30, Name: "Place")), Name: "place", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 46:22, Name: "Long")], At: 46:16, Name: "Place"))
+    KReturn(At: 47:5, Value: KTemplate(At: 47:12, Parts: [
+      KName(At: 47:12, Name: "place")]))]), Name: "written", Parameters: [
+    KParameter(At: 45:13, Name: "a", Type: KTypeRef(At: 45:16, Name: "Int"))], Result: KTypeRef(At: 45:22, Name: "String"))
+  KFunction(At: 50:1, Expression: KTemplate(At: 50:30, Parts: [
+    KCall(Arguments: [
+      KNamedArgument(At: 1:20, Name: "count", Value: KBinary(At: 1:30, Left: KName(At: 1:28, Name: "a"), Operator: "+", Right: KInteger(At: 1:32, Value: 1)))], At: 1:19, Callee: KMember(At: 1:14, Name: "copy", Receiver: KCall(Arguments: [
+      KString(At: 1:7, Value: "k")
+      KName(At: 1:12, Name: "a")], At: 1:6, Callee: KName(At: 1:1, Name: "Place"))))]), Name: "copied", Parameters: [
+    KParameter(At: 50:12, Name: "a", Type: KTypeRef(At: 50:15, Name: "Int"))], Result: KTypeRef(At: 50:21, Name: "String"))
+  KFunction(At: 52:1, Expression: KBinary(At: 52:50, Left: KCall(Arguments: [
+    KString(At: 52:42, Value: "k")
+    KName(At: 52:47, Name: "a")], At: 52:41, Callee: KName(At: 52:36, Name: "Place")), Operator: "==", Right: KCall(Arguments: [
+    KString(At: 52:59, Value: "k")
+    KInteger(At: 52:64, Value: 3)], At: 52:58, Callee: KName(At: 52:53, Name: "Place"))), Name: "equalPlaces", Parameters: [
+    KParameter(At: 52:17, Name: "a", Type: KTypeRef(At: 52:20, Name: "Int"))], Result: KTypeRef(At: 52:26, Name: "Boolean"))
+  KFunction(At: 54:1, Body: KBlock(At: 54:31, Statements: [
+    KDestructuring(At: 55:5, Initializer: KCall(Arguments: [
+      KBinary(At: 55:32, Left: KName(At: 55:30, Name: "a"), Operator: "*", Right: KInteger(At: 55:34, Value: 2))
+      KName(At: 55:37, Name: "a")], At: 55:29, Callee: KName(At: 55:24, Name: "Place")), Names: [
+      "key"
+      "count"])
+    KReturn(At: 56:5, Value: KBinary(At: 56:16, Left: KName(At: 56:12, Name: "key"), Operator: "+", Right: KName(At: 56:18, Name: "count")))]), Name: "destructured", Parameters: [
+    KParameter(At: 54:18, Name: "a", Type: KTypeRef(At: 54:21, Name: "Int"))], Result: KTypeRef(At: 54:27, Name: "Int"))
+  KFunction(At: 59:1, Expression: KCall(At: 59:63, Callee: KMember(At: 59:54, Name: "describe", Receiver: KCall(At: 59:52, Callee: KMember(At: 59:44, Name: "swapped", Receiver: KCall(Arguments: [
+    KName(At: 59:35, Name: "a")
+    KTemplate(At: 59:38, Parts: [
+      KString(At: 59:38, Value: "x")
+      KName(At: 59:38, Name: "a")])], At: 59:34, Callee: KName(At: 59:31, Name: "Duo")))))), Name: "swapped", Parameters: [
+    KParameter(At: 59:13, Name: "a", Type: KTypeRef(At: 59:16, Name: "Int"))], Result: KTypeRef(At: 59:22, Name: "String"))
+  KFunction(At: 61:1, Body: KBlock(At: 61:25, Statements: [
+    KVariable(At: 62:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 62:27, Name: "a")
+        KBinary(At: 62:32, Left: KName(At: 62:30, Name: "a"), Operator: "+", Right: KInteger(At: 62:34, Value: 1))], At: 62:26, Callee: KName(At: 62:21, Name: "Place"))
+      KCall(Arguments: [
+        KString(At: 62:44, Value: "n")
+        KName(At: 62:49, Name: "a")], At: 62:43, Callee: KName(At: 62:38, Name: "Place"))], At: 62:20, Callee: KName(At: 62:17, Name: "Duo")), Name: "outer")
+    KReturn(At: 63:5, Value: KBinary(At: 63:51, Left: KBinary(At: 63:30, Left: KMember(At: 63:23, Name: "count", Receiver: KMember(At: 63:17, Name: "first", Receiver: KName(At: 63:12, Name: "outer"))), Operator: "+", Right: KMember(At: 63:44, Name: "count", Receiver: KMember(At: 63:37, Name: "second", Receiver: KName(At: 63:32, Name: "outer")))), Operator: "+", Right: KMember(At: 63:79, Name: "length", Receiver: KCall(At: 63:77, Callee: KMember(At: 63:68, Name: "describe", Receiver: KCall(At: 63:66, Callee: KMember(At: 63:58, Name: "swapped", Receiver: KName(At: 63:53, Name: "outer"))))))))]), Name: "nested", Parameters: [
+    KParameter(At: 61:12, Name: "a", Type: KTypeRef(At: 61:15, Name: "Int"))], Result: KTypeRef(At: 61:21, Name: "Int"))
+  KFunction(At: 66:1, Body: KBlock(At: 66:26, Statements: [
+    KVariable(At: 67:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KString(At: 67:32, Value: "p")
+        KString(At: 67:37, Value: "q")
+        KString(At: 67:42, Value: "r")], At: 67:31, Callee: KName(At: 67:25, Name: "listOf"))
+      KNull(At: 67:48)], At: 67:24, Callee: KName(At: 67:18, Name: "Holder")), Name: "holder")
+    KVariable(At: 68:5, Initializer: KCall(Arguments: [
+      KName(At: 68:30, Name: "a")], At: 68:29, Callee: KMember(At: 68:24, Name: "pick", Receiver: KName(At: 68:18, Name: "holder"))), Name: "picked")
+    KReturn(At: 69:5, Value: KTemplate(At: 69:12, Parts: [
+      KCall(At: 1:12, Callee: KMember(At: 1:7, Name: "size", Receiver: KName(At: 1:1, Name: "holder")))
+      KString(At: 69:12, Value: ":")
+      KBinary(At: 1:8, Left: KName(At: 1:1, Name: "picked"), Operator: "?:", Right: KString(At: 1:11, Value: "none"))
+      KString(At: 69:12, Value: ":")
+      KMember(At: 1:7, Name: "picked", Receiver: KName(At: 1:1, Name: "holder"))]))]), Name: "held", Parameters: [
+    KParameter(At: 66:10, Name: "a", Type: KTypeRef(At: 66:13, Name: "Int"))], Result: KTypeRef(At: 66:19, Name: "String"))
+  KFunction(At: 72:1, Expression: KBinary(At: 72:45, Left: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 72:38, Name: "a")
+      KInteger(At: 72:41, Value: 0)], At: 72:37, Callee: KName(At: 72:32, Name: "Place"))], At: 72:31, Callee: KName(At: 72:26, Name: "keyOf")), Operator: "+", Right: KMember(At: 72:69, Name: "length", Receiver: KCall(Arguments: [
+    KCall(Arguments: [
+      KString(At: 72:59, Value: "abc")
+      KName(At: 72:66, Name: "a")], At: 72:58, Callee: KName(At: 72:53, Name: "Place"))], At: 72:52, Callee: KName(At: 72:47, Name: "keyOf")))), Name: "keyed", Parameters: [
+    KParameter(At: 72:11, Name: "a", Type: KTypeRef(At: 72:14, Name: "Int"))], Result: KTypeRef(At: 72:20, Name: "Int"))
+  KFunction(At: 74:1, Expression: KCall(At: 74:41, Callee: KMember(At: 74:35, Name: "twice", Receiver: KCall(Arguments: [
+    KName(At: 74:33, Name: "a")], At: 74:32, Callee: KName(At: 74:28, Name: "Once")))), Name: "once", Parameters: [
+    KParameter(At: 74:10, Name: "a", Type: KTypeRef(At: 74:13, Name: "Int"))], Result: KTypeRef(At: 74:19, Name: "String"))
+  KFunction(At: 76:1, Expression: KBinary(At: 76:39, Left: KMember(At: 76:33, Name: "size", Receiver: KCall(At: 76:31, Callee: KName(At: 76:27, Name: "none"))), Operator: "+", Right: KName(At: 76:41, Name: "a")), Name: "unmade", Parameters: [
+    KParameter(At: 76:12, Name: "a", Type: KTypeRef(At: 76:15, Name: "Int"))], Result: KTypeRef(At: 76:21, Name: "Int"))], Package: "genericclasses")
