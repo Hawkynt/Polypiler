@@ -46,6 +46,15 @@ public sealed class KotlinGenericFunctionsTests {
   [TestCase(Id + "fun g(a: Int) = id(a) * 2\nfun f(a: Int): Int = g(a)", 3, "6")]
   [TestCase(Id + "fun h(x: Int): Int = x\nfun h(x: String): Int = x.length\nfun f(a: Int): Int = h(id(a)) + h(id(\"ab\"))", 3, "5")]
   [TestCase("fun <T> orElse(x: T?, y: T): T = x ?: y\nfun f(a: Int): Int = orElse(null, a) + orElse(a, 0)", 3, "6")]
+  // Of an object, a class from inside and outside, a companion, a base class through a subclass; a
+  // type argument only a lambda's result gives, trailing and in parentheses, with a parameter (#2565).
+  [TestCase("object O {\n  fun <T> id(x: T): T = x\n}\nfun f(a: Int): Int = O.id(a) + O.id(\"ab\").length", 3, "5")]
+  [TestCase("class C(val k: Int) {\n  fun <T> wrap(x: T): List<T> = listOf(x, x)\n  fun total(a: Int): Int = wrap(a + k).size + wrap(\"q\")[1].length\n}\nfun f(a: Int): Int = C(1).wrap(a)[0] + C(2).total(a)", 3, "6")]
+  [TestCase("class C {\n  companion object {\n    fun <T> pick(a: T, b: T, first: Boolean): T = if (first) a else b\n  }\n}\nfun f(a: Int): Int = C.pick(a, 9, a > 2)", 1, "9")]
+  [TestCase("open class B {\n  fun <T> twice(x: T, g: (T) -> T): T = g(g(x))\n}\nclass D : B()\nfun f(a: Int): Int = D().twice(a) { it + 1 }", 3, "5")]
+  [TestCase("fun <T> run2(block: () -> T): T = block()\nfun f(a: Int): Int = run2 { a * 3 } + run2({ \"xy\" }).length", 3, "11")]
+  [TestCase("fun <T> string(text: String, use: (Int) -> T): T = use(text.length)\nfun f(a: Int): Long = string(\"abcd\") { it.toLong() * a }", 3, "12")]
+  [TestCase("object FtpFs {\n  fun <T> listing(block: (String) -> T): T = block(\"dir\")\n}\nfun f(a: Int): Int = FtpFs.listing { name -> name.length + a }", 3, "6")]
   public void GenericFunctions_HaveKotlinsMeaning(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
@@ -56,12 +65,32 @@ public sealed class KotlinGenericFunctionsTests {
     Assert.That(module.Functions.Select(function => function.Name).Where(name => name.StartsWith("id_", StringComparison.Ordinal)).Count(), Is.EqualTo(2));
   }
 
+  // A specialization of a member is a method of its class, named after the types, static for an object
+  // and of the instances for a class, which the class declares though it was made after its other members.
+  [Test]
+  public void SpecializationsOfMembers_AreMethodsOfTheirClass() {
+    var module = Import("object O {\n  fun <T> id(x: T): T = x\n}\nclass C {\n  fun <T> wrap(x: T): List<T> = listOf(x)\n  fun g(): Int = 1\n}\nfun f(a: Int): Int = O.id(a) + O.id(a) + C().wrap(\"s\").size");
+    var types = module.Types.OfType<IrClassType>().ToDictionary(type => type.Name);
+    Assert.That(types["O"].Methods.Select(method => (method.Function, method.IsStatic)), Is.EqualTo(new[] { ("O.id_i32", true) }));
+    Assert.That(types["C"].Methods.Select(method => (method.Function, method.IsStatic)), Is.EqualTo(new[] { ("C.g", false), ("C.wrap_str", false) }));
+  }
+
   [TestCase("fun <T> none(): Int = 1\nfun f(a: Int): Int = none()", "PLY1640")]
   [TestCase("fun <T> two(a: T, b: T): T = a\nfun f(a: Int): Int = two(a, \"x\").length", "PLY1640")]
   [TestCase(Id + "fun f(a: Int): Int = id<Int, Int>(a)", "PLY1630")]
   [TestCase(Id + "fun f(a: Int): Int = id(y = a)", "PLY1640")]
-  [TestCase("class C {\n  fun <T> id(x: T): T = x\n}", "PLY1640")]
-  [TestCase("object O {\n  fun <T> id(x: T): T = x\n}", "PLY1640")]
+  [TestCase("open class C {\n  open fun <T> id(x: T): T = x\n}", "PLY1640")]
+  [TestCase("abstract class C {\n  abstract fun <T> id(x: T): T\n}", "PLY1640")]
+  [TestCase("open class B {\n  open fun id(x: Int): Int = x\n}\nclass C : B() {\n  override fun <T> id(x: T): T = x\n}", "PLY1640")]
+  [TestCase("interface I {\n  fun <T> id(x: T): T = x\n}", "PLY1640")]
+  [TestCase("enum class E {\n  A;\n  fun <T> id(x: T): T = x\n}", "PLY1640")]
+  [TestCase("class C {\n  fun id(x: Int): Int = x\n  fun <T> id(x: T): T = x\n}", "PLY1640")]
+  [TestCase("object O {\n  fun <T> id(x: T): T = x\n  fun <T> id(x: T, y: T): T = x\n}", "PLY1640")]
+  [TestCase("fun <T> run2(block: () -> T): T = block()\nfun f(a: Int): Int {\n  run2 { println(a) }\n  return 1\n}", "PLY1640")]
+  [TestCase("fun <T, U> map2(x: T, g: (U) -> T): T = x\nfun f(a: Int): Int = map2(a) { it }", "PLY1640")]
+  [TestCase("fun <T> run2(block: () -> T): T = block()\nfun f(a: Int): Int = run2 { b -> a }", "PLY1640")]
+  [TestCase("fun <T> run2(n: Int, block: () -> T): T = block()\nfun f(a: Int): Int = run2(1)", "PLY1640")]
+  [TestCase("class C {\n  fun <T> id(x: T): T = x\n  companion object {\n    fun g(a: Int): Int = id(a)\n  }\n}", "PLY1630")]
   [TestCase("fun <T> T.me(): T = this", "PLY1640")]
   [TestCase("fun <T> all(vararg x: T): Int = 0", "PLY1640")]
   [TestCase("fun <T> g(x: T): T = x\nfun g(x: Int): Int = x", "PLY1640")]

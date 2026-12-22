@@ -53,6 +53,9 @@ internal sealed partial class KotlinLowerer {
 
     public List<IrMethod> IrMethods { get; } = [];
 
+    /// <summary>The generic functions declared into the container, by name, and whether each is a method of its instances (#2565).</summary>
+    public Dictionary<string, (KFunction Function, bool Instance)> Generics { get; } = new(StringComparer.Ordinal);
+
     public List<IrProperty> IrProperties { get; } = [];
 
     public List<IrGlobal> StaticFields { get; } = [];
@@ -723,7 +726,7 @@ internal sealed partial class KotlinLowerer {
         return;
       }
 
-      if (!instance && ReferenceEquals(container, this._file) && this._generics.ContainsKey(function.Name))
+      if (container.Generics.ContainsKey(function.Name))
         throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' has an overload, which is outside the imported subset");
 
       var table = instance ? container.Methods : container.Functions;
@@ -1317,8 +1320,8 @@ internal sealed partial class KotlinLowerer {
       if (container.Functions.TryGetValue(name, out var functions))
         return this.UserCall(name, functions, call, null);
 
-      if (ReferenceEquals(container, this._file) && this._generics.TryGetValue(name, out var templates))
-        return this.GenericCall(templates[0], call);
+      if (container.Generics.TryGetValue(name, out var generic) && (!generic.Instance || this.ThisOf(container) is not null))
+        return this.GenericCall(generic.Function, call, container, generic.Instance ? this.ThisOf(container) : null);
 
       if (container.Nested.TryGetValue(name, out var nested))
         return this.Construct(nested, call);
@@ -1394,6 +1397,9 @@ internal sealed partial class KotlinLowerer {
     if (owner.Functions.TryGetValue(member.Name, out var functions))
       return this.UserCall(member.Name, functions, call, null);
 
+    if (owner.Generics.TryGetValue(member.Name, out var generic) && !generic.Instance)
+      return this.GenericCall(generic.Function, call, owner, null);
+
     if (owner.Nested.TryGetValue(member.Name, out var nested))
       return this.IsInner(nested) ? throw Refuse(KotlinFrontend.Type, call, $"the inner class '{nested.Name}' is made by an instance of '{owner.Name}'") : this.Construct(nested, call);
 
@@ -1427,8 +1433,12 @@ internal sealed partial class KotlinLowerer {
     if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
       return this.Construct(inner, call, receiver);
 
-    return this.MethodsOf(container, member.Name) is { } methods
-      ? this.UserCall(member.Name, methods, call, receiver)
+    if (this.MethodsOf(container, member.Name) is { } methods)
+      return this.UserCall(member.Name, methods, call, receiver);
+
+    // A generic method of the class or of a class it extends, specialized on its owner (#2565).
+    return container.Supers.FirstOrDefault(super => super.Generics.GetValueOrDefault(member.Name) is { Instance: true }) is { } owner
+      ? this.GenericCall(owner.Generics[member.Name].Function, call, owner, receiver)
       : this.ExtensionCall(receiver, member, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
   }
 
