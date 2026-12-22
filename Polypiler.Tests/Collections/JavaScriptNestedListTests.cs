@@ -106,11 +106,16 @@ public sealed class JavaScriptNestedListTests {
     Assert.That(System.Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo((double)expected));
   }
 
-  /// <summary>The Arrays of arrays are lists of lists in the IR, where the field that holds one says so.</summary>
+  /// <summary>
+  /// The rows keep the Arrays they are, as the field that holds them says: the helper that clears them and a list has a copy for
+  /// each (#2611) rather than making every row a list.
+  /// </summary>
   [Test]
-  public void TheField_IsAListOfLists() {
+  public void TheField_IsAListOfArrays() {
     var keeper = _imported.Module!.Types.OfType<IrClassType>().Single(type => type.Name == "Keeper");
-    Assert.That(keeper.Fields.Single(field => field.Name == "held").Type, Is.EqualTo(IrType.List(IrType.List(keeper.Fields.Single(field => field.Name == "buffer").Type.Element!))));
+    var element = keeper.Fields.Single(field => field.Name == "buffer").Type.Element!;
+    Assert.That(keeper.Fields.Single(field => field.Name == "held").Type, Is.EqualTo(IrType.List(IrType.Array(element))));
+    Assert.That(_imported.Module!.Functions.Where(function => function.Name.StartsWith("clear", System.StringComparison.Ordinal)).Select(function => function.Parameters[0].Type).Distinct().Count(), Is.GreaterThan(1));
   }
 
   /// <summary>Error path: typed arrays in an Array that meet a list at a helper the module exports, which has no copies, stay refused by name.</summary>
