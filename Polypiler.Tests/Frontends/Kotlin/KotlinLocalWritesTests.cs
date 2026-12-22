@@ -52,7 +52,17 @@ public sealed class KotlinLocalWritesTests {
     });
   }
 
-  // A reference to a local function that assigns; a local function in a member of a class.
+  // A function of the program named check or require called as a statement (#2696): local, of the
+  // file, beside the library's check of a condition; the library's check before a local one is declared.
+  [TestCase("fun f(a: Int): Int {\n  var n = 0\n  fun check(j: Int): Boolean {\n    n += j\n    return n > a\n  }\n  check(2)\n  check(3)\n  return n\n}", 1, "5")]
+  [TestCase("var seen = 0\nfun require(j: Int) {\n  seen += j\n}\nfun f(a: Int): Int {\n  require(a)\n  require(2)\n  return seen\n}", 1, "3")]
+  [TestCase("fun f(a: Int): Int {\n  check(a > 0)\n  var n = 0\n  fun check(j: Int) {\n    n += j\n  }\n  check(a)\n  return n\n}", 4, "4")]
+  public void AFunctionNamedCheck_HidesTheLibrarys(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
+  // The library's check of a number; a reference to a local function that assigns; a local function in
+  // a member of a class.
+  [TestCase("fun f(a: Int) {\n  check(a)\n}", "PLY1610")]
   [TestCase("fun f(): Int {\n  var n = 0\n  fun bump() {\n    n++\n  }\n  val g = ::bump\n  g()\n  return n\n}", "PLY1630")]
   [TestCase("class C(var k: Int) {\n  fun m(): Int {\n    var n = 0\n    fun g() {\n      n = k\n    }\n    g()\n    return n\n  }\n}\nfun f(): Int = C(1).m()", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {

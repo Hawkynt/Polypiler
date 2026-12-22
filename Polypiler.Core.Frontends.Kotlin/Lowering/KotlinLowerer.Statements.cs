@@ -327,7 +327,7 @@ internal sealed partial class KotlinLowerer {
       case KCall { Callee: KName { Name: "println" or "print" } } call:
         this.Print(call, into);
         return;
-      case KCall { Callee: KName { Name: "require" or "check" } } call when call.Arguments.Count == 1:
+      case KCall { Callee: KName { Name: ("require" or "check") and var named } } call when call.Arguments.Count == 1 && !this.DeclaresFunction(named):
         this.Requirement(call, into);
         return;
       case KCall { Callee: KName { Name: "repeat" }, Trailing: { } body } call when call.Arguments.Count == 1:

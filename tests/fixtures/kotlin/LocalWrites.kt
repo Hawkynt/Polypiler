@@ -106,3 +106,20 @@ class Weaver(val bias: Int) {
 }
 
 fun weaver(a: Int): Int = Weaver.weave(a) + Weaver(a).bias
+
+// A local function named check, called as a statement, which hides the library's check (#2696): the
+// shape of Deinterlacer's yadif.
+fun scored(a: Int): Int {
+    var best = 40
+    var pred = 0
+    fun check(j: Int): Boolean {
+        val score = (a xor j) and 63
+        if (score >= best) return false
+        best = score
+        pred = j
+        return true
+    }
+    if (check(-1)) check(-2)
+    if (check(1)) check(2)
+    return best * 100 + pred
+}

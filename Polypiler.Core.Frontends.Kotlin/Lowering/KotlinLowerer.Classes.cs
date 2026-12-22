@@ -1196,6 +1196,14 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>A call by a simple name of a method of the instance, a function of a container or a constructor, or <see langword="null"/>.</summary>
+  /// <summary>
+  /// Whether a name is a function the program declares where a call stands: a local function, or a
+  /// function or method of a container around it. Such a function hides the standard library's of its
+  /// name, as <c>check</c> and <c>require</c> (#2696).
+  /// </summary>
+  private bool DeclaresFunction(string name)
+    => this.Scope.FindFunction(name) is not null || this.Containers.Any(container => this.MethodsOf(container, name) is not null || container.Functions.ContainsKey(name));
+
   private IrExpr? ContainerCall(string name, KCall call) {
     foreach (var container in this.Containers) {
       if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is { } self)
