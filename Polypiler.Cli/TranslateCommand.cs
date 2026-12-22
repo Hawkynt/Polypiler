@@ -28,6 +28,7 @@ using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.Frontends.Msil;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Go;
+using Polypiler.Core.Frontends.C;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.Frontends.PowerBasic;
 using Polypiler.Core.Frontends.Python;
@@ -229,7 +230,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
     new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
-    new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin)
+    new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
+    new("c", [], _ => null, ImportC)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -819,6 +821,19 @@ public sealed partial class TranslateCommand : ICliCommand {
       && minor is >= PythonFrontend.MinimumVersion and <= PythonFrontend.LatestVersion
       ? minor
       : null;
+
+  /// <summary>
+  /// Imports C, parsed as C17 by the frontend's own grammar without clang installed: a syntax error is an
+  /// invalid source, and what parses is refused naming the lowering, which comes with the FE-C issues.
+  /// </summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportC(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = CFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == CFrontend.SyntaxError) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
 
   private static string? PythonVersionMisuse(IReadOnlyDictionary<string, string> options)
     => options.TryGetValue(PythonVersionOption, out var version) && PythonVersionOf(options) is null
