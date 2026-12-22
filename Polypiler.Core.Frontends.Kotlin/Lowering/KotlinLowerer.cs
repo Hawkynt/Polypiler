@@ -150,6 +150,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
 
+    this.DefineValues();
     var initializer = this.ModuleInitializer();
     return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors, .. initializer is null ? [] : (IrFunction[])[initializer]], this._constants) {
       Globals = this._globals, Types = this._types, Initializer = initializer?.Name
@@ -311,7 +312,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
     var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
-    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body));
+    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body)) {
+      OptionalParameters = this._omittable.Contains(signature.Declaration) ? signature.Declaration.Parameters.Count : 0
+    };
   }
 
   /// <summary>The functions whose result is being inferred, outermost first: one met again is a recursion.</summary>

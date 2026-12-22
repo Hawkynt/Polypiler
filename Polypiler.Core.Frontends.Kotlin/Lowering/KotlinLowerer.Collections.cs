@@ -153,21 +153,34 @@ internal sealed partial class KotlinLowerer {
   /// The text of an instance of a data class as Kotlin's generated toString writes it,
   /// <c>Name(a=1, b=x)</c>, and of a pair, <c>(a, b)</c>, and a triple, <c>(a, b, c)</c>.
   /// </summary>
-  private IrExpr DataText(Container data, IrExpr value, KNode at) {
+  private IrExpr DataText(Container data, IrExpr value, KNode at) => new IrCall(this.DataTextFunction(data, at), IrType.String, [value]);
+
+  /// <summary>The function of the module that writes an instance of a data class, a pair or a triple as Kotlin's generated toString does.</summary>
+  private string DataTextFunction(Container data, KNode at) {
     var tuple = this.IsTuple(data);
-    var name = this.Helper($"text {data.Type!.Name}", IrType.String, [new IrLocal("value", value.Type)], parameters => {
+    return this.Helper($"text {data.Type!.Name}", IrType.String, [new IrLocal("value", IrType.Object(data.Type))], parameters => {
       IrExpr text = new IrStrConst(tuple ? "(" : data.SimpleName + "(");
       var properties = data.Class!.Constructor!;
       for (var index = 0; index < properties.Count; ++index) {
         var property = data.Members[properties[index].Name];
         text = Concat(text, new IrStrConst((index > 0 ? ", " : "") + (tuple ? "" : property.Name + "=")));
-        text = Concat(text, this.Text(new IrFieldLoad(new IrLocalRef(parameters[0]), property.Field!), at));
+        text = Concat(text, this.PropertyText(new IrFieldLoad(new IrLocalRef(parameters[0]), property.Field!), at));
       }
 
       return [new IrReturn(Concat(text, new IrStrConst(")")))];
     });
-    return new IrCall(name, IrType.String, [value]);
   }
+
+  /// <summary>
+  /// The text of a property of a data class: a floating-point number, also a nullable one, as the JVM
+  /// writes it (#2599), which the text of a value elsewhere still refuses; anything else as <see cref="Text"/> writes it.
+  /// </summary>
+  private IrExpr PropertyText(IrFieldLoad value, KNode at) => value.Type switch {
+    { IsFloat: true } => new IrCall(this.FloatText(value.Type), IrType.String, [value]),
+    { IsOptional: true, Underlying.IsFloat: true } => new IrConditional(new IrIsNone(value), new IrStrConst("null"),
+      new IrCall(this.FloatText(value.Type.Underlying!), IrType.String, [new IrUnwrap(value) { IsTested = true }])),
+    _ => this.Text(value, at)
+  };
 
   #endregion
 
@@ -265,6 +278,8 @@ internal sealed partial class KotlinLowerer {
     { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
     { IsArray: true } => new IrReferenceEquals(a, b),
     { IsCollection: true } => new IrCall(this.CollectionEquals(type), IrType.Bool, [a, b]),
+    // The IR compares integers of 32 bits and more, in which a Char, a Byte or a Short is the same value.
+    { Kind: IrTypeKind.U16 or IrTypeKind.I16 or IrTypeKind.U8 or IrTypeKind.I8 } => new IrBinary(IrBinaryOp.Equal, Widen(a, IrType.I32), Widen(b, IrType.I32)),
     _ => new IrBinary(IrBinaryOp.Equal, a, b)
   };
 

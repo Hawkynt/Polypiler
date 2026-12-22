@@ -33,6 +33,28 @@ public static partial class CSharpEmitter {
     private IrClassType? OwnerOf(IrGlobal global)
       => this._module.Types.OfType<IrClassType>().FirstOrDefault(type => type.StaticFields.Contains(global) || type.Instance == global);
 
+    /// <summary>
+    /// The members of the value of a class of the source language (<see cref="IrClassType.Equality"/>,
+    /// <see cref="IrClassType.Text"/>, #2599): <c>Equals(T)</c>, which calls the equality once the other
+    /// is no <c>null</c>, <c>Equals(object)</c> and <c>GetHashCode()</c> of the fields the equality
+    /// compares; <c>ToString()</c>, which calls the text. There are no operators: <c>==</c> stays identity,
+    /// as Kotlin's <c>===</c>.
+    /// </summary>
+    private IEnumerable<CsMember> ValueMembers(IrClassType type, string name) {
+      CsInvocation Calling(string function, params CsExpression[] arguments) => new(this.Qualified(this._members[function]), arguments);
+      if (type.Equality is { } equality) {
+        var other = new CsPrefixUnary("!", new CsInvocation(CSharpFragments.Expression(Base + "Object.ReferenceEquals"), [new CsName("other"), new CsNullLiteral()]));
+        yield return Method(["public"], "bool", "Equals", [new CsParameter(new CsType(name), "other")],
+          new CsReturn(new CsBinary(other, "&&", Calling(equality, new CsName("this"), new CsName("other")))));
+        yield return Method(["public", "override"], "bool", "Equals", [new CsParameter(new CsType("object"), "obj")], new CsReturn(new CsBinary(
+          new CsIsType(new CsName("obj"), new CsType(name)), "&&", new CsInvocation(Of("this", "Equals"), [new CsCast(new CsType(name), new CsName("obj"))]))));
+        yield return Method(["public", "override"], "int", "GetHashCode", [], [.. this.HashCode([.. type.EqualityFields.Select(field => (this.TypeName(field.Type), this.MemberNames(type)[field]))])]);
+      }
+
+      if (type.Text is { } text)
+        yield return Method(["public", "override"], "string", "ToString", [], new CsReturn(Calling(text, new CsName("this"))));
+    }
+
     /// <summary>The field of the instance of a class with one, <c>static readonly T Instance = new T();</c>, as visible as the class.</summary>
     private CsField InstanceField(IrClassType type, IrGlobal instance, Dictionary<string, IrFunction> functions) {
       var constructor = type.Constructors.First(constructor => functions[constructor.Function].Parameters.Count == 1);

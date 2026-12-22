@@ -641,7 +641,7 @@ internal sealed partial class KotlinLowerer {
         this.Guard(type, () => this.DeclareConstructor(container, type));
 
       if (type.Modifiers.Contains("data"))
-        foreach (var function in DataFunctions(type).Where(function => !container.Methods.ContainsKey(function.Name)))
+        foreach (var function in this.DataFunctions(type).Where(function => !container.Methods.ContainsKey(function.Name)))
           this.Guard(type, () => this.DeclareFunction(function, container, instance: true));
 
       foreach (var unsupported in type.Members.OfType<KUnsupportedDeclaration>())
@@ -751,18 +751,35 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// The functions Kotlin gives a data class, written as its own: <c>componentN()</c>, the N-th
   /// property of the primary constructor, and <c>copy(…)</c>, a new instance whose every parameter
-  /// defaults to the receiver's property.
+  /// defaults to the receiver's property. Where no property is nullable, a parameter of <c>copy</c> is
+  /// the nullable type and <c>null</c> keeps the property, so a caller in another language may leave it
+  /// out (#2599, <see cref="IrFunction.OptionalParameters"/>); Kotlin's calls pass <c>null</c> for an
+  /// argument they leave out. A nullable property may be copied as <c>null</c>, so there every
+  /// parameter is the property's type and Kotlin's calls pass the receiver's property.
   /// </summary>
-  private static IEnumerable<KFunction> DataFunctions(KClass type) {
+  private IEnumerable<KFunction> DataFunctions(KClass type) {
     var parameters = type.Constructor!;
     KExpression Own(KClassParameter parameter) => new KMember(new KName("this") { At = type.At }, parameter.Name, false) { At = type.At };
     for (var index = 0; index < parameters.Count; ++index)
       yield return new KFunction($"component{index + 1}", [], parameters[index].Type, null, Own(parameters[index])) { At = type.At };
 
-    var copied = parameters.Select(parameter => new KParameter(parameter.Name, parameter.Type, Own(parameter)) { At = parameter.At }).ToList();
-    var made = new KCall(new KName(type.Name) { At = type.At }, [.. parameters.Select(parameter => (KExpression)new KName(parameter.Name) { At = type.At })], null) { At = type.At };
-    yield return new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
+    var keeps = parameters.All(parameter => parameter.Type is { Nullable: false });
+    var copied = parameters.Select(parameter => keeps
+      ? new KParameter(parameter.Name, parameter.Type! with { Nullable = true }, new KNull { At = parameter.At }) { At = parameter.At }
+      : new KParameter(parameter.Name, parameter.Type, Own(parameter)) { At = parameter.At }).ToList();
+    KExpression Argument(KClassParameter parameter) => keeps
+      ? new KBinary(new KName(parameter.Name) { At = type.At }, "?:", Own(parameter)) { At = type.At }
+      : new KName(parameter.Name) { At = type.At };
+    var made = new KCall(new KName(type.Name) { At = type.At }, [.. parameters.Select(Argument)], null) { At = type.At };
+    var copy = new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
+    if (keeps)
+      this._omittable.Add(copy);
+
+    yield return copy;
   }
+
+  /// <summary>The functions whose parameters a caller in another language may leave out, every one of them: the <c>copy</c> of a data class without nullable properties.</summary>
+  private readonly HashSet<KFunction> _omittable = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The data class a type names, or null for any other type.</summary>
   private Container? DataClassOf(IrType type)

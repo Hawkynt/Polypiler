@@ -625,6 +625,9 @@ internal sealed partial class KotlinLowerer {
     if (this.DataClassOf(value.Type) is { } data)
       return this.DataText(data, value, at);
 
+    if (this.DataObjectOf(value.Type) is { } named)
+      return new IrCall(this.DataObjectText(named), IrType.String, [value]);
+
     throw Refuse(KotlinFrontend.Memory, at, $"the text of a {value.Type} is the JVM's, which the imported subset does not write");
   }
 

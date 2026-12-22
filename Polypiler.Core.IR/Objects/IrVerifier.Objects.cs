@@ -72,7 +72,43 @@ public static partial class IrVerifier {
     }
 
     Instances(module, types, functions, diagnostics);
+    Values(module, types, functions, members, diagnostics);
     return members;
+  }
+
+  /// <summary>
+  /// Checks the values of the classes (<see cref="IrClassType.Equality"/>, <see cref="IrClassType.Text"/>):
+  /// the equality is a function of the module and no member, <c>(T, T) → bool</c>, of no record; its fields
+  /// are the class's own, and there are none without it; the text is a function of the module and no member,
+  /// <c>T → str</c>. And the optional parameters of every function (<see cref="IrFunction.OptionalParameters"/>):
+  /// no more than it has after the receiver, each of an optional type.
+  /// </summary>
+  private static void Values(IrModule module, TypeTable types, Dictionary<string, IrFunction> functions, Dictionary<string, Member> members, List<Diagnostic> diagnostics) {
+    foreach (var type in types.Classes.Where(type => type.HasValue)) {
+      void Require(bool holds, string message) {
+        if (!holds)
+          diagnostics.Add(Error(type.Name, message));
+      }
+
+      var self = IrType.Object(type);
+      bool Takes(string name, int count) => !members.ContainsKey(name) && functions.GetValueOrDefault(name) is { } body && body.Parameters.Count == count
+        && body.Parameters.All(parameter => parameter.Type.Representation == self);
+      if (type.Equality is { } equality)
+        Require(!type.IsRecord && Takes(equality, 2) && functions[equality].ReturnType.Representation == IrType.Bool,
+          $"the equality '{equality}' is no function of the module that compares two objects of the class, or the class is a record");
+
+      foreach (var field in type.EqualityFields.Where(field => type.Equality is null || !type.Owns(field)).Take(1))
+        Require(false, $"the equality compares a field '{field.Name}' that is not the class's, or the class has no equality");
+
+      if (type.Text is { } text)
+        Require(Takes(text, 1) && functions[text].ReturnType.Representation == IrType.String, $"the text '{text}' is no function of the module that writes an object of the class");
+    }
+
+    foreach (var function in module.Functions.Where(function => function.OptionalParameters != 0)) {
+      var after = members.TryGetValue(function.Name, out var member) && !member.IsStatic ? function.Parameters.Count - 1 : function.Parameters.Count;
+      if (function.OptionalParameters < 0 || function.OptionalParameters > after || function.Parameters.TakeLast(function.OptionalParameters).Any(parameter => !parameter.Type.IsOptional))
+        diagnostics.Add(Error(function.Name, $"{function.OptionalParameters} optional parameters, which are not that many of its last ones of an optional type"));
+    }
   }
 
   /// <summary>

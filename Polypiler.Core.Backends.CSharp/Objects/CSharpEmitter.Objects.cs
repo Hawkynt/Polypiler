@@ -239,9 +239,11 @@ public static partial class CSharpEmitter {
           OpenBlank = false
         };
 
-      var equatable = type.IsRecord;
-      if (equatable)
+      var equatable = type.IsRecord || type.Equality is not null;
+      if (type.IsRecord)
         members.AddRange(this.ClassEqualityMembers(name, [.. type.Fields.Select(field => (this.TypeName(field.Type), names[field]))]));
+
+      members.AddRange(this.ValueMembers(type, name));
 
       return new CsTypeDeclaration(declared, "class", name, null, equatable ? [.. bases, new CsType($"{Base}IEquatable<{name}>")] : bases, [.. members.Select(member => member with { Leading = CsTrivia.Blank })]);
     }

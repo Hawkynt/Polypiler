@@ -268,8 +268,9 @@ public sealed class IrModuleFormatTests {
     NoForeignFunctions(writer);
   });
 
-  /// <summary>What ends a function that is no instantiation: its absent value and no origin.</summary>
+  /// <summary>What ends a function that is no instantiation: its absent value, no optional parameters and no origin.</summary>
   internal static void NoOrigin(BinaryWriter writer) {
+    writer.Write7BitEncodedInt(0);
     writer.Write7BitEncodedInt(0);
     writer.Write(false);
   }

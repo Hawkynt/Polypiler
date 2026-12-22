@@ -53,6 +53,7 @@ public sealed class CSharpCapabilitiesTests {
     ("exception filter", "C# 6"),
     ("throw expression", "C# 7"),
     ("using declaration", "C# 8"),
+    ("optional parameter", "C# 4"),
     ("IEquatable<T>", "net2.0"),
     ("EqualityComparer<T>.Default", "net2.0"),
     ("HashCode.Combine", "netstandard2.1"),

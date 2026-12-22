@@ -261,6 +261,17 @@ public static partial class IrModuleFormat {
         writer.Write(type.Instance is not null);
         if (type.Instance is { } instance)
           this.Global(instance);
+
+        writer.Write(type.HasValue);
+        if (!type.HasValue)
+          continue;
+
+        writer.Write(type.Equality ?? "");
+        this.Count(type.EqualityFields.Count);
+        foreach (var field in type.EqualityFields)
+          this.Field(field);
+
+        writer.Write(type.Text ?? "");
       }
 
       foreach (var type in interfaces) {
@@ -518,6 +529,7 @@ public static partial class IrModuleFormat {
       this.Locals(function.Locals);
       this.Node(function.Body);
       this.Count((int)function.Absent);
+      this.Count(function.OptionalParameters);
       writer.Write(function.Origin is not null);
       if (function.Origin is not { } origin)
         return;
@@ -1344,6 +1356,13 @@ public static partial class IrModuleFormat {
         type.DefineMembers(constructors[type], this.Methods(), properties[type], this.List(() => Of(this._globals, this.Count(), "global")));
         if (reader.ReadBoolean())
           type.DefineInstance(Of(this._globals, this.Count(), "global"));
+
+        if (reader.ReadBoolean()) {
+          var equality = reader.ReadString();
+          var fields = this.List(this.Field);
+          var text = reader.ReadString();
+          type.DefineValue(equality.Length == 0 ? null : equality, fields, text.Length == 0 ? null : text);
+        }
       }
 
       foreach (var type in interfaces)
@@ -1483,7 +1502,7 @@ public static partial class IrModuleFormat {
 
     private IrFunction Function() {
       var function = new IrFunction(reader.ReadString(), reader.ReadBoolean(), this.Type(), this.List(this.Local), this.List(this.Local), this.Node<IrBlock>()) {
-        Absent = this.Enum<IrAbsent>()
+        Absent = this.Enum<IrAbsent>(), OptionalParameters = this.Count()
       };
       if (!reader.ReadBoolean())
         return function;

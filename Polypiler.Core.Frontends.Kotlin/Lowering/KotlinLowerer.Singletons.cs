@@ -20,6 +20,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The classes that stand for objects with supertypes, by their declaration.</summary>
   private readonly HashSet<KClass> _singletonClasses = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The classes that stand for data objects, whose text is their name (#2599).</summary>
+  private readonly HashSet<KClass> _dataObjects = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The global of the one instance of each object with supertypes, by its container.</summary>
   private readonly Dictionary<Container, IrGlobal> _singletons = new(ReferenceEqualityComparer.Instance);
 
@@ -48,6 +51,9 @@ internal sealed partial class KotlinLowerer {
       At = value.At, Modifiers = [.. value.Modifiers.Where(modifier => modifier != "data")], Annotations = value.Annotations
     };
     this._singletonClasses.Add(type);
+    if (value.Modifiers.Contains("data"))
+      this._dataObjects.Add(type);
+
     return type;
   }
 
@@ -83,6 +89,13 @@ internal sealed partial class KotlinLowerer {
     this._initializationLocals.AddRange(this._locals);
     this._globals.InsertRange(0, this._singletons.Values);
   }
+
+  /// <summary>The data object a type names, or <see langword="null"/>.</summary>
+  private Container? DataObjectOf(IrType type) => this.ContainerOf(type) is { Class: { } declared } container && this._dataObjects.Contains(declared) ? container : null;
+
+  /// <summary>The function of the module that writes a data object as Kotlin's generated toString does: its name.</summary>
+  private string DataObjectText(Container data)
+    => this.Helper($"text {data.Type!.Name}", IrType.String, [new IrLocal("value", IrType.Object(data.Type))], _ => [new IrReturn(new IrStrConst(data.SimpleName))]);
 
   /// <summary>The instance of the object with supertypes an expression names, or <see langword="null"/>.</summary>
   private IrExpr? SingletonValue(KExpression expression)

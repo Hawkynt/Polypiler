@@ -941,6 +941,11 @@ public static partial class CSharpEmitter {
         this._scopes[0].Own.Add("value");
 
       var parameters = function.Parameters.Skip(skipped).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), this.Declare(parameter), Keyword(parameter.Mode))).ToList();
+      // The last parameters a caller may leave out are null when it does, from C# 4 on (#2599); before, every call passes them.
+      if (function.OptionalParameters > 0 && this.Has(CSharpFeature.OptionalParameter))
+        for (var index = parameters.Count - function.OptionalParameters; index < parameters.Count; ++index)
+          parameters[index] = parameters[index] with { Default = new CsNullLiteral() };
+
       var wraps = Expressions(statements).Any(this.Wraps);
       if (arrow && statements.Statements is [IrReturn { Value: { } result }] && this.Has(CSharpFeature.ExpressionBody) && !Unawaited(function)) {
         // A result that is itself a checked expression sets the context of everything in it.

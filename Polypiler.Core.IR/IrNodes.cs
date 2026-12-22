@@ -1466,6 +1466,13 @@ public sealed record IrFunction(
   /// </summary>
   public string? SpecialisedFrom { get; init; }
 
+  /// <summary>
+  /// How many of the last parameters, each of an optional type, a caller in another language may leave
+  /// out, as C#'s optional parameters allow (#2599); a parameter left out holds none. Every call inside
+  /// the module passes them all, so the count changes nothing the IR computes. Zero for none.
+  /// </summary>
+  public int OptionalParameters { get; init; }
+
   /// <summary>Whether the function is async: its result is an <see cref="IrTypeKind.Async"/>, which its body may <see cref="IrAwait"/> in (#1330).</summary>
   public bool IsAsync => this.ReturnType.IsAsync;
 
