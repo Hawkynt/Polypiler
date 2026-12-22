@@ -23,7 +23,7 @@
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     <PackageReference Include="Gherkin" Version="35.0.0" />
     <PackageReference Include="Reqnroll.NUnit" Version="3.3.4" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <!-- Every feature file of the repository is a Reqnroll feature of this project: one NUnit test per
