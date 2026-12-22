@@ -69,6 +69,7 @@ use supported syntax or helpers; they do not receive calls to APIs their framewo
 | --- | --- |
 | `i8` through `u64`, `bool`, `f32`, `f64` | `sbyte` through `ulong`, `bool`, `float`, `double` |
 | Numeric arrays, constants and tables | Typed arrays, constants and read-only tables |
+| A NaN of `f32`/`f64` with other bits than .NET's `double.NaN` (Java's `0x7ff8000000000000`, a payload, #2724) | `BitConverter.Int64BitsToDouble(…L)`, cast to `float` for an `f32`, and a `static readonly` field where a constant would be `const`: C# folds every NaN constant expression to .NET's own bits |
 | `str` and enums | `string` with UTF-16 units; enum declarations and underlying integer operations |
 | Structs and classes | Value types versus reference types, constructors, fields, properties, inheritance and supported dispatch |
 | Optional values | Nullable value types or null references, with explicit null tests |

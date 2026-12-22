@@ -530,6 +530,7 @@ internal sealed partial class KotlinLowerer {
         "isInfinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsInfinity, IrType.Bool, [receiver]),
         "isFinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [receiver]),
         "toRawBits" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.FloatBits, type == IrType.F64 ? IrType.I64 : IrType.I32, [receiver]),
+        "toBits" when arguments.Count == 0 => this.CanonicalBits(receiver),
         _ => this.FloatMethod(member.Name, receiver, arguments, call)
       };
 
@@ -639,6 +640,23 @@ internal sealed partial class KotlinLowerer {
       default:
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
+  }
+
+  /// <summary>The bits of Java's NaN of a <c>Float</c>, <c>Float.NaN</c>: the canonical quiet NaN with the sign clear.</summary>
+  private const long JavaFloatNaN = 0x7FC00000L;
+
+  /// <summary>The bits of Java's NaN of a <c>Double</c>, <c>Double.NaN</c>.</summary>
+  private const long JavaDoubleNaN = 0x7FF8000000000000L;
+
+  /// <summary>
+  /// <c>toBits()</c> of a <c>Float</c> or a <c>Double</c>, Java's <c>floatToIntBits</c>: the raw bits,
+  /// every NaN collapsed to Java's own (#2724).
+  /// </summary>
+  private IrExpr CanonicalBits(IrExpr receiver) {
+    var value = this.Once(receiver, "value");
+    var bits = value.Type == IrType.F64 ? IrType.I64 : IrType.I32;
+    return new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+      new IrConst(bits, bits == IrType.I64 ? JavaDoubleNaN : JavaFloatNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, bits, [value]));
   }
 
   /// <summary>

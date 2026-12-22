@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 /// <summary>
 /// The differences the driver checks of MediaDroyd found against <c>kotlinc</c>: the message of
 /// <c>coerceIn</c> (#2721), the class of a negative array size (#2722), the
-/// properties of a public enum class (#2723). The fixture <c>Fidelity.kt</c> holds the behavior against <c>kotlinc</c>
+/// properties of a public enum class (#2723), the bits of a NaN (#2724). The fixture <c>Fidelity.kt</c> holds the behavior against <c>kotlinc</c>
 /// and the compiled C#.
 /// </summary>
 [TestFixture]
@@ -88,5 +88,20 @@ public sealed class KotlinFidelityTests {
   [Test]
   public void APrivateEnumClass_KeepsItsPropertiesToItself()
     => Assert.That(Import("private " + Patterns + "fun f(a: Int): Int = a").Functions.Select(function => function.Name), Is.EqualTo(new[] { "f" }));
+
+  // A NaN of the source has Java's bits; toBits collapses every NaN to it, and keeps any other value's bits (#2724).
+  [TestCase("fun f(a: Int): Int = Float.NaN.toRawBits() + a", 0, "2143289344")]
+  [TestCase("fun f(a: Int): Long = Double.NaN.toRawBits() + a", 0, "9221120237041090560")]
+  [TestCase("fun f(a: Int): Int = \"NaN\".toFloatOrNull()!!.toRawBits() + a", 0, "2143289344")]
+  [TestCase("fun f(a: Int): Long = \" -NaN\".toDoubleOrNull()?.toRawBits() ?: a.toLong()", 0, "9221120237041090560")]
+  [TestCase("fun f(a: Int): Int = Float.fromBits(a).toBits()", -1, "2143289344")]
+  [TestCase("fun f(a: Int): Int = Float.fromBits(a).toBits()", 2139095041, "2143289344")]
+  [TestCase("fun f(a: Int): Int = Float.fromBits(a).toBits()", 2139095040, "2139095040")]
+  [TestCase("fun f(a: Int): Int = Float.fromBits(a).toBits()", -2147483648, "-2147483648")]
+  [TestCase("fun f(a: Int): Int = Float.fromBits(a).toBits()", 1, "1")]
+  [TestCase("fun f(a: Int): Long = Double.fromBits(a.toLong()).toBits()", -1, "9221120237041090560")]
+  [TestCase("fun f(a: Int): Long = Double.fromBits(a.toLong()).toBits()", 7, "7")]
+  public void NaNs_HaveJavasBits(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
 
 }

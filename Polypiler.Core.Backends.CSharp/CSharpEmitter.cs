@@ -920,8 +920,10 @@ public static partial class CSharpEmitter {
         return new CsField([visibility, "static", "readonly"], new CsType("string[]"), name,
           new CsArrayInitializer([.. constant.Strings.Select(text => new CsStringLiteral(text) { Type = IrType.String })]) { Tabulated = true });
 
+      // A NaN of its own bits is no constant expression of C#: a field assigned once (#2724).
       if (constant.Type.Element is not { } element)
-        return new CsField(single, new CsType(this.TypeName(constant.Type)), name, Bare(constant.Type, constant.Values[0]));
+        return new CsField(constant.Type.IsFloat && IsOwnNaN(IrOperators.Float(constant.Type, constant.Values[0])) ? [visibility, "static", "readonly"] : single,
+          new CsType(this.TypeName(constant.Type)), name, Bare(constant.Type, constant.Values[0]));
 
       var elements = constant.Values.Select(value => Bare(element, value)).ToList();
       return new CsField([visibility, "static", "readonly"], new CsType(this.TypeName(constant.Type)), name, new CsArrayInitializer(elements) { Tabulated = true });
@@ -1336,6 +1338,14 @@ public static partial class CSharpEmitter {
 
     private static CsExpression Real(IrType type, double value) {
       var name = _types[type.Kind];
+      if (IsOwnNaN(value)) {
+        // A NaN of other bits than .NET's - Java's, whose sign is clear (#2724) - has no constant form:
+        // C# folds every NaN expression to .NET's. Its bits, widened for an f32, which narrowing keeps.
+        var bits = new CsInvocation(CSharpFragments.Expression("global::System.BitConverter.Int64BitsToDouble"),
+          [new CsIntegerLiteral(BitConverter.DoubleToInt64Bits(value), CsIntegerSuffix.L) { Type = IrType.I64 }]) { Type = IrType.F64 };
+        return type.Representation == IrType.F32 ? new CsCast(new CsType(name), bits) { Type = type } : bits with { Type = type };
+      }
+
       if (double.IsNaN(value))
         return new CsMemberAccess(new CsName(name), "NaN") { Type = type };
 
@@ -1344,6 +1354,9 @@ public static partial class CSharpEmitter {
 
       return new CsRealLiteral(value, type.Representation == IrType.F32) { Type = type };
     }
+
+    /// <summary>Whether a value is a NaN whose bits are not .NET's own <c>double.NaN</c>, which no constant of C# has.</summary>
+    private static bool IsOwnNaN(double value) => double.IsNaN(value) && BitConverter.DoubleToInt64Bits(value) != BitConverter.DoubleToInt64Bits(double.NaN);
 
     /// <summary>
     /// The expression, in a <c>checked(...)</c> where the IR traps on overflow and in an

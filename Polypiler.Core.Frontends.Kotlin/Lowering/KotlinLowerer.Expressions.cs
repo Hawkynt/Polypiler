@@ -250,9 +250,12 @@ internal sealed partial class KotlinLowerer {
       };
     }
 
+    // Java's NaN, whose sign is clear, as toRawBits reads it (#2724); .NET's double.NaN has it set.
+    if (type.IsFloat && member.Name == "NaN")
+      return new IrConst(type, type == IrType.F32 ? JavaFloatNaN : JavaDoubleNaN);
+
     if (type.IsFloat) {
       var value = member.Name switch {
-        "NaN" => double.NaN,
         "POSITIVE_INFINITY" => double.PositiveInfinity,
         "NEGATIVE_INFINITY" => double.NegativeInfinity,
         "MAX_VALUE" => type == IrType.F32 ? float.MaxValue : double.MaxValue,

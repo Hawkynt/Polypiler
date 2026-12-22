@@ -386,7 +386,7 @@ internal sealed partial class KotlinLowerer {
       new IrDeclare(rest, new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [Local(text), Local(index)])),
       // Java's NaN, whose bits are those of the canonical quiet NaN with the sign clear.
       new IrIf(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [Local(rest), new IrStrConst("NaN")]),
-        Returning(new IrSome(type == IrType.F32 ? new IrConst(IrType.F32, 0x7FC00000L) : new IrConst(IrType.F64, 0x7FF8000000000000L))), null),
+        Returning(new IrSome(new IrConst(type, type == IrType.F32 ? JavaFloatNaN : JavaDoubleNaN))), null),
       new IrIf(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [Local(rest), new IrStrConst("Infinity")]),
         Returning(new IrConditional(Negative(), Special(double.NegativeInfinity), Special(double.PositiveInfinity))), null),
       new IrDeclare(digits, Integer(0)),

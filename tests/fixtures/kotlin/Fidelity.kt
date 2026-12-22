@@ -1,6 +1,6 @@
 // The messages, the exception classes and the bits the driver checks of MediaDroyd found to differ
 // from kotlinc: coerceIn with bounds out of order (#2721), a negative array size (#2722), enum properties
-// the file never reads (#2723). Written for this repository.
+// the file never reads (#2723), the bits of a NaN (#2724). Written for this repository.
 package fidelity
 
 class Bounds(val low: Int, val high: Int) {
@@ -66,3 +66,7 @@ enum class Pattern(val label: String, val hint: Int) {
 }
 
 fun pattern(a: Int): String = Pattern.entries[a and 1].name + " " + Pattern.entries[a and 1].ordinal
+
+fun nanBits(a: Int): String =
+    "" + Float.NaN.toRawBits() + " " + Double.NaN.toRawBits() + " " + "NaN".toFloatOrNull()?.toRawBits() + " " +
+        Float.fromBits(a).toBits() + " " + Double.fromBits(a.toLong() shl 32).toBits()
