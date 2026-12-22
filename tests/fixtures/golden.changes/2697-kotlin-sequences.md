@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Sequences.kt.tree.golden: the tree of the new fixture Sequences.kt (#2697) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
