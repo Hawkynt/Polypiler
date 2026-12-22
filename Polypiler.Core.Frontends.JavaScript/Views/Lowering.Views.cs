@@ -38,16 +38,18 @@ internal sealed partial class Lowering {
     var element = source.Type.Element!;
     // No view is made of arbitrary-precision integers: slice() copies the whole array (#2383), slice with positions copies the
     // part as a list does (#2453), fill of the whole array stores element by element as fill as a value does (#2428, #2485), and the
-    // rest is refused.
-    if (element.IsBigInt) {
+    // rest is refused. An Array of strings, objects or arrays, of which no view is made either, is copied the same way (#2636).
+    if (element.IsBigInt || !element.IsNumeric) {
       if (method == "fill" && call.Arguments.Count == 1)
         return new IrCall(this.Filled(source.Type), source.Type, [source, this.Value(call.Arguments[0], element)]);
 
       if (method != "slice" || call.Arguments.Count > 2)
         throw this.Unsupported(call, $"{method} on {receiver.Describe()}");
 
+      // An array of references has no element a new array could start with: it is copied through a list.
       var list = IrType.List(element);
-      return call.Arguments.Count == 0 ? this.Copy(source)
+      return call.Arguments.Count == 0 && element.IsBigInt ? this.Copy(source)
+        : call.Arguments.Count == 0 ? ListOp(IrCollectionOp.ListCopyToArray, list, ListOp(IrCollectionOp.ListFromArray, list, source))
         : ListOp(IrCollectionOp.ListCopyToArray, list, this.Sliced(call, list, ListOp(IrCollectionOp.ListFromArray, list, source)));
     }
 
