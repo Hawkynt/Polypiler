@@ -98,9 +98,20 @@ public sealed class FunctionEmissionTests {
   }
 
   [Test]
-  public void CollidingExports_AreRefused_AndNoFileIsWritten() {
-    var module = new IrModule("M", [Function("compute_checksum", IrType.I32, [], new IrReturn(I(1))), Function("ComputeChecksum", IrType.I32, [], new IrReturn(I(2)))]);
-    Assert.That(Problems(module), Is.EqualTo(new[] { "error PLY1874: exports 'compute_checksum' and 'ComputeChecksum' both map to the Python name 'compute_checksum'" }));
+  public void CollidingExports_KeepTheirSourceNames_WhereThoseAreIdentifiers() {
+    // darkcrypt-e2.js: fFunc and FFunc are both f_func in snake_case, but Python tells the source names apart.
+    var module = new IrModule("M", [Function("fFunc", IrType.I32, [], new IrReturn(I(1))), Function("FFunc", IrType.I32, [], new IrReturn(I(2))), Function("g", IrType.I32, [], new IrReturn(I(3)))]);
+    Assert.That(Problems(module), Is.Empty);
+    Assert.That(PythonEmitter.FunctionNames(module), Is.EqualTo(new Dictionary<string, string> { ["fFunc"] = "fFunc", ["FFunc"] = "FFunc", ["g"] = "g" }));
+    // A keyword among them keeps the underscore it takes: for and For are for_ and For.
+    var keyword = new IrModule("M", [Function("for", IrType.I32, [], new IrReturn(I(1))), Function("For", IrType.I32, [], new IrReturn(I(2)))]);
+    Assert.That(PythonEmitter.FunctionNames(keyword), Is.EqualTo(new Dictionary<string, string> { ["for"] = "for_", ["For"] = "For" }));
+  }
+
+  [Test]
+  public void CollidingExports_WhoseSourceNamesAreNoIdentifiers_AreRefused_AndNoFileIsWritten() {
+    var module = new IrModule("M", [Function("compute-checksum", IrType.I32, [], new IrReturn(I(1))), Function("ComputeChecksum", IrType.I32, [], new IrReturn(I(2)))]);
+    Assert.That(Problems(module), Is.EqualTo(new[] { "error PLY1874: exports 'compute-checksum' and 'ComputeChecksum' both map to the Python name 'compute_checksum'" }));
     Assert.That(() => PythonEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("PLY1874").Or.Message.Contains("compute_checksum"));
     var nameless = new IrModule("M", [Function("$", IrType.I32, [], new IrReturn(I(1)))]);
     Assert.That(Problems(nameless), Is.EqualTo(new[] { "error PLY1874: export '$' has no valid Python name" }));
@@ -294,7 +305,7 @@ public sealed class FunctionEmissionTests {
     Assert.That(result.Body.Select(statement => statement is PyFunctionDef function ? function.Name : statement.GetType().Name), Is.EqualTo(new[] { "_b", "f" }));
     Assert.That(applied, Is.EqualTo(new[] { "removed the helper _a, which nothing calls", "removed the import of math, which nothing uses", "removed the import of struct, which nothing uses" }));
     Assert.That(new PythonUnusedDeclarations().Run(result, PythonProfile.Default, applied.Add), Is.SameAs(result));
-    Assert.That(PythonTargetPasses.Pipeline.Ids, Is.EqualTo(new[] { "O0501" }));
+    Assert.That(PythonTargetPasses.Pipeline.Ids, Is.EqualTo(new[] { "O0502", "O0501" }));
     Assert.That(new PythonUnusedDeclarations().Name, Is.EqualTo("unused declaration removal"));
     Assert.That(() => new PythonUnusedDeclarations().Run(null!, PythonProfile.Default, applied.Add), Throws.ArgumentNullException);
   }

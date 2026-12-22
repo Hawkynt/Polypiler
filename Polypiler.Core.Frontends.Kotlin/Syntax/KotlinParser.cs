@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Polypiler.Core.Syntax;
 
@@ -67,7 +68,27 @@ public sealed partial class KotlinParser {
   /// <param name="text">The source.</param>
   /// <returns>The tree.</returns>
   /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
-  public static KFile Parse(string text) => new KotlinParser(KotlinLexer.Tokens(text)).ParseFile();
+  public static KFile Parse(string text) => Parse(text, 0);
+
+  /// <summary>Parses a file that is one of several imported together.</summary>
+  /// <param name="text">The source.</param>
+  /// <param name="source">Which of the sources it is, which every position of the tree carries.</param>
+  /// <returns>The tree.</returns>
+  /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
+  public static KFile Parse(string text, int source) {
+    IReadOnlyList<KToken> tokens;
+    try {
+      tokens = KotlinLexer.Tokens(text);
+    } catch (KotlinSyntaxException exception) {
+      throw new KotlinSyntaxException(exception.Reason, exception.At with { Source = source });
+    }
+
+    return new KotlinParser(InSource(tokens, source)).ParseFile();
+  }
+
+  /// <summary>The tokens with the source in their positions.</summary>
+  private static IReadOnlyList<KToken> InSource(IReadOnlyList<KToken> tokens, int source)
+    => source == 0 ? tokens : [.. tokens.Select(token => token with { At = token.At with { Source = source } })];
 
   /// <summary>Parses one expression, as the inside of <c>${…}</c> of a string template is.</summary>
   /// <param name="text">The expression.</param>
@@ -82,13 +103,16 @@ public sealed partial class KotlinParser {
       throw new KotlinSyntaxException(exception.Reason, at);
     }
 
-    var parser = new KotlinParser(tokens, linesNever: true);
+    var parser = new KotlinParser(InSource(tokens, at.Source), linesNever: true);
     var expression = parser.ParseExpression();
     if (parser.Peek().Kind != KTokenKind.End)
       throw new KotlinSyntaxException("a template holds one expression", at);
 
     return expression;
   }
+
+  /// <summary>The type arguments of a call and the parenthesis after them, where the arguments start.</summary>
+  private sealed record TypeCall(KToken Paren, List<KTypeRef> Types);
 
   /// <summary>The tokens of the lexer, the last one, the end, again after it.</summary>
   private sealed class ListSource(IReadOnlyList<KToken> tokens) : ITokenSource<KToken> {
@@ -210,11 +234,38 @@ public sealed partial class KotlinParser {
 
   private bool at_angle() => this.Is("<");
 
-  private bool at_dot() => this.Is(".");
 
   private bool at_paren() => this.Is("(");
 
+  /// <summary>
+  /// A parenthesis that encloses one type and is not a function type's parameter list: <c>(() -&gt; Unit)?</c>.
+  /// The parameter list of a function type is followed by <c>-&gt;</c> after its closing parenthesis.
+  /// </summary>
+  private bool parenthesized_type() {
+    if (!this.Is("("))
+      return false;
+
+    var depth = 0;
+    for (var at = this.Mark; ; ++at) {
+      var token = this.TokenAt(at);
+      if (token.Kind == KTokenKind.End)
+        return false;
+
+      if (token.Text is "(" or "<")
+        ++depth;
+      else if (token.Text is ")" or ">" && --depth == 0)
+        return token.Text == ")" && this.TokenAt(at + 1).Text != "->";
+    }
+  }
+
+  /// <summary>A parameter of a function type that carries a name, <c>index: Int</c>.</summary>
+  private bool named_type_parameter() => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1).Text == ":";
+
+
   private bool at_vararg() => this.Is("vararg");
+
+  /// <summary>An annotation of the file, <c>@file:…</c>; any other annotation before the first declaration belongs to that declaration.</summary>
+  private bool file_annotation() => this.Is("@") && this.TokenAt(this.Mark + 1).Text == "file" && this.TokenAt(this.Mark + 2).Text == ":";
 
   private bool at_val_subject() => this.Is("val");
 
@@ -227,7 +278,14 @@ public sealed partial class KotlinParser {
   /// <summary>Where the conditions of a <c>when</c> read it: the line state decides at the entry, not at the bang.</summary>
   private bool bang_in_next() => this.Is("!") && this.TokenAt(this.Mark + 1).Text == "in";
 
-  private bool when_is_ahead() => this.Is("is") || this.Is("!") && this.TokenAt(this.Mark + 1).Text == "is";
+  private bool bang_is_next() => this.Is("!") && this.TokenAt(this.Mark + 1).Text == "is";
+
+  /// <summary>Where <c>fun interface</c> starts a functional interface rather than a function.</summary>
+  private bool fun_interface_ahead() => this.Is("fun") && this.TokenAt(this.Mark + 1).Text == "interface";
+
+  /// <summary>Where a function ends without a body: an abstract function or one of an interface.</summary>
+  private bool bodiless_end() => !this.Is("=") && !this.Is("{");
+
 
   private bool infix_name_ahead()
     => this.Peek().Kind == KTokenKind.Name && !this.OnNewLine(this.Mark) && !_keywords.Contains(this.Peek().Text)
@@ -400,6 +458,12 @@ public sealed partial class KotlinParser {
     => new KClass(name, typeParameters ?? [], constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
       At = at, ConstructorAnnotations = constructor?.Annotations ?? []
     };
+
+  /// <summary>A try, which Kotlin requires to have a catch clause or a finally block.</summary>
+  private static KTry Try(KBlock body, List<KCatch> catches, KBlock? @finally, KPosition at)
+    => catches.Count > 0 || @finally is not null
+      ? new KTry(body, catches, @finally) { At = at }
+      : throw new KotlinSyntaxException("a try needs a catch clause or a finally block", at);
 
   private string Dotted(KToken head, List<KToken> tail) {
     var name = new StringBuilder(head.Text);

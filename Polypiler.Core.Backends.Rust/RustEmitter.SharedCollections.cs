@@ -162,6 +162,14 @@ public static partial class RustEmitter {
     private RsExpression ElementArray(IrType list, RsExpression element, bool mutable)
       => !this._arrayNulls.ElementsMayBeNull(list) ? element : mutable ? this.NonNullMut(element) : this.NonNull(element);
 
+    /// <summary>
+    /// Whether a list is a shared list a list holds at a position a variable or a constant gives,
+    /// <c>ek[EK_FK]</c>: read twice it is the same Rc, each read borrowing the outer list only while it reads (#2551).
+    /// </summary>
+    private bool IsSharedRowPath(IrExpr collection)
+      => collection is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var outer, IrConst or IrLocalRef or IrConstRef] }
+        && IsFieldPath(outer) && this.IsSharedCollection(collection.Type) && !this.IsNullableCollection(collection.Type);
+
     /// <summary>Whether a value is a variable or a field reached from one through fields, <c>this.perm.S</c>: read twice, it is the same.</summary>
     private static bool IsFieldPath(IrExpr value) => value is IrLocalRef or IrGlobalRef || value is IrFieldLoad { Target: var target } && IsFieldPath(target);
 
@@ -173,7 +181,7 @@ public static partial class RustEmitter {
     /// for any other array, and for a list that is no variable, field or global, which would be evaluated twice.
     /// </summary>
     private RsExpression? SharedListTarget(IrExpr array, List<RsStatement> into) {
-      if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var collection, var position] } || !IsFieldPath(collection))
+      if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var collection, var position] } || !IsFieldPath(collection) && !this.IsSharedRowPath(collection))
         return null;
 
       var name = this.Temporary("at");

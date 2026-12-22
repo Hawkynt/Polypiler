@@ -64,7 +64,8 @@ public static partial class RustEmitter {
       if (!parameter.Type.IsArray)
         return this.Type(parameter.Type);
       if (this.IsNullableArray(parameter))
-        return this._arrayFacts.MutableParameters.Contains(index) ? $"Option<&mut [{this.ElementType(parameter.Type)}]>" : this.NullableArrayType(parameter.Type, true);
+        return this._arrayFacts.MutableParameters.Contains(index) ? $"Option<&mut [{this.ElementType(parameter.Type)}]>"
+          : $"Option<&{(this._arrayFacts.ResultParameters.Contains(index) ? this.Lifetime(function, this._arrayFacts) : "")}[{this.ElementType(parameter.Type)}]>";
 
       var lifetime = this._arrayFacts.ResultParameters.Contains(index) ? this.Lifetime(function, this._arrayFacts) : "";
       return $"&{lifetime}{(this._arrayFacts.MutableParameters.Contains(index) ? "mut " : "")}[{this.ElementType(parameter.Type)}]";
@@ -86,7 +87,10 @@ public static partial class RustEmitter {
       if (!returnType.IsArray)
         return this.Type(returnType);
       if (this._arrayNulls.ReturnsNull(function.Name))
-        return this._arrayFacts.Result == ArrayHolder.Owned ? this.NullableArrayType(returnType, false) : ((RsPath)this.Refuse("a borrowed array result that may be null")).Name;
+        // A parameter that may be null handed back is the Option of its borrow (#2551).
+        return this._arrayFacts.Result == ArrayHolder.Owned ? this.NullableArrayType(returnType, false)
+          : !ResultIsMutable(function, this._arrayFacts) ? $"Option<&{this.Lifetime(function, this._arrayFacts)}[{this.ElementType(returnType)}]>"
+          : ((RsPath)this.Refuse("an exclusively borrowed array result that may be null")).Name;
 
       var element = this.ElementType(returnType);
       return this._arrayFacts.Result == ArrayHolder.Borrowed
@@ -141,7 +145,7 @@ public static partial class RustEmitter {
 
     /// <summary>The array a function returns: a vector it owns, or the borrow of a parameter.</summary>
     private RsExpression ArrayResult(IrFunction function, IrExpr value)
-      => this._arrayNulls.ReturnsNull(function.Name) ? this.NullableArray(value, false)
+      => this._arrayNulls.ReturnsNull(function.Name) ? this.NullableArray(value, this._arrayFacts.Result == ArrayHolder.Borrowed)
         : this._arrayFacts.Result == ArrayHolder.Owned ? this.Vector(value, true) : this.Borrow(value, ResultIsMutable(function, this._arrayFacts));
 
     /// <summary>
@@ -159,6 +163,13 @@ public static partial class RustEmitter {
           return new RsMethodCall(this.ListElement(element, false), "clone", []) { Type = array.Type };
         case IrCollection { Op: IrCollectionOp.ListCopyToArray or IrCollectionOp.ListGet }:
           return this.Expression(array);
+        case IrLocalRef { Local: var alias } when this._takenAliases.Contains(alias):
+          // An array taken out of its field is the variable's own (#2549).
+          RsExpression taken = new RsPath(this._locals[alias]) { Type = array.Type };
+          if (!move || !this.IsLastUse((IrLocalRef)array))
+            taken = new RsMethodCall(taken, "clone", []) { Type = array.Type };
+          // The Option of a field that may be null, the null trapping.
+          return this.IsOptionGuard(alias) ? this.NullReference(taken) : taken;
         case IrLocalRef { Local: var alias } when this.IsFieldAlias(alias):
           // A copy would part the variable from the field, which .NET shares with whoever takes it.
           return this.Refuse("a variable that names a field's array given away as a whole");
@@ -247,6 +258,10 @@ public static partial class RustEmitter {
           return new RsReference(false, new RsPath(name) { Type = array.Type }) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
           return new RsReference(mutable, new RsArray([.. literal.Arguments.Select(argument => Suffixed(this.Expression(argument)))]) { Type = array.Type }) { Type = array.Type };
+        case IrNewArray { Length: IrConst } creation when creation.Type.Element!.IsNumeric || creation.Type.Element == IrType.Bool:
+          // A new array of a constant length of values lent for the statement is an array of Rust, no vector (clippy's useless_vec,
+          // #2549); one of elements that are not Copy, a BigInt's, is a vector, as [x; n] needs Copy.
+          return new RsReference(mutable, new RsArray([this.Zero(creation.Type.Element!)]) { Count = this.Length(creation.Length), Type = array.Type }) { Type = array.Type };
         case IrCall call when this._arrays.TryGetValue(call.Function, out var callee) && callee.Result != ArrayHolder.Owned:
           return this.Expression(call);
         case IrConditional choice when this.HoldsNew(choice) && mutable:
@@ -578,7 +593,55 @@ public static partial class RustEmitter {
     /// as Rust holds the exclusive borrow from its argument on: <c>{ let value = get(&amp;a, 4); set(&amp;mut a, 4, value) }</c>.
     /// </summary>
     private RsExpression FunctionCall(IrCall call, string callee)
-      => this.SettledCall(call, this.Arguments(call), arguments => new RsCall(new RsPath(callee), arguments) { Type = call.Type });
+      => this.RowSettledCall(call, settled => new RsCall(new RsPath(callee), settled) { Type = call.Type });
+
+    /// <summary>
+    /// A call made of its arguments (<see cref="SettledCall"/>); where one lends a shared list's row (<see cref="SharedRowLent"/>),
+    /// the arguments before it are bound first, so that nothing they borrow is held while the row is (#2563).
+    /// </summary>
+    private RsExpression RowSettledCall(IrCall call, System.Func<IReadOnlyList<RsExpression>, RsExpression> make) {
+      var outer = this._rowLent;
+      this._rowLent = -1;
+      var arguments = this.Arguments(call);
+      var row = this._rowLent;
+      this._rowLent = outer;
+      if (row < 0)
+        return this.SettledCall(call, arguments, make);
+
+      var bound = arguments.ToList();
+      var statements = new List<RsStatement>();
+      for (var position = 0; position < row; ++position) {
+        if (call.Arguments[position] is IrConst or IrLocalRef)
+          continue;
+
+        var name = this.Temporary("value");
+        statements.Add(new RsLet(name, false, null, bound[position]));
+        bound[position] = new RsPath(name) { Type = call.Arguments[position].Type };
+      }
+
+      var made = make(bound);
+      return statements.Count == 0 ? made : new RsBlockExpression(new RsBlock(statements, made)) { Type = call.Type };
+    }
+
+    /// <summary>
+    /// Whether nothing else of the statement a call stands in may read a list or call anything while the call holds a list's guard,
+    /// which lives to the end of the statement: the call is the statement, or the value - a number, a truth value - given a variable
+    /// in an expression of variables and constants (#2563).
+    /// </summary>
+    private bool StandsAlone(IrCall call) {
+      if (this._statement is IrExprStmt { Expression: var standing } && ReferenceEquals(standing, call))
+        return true;
+      if (call.Type.IsArray || call.Type.IsCollection || call.Type.IsObject || call.Type.IsString
+          || this._statement is not (IrAssign { Local.Type.IsArray: false } or IrDeclare { Local.Type.IsArray: false }))
+        return false;
+
+      var within = new HashSet<IrExpr>(IrTree.Nodes(call), ReferenceEqualityComparer.Instance);
+      return IrTree.Nodes(this._statement).OfType<IrExpr>().Where(node => !within.Contains(node))
+        .All(node => node is not (IrCollection or IrCall or IrMethodCall or IrInvoke or IrFieldLoad or IrArrayLoad or IrStep));
+    }
+
+    /// <summary>The position of the argument of the call being written that lends a shared list's row (<see cref="SharedRowLent"/>), or -1.</summary>
+    private int _rowLent = -1;
 
     /// <summary>A call made of its arguments, those that read an array it writes after the array bound first (<see cref="ReadAfterWritten"/>).</summary>
     private RsExpression SettledCall(IrCall call, IReadOnlyList<RsExpression> written, System.Func<IReadOnlyList<RsExpression>, RsExpression> make) {
@@ -674,7 +737,8 @@ public static partial class RustEmitter {
 
         if (this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } target && index < target.Parameters.Count
           && this._arrayNulls.MayBeNull(call.Function, target.Parameters[index])) {
-          arguments.Add(callee.MutableParameters.Contains(index) ? this.WrittenNullableArgument(argument) : this.NullableArray(argument, true));
+          arguments.Add(callee.MutableParameters.Contains(index) ? this.SharedRowLent(call, index, true) ?? this.WrittenNullableArgument(argument)
+            : callee.ResultParameters.Contains(index) ? this.NullableArray(argument, true) : this.LentNullableArray(argument));
           continue;
         }
 
@@ -686,10 +750,37 @@ public static partial class RustEmitter {
           continue;
         }
 
-        arguments.Add(this.Borrow(argument, mutable));
+        arguments.Add((mutable ? this.SharedRowLent(call, index, false) : null) ?? this.Borrow(argument, mutable));
       }
 
       return arguments;
+    }
+
+    /// <summary>
+    /// The row of a shared list lent to a parameter the callee writes through, borrowed for the call
+    /// statement: <c>ply_list_row_mut(&amp;mut rows.borrow_mut(), i)</c>, the position read in the helper
+    /// once the list is borrowed (#2551) - the guard is a temporary of the statement. Only where nothing else
+    /// of the call can reach the list while it is borrowed: the callee touches no field of the list's type nor one that may hold it, the call stands as a
+    /// statement of its own and returns no borrow of the row, the arguments before the row are scalars, bound
+    /// first (<see cref="FunctionCall"/>), and those after it read no list nor call anything. <see langword="null"/> otherwise.
+    /// </summary>
+    private RsExpression? SharedRowLent(IrCall call, int index, bool nullable) {
+      if (call.Arguments[index] is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var position] } element
+          || !this.IsSharedCollection(list.Type) || !IsFieldPath(list)
+          || this.FieldsTouched(call.Function) is not { } touched || touched.Any(field => field.Type == list.Type || field.Type.IsObject || field.Type.IsCollection && field.Type.Element is { } element && (element.IsObject || element.IsCollection))
+          || this._arrays.TryGetValue(call.Function, out var callee) && callee.ResultParameters.Contains(index)
+          || !this.StandsAlone(call)
+          || this._rowLent >= 0
+          || call.Arguments.Take(index).Any(other => other is not (IrConst or IrLocalRef) && !(other.Type.IsNumeric || other.Type.IsBigInt || other.Type.Representation == IrType.Bool))
+          || call.Arguments.Skip(index + 1).Append(position).Any(other => IrTree.Nodes(other).Any(node => node is IrCollection or IrCall or IrMethodCall or IrInvoke or IrStep or IrFieldLoad { Type.IsCollection: true })))
+        return null;
+
+      this._rowLent = index;
+
+      var row = this.HelperCall("ply_list_row_mut", element.Type, [new RsReference(true, this.CollectionPlace(list, true)), this.Expression(position)]);
+      if (nullable)
+        return new RsMethodCall(row, "as_deref_mut", []) { Type = element.Type };
+      return this._arrayNulls.ElementsMayBeNull(list.Type) ? this.NonNullMut(new RsUnary("*", row) { Type = element.Type }) : row;
     }
 
   }

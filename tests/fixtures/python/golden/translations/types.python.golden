@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.py",
-      "sha256": "2a40fdab1bccc2cd8ab771bf32e2aa1ac35a5983a2da8a9665a98f516ba09516",
+      "sha256": "10705515a9df97968804863be0452c881944e0c934d37f756460176032cab5c8",
       "role": "source"
     }
   ],
@@ -1398,11 +1398,11 @@ def _py_hash_int(x: int) -> int:
 
 
 def _py_hash_tuple_tuple_int__int(t: Tuple2) -> int:
-    acc: int = (2870177450012600261 + (((_py_hash_int(t.item0) & 0xFFFF_FFFF_FFFF_FFFF) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
+    acc: int = (2870177450012600261 + _py_hash_int(t.item0) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF
     value: int = acc
     acc = ((value << 31) & 0xFFFF_FFFF_FFFF_FFFF) | (value >> 33)
     acc = (acc * 11400714785074694791) & 0xFFFF_FFFF_FFFF_FFFF
-    acc = (acc + (((_py_hash_int(t.item1) & 0xFFFF_FFFF_FFFF_FFFF) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
+    acc = (acc + _py_hash_int(t.item1) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF
     value2: int = acc
     acc = ((value2 << 31) & 0xFFFF_FFFF_FFFF_FFFF) | (value2 >> 33)
     acc = (acc * 11400714785074694791) & 0xFFFF_FFFF_FFFF_FFFF
@@ -1528,8 +1528,8 @@ def _py_true_divide_int(a: int, b: int) -> float:
             sticky = sticky or q != 0
             q = 0
         else:
-            sticky = sticky or q & (((((((1 << ((((s & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) != 0
-            q = q >> ((((s & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)
+            sticky = sticky or q & (((((1 << (s & 63)) - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) != 0
+            q = q >> (s & 63)
         e = -1076
     mantissa: int = q >> 2
     rest: int = q & 3

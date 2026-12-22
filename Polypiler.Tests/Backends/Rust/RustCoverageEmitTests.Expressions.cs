@@ -106,9 +106,15 @@ public sealed partial class RustCoverageEmitTests {
     Assert.That(Emitted(Count + "public static int F(int[] a, bool c) => Count(c ? a : null);"), Does.Contain("count(if c { Some(a) } else { None })"));
   }
 
-  [TestCase("public static int[] F(int[] a, bool c) { int[] b = c ? a : null; return b; }", "a borrowed array result that may be null", TestName = "NullableArray_ReturnedBorrowed_IsRefused")]
-  [TestCase("static int[] Make(int n) => n > 0 ? new int[n] : null; static int Count(int[] a) => a == null ? 0 : a.Length; public static int F(int n) => Count(Make(n));",
-    "a borrow of an array that may be null and is made in place", TestName = "NullableArray_MadeInPlaceAndBorrowed_IsRefused")]
+  [Test]
+  public void NullableArray_ReturnedBorrowedOrMadeAndLent_IsTheOptionOfTheBorrow() {
+    Assert.That(Emitted("public static int[] F(int[] a, bool c) { int[] b = c ? a : null; return b; }"), Does.Contain("pub fn f(a: &[i32], c: bool) -> Option<&[i32]> {\n    if c { Some(a) } else { None }\n}"));
+    Assert.That(Emitted("static int[] Make(int n) => n > 0 ? new int[n] : null; static int Count(int[] a) => a == null ? 0 : a.Length; public static int F(int n) => Count(Make(n));"),
+      Does.Contain("count(make(n).as_deref())"));
+  }
+
+  [TestCase("static int[] Make(int n) => n > 0 ? new int[n] : null; static int[] Id(int[] a) => a; public static int F(int n) { int[] k = Id(Make(n)); return k == null ? 0 : k.Length; }",
+    "a borrow of an array that may be null and is made in place", TestName = "NullableArray_MadeInPlaceAndBorrowedByTheResult_IsRefused")]
   [TestCase("public static bool F() => new int[3] == null;", "a test for null of an array that is made", TestName = "NullTest_OfAnArrayThatIsMade_IsRefused")]
   public void NullableArray_ThatRustCannotHold_IsRefused(string methods, string what)
     => Assert.That(Problems(methods), Has.Some.StartWith($"PLY1550 '{what}' cannot be expressed in Rust profile 'rust2024'"));

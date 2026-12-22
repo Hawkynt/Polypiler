@@ -117,8 +117,36 @@ internal static class PrototypeFixture {
       return Outcome(IrInterpreter.Call(module, call.Method, arguments), arguments);
     } catch (IrTrapException exception) {
       return Trap(exception.Trap);
-    } catch (IrException exception) when (ReferenceEquals(exception.Class, IrExceptionClass.ArgumentException)) {
-      return Trap(IrTrap.ArgumentOutOfRange);
+    } catch (IrException exception) when (TrapOf(exception.Class) is { } trap) {
+      return Trap(trap);
+    }
+  }
+
+  /// <summary>
+  /// The trap a library exception the generated code throws itself stands for: an <c>ArgumentException</c>
+  /// the argument out of range, a <c>NullReferenceException</c>, an <c>InvalidOperationException</c>, an
+  /// <c>IndexOutOfRangeException</c> or a <c>KeyNotFoundException</c> the trap that throws its class. Any
+  /// other class - Go's <c>ArithmeticException</c> of a negative shift, say - stays an exception with its
+  /// message, as the frontend's recordings expect.
+  /// </summary>
+  private static IrTrap? TrapOf(IrClassType type)
+    => ReferenceEquals(type, IrExceptionClass.ArgumentException) ? IrTrap.ArgumentOutOfRange
+      : TrappingClasses.Any(trapping => ReferenceEquals(trapping, type))
+        ? Enum.GetValues<IrTrap>().Select(trap => (IrTrap?)trap).First(trap => Throws(trap!.Value, type))
+        : null;
+
+  private static readonly IrClassType[] TrappingClasses = [
+    IrExceptionClass.NullReferenceException,
+    IrExceptionClass.InvalidOperationException,
+    IrExceptionClass.IndexOutOfRangeException,
+    IrExceptionClass.KeyNotFoundException,
+  ];
+
+  private static bool Throws(IrTrap trap, IrClassType type) {
+    try {
+      return ReferenceEquals(IrExceptionClass.Of(trap), type);
+    } catch (ArgumentOutOfRangeException) {
+      return false;
     }
   }
 

@@ -37,6 +37,11 @@ public static partial class RustEmitter {
       if (declare.Initializer is not IrFieldLoad { Target: IrLocalRef { Local.Type: var owner } } || !this.IsPlain(owner))
         return following;
 
+      return Used(following, declare);
+    }
+
+    /// <summary>What follows the declaration of a variable up to its last use: what a variable read as the field may find replaced (#2549).</summary>
+    private static IReadOnlyList<IrStmt> Used(IReadOnlyList<IrStmt> following, IrDeclare declare) {
       var last = following.ToList().FindLastIndex(statement => IrTree.Nodes(statement).Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, declare.Local)));
       return [.. following.Take(last + 1)];
     }
@@ -57,41 +62,48 @@ public static partial class RustEmitter {
       // A variable declared with the field, or bound to it once inside an expression - an operand read twice -
       // and declared with no value: what follows its declaration, or the whole function, may touch the field.
       // The borrow of a plain struct's field ends at the variable's last use: only what comes before it matters (#2516).
-      var candidates = new List<(IrLocal Local, IrFieldLoad Load, IrBlock Scope)>();
+      // The touches that matter are those while the borrow lives; a replacement of the field matters only up to the variable's
+      // last use, after which a variable read as the field is gone (#2549).
+      var candidates = new List<(IrLocal Local, IrFieldLoad Load, IrBlock Scope, IrBlock Used)>();
       foreach (var declare in statements.OfType<IrDeclare>())
-        if (new IrBlock(this.Lived(Following(function.Body, declare.Local) ?? [], declare)) is var following && Named(declare.Local, declare.Initializer, following) is { } load
+        if ((Following(function.Body, declare.Local) ?? []) is var rest && new IrBlock(this.Lived(rest, declare)) is var following && Named(declare.Local, declare.Initializer, following) is { } load
             && statements.OfType<IrDeclare>().Count(other => ReferenceEquals(other.Local, declare.Local)) == 1 && !binds.Any(bind => ReferenceEquals(bind.Local, declare.Local)))
-          candidates.Add((declare.Local, load, following));
+          candidates.Add((declare.Local, load, following, new IrBlock(Used(rest, declare))));
       foreach (var bind in binds)
         if (Named(bind.Local, bind.Value, function.Body) is { Target: IrLocalRef { Local.Type: var ownerType } } load && !this.IsPlain(ownerType) && binds.Count(other => ReferenceEquals(other.Local, bind.Local)) == 1
             && statements.OfType<IrDeclare>().All(declare => !ReferenceEquals(declare.Local, bind.Local) || declare.Initializer is null))
-          candidates.Add((bind.Local, load, function.Body));
+          candidates.Add((bind.Local, load, function.Body, function.Body));
 
-      foreach (var (local, load, scope) in candidates) {
+      foreach (var (local, load, scope, used) in candidates) {
         var nodes = IrTree.Nodes(scope).ToList();
         var touches = nodes.Any(node => node is IrFieldLoad other && other.Field == load.Field || node is IrMethodCall or IrInvoke
           || node is IrCall call && (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)));
-        var replaced = ArrayOwnership.Statements(scope).Any(statement => statement is IrFieldStore store && store.Field == load.Field)
-          || nodes.Any(node => node is IrInvoke
+        var usedNodes = IrTree.Nodes(used).ToList();
+        var replaced = ArrayOwnership.Statements(used).Any(statement => statement is IrFieldStore store && store.Field == load.Field)
+          || usedNodes.Any(node => node is IrInvoke
             || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && (fields is null || fields.Contains(load.Field))
             || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || fields is null || fields.Contains(load.Field)));
         if (touches && !replaced)
           aliases[local] = load;
       }
 
-      foreach (var (local, element) in this.ElementAliases(function, statements, stored, effects, captured, assigned, binds))
+      var positions = new Dictionary<IrLocal, IrStmt>(ReferenceEqualityComparer.Instance);
+      foreach (var (local, element, position) in this.ElementAliases(function, statements, stored, effects, captured, assigned, binds)) {
         aliases[local] = element;
+        if (position is not null)
+          positions[local] = position;
+      }
 
       var given = this.GivenToFields(function, function.Body, stored, captured);
       if (aliases.Count == 0)
         return ReferenceEquals(given, function.Body) ? function : function with { Body = given };
 
-      var body = AliasSpecialization.Rewrite(Without(given, aliases), expression => expression switch {
+      var body = AliasSpecialization.Rewrite(Without(given, aliases, positions), expression => expression switch {
         IrLocalRef reference when aliases.TryGetValue(reference.Local, out var field) => field,
         IrBind bind when aliases.ContainsKey(bind.Local) => bind.Value,
         _ => expression
       });
-      return function with { Body = body, Locals = [.. function.Locals.Where(local => !aliases.ContainsKey(local))] };
+      return function with { Body = body, Locals = [.. function.Locals.Where(local => !aliases.ContainsKey(local)), .. positions.Values.Cast<IrDeclare>().Select(declare => declare.Local)] };
     }
 
     /// <summary>
@@ -104,7 +116,7 @@ public static partial class RustEmitter {
     /// only to read an element or its count, and reached by no call there - a field's by none that touches the field,
     /// a module's by none that may write the module's state, a variable's by none, as no closure captures it.
     /// </summary>
-    private IEnumerable<(IrLocal Local, IrExpr Element)> ElementAliases(IrFunction function, List<IrStmt> statements, IReadOnlyDictionary<string, HashSet<IrField>?> stored,
+    private IEnumerable<(IrLocal Local, IrExpr Element, IrDeclare? Position)> ElementAliases(IrFunction function, List<IrStmt> statements, IReadOnlyDictionary<string, HashSet<IrField>?> stored,
         Lazy<IrEffectTable> effects, HashSet<object?> captured, HashSet<object> assigned, List<IrBind> binds) {
       foreach (var declare in statements.OfType<IrDeclare>()) {
         if (declare is not { Local: { Type.IsArray: true } local, Initializer: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } element }
@@ -159,15 +171,74 @@ public static partial class RustEmitter {
             && calls.All(call => effects.Value.Expression(call) is { WritesEverything: false }),
           _ => false
         };
+        // A position that cannot change the list: no step, no bind, no call of a function value or a method, and no call that may store a field.
+        static bool Unchanging(IrExpr operand, IReadOnlyDictionary<string, HashSet<IrField>?> stored) => IrTree.Nodes(operand).All(node => node is not (IrStep or IrBind or IrInvoke or IrMethodCall or IrLambda)
+          && (node is not IrCall call || stored.TryGetValue(call.Function, out var fields) && fields is { Count: 0 }));
         bool Touched(IrExpr target) => target switch {
           IrFieldLoad load => calls.Any(node => node is not IrCall call || this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)),
           _ => false
         };
-        // The list named there only where an element of it is read or counted.
-        var readOnly = nodes.Where(node => node.Equals(list)).All(node => nodes.Any(parent => parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read
-          && ReferenceEquals(read.Arguments[0], node)));
-        if (Stable(list) && Stable(index) && !Touched(list) && readOnly)
-          yield return (local, element);
+        // The list named there only where an element of it is read or counted, or, a variable's, given to a function that only reads it (#2563).
+        // Every use is looked at where it stands, as an operand of its parent: one node may stand in several places, the list
+        // of a read and of a store alike (#2563), and a statement may name the list as a whole.
+        var readOnly = nodes.All(parent => IrTree.Operands(parent).All(operand => !operand.Equals(list)
+            || parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read && ReferenceEquals(read.Arguments[0], operand)
+            || list is IrLocalRef && this.ReadOnlyArgument(parent, operand, [])))
+          && ArrayOwnership.Statements(scope).All(statement => IrTree.Expressions(statement).All(root => !root.Equals(list)));
+        if (!Stable(list) || Touched(list) || !readOnly)
+          continue;
+        if (Stable(index)) {
+          yield return (local, element, null);
+        } else if (Unchanging(index, stored)) {
+          // A position something there changes is taken where the variable is declared, as the variable takes its element there (#2549).
+          var position = new IrLocal(local.Name + "At", index.Type);
+          yield return (local, element with { Arguments = [list, new IrLocalRef(position)] }, new IrDeclare(position, index));
+        }
+      }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="parent"/> is a call of a function of the module, or a direct call of a method, that is given
+    /// <paramref name="argument"/>, a list of arrays, and only reads it: the parameter named only to count the list or to read an
+    /// element of one of its arrays, or handed on to a call that only reads it (#2563).
+    /// </summary>
+    private bool ReadOnlyArgument(IrExpr parent, IrExpr argument, HashSet<(string, int)> visiting) {
+      var (name, index) = parent switch {
+        IrCall call => (call.Function, IndexOf(call.Arguments, argument)),
+        IrMethodCall { Kind: IrMethodCallKind.Direct } method when IndexOf(method.Arguments, argument) is >= 0 and var at => (method.Method.Function, at + 1),
+        _ => (null, -1)
+      };
+      if (name is null || index < 0)
+        return false;
+      if (!visiting.Add((name, index)))
+        return true;
+
+      var callee = this._module.Functions.FirstOrDefault(function => function.Name == name);
+      if (callee is null || index >= callee.Parameters.Count || !callee.Parameters[index].Type.IsList)
+        return false;
+
+      var parameter = callee.Parameters[index];
+      var nodes = IrTree.Nodes(callee.Body).ToList();
+      if (ArrayOwnership.Statements(callee.Body).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, parameter))
+          || nodes.Any(node => node is IrBind bind && ReferenceEquals(bind.Local, parameter) || node is IrLambda))
+        return false;
+
+      // Each use where it stands: a row read is the array of an element read or measured, never stored into, stepped or named otherwise.
+      var statements = ArrayOwnership.Statements(callee.Body).ToList();
+      bool Names(IrExpr expression) => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, parameter);
+      bool IsRow(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Names(list);
+      return nodes.All(parent => IrTree.Operands(parent).All(operand =>
+          Names(operand) ? parent is IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet } use && ReferenceEquals(use.Arguments[0], operand) || this.ReadOnlyArgument(parent, operand, visiting)
+          : !IsRow(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
+        && !nodes.Any(node => node is IrStep { Target: IrArrayLoad { Array: var stepped } } && IsRow(stepped))
+        && statements.All(statement => statement is not IrStore { Array: var stored } || !IsRow(stored) && !Names(stored))
+        && statements.All(statement => IrTree.Expressions(statement).All(root => !Names(root) && (!IsRow(root) || statement is IrStore)));
+
+      static int IndexOf(IReadOnlyList<IrExpr> arguments, IrExpr argument) {
+        for (var at = 0; at < arguments.Count; ++at)
+          if (ReferenceEquals(arguments[at], argument))
+            return at;
+        return -1;
       }
     }
 
@@ -237,16 +308,19 @@ public static partial class RustEmitter {
       return null;
     }
 
-    /// <summary>A block without the declarations of the variables.</summary>
-    private static IrBlock Without(IrBlock block, IReadOnlyDictionary<IrLocal, IrExpr> aliases) {
+    /// <summary>A block without the declarations of the variables, each in place of its position's where it has one.</summary>
+    private static IrBlock Without(IrBlock block, IReadOnlyDictionary<IrLocal, IrExpr> aliases, IReadOnlyDictionary<IrLocal, IrStmt> positions) {
       var statements = new List<IrStmt>();
       foreach (var statement in block.Statements) {
-        if (statement is IrDeclare declare && aliases.ContainsKey(declare.Local))
+        if (statement is IrDeclare declare && aliases.ContainsKey(declare.Local)) {
+          if (positions.TryGetValue(declare.Local, out var position))
+            statements.Add(position);
           continue;
+        }
 
         statements.Add(statement switch {
-          IrBlock nested => Without(nested, aliases),
-          _ when IrTree.Blocks(statement) is { Count: > 0 } blocks => IrTree.With(statement, IrTree.Expressions(statement), [.. blocks.Select(inner => Without(inner, aliases))]),
+          IrBlock nested => Without(nested, aliases, positions),
+          _ when IrTree.Blocks(statement) is { Count: > 0 } blocks => IrTree.With(statement, IrTree.Expressions(statement), [.. blocks.Select(inner => Without(inner, aliases, positions))]),
           _ => statement
         });
       }

@@ -174,6 +174,12 @@ internal static partial class Strings {
           Some(index as usize)
       }
       """, [], ["ArgumentOutOfRange"]),
+    ["ply_list_row_mut"] = ("""
+      fn ply_list_row_mut<T>(list: &mut [T], index: i32) -> Option<&mut T> {
+          let at = ply_list_index(index, list.len())?;
+          Some(&mut list[at])
+      }
+      """, ["ply_list_index"], ["ArgumentOutOfRange"]),
     ["ply_list_insert_index"] = ("""
       fn ply_list_insert_index(index: i32, count: usize) -> Option<usize> {
           if index < 0 || index as usize > count {

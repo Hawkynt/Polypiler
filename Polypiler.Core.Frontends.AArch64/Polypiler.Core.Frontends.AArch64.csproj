@@ -7,7 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="AsmArm64" Version="2.4.0" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>

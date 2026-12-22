@@ -106,7 +106,6 @@ public sealed class FieldAliasEmitTests {
     => Assert.That(Problems("public int G() { var s = this._s; s[0] = 1; return Other(this) + s[0]; } static int Other(H h) => h._k;", Single),
       Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
 
-  [TestCase("public int G() { var s = this._s; s = new int[2]; return s[0]; }")]
   [TestCase("public int G() => Give()[0]; int[] Give() { var s = this._s; return s; }", "'a variable that names a field's array given away as a whole'")]
   public void FieldTouchedWhileTheAliasLives_IsRefused(string members, string construct = "'a variable that names a field's array where the function touches the field otherwise while it lives'")
     => Assert.That(Problems(members), Has.Some.Contain(construct));
@@ -126,10 +125,19 @@ public sealed class FieldAliasEmitTests {
 
   /// <summary>The field given another array while the alias lives, by the function or by what it calls (#2478): the alias would keep the old one.</summary>
   [TestCase("public int G() { var s = this._s; Reset(); return s[0]; } void Reset() { _s = new int[2]; }")]
-  [TestCase("public int G() { var s = this._s; _s = new int[2]; return s[0] + _s[0]; }")]
+  [TestCase("public int G() { var s = this._s; var k = _s[1]; _s = new int[2]; return s[0] + _s[0] + k; }")]
   public void FieldGivenAnotherArrayWhileTheAliasLives_IsRefused(string members)
     => Assert.That(RustCrates.Check(PrototypeFixture.Import("Snippet.cs", "public sealed class H { private int[] _s = new int[4]; private int _k; " + members + Shared)).Select(problem => problem.Message),
       Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
+
+  /// <summary>
+  /// The field given another array by the function before anything else touches it (#2549): the alias takes the old array
+  /// out of the field; an alias given another array later holds a copy of the field's.
+  /// </summary>
+  [TestCase("public int G() { var s = this._s; _s = new int[2]; return s[0] + _s[0]; }", "let s = std::mem::take(&mut *self.s.borrow_mut());")]
+  [TestCase("public int G() { var s = this._s; s = new int[2]; return s[0]; }", "let mut s: Vec<i32> = self.s.borrow().clone();")]
+  public void FieldGivenAnotherArrayBeforeItIsTouched_IsTakenOrCopied(string members, string expected)
+    => Assert.That(RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", "public sealed class H { private int[] _s = new int[4]; private int _k; " + members + Shared))), Does.Contain(expected));
 
   /// <summary>The borrow of a plain struct's field ends at the alias's last read: the field touched after it is no conflict.</summary>
   [TestCase("public int G() { var s = this._s; s[0] = 1; return _s[0]; }", "let s = &mut self.s;")]

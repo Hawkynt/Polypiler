@@ -66,15 +66,42 @@ public static class KatPython {
         ["steps"] = new JsonArray([.. vector.Steps.Select(step => (JsonNode)new JsonObject {
           ["name"] = Member(step.Name),
           ["call"] = step.IsCall,
-          ["values"] = new JsonArray([.. step.Values.Select(value => JsonNode.Parse(value.Json.GetRawText()))])
+          ["values"] = new JsonArray([.. step.Values.Select(value => Named(JsonNode.Parse(value.Json.GetRawText())))])
         })]),
-        ["input"] = JsonNode.Parse(vector.Input.Json.GetRawText()),
+        ["input"] = Named(JsonNode.Parse(vector.Input.Json.GetRawText())),
         ["answer"] = Convert.ToHexStringLower(vector.Answer!.Bytes!)
       });
     }
 
     File.WriteAllText(Path.Combine(folder, "kats.json"), vectors.ToJsonString(_json) + "\n");
     return ids;
+  }
+
+  /// <summary>
+  /// A recorded value whose instances - the block cipher of a mode, made by its own steps - set and call
+  /// their members by the names of the translation, in nested values too.
+  /// </summary>
+  /// <param name="node">The value; changed in place.</param>
+  /// <returns>The value.</returns>
+  public static JsonNode? Named(JsonNode? node) {
+    switch (node) {
+      case JsonObject value:
+        if (value["t"] is JsonValue kind && kind.TryGetValue<string>(out var text) && text == "instance" && value["steps"] is JsonArray steps)
+          foreach (var step in steps.OfType<JsonObject>())
+            foreach (var key in new[] { "set", "call" })
+              if (step[key] is JsonValue name && name.TryGetValue<string>(out var member))
+                step[key] = Member(member);
+
+        foreach (var (_, child) in value.ToList())
+          Named(child);
+        break;
+      case JsonArray items:
+        foreach (var child in items)
+          Named(child);
+        break;
+    }
+
+    return node;
   }
 
   /// <summary>The outcomes of <see cref="Results"/> by the position of the vector; a line that is no outcome is left out.</summary>

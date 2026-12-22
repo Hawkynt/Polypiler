@@ -643,7 +643,7 @@ def _ply_checked(value: int, low: int, high: int) -> int:
 
 
 def mix(value: int, shift: int) -> int:
-    return (((((value << (shift & 31)) & 0xFFFFFFFF) | (value >> ((((-shift & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 31 & 31))) ^ 2654435769) * 2246822507) & 0xFFFFFFFF
+    return ((((value << (shift & 31)) | (value >> (-shift & 31))) ^ 2654435769) * 2246822507) & 0xFFFFFFFF
 
 
 def safe_add(a: int, b: int) -> int:
@@ -31026,7 +31026,7 @@ class Accumulator:
         return self._total
 
     def add_2(self, a: int, b: int) -> int:
-        self._total = (((self._total + ((((a + b) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+        self._total = (((self._total + (a + b)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
         return self._total
 
 
@@ -36517,7 +36517,7 @@ class MutablePair:
 
 
 def dot(a: Vec2, b: Vec2) -> int:
-    return ((((((a.x * b.x) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + ((((a.y * b.y) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+    return (((a.x * b.x + a.y * b.y) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 
 
 def are_equal(x: int, y: int) -> bool:
@@ -36532,7 +36532,7 @@ def copy_value(x: int) -> int:
     original.second = 10
     copy_: MutablePair = copy.copy(original)
     copy_.first = (((x + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
-    return ((((((original.first * 100) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + copy_.first) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+    return (((original.first * 100 + copy_.first) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 ```
 
 </details>
@@ -46051,8 +46051,8 @@ impl Meter {
 
 #[derive(Default, PartialEq)]
 pub struct PointRecord {
-    x: Cell<i32>,
-    y: Cell<i32>,
+    pub x: Cell<i32>,
+    pub y: Cell<i32>,
 }
 
 impl PointRecord {
@@ -54259,7 +54259,7 @@ _WEIGHTS = (3, 5, 11, 17)
 def next_weighted(index: int) -> int:
     global _counter
     slot: int = index & 3
-    value: int = ((((((_counter * _WEIGHTS[_ply_index(slot)]) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + 7) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+    value: int = (((_counter * _WEIGHTS[_ply_index(slot)] + 7) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     _counter = (((_counter + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return value
 
@@ -62267,7 +62267,7 @@ class Rect(Shape):
         self._h = h
 
     def area(self) -> int:
-        return (((((((self._w * self._h) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) * self._factor) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+        return (((self._w * self._h * self._factor) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 
 
 class Square(Shape):
@@ -62328,7 +62328,7 @@ pub trait Shape: PlyObject + IScalable {
 
 #[derive(Default)]
 pub struct Rect {
-    factor: Cell<i32>,
+    pub factor: Cell<i32>,
     w: Cell<i32>,
     h: Cell<i32>,
 }
@@ -62369,7 +62369,7 @@ impl IScalable for Rect {
 
 #[derive(Default)]
 pub struct Square {
-    factor: Cell<i32>,
+    pub factor: Cell<i32>,
     side: Cell<i32>,
 }
 
@@ -85770,7 +85770,7 @@ def run(values: List[int], seed: int) -> int:
     sum_: int = 0
     for i in range(len(values)):
         x: int = values[i]
-        sum_ = (((sum_ + ((((x + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+        sum_ = (((sum_ + (x + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return (((apply_twice_bound + sum_) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 ```
 
@@ -85795,7 +85795,7 @@ def run(values: list[int], seed: int) -> int:
     sum_: int = 0
     for i in range(len(values)):
         x: int = values[i]
-        sum_ = (((sum_ + ((((x + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+        sum_ = (((sum_ + (x + 1)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
     return (((apply_twice_bound + sum_) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 ```
 
@@ -99446,7 +99446,7 @@ def run(values: List[int]) -> int:
         pos = p
     else:
         p = 0
-    return ((((((len(list_) * 10) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + pos) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+    return (((len(list_) * 10 + pos) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 ```
 
 </details>
@@ -99499,7 +99499,7 @@ def run(values: list[int]) -> int:
         pos = p
     else:
         p = 0
-    return ((((((len(list_) * 10) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + pos) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+    return (((len(list_) * 10 + pos) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 ```
 
 </details>
@@ -127289,7 +127289,7 @@ pub trait IDisposable {
 
 #[derive(Default)]
 pub struct ScopeTracker {
-    closed: Cell<i32>,
+    pub closed: Cell<i32>,
 }
 
 impl ScopeTracker {
@@ -136874,7 +136874,7 @@ __all__ = ["combine_async"]
 
 
 async def _compute_async(x: int) -> int:
-    return ((((((x * x) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+    return (((x * x + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 
 
 async def combine_async(a: int, b: int) -> int:
@@ -136897,7 +136897,7 @@ __all__ = ["combine_async"]
 
 
 async def _compute_async(x: int) -> int:
-    return ((((((x * x) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+    return (((x * x + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
 
 
 async def combine_async(a: int, b: int) -> int:
@@ -144329,7 +144329,7 @@ __all__ = ["run"]
 def run() -> int:
     sum_: int = 0
     for i in range(1, 4):
-        sum_ = (((sum_ + ((((i * i) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
+        sum_ = (((sum_ + i * i) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
         print("step " + str(i) + ": sum=" + str(sum_))
     return sum_
 ```
@@ -153851,7 +153851,7 @@ def sum_slice(data: List[int], offset: int, length: int) -> int:
 
 
 def _parallel_bit_extract32(value: int, mask: int, bits: int) -> int:
-    m: int = mask if bits == 32 else mask & ((((1 << (bits & 31)) & 0xFFFFFFFF) - 1) & 0xFFFFFFFF)
+    m: int = mask if bits == 32 else mask & (((1 << (bits & 31)) - 1) & 0xFFFFFFFF)
     x: int = value & m
     mk: int = ((m ^ 0xFFFFFFFF) << 1) & 0xFFFFFFFF
     mp: int = _prefix_xor32(mk)
@@ -154043,7 +154043,7 @@ def sum_slice(data: list[int], offset: int, length: int) -> int:
 
 
 def _parallel_bit_extract32(value: int, mask: int, bits: int) -> int:
-    m: int = mask if bits == 32 else mask & ((((1 << (bits & 31)) & 0xFFFFFFFF) - 1) & 0xFFFFFFFF)
+    m: int = mask if bits == 32 else mask & (((1 << (bits & 31)) - 1) & 0xFFFFFFFF)
     x: int = value & m
     mk: int = ((m ^ 0xFFFFFFFF) << 1) & 0xFFFFFFFF
     mp: int = _prefix_xor32(mk)

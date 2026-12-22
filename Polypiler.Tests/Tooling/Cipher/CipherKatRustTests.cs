@@ -110,6 +110,15 @@ public sealed class CipherKatRustTests {
   public void Api_WithoutARegistryOfObjects_IsRefused(string registry, string reason)
     => Assert.That(() => Api("pub trait Algorithm {\n    fn field_name(&self) -> Vec<u16>;\n}\n\n" + registry + "\n"), Throws.TypeOf<KatRustException>().With.Message.EqualTo(reason));
 
+  /// <summary>A registry that may hold null gives Options of its algorithms: the tests look among those that are not none (#2563).</summary>
+  [Test]
+  public void Api_OfARegistryOfOptions_LooksAmongTheAlgorithmsThatAreNotNone() {
+    var api = Api(Framework.Replace("pub fn algorithms() -> Vec<Rc<dyn Algorithm>> {", "pub fn algorithms() -> Vec<Option<Rc<dyn Algorithm>>> {", StringComparison.Ordinal) + "pub trait Instance {\n" + Plain + "\n}\n");
+    Assert.That((api.Registered, api.Optional), Is.EqualTo(("Rc<dyn Algorithm>", true)));
+    Assert.That(KatRustCrate.Source(api, []), Does.Contain("for algorithm in algorithms().into_iter().flatten() {"));
+    Assert.That(Api(Framework + "pub trait Instance {\n" + Plain + "\n}\n").Optional, Is.False);
+  }
+
   [TestCase("fn field_name(&self) -> &RefCell<Vec<u16>>;", true)]
   [TestCase("fn field_name(&self) -> Vec<u16>;", true)]
   [TestCase("fn field_name(&self) -> &[u16];", true)]
@@ -362,6 +371,155 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Happy path, equivalence classes and the error path (#2563): a property no setter and no accessor has is set through the
+  /// public field of the class the object is, a cell of a value or of a list; a private field is no property to set.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyThroughThePublicFieldOfTheClass_NotAPrivateOne() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_instance(self: Rc<Self>) -> Option<Rc<dyn Instance>>;
+
+          fn into_mode(self: Rc<Self>) -> Option<Rc<Mode>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub struct Mode {
+          pub iv1: RefCell<Option<Vec<u8>>>,
+          pub rounds: Cell<i32>,
+          secret: Cell<i32>,
+      }
+
+      """);
+    Assert.That(api.Field("Mode", "iv1"), Is.EqualTo("RefCell<Option<Vec<u8>>>"));
+    Assert.That(api.Field("Mode", "secret"), Is.Null, "a private field is none the tests can reach");
+    Assert.That(api.Field("Other", "iv1"), Is.Null, "a type the translation has not is none");
+    var text = Body(api, Vector(steps: """[{"set":"iv1","value":{"t":"bytes","v":"0102"}},{"set":"rounds","value":{"t":"number","v":12}}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_mode() {"));
+    Assert.That(text, Does.Contain("Some(concrete) => *concrete.iv1.borrow_mut() = Some(vec![1, 2]),"));
+    Assert.That(text, Does.Contain("Some(concrete) => concrete.rounds.set(12),"));
+    Assert.That(Body(api, Vector(steps: """[{"set":"secret","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'secret' to set\""));
+  }
+
+  /// <summary>
+  /// Happy path, error paths and equivalence classes (#2563): a step the trait lacks is called on the class the object is,
+  /// and an instance a step is given - the block cipher of a mode - is made by the CreateInstance of the algorithm the
+  /// translation registers under its name, set as recorded on each class that is the parameter's type and can be set so,
+  /// and given as the trait object the parameter takes; a class of another type is not tried, and a parameter that is no
+  /// object cannot take an instance.
+  /// </summary>
+  [Test]
+  public void Test_CallsAStepTheTraitLacks_OnTheClass_WithAnInstanceOfARegisteredAlgorithm() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_mode(self: Rc<Self>) -> Option<Rc<Mode>>;
+
+          fn into_aes(self: Rc<Self>) -> Option<Rc<Aes>>;
+
+          fn into_other(self: Rc<Self>) -> Option<Rc<Other>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub trait Cipher: Instance {}
+
+      pub struct Mode;
+
+      pub struct Aes;
+
+      pub struct Other;
+
+      impl Cipher for Aes {}
+
+      pub fn mode_set_block_cipher(this: &Mode, cipher: Rc<dyn Cipher>) {}
+
+      pub fn mode_set_rounds(this: &Mode, rounds: i32) {}
+
+      pub fn aes_set_key(this: &Aes, key: &[u8]) {}
+
+      pub fn other_set_key(this: &Other, key: &[u8]) {}
+
+      """);
+    const string Instance = """{"t":"instance","file":"b.js","algorithm":"AES","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"01"}}]}""";
+    var text = Body(api, Vector(steps: $$"""[{"call":"setBlockCipher","args":[{{Instance}}]}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_mode() {"));
+    Assert.That(text, Does.Contain("let made = registered(\"AES\").create_instance(false);"));
+    Assert.That(text, Does.Contain("match Rc::clone(&made).into_aes() {"));
+    Assert.That(text, Does.Contain("aes_set_key(&*concrete, &[1]);"));
+    Assert.That(text, Does.Contain("concrete as Rc<dyn Cipher>"));
+    Assert.That(text, Does.Contain("\"the instance of AES is none of the classes Rc<dyn Cipher> takes\""));
+    Assert.That(text, Does.Not.Contain("other_set_key"), "a class that is no cipher is not tried");
+    Assert.That(Body(api, Vector(steps: $$"""[{"call":"setRounds","args":[{{Instance}}]}]""")), Does.Contain("\"the translation of Instance has no method 'setRounds' of 1 arguments\""), "a number takes no instance");
+    Assert.That(() => KatRustCrate.Value(Recorded(Instance), "i32", api), Throws.TypeOf<KatRustException>().With.Message.EqualTo("an instance cannot be given as i32"));
+    Assert.That(() => KatRustCrate.Value(Recorded(Instance), "Rc<dyn Cipher>"), Throws.TypeOf<KatRustException>().With.Message.EqualTo("a recorded value of the kind 'instance' cannot be given as Rc<dyn Cipher>"), "without the API no instance can be made");
+  }
+
+  /// <summary>
+  /// Happy path and equivalence classes (#2563): a method a class has of its own, <c>setKey</c>, beside the trait's setter of
+  /// the property <c>key</c>, which has the same Rust name, is called on the class the object is; an object of a class
+  /// without one, or whose impl has the member itself, takes the trait's.
+  /// </summary>
+  [Test]
+  public void Test_CallsAClassesOwnMethod_OverTheTraitsSetterOfTheSameName() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_mode(self: Rc<Self>) -> Option<Rc<Mode>>;
+
+          fn into_block(self: Rc<Self>) -> Option<Rc<Block>>;
+
+          fn into_unrelated(self: Rc<Self>) -> Option<Rc<Unrelated>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+
+          fn set_key(&self, value: &[u8]) {
+              instance_set_key(self, value)
+          }
+      }
+
+      pub struct Mode;
+
+      pub struct Block;
+
+      pub struct Unrelated;
+
+      impl Instance for Mode {}
+
+      impl Instance for Block {
+          fn set_key(&self, value: &[u8]) {}
+      }
+
+      pub fn instance_set_key(this: &dyn Instance, value: &[u8]) {}
+
+      pub fn mode_set_key(this: &Mode, key: &[u8]) {}
+
+      pub fn block_set_key(this: &Block, key: &[u8]) {}
+
+      pub fn unrelated_set_key(this: &Unrelated, key: &[u8]) {}
+
+      """);
+    var text = Body(api, Vector(steps: """[{"call":"setKey","args":[{"t":"bytes","v":"01"}]}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_mode() {"));
+    Assert.That(text, Does.Contain("mode_set_key(&*concrete, &[1])"));
+    Assert.That(text, Does.Contain("None => instance.set_key(&[1]),"), "an object of another class takes the trait's member");
+    Assert.That(text, Does.Not.Contain("block_set_key"), "a class whose impl has the member is dispatched to by the trait");
+    Assert.That(text, Does.Not.Contain("unrelated_set_key"), "a class that is no instance is not tried");
+    Assert.That(Body(api, Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"01"}}]""")), Does.Contain("instance.set_key(&[1]);").And.Not.Contain("mode_set_key"), "a property is set through the trait");
+  }
+
+  /// <summary>
   /// Happy path and equivalence classes (#2381): a method no class overrides and the setter of a property are
   /// functions of the module, <c>owner_name(this, …)</c>, of the instance's own type or of a trait it implements,
   /// given the object behind the <c>Rc</c> or the <c>Rc</c> itself as they take it;
@@ -400,6 +558,24 @@ public sealed class CipherKatRustTests {
     Assert.That(api.Function("Concrete", "feed", 1)?.Name, Is.EqualTo("instance_feed"));
     Assert.That(api.Function("Concrete", "feed", 2), Is.Null, "a function of another number of parameters is another");
     Assert.That(api.Function("Concrete", "unrelated", 0), Is.Null, "a function without the object is no method");
+  }
+
+  /// <summary>
+  /// Equivalence classes (#2549): the Rust name of a class drops the underscores of its JavaScript name,
+  /// <c>Fork128256</c> of <c>Fork128_256</c>, which the names of its functions keep; a function of the module is
+  /// found under either spelling, and still only with its number of parameters.
+  /// </summary>
+  [Test]
+  public void Api_FindsTheFunctionsOfAClassWhoseNameHadUnderscores() {
+    var api = Api(Framework.Replace("Rc<dyn Instance>", "Rc<Fork128256>", StringComparison.Ordinal) + """
+      pub struct Fork128256;
+
+      pub fn fork128_256_set_fork_output(this: &Fork128256, value: &[u16]) {}
+
+      """);
+    Assert.That(api.Function("Fork128256", "set_fork_output", 1)?.Name, Is.EqualTo("fork128_256_set_fork_output"));
+    Assert.That(api.Function("Fork128256", "set_fork_output", 2), Is.Null);
+    Assert.That(api.Function("Fork128256", "set_rounds", 1), Is.Null);
   }
 
   /// <summary>

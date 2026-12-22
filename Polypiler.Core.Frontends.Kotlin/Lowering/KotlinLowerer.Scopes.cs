@@ -29,6 +29,9 @@ internal sealed partial class KotlinLowerer {
 
     public string? Label { get; } = label;
 
+    /// <summary>Whether the loop is one of the library's, which a <c>break</c> or <c>continue</c> of the lambda inside it passes by.</summary>
+    public bool Hidden { get; set; }
+
     /// <summary>The flag a <c>break@label</c> of an inner loop sets, once one does.</summary>
     public IrLocal? BreakFlag { get; set; }
 
@@ -53,6 +56,8 @@ internal sealed partial class KotlinLowerer {
   private void BeginFunction(Signature? function) {
     this._function = function;
     this._this = null;
+    this._extending = false;
+    this._extended = null;
     this._scope = new Names(null);
     this._locals.Clear();
     this._localNames.Clear();
@@ -76,11 +81,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Runs a step for what it finds out alone: every local, statement and helper it made is forgotten.</summary>
   private T Probe<T>(Func<T> step) {
-    var (locals, names, pending, helpers) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList());
+    var (locals, names, pending, helpers, flags) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count);
     try {
       return step();
     } finally {
       this._locals.RemoveRange(locals, this._locals.Count - locals);
+      this._flags.RemoveRange(flags, this._flags.Count - flags);
       this._localNames.Clear();
       this._localNames.UnionWith(names);
       this._pending.RemoveRange(pending, this._pending.Count - pending);
@@ -92,11 +98,13 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Runs a step inside a scope of its own.</summary>
   private T Scoped<T>(Func<T> step) {
     var outer = this._scope;
+    var narrowings = this._narrowings.Count;
     this._scope = new Names(outer);
     try {
       return step();
     } finally {
       this._scope = outer;
+      this._narrowings.RemoveRange(narrowings, this._narrowings.Count - narrowings);
     }
   }
 
@@ -123,8 +131,14 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The IR type of a Kotlin type the subset has.</summary>
   private IrType TypeOf(KTypeRef type) {
+    if (this._preset.TryGetValue(type, out var preset))
+      return preset;
+
     if (type.Nullable)
-      throw Refuse(KotlinFrontend.Type, type, $"the nullable type '{type.Name}?' is outside the imported subset");
+      return Nullable(this.TypeOf(type with { Nullable = false }), type);
+
+    if (type.IsFunction)
+      return this.FunctionType(type);
 
     var name = type.Name.StartsWith("kotlin.", StringComparison.Ordinal) ? type.Name[7..] : type.Name;
     if (Scalar(name) is { } scalar)
@@ -151,8 +165,11 @@ internal sealed partial class KotlinLowerer {
       if (type.Arguments.Count > 0)
         throw Refuse(KotlinFrontend.Type, type, $"the type arguments of '{type.Name}' are outside the imported subset");
 
-      return container.Enum is { } enumeration ? IrType.Enum(enumeration) : IrType.Object(container.Type!);
+      return container.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(container);
     }
+
+    if (this.LibraryType(type) is { } library)
+      return library;
 
     throw Refuse(KotlinFrontend.Type, type, $"the type '{type.Name}' is outside the imported subset");
   }
