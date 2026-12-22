@@ -269,7 +269,11 @@ are never written.
   class synthesized from their shape.
 - An interface marker `$is_I` and a `protected` member `_m` are visible to a consumer of the
   exported JavaScript class; the translated program cannot observe either.
-- Arrays of references (`Shape[]`) are not in the IR yet; the dispatch fixtures pass shapes through
-  parameters of the base class instead.
+- Arrays of references (`Shape[]`, `int[][]`, `Shape?[]`) are in the IR since #2568: an element may be
+  an object, an array, a list or a reference that may be null. A new array of nullable references
+  holds `null`; one of objects or arrays holds no valid element until each is stored, which the
+  Kotlin frontend does before the array is read. The C#, JavaScript and Python backends write them;
+  the other backends refuse them. The C# frontend and the dispatch fixtures still pass shapes through
+  parameters of the base class.
 - `object` as a static type is refused: a value of any class of the file as `object` waits for the
   common root that generics bring.

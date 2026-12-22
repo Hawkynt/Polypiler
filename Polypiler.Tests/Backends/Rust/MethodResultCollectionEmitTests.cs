@@ -25,7 +25,7 @@ public sealed class MethodResultCollectionEmitTests {
         /** @param {number} length @returns {uint8[]} */
         NextBytes(length) {
           /** @type {uint8[]} */ const output = [];
-          for (let i = 0; i < length; ++i) { this.state = (this.state * 7 + 3) & 255; output.push(this.state); }
+          for (let i = 0; i < length; ++i) { this.state = (this.state * 7 + 3) & 255; output.push(this.state & 255); }
           return output;
         }
         {{body}}

@@ -78,10 +78,10 @@ public sealed class RustNullableRowTests {
     /** @param {int32} k @returns {int32} */
     export function run(k) {
       const h = new Holder();
-      let r = h.run([k, 2, 3]);
+      let r = h.run([k & 255, 2, 3]);
       h.setKey([k & 255, 9]);
       r = (r * 13 + h.run(null)) | 0;
-      r = (r * 13 + h.run([4, k])) | 0;
+      r = (r * 13 + h.run([4, k & 255])) | 0;
       const box = new Box();
       box.build(k % 4 + 2);
       for (let i = 0; i < box.rows.length; i++) r = (r * 17 + pack(box.rows[i])) | 0;

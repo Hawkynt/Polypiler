@@ -49,7 +49,7 @@ Unpack32LE	imported
 Pack64BE	imported
 Unpack64BE	imported
 Pack64LE	imported
-Unpack64LE	OpCodes.js(669,14): error PLY1102: 'a call of OpCodes.Unpack64BE(qword).reverse' is not supported yet
+Unpack64LE	imported
 Words32ToBytesBE	imported
 BytesToWords32BE	imported
 GetByte	imported

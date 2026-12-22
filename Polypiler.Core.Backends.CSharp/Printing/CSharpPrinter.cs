@@ -757,11 +757,16 @@ public static class CSharpPrinter {
           this.Arguments(creation.Arguments, depth);
           break;
         case CsArrayCreation creation:
-          this._text.Append(creation.OnStack ? "stackalloc " : "new ").Append(creation.ElementType.Name).Append('[');
+          // An array of arrays is sized in its first rank: new int[n][], not new int[][n].
+          var created = creation.ElementType.Name;
+          var ranks = creation.Size is null ? -1 : created.IndexOf('[');
+          this._text.Append(creation.OnStack ? "stackalloc " : "new ").Append(ranks < 0 ? created : created[..ranks]).Append('[');
           if (creation.Size is not null)
             this.Expression(creation.Size, depth);
 
           this._text.Append(']');
+          if (ranks >= 0)
+            this._text.Append(created[ranks..]);
           if (creation.Initializer is not null) {
             this._text.Append(' ');
             this.Expression(creation.Initializer, depth);

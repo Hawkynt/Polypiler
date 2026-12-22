@@ -70,8 +70,7 @@ public sealed class KotlinExtensionsTests {
   [TestCase("fun Int.f(): Int = 1\nfun Int.f(): Int = 2", "PLY1630")]
   [TestCase("fun String.f(): Int = nothing", "PLY1630")]
   [TestCase("fun Int.f(): Int = 1\nfun g(): Int = \"a\".f()", "PLY1620")]
-  [TestCase("fun f() = 1 + 2", "PLY1630")]
-  [TestCase("abstract class A\nfun f() = A()", "PLY1630")]
+  [TestCase("abstract class A\nfun f() = A()", "PLY1640")]
   [TestCase("class R\nfun Int.d(): Int = 1\nfun g(): Int = R().d()", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);

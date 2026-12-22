@@ -18,13 +18,18 @@ internal sealed partial class Lowering {
 
   /// <summary>A call of a method of the views on a typed array or a view; <see langword="null"/> for any other call.</summary>
   private IrExpr? ViewMethod(CallExpression call) {
-    if (call.Callee is not MemberExpression { Computed: false, Property: Identifier { Name: "subarray" or "slice" or "set" or "fill" } property } member)
+    if (call.Callee is not MemberExpression { Computed: false, Property: Identifier { Name: "subarray" or "slice" or "set" or "fill" or "reverse" } property } member)
       return null;
 
     var method = property.Name;
     var receiver = types.Of(member.Object);
     if (receiver.Kind != JsKind.Array)
       return null;
+
+    // reverse() of an Array whose length never changes or of a typed array swaps its elements in place and is the array itself
+    // (§23.1.3.26, §23.2.3.25, #2639); a list's never comes here, as the list's own does (#2488), and a view's is no method of the IR.
+    if (method == "reverse")
+      return receiver.IsView || call.Arguments.Count != 0 ? null : this.ReversedArray(this.Expression(member.Object));
 
     // An Array whose length never changes is an array of the IR as a typed array is: slice copies, fill stores, without a conversion either way.
     if (receiver.IsPlain && (receiver.IsGrowable || method is "subarray" or "set"))
@@ -38,16 +43,18 @@ internal sealed partial class Lowering {
     var element = source.Type.Element!;
     // No view is made of arbitrary-precision integers: slice() copies the whole array (#2383), slice with positions copies the
     // part as a list does (#2453), fill of the whole array stores element by element as fill as a value does (#2428, #2485), and the
-    // rest is refused.
-    if (element.IsBigInt) {
+    // rest is refused. An Array of strings, objects or arrays, of which no view is made either, is copied the same way (#2636).
+    if (element.IsBigInt || !element.IsNumeric) {
       if (method == "fill" && call.Arguments.Count == 1)
         return new IrCall(this.Filled(source.Type), source.Type, [source, this.Value(call.Arguments[0], element)]);
 
       if (method != "slice" || call.Arguments.Count > 2)
         throw this.Unsupported(call, $"{method} on {receiver.Describe()}");
 
+      // An array of references has no element a new array could start with: it is copied through a list.
       var list = IrType.List(element);
-      return call.Arguments.Count == 0 ? this.Copy(source)
+      return call.Arguments.Count == 0 && element.IsBigInt ? this.Copy(source)
+        : call.Arguments.Count == 0 ? ListOp(IrCollectionOp.ListCopyToArray, list, ListOp(IrCollectionOp.ListFromArray, list, source))
         : ListOp(IrCollectionOp.ListCopyToArray, list, this.Sliced(call, list, ListOp(IrCollectionOp.ListFromArray, list, source)));
     }
 
@@ -58,8 +65,12 @@ internal sealed partial class Lowering {
         if (arguments.Count is not (1 or 2))
           throw this.Unsupported(call, $"set with {arguments.Count} arguments");
 
+        // An Array whose elements are of the typed array's element type gives them as they are (ECMA-262 §23.2.3.26.1), a list
+        // through a copy of them (#2653).
         var copied = this.Expression(arguments[0]);
-        if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory) || types.Of(arguments[0]).IsPlain)
+        if (copied.Type is { IsList: true } listed && listed.Element == element)
+          copied = ListOp(IrCollectionOp.ListCopyToArray, listed, copied);
+        if (copied.Type.Element != element || !(copied.Type.IsSequence || copied.Type.IsMemory))
           throw this.Unsupported(arguments[0], $"set of {types.Of(arguments[0]).Describe()} into {receiver.Describe()}");
 
         IrExpr target = arguments.Count == 1 ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, Word(this.Position(arguments[1]))]);
@@ -114,6 +125,34 @@ internal sealed partial class Lowering {
       new IrIf(Positive(), new IrBlock([new IrAssign(squared, new IrBinary(IrBinaryOp.Multiply, Ref(squared), Ref(squared)))]), null)
     ])));
     return new IrBlockValue(new IrBlock(into), Ref(result));
+  }
+
+  private readonly Dictionary<IrType, string> _arrayReverses = [];
+
+  /// <summary>
+  /// <c>reverse()</c> of an array (§23.1.3.26, §23.2.3.25, #2639): the elements swapped in place from both ends inwards, by a
+  /// function of the module per array type; the array is the value.
+  /// </summary>
+  private IrCall ReversedArray(IrExpr source) {
+    var array = source.Type;
+    if (!this._arrayReverses.TryGetValue(array, out var name)) {
+      name = this._arrayReverses[array] = $"$reverseArray{this._arrayReverses.Count}";
+      var (items, low, high, held) = (new IrLocal("a", array), new IrLocal("i", IrType.I32), new IrLocal("j", IrType.I32), new IrLocal("t", array.Element!));
+      this.Callbacks.Add(new IrFunction(name, false, array, [items], [low, high, held], new IrBlock([
+        new IrDeclare(low, I32(0)),
+        new IrDeclare(high, new IrBinary(IrBinaryOp.Subtract, new IrArrayLength(new IrLocalRef(items)), I32(1))),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(low), new IrLocalRef(high)), new IrBlock([
+          new IrDeclare(held, new IrArrayLoad(new IrLocalRef(items), new IrLocalRef(low))),
+          new IrStore(new IrLocalRef(items), new IrLocalRef(low), new IrArrayLoad(new IrLocalRef(items), new IrLocalRef(high))),
+          new IrStore(new IrLocalRef(items), new IrLocalRef(high), new IrLocalRef(held)),
+          new IrAssign(low, new IrBinary(IrBinaryOp.Add, new IrLocalRef(low), I32(1))),
+          new IrAssign(high, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(high), I32(1)))
+        ])),
+        new IrReturn(new IrLocalRef(items))
+      ])));
+    }
+
+    return new IrCall(name, array, [source]);
   }
 
   /// <summary>A new array of the elements of an array, which it copies whole.</summary>

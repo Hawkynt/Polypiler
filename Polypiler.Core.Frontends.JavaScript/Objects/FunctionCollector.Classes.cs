@@ -215,15 +215,21 @@ internal sealed partial class FunctionCollector {
   /// </summary>
   private void Initialized(ClassModel owner, Node body, HashSet<Candidate> visited) {
     this.Assigned(owner, body);
-    foreach (var called in Calls(body))
-      if (owner.OwnMember(MemberKind.Method, called) is { } method && visited.Add(method) && method.Function.Body is { } run)
+    foreach (var (called, kind) in Calls(body))
+      if (owner.OwnMember(kind, called) is { } method && visited.Add(method) && method.Function.Body is { } run)
         this.Initialized(owner, run, visited);
   }
 
-  /// <summary>The keys of the methods a body calls through <c>this</c>, <c>this.m(…)</c>, outside any function inside it, in source order.</summary>
-  private static IEnumerable<string> Calls(Node node) {
+  /// <summary>
+  /// The keys of the methods a body calls through <c>this</c>, <c>this.m(…)</c>, and of the setters it runs, <c>this.k = v</c>
+  /// (#2644), outside any function inside it, in source order.
+  /// </summary>
+  private static IEnumerable<(string Key, MemberKind Kind)> Calls(Node node) {
     if (node is CallExpression { Callee: MemberExpression { Object: ThisExpression, Computed: false } callee } && KeyOf(callee.Property) is { } key)
-      yield return key;
+      yield return (key, MemberKind.Method);
+
+    if (node is AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Object: ThisExpression, Computed: false } target } && KeyOf(target.Property) is { } set)
+      yield return (set, MemberKind.Setter);
 
     foreach (var child in node.ChildNodes.Where(child => child is not (FunctionExpression or FunctionDeclaration or ArrowFunctionExpression)))
       foreach (var inner in Calls(child))

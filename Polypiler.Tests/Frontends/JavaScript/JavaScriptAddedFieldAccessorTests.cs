@@ -55,20 +55,38 @@ public sealed class JavaScriptAddedFieldAccessorTests {
     Assert.That(Convert.ToDouble(compiled.Method("f").Invoke(null, given)), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: values of two kinds stored through the base class make the field one of any value, which a string accessor is refused over by name.</summary>
+  private const string AnyValue = """
+    class Base { constructor() { this.n = 0; } }
+    class H extends Base {
+      constructor() { super(); this._h = ''; }
+      /** @param {string} v */
+      set hash(v) { this._h = v; this.n = 1; }
+      get hash() { return this._h; }
+    }
+    function make(m) { if (m > 0) return new H(); return new Base(); }
+    export function f(m) { const a = make(m); if (m > 1) a.hash = 'x'; else a.hash = 3; return a.n; }
+    """;
+
+  /// <summary>
+  /// Equivalence class of #2570: values of two kinds stored through the base class make the field one of any value, which the
+  /// setter's stated string, a hint, takes as well - node's 1 for the string and the number, 0 for the base object.
+  /// </summary>
+  [TestCase(2, 1.0)]
+  [TestCase(1, 1.0)]
+  [TestCase(0, 0.0)]
+  public void AccessorOverAFieldOfAnyValue_TakesAnyValue(int argument, double expected) {
+    var imported = JavaScriptFrontend.Import("any.mjs", AnyValue);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    object[] given = [imported.Module!.Functions.Single(candidate => candidate.Name == "f").Parameters[0].Type == IrType.I32 ? argument : (double)argument];
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", given)), Is.EqualTo(expected));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("f").Invoke(null, given)), Is.EqualTo(expected));
+  }
+
+  /// <summary>Error path: under <c>--jsdoc-contracts</c> the string accessor over the field of any value is refused by name.</summary>
   [Test]
-  public void AccessorOverAFieldOfAnyValue_IsRefusedByName() {
-    var imported = JavaScriptFrontend.Import("any.mjs", """
-      class Base { constructor() { this.n = 0; } }
-      class H extends Base {
-        constructor() { super(); this._h = ''; }
-        /** @param {string} v */
-        set hash(v) { this._h = v; this.n = 1; }
-        get hash() { return this._h; }
-      }
-      function make(m) { if (m > 0) return new H(); return new Base(); }
-      export function f(m) { const a = make(m); if (m > 1) a.hash = 'x'; else a.hash = 3; return a.n; }
-      """);
+  public void AccessorOverAFieldOfAnyValue_IsRefusedUnderAContract() {
+    var imported = JavaScriptFrontend.Import("any.mjs", AnyValue, contracts: true);
     Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'the accessor hash of the type string over a field of the type any value' is not supported yet"));
   }
 

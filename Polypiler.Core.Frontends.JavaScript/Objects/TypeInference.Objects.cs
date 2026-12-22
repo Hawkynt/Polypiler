@@ -127,7 +127,7 @@ internal sealed partial class TypeInference {
         var callee = (MemberExpression)call.Callee;
         // The parameters a call of a method leaves out take undefined, as those of a function do (#2495, #2521).
         if (flow.Missing)
-          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && receiver.Member(MemberKind.Method, called) is { } omitting
+          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called) is { } omitting
             && this.ModelOf(omitting).Parameters.Skip(flow.Index).Where(parameter => parameter.Default is null || !IsLiteral(parameter.Default))
               .Aggregate(false, (changed, parameter) => changed | (parameter.Declared is null ? this.Pass(parameter, JsType.UndefinedValue, flow.Node)
                 : !this.ModelOf(omitting).IsPublic && this.Absent(parameter)));
@@ -135,10 +135,11 @@ internal sealed partial class TypeInference {
         if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 
-        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && type.Member(MemberKind.Method, name) is { } method
+        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
+            | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }
@@ -164,6 +165,24 @@ internal sealed partial class TypeInference {
   /// <summary>What a view is made of: the receiver of <c>subarray</c>, as often as it is called, and the expression itself otherwise.</summary>
   private static Expression Origin(Expression view)
     => view is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "subarray" } } part } ? Origin(part.Object) : view;
+
+  /// <summary>
+  /// The one class nearest below a class that declares a method the class does not have, or <see langword="null"/> (#2619):
+  /// JavaScript calls the method of the object, <c>prf.ComputeMac(m)</c> of the instance an algorithm creates, which the class it is
+  /// known as cannot name. The call reaches it through a cast, which traps where the object has no such method and JavaScript
+  /// throws its TypeError.
+  /// </summary>
+  public ClassModel? DeclaringMethod(ClassModel owner, string key) {
+    if (owner.Member(MemberKind.Method, key) is not null || owner.Field(key) is not null)
+      return null;
+
+    var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner) && type.OwnMember(MemberKind.Method, key) is not null).ToList();
+    return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
+  }
+
+  /// <summary>The method a call of an object of a class calls: its own or an inherited one, else that of the class below it that declares it (#2619).</summary>
+  public Candidate? MethodOf(ClassModel owner, string key)
+    => owner.Member(MemberKind.Method, key) ?? this.DeclaringMethod(owner, key)?.Member(MemberKind.Method, key);
 
   /// <summary>
   /// The class below a class that declares a property the class itself lacks (#2437): the nearest one, from which every other class
@@ -264,8 +283,10 @@ internal sealed partial class TypeInference {
         changed = true;
       }
 
+      // The type JSDoc states for a setter's value is a hint the property's values widen (#2570), but where it is a contract.
       foreach (var parameter in setters.Where(parameter => parameter.Entry != type))
-        changed |= parameter.Declared is null ? this.Pass(parameter, type, parameter.Declaration) : parameter.Declared.IsStated && this.Shape(parameter, type, parameter.Declaration);
+        changed |= parameter.Declared is null || (!this.Contracts && !parameter.Declared.IsStated) ? this.Pass(parameter, type, parameter.Declaration)
+          : parameter.Declared.IsStated && this.Shape(parameter, type, parameter.Declaration);
     }
 
     return changed;

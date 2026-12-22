@@ -158,7 +158,7 @@ internal sealed partial class KotlinLowerer {
 
       return lambda.Body.LastOrDefault() switch {
         KExpressionStatement { Expression: KIf { Else: not null } or KWhen or KTry } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
-        KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
+        KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
         KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
         _ => IrType.Void
       };
@@ -372,6 +372,8 @@ internal sealed partial class KotlinLowerer {
     switch (member.Name) {
       case "let" or "also" or "run" or "apply" or "takeIf" or "takeUnless" when others.Count == 0:
         return this.Scoping(member, lambda, expected);
+      case "use" when others.Count == 0:
+        return this.Used(member, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending":

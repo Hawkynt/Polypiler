@@ -115,6 +115,8 @@ public sealed class JavaScriptCapabilities {
     new("Math.floor", 5),
     new("Math.ceil", 5),
     new("Math.round", 5),
+    // The random number of the host operation (#2574), the language's own since its first edition.
+    new("Math.random", 5),
     new("Math.imul", 2015, "$imul"),
     new("Math.clz32", 2015, "LeadingZeroCount32"),
     new("Math.fround", 2015, "$fround"),

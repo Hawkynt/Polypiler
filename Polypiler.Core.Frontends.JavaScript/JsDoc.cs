@@ -165,7 +165,7 @@ internal static class JsDoc {
   private static IrType? TypeOf(string spelling) {
     spelling = spelling.Trim();
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal))
-      return Scalar(spelling[..^2]) is { } element && (element.IsNumeric || element.IsString) ? IrType.Array(element) : null;
+      return Scalar(spelling[..^2]) is { } element && (element.IsNumeric || element.IsString || element == IrType.Bool) ? IrType.Array(element) : null;
 
     return TypeInference.TypedArrays.TryGetValue(spelling, out var typed) ? IrType.Array(typed) : Scalar(spelling);
   }

@@ -268,4 +268,16 @@ public sealed class IrGlobalTests {
     Assert.That(IrInterpreter.Call(lowered, "F", [1.0]), Is.EqualTo(FloatOperations.Exp(1.0)));
   }
 
+  /// <summary>
+  /// What a frontend asks before it gives a global an initializer (#2641): constants, operators and calls are static as far as
+  /// their kind goes, whichever function is called; a new object or the length of an array is not; null is refused.
+  /// </summary>
+  [Test]
+  public void IsStaticInitializer_TellsTheKindsApart() {
+    var table = new IrGlobal("table", IrType.Array(IrType.U8), new IrNewArray(IrType.Array(IrType.U8), I(4)));
+    Assert.That(IrVerifier.IsStaticInitializer(new IrBinary(IrBinaryOp.Add, I(1), new IrCall("Any", IrType.I32, []))), Is.True);
+    Assert.That(IrVerifier.IsStaticInitializer(new IrArrayLength(Ref(table))), Is.False);
+    Assert.That(() => IrVerifier.IsStaticInitializer(null!), Throws.ArgumentNullException);
+  }
+
 }

@@ -64,8 +64,6 @@ public sealed class KotlinEnumsDataTests {
   [TestCase("enum class E { A { } }", "PLY1640")]
   [TestCase("enum class E { }", "PLY1640")]
   [TestCase("enum class E(var k: Int) { A(1) }", "PLY1640")]
-  [TestCase("enum class E { A; val k = 1 }", "PLY1640")]
-  [TestCase("enum class E(val k: Int) { A(1); val twice: Int get() = k * 2 }", "PLY1640")]
   [TestCase("enum class E(val k: Int) { A(1, 2) }", "PLY1630")]
   [TestCase("enum class E(val k: Int) { A(j = 1) }", "PLY1630")]
   [TestCase("enum class E(val k: Int) { A }", "PLY1630")]

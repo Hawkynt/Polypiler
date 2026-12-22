@@ -186,6 +186,12 @@ public sealed record KSuper(KTypeRef? Qualifier) : KExpression;
 /// <param name="Entries">The branches.</param>
 public sealed record KWhen(KExpression? Subject, IReadOnlyList<KWhenEntry> Entries) : KExpression;
 
+/// <summary>The subject of a <c>when</c> that declares a variable, <c>when (val x: T = value)</c>: a <c>val</c> its branches read.</summary>
+/// <param name="Name">The name of the variable.</param>
+/// <param name="Type">The declared type, or <see langword="null"/>.</param>
+/// <param name="Value">The value, evaluated once.</param>
+public sealed record KWhenVariable(string Name, KTypeRef? Type, KExpression Value) : KExpression;
+
 /// <summary>A lambda, <c>{ a, b -&gt; … }</c>.</summary>
 /// <param name="Parameters">The parameters; empty where the lambda declares none.</param>
 /// <param name="Body">The statements.</param>
@@ -195,6 +201,12 @@ public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList
   public string? Label { get; init; }
 
 }
+
+/// <summary><c>*array</c>, an argument spread into a <c>vararg</c> parameter.</summary>
+public sealed record KSpread(KExpression Value) : KExpression;
+
+/// <summary>The arguments of a call that a <c>vararg</c> parameter takes, single values and spreads, in order; made by the lowering, never parsed.</summary>
+public sealed record KVarargs(IReadOnlyList<KExpression> Parts) : KExpression;
 
 /// <summary><c>throw value</c>.</summary>
 /// <param name="Value">The exception.</param>
@@ -236,8 +248,16 @@ public sealed record KWhile(string? Label, KExpression Condition, KNode Body) : 
 /// <summary><c>label@ do { … } while (condition)</c>.</summary>
 public sealed record KDoWhile(string? Label, KNode Body, KExpression Condition) : KStatement;
 
-/// <summary><c>label@ for (name in range) { … }</c>.</summary>
-public sealed record KFor(string? Label, string Variable, KExpression Range, KNode Body) : KStatement;
+/// <summary>
+/// <c>label@ for (name in range) { … }</c>, or <c>for ((a, b) in range)</c> with the destructured
+/// <see cref="Names"/>, each the element's <c>componentN()</c>, and an empty <see cref="KFor.Variable"/>.
+/// </summary>
+public sealed record KFor(string? Label, string Variable, KExpression Range, KNode Body) : KStatement {
+
+  /// <summary>The names a destructuring loop declares, <c>_</c> for none; empty for a loop of one variable.</summary>
+  public IReadOnlyList<string> Names { get; init; } = [];
+
+}
 
 /// <summary><c>break</c>, <c>break@label</c>.</summary>
 public sealed record KBreak(string? Label) : KStatement;
@@ -272,7 +292,18 @@ public abstract record KDeclaration : KNode {
 }
 
 /// <summary>A parameter, <c>name: Type = default</c>.</summary>
-public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Default) : KNode;
+public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Default) : KNode {
+
+  /// <summary>
+  /// The names a destructured parameter of a lambda declares, <c>{ (a, b) -> … }</c>, <c>_</c> for
+  /// none; empty for a parameter of one name.
+  /// </summary>
+  public IReadOnlyList<string> Destructured { get; init; } = [];
+
+  /// <summary>Whether it is <c>vararg</c>: <see cref="KParameter.Type"/> is then the array of the declared element type.</summary>
+  public bool Vararg { get; init; }
+
+}
 
 /// <summary>A function.</summary>
 /// <param name="Name">The name.</param>
@@ -285,10 +316,16 @@ public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters
   /// <summary>The type an extension function extends, <c>fun String.f()</c>; <see langword="null"/> for any other function.</summary>
   public KTypeRef? Receiver { get; init; }
 
+  /// <summary>The names of the type parameters of a generic function, <c>fun &lt;T&gt; f(x: T)</c>; empty for any other function.</summary>
+  public IReadOnlyList<string> TypeParameters { get; init; } = [];
+
 }
 
 /// <summary>A property of a file, an object or a class: <c>val</c>, <c>var</c> or <c>const val</c>, with its accessors.</summary>
 public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KDeclaration {
+
+  /// <summary>The expression after <c>by</c> of a delegated property, <c>val x by lazy { … }</c>; <see langword="null"/> for any other property.</summary>
+  public KExpression? Delegate { get; init; }
 
   /// <summary>The getter, or <see langword="null"/>.</summary>
   public KAccessor? Getter { get; init; }

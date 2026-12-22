@@ -25,7 +25,7 @@ public sealed class BigIntGlobalEmitTests {
     let later;
     /** @param {number} n @returns {number} */
     export function f(n) {
-      counter = (counter * 3n + BigInt(n)) & MASK64;
+      counter = (counter * 3n + BigInt(n)) % MASK64;
       later = counter + 1n;
       /** @type {BigInt[]} */
       const t = [T1_FINAL, 7n];

@@ -27,7 +27,7 @@ internal sealed partial class KotlinLowerer {
   /// function of the module that takes the receiver first. It is resolved by the declared type of the
   /// receiver, never dispatched, and a member of the same name wins over it.
   /// </summary>
-  private void DeclareExtension(KFunction function, Container container, Dictionary<string, List<Signature>> table, IReadOnlyList<IrType> parameters, IrType result) {
+  private void DeclareExtension(KFunction function, Container container, Dictionary<string, List<Signature>> table, IReadOnlyList<IrType> parameters, IrType? result) {
     var receiver = this.TypeOf(function.Receiver!);
     if (!table.TryGetValue(function.Name, out var overloads))
       table[function.Name] = overloads = [];
@@ -38,8 +38,8 @@ internal sealed partial class KotlinLowerer {
     var owner = container.Type?.Name ?? (ReferenceEquals(container, this._file) ? null : container.Name);
     var stem = $"{(owner is null ? "" : owner + ".")}{function.Receiver!.Name}.{function.Name}";
     var irName = this.TakeName(overloads.Count == 0 ? stem : stem + "_" + string.Join("_", parameters.Select(type => type.ToString())));
-    overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result, !function.Modifiers.Contains("private"), function) {
-      Owner = container, Kind = Callable.Extension, Receiver = receiver
+    overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, !function.Modifiers.Contains("private"), function) {
+      Owner = container, Kind = Callable.Extension, Receiver = receiver, Infer = result is null ? this.Inferred : null
     });
   }
 
@@ -96,10 +96,12 @@ internal sealed partial class KotlinLowerer {
     => this._extending ? new KMember(new KName("this") { At = at.At }, name, false) { At = at.At } : null;
 
   /// <summary>
-  /// The result type of a function with an expression body and no declared type, where the expression
-  /// says it without being lowered: a call of a class's constructor, a string, a truth value.
+  /// The result type of a function: the declared one; for an expression body without one, where the
+  /// expression says it without being lowered, a call of a class's constructor, a string, a truth
+  /// value; <see langword="null"/> where the expression is to be lowered to find it out
+  /// (<see cref="Inferred"/>).
   /// </summary>
-  private IrType ResultOf(KFunction function) {
+  private IrType? ResultOf(KFunction function) {
     if (function.Result is { } declared)
       return this.TypeOf(declared);
 
@@ -108,7 +110,7 @@ internal sealed partial class KotlinLowerer {
       KString or KTemplate => IrType.String,
       KBoolean => IrType.Bool,
       KCall { Callee: KName { Name: var name } } when this.TypeNamed(name) is { Type: { } type, Class: not null, Interface: null, IsAbstract: false } => IrType.Object(type),
-      _ => throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has an expression body without a declared result type, which the frontend does not infer")
+      _ => null
     };
   }
 

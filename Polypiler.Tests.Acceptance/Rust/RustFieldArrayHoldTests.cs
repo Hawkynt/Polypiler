@@ -125,8 +125,8 @@ public sealed class RustFieldArrayHoldTests {
         const out = split(x);
         x = out.a;
         const b = out.b;
-        y[0] = y[0] + b[0];
-        y[1] = y[1] + y[0];
+        y[0] = (y[0] + b[0]) | 0;
+        y[1] = (y[1] + y[0]) | 0;
       }
       return sum(x) * 7 + sum(y);
     }
@@ -135,7 +135,7 @@ public sealed class RustFieldArrayHoldTests {
       const t = new Table();
       for (let i = 0; i < k; i++) { t.put(i * 3); if (i === 2) t.grow(); }
       const u = new Table();
-      u.items = [k, k + 1];
+      u.items = [k, (k + 1) | 0];
       t.copyFrom(u);
       u.items[0] = 100;
       const o = new Once();

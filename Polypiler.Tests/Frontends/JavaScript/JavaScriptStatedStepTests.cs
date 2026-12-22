@@ -63,17 +63,28 @@ public sealed class JavaScriptStatedStepTests {
   }
 
   /// <summary>
-  /// Boundaries just outside: a run of 256 into the byte list and a step past the largest int32 trap where
-  /// node keeps the value, the deviation <c>js-stated-integer</c> names.
+  /// Boundaries just outside: a run of 256 into the byte list and a step past the largest int32 are node's values, as JSDoc
+  /// states a hint (#2569).
+  /// </summary>
+  [TestCase("counted", 256, 256.0)]
+  [TestCase("stepped", 2147483647, 25769803775.0)]
+  public void AStepPastTheStatedType_IsNodes(string function, int argument, double expected) {
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, Typed(function, argument))), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, Typed(function, argument))), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error path: with --jsdoc-contracts the same steps trap where node keeps the value, the deviation <c>js-stated-integer</c>
+  /// names.
   /// </summary>
   [TestCase("counted", 256)]
   [TestCase("stepped", 2147483647)]
-  public void AStepPastTheStatedType_Traps(string function, int argument) {
-    Assert.That(() => IrInterpreter.Call(_imported.Module!, function, Typed(function, argument)),
+  public void AStepPastTheStatedContract_Traps(string function, int argument) {
+    var contracted = JavaScriptFrontend.Import("steps.mjs", Source, contracts: true);
+    var given = new[] { contracted.Module!.Functions.Single(candidate => candidate.Name == function).Parameters[0].Type == IrType.I32 ? (object)argument : (double)argument };
+    Assert.That(() => IrInterpreter.Call(contracted.Module!, function, given),
       Throws.InstanceOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.IntegerOverflow));
-    Assert.That(() => _compiled.Method(function).Invoke(null, Typed(function, argument)),
-      Throws.InstanceOf<System.Reflection.TargetInvocationException>().With.InnerException.InstanceOf<OverflowException>());
-    Assert.That(_imported.Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.StatedInteger));
+    Assert.That(contracted.Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.StatedInteger));
   }
 
   /// <summary>Equivalence: a local without JSDoc stepped is the double it was, as node computes it past 2^31.</summary>

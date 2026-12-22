@@ -146,7 +146,10 @@ internal sealed partial class TypeInference {
         return chained.Kind is JsKind.Unknown or JsKind.Conflict ? chained : JsType.Join(chained, JsType.UndefinedValue);
       case UpdateExpression step:
         var stepped = this.Of(step.Argument);
-        return step.Argument is not Identifier ? stepped : stepped.Kind is JsKind.Number or JsKind.BigInt ? Stepped(stepped) : JsType.Unknown;
+        // A postfix step of an element yields the element from before; a prefix one the Number one away from it, which a typed
+        // array then wraps as it stores (#2679).
+        return step.Argument is not Identifier ? (step.Prefix && stepped.Kind == JsKind.Number ? JsType.F64 : stepped)
+          : stepped.Kind is JsKind.Number or JsKind.BigInt ? Stepped(stepped) : JsType.Unknown;
       case UnaryExpression unary:
         return this.Unary(unary, coercion);
       case LogicalExpression logical:
@@ -302,6 +305,11 @@ internal sealed partial class TypeInference {
     switch (builtin) {
       case "Math.imul" or "Math.clz32":
         return JsType.I32;
+      // A random number and the milliseconds of performance.now are doubles; those of Date.now whole ones, never a NaN (#2574).
+      case "Math.random" or "performance.now":
+        return JsType.F64;
+      case "Date.now":
+        return JsType.Whole(0, (System.Int128)1 << 53, false);
       case "Array.isArray" or "ArrayBuffer.isView":
         return JsType.Boolean;
       // Object.freeze yields the Array it is handed; Array.from of an array or a list a new Array of its elements.
@@ -354,17 +362,18 @@ internal sealed partial class TypeInference {
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } member
         && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } copied:
         return JsType.ArrayOf(copied.Element!, true);
-      // A list joined, or joined to, is a new Array of the elements as well (#2410).
+      // A list joined, or joined to, is a new Array of the elements as well (#2410). An array JSDoc states as T[] that nothing
+      // has decided is an Array there too (#2665): concat would append a typed array as one element, of no type T[] holds.
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
         && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsView: false } first:
-        return call.Arguments.Select(argument => this.Of(argument)).Aggregate(JsType.ArrayOf(first.Element!, true), (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsPlain: true, IsView: false }
+        return call.Arguments.Select(argument => this.Of(argument)).Aggregate(JsType.ArrayOf(first.Element!, true), (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsView: false } && (next.IsPlain || next.IsStated)
           ? JsType.ArrayOf(JsType.Join(joined.Element!, next.Element!), true) : JsType.Unknown);
       // A field of the object is the function value it holds, which hides a method of the same key (#1408).
       case null when call.Callee is MemberExpression { Computed: false } invoked && this.Of(invoked.Object).Class is { } owner && (Binder.KeyOf(invoked) is not { } field || owner.Field(field) is null):
-        return Binder.KeyOf(invoked) is { } key && owner.Member(MemberKind.Method, key) is { } called ? this.ResultOf(this.ModelOf(called)) : JsType.Unknown;
+        return Binder.KeyOf(invoked) is { } key && this.MethodOf(owner, key) is { } called ? this.ResultOf(this.ModelOf(called)) : JsType.Unknown;
       case null when this.Names.Callee(call.Callee) is { } callee:
         var model = this.ModelOf(callee);
-        return this.ResultOf(model);
+        return this.Specialised(model, call) ?? this.ResultOf(model);
       case null when this.Of(call.Callee) is { Kind: JsKind.Function } function:
         return function.Callable!.Members.Select(member => this.ResultOf(this.ModelOf(member))).Aggregate(JsType.Join);
       default:
@@ -455,7 +464,8 @@ internal sealed partial class TypeInference {
         var second = this.Of(right, Coercion.Int32);
         return IsNumber(first) && IsNumber(second) ? new(Plan.Bitwise, Masked(op, first, second), IrType.I32) : new(Plan.Invalid, JsType.I32);
       case Operator.UnsignedRightShift:
-        return IsNumber(this.Of(left, Coercion.Uint32)) && IsNumber(this.Of(right, Coercion.Int32)) ? new(Plan.ShiftLogical, JsType.U32, IrType.U32) : new(Plan.Invalid, JsType.U32);
+        var shifted = this.Of(left, Coercion.Uint32);
+        return IsNumber(shifted) && IsNumber(this.Of(right, Coercion.Int32)) ? new(Plan.ShiftLogical, Unsigned(shifted, right), IrType.U32) : new(Plan.Invalid, JsType.U32);
       case Operator.Addition or Operator.Subtraction when Word(coercion) is { } word:
         if (System.Math.Max(Depth(left), Depth(right)) < ExactSumDepth && this.Of(left, Modulo(coercion)).IsWord && this.Of(right, Modulo(coercion)).IsWord)
           return new(Plan.WrapAdd, word, word.Ir);
@@ -502,6 +512,38 @@ internal sealed partial class TypeInference {
   private static bool IsNumber(JsType type) => type.Kind is JsKind.Number or JsKind.Unknown;
 
   /// <summary>
+  /// The type of <c>x &gt;&gt;&gt; 0</c>: an integer that is never negative is itself, as ToUint32 leaves it (#2608); any other
+  /// value, or a shift by anything but 0, is a 32-bit unsigned integer.
+  /// </summary>
+  private static JsType Unsigned(JsType shifted, Node count)
+    => count is NumericLiteral { Value: 0 } && shifted.IsInteger && shifted.Low >= 0 && shifted.Within(IrType.U32) ? shifted : JsType.U32;
+
+  /// <summary>
+  /// The result of a call of a small function of the file at this call (#2608): one whose body only returns bitwise operators
+  /// of its parameters and integer literals - <c>OpCodes.Xor32(a, b)</c>, <c>return (a ^ b) &gt;&gt;&gt; 0</c> - yields at
+  /// this call what those operators yield of the arguments given, as the same expression written in place would: <c>Xor32</c> of
+  /// two bytes is a byte. A call whose arguments are no integers, or a function of any other body, yields its result.
+  /// </summary>
+  private JsType? Specialised(FunctionModel model, CallExpression call) {
+    if (model.Candidate.Function.Body is not FunctionBody { Body: [ReturnStatement { Argument: { } returned }] } || call.Arguments.Count != model.Parameters.Count || call.Arguments.Any(argument => argument is SpreadElement)
+        || model.Parameters.Exists(parameter => parameter.Default is not null || parameter.Computed is not null)
+        || this.ResultOf(model) is not { Kind: JsKind.Number, IsInteger: true, Ir: { } general } result)
+      return null;
+
+    JsType? Range(Expression expression) => expression switch {
+      NumericLiteral { Value: var value } when value == System.Math.Truncate(value) && System.Math.Abs(value) <= int.MaxValue => JsType.Literal(value),
+      Identifier name when model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: true } parameter
+        && this.Of(call.Arguments[model.Parameters.IndexOf(parameter)]) is { Kind: JsKind.Number, IsInteger: true } given => given,
+      BinaryExpression { Operator: Operator.UnsignedRightShift } shift when Range(shift.Left) is { } value && Range(shift.Right) is not null
+        => Unsigned(value, shift.Right),
+      BinaryExpression { Operator: Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift } bitwise
+        when Range(bitwise.Left) is { } first && Range(bitwise.Right) is { } second => Masked(bitwise.Operator, first, second),
+      _ => null
+    };
+    return Range(returned) is { IsInteger: true } narrowed && narrowed.Within(general) && narrowed != result ? narrowed : null;
+  }
+
+  /// <summary>
   /// The type of a bitwise result. <c>&amp;</c> with an operand that is never negative yields at most
   /// that operand; <c>|</c> and <c>^</c> of two 8- or 16-bit operands stay in 8 or 16 bits.
   /// </summary>
@@ -523,6 +565,13 @@ internal sealed partial class TypeInference {
     }
 
     return JsType.I32;
+  }
+
+  /// <summary>The type of <c>a &amp; b</c> where an operand is a <c>BigInt</c> no smaller than 0 with a 64-bit bound: from 0 to the smaller such bound; <see langword="null"/> where neither is one.</summary>
+  private static JsType? Masked(JsType left, JsType right) {
+    static System.Int128? Bound(JsType type) => type is { Kind: JsKind.BigInt, IsUnbounded: false, IsAbsent: false } && type.Low >= 0 ? type.High : null;
+    var (one, other) = (Bound(left), Bound(right));
+    return one is null && other is null ? null : JsType.BigWhole(0, System.Int128.Min(one ?? other!.Value, other ?? one!.Value));
   }
 
   /// <summary>
@@ -548,6 +597,10 @@ internal sealed partial class TypeInference {
 
         // Integers of which one has no bound compare as arbitrary-precision integers.
         return new(Plan.Compare, JsType.Boolean, IrType.BigInt);
+      // x & m of a BigInt m between 0 and 2^64 - 1 is between 0 and m, whatever x is (#2651): ECMA-262 §6.1.6.2.20 ands the two's
+      // complements, so the bits above m's are 0, and the low 64 bits of x, which a wrap into the 64-bit type keeps, are all it needs.
+      case Operator.BitwiseAnd when wide is null && Masked(this.Of(left), this.Of(right)) is { } masked:
+        return new(Plan.Big, masked, masked.Ir!);
       case Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.BitwiseAnd or Operator.BitwiseOr or Operator.BitwiseXor:
         return new(Plan.Big, wide ?? JsType.UnboundedBigInt, wide?.Ir ?? IrType.BigInt);
       // Without a wrapper a shift is one of arbitrary-precision integers: no bit is lost.
