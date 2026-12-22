@@ -34,7 +34,7 @@
     <ProjectReference Include="..\Polypiler.Core.Verification\Polypiler.Core.Verification.csproj" />
     <ProjectReference Include="..\Polypiler.Permutation\Polypiler.Permutation.csproj" />
     <PackageReference Include="SharpFuzz" Version="2.3.0" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="JsonSchema.Net" Version="8.0.5" />
     <PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.0" />
   </ItemGroup>
