@@ -85,3 +85,7 @@ catalog/index.json text eol=lf
 tests/fixtures/catalog/store/** text eol=lf
 # The standard input of the PowerBASIC fixtures is read byte by byte (INPUT$, INKEY$); a carriage return would be a key.
 tests/fixtures/powerbasic/**/*.IN text eol=lf
+# The C syntax fixtures (#1681) are clang's input byte for byte: their CRs, NULs and trigraphs are the cases.
+tests/fixtures/c/syntax/** -text
+# The syntax trees of the C fixtures are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/c/golden/trees/* text eol=lf
