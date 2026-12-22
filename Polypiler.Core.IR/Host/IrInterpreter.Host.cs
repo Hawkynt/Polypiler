@@ -87,6 +87,8 @@ public static partial class IrInterpreter {
           return host.LocalAbbreviation((long)operands[0]);
         case IrHostOp.MonotonicClock:
           return host.MonotonicClock;
+        case IrHostOp.Random:
+          return host.Random();
         case IrHostOp.Sleep:
           host.Sleep((long)operands[0]);
           return NullReference.Value;

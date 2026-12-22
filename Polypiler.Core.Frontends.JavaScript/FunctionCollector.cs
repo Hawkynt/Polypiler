@@ -243,7 +243,10 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     this.Effects = [.. program.Body.Where(statement => statement switch {
       FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
       VariableDeclaration declaration => !declaration.Declarations.Select(declarator => declarator.Id).OfType<Identifier>().Any(id => held.Contains(id.Name)),
-      _ => !this.ClassStatements.Contains(statement) && Wrapped(statement) is null
+      // A function invoked on the spot that declares no function or class runs as the module loads: it fills a table (#2572).
+      // A TypeScript-style enum stays refused by name.
+      _ => !this.ClassStatements.Contains(statement) && (Wrapped(statement) is not { } wrapped || !wrapped.Body.Any(inner => inner is FunctionDeclaration or ClassDeclaration))
+        && Lowering.TypeScriptEnum(statement) is null
     })];
     if (this.Effects.Count == 0)
       return;

@@ -65,7 +65,8 @@ public static partial class CSharpEmitter {
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
     /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
-    /// environment variable, the platform and the program's full path; the files through the nested class <c>HostFile</c>.
+    /// environment variable, the platform and the program's full path, a random number through the nested class <c>HostRandom</c>;
+    /// the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
@@ -80,6 +81,7 @@ public static partial class CSharpEmitter {
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
         IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
+        IrHostOp.Random => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostRandomName)), "Next"), []),
         _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
         _ => this.FileNode(operation)
       };

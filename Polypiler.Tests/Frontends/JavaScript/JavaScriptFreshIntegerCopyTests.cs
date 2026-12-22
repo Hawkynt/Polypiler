@@ -15,7 +15,8 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// A new array or list of integers the stated element type may not hold (#2498): one nothing else holds is copied element by
 /// element into the stated type, each element trapping where it does not fit, as a single integer outside a stated type does
 /// (#2340) - the test vectors of the compression and stream algorithms, built in a function called where it is written. The
-/// expected values are node's on the same source; where node stores an element the type does not hold, the import traps.
+/// expected values are node's on the same source; where node stores an element the type does not hold, the copy widens to it
+/// (#2569), and traps only where the type is a contract (<c>--jsdoc-contracts</c>).
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptFreshIntegerCopyTests {
@@ -67,13 +68,31 @@ public sealed class JavaScriptFreshIntegerCopyTests {
     Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
-  /// <summary>Boundary just outside: an element of 256 traps where the stated byte cannot hold it.</summary>
+  /// <summary>
+  /// Boundary just outside: an element past 255 widens the copy, as the stated type is a hint (#2569) - node's sums of the
+  /// elements up to 256 and 299, which a byte would not hold.
+  /// </summary>
+  [TestCase("ramp", 257, 32896257.0)]
+  [TestCase("ramp", 300, 44850300.0)]
+  [TestCase("pushed", 257, 49408257.0)]
+  [TestCase("pushed", 300, 66866300.0)]
+  [TestCase("listed", 257, 32903258.0)]
+  [TestCase("listed", 300, 44857301.0)]
+  public void AnElementPastTheStatedType_WidensTheCopy(string function, int argument, double expected) {
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(_imported.Module!, function, [argument])), Is.EqualTo(expected));
+    Assert.That(Convert.ToDouble(_compiled.Method(function).Invoke(null, [argument])), Is.EqualTo(expected));
+  }
+
+  /// <summary>Error path: under <c>--jsdoc-contracts</c> the stated type is a contract, and an element past 255 traps where it is stored.</summary>
   [TestCase("ramp", 257)]
   [TestCase("pushed", 257)]
   [TestCase("listed", 257)]
-  public void AnElementPastTheStatedType_Traps(string function, int argument) {
-    Assert.That(() => IrInterpreter.Call(_imported.Module!, function, [argument]), Throws.Exception);
-    Assert.That(() => _compiled.Method(function).Invoke(null, [argument]), Throws.InstanceOf<TargetInvocationException>());
+  public void AnElementPastTheContract_Traps(string function, int argument) {
+    var imported = JavaScriptFrontend.Import("copied.mjs", Source, contracts: true);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(() => IrInterpreter.Call(imported.Module!, function, [argument]), Throws.Exception);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(() => compiled.Method(function).Invoke(null, [argument]), Throws.InstanceOf<TargetInvocationException>());
   }
 
 }

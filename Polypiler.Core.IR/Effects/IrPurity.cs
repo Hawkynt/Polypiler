@@ -101,6 +101,8 @@ public static class IrPurity {
     IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrCursor or IrAwait or IrAsync => false,
     // A block value runs statements, which may write anything (#1994).
     IrForeignCall or IrLastError or IrBlockValue => false,
+    // A host operation reads or moves the state of the process, its files, its clocks or its random source (#2574): two of them never merge.
+    IrHost => false,
     // A reference binds a place a call may write, and a read through one depends on every write of the program (ADR 0013).
     IrRef or IrRefLoad => false,
     IrFieldLoad load => !load.Target.Type.IsObject,

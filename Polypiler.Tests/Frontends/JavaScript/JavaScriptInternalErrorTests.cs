@@ -50,20 +50,33 @@ public sealed class JavaScriptInternalErrorTests {
     Assert.That(Convert.ToDouble(compiled.Method("g").Invoke(null, given)), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: an initializer that reads a variable of the module whose own initializer is refused is refused by name, not a crash.</summary>
+  private const string Circled = """
+    /** @param {uint8[]} row @returns {uint8[]} */
+    function circ(row) { return [row[0], row[1]]; }
+    const ROW = [1, 2, 300];
+    const A = circ(ROW);
+    const AT = circ(A);
+    export function f(n) { return AT[0] + A[1] + n; }
+    """;
+
+  /// <summary>
+  /// Error path: an initializer that reads a variable of the module whose own initializer is refused - a contract
+  /// (<c>--jsdoc-contracts</c>) the literal does not keep - is refused by name, not a crash.
+  /// </summary>
   [Test]
   public void ReadOfARefusedGlobal_IsRefusedByName() {
-    var imported = JavaScriptFrontend.Import("refused.mjs", """
-      /** @param {uint8[]} row @returns {uint8[]} */
-      function circ(row) { return [row[0], row[1]]; }
-      const ROW = [1, 2, 300];
-      const A = circ(ROW);
-      const AT = circ(A);
-      export function f(n) { return AT[0] + A[1] + n; }
-      """);
+    var imported = JavaScriptFrontend.Import("refused.mjs", Circled, contracts: true);
     var messages = imported.Diagnostics.Select(diagnostic => diagnostic.Message).ToList();
     Assert.That(messages, Has.Some.Contains("'the variable A of the module, whose initializer is refused' is not supported yet"));
     Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Code), Has.None.EqualTo("PLY0001"));
+  }
+
+  /// <summary>Happy path of #2569: where the stated <c>uint8[]</c> is a hint, the same initializers import and compute node's 3 + n.</summary>
+  [Test]
+  public void ReadOfAHintedGlobal_Imports() {
+    var imported = JavaScriptFrontend.Import("refused.mjs", Circled);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [4.0])), Is.EqualTo(7.0));
   }
 
 }

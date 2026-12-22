@@ -50,9 +50,9 @@ public sealed class GlobalFirstValueEmitTests {
   /// </summary>
   private const string Computed = """
     /** @returns {uint8[]} */
-    function filled() { /** @type {uint8[]} */ const t = new Array(4); t.fill(0); for (let i = 0; i < 3; ++i) t[i] = i + 5; return t; }
+    function filled() { /** @type {uint8[]} */ const t = new Array(4); t.fill(0); for (let i = 0; i < 3; ++i) t[i] = (i + 5) & 0xff; return t; }
     /** @returns {uint32[]} */
-    function listed() { const l = []; for (let i = 0; i < 3; ++i) l.push(i * 7); /** @type {uint32[]} */ const t = new Array(3); for (let i = 0; i < 3; ++i) t[i] = l[i] + 1; return t; }
+    function listed() { const l = []; for (let i = 0; i < 3; ++i) l.push(i * 7); /** @type {uint32[]} */ const t = new Array(3); for (let i = 0; i < 3; ++i) t[i] = (l[i] + 1) >>> 0; return t; }
     /** @param {Uint32Array} source @returns {uint8[]} */
     function low(source) { /** @type {uint8[]} */ const t = new Array(3); for (let i = 0; i < 3; ++i) t[i] = source[i] & 0xff; return t; }
     const FILLED = filled();

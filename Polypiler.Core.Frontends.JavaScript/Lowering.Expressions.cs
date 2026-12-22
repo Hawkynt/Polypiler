@@ -537,6 +537,17 @@ internal sealed partial class Lowering {
       case "Math.clz32":
         Takes(1);
         return new IrIntrinsic(IrIntrinsicOp.LeadingZeroCount, IrType.I32, [this.Uint32(arguments[0])]);
+      // The host's random numbers and clocks (#2574): Math.random a draw of [0, 1), performance.now the monotonic clock in
+      // milliseconds with their fraction, Date.now the wall clock in whole milliseconds since 1970 (ECMA-262 21.3.2.27, 21.4.3.1).
+      case "Math.random":
+        Takes(0);
+        return IrHost.Of(IrHostOp.Random);
+      case "performance.now":
+        Takes(0);
+        return new IrBinary(IrBinaryOp.Divide, new IrConvert(IrType.F64, IrHost.Of(IrHostOp.MonotonicClock)), Constant(1e6));
+      case "Date.now":
+        Takes(0);
+        return new IrConvert(IrType.F64, new IrBinary(IrBinaryOp.Divide, IrHost.Of(IrHostOp.WallClock), new IrConst(IrType.I64, 1_000_000L)));
       case "Math.fround":
         Takes(1);
         return new IrConvert(IrType.F32, this.Float(arguments[0]));
@@ -1066,8 +1077,18 @@ internal sealed partial class Lowering {
       return new IrConvert(type, this.Expression(argument), fits ? IrConversion.Wrap : IrConversion.Trap);
     }
 
-    return this.Value(argument, type);
+    // An argument the function writes is the caller's Array: a copy of wider numbers is taken only of one it reads (#2519).
+    var passing = this._passing;
+    this._passing = true;
+    try {
+      return this.Value(argument, type);
+    } finally {
+      this._passing = passing;
+    }
   }
+
+  /// <summary>Whether an argument is lowered, which a function may write through: no copy of wider numbers is taken of it (#2519).</summary>
+  private bool _passing;
 
   /// <summary>Whether the elements of an array of one type hold every element of another, as a number of a wider type does.</summary>
   private static bool Holds(IrType array, JsType given)
@@ -1206,6 +1227,22 @@ internal sealed partial class Lowering {
       return type.IsArray ? this.Copy(value.Expr, type, element => Convert(element, IrType.F64))
         : ListOp(IrCollectionOp.ListFromArray, type, this.Copy(ListOp(IrCollectionOp.ListCopyToArray, from, value.Expr), IrType.Array(IrType.F64), element => Convert(element, IrType.F64)));
 
+    // A new array or list of 64-bit BigInts where one of BigInts of any magnitude is expected is one of those BigInts, converted element
+    // by element (#2575): nothing else holds it, so no one sees the copy - BLAKE2B_IV.slice() where a field states BigInt[].
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && type.Element is { IsBigInt: true } wide && from.Kind is IrTypeKind.Array or IrTypeKind.List
+        && from.Element is { IsLong: true, IsEnum: false } && (value.Expr is IrNull || value.Type.Element is { Kind: JsKind.BigInt }) && this.IsFresh(node)) {
+      // A choice is the choice of the copies of its branches, and null stays null.
+      if (value.Expr is IrNull)
+        return new IrNull(type);
+      if ((node, value.Expr) is (ConditionalExpression choice, IrConditional chosen))
+        return new IrConditional(chosen.Condition, this.To(new Typed(chosen.WhenTrue, types.Of(choice.Consequent)), type, choice.Consequent),
+          this.To(new Typed(chosen.WhenFalse, types.Of(choice.Alternate)), type, choice.Alternate));
+
+      var words = from.IsArray ? value.Expr : ListOp(IrCollectionOp.ListCopyToArray, from, value.Expr);
+      var widened = this.Copy(words, IrType.Array(wide), element => Convert(element, wide));
+      return type.IsArray ? widened : ListOp(IrCollectionOp.ListFromArray, type, widened);
+    }
+
     // A choice is the choice of the lists of its branches, and null stays null.
     if (type.IsList && from.IsArray && from.Element == type.Element && this.IsFresh(node))
       return (node, value.Expr) switch {
@@ -1215,6 +1252,30 @@ internal sealed partial class Lowering {
           this.To(new Typed(chosen.WhenFalse, types.Of(choice.Alternate)), type, choice.Alternate)),
         _ => ListOp(IrCollectionOp.ListFromArray, type, value.Expr)
       };
+
+    // An Array another place may hold where a list is expected is copied into a list of its elements at the boundary (#2571):
+    // a list of the same elements, or of wider numbers each element converts to; a write through either is not seen through the other.
+    // So is an Array or a list of narrower numbers where one of wider numbers is expected, which a hint widened (#2569).
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && from.Kind is IrTypeKind.Array or IrTypeKind.List && !from.IsView && value.Expr is not IrNull
+        && from.Element is { IsEnum: false } held && type.Element is { IsEnum: false } listed
+        && (type.IsList && from.IsArray && held == listed || held != listed && (type.IsList && from.IsArray || !this._passing) && held.IsNumeric && !held.IsLong && listed.IsNumeric && !listed.IsLong
+          && (listed == IrType.F64 || held.IsInteger && listed.IsInteger && IrOperators.Contains(listed, held)))) {
+      this.CopiesArray = true;
+      IrExpr Copied(IrExpr given) {
+        var array = from.IsArray ? given : ListOp(IrCollectionOp.ListCopyToArray, from, given);
+        var converted = held == listed ? array : this.Copy(array, IrType.Array(listed), element => Convert(element, listed));
+        return type.IsArray ? converted : ListOp(IrCollectionOp.ListFromArray, type, converted);
+      }
+
+      if (!value.Type.MayBeNull)
+        return Copied(value.Expr);
+
+      // null stays null.
+      var into = new List<IrStmt>();
+      var once = this.Once(value.Expr, into);
+      var made = new IrConditional(new IrIsNull(once), new IrNull(type), Copied(once));
+      return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
+    }
 
     // Every BigInt is an arbitrary-precision integer.
     if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)

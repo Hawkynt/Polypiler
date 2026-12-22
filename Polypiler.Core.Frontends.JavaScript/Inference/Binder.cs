@@ -978,6 +978,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     { Computed: false, Object: Identifier { Name: var typed } holder, Property: Identifier { Name: "from" } } when TypeInference.TypedArrays.ContainsKey(typed) && !model.Bindings.ContainsKey(holder)
       => $"{typed}.from",
     { Computed: false, Object: Identifier { Name: "ArrayBuffer" } buffer, Property: Identifier { Name: "isView" } } when !model.Bindings.ContainsKey(buffer) => "ArrayBuffer.isView",
+    // The clocks of the host (#2574): node's and the browser's performance.now, and Date.now.
+    { Computed: false, Object: Identifier { Name: "performance" or "Date" } clock, Property: Identifier { Name: "now" } } when !model.Bindings.ContainsKey(clock) => $"{clock.Name}.now",
     _ => null
   };
 

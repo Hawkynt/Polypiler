@@ -194,6 +194,18 @@ public static partial class JavaScriptFrontend {
   /// </summary>
   public const string Frozen = "js-frozen";
 
+  /// <summary>
+  /// The caveat of an Array another place may hold that reaches a list (#2571): the translation copies it into the list, so a
+  /// write through the list is not seen through the Array, and the other way round, where JavaScript has the one object.
+  /// </summary>
+  public const string ArrayCopy = "js-array-copy";
+
+  private static readonly ImportCaveat _arrayCopy = new(
+    ArrayCopy,
+    "an Array another place may hold reaches a variable, a parameter or a field that grows as a list, or one that holds wider numbers "
+    + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
+    + "other, where JavaScript has the one Array");
+
   private static readonly ImportCaveat _frozen = new(
     Frozen,
     "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
@@ -428,6 +440,9 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.Freezes)
       caveats.Add(_frozen);
+
+    if (lowering.CopiesArray)
+      caveats.Add(_arrayCopy);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);

@@ -66,7 +66,7 @@ public sealed class GlobalTablesWholeEmitTests {
     /** @type {uint32[]} */
     const T = [0x64F9001B, 0xFEDDCDF6, 0x7C8FF1E2, 0x11D71514];
     /** @param {uint32[][]} boxes @param {int32} i @returns {uint32} */
-    function pick(boxes, i) { return boxes[i & 1][i & 3] + boxes.length; }
+    function pick(boxes, i) { return (boxes[i & 1][i & 3] + boxes.length) >>> 0; }
     /** @param {int32} k @returns {uint32} */
     export function run(k) {
       /** @type {uint32[][]} */

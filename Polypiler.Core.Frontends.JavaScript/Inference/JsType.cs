@@ -99,6 +99,17 @@ internal sealed record JsType {
   /// </summary>
   public bool AdmitsWhole { get; private init; }
 
+  /// <summary>
+  /// Whether an integer that admits whole doubles is a contract (<c>--jsdoc-contracts</c>): it takes an exact integer of any range
+  /// as well, checked where it is stored (#1416). A JSDoc type is a hint otherwise, and a wider value widens the place (#2450).
+  /// </summary>
+  public bool Checks { get; private init; }
+
+  /// <summary>The type with every integer that admits whole doubles a contract (<see cref="Checks"/>), an element of an array included.</summary>
+  public JsType Contract()
+    => this.AdmitsWhole ? this with { Checks = true }
+      : this.Element is { } element && element.Contract() is var contracted && contracted != element ? this with { Element = contracted } : this;
+
   /// <summary>A double whose every value but a NaN is an integer of a range (#1413).</summary>
   /// <param name="low">The smallest integer.</param>
   /// <param name="high">The largest integer.</param>
@@ -116,7 +127,7 @@ internal sealed record JsType {
   public bool MayBeNaN { get; private init; }
 
   /// <summary>The type of a value read from a place: an integer that takes no whole double of its own (#1416).</summary>
-  public JsType Read => this.AdmitsWhole ? this with { AdmitsWhole = false } : this;
+  public JsType Read => this.AdmitsWhole ? this with { AdmitsWhole = false, Checks = false } : this;
 
   /// <summary>
   /// Whether the values are integers and no NaN (#1416): an integer, or a whole double that is never a NaN -
@@ -507,9 +518,9 @@ internal sealed record JsType {
         // An integer element JSDoc states holds a whole double or an integer of its range as it is (#1413).
         if (first.AdmitsWhole || second.AdmitsWhole) {
           var (admitting, other) = first.AdmitsWhole ? (first, second) : (second, first);
-          // An exact integer of a wider range as well, a whole double or an integer: the store checks it (#1416).
-          return (other.IsWhole || other.IsInteger) && other.Enum is null && (other.Within(admitting.Ir!) || other.IsExactInteger)
-            ? admitting : Join(admitting with { AdmitsWhole = false }, other with { AdmitsWhole = false });
+          // An exact integer of a wider range as well where the type is a contract, a whole double or an integer: the store checks it (#1416).
+          return (other.IsWhole || other.IsInteger) && other.Enum is null && (other.Within(admitting.Ir!) || (admitting.Checks && other.IsExactInteger))
+            ? admitting : Join(admitting with { AdmitsWhole = false, Checks = false }, other with { AdmitsWhole = false, Checks = false });
         }
 
         if (first.Float != 0 || second.Float != 0) {

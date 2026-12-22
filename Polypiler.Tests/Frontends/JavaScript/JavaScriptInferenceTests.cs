@@ -386,11 +386,11 @@ public sealed class JavaScriptInferenceTests {
   /// A table is a constant only while the file does nothing with it but read an element or the
   /// length: stored into, handed on or given another name, it need not be the list its declaration
   /// shows. It is then an array variable of the module (#1316): a function that reads it is imported,
-  /// unless the module also does something with it when it is loaded, or exports it.
+  /// unless the module exports it; a function invoked on the spot that changes it runs as the module loads (#2572).
   /// </summary>
   [TestCase("C[0] = 5;", "")]
   [TestCase("function g(i) { C[i]++; }", "")]
-  [TestCase("(function () { C[1] ^= 1; })();", "a statement at the top level of the module")]
+  [TestCase("(function () { C[1] ^= 1; })();", "")]
   [TestCase("const D = C;", "")]
   [TestCase("C.fill(0);", "")]
   [TestCase("C[0]();", "a call of C[0]")]

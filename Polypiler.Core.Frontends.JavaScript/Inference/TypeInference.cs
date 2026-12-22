@@ -37,6 +37,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
+
+  /// <summary>2^53, the largest integer from which a Number counts by one: Number.MAX_SAFE_INTEGER + 1.</summary>
+  private static readonly System.Int128 Safe = System.Int128.One << 53;
+
+  /// <summary>A type JSDoc states, a contract under <see cref="Contracts"/> and a hint otherwise (#2450).</summary>
+  private JsType? Stating(JsType? stated) => this.Contracts ? stated?.Contract() : stated;
   private FunctionModel? _scope;
 
   /// <summary>Makes a function the one whose expressions are typed.</summary>
@@ -67,7 +73,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       this._binders[model].Bind();
       // A local JSDoc states an integer or an array of integers of starts as that place (#1416).
       foreach (var local in model.Locals.Where(local => local.Spelling is not null))
-        if (JsDoc.Stated(local.Spelling!, this.Named)?.Admitting() is { } stated && (stated.AdmitsWhole || stated.Element is { AdmitsWhole: true })) {
+        if (this.Stating(JsDoc.Stated(local.Spelling!, this.Named)?.Admitting()) is { } stated && (stated.AdmitsWhole || stated.Element is { AdmitsWhole: true })) {
           local.Stated = stated;
           local.Type = JsType.Join(local.Type, stated);
           local.Reason = $"@type {{{local.Spelling}}}";
@@ -121,7 +127,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (model.Parameters.Exists(earlier => earlier.Name == name))
         return Unsupported(parameter, $"a second parameter named {name}");
 
-      var (stated, type) = JsDoc.ParameterType(candidate.Documentation, name, this.Named, declared is AssignmentPattern);
+      var (stated, given) = JsDoc.ParameterType(candidate.Documentation, name, this.Named, declared is AssignmentPattern);
+      var type = this.Stating(given);
       var isFunction = stated && type is null && JsDoc.StatesFunction(candidate.Documentation, name, this.Named);
       if (stated && type is null && !isFunction)
         return this.Diagnose(parameter, JavaScriptFrontend.MissingTypeDescriptor, $"parameter '{name}' of '{candidate.Name}' has no supported JSDoc type");
@@ -132,7 +139,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     model.DeclaredResult = JsDoc.ResultType(candidate.Documentation);
-    model.StatedResult = JsDoc.StatedResult(candidate.Documentation, this.Named) ?? this.SetterType(candidate);
+    model.StatedResult = this.Stating(JsDoc.StatedResult(candidate.Documentation, this.Named)) ?? this.SetterType(candidate);
     return null;
   }
 
@@ -178,7 +185,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           this._statedLongs.Add((field.Variable, stated, false));
         else
           // A stated integer takes an exact integer, checked where it is stored (#1416).
-          field.Variable.Type = JsType.Join(field.Variable.Type, stated.Admitting());
+          field.Variable.Type = JsType.Join(field.Variable.Type, this.Stating(stated.Admitting())!);
 
         field.Variable.Reason ??= $"@type {{{field.Stated}}}";
       }
@@ -360,8 +367,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.Compound:
         return this.Reach(flow.Target!, this.Combined((AssignmentExpression)flow.Node), flow.Node);
       // ++ of a local JSDoc states an integer is the exact integer one past it, which the local takes checked, as it takes x += 1 (#2394).
-      case FlowKind.Step when flow.Target!.Stated is { IsInteger: true } && flow.Target.Type is { IsExactInteger: true, Low: var low, High: var high }:
-        return this.Reach(flow.Target, JsType.Whole(low - 1, high + 1, false), flow.Node);
+      // A step past the range a hint states goes on to 2^53, where adding 1 rounds back, rather than one integer a round (#2569).
+      case FlowKind.Step when flow.Target!.Stated is { IsInteger: true, Ir: { } statedType } && flow.Target.Type is { IsExactInteger: true, Low: var low, High: var high }:
+        return this.Reach(flow.Target, JsType.Whole(low - 1 < IrOperators.Minimum(statedType) ? -Safe : low - 1, high + 1 > IrOperators.Maximum(statedType) ? Safe : high + 1, false), flow.Node);
       // The counter of a for loop whose start and bound are 32-bit integers is one: the test holds before every step (#2398).
       case FlowKind.Step when this.Counts(model, (UpdateExpression)flow.Node):
         return this.Reach(flow.Target!, JsType.I32, flow.Node);
@@ -423,8 +431,30 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
-          | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)));
+          | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
+          | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
+  }
+
+  /// <summary>
+  /// An Array the caller makes and passes to a function that writes the parameter past the length the caller made it with (#2576):
+  /// JavaScript grows it, so the caller's variable is a list, and the parameter takes it. A write the function bounds - by a literal
+  /// below the length, or a loop up to the parameter's own length - is inside, as one into an Array the function makes (#2431).
+  /// Says whether a type changed.
+  /// </summary>
+  private bool Overrun(FunctionModel model, Node argument, FunctionModel callee, Variable parameter) {
+    if (argument is not Identifier name || model.Bindings.GetValueOrDefault(name) is not Variable { IsParameter: false, Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } fixedArray } local)
+      return false;
+
+    var made = model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == local).Select(flow => flow.Node).ToList();
+    if (made.Count == 0 || !made.TrueForAll(node => node is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } }))
+      return false;
+
+    bool IsParameter(Expression read) => read is Identifier reader && callee.Bindings.GetValueOrDefault(reader) == parameter;
+    var past = callee.Flows.Exists(flow => flow.Kind == FlowKind.Store && flow.Target == parameter
+      && flow.Node is AssignmentExpression { Left: MemberExpression { Computed: true, Object: var into } } store && IsParameter(into)
+      && !Bounds.Inside(callee, made, store, IsParameter));
+    return past && this.Reach(local, fixedArray.Grown, argument);
   }
 
   /// <summary>

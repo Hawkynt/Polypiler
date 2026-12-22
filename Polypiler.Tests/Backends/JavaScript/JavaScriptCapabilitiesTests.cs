@@ -63,6 +63,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("Math.floor", 5, null)]
   [TestCase("Math.ceil", 5, null)]
   [TestCase("Math.round", 5, null)]
+  [TestCase("Math.random", 5, null)]
   [TestCase("Math.imul", 2015, "$imul")]
   [TestCase("Math.clz32", 2015, "LeadingZeroCount32")]
   [TestCase("Math.fround", 2015, "$fround")]
@@ -279,8 +280,8 @@ public sealed class JavaScriptCapabilitiesTests {
 
   [Test]
   public void UnknownName_IsAnError() {
-    Assert.That(() => _table["Math.random"], Throws.ArgumentException.With.Message.StartsWith("The capability table has no entry 'Math.random'."));
-    Assert.That(() => _table.Has("Math.random", JavaScriptProfile.Default), Throws.ArgumentException);
+    Assert.That(() => _table["Math.sumPrecise"], Throws.ArgumentException.With.Message.StartsWith("The capability table has no entry 'Math.sumPrecise'."));
+    Assert.That(() => _table.Has("Math.sumPrecise", JavaScriptProfile.Default), Throws.ArgumentException);
   }
 
   [Test]

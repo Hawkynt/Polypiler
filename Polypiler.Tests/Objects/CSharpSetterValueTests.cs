@@ -29,7 +29,7 @@ public sealed class CSharpSetterValueTests {
         size() { const value = this._n + 1; return value; }
       }
       /** @param {int32} n */
-      export function f(n) { const k = new K(); k.seed = [n, n, n]; return k.size(); }
+      export function f(n) { const k = new K(); k.seed = [n & 255, n & 255, n & 255]; return k.size(); }
       """);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
     var code = LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content;

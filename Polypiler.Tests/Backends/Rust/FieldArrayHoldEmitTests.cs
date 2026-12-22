@@ -122,8 +122,8 @@ public sealed class FieldArrayHoldEmitTests {
         const out = split(x);
         x = out.a;
         const b = out.b;
-        y[0] = y[0] + b[0];
-        y[1] = y[1] + y[0];
+        y[0] = (y[0] + b[0]) | 0;
+        y[1] = (y[1] + y[0]) | 0;
       }
       return sum(x) * 7 + sum(y);
     }
@@ -132,7 +132,7 @@ public sealed class FieldArrayHoldEmitTests {
       const t = new Table();
       for (let i = 0; i < k; i++) { t.put(i * 3); if (i === 2) t.grow(); }
       const u = new Table();
-      u.items = [k, k + 1];
+      u.items = [k, (k + 1) | 0];
       t.copyFrom(u);
       u.items[0] = 100;
       const o = new Once();
@@ -263,7 +263,8 @@ public sealed class FieldArrayHoldEmitTests {
   [TestCase("", "this.buffer[this.pos++] = data[offset++];", "self.pos = v1 + 1.0;\n            let t3: f64 = v1;", TestName = "AFieldSteppedAfterAValueBesideAFieldsArray_IsSteppedWhereItStands")]
   [TestCase("", "this.buffer[++this.pos] = data[offset++];", "self.pos = v1 + 1.0;\n            let t3: f64 = v1 + 1.0;", TestName = "AFieldSteppedBeforeAValueBesideAFieldsArray_IsSteppedWhereItStands")]
   [TestCase("/** @type {int32} */", "this.buffer[this.pos++] = data[offset++];", "self.pos = v1 + 1.0;", TestName = "AFieldSteppedBesideAClosureThatStepsALocal_Builds")]
-  [TestCase("/** @type {int32} */", "this.buffer[this.pos] = data[offset++]; this.pos++;", "move || {", TestName = "AFieldsArrayBesideAClosureThatStepsALocal_Builds")]
+  // The stated int32 of offset is a hint its step past the type widens (#2569): the step is a block of its own, no closure.
+  [TestCase("/** @type {int32} */", "this.buffer[this.pos] = data[offset++]; this.pos++;", "let offset_old = offset;", TestName = "AFieldsArrayBesideAClosureThatStepsALocal_Builds")]
   public void AFieldsArrayNamedBesideASteppedFieldOrAClosure_Builds(string offset, string store, string expected) {
     var source = Fed(offset, store);
     Assert.That(Problems(source), Is.Empty);

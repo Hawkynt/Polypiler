@@ -46,6 +46,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Whether an array is handed to <c>Object.freeze</c>, which the translation takes as the array itself (#2343).</summary>
   public bool Freezes { get; private set; }
 
+  /// <summary>Whether an Array another place may hold is copied into a list where a list is expected (#2571).</summary>
+  public bool CopiesArray { get; private set; }
+
   /// <summary>Whether a lowered function throws a string out to its caller, which receives an Error of that message instead (#1365).</summary>
   public bool ThrowsText { get; private set; }
 
