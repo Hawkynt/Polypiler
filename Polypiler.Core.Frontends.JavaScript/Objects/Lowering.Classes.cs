@@ -337,7 +337,13 @@ internal sealed partial class Lowering {
 
     var target = this.Once(this.Expression(member.Object), into);
     var current = new IrFieldLoad(target, field.Ir!);
-    into.Add(new IrFieldStore(target, field.Ir!, field.Ir!.Type == IrType.F64 ? new IrBinary(op, current, one) : throw this.Unsupported(step, $"{(step.Operator == Operator.Increment ? "++" : "--")} of the field {key} of the type {field.Ir.Type}")));
+    var type = field.Ir!.Type;
+    // A field that may still be undefined or null steps the number ToNumber makes of it, NaN or 0, and holds a number after (#2658).
+    var stepped = type == IrType.F64 ? new IrBinary(op, current, one)
+      : type is { IsOptional: true, Underlying: var underlying } && underlying == IrType.F64
+        ? this.To(new Typed(new IrBinary(op, this.Present(new Typed(current, field.Variable.Type), member).Expr, one), JsType.F64), type, step)
+        : throw this.Unsupported(step, $"{(step.Operator == Operator.Increment ? "++" : "--")} of the field {key} of the type {type}");
+    into.Add(new IrFieldStore(target, field.Ir!, stepped));
     return true;
   }
 

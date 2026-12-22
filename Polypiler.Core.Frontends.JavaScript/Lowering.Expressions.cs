@@ -1059,9 +1059,11 @@ internal sealed partial class Lowering {
     // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it:
     // a fraction is cut and a whole number outside the parameter's range wrapped, as JavaScript does (#2384).
     // One the function tests takes no fraction cut: 0.5 is true where 0 is not.
-    if (parameter is { IsCoercedOnly: true, IsTested: false } && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0 } number
-        && (!number.IsWhole || !number.Within(type)))
-      return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
+    // One that may be null or undefined is the number ToNumber makes of it first, 0 and NaN, which both coerce to 0 (#2658).
+    if (parameter is { IsCoercedOnly: true, IsTested: false } && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, Float: not 0 } number
+        && (number.IsAbsent || !number.IsWhole || !number.Within(type)))
+      return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type,
+        [number.IsAbsent ? Convert(this.Present(this.Evaluate(argument), argument).Expr, IrType.F64) : this.Float(argument)]);
 
     // A typed array passed where a list the function only reads is expected is the list of its elements, copied (#2431);
     // so is an Array of its own another call makes a list, and a list passed where an array is is the array of its elements:
