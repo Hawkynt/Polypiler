@@ -62,4 +62,16 @@ KFile(At: 0:0, Declarations: [
     KCatch(At: 59:7, Body: KBlock(At: 59:35, Statements: [
       KExpressionStatement(At: 60:9, Expression: KString(At: 60:9, Value: "runtime"))]), Name: "e", Type: KTypeRef(At: 59:17, Name: "RuntimeException"))]), Name: "sizedOrDivided", Parameters: [
     KParameter(At: 52:20, Name: "a", Type: KTypeRef(At: 52:23, Name: "Int"))
-    KParameter(At: 52:28, Name: "b", Type: KTypeRef(At: 52:31, Name: "Int"))], Result: KTypeRef(At: 52:37, Name: "String"))], Package: "fidelity")
+    KParameter(At: 52:28, Name: "b", Type: KTypeRef(At: 52:31, Name: "Int"))], Result: KTypeRef(At: 52:37, Name: "String"))
+  KClass(At: 63:1, Constructor: [
+    KClassParameter(At: 63:20, Binding: "val", Name: "label", Type: KTypeRef(At: 63:31, Name: "String"))
+    KClassParameter(At: 63:39, Binding: "val", Name: "hint", Type: KTypeRef(At: 63:49, Name: "Int"))], Entries: [
+    KEnumEntry(Arguments: [
+      KString(At: 64:12, Value: "Black and white")
+      KPrefix(At: 64:31, Operand: KInteger(At: 64:32, Value: 1837082387), Operator: "-")], At: 64:5, Name: "LEVELS")
+    KEnumEntry(Arguments: [
+      KString(At: 65:11, Value: "Grey steps")
+      KInteger(At: 65:25, Value: 83013095)], At: 65:5, Name: "GREYS")], Modifiers: [
+    "enum"], Name: "Pattern")
+  KFunction(At: 68:1, Expression: KBinary(At: 68:67, Left: KBinary(At: 68:61, Left: KMember(At: 68:55, Name: "name", Receiver: KIndex(At: 68:46, Index: KBinary(At: 68:49, Left: KName(At: 68:47, Name: "a"), Operator: "and", Right: KInteger(At: 68:53, Value: 1)), Receiver: KMember(At: 68:38, Name: "entries", Receiver: KName(At: 68:31, Name: "Pattern")))), Operator: "+", Right: KString(At: 68:63, Value: " ")), Operator: "+", Right: KMember(At: 68:93, Name: "ordinal", Receiver: KIndex(At: 68:84, Index: KBinary(At: 68:87, Left: KName(At: 68:85, Name: "a"), Operator: "and", Right: KInteger(At: 68:91, Value: 1)), Receiver: KMember(At: 68:76, Name: "entries", Receiver: KName(At: 68:69, Name: "Pattern"))))), Name: "pattern", Parameters: [
+    KParameter(At: 68:13, Name: "a", Type: KTypeRef(At: 68:16, Name: "Int"))], Result: KTypeRef(At: 68:22, Name: "String"))], Package: "fidelity")
