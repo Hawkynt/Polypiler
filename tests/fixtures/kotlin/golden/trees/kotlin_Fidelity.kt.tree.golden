@@ -1,43 +1,65 @@
 KFile(At: 0:0, Declarations: [
-  KClass(At: 5:1, Constructor: [
-    KClassParameter(At: 5:14, Binding: "val", Name: "low", Type: KTypeRef(At: 5:23, Name: "Int"))
-    KClassParameter(At: 5:28, Binding: "val", Name: "high", Type: KTypeRef(At: 5:38, Name: "Int"))], Members: [
-    KFunction(At: 6:5, Expression: KCall(Arguments: [
-      KName(At: 6:41, Name: "low")
-      KName(At: 6:46, Name: "high")], At: 6:40, Callee: KMember(At: 6:31, Name: "coerceIn", Receiver: KName(At: 6:30, Name: "x"))), Name: "clamp", Parameters: [
-      KParameter(At: 6:15, Name: "x", Type: KTypeRef(At: 6:18, Name: "Int"))], Result: KTypeRef(At: 6:24, Name: "Int"))], Name: "Bounds")
-  KFunction(At: 9:1, Expression: KTry(At: 10:5, Body: KBlock(At: 10:9, Statements: [
-    KExpressionStatement(At: 11:9, Expression: KBinary(At: 11:15, Left: KString(At: 11:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
-      KInteger(At: 11:36, Value: 5)], At: 11:35, Callee: KMember(At: 11:29, Name: "clamp", Receiver: KCall(Arguments: [
-      KName(At: 11:24, Name: "a")
-      KName(At: 11:27, Name: "b")], At: 11:23, Callee: KName(At: 11:17, Name: "Bounds"))))))]), Catches: [
-    KCatch(At: 12:7, Body: KBlock(At: 12:43, Statements: [
-      KExpressionStatement(At: 13:9, Expression: KBinary(At: 13:16, Left: KString(At: 13:9, Value: "IAE "), Operator: "+", Right: KMember(At: 13:19, Name: "message", Receiver: KName(At: 13:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 12:17, Name: "IllegalArgumentException"))]), Name: "coerced", Parameters: [
-    KParameter(At: 9:13, Name: "a", Type: KTypeRef(At: 9:16, Name: "Int"))
-    KParameter(At: 9:21, Name: "b", Type: KTypeRef(At: 9:24, Name: "Int"))], Result: KTypeRef(At: 9:30, Name: "String"))
-  KFunction(At: 16:1, Body: KBlock(At: 16:33, Statements: [
-    KVariable(At: 17:5, Initializer: KBinary(At: 17:26, Left: KCall(At: 17:23, Callee: KMember(At: 17:16, Name: "toLong", Receiver: KName(At: 17:15, Name: "a"))), Operator: "*", Right: KInteger(At: 17:28, Value: 3)), Name: "low")
-    KReturn(At: 18:5, Value: KTry(At: 18:12, Body: KBlock(At: 18:16, Statements: [
-      KExpressionStatement(At: 19:9, Expression: KBinary(At: 19:15, Left: KString(At: 19:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
-        KName(At: 19:29, Name: "low")
-        KBinary(At: 19:38, Left: KName(At: 19:34, Name: "low"), Operator: "-", Right: KBinary(At: 19:43, Left: KName(At: 19:41, Name: "a"), Operator: "and", Right: KInteger(At: 19:47, Value: 1)))], At: 19:28, Callee: KMember(At: 19:19, Name: "coerceIn", Receiver: KInteger(At: 19:17, Long: true, Value: 7)))))]), Catches: [
-      KCatch(At: 20:7, Body: KBlock(At: 20:43, Statements: [
-        KExpressionStatement(At: 21:9, Expression: KBinary(At: 21:16, Left: KString(At: 21:9, Value: "IAE "), Operator: "+", Right: KMember(At: 21:19, Name: "message", Receiver: KName(At: 21:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 20:17, Name: "IllegalArgumentException"))]))]), Name: "coercedWide", Parameters: [
-    KParameter(At: 16:17, Name: "a", Type: KTypeRef(At: 16:20, Name: "Int"))], Result: KTypeRef(At: 16:26, Name: "String"))
-  KFunction(At: 25:1, Body: KBlock(At: 25:34, Statements: [
-    KVariable(At: 26:5, Initializer: KCall(At: 26:33, Callee: KMember(At: 26:26, Name: "toByte", Receiver: KBinary(At: 26:18, Left: KName(At: 26:16, Name: "a"), Operator: "and", Right: KInteger(At: 26:22, Value: 127)))), Name: "low")
-    KVariable(At: 27:5, Initializer: KCall(At: 27:32, Callee: KMember(At: 27:25, Name: "toByte", Receiver: KBinary(At: 27:19, Left: KName(At: 27:17, Name: "a"), Operator: "shr", Right: KInteger(At: 27:23, Value: 3)))), Name: "high")
-    KReturn(At: 28:5, Value: KTry(At: 28:12, Body: KBlock(At: 28:16, Statements: [
-      KExpressionStatement(At: 29:9, Expression: KBinary(At: 29:15, Left: KString(At: 29:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
-        KName(At: 29:37, Name: "low")
-        KName(At: 29:42, Name: "high")], At: 29:36, Callee: KMember(At: 29:27, Name: "coerceIn", Receiver: KCall(At: 29:25, Callee: KMember(At: 29:18, Name: "toByte", Receiver: KInteger(At: 29:17, Value: 9)))))))]), Catches: [
-      KCatch(At: 30:7, Body: KBlock(At: 30:43, Statements: [
-        KExpressionStatement(At: 31:9, Expression: KBinary(At: 31:16, Left: KString(At: 31:9, Value: "IAE "), Operator: "+", Right: KMember(At: 31:19, Name: "message", Receiver: KName(At: 31:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 30:17, Name: "IllegalArgumentException"))]))]), Name: "coercedSmall", Parameters: [
-    KParameter(At: 25:18, Name: "a", Type: KTypeRef(At: 25:21, Name: "Int"))], Result: KTypeRef(At: 25:27, Name: "String"))
-  KFunction(At: 35:1, Expression: KTry(At: 36:5, Body: KBlock(At: 36:9, Statements: [
-    KExpressionStatement(At: 37:9, Expression: KBinary(At: 37:15, Left: KString(At: 37:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
-      KCall(At: 37:37, Callee: KMember(At: 37:30, Name: "toUInt", Receiver: KName(At: 37:29, Name: "a")))
-      KInteger(At: 37:41, Unsigned: true, Value: 4)], At: 37:28, Callee: KMember(At: 37:19, Name: "coerceIn", Receiver: KInteger(At: 37:17, Unsigned: true, Value: 5)))))]), Catches: [
-    KCatch(At: 38:7, Body: KBlock(At: 38:43, Statements: [
-      KExpressionStatement(At: 39:9, Expression: KBinary(At: 39:16, Left: KString(At: 39:9, Value: "IAE "), Operator: "+", Right: KMember(At: 39:19, Name: "message", Receiver: KName(At: 39:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 38:17, Name: "IllegalArgumentException"))]), Name: "coercedUnsigned", Parameters: [
-    KParameter(At: 35:21, Name: "a", Type: KTypeRef(At: 35:24, Name: "Int"))], Result: KTypeRef(At: 35:30, Name: "String"))], Package: "fidelity")
+  KClass(At: 6:1, Constructor: [
+    KClassParameter(At: 6:14, Binding: "val", Name: "low", Type: KTypeRef(At: 6:23, Name: "Int"))
+    KClassParameter(At: 6:28, Binding: "val", Name: "high", Type: KTypeRef(At: 6:38, Name: "Int"))], Members: [
+    KFunction(At: 7:5, Expression: KCall(Arguments: [
+      KName(At: 7:41, Name: "low")
+      KName(At: 7:46, Name: "high")], At: 7:40, Callee: KMember(At: 7:31, Name: "coerceIn", Receiver: KName(At: 7:30, Name: "x"))), Name: "clamp", Parameters: [
+      KParameter(At: 7:15, Name: "x", Type: KTypeRef(At: 7:18, Name: "Int"))], Result: KTypeRef(At: 7:24, Name: "Int"))], Name: "Bounds")
+  KFunction(At: 10:1, Expression: KTry(At: 11:5, Body: KBlock(At: 11:9, Statements: [
+    KExpressionStatement(At: 12:9, Expression: KBinary(At: 12:15, Left: KString(At: 12:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 12:36, Value: 5)], At: 12:35, Callee: KMember(At: 12:29, Name: "clamp", Receiver: KCall(Arguments: [
+      KName(At: 12:24, Name: "a")
+      KName(At: 12:27, Name: "b")], At: 12:23, Callee: KName(At: 12:17, Name: "Bounds"))))))]), Catches: [
+    KCatch(At: 13:7, Body: KBlock(At: 13:43, Statements: [
+      KExpressionStatement(At: 14:9, Expression: KBinary(At: 14:16, Left: KString(At: 14:9, Value: "IAE "), Operator: "+", Right: KMember(At: 14:19, Name: "message", Receiver: KName(At: 14:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 13:17, Name: "IllegalArgumentException"))]), Name: "coerced", Parameters: [
+    KParameter(At: 10:13, Name: "a", Type: KTypeRef(At: 10:16, Name: "Int"))
+    KParameter(At: 10:21, Name: "b", Type: KTypeRef(At: 10:24, Name: "Int"))], Result: KTypeRef(At: 10:30, Name: "String"))
+  KFunction(At: 17:1, Body: KBlock(At: 17:33, Statements: [
+    KVariable(At: 18:5, Initializer: KBinary(At: 18:26, Left: KCall(At: 18:23, Callee: KMember(At: 18:16, Name: "toLong", Receiver: KName(At: 18:15, Name: "a"))), Operator: "*", Right: KInteger(At: 18:28, Value: 3)), Name: "low")
+    KReturn(At: 19:5, Value: KTry(At: 19:12, Body: KBlock(At: 19:16, Statements: [
+      KExpressionStatement(At: 20:9, Expression: KBinary(At: 20:15, Left: KString(At: 20:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
+        KName(At: 20:29, Name: "low")
+        KBinary(At: 20:38, Left: KName(At: 20:34, Name: "low"), Operator: "-", Right: KBinary(At: 20:43, Left: KName(At: 20:41, Name: "a"), Operator: "and", Right: KInteger(At: 20:47, Value: 1)))], At: 20:28, Callee: KMember(At: 20:19, Name: "coerceIn", Receiver: KInteger(At: 20:17, Long: true, Value: 7)))))]), Catches: [
+      KCatch(At: 21:7, Body: KBlock(At: 21:43, Statements: [
+        KExpressionStatement(At: 22:9, Expression: KBinary(At: 22:16, Left: KString(At: 22:9, Value: "IAE "), Operator: "+", Right: KMember(At: 22:19, Name: "message", Receiver: KName(At: 22:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 21:17, Name: "IllegalArgumentException"))]))]), Name: "coercedWide", Parameters: [
+    KParameter(At: 17:17, Name: "a", Type: KTypeRef(At: 17:20, Name: "Int"))], Result: KTypeRef(At: 17:26, Name: "String"))
+  KFunction(At: 26:1, Body: KBlock(At: 26:34, Statements: [
+    KVariable(At: 27:5, Initializer: KCall(At: 27:33, Callee: KMember(At: 27:26, Name: "toByte", Receiver: KBinary(At: 27:18, Left: KName(At: 27:16, Name: "a"), Operator: "and", Right: KInteger(At: 27:22, Value: 127)))), Name: "low")
+    KVariable(At: 28:5, Initializer: KCall(At: 28:32, Callee: KMember(At: 28:25, Name: "toByte", Receiver: KBinary(At: 28:19, Left: KName(At: 28:17, Name: "a"), Operator: "shr", Right: KInteger(At: 28:23, Value: 3)))), Name: "high")
+    KReturn(At: 29:5, Value: KTry(At: 29:12, Body: KBlock(At: 29:16, Statements: [
+      KExpressionStatement(At: 30:9, Expression: KBinary(At: 30:15, Left: KString(At: 30:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
+        KName(At: 30:37, Name: "low")
+        KName(At: 30:42, Name: "high")], At: 30:36, Callee: KMember(At: 30:27, Name: "coerceIn", Receiver: KCall(At: 30:25, Callee: KMember(At: 30:18, Name: "toByte", Receiver: KInteger(At: 30:17, Value: 9)))))))]), Catches: [
+      KCatch(At: 31:7, Body: KBlock(At: 31:43, Statements: [
+        KExpressionStatement(At: 32:9, Expression: KBinary(At: 32:16, Left: KString(At: 32:9, Value: "IAE "), Operator: "+", Right: KMember(At: 32:19, Name: "message", Receiver: KName(At: 32:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 31:17, Name: "IllegalArgumentException"))]))]), Name: "coercedSmall", Parameters: [
+    KParameter(At: 26:18, Name: "a", Type: KTypeRef(At: 26:21, Name: "Int"))], Result: KTypeRef(At: 26:27, Name: "String"))
+  KFunction(At: 36:1, Expression: KTry(At: 37:5, Body: KBlock(At: 37:9, Statements: [
+    KExpressionStatement(At: 38:9, Expression: KBinary(At: 38:15, Left: KString(At: 38:9, Value: "ok "), Operator: "+", Right: KCall(Arguments: [
+      KCall(At: 38:37, Callee: KMember(At: 38:30, Name: "toUInt", Receiver: KName(At: 38:29, Name: "a")))
+      KInteger(At: 38:41, Unsigned: true, Value: 4)], At: 38:28, Callee: KMember(At: 38:19, Name: "coerceIn", Receiver: KInteger(At: 38:17, Unsigned: true, Value: 5)))))]), Catches: [
+    KCatch(At: 39:7, Body: KBlock(At: 39:43, Statements: [
+      KExpressionStatement(At: 40:9, Expression: KBinary(At: 40:16, Left: KString(At: 40:9, Value: "IAE "), Operator: "+", Right: KMember(At: 40:19, Name: "message", Receiver: KName(At: 40:18, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 39:17, Name: "IllegalArgumentException"))]), Name: "coercedUnsigned", Parameters: [
+    KParameter(At: 36:21, Name: "a", Type: KTypeRef(At: 36:24, Name: "Int"))], Result: KTypeRef(At: 36:30, Name: "String"))
+  KFunction(At: 43:1, Expression: KTry(At: 44:5, Body: KBlock(At: 44:9, Statements: [
+    KExpressionStatement(At: 45:9, Expression: KBinary(At: 45:47, Left: KBinary(At: 45:41, Left: KBinary(At: 45:15, Left: KString(At: 45:9, Value: "ok "), Operator: "+", Right: KMember(At: 45:35, Name: "size", Receiver: KCall(Arguments: [
+      KBinary(At: 45:28, Left: KName(At: 45:26, Name: "a"), Operator: "shr", Right: KInteger(At: 45:32, Value: 28))], At: 45:25, Callee: KName(At: 45:17, Name: "IntArray")))), Operator: "+", Right: KString(At: 45:43, Value: " ")), Operator: "+", Right: KMember(At: 45:79, Name: "size", Receiver: KCall(Arguments: [
+      KBinary(At: 45:72, Left: KName(At: 45:70, Name: "a"), Operator: "shr", Right: KInteger(At: 45:76, Value: 29))], At: 45:69, Callee: KName(At: 45:49, Name: "arrayOfNulls"), TypeArguments: [
+      KTypeRef(At: 45:62, Name: "String")]))))]), Catches: [
+    KCatch(At: 46:7, Body: KBlock(At: 46:38, Statements: [
+      KExpressionStatement(At: 47:9, Expression: KString(At: 47:9, Value: "arithmetic"))]), Name: "e", Type: KTypeRef(At: 46:17, Name: "ArithmeticException"))
+    KCatch(At: 48:7, Body: KBlock(At: 48:45, Statements: [
+      KExpressionStatement(At: 49:9, Expression: KString(At: 49:9, Value: "negative size"))]), Name: "e", Type: KTypeRef(At: 48:17, Name: "NegativeArraySizeException"))]), Name: "sized", Parameters: [
+    KParameter(At: 43:11, Name: "a", Type: KTypeRef(At: 43:14, Name: "Int"))], Result: KTypeRef(At: 43:20, Name: "String"))
+  KFunction(At: 52:1, Expression: KTry(At: 53:5, Body: KBlock(At: 53:9, Statements: [
+    KExpressionStatement(At: 54:9, Expression: KBinary(At: 54:15, Left: KString(At: 54:9, Value: "ok "), Operator: "+", Right: KMember(At: 54:50, Name: "size", Receiver: KCall(Arguments: [
+      KBinary(At: 54:25, Left: KName(At: 54:23, Name: "a"), Operator: "shr", Right: KInteger(At: 54:29, Value: 30))], At: 54:22, Callee: KName(At: 54:17, Name: "Array"), Trailing: KLambda(At: 54:33, Body: [
+      KExpressionStatement(At: 54:35, Expression: KBinary(At: 54:37, Left: KName(At: 54:35, Name: "b"), Operator: "/", Right: KBinary(At: 54:42, Left: KName(At: 54:40, Name: "b"), Operator: "and", Right: KInteger(At: 54:46, Value: 1))))])))))]), Catches: [
+    KCatch(At: 55:7, Body: KBlock(At: 55:45, Statements: [
+      KExpressionStatement(At: 56:9, Expression: KString(At: 56:9, Value: "negative size"))]), Name: "e", Type: KTypeRef(At: 55:17, Name: "NegativeArraySizeException"))
+    KCatch(At: 57:7, Body: KBlock(At: 57:38, Statements: [
+      KExpressionStatement(At: 58:9, Expression: KString(At: 58:9, Value: "arithmetic"))]), Name: "e", Type: KTypeRef(At: 57:17, Name: "ArithmeticException"))
+    KCatch(At: 59:7, Body: KBlock(At: 59:35, Statements: [
+      KExpressionStatement(At: 60:9, Expression: KString(At: 60:9, Value: "runtime"))]), Name: "e", Type: KTypeRef(At: 59:17, Name: "RuntimeException"))]), Name: "sizedOrDivided", Parameters: [
+    KParameter(At: 52:20, Name: "a", Type: KTypeRef(At: 52:23, Name: "Int"))
+    KParameter(At: 52:28, Name: "b", Type: KTypeRef(At: 52:31, Name: "Int"))], Result: KTypeRef(At: 52:37, Name: "String"))], Package: "fidelity")
