@@ -1041,7 +1041,8 @@ internal sealed partial class Lowering {
   private IrExpr Argument(Node argument, Variable parameter) {
     var type = parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
     if (parameter.IsCoercedOnly && type.IsWord && types.Of(argument) is { IsWord: true, Enum: null } given && !given.Within(type))
-      return new IrConvert(type, this.Expression(argument), IrConversion.Wrap);
+      // A value that may be null is ToInt32's 0 there, as the type says once a test has ruled null out (#2642).
+      return new IrConvert(type, this.Present(this.Evaluate(argument), argument).Expr, IrConversion.Wrap);
 
     // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it:
     // a fraction is cut and a whole number outside the parameter's range wrapped, as JavaScript does (#2384).
