@@ -579,6 +579,9 @@ internal sealed partial class KotlinLowerer {
   /// <see langword="null"/> where the initializer has to be lowered for its type.
   /// </summary>
   private IrType? ConstructedType(KExpression initializer) => initializer switch {
+    // C(…) of a class of the module, whose constructor is declared after the fields (#2702).
+    KCall { Callee: KName { Name: var name }, TypeArguments.Count: 0 } when this.ConstructedClass(name) is { } constructed => constructed,
+    KCall { Callee: KMember { Receiver: KName { Name: var outer }, Name: var name, Safe: false }, TypeArguments.Count: 0 } when this.Scope.Find(outer) is null && this.ConstructedClass($"{outer}.{name}") is { } constructed => constructed,
     KCall { Callee: KName { Name: var name }, Arguments.Count: 1 } when name.EndsWith("Array", StringComparison.Ordinal) && name != "Array" && Scalar(name[..^5]) is not null
       => this.TypeOf(new KTypeRef(name, [], false) { At = initializer.At }),
     KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: not null, TypeArguments: [var element] } => this.Arrayed(this.TypeOf(element), initializer),
@@ -587,6 +590,11 @@ internal sealed partial class KotlinLowerer {
     KCall { Callee: KName { Name: "arrayOfNulls" }, Arguments.Count: 1, Trailing: null, TypeArguments: [var element] } => this.Arrayed(this.TypeOf(element with { Nullable = true }), initializer),
     _ => null
   };
+
+  /// <summary>The type of an instance of a class the name stands for, which its constructor makes; <see langword="null"/> for any other name.</summary>
+  private IrType? ConstructedClass(string name)
+    => !name.Contains('.') && this.DeclaresFunction(name) ? null
+      : this.TypeNamed(name) is { Type: { } type, Class: not null, Interface: null, Enum: null, IsAbstract: false, Failed: false } ? IrType.Object(type) : null;
 
   private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null) {
     if (container.Members.ContainsKey(name))
@@ -904,23 +912,66 @@ internal sealed partial class KotlinLowerer {
   /// object or companion static fields of its class.
   /// </summary>
   private void LowerStatics(Container container) {
-    foreach (var property in container.Statics.OfType<KProperty>().Where(property => property.Receiver is null))
-      this.Guard(property, () => {
-        CheckAnnotations(property.Annotations, property);
-        CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
-        if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
-          throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
-
-        this._container = container;
-        try {
-          this.LowerProperty(property, container);
-        } finally {
-          this._container = this._file;
-        }
-      });
+    foreach (var property in container.Statics.OfType<KProperty>().Where(property => property.Receiver is null && !this._constantsFirst.Contains(property)))
+      this.Guard(property, () => this.LowerStatic(property, container));
 
     foreach (var nested in container.Nested.Values)
       this.LowerStatics(nested);
+  }
+
+  /// <summary>A property of an object or a companion, checked, then lowered as a static.</summary>
+  private void LowerStatic(KProperty property, Container container) {
+    CheckAnnotations(property.Annotations, property);
+    CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
+    if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
+      throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
+
+    this._container = container;
+    try {
+      this.LowerProperty(property, container);
+    } finally {
+      this._container = this._file;
+    }
+  }
+
+  /// <summary>The <c>const val</c>s lowered before every other property, which the source-order pass skips.</summary>
+  private readonly HashSet<KProperty> _constantsFirst = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The <c>const val</c>s of the file, the objects and the companions, before any other property: Kotlin
+  /// lets an initializer read a constant declared further down (#2702). A constant that reads another one
+  /// below it is taken in a later round; what no round lowers is left to the source-order pass, which
+  /// reports its refusal where it stands.
+  /// </summary>
+  private void LowerConstantsFirst(IReadOnlyList<KDeclaration> declarations) {
+    var pending = declarations.OfType<KProperty>().Where(IsConstant).Select(property => (Property: property, Container: this._file))
+      .Concat(this.AllContainers(this._file).Skip(1).SelectMany(container => container.Statics.OfType<KProperty>().Where(IsConstant).Select(property => (Property: property, Container: container))))
+      .ToList();
+    while (pending.Count > 0) {
+      var left = pending.Where(item => !this.LoweredFirst(item.Property, item.Container)).ToList();
+      if (left.Count == pending.Count)
+        return;
+
+      pending = left;
+    }
+  }
+
+  private static bool IsConstant(KProperty property) => property is { Receiver: null, Mutable: false } && property.Modifiers.Contains("const");
+
+  /// <summary>Lowers a constant ahead of the others, <see langword="false"/> where it cannot be yet.</summary>
+  private bool LoweredFirst(KProperty property, Container container) {
+    try {
+      if (ReferenceEquals(container, this._file))
+        this.LowerProperty(property, container);
+      else
+        this.LowerStatic(property, container);
+    } catch (KotlinRefusal) {
+      this._container = this._file;
+      return false;
+    }
+
+    this._constantsFirst.Add(property);
+    return true;
   }
 
   #endregion

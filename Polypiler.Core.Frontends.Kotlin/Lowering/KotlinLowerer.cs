@@ -135,8 +135,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations) {
-      if (declaration is KProperty { Receiver: null } property)
+      if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
         this.Guard(declaration, () => this.LowerProperty(property, this._file));
       else if (declaration is KClass or KObject && this._file.Nested.GetValueOrDefault(declaration is KClass type ? type.Name : ((KObject)declaration).Name ?? "") is { } container)
         this.LowerStatics(container);
@@ -239,6 +240,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       : IrGlobalMutability.ReadOnly;
     var visibility = isPrivate || this._privateStatics.Contains(property) ? IrVisibility.Private : IrVisibility.Public;
     var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility };
+    if (property.Modifiers.Contains("const"))
+      this._constantGlobals.Add(global);
+
     this._globals.Add(global);
     container.StaticFields.Add(global);
     container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
