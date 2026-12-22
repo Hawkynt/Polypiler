@@ -63,7 +63,7 @@ public sealed class KotlinLocalFunctionsTests {
   [TestCase("fun g(n: Int) = if (n == 0) 0 else g(n - 1)\nfun f(): Int = g(1)", "PLY1630")]
   [TestCase("fun g(n: Int) = h(n)\nfun h(n: Int) = g(n)\nfun f(): Int = g(1)", "PLY1630")]
   [TestCase("fun f(a: Int): Int {\n  fun Int.twice() = this * 2\n  return a.twice()\n}", "PLY1630")]
-  [TestCase("class C(val k: Int) {\n  fun m(): Int {\n    fun g() = k\n    return g()\n  }\n}\nfun f(): Int = C(1).m()", "PLY1630")]
+  [TestCase("class C(val k: Int) {\n  fun m(): Int {\n    fun g(n: Int): Int = if (n == 0) k else g(n - 1)\n    return g(2)\n  }\n}\nfun f(): Int = C(1).m()", "PLY1630")]
   [TestCase("fun f(a: Int): Int {\n  fun g(x: Int) = x\n  return g(a, a)\n}", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);

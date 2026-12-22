@@ -27,6 +27,9 @@ internal sealed partial class KotlinLowerer {
 
     public string? Label { get; } = label;
 
+    /// <summary>Whether it is the body of a local function of a member, whose plain <c>return</c> returns from it (#2709).</summary>
+    public bool LocalFunction { get; init; }
+
     public IrType Result { get; } = result;
 
     public bool Inline { get; } = inline;
@@ -70,7 +73,7 @@ internal sealed partial class KotlinLowerer {
   /// A lambda as a value: the parameters of the function type it is expected as - one unnamed one is
   /// <c>it</c> - or the types it declares, and the last expression of its body as the result.
   /// </summary>
-  private IrExpr LambdaValue(KLambda lambda, IrType? expected) {
+  private IrExpr LambdaValue(KLambda lambda, IrType? expected, bool localFunction = false) {
     var full = SignatureOf(expected);
     // A lambda with a receiver takes it first, as this; its own parameters are the others.
     var receiver = lambda.WithReceiver && full is { Parameters: [var first, ..] } ? first : null;
@@ -82,7 +85,7 @@ internal sealed partial class KotlinLowerer {
     this._flags.Clear();
     this._loops.Clear();
     this._pending.Clear();
-    var frame = new LambdaFrame(lambda.Label, result, inline: false);
+    var frame = new LambdaFrame(lambda.Label, result, inline: false) { LocalFunction = localFunction };
     this._lambdas.Add(frame);
     try {
       return this.Scoped(() => {
@@ -238,7 +241,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private void Returned(KReturn result, List<IrStmt> into) {
     if (result.Label is null || this._lambdas.All(frame => frame.Label != result.Label) && result.Label == this._function?.Name) {
-      if (result.Label is null && this._lambdas.Any(frame => !frame.Inline))
+      if (result.Label is null && this._lambdas.LastOrDefault(frame => !frame.Inline) is { LocalFunction: false })
         throw Refuse(KotlinFrontend.Function, result, "a return inside a lambda that is no argument of an inline function: Kotlin takes return@label there");
 
       this.PlainReturn(result, into);

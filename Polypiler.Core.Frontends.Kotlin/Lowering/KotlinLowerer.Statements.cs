@@ -71,7 +71,7 @@ internal sealed partial class KotlinLowerer {
         // Declared with the classes of the file, before any body is lowered.
         break;
       default:
-        this.DeclareLocalFunction(((KLocalFunction)statement).Function);
+        this.DeclareLocalFunction(((KLocalFunction)statement).Function, into);
         break;
     }
   }
