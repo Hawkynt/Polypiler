@@ -397,6 +397,10 @@ internal sealed partial class KotlinLowerer {
     if (call.Trailing is null && call.Arguments.LastOrDefault() is KReference { Name: not "class" } reference && _higherOrder.Contains(member.Name))
       call = call with { Arguments = [.. call.Arguments.SkipLast(1), this.ReferenceLambda(reference, null).Lambda] };
 
+    // joinToString without a transform joins the elements as they are: the lambda { it } (#2698).
+    if (member.Name == "joinToString" && call.Trailing is null && call.Arguments.Count <= 1 && call.Arguments.All(argument => argument is not (KLambda or KNamedArgument or KSpread)))
+      call = call with { Trailing = new KLambda([], [new KExpressionStatement(new KName("it") { At = call.At }) { At = call.At }]) { At = call.At } };
+
     if (LambdaOf(call) is not { } lambda)
       return null;
 

@@ -173,6 +173,8 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
 
     switch (name) {
+      case "Regex" when arguments.Count is 1 or 2 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)):
+        return this.NewRegex(this.Expression(arguments[0], IrType.String), arguments.Count == 2 ? arguments[1] : null, call);
       case "minOf" or "maxOf" when arguments.Count > 2 && arguments.All(argument => argument is not (KNamedArgument or KSpread or KLambda)):
         return this.Extremes(name, arguments, call, expected);
       case "minOf" or "maxOf" when arguments.Count == 2: {
@@ -693,6 +695,9 @@ internal sealed partial class KotlinLowerer {
   private IrExpr StringMethod(string name, IrExpr receiver, IReadOnlyList<KExpression> arguments, KCall call) {
     IrExpr Text(int index) => this.Expression(arguments[index], IrType.String) is { Type.IsString: true } text ? text
       : throw Refuse(KotlinFrontend.Memory, arguments[index], $"{name} of a string takes a string here");
+    if (this.RegexOfString(name, receiver, arguments, call) is { } regex)
+      return regex;
+
     switch (name) {
       case "startsWith" or "endsWith" when arguments.Count == 1 && this.Probe(() => this.Expression(arguments[0], null)) is { Type: var probed } && probed == IrType.U16: {
         var text = this.Once(receiver, "text");

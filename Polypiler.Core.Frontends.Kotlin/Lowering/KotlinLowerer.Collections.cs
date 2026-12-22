@@ -580,6 +580,8 @@ internal sealed partial class KotlinLowerer {
           return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));
         case ("indexOf", 1):
           return this.IndexOf(receiver, Argument(0, element));
+        case ("count", 0) when call.Trailing is null:
+          return Count(receiver);
         case ("first" or "last", 0): {
           var list = this.Once(receiver, "list");
           IrExpr at = name == "first" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Count(list), Integer(1));

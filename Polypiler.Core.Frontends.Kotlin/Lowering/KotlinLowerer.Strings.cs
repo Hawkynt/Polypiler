@@ -47,6 +47,8 @@ internal sealed partial class KotlinLowerer {
         return this.StringMember("isBlank", receiver, arguments, call);
       case ("ifEmpty" or "ifBlank", 0) when call.Trailing is { } lambda:
         return this.IfEmpty(name, receiver, lambda);
+      case ("lines", 0) when call.Trailing is null:
+        return this.Lines(receiver);
       case ("split", _) when call.Trailing is null:
         return this.Split(receiver, arguments, call);
       case ("removePrefix" or "removeSuffix", 1): {
