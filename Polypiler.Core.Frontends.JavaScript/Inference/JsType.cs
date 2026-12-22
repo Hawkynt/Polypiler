@@ -334,6 +334,13 @@ internal sealed record JsType {
   public bool IsMixed { get; private init; }
 
   /// <summary>
+  /// The element type of the typed arrays a list of the elements of both a list and a typed array may be (#2688): such a typed array wraps a
+  /// store - a <c>Uint8Array</c> keeps 300 as 44 - where an Array keeps it, so a store into the list must store what that type holds unchanged.
+  /// <see langword="null"/> where no typed array reaches the list.
+  /// </summary>
+  public IrType? Wrapped { get; private init; }
+
+  /// <summary>
   /// Whether a view escapes the stack of the function that holds it: it is stored into a field, or reaches a
   /// place a stored view reaches. Such a view is a <c>Memory</c> of the IR (#1325), every other one a <c>Span</c>.
   /// </summary>
@@ -549,11 +556,13 @@ internal sealed record JsType {
         }
 
         if (first.IsPlain && second.IsPlain)
-          return (first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true)) with { IsMixed = first.IsMixed || second.IsMixed };
+          return Narrower(first.Wrapped, second.Wrapped, out var held)
+            ? (first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true)) with { IsMixed = first.IsMixed || second.IsMixed, Wrapped = held }
+            : Conflict(first, second);
 
-        // A list and a typed array: no type of the IR is both.
+        // A list and a typed array of numbers: the list of the elements of both (#2688).
         if (first.IsGrowable || second.IsGrowable)
-          return Conflict(first, second);
+          return Listed(first, second);
 
         // A view that escapes makes every view that reaches the same place one that escapes.
         if (first.IsView && second.IsView && first.ViewedElement == second.ViewedElement)
@@ -567,7 +576,8 @@ internal sealed record JsType {
         if (first.Ir == second.Ir && !first.IsView && !second.IsView)
           return (first.IsPlain ? first : second) with { IsMixed = true };
 
-        return Conflict(first, second);
+        // An Array and a typed array of other elements: the list of the elements of both, as a list and a typed array (#2688).
+        return first.IsPlain != second.IsPlain ? Listed(first, second) : Conflict(first, second);
       case JsKind.Record:
         // Two shapes are one record with the keys of both, each value of one kind: the keys of the first, then those only the
         // second has; a key one of them lacks reads undefined on its values (#2385).
@@ -636,6 +646,31 @@ internal sealed record JsType {
     => record.Shape!.Registry.Classes.Meet(record.Shape, instance.Class!) is { } made && made.Lineage.FirstOrDefault(instance.Class!.Lineage.Contains) is { } common
       ? Object(common)
       : Conflict(instance, record);
+
+  /// <summary>
+  /// The list of the elements of both an Array and a typed array of numbers (#2688), into which the typed array is copied where nothing else
+  /// holds it. A store into the list stores what the typed array's elements hold unchanged, as the typed array would wrap it; a view, which
+  /// another holder sees through, is no list.
+  /// </summary>
+  private static JsType Listed(JsType first, JsType second) {
+    var (plain, typed) = first.IsPlain ? (first, second) : (second, first);
+    return plain.IsPlain && typed is { IsPlain: false, IsView: false, Element.Kind: JsKind.Number, Ir.Element: { IsLong: false } wraps } && (wraps.IsInteger || wraps == IrType.F64)
+      && plain.Element!.Kind == JsKind.Number && Narrower(plain.Wrapped, wraps, out var narrower)
+      ? ListOf(Join(plain.Element, typed.Element)) with { IsMixed = true, Wrapped = narrower }
+      : Conflict(first, second);
+  }
+
+  /// <summary>
+  /// The narrower of the element types of the typed arrays two places may be (#2688), which holds every value the wider one holds
+  /// unchanged; false where neither holds the other's values, as a store would then have to fit both.
+  /// </summary>
+  private static bool Narrower(IrType? first, IrType? second, out IrType? narrower) {
+    // A Float64Array holds every number of a narrower typed array as it is.
+    narrower = first is null || second is null || first == second ? first ?? second
+      : first == IrType.F64 ? second : second == IrType.F64 ? first
+      : IrOperators.Contains(first, second) ? second : IrOperators.Contains(second, first) ? first : null;
+    return narrower is not null || first is null && second is null;
+  }
 
   private static JsType Conflict(JsType first, JsType second)
     => new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()), IsDynamic = first.IsVariantable && second.IsVariantable };
