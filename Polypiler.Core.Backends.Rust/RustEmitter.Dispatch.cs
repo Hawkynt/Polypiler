@@ -184,6 +184,8 @@ public static partial class RustEmitter {
       arguments.AddRange(call.Arguments.Select((argument, index) => argument.Type.IsObject ? this.ObjectArgument(call.Method.Function, index + 1, argument)
         : argument.Type.IsString ? (this.TakesNullString(call.Method.Function, index + 1) ? this.NullableStringValue(argument) : this.StringArgument(argument))
         : argument.Type.IsArray ? this.VirtualArrayArgument(callee, index + 1, argument)
+        // A shared collection is the Rc of it, handed on as a clone (#2551).
+        : argument.Type.IsCollection && this.IsSharedCollection(argument.Type) ? this.SharedCollectionValue(argument)
         : this.Expression(argument)));
       return new RsCall(new RsPath($"{trait}::{name}"), arguments) { Type = call.Type };
     }
@@ -194,7 +196,8 @@ public static partial class RustEmitter {
       if (callee is null || index >= callee.Parameters.Count || !this._arrayNulls.MayBeNull(callee.Name, callee.Parameters[index]))
         return this.Borrow(argument, mutable);
 
-      return mutable ? this.WrittenNullableArgument(argument) : this.NullableArray(argument, true);
+      // A method that gives no array back keeps no borrow of the argument past the call (#2563).
+      return mutable ? this.WrittenNullableArgument(argument) : callee.ReturnType.IsArray ? this.NullableArray(argument, true) : this.LentNullableArray(argument);
     }
 
     /// <summary>A field of an object of a trait: through the accessor the trait of the field's class has, <c>Trait::field_f(o)</c>.</summary>
@@ -312,7 +315,8 @@ public static partial class RustEmitter {
       foreach (var type in this._classes.Where(this._hierarchy.Contains).Where(type => !type.IsAbstract)) {
         this._construct = $"the class '{type.Name}'";
         var name = this.StructName(type);
-        var fields = type.AllFields.Select(field => new RsFieldDeclaration(this.FieldName(field), "", this.ClassFieldType(field))).ToList();
+        // A public field is pub, as in Class (#2563).
+        var fields = type.AllFields.Select(field => new RsFieldDeclaration(this.FieldName(field), field.Visibility == IrVisibility.Private ? "" : "pub", this.ClassFieldType(field))).ToList();
         yield return new RsStruct(name, "pub", fields) { Attributes = ["derive(Default)"] };
         var makers = this._members.Where(pair => pair.Value.Class == type && pair.Value.Kind == MemberKind.Maker && this._written.ContainsKey(pair.Key))
           .Select(pair => (RsItem)this._written[pair.Key]).ToList();

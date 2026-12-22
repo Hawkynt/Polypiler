@@ -43,6 +43,9 @@ public static partial class RustEmitter {
         case var _ when !this.IsNullableArray(value):
           // An owned variable moves into the Option where nothing reads it again, and is copied where something does.
           return new RsCall(new RsPath("Some"), [borrowed ? this.Borrow(value, false) : this.Vector(value, value is not IrLocalRef reference || this.IsLastUse(reference))]) { Type = value.Type };
+        case IrLocalRef { Local: var guard } taken when this.IsOptionGuard(guard) && this._takenAliases.Contains(guard) && !borrowed:
+          // The Option taken out of its field is the variable's own (#2549).
+          return this.IsLastUse(taken) ? new RsPath(this._locals[guard]) { Type = value.Type } : new RsMethodCall(new RsPath(this._locals[guard]) { Type = value.Type }, "clone", []) { Type = value.Type };
         case IrLocalRef { Local: var guard } when this.IsOptionGuard(guard):
           // The guard of a field's Option lends the Option it derefs to; a copy would part the variable from the field, which .NET shares.
           return borrowed ? new RsMethodCall(new RsPath(this._locals[guard]) { Type = value.Type }, "as_deref", []) { Type = value.Type }
@@ -59,6 +62,9 @@ public static partial class RustEmitter {
             _ => new RsMethodCall(path, "clone", []) { Type = value.Type }
           };
         }
+        case IrCall call when this.LendsNullableArray(call):
+          // The Option of a borrow a function hands back: lent as it is, copied where the place owns its array (#2551).
+          return borrowed ? this.Expression(call) : new RsMethodCall(this.Expression(call), "map", [new RsPath($"<[{this.ElementType(value.Type)}]>::to_vec")]) { Type = value.Type };
         case IrCall or IrMethodCall when !borrowed:
           return this.Expression(value);
         case IrFieldLoad { Target.Type.IsObject: true } load:
@@ -79,6 +85,19 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a field of an object, held in a cell, may hold null.</summary>
     private bool IsNullableCell(IrFieldLoad load) => load.Target.Type.IsObject && !this.IsPlain(load.Target.Type) && this._arrayNulls.MayBeNull(load.Field);
+
+    /// <summary>
+    /// An array that may be null lent to a parameter the result does not borrow from: the Option a call
+    /// makes lives to the end of the statement, so <c>as_deref()</c> borrows it where it stands (#2551).
+    /// </summary>
+    private RsExpression LentNullableArray(IrExpr argument)
+      => argument is IrCall or IrMethodCall && this.IsNullableArray(argument) && !(argument is IrCall call && this.LendsNullableArray(call))
+        ? new RsMethodCall(this.Expression(argument), "as_deref", []) { Type = argument.Type }
+        : this.NullableArray(argument, true);
+
+    /// <summary>Whether a call hands back the Option of a borrow: a function whose array result is a parameter's that may be null.</summary>
+    private bool LendsNullableArray(IrCall call)
+      => this._arrays.TryGetValue(call.Function, out var callee) && callee.Result == ArrayHolder.Borrowed && this._arrayNulls.ReturnsNull(call.Function);
 
     /// <summary>Whether a choice of arrays borrows nothing that ends with its branch: each branch null or a variable.</summary>
     private static bool BorrowsNoTemporary(IrExpr value) => value is IrNull or IrLocalRef || value is IrConditional choice && BorrowsNoTemporary(choice.WhenTrue) && BorrowsNoTemporary(choice.WhenFalse);
@@ -124,6 +143,7 @@ public static partial class RustEmitter {
       _ => this.Refuse("an array that may be null and is written")
     };
 
+
     /// <summary>
     /// An array that may be null where a parameter the callee writes through takes it, <c>Option&lt;&amp;mut [T]&gt;</c>:
     /// <c>None</c>, <c>Some</c> of an exclusive borrow, the <c>as_deref_mut()</c> of a variable or a field that may be null.
@@ -133,8 +153,21 @@ public static partial class RustEmitter {
       _ when !this.IsNullableArray(value) => new RsCall(new RsPath("Some"), [this.Borrow(value, true)]) { Type = value.Type },
       IrLocalRef { Local: var local } => new RsMethodCall(new RsPath(this._locals[local]) { Type = value.Type }, "as_deref_mut", []) { Type = value.Type },
       IrFieldLoad { Target.Type.IsObject: true } load => new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow_mut", []), "as_deref_mut", []) { Type = value.Type },
+      IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var list }, _] } element when !this.IsSharedCollection(list.Type) => this.WrittenNullableRow(element),
       _ => this.Refuse("an array that may be null and is written")
     };
+
+    /// <summary>
+    /// The row of a list whose arrays may be null, lent to a parameter the callee writes through:
+    /// <c>{ let at = ply_list_index(i, rows.len()); rows[at].as_deref_mut() }</c>, the position bound
+    /// before the list is borrowed for the row (#2551).
+    /// </summary>
+    private RsExpression WrittenNullableRow(IrCollection element) {
+      var at = this.Temporary("at");
+      var bound = new RsLet(at, false, null, this.Helper("ply_list_index", IrType.U64, this.Expression(element.Arguments[1]), new RsMethodCall(this.CollectionPlace(element.Arguments[0]), "len", [])));
+      var row = new RsIndex(this.CollectionPlace(element.Arguments[0], true), new RsPath(at) { Type = IrType.U64 }) { Type = element.Type };
+      return new RsBlockExpression(new RsBlock([bound], new RsMethodCall(row, "as_deref_mut", []) { Type = element.Type })) { Type = element.Type };
+    }
 
     /// <summary>A test of an array for null: <c>a.is_none()</c>, or <c>a.is_some()</c> negated; <c>false</c> of one that never is.</summary>
     private RsExpression ArrayIsNull(IrExpr value, bool negated) {

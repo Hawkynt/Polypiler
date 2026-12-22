@@ -130,18 +130,21 @@ public static partial class FloatOperations {
       return;
     }
 
-    if (order < 0) {
-      var swap = a;
-      a = b;
-      b = swap;
+    // The larger operand first, read into arrays of their own: r may be either operand, and no parameter is
+    // given another array, which safe Rust cannot follow where r is one of them.
+    var x = new ulong[4];
+    var y = new ulong[4];
+    for (var i = 0; i < 4; i++) {
+      x[i] = order < 0 ? b[i] : a[i];
+      y[i] = order < 0 ? a[i] : b[i];
     }
 
-    // Now |a| >= |b|: align b.
-    var ah = a[0];
-    var al = a[1];
-    var bh = b[0];
-    var bl = b[1];
-    var k = a[2] - b[2];
+    // Now |x| >= |y|: align y.
+    var ah = x[0];
+    var al = x[1];
+    var bh = y[0];
+    var bl = y[1];
+    var k = x[2] - y[2];
     if (k > 0) {
       if (k < 128) {
         bl = PowShiftRightLow(bh, bl, (int)k);
@@ -152,23 +155,23 @@ public static partial class FloatOperations {
       }
     }
 
-    var sgn = a[3];
-    var ex = (long)a[2];
+    var sgn = x[3];
+    var ex = (long)x[2];
     ulong ch;
     ulong cl;
-    if ((a[3] ^ b[3]) != 0) {
+    if ((x[3] ^ y[3]) != 0) {
       cl = al - bl;
       ch = ah - bh - (al < bl ? 1UL : 0UL);
       var shift = ch != 0 ? BitOperations.LeadingZeroCount(ch) : 64 + BitOperations.LeadingZeroCount(cl);
       if (shift > 0) {
-        // Subtract again from the operands shifted first, so that no bit of b is lost.
+        // Subtract again from the operands shifted first, so that no bit of y is lost.
         var sh = PowShiftLeftHigh(ah, al, shift);
         var sl = PowShiftLeftLow(al, shift);
         ulong th;
         ulong tl;
         if (k == 1) {
-          th = PowShiftLeftHigh(b[0], b[1], shift - 1);
-          tl = PowShiftLeftLow(b[1], shift - 1);
+          th = PowShiftLeftHigh(y[0], y[1], shift - 1);
+          tl = PowShiftLeftLow(y[1], shift - 1);
         } else {
           th = PowShiftLeftHigh(bh, bl, shift);
           tl = PowShiftLeftLow(bl, shift);
@@ -655,16 +658,19 @@ public static partial class FloatOperations {
       return;
     }
 
-    if (order < 0) {
-      var swap = a;
-      a = b;
-      b = swap;
+    // The larger operand first, read into arrays of their own: r may be either operand, and no parameter is
+    // given another array, which safe Rust cannot follow where r is one of them.
+    var x = new ulong[6];
+    var y = new ulong[6];
+    for (var i = 0; i < 6; i++) {
+      x[i] = order < 0 ? b[i] : a[i];
+      y[i] = order < 0 ? a[i] : b[i];
     }
 
-    // Now |a| >= |b|: align b.
-    var bigA = new ulong[] { a[0], a[1], a[2], a[3] };
-    var bigB = new ulong[] { b[0], b[1], b[2], b[3] };
-    var k = (long)a[4] - (long)b[4];
+    // Now |x| >= |y|: align y.
+    var bigA = new ulong[] { x[0], x[1], x[2], x[3] };
+    var bigB = new ulong[] { y[0], y[1], y[2], y[3] };
+    var k = (long)x[4] - (long)y[4];
     if (k >= 256) {
       for (var i = 0; i < 4; i++)
         bigB[i] = 0;
@@ -672,19 +678,19 @@ public static partial class FloatOperations {
       PowShiftRight256(bigB, (int)k);
     }
 
-    var sgn = a[5];
-    var ex = (long)a[4];
+    var sgn = x[5];
+    var ex = (long)x[4];
     var c = new ulong[4];
-    if ((a[5] ^ b[5]) != 0) {
+    if ((x[5] ^ y[5]) != 0) {
       PowSubtract256(c, bigA, bigB);
       var shift = PowLeadingZeros256(c);
       if (shift > 0) {
-        // Subtract again from the operands shifted first, so that no bit of b is lost.
+        // Subtract again from the operands shifted first, so that no bit of y is lost.
         PowShiftLeft256(bigA, shift);
-        bigB[0] = b[0];
-        bigB[1] = b[1];
-        bigB[2] = b[2];
-        bigB[3] = b[3];
+        bigB[0] = y[0];
+        bigB[1] = y[1];
+        bigB[2] = y[2];
+        bigB[3] = y[3];
         var sh = shift - k;
         if (sh >= 0)
           PowShiftLeft256(bigB, (int)sh);

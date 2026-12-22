@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "scalars.mjs",
-      "sha256": "88c6e7e242a6c66a710b8deb47e69e046245d7a12bb32ab1de9de1945fed10db",
+      "sha256": "1003001fc53198ea6095b7200ce7877fe9cdb42373a72ac69ecee6f0204a9aa5",
       "role": "source"
     }
   ],
@@ -645,7 +645,7 @@
       "symbol": "$get",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 407,
+      "callSites": 447,
       "size": 151,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -655,7 +655,7 @@
       "symbol": "$len",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 15,
+      "callSites": 19,
       "size": 106,
       "dependsOn": [
         "OverflowError"
@@ -665,7 +665,7 @@
       "symbol": "$set",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 155,
+      "callSites": 175,
       "size": 159,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -820,9 +820,10 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 16,
-      "size": 2911,
+      "size": 3327,
       "dependsOn": [
         "$get",
+        "$len",
         "$set",
         "FloatPowCompareDintAbs",
         "FloatPowShiftLeftHigh",
@@ -846,7 +847,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 23,
-      "size": 3596,
+      "size": 4200,
       "dependsOn": [
         "$get",
         "$len",
@@ -3990,11 +3991,10 @@ function FloatPowMultiplyDint11(r, a, b) {
 // FloatPowAddDint(r: BigUint64Array, a: BigUint64Array, b: BigUint64Array): void
 function FloatPowAddDint(r, a, b) {
   if (($get(a, 0) | $get(a, 1)) === 0n) {
-    let a2 = b;
-    $set(r, 0, $get(a2, 0));
-    $set(r, 1, $get(a2, 1));
-    $set(r, 2, $get(a2, 2));
-    $set(r, 3, $get(a2, 3));
+    $set(r, 0, $get(b, 0));
+    $set(r, 1, $get(b, 1));
+    $set(r, 2, $get(b, 2));
+    $set(r, 3, $get(b, 3));
     return;
   }
   let order = FloatPowCompareDintAbs(a, b);
@@ -4005,16 +4005,21 @@ function FloatPowAddDint(r, a, b) {
     $set(r, 3, 0n);
     return;
   }
-  if (order < 0) {
-    let swap = a;
-    a = b;
-    b = swap;
-  }
-  let ah = $get(a, 0);
-  let al = $get(a, 1);
-  let bh = $get(b, 0);
-  let bl = $get(b, 1);
-  let k = BigInt.asUintN(64, $get(a, 2) - $get(b, 2));
+  let x = new BigUint64Array($len(4));
+  let y = new BigUint64Array($len(4));
+  $set(x, 0, (order < 0) ? $get(b, 0) : $get(a, 0));
+  $set(y, 0, (order < 0) ? $get(a, 0) : $get(b, 0));
+  $set(x, 1, (order < 0) ? $get(b, 1) : $get(a, 1));
+  $set(y, 1, (order < 0) ? $get(a, 1) : $get(b, 1));
+  $set(x, 2, (order < 0) ? $get(b, 2) : $get(a, 2));
+  $set(y, 2, (order < 0) ? $get(a, 2) : $get(b, 2));
+  $set(x, 3, (order < 0) ? $get(b, 3) : $get(a, 3));
+  $set(y, 3, (order < 0) ? $get(a, 3) : $get(b, 3));
+  let ah = $get(x, 0);
+  let al = $get(x, 1);
+  let bh = $get(y, 0);
+  let bl = $get(y, 1);
+  let k = BigInt.asUintN(64, $get(x, 2) - $get(y, 2));
   if (k > 0n) {
     if (k < 128n) {
       let h = bh;
@@ -4029,11 +4034,11 @@ function FloatPowAddDint(r, a, b) {
       bl = 0n;
     }
   }
-  let sgn = $get(a, 3);
-  let ex = BigInt.asIntN(64, $get(a, 2));
+  let sgn = $get(x, 3);
+  let ex = BigInt.asIntN(64, $get(x, 2));
   let ch;
   let cl;
-  if (($get(a, 3) ^ $get(b, 3)) !== 0n) {
+  if (($get(x, 3) ^ $get(y, 3)) !== 0n) {
     cl = BigInt.asUintN(64, al - bl);
     ch = BigInt.asUintN(64, BigInt.asUintN(64, ah - bh) - ((al < bl) ? 1n : 0n));
     let shift = (ch !== 0n) ? LeadingZeroCount64(ch) : ((64 + LeadingZeroCount64(cl)) | 0);
@@ -4044,8 +4049,8 @@ function FloatPowAddDint(r, a, b) {
       let th;
       let tl;
       if (k === 1n) {
-        th = FloatPowShiftLeftHigh($get(b, 0), $get(b, 1), (shift - 1) | 0);
-        let l3 = $get(b, 1);
+        th = FloatPowShiftLeftHigh($get(y, 0), $get(y, 1), (shift - 1) | 0);
+        let l3 = $get(y, 1);
         let k5 = (shift - 1) | 0;
         tl = (k5 < 64) ? BigInt.asUintN(64, l3 << BigInt(k5 & 63)) : 0n;
       } else {
@@ -4302,23 +4307,21 @@ function FloatPowQintAt(table, index) {
 // FloatPowAddQint(r: BigUint64Array, a: BigUint64Array, b: BigUint64Array): void
 function FloatPowAddQint(r, a, b) {
   if (((($get(a, 0) | $get(a, 1)) | $get(a, 2)) | $get(a, 3)) === 0n) {
-    let a2 = b;
-    $set(r, 0, $get(a2, 0));
-    $set(r, 1, $get(a2, 1));
-    $set(r, 2, $get(a2, 2));
-    $set(r, 3, $get(a2, 3));
-    $set(r, 4, $get(a2, 4));
-    $set(r, 5, $get(a2, 5));
+    $set(r, 0, $get(b, 0));
+    $set(r, 1, $get(b, 1));
+    $set(r, 2, $get(b, 2));
+    $set(r, 3, $get(b, 3));
+    $set(r, 4, $get(b, 4));
+    $set(r, 5, $get(b, 5));
     return;
   }
   if (((($get(b, 0) | $get(b, 1)) | $get(b, 2)) | $get(b, 3)) === 0n) {
-    let a3 = a;
-    $set(r, 0, $get(a3, 0));
-    $set(r, 1, $get(a3, 1));
-    $set(r, 2, $get(a3, 2));
-    $set(r, 3, $get(a3, 3));
-    $set(r, 4, $get(a3, 4));
-    $set(r, 5, $get(a3, 5));
+    $set(r, 0, $get(a, 0));
+    $set(r, 1, $get(a, 1));
+    $set(r, 2, $get(a, 2));
+    $set(r, 3, $get(a, 3));
+    $set(r, 4, $get(a, 4));
+    $set(r, 5, $get(a, 5));
     return;
   }
   let order = FloatPowCompareQint(a, b, 4);
@@ -4331,14 +4334,23 @@ function FloatPowAddQint(r, a, b) {
     $set(r, 5, 0n);
     return;
   }
-  if (order < 0) {
-    let swap = a;
-    a = b;
-    b = swap;
-  }
-  let bigA = new BigUint64Array([$get(a, 0), $get(a, 1), $get(a, 2), $get(a, 3)]);
-  let bigB = new BigUint64Array([$get(b, 0), $get(b, 1), $get(b, 2), $get(b, 3)]);
-  let k = BigInt.asIntN(64, BigInt.asIntN(64, $get(a, 4)) - BigInt.asIntN(64, $get(b, 4)));
+  let x = new BigUint64Array($len(6));
+  let y = new BigUint64Array($len(6));
+  $set(x, 0, (order < 0) ? $get(b, 0) : $get(a, 0));
+  $set(y, 0, (order < 0) ? $get(a, 0) : $get(b, 0));
+  $set(x, 1, (order < 0) ? $get(b, 1) : $get(a, 1));
+  $set(y, 1, (order < 0) ? $get(a, 1) : $get(b, 1));
+  $set(x, 2, (order < 0) ? $get(b, 2) : $get(a, 2));
+  $set(y, 2, (order < 0) ? $get(a, 2) : $get(b, 2));
+  $set(x, 3, (order < 0) ? $get(b, 3) : $get(a, 3));
+  $set(y, 3, (order < 0) ? $get(a, 3) : $get(b, 3));
+  $set(x, 4, (order < 0) ? $get(b, 4) : $get(a, 4));
+  $set(y, 4, (order < 0) ? $get(a, 4) : $get(b, 4));
+  $set(x, 5, (order < 0) ? $get(b, 5) : $get(a, 5));
+  $set(y, 5, (order < 0) ? $get(a, 5) : $get(b, 5));
+  let bigA = new BigUint64Array([$get(x, 0), $get(x, 1), $get(x, 2), $get(x, 3)]);
+  let bigB = new BigUint64Array([$get(y, 0), $get(y, 1), $get(y, 2), $get(y, 3)]);
+  let k = BigInt.asIntN(64, BigInt.asIntN(64, $get(x, 4)) - BigInt.asIntN(64, $get(y, 4)));
   if (k >= 256n) {
     $set(bigB, 0, 0n);
     $set(bigB, 1, 0n);
@@ -4347,18 +4359,18 @@ function FloatPowAddQint(r, a, b) {
   } else if (k > 0n) {
     FloatPowShiftRight256(bigB, Number(BigInt.asIntN(32, k)));
   }
-  let sgn = $get(a, 5);
-  let ex = BigInt.asIntN(64, $get(a, 4));
+  let sgn = $get(x, 5);
+  let ex = BigInt.asIntN(64, $get(x, 4));
   let c = new BigUint64Array($len(4));
-  if (($get(a, 5) ^ $get(b, 5)) !== 0n) {
+  if (($get(x, 5) ^ $get(y, 5)) !== 0n) {
     FloatPowSubtract256(c, bigA, bigB);
     let shift = FloatPowLeadingZeros256(c);
     if (shift > 0) {
       FloatPowShiftLeft256(bigA, shift);
-      $set(bigB, 0, $get(b, 0));
-      $set(bigB, 1, $get(b, 1));
-      $set(bigB, 2, $get(b, 2));
-      $set(bigB, 3, $get(b, 3));
+      $set(bigB, 0, $get(y, 0));
+      $set(bigB, 1, $get(y, 1));
+      $set(bigB, 2, $get(y, 2));
+      $set(bigB, 3, $get(y, 3));
       let sh = BigInt.asIntN(64, BigInt(shift) - k);
       if (sh >= 0n) {
         FloatPowShiftLeft256(bigB, Number(BigInt.asIntN(32, sh)));

@@ -87,9 +87,9 @@ public sealed partial class RustCoverageEmitTests {
     => Assert.That(ProblemsOfFile("public class C { public virtual int Twice(int x) => x * 2; } public static class S { public static int F() { var c = new C(); System.Func<int, int> g = c.Twice; return g(3); } }"),
       Has.Some.StartWith("PLY1550 'a virtual method bound to its object' cannot be expressed"));
 
-  [TestCase("public static int F(int[] a) { System.Func<int, int> g = i => a[i]; return g(0); }",
+  [TestCase("public static int F(int[] a) { System.Func<int, int> g = i => a[i]; if (a.Length > 5) g = i => a[i] + 1; return g(0); }",
     "a closure that captures an array and may outlive the call it is made for", TestName = "Closure_ThatCapturesAnArray_IsRefused")]
-  [TestCase("public static int F(int[] a) { System.Action<int> g = i => a[i] = 1; g(0); return a[0]; }",
+  [TestCase("public static int F(int[] a) { System.Action<int> g = i => a[i] = 1; if (a.Length > 5) g = i => a[i] = 2; g(0); return a[0]; }",
     "a closure that captures an array that is written", TestName = "Closure_ThatWritesACapturedArray_IsRefused")]
   [TestCase("static int[] G(int[] a) => a; public static int F() { System.Func<int[], int[]> g = G; return g(null).Length; }",
     "a function that takes or gives more than values as a function value", TestName = "FunctionValue_OfAFunctionOfArrays_IsRefused")]

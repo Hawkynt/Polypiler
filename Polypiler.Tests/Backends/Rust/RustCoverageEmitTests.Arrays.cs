@@ -102,7 +102,7 @@ public sealed partial class RustCoverageEmitTests {
   public void VirtualCall_WithTextAndAnArray_BorrowsBoth()
     => Assert.That(EmittedFile("public class A { public virtual int M(string s, int[] a) => s.Length + a.Length; } public sealed class B : A { public override int M(string s, int[] a) => 2; } "
       + "public static class S { public static int F(A x) => x.M(\"a\", new int[2]); }"),
-      Does.Contain("    A::m(&**ply_non_null(&x), &ply_utf16(\"a\"), &vec![0; 2])\n"));
+      Does.Contain("    A::m(&**ply_non_null(&x), &ply_utf16(\"a\"), &[0; 2])\n"));
 
   [Test]
   public void Conversion_OfABaseThatMayBeNull_ToADerivedClass_IsTheOptionsAndThen()

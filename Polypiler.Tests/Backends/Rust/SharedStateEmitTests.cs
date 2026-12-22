@@ -86,7 +86,7 @@ public sealed class SharedStateEmitTests {
       + "public static class S { public static int Hold(int y, bool d) { var h = new Holder(); h.Bytes.Add((byte)y); if (d) h.Year = y; if (d) h.Data = new byte[] { 1 }; "
       + "return h.Bytes.Count + (h.Year ?? 7) + (h.Data == null ? 0 : h.Data.Length); } }");
     var text = RustCrates.ModuleText(files);
-    Assert.That(text, Does.Contain("    bytes: RefCell<Rc<RefCell<Vec<u8>>>>,\n    year: Cell<Option<i32>>,\n    data: RefCell<Option<Vec<u8>>>,"));
+    Assert.That(text, Does.Contain("    pub bytes: RefCell<Rc<RefCell<Vec<u8>>>>,\n    pub year: Cell<Option<i32>>,\n    pub data: RefCell<Option<Vec<u8>>>,"));
     Assert.That(text, Does.Contain("let value = y as u8;\n    h.bytes.borrow().clone().borrow_mut().push(value);"), "the element is made before the exclusive borrow");
     Assert.That(text, Does.Contain("h.year.set(Some(y));"));
     Assert.That(text, Does.Contain("*h.data.borrow_mut() = Some(vec![1]);"));

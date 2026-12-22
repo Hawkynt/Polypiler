@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "scalars.py",
-      "sha256": "817738c21d7a72d11c65b017e4918769e2c27b47b12b0d6534f92ee35c184040",
+      "sha256": "eb1e46722d70e1193dec49731912828393157b129e929874b2f22f11e2ed3c8c",
       "role": "source"
     }
   ],
@@ -680,7 +680,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 16,
-      "size": 3342,
+      "size": 3601,
       "dependsOn": [
         "_float_pow_compare_dint_abs",
         "_float_pow_shift_left_high",
@@ -702,7 +702,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 23,
-      "size": 3577,
+      "size": 3958,
       "dependsOn": [
         "_float_pow_compare_qint",
         "_float_pow_leading_zeros256",
@@ -3653,11 +3653,10 @@ def _float_pow_multiply_dint11(r: list[int], a: list[int], b: list[int]) -> None
 
 def _float_pow_add_dint(r: list[int], a: list[int], b: list[int]) -> None:
     if a[0] | a[1] == 0:
-        a2: list[int] = b
-        r[0] = a2[0]
-        r[1] = a2[1]
-        r[2] = a2[2]
-        r[3] = a2[3]
+        r[0] = b[0]
+        r[1] = b[1]
+        r[2] = b[2]
+        r[3] = b[3]
         return
     order: int = _float_pow_compare_dint_abs(a, b)
     if order == 0 and a[3] != b[3]:
@@ -3666,15 +3665,21 @@ def _float_pow_add_dint(r: list[int], a: list[int], b: list[int]) -> None:
         r[2] = 18446744073709550540
         r[3] = 0
         return
-    if order < 0:
-        swap: list[int] = a
-        a = b
-        b = swap
-    ah: int = a[0]
-    al: int = a[1]
-    bh: int = b[0]
-    bl: int = b[1]
-    k: int = (a[2] - b[2]) & 0xFFFF_FFFF_FFFF_FFFF
+    x: list[int] = [0] * 4
+    y: list[int] = [0] * 4
+    x[0] = b[0] if order < 0 else a[0]
+    y[0] = a[0] if order < 0 else b[0]
+    x[1] = b[1] if order < 0 else a[1]
+    y[1] = a[1] if order < 0 else b[1]
+    x[2] = b[2] if order < 0 else a[2]
+    y[2] = a[2] if order < 0 else b[2]
+    x[3] = b[3] if order < 0 else a[3]
+    y[3] = a[3] if order < 0 else b[3]
+    ah: int = x[0]
+    al: int = x[1]
+    bh: int = y[0]
+    bl: int = y[1]
+    k: int = (x[2] - y[2]) & 0xFFFF_FFFF_FFFF_FFFF
     if k > 0:
         if k < 128:
             h: int = bh
@@ -3687,11 +3692,11 @@ def _float_pow_add_dint(r: list[int], a: list[int], b: list[int]) -> None:
         else:
             bh = 0
             bl = 0
-    sgn: int = a[3]
-    ex: int = ((a[2] & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    sgn: int = x[3]
+    ex: int = ((x[2] & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     ch: int
     cl: int
-    if a[3] ^ b[3] != 0:
+    if x[3] ^ y[3] != 0:
         cl = (al - bl) & 0xFFFF_FFFF_FFFF_FFFF
         ch = (ah - bh - (1 if al < bl else 0)) & 0xFFFF_FFFF_FFFF_FFFF
         shift: int = _leading_zero_count64(ch) if ch != 0 else (((64 + _leading_zero_count64(cl)) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
@@ -3702,8 +3707,8 @@ def _float_pow_add_dint(r: list[int], a: list[int], b: list[int]) -> None:
             th: int
             tl: int
             if k == 1:
-                th = _float_pow_shift_left_high(b[0], b[1], (((shift - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
-                l3: int = b[1]
+                th = _float_pow_shift_left_high(y[0], y[1], (((shift - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+                l3: int = y[1]
                 k5: int = (((shift - 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
                 tl = (l3 << (k5 & 63)) & 0xFFFF_FFFF_FFFF_FFFF if k5 < 64 else 0
             else:
@@ -3932,22 +3937,20 @@ def _float_pow_qint_at(table: int, index: int) -> list[int]:
 
 def _float_pow_add_qint(r: list[int], a: list[int], b: list[int]) -> None:
     if a[0] | a[1] | a[2] | a[3] == 0:
-        a2: list[int] = b
-        r[0] = a2[0]
-        r[1] = a2[1]
-        r[2] = a2[2]
-        r[3] = a2[3]
-        r[4] = a2[4]
-        r[5] = a2[5]
+        r[0] = b[0]
+        r[1] = b[1]
+        r[2] = b[2]
+        r[3] = b[3]
+        r[4] = b[4]
+        r[5] = b[5]
         return
     if b[0] | b[1] | b[2] | b[3] == 0:
-        a3: list[int] = a
-        r[0] = a3[0]
-        r[1] = a3[1]
-        r[2] = a3[2]
-        r[3] = a3[3]
-        r[4] = a3[4]
-        r[5] = a3[5]
+        r[0] = a[0]
+        r[1] = a[1]
+        r[2] = a[2]
+        r[3] = a[3]
+        r[4] = a[4]
+        r[5] = a[5]
         return
     order: int = _float_pow_compare_qint(a, b, 4)
     if order == 0 and a[5] != b[5]:
@@ -3958,13 +3961,23 @@ def _float_pow_add_qint(r: list[int], a: list[int], b: list[int]) -> None:
         r[4] = 0
         r[5] = 0
         return
-    if order < 0:
-        swap: list[int] = a
-        a = b
-        b = swap
-    big_a: list[int] = [a[0], a[1], a[2], a[3]]
-    big_b: list[int] = [b[0], b[1], b[2], b[3]]
-    k: int = (((a[4] - b[4]) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    x: list[int] = [0] * 6
+    y: list[int] = [0] * 6
+    x[0] = b[0] if order < 0 else a[0]
+    y[0] = a[0] if order < 0 else b[0]
+    x[1] = b[1] if order < 0 else a[1]
+    y[1] = a[1] if order < 0 else b[1]
+    x[2] = b[2] if order < 0 else a[2]
+    y[2] = a[2] if order < 0 else b[2]
+    x[3] = b[3] if order < 0 else a[3]
+    y[3] = a[3] if order < 0 else b[3]
+    x[4] = b[4] if order < 0 else a[4]
+    y[4] = a[4] if order < 0 else b[4]
+    x[5] = b[5] if order < 0 else a[5]
+    y[5] = a[5] if order < 0 else b[5]
+    big_a: list[int] = [x[0], x[1], x[2], x[3]]
+    big_b: list[int] = [y[0], y[1], y[2], y[3]]
+    k: int = (((x[4] - y[4]) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     if k >= 256:
         big_b[0] = 0
         big_b[1] = 0
@@ -3972,18 +3985,18 @@ def _float_pow_add_qint(r: list[int], a: list[int], b: list[int]) -> None:
         big_b[3] = 0
     elif k > 0:
         _float_pow_shift_right256(big_b, ((k & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
-    sgn: int = a[5]
-    ex: int = ((a[4] & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+    sgn: int = x[5]
+    ex: int = ((x[4] & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     c: list[int] = [0] * 4
-    if a[5] ^ b[5] != 0:
+    if x[5] ^ y[5] != 0:
         _float_pow_subtract256(c, big_a, big_b)
         shift: int = _float_pow_leading_zeros256(c)
         if shift > 0:
             _float_pow_shift_left256(big_a, shift)
-            big_b[0] = b[0]
-            big_b[1] = b[1]
-            big_b[2] = b[2]
-            big_b[3] = b[3]
+            big_b[0] = y[0]
+            big_b[1] = y[1]
+            big_b[2] = y[2]
+            big_b[3] = y[3]
             sh: int = (((shift - k) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
             if sh >= 0:
                 _float_pow_shift_left256(big_b, ((sh & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)

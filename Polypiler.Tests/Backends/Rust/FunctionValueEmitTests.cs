@@ -44,7 +44,7 @@ public sealed class FunctionValueEmitTests {
   [Test]
   public void AFieldOfAFunctionValue_IsTheOptionOfItsRc() {
     var text = Emitted();
-    Assert.That(text, Does.Contain("    process: RefCell<Option<Rc<dyn Fn(Vec<f64>)>>>,\n"));
+    Assert.That(text, Does.Contain("    pub process: RefCell<Option<Rc<dyn Fn(Vec<f64>)>>>,\n"));
     Assert.That(text, Does.Contain("*self.process.borrow_mut() = process.clone();"));
   }
 

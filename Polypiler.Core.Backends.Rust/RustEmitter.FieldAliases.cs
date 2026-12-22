@@ -14,17 +14,37 @@ public static partial class RustEmitter {
     /// <summary>The fields every function reads or writes, itself or through the functions it calls; <see langword="null"/> where a call that selects its method by the object may reach any.</summary>
     private Dictionary<string, HashSet<IrField>?>? _fieldsTouched;
 
+    /// <summary>The guards of field arrays dropped after a statement of the function being written, the last that reads them, as the field is touched later.</summary>
+    private readonly Dictionary<IrStmt, List<IrLocal>> _dropsAfter = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The variables of the function being written that hold a closure from their declaration on, with it.</summary>
+    private readonly Dictionary<IrLocal, IrLambda> _heldLambdas = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The variables of the function being written that take their field's array out of the field (<see cref="TakesField"/>): vectors of their own.</summary>
+    private readonly HashSet<IrLocal> _takenAliases = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Writes <c>drop(s);</c> for the guards of field arrays read for the last time by the statements.</summary>
+    private void DropGuards(IEnumerable<IrStmt> statements, List<RsStatement> into) {
+      foreach (var statement in statements)
+        if (this._dropsAfter.TryGetValue(statement, out var guards))
+          foreach (var guard in guards)
+            into.Add(new RsExpressionStatement(new RsCall(new RsPath("drop"), [new RsPath(this._locals[guard])]) { Type = IrType.Void }));
+    }
+
     /// <summary>Whether a variable names the array a field of an object holds (<c>var s = this._s;</c>).</summary>
     private bool IsFieldAlias(IrLocal local) => this._arrayFacts.FieldAliases.ContainsKey(local);
 
     /// <summary>
     /// The fields a function touches, a fixed point over the calls of the module: a call that selects
-    /// its method by its object, or calls a function value, may touch any.
+    /// its method by its object touches what its methods do, one of a function value may touch any.
     /// </summary>
     private HashSet<IrField>? FieldsTouched(string function) {
       if (this._fieldsTouched is null) {
         var touched = this._module.Functions.ToDictionary(candidate => candidate.Name, candidate => (HashSet<IrField>?)[.. Direct(candidate)], StringComparer.Ordinal);
-        foreach (var candidate in this._module.Functions.Where(candidate => IrTree.Nodes(candidate.Body).Any(node => node is IrMethodCall or IrInvoke)))
+        // A call that selects its method by its object reaches what any method of its slot does (#2549); one of a slot
+        // no class of the module fills may reach anything.
+        foreach (var candidate in this._module.Functions.Where(candidate => IrTree.Nodes(candidate.Body).Any(node => node is IrInvoke
+            || node is IrMethodCall method && !Implementations(method, this._classes).Any(touched.ContainsKey))))
           touched[candidate.Name] = null;
 
         for (var changed = true; changed;) {
@@ -33,8 +53,13 @@ public static partial class RustEmitter {
             if (touched[candidate.Name] is not { } own)
               continue;
 
-            foreach (var call in IrTree.Nodes(candidate.Body).OfType<IrCall>().Where(call => touched.ContainsKey(call.Function))) {
-              if (touched[call.Function] is not { } callee) {
+            var callees = IrTree.Nodes(candidate.Body).SelectMany(node => node switch {
+              IrCall call => [call.Function],
+              IrMethodCall method => Implementations(method, this._classes),
+              _ => Enumerable.Empty<string>()
+            }).Where(touched.ContainsKey);
+            foreach (var name in callees) {
+              if (touched[name] is not { } callee) {
                 touched[candidate.Name] = null;
                 changed = true;
                 break;
@@ -61,31 +86,86 @@ public static partial class RustEmitter {
     /// Checks the aliases of field arrays of the function being written: each holds the field's
     /// <c>RefCell</c> borrowed for as long as it lives, so nothing else in the function may touch the
     /// field - no other read or write of it, no call that may reach it - and the variable is never
-    /// given another array. Otherwise the borrow would panic where .NET runs on.
+    /// given another array. Otherwise the borrow would panic where .NET runs on. A guard the field is
+    /// touched after only once the variable is read for the last time is dropped there; a variable
+    /// whose field is given another array before anything else touches it takes the array out of the
+    /// field instead, which then holds an empty one until the store (#2549).
     /// </summary>
     private void FieldAliases(IrFunction function) {
+      this._dropsAfter.Clear();
+      this._takenAliases.Clear();
+      this._heldLambdas.Clear();
+      var statements = ArrayOwnership.Statements(function.Body).ToList();
+      foreach (var declare in statements.OfType<IrDeclare>())
+        if (declare is { Local: var local, Initializer: IrLambda lambda } && statements.Count(statement => statement is IrDeclare other && ReferenceEquals(other.Local, local)) == 1
+            && !statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, local)))
+          this._heldLambdas[local] = lambda;
       foreach (var (alias, load) in this._arrayFacts.FieldAliases) {
         // The borrow lives from the declaration to the end of its block: only what follows it there matters.
         // A plain borrow, of no cell, ends where the variable is read for the last time.
         var direct = !load.Target.Type.IsObject || this.IsPlain(load.Target.Type);
         var following = Following(function.Body, alias);
-        if (direct && following is not null) {
-          var last = following.Select((statement, index) => (statement, index)).LastOrDefault(pair => IrTree.Nodes(pair.statement).Any(node => node is IrLocalRef reference && reference.Local == alias));
-          following = [.. following.Take(last.statement is null ? 0 : last.index + 1)];
-        }
-
-        var block = new IrBlock(following ?? []);
-        var touches = IrTree.Nodes(block).Any(node => node is IrFieldLoad other && other.Field == load.Field || node is IrMethodCall or IrInvoke
-            || node is IrCall call && (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)))
-          || ArrayOwnership.Statements(block).Any(statement => statement is IrFieldStore store && store.Field == load.Field);
+        var last = (following ?? []).Select((statement, index) => (statement, index)).LastOrDefault(pair => IrTree.Nodes(pair.statement).Any(node => node is IrLocalRef reference && reference.Local == alias));
+        IReadOnlyList<IrStmt> lived = [.. (following ?? []).Take(last.statement is null ? 0 : last.index + 1)];
+        var block = new IrBlock(direct ? lived : following ?? []);
+        // A plain struct has one owner: the field of another variable's struct is another array (#2549).
+        var touches = this.TouchesField(block, load.Field, direct && load.Target is IrLocalRef { Local: var single } ? single : null);
         var assigned = ArrayOwnership.Statements(function.Body).Any(statement => statement is IrAssign assign && assign.Local == alias);
         // The borrow of a plain struct's field holds the struct: nothing may take the struct as a whole while it lives.
         touches |= direct && load.Target is IrLocalRef { Local: var owner }
           && IrTree.Nodes(block).Any(node => node is IrLocalRef reference && reference.Local == owner)
           && !IrTree.Nodes(block).All(node => node is not IrLocalRef reference || reference.Local != owner || IsFieldTarget(block, node));
-        if (following is null || touches || assigned || load.Target is not IrLocalRef)
+        if (following is null || assigned || load.Target is not IrLocalRef)
+          this.Refuse("a variable that names a field's array where the function touches the field otherwise while it lives");
+        else if (touches && this.TakesField(alias, load, following))
+          this._takenAliases.Add(alias);
+        else if (touches && !direct && last.statement is not null && !this.TouchesField(new IrBlock(lived), load.Field))
+          this.DropAfter(last.statement, alias);
+        else if (touches)
           this.Refuse("a variable that names a field's array where the function touches the field otherwise while it lives");
       }
+    }
+
+    /// <summary>Whether a block reads or stores a field, or calls what may; of one variable's struct only, where it is given.</summary>
+    private bool TouchesField(IrBlock block, IrField field, IrLocal? owner = null) {
+      bool Same(IrExpr target) => owner is null || target is not IrLocalRef { Local: var other } || ReferenceEquals(other, owner);
+      // A call reaches one variable's struct only where it is given it.
+      bool Given(IrExpr call) => owner is null || IrTree.Nodes(call).Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, owner));
+      // A call that selects its method by its object touches what any method of its slot may (#2549).
+      bool Reaches(string function) => this.FieldsTouched(function) is not { } fields || fields.Contains(field);
+      // A call of a closure a variable holds touches what the closure's body does; so does one of a closure made where it is
+      // called, the form of a statement inside an expression, data[offset++] (#2563).
+      return IrTree.Nodes(block).Any(node => node is IrFieldLoad other && other.Field == field && Same(other.Target)
+          || node is IrInvoke invoke && (invoke.Callee is IrLambda made ? this.TouchesField(made.Body, field, owner)
+            : invoke.Callee is not IrLocalRef { Local: var held } || !this._heldLambdas.TryGetValue(held, out var lambda) || this.TouchesField(lambda.Body, field, owner))
+          || node is IrMethodCall method && Given(method) && Implementations(method, this._classes).Any(Reaches)
+          || node is IrCall call && Given(call) && Reaches(call.Function))
+        || ArrayOwnership.Statements(block).Any(statement => statement is IrFieldStore store && store.Field == field && Same(store.Target));
+    }
+
+    /// <summary>Drops the guard of a field array after a statement, the last that reads it.</summary>
+    private void DropAfter(IrStmt statement, IrLocal alias) {
+      if (!this._dropsAfter.TryGetValue(statement, out var guards))
+        this._dropsAfter[statement] = guards = [];
+      guards.Add(alias);
+    }
+
+    /// <summary>
+    /// Whether a variable may take its field's array out of the field: a statement of its block gives the field of its
+    /// object another array, and nothing before it touches the field - the field's old array is then the variable's
+    /// alone, as .NET has it once the field holds the new one. One that may be null takes the field's <c>Option</c>.
+    /// </summary>
+    private bool TakesField(IrLocal alias, IrFieldLoad load, IReadOnlyList<IrStmt> following) {
+      if (load.Target is not IrLocalRef { Local: var owner } || this.IsNullableArray(alias) && !this.IsOptionGuard(alias))
+        return false;
+
+      var store = following.ToList().FindIndex(statement => statement is IrFieldStore { Target: IrLocalRef target } stored && ReferenceEquals(target.Local, owner) && stored.Field == load.Field);
+      if (store < 0)
+        return false;
+
+      var before = new List<IrStmt>(following.Take(store)) { new IrExprStmt(((IrFieldStore)following[store]).Value) };
+      return !this.TouchesField(new IrBlock(before), load.Field)
+        && !ArrayOwnership.Statements(new IrBlock(before)).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner));
     }
 
     /// <summary>Whether a node is the object or struct of a field read or written in a block, not a value of its own.</summary>
@@ -113,12 +193,28 @@ public static partial class RustEmitter {
     private RsExpression FieldAlias(IrLocal alias) {
       var load = this._arrayFacts.FieldAliases[alias];
       var mutable = this._arrayFacts.MutableLocals.Contains(alias);
+      if (this._takenAliases.Contains(alias))
+        return this.TakenField(alias, load);
+
       // The array of a plain struct or of a struct value is borrowed from the struct itself, no cell between them.
       return load.Target.Type.IsStruct ? new RsReference(mutable, this.Place(load, mutable)) { Type = alias.Type }
         : this.IsPlain(load.Target.Type) ? new RsReference(mutable, this.FieldArray(load, mutable)) { Type = alias.Type }
         // A field that may hold null: the guard of its Option, which every use of the variable tests.
         : this.IsOptionGuard(alias) ? new RsMethodCall(this.FieldCell(load.Target, load.Field), mutable ? "borrow_mut" : "borrow", []) { Type = alias.Type }
         : this.FieldArray(load, mutable);
+    }
+
+    /// <summary>The array of a field taken out of it, <c>std::mem::take(&amp;mut *self.s.borrow_mut())</c>, an empty one staying; the <c>Option</c> of one that may be null, <c>self.s.borrow_mut().take()</c>.</summary>
+    private RsExpression TakenField(IrLocal alias, IrFieldLoad load) {
+      if (!load.Target.Type.IsStruct && !this.IsPlain(load.Target.Type) && this._arrayNulls.MayBeNull(load.Field)) {
+        var option = new RsMethodCall(new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow_mut", []) { Type = load.Type }, "take", []) { Type = load.Type };
+        return this.IsOptionGuard(alias) ? option : this.NullReference(option);
+      }
+
+      var place = load.Target.Type.IsStruct ? this.Place(load, true)
+        : this.IsPlain(load.Target.Type) ? this.FieldArray(load, true)
+        : new RsUnary("*", new RsMethodCall(this.FieldCell(load.Target, load.Field), "borrow_mut", []) { Type = load.Type }) { Type = load.Type };
+      return new RsCall(new RsPath("std::mem::take"), [new RsReference(true, place) { Type = load.Type }]) { Type = load.Type };
     }
 
     /// <summary>Whether a variable holds the guard of a field's <c>Option</c>: it names the array of a field of an object that may be null.</summary>
