@@ -116,8 +116,8 @@ public static class IrIntegralFloats {
   /// <summary>
   /// Whether an integral tree may be a negative zero, the one value its integer does not hold: a constant
   /// <c>-0</c>, a negation of what may be <c>+0</c>, a product of what may be zero with what may be
-  /// negative, a remainder of a dividend that may be negative, a sum or difference of two zeros of the
-  /// right signs; an integer made a float never is.
+  /// negative or of a negative zero, a remainder of a dividend that may be negative, a sum or difference
+  /// of two zeros of the right signs; an integer made a float never is.
   /// </summary>
   private static bool NegativeZero(IrExpr expression, Func<IrExpr, (BigInteger, BigInteger)?> known, Func<IrExpr, bool> signed) {
     bool Zero(IrExpr operand) => Range(operand, known) is var (low, high) && low <= 0 && high >= 0;
@@ -130,7 +130,9 @@ public static class IrIntegralFloats {
       IrConditional choice => NegativeZero(choice.WhenTrue, known, signed) || NegativeZero(choice.WhenFalse, known, signed),
       IrBinary { Op: IrBinaryOp.Add } sum => NegativeZero(sum.Left, known, signed) && NegativeZero(sum.Right, known, signed),
       IrBinary { Op: IrBinaryOp.Subtract } difference => NegativeZero(difference.Left, known, signed) && Zero(difference.Right),
-      IrBinary { Op: IrBinaryOp.Multiply } product => (Zero(product.Left) && Negative(product.Right)) || (Zero(product.Right) && Negative(product.Left)),
+      // A zero times a negative number, or a negative zero times anything not negative.
+      IrBinary { Op: IrBinaryOp.Multiply } product => (Zero(product.Left) && Negative(product.Right)) || (Zero(product.Right) && Negative(product.Left))
+        || NegativeZero(product.Left, known, signed) || NegativeZero(product.Right, known, signed),
       // The remainder, the last node an integral tree has.
       _ => Negative(((IrBinary)expression).Left)
     };

@@ -336,7 +336,9 @@ public sealed class IrIntegralFloatsTests {
       (Op(IrBinaryOp.Add, C(-0.0), Read(i)), false), (Op(IrBinaryOp.Remainder, Read(i), C(3)), false), (Op(IrBinaryOp.Remainder, C(-4), C(3)), true),
       (Op(IrBinaryOp.Multiply, Read(i), C(3)), false), (Op(IrBinaryOp.Multiply, Read(i), C(-3)), true), (Op(IrBinaryOp.Multiply, C(-3), Read(i)), true),
       (new IrConditional(Less(Read(i), C(5)), C(-0.0), C(1)), true), (new IrConditional(Less(Read(i), C(5)), C(2), C(1)), false),
-      (Op(IrBinaryOp.Multiply, new IrConvert(IrType.F64, new IrConst(IrType.U8, 0)), Read(i)), false)
+      (Op(IrBinaryOp.Multiply, new IrConvert(IrType.F64, new IrConst(IrType.U8, 0)), Read(i)), false),
+      // -0 times a positive number is -0 too.
+      (Op(IrBinaryOp.Multiply, C(-0.0), C(3)), true), (Op(IrBinaryOp.Multiply, Read(i), Op(IrBinaryOp.Add, C(-0.0), C(-0.0))), true)
     }) {
       var module = new IrModule("M", [
         new IrFunction("R", true, IrType.F64, [A, B], [], new IrBlock([new IrReturn(Op(IrBinaryOp.Divide, C(1), new IrCall("G", IrType.F64, [F(B)])))])),
