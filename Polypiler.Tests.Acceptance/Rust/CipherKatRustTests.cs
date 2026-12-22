@@ -102,6 +102,8 @@ public sealed class CipherKatRustTests {
   [TestCase("checksum/adler.js", 11)]
   [TestCase("checksum/check-digit.js", 12)]
   [TestCase("checksum/isbn.js", 6)]
+  [TestCase("compression/tans.js", 8)]
+  [TestCase("block/magenta.js", 9)]
   [RequiresToolchain(RustRunner.Toolchain)]
   public void ScenarioFile_PassesEveryVector(string file, int checkable) {
     var root = PrototypeFixture.RepositoryRoot;

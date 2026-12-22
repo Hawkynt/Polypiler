@@ -235,10 +235,16 @@ public static partial class RustEmitter {
       var local = reference.Local;
       bool Refers(IrExpr node) => node is IrLocalRef other && other.Local == local;
       // A frontend may hand one reference node to several reads; where the statement is known, its path decides.
-      if (this._statement is { } statement && Moves.Holds(this._function.Body, statement) && !this.IsLastRead(local))
+      var held = this._statement is { } statement && Moves.Holds(this._function.Body, statement);
+      if (held && !this.IsLastRead(local))
         return false;
 
       var statements = ArrayOwnership.Statements(this._function.Body).ToList();
+      // A read the variable's next value follows on every path, as a swap of two lists in a loop (left = right;
+      // right = next;), moves it even where the variable is read again later (#2669); a try is left to the rules below.
+      if (held && !statements.Any(statement => statement is IrTry))
+        return true;
+
       if (!statements.Any(statement => statement is IrTry) && statements.Any(statement => statement is IrReturn { Value: var returned } && ReferenceEquals(returned, reference)))
         return true;
 
