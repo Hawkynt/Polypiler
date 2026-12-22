@@ -1,5 +1,5 @@
 compute: parameter data: u8[] from '@param {uint8[]}' at (9,25)
 compute: local crc: u32 from '0xFFFFFFFF' at (10,13)
-compute: local i: f64 from 'i++' at (11,36)
-compute: local bit: f64 from 'bit++' at (13,32)
+compute: local i: i32 from '0' at (11,16)
+compute: local bit: i32 from '0' at (13,20)
 compute: result: u32 from '(crc ^ 0xFFFFFFFF) >>> 0' at (17,10)

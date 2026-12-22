@@ -19,6 +19,7 @@ using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
 using Polypiler.Core.Backends.VisualBasic;
+using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Frontends.Batch;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.Frontends.CSharp;
@@ -28,6 +29,7 @@ using Polypiler.Core.Frontends.Msil;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Go;
 using Polypiler.Core.Frontends.Kotlin;
+using Polypiler.Core.Frontends.PowerBasic;
 using Polypiler.Core.Frontends.Python;
 using Polypiler.Core.Frontends.Rust;
 using Polypiler.Core.Frontends.Rust.Cargo;
@@ -44,6 +46,7 @@ using Polypiler.Core.Backends.Rust.Passes;
 using Polypiler.Core.Backends.Go.Passes;
 using Polypiler.Core.Backends.Kotlin.Passes;
 using Polypiler.Core.Backends.VisualBasic.Passes;
+using Polypiler.Core.Backends.PowerBasic.Passes;
 using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Optimize.Specialize;
@@ -94,6 +97,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string Namespace = "--namespace";
   private const string Export = "--export";
   private const string ExplainTypes = "--explain-types";
+  private const string JsDocContracts = "--jsdoc-contracts";
   private const string Profile = "--profile";
   private const string BatchDialectOption = "--batch-dialect";
   private const string LangVersion = "--langversion";
@@ -125,9 +129,13 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string GoModuleOption = "--go-module";
   private const string VbLocaleOption = "--vb-locale";
   private const string VbDialectOption = "--vb-dialect";
+  private const string PbDialectOption = "--pb-dialect";
   private const string VbLanguageVersionOption = "--vb-langversion";
   private const string VbRemoveIntegerChecksOption = "--vb-removeintchecks";
   private const string VbIntegerChecksOption = "--vb-integer-checks";
+
+  /// <summary>Another Kotlin file compiled with the one translated, whose declarations it uses.</summary>
+  private const string KotlinWithOption = "--kotlin-with";
 
   /// <summary>The version of Python 3 a Python source is parsed for, such as <c>3.10</c>.</summary>
   private const string PythonVersionOption = "--python-version";
@@ -153,6 +161,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [TypeReportOption] = "write how statically typed the translation is, as JSON, to a file or to standard output for -",
     [Export] = "the functions or methods to translate (JavaScript, MSIL, JVM or ELF); required for ELF",
     [ExplainTypes] = "JavaScript: write why every value has its type to standard output",
+    [JsDocContracts] = "JavaScript: a JSDoc integer type of a parameter is a contract the calls of the file are checked against, not a hint",
     [BatchDialectOption] = "Batch source: cmd.exe (the default) or MS-DOS 6.22 COMMAND.COM",
     [Profile] = "the target profile: a target framework of C#, a language level of JavaScript, a version of Python, an edition of Rust, a Perl version, a C++ standard, a VBScript version, a classic Visual Basic dialect, an MSIL framework, a JVM classfile version, a Go language version or a Kotlin language version with its JVM target",
     [Module] = "JavaScript: how the file is packaged",
@@ -178,10 +187,12 @@ public sealed partial class TranslateCommand : ICliCommand {
     [VBScriptContractOption] = "VBScript: file or inline contract line specifying parameter, return or field types",
     [GoModuleOption] = "Go: the module path go.mod declares, whose last element names the package",
     [VbLocaleOption] = "classic Visual Basic source: the regional settings it runs under, whose separators CStr writes and CDbl reads (default en-US)",
+    [PbDialectOption] = "PowerBASIC source: the dialect it is read in, pb35 (PowerBASIC 3.5 for DOS, the default) or pb36",
     [VbDialectOption] = "classic Visual Basic source: the dialect it is read in, vb6, vba6, vba7 or vba7-64 (the default, which alone has LongLong)",
     [VbLanguageVersionOption] = "Visual Basic .NET source (.vb): the language version it is compiled as, 9 to 16.9 (the default)",
     [VbIntegerChecksOption] = "Visual Basic .NET target (vbnet/...): a project with integer checks on, its wrapping arithmetic written out, instead of RemoveIntegerChecks",
     [VbRemoveIntegerChecksOption] = "Visual Basic .NET source (.vb): integer arithmetic wraps instead of throwing an OverflowException, as /removeintchecks compiles it",
+    [KotlinWithOption] = "Kotlin source: another file of the package compiled with the file, whose declarations it uses and which is translated with it, repeatable",
     [PythonVersionOption] = "Python source: the version of Python 3 the source is written for, 3.8 to 3.14 (the default); later constructs are syntax errors"
   };
 
@@ -205,7 +216,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <summary>The source languages; another one is another entry.</summary>
   private static readonly Frontend[] _frontends = [
     new("csharp", [new(Instantiate, "<method[type,...]>")], InstantiateMisuse, ImportCSharp),
-    new("javascript", [new(Export, "<name>[,<name>...]"), new(ExplainTypes, null)], ExportMisuse, ImportJavaScript),
+    new("javascript", [new(Export, "<name>[,<name>...]"), new(ExplainTypes, null), new(JsDocContracts, null)], ExportMisuse, ImportJavaScript),
     new("python", [new(PythonVersionOption, "<3.8..3.14>")], PythonVersionMisuse, ImportPython),
     new("rust", [new(OverflowChecksOption, "<panic|wrap>"), new(CargoProfileOption, "<name>"), new(DebugAssertionsOption, "<on|off>")], OverflowChecksMisuse, ImportRust),
     new("perl", [new(PerlContractOption, "<file-or-line>")], _ => null, ImportPerl),
@@ -217,7 +228,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("vbscript", [new(VBScriptContractOption, "<file-or-line>")], _ => null, ImportVBScript),
     new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
-    new("kotlin", [], _ => null, ImportKotlin)
+    new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
+    new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -235,7 +247,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     VBScript(Implementations),
     VisualBasic(Implementations),
     Go(GoCapabilities.Standard, Implementations),
-    Kotlin(Implementations)
+    Kotlin(Implementations),
+    PowerBasic(Implementations)
   ];
 
   /// <summary>
@@ -266,7 +279,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       return new Option<bool>(option.Name) { Description = description };
 
     var helpName = option.Value[1..option.Value.IndexOf('>')];
-    return option.Name is DisableOpt or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption
+    return option.Name is DisableOpt or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption or KotlinWithOption
       ? new Option<string[]>(option.Name) { Description = description, HelpName = helpName }
       : new Option<string>(option.Name) { Description = description, HelpName = helpName, Required = _required.Contains(option.Name) };
   }
@@ -286,7 +299,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="capabilities">The table the JavaScript backend chooses its constructs from.</param>
   /// <returns>The process exit code.</returns>
   public static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, JavaScriptCapabilities capabilities)
-    => Run(arguments, output, error, [JavaScript(capabilities, Implementations), CSharp(CSharpCapabilities.Default, Implementations), Python(PythonCapabilities.Standard, Implementations), Rust(RustCapabilities.Default, Implementations), Perl(Implementations), Batch(Implementations), Msil(Implementations), Jvm(Implementations), Cpp(Implementations), VBScript(Implementations), Go(GoCapabilities.Standard, Implementations), VisualBasic(Implementations), Kotlin(Implementations)]);
+    => Run(arguments, output, error, [JavaScript(capabilities, Implementations), CSharp(CSharpCapabilities.Default, Implementations), Python(PythonCapabilities.Standard, Implementations), Rust(RustCapabilities.Default, Implementations), Perl(Implementations), Batch(Implementations), Msil(Implementations), Jvm(Implementations), Cpp(Implementations), VBScript(Implementations), Go(GoCapabilities.Standard, Implementations), VisualBasic(Implementations), Kotlin(Implementations), PowerBasic(Implementations)]);
 
   /// <summary>Runs the command with portable floating-point implementations of the caller's in place of the precomputed ones.</summary>
   /// <param name="arguments">The arguments after the word <c>translate</c>.</param>
@@ -298,7 +311,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// </param>
   /// <returns>The process exit code.</returns>
   public static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, Func<IrModule> implementations)
-    => Run(arguments, output, error, [JavaScript(JavaScriptCapabilities.Standard, implementations), CSharp(CSharpCapabilities.Default, implementations), Python(PythonCapabilities.Standard, implementations), Rust(RustCapabilities.Default, implementations), Perl(implementations), Batch(implementations), Msil(implementations), Jvm(implementations), Cpp(implementations), VBScript(implementations), Go(GoCapabilities.Standard, implementations), VisualBasic(implementations), Kotlin(implementations)]);
+    => Run(arguments, output, error, [JavaScript(JavaScriptCapabilities.Standard, implementations), CSharp(CSharpCapabilities.Default, implementations), Python(PythonCapabilities.Standard, implementations), Rust(RustCapabilities.Default, implementations), Perl(implementations), Batch(implementations), Msil(implementations), Jvm(implementations), Cpp(implementations), VBScript(implementations), Go(GoCapabilities.Standard, implementations), VisualBasic(implementations), Kotlin(implementations), PowerBasic(implementations)]);
 
   /// <summary>Runs <c>polypiler translate</c> with the arguments, the command made with the given backends.</summary>
   private static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, Backend[] backends) {
@@ -319,7 +332,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       if (parse.GetResult(option) is { Implicit: false })
         options[option.Name] = option switch {
           Option<bool> => "",
-          Option<string[]> list => string.Join(option.Name is PerlContractOption or VBScriptContractOption ? '\n' : ',', parse.GetValue(list)!),
+          Option<string[]> list => string.Join(option.Name is PerlContractOption or VBScriptContractOption or KotlinWithOption ? '\n' : ',', parse.GetValue(list)!),
           _ => parse.GetValue((Option<string>)option)!
         };
 
@@ -416,7 +429,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   internal static PassRegistry Registry { get; } = PassRegistry.Core.With([
     .. CSharpTargetPasses.Pipeline.Entries, .. JavaScriptTargetPasses.Pipeline.Entries, .. PythonTargetPasses.Pipeline.Entries,
     .. RustTargetPasses.Pipeline.Entries, .. KotlinTargetPasses.Pipeline.Entries, .. GoTargetPasses.Pipeline.Entries,
-    .. VisualBasicTargetPasses.Pipeline.Entries
+    .. VisualBasicTargetPasses.Pipeline.Entries, .. PowerBasicTargetPasses.Pipeline.Entries, PythonEmitter.IntegralFloats
   ]);
 
   /// <summary>What is wrong with the pipeline options: an unknown level, or an optimization number the pipeline does not have; the foundation refuses an empty item.</summary>
@@ -596,7 +609,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     var rungs = FallbackRungs.Of(module, record?.Recovered ?? false);
 
     // A statement inside an expression that the target has no form for stays a block value (#1994).
-    var unwritten = IrBlockValues.Refusals(module, backend.Name);
+    var unwritten = IrBlockValues.Refusals(module, backend.Name, backend.BlockValueForms);
     if (unwritten.Count > 0) {
       foreach (var refusal in unwritten)
         context.Report(refusal);
@@ -707,7 +720,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// code is known to do differently from the original is written as a note; it is no error.
   /// </summary>
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportJavaScript(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
-    var imported = JavaScriptFrontend.Import(file, source, options.TryGetValue(Export, out var names) ? Names(names) : null, Required);
+    var imported = JavaScriptFrontend.Import(file, source, options.TryGetValue(Export, out var names) ? Names(names) : null, Required, options.ContainsKey(JsDocContracts));
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 
@@ -839,7 +852,15 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <summary>Imports Kotlin, parsed by the frontend's own parser; a syntax error is an invalid source, anything else outside the subset an unsupported construct.</summary>
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportKotlin(
     string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
-    var imported = KotlinFrontend.Import(file, source);
+    var sources = new List<KotlinSource> { new(file, source) };
+    foreach (var other in options.GetValueOrDefault(KotlinWithOption, "").Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
+      if (!CliPaths.RequireInput(other, context))
+        return (null, (int)ExitCode.EnvironmentError, []);
+
+      sources.Add(new(other, File.ReadAllText(context.Resolve(other))));
+    }
+
+    var imported = KotlinFrontend.Import(sources);
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 
@@ -880,6 +901,33 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
     return (imported.Module, failure, []);
+  }
+
+  /// <summary>Imports a PowerBASIC 3.5 program; a <c>$INCLUDE</c> names a file beside it, as PowerBASIC finds it in the current directory.</summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportPowerBasic(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var directory = Path.GetDirectoryName(context.Resolve(file)) ?? ".";
+    var dialect = options.GetValueOrDefault(PbDialectOption, PowerBasicFrontend.Dialects[0]);
+    var imported = PowerBasicFrontend.Import(file, source, new PowerBasicImportOptions { Include = name => IncludeOf(directory, name), Dialect = dialect });
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static string? PbDialectMisuse(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(PbDialectOption, out var dialect) && !PowerBasicFrontend.Dialects.Contains(dialect)
+      ? $"unknown PowerBASIC dialect '{dialect}'; expected {string.Join(", ", PowerBasicFrontend.Dialects)}" : null;
+
+  /// <summary>The text of a file a <c>$INCLUDE</c> names, beside the program, in any letter case as DOS finds it; <see langword="null"/> when there is none.</summary>
+  private static string? IncludeOf(string directory, string name) {
+    var path = Path.Combine(directory, name.Replace('\\', Path.DirectorySeparatorChar));
+    if (File.Exists(path))
+      return File.ReadAllText(path);
+    var folder = Path.GetDirectoryName(path)!;
+    var match = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).FirstOrDefault(candidate => string.Equals(Path.GetFileName(candidate), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) : null;
+    return match is null ? null : File.ReadAllText(match);
   }
 
   /// <summary>Imports a classic Visual Basic (VB6 / VBA) standard module, or a Visual Basic .NET source file, which a <c>.vb</c> file is.</summary>
@@ -1187,6 +1235,23 @@ public sealed partial class TranslateCommand : ICliCommand {
     VisualBasicProfile.Names,
     options => VisualBasicEmitter.RuntimeOf(VisualBasicProfileOf(options).Profile!));
 
+  /// <summary>The PowerBASIC backend; <c>--profile</c> selects <c>powerbasic/pb35</c>, PowerBASIC 3.5 for DOS, or the experimental <c>powerbasic/pb36</c>.</summary>
+  private static Backend PowerBasic(Func<IrModule> implementations) => new("powerbasic",
+    PowerBasicEmitter.Runtime,
+    options => PowerBasicProfileOf(options).Profile!.Name,
+    RuleTarget.Neutral,
+    [new(Profile, Choice(PowerBasicProfile.Names))],
+    options => PowerBasicProfileOf(options).Error,
+    (module, options) => PowerBasicEmitter.Legalize(module, implementations, PowerBasicProfileOf(options).Profile!),
+    (module, options) => PowerBasicEmitter.Check(module, PowerBasicProfileOf(options).Profile!),
+    (module, options, passes, _) => PowerBasicEmitter.Emit(module, PowerBasicProfileOf(options).Profile!, passes),
+    PowerBasicProfile.Names);
+
+  private static (PowerBasicProfile? Profile, string? Error) PowerBasicProfileOf(IReadOnlyDictionary<string, string> options) {
+    PowerBasicProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
+    return (profile, error);
+  }
+
   private static (VisualBasicProfile? Profile, string? Error) VisualBasicProfileOf(IReadOnlyDictionary<string, string> options) {
     VisualBasicProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
     if (profile is null || !options.ContainsKey(VbIntegerChecksOption))
@@ -1247,10 +1312,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     RuleTarget.Neutral,
     [new(Profile, Choice(PythonProfile.Names)), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? PythonProfileOf(options).Error,
-    (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities),
+    (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true };
+    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms };
 
   /// <summary>The Kotlin backend; <c>--profile</c> names the language version and, after <c>-jvm</c>, the JVM target (<c>kotlin2.4-jvm17</c>).</summary>
   private static Backend Kotlin(Func<IrModule> implementations) => new("kotlin",
@@ -1375,7 +1440,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     List<string> command = ["translate", input, From, options[From], To, options[To], Output, "."];
     // The report of the static typing is no part of the output, and its path no path of it.
     foreach (var (name, value) in options.Where(option => !_required.Contains(option.Key) && option.Key is not (TypeReportOption or RemarksOption)))
-      command.AddRange(name is ExplainOpt or ExplainTypes or TypedArrays or AllowUnsafe ? [name] : [name, value]);
+      command.AddRange(name is ExplainOpt or ExplainTypes or JsDocContracts or TypedArrays or AllowUnsafe ? [name] : [name, value]);
 
     command.AddRange(context.ContributedArguments);
     var mode = FloatModeOf(options);
@@ -1494,6 +1559,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }
+
+    /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
+    public IrBlockValueForms BlockValueForms { get; init; }
 
   }
 

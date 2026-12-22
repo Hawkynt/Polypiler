@@ -24,7 +24,8 @@ Feature: Rust backend: helpers that return their traps under the result trap pol
       | Parse | 1         | trap InvalidFormat    |
       | Parse | 2         | trap IntegerOverflow  |
 
+  # A closure that is only called where it is made is lifted to a function of the module (#2550); one handed on stays a closure.
   Scenario: A trap of a helper inside a closure stays refused
-    Given the C# source "public static int F(int i) { var l = new System.Collections.Generic.List<int> { 1 }; System.Func<int, int> g = x => l[x]; return g(i); }"
+    Given the C# source "public static int A(System.Func<int, int> f, int i) => f(i); public static int F(int i) { var l = new System.Collections.Generic.List<int> { 1 }; System.Func<int, int> g = x => l[x]; return A(g, i); }"
     When it is translated to Rust under the trap policy result
     Then it is refused with PLY1552 naming "a trap inside a closure"

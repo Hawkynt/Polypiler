@@ -109,15 +109,16 @@ public sealed class PbEmitterCharacterizationTests {
   #region the characterization file
 
   [Test]
-  public void Repository_RecordsTheFourListedFixturesTheBoundariesAndTheKnownFailures() {
+  public void Repository_RecordsTheFourListedFixturesTheBoundariesAndTheFixedFailures() {
     var characterization = Characterization.Repository;
     Assert.Multiple(() => {
-      Assert.That(characterization.Pin, Is.EqualTo("0d73acbea185a2597357d53f7ce9acb44758ba76"));
+      Assert.That(characterization.Pin, Is.EqualTo("8e2e306416a9cc53b55e049126cdb5bb4563e66e"));
       Assert.That(characterization.Llvm, Is.EqualTo("23.1.3"));
       Assert.That(characterization.Fixtures.Select(entry => entry.Name),
         Is.EqualTo(new[] { "MINI.BAS", "ARITH.BAS", "CTRL.BAS", "ARRAY.BAS", "NARROW.BAS", "DIFF36.BAS", "EMPTY.BAS", "GOTODW.BAS" }));
       Assert.That(characterization.Fixtures.Count(entry => entry.Outcome == Characterization.Declined), Is.EqualTo(1));
-      Assert.That(characterization.Fixtures.Count(entry => entry.LlvmAs == Characterization.Fail), Is.EqualTo(2));
+      // NARROW.BAS and DIFF36.BAS failed at the former pin for F2 and F1, which PB-Compiler has fixed.
+      Assert.That(characterization.Fixtures.Count(entry => entry.LlvmAs == Characterization.Fail), Is.Zero);
     });
   }
 
@@ -136,7 +137,8 @@ public sealed class PbEmitterCharacterizationTests {
   [Test]
   public void Repository_EveryRecordedFailureIsAFindingOfTheAudit() {
     var findings = PbEmitterAudit.Repository.Table(6).Select(row => row.Cells[0]).ToHashSet();
-    Assert.That(Entries().Where(entry => entry.Finding != null).Select(entry => entry.Finding), Is.Not.Empty.And.SubsetOf(findings));
+    Assert.That(findings, Is.Not.Empty);
+    Assert.That(Entries().Where(entry => entry.Finding != null).Select(entry => entry.Finding), Is.SubsetOf(findings));
   }
 
   private const string Header = "schema: 1\npin: p\nllvm: l\nfixtures:\n";
@@ -184,7 +186,7 @@ public sealed class PbEmitterCharacterizationTests {
 
   [Test]
   public void Audit_EveryCitationOfTheEmitterLiesWithinItsLines()
-    => Assert.That(PbEmitterAudit.Repository.CitationsOutside("LlvmEmitter.cs", 330), Is.Empty);
+    => Assert.That(PbEmitterAudit.Repository.CitationsOutside("LlvmEmitter.cs", 451), Is.Empty);
 
   [Test]
   public void RowsWithoutCitation_NamesTheRow() {
@@ -300,10 +302,10 @@ public sealed class PbEmitterCharacterizationTests {
     var source = PbCorpus.ReadPinned(PbEmitterSource.Repository, PbEmitterSource.EmitterPath);
     var audit = PbEmitterAudit.Repository;
     Assert.Multiple(() => {
-      Assert.That(source.Split('\n'), Has.Length.EqualTo(331), "the pinned emitter has 330 lines and a final line break");
-      Assert.That(PbEmitterSource.InstructionArms(source), Has.Count.EqualTo(16).And.All.Matches<string>(arm => audit.Covers(1, arm)));
-      Assert.That(PbEmitterSource.RefCases(source), Has.Count.EqualTo(7).And.All.Matches<string>(value => audit.Covers(1, value)));
-      Assert.That(PbEmitterSource.TypeKinds(source), Has.Count.EqualTo(4).And.All.Matches<string>(kind => audit.Covers(3, kind)));
+      Assert.That(source.Split('\n'), Has.Length.EqualTo(452), "the pinned emitter has 451 lines and a final line break");
+      Assert.That(PbEmitterSource.InstructionArms(source), Has.Count.EqualTo(17).And.All.Matches<string>(arm => audit.Covers(1, arm)));
+      Assert.That(PbEmitterSource.RefCases(source), Has.Count.EqualTo(8).And.All.Matches<string>(value => audit.Covers(1, value)));
+      Assert.That(PbEmitterSource.TypeKinds(source), Has.Count.EqualTo(5).And.All.Matches<string>(kind => audit.Covers(3, kind)));
     });
   }
 

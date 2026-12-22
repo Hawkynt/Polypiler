@@ -94,12 +94,25 @@ the elements of an Array, a list or a typed array `String.fromCharCode.apply(nul
 `undefined` as the receiver) and `String.fromCharCode(...a)` (#1400): each element through
 `ToUint16` into a `u16[]` by a function of the module per type of the codes, then `StrFromCodeUnits`;
 `codePointAt` (which traps outside); `for (const ch of s)` over the code points; a `switch` on a
-string, the first of two equal labels winning. An operand that the translation reads twice has to
-be free of effects.
+string, the first of two equal labels winning; `toUpperCase` and `toLowerCase` (#2470) as Unicode's
+default full case mapping (ECMA-262 §22.1.3.28, §22.1.3.30) from the tables of the Unicode Character
+Database 16.0.0 - a mapping may grow the string (`"ß".toUpperCase()` is `"SS"`), a capital sigma lowers
+to `ς` after a cased letter with none following, case-ignorable marks skipped, and a lone surrogate stays
+as it is. The mapping is a set of functions of the module over two sorted tables, the same
+`IrCaseMapping` builds for Python's `str.lower` and `upper`; no target's own case mapping is used,
+because its Unicode version and its special casings differ. `replace` and `replaceAll` with a regular-expression
+literal every match of which is one code unit of a class or a maximal run of them - a class or a
+character, alone, in a group, with `{1}`, a lazy `+?` or a greedy `+` (#2473), the flag `i` included -
+and a constant replacement whose only pattern is `$$`: a function of the module per pattern walks the
+code units and replaces every match with `g` and the first without, so no backend needs a
+regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. An operand that the translation reads twice - the
+receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
+evaluated once into a local where it has an effect, the receiver first where an argument has one, so
+every effect happens once and in JavaScript's order (#2477).
 
-Refused, each by name (`PLY1102`): `localeCompare` and the locale methods, `toUpperCase`,
-`toLowerCase`, `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
-literal ([below](#regular-expressions)), the patterns
+Refused, each by name (`PLY1102`): `localeCompare` and the locale methods (`toLocaleUpperCase`,
+`toLocaleLowerCase`), `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
+literal and the replace of one class ([below](#regular-expressions)), the patterns
 `` $` ``, `$'` and `$n` and a replacement that is no constant, `replaceAll` with a needle that may be
 empty (JavaScript inserts between every two code units), `String.fromCodePoint`, `new String`, and
 a number given to a method that takes a string. A number joined to text is a [conversion between

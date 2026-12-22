@@ -25,8 +25,8 @@ internal sealed partial class Lowering {
 
     var receiver = new IrLocal("this", IrType.Object(owner.Ir));
     this._receiver = receiver;
-    var prologue = candidate.Member != MemberKind.Constructor ? [] : owner.Fields.Where(field => field.Initializer is not null)
-      .Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Ir!, this.Value(field.Initializer!, field.Ir!.Type))).ToList();
+    var prologue = candidate.Member != MemberKind.Constructor ? [] : owner.Fields.Where(field => field.Start is not null)
+      .Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Ir!, this.Value(field.Start!, field.Ir!.Type))).ToList();
     return (receiver, prologue);
   }
 
@@ -90,6 +90,9 @@ internal sealed partial class Lowering {
         return Read(field);
       case MemberExpression { Computed: false, Object: MemberExpression inner } member when Binder.KeyOf(member) is "call" or "apply" or "bind" && types.Of(inner.Object).Class is not null:
         throw this.Unsupported(member, "call, apply or bind of a method");
+      case MemberExpression member when types.Names.StaticGetter(member) is { Class: { } holder } read:
+        // Class.key of a static getter calls it as a static method (#2494).
+        return new IrMethodCall(types.ModelOf(read).ReturnType, holder.Methods[read], null, []);
       case MemberExpression member when types.Of(member.Object).Class is { } owner:
         return this.Property(member, owner);
       case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } method:
@@ -99,10 +102,13 @@ internal sealed partial class Lowering {
         if (Binder.KeyOf(callee) is { } held && owner.Field(held) is not null)
           return this.Invocation(call);
 
-        if (Binder.KeyOf(callee) is not { } key || owner.Member(MemberKind.Method, key) is not { } invoked)
+        if (Binder.KeyOf(callee) is not { } key || types.MethodOf(owner, key) is not { } invoked)
           throw this.Unsupported(callee, $"the method {types.Text(callee.Property)} of {owner.Name}, which it does not have");
 
-        var target = this.Expression(callee.Object);
+        // A method a class below declares is called of the object as one of that class (#2619).
+        var below = owner.Member(MemberKind.Method, key) is null ? types.DeclaringMethod(owner, key) : null;
+        this.Hidden(call, callee, below ?? owner, invoked);
+        var target = below is null ? this.Expression(callee.Object) : new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object));
         var reached = ClassModel.MethodOf(invoked);
         return this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, this.Arguments(call, call.Arguments, invoked)) { Kind = Dispatch(reached) }, call);
       case MemberExpression { Object: MemberExpression { Property: Identifier { Name: "prototype" } } } member:
@@ -113,6 +119,40 @@ internal sealed partial class Lowering {
         return null;
     }
   }
+
+  /// <summary>
+  /// Refuses a call of a method through a class whose objects may be of a class below it that hides the method
+  /// with another number of parameters (#2371): JavaScript calls the hiding method with the arguments the call
+  /// passes, the translation the method the call names. A call through <c>this</c> in a method that every such
+  /// class replaces, and that none of them calls through <c>super</c>, never runs on their objects; it stays.
+  /// </summary>
+  private void Hidden(CallExpression call, MemberExpression callee, ClassModel owner, Candidate invoked) {
+    foreach (var hider in this.Hiders) {
+      var below = hider.Class!;
+      if (below == owner || !below.Lineage.Contains(owner) || hider.Key != invoked.Key || hider.Member != invoked.Member)
+        continue;
+
+      if (callee.Object is ThisExpression && this._model.Candidate is { Class: { } running, IsStatic: false, Member: not MemberKind.Constructor } method
+          && running == owner && Replaced(below, running, method))
+        continue;
+
+      throw this.Unsupported(call, $"a call of {invoked.Key} through {owner.Name}, whose objects may be {below.Name}, which takes {hider.Function.Params.Count} parameters for its {invoked.Function.Params.Count}");
+    }
+  }
+
+  /// <summary>
+  /// Whether the objects of a class never run a method of a base class: a class between them, or the class itself,
+  /// declares the method again, and none of them calls it through <c>super</c>.
+  /// </summary>
+  private static bool Replaced(ClassModel below, ClassModel declaring, Candidate method) {
+    var between = below.Lineage.TakeWhile(type => type != declaring).ToList();
+    return between.Any(type => type.OwnMember(method.Member, method.Key) is not null)
+      && !between.SelectMany(type => type.Members).Any(member => CallsSuper((Node)member.Function, method.Key));
+  }
+
+  /// <summary>Whether a function reads <c>super.key</c> anywhere in its body.</summary>
+  private static bool CallsSuper(Node node, string key)
+    => node is MemberExpression { Object: Super } reference && Binder.KeyOf(reference) == key || node.ChildNodes.Any(child => CallsSuper(child, key));
 
   /// <summary>
   /// A <c>new C(…)</c> that the keys of an object are copied into (#1388): an object of the class made
@@ -146,26 +186,30 @@ internal sealed partial class Lowering {
     if (callee is not null && types.ModelOf(callee).Problem is not null)
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
-    // A parameter left out that has a default takes it (#1365).
-    if (arguments.Count > parameters.Count || parameters.Skip(arguments.Count).Any(parameter => parameter.Default is null))
+    // A parameter left out takes its default or is undefined (#1365, #2495); an argument past the parameters is dropped.
+    if (callee is null ? arguments.Count > 0 : Extra(arguments, parameters.Count))
       throw this.Unsupported(call, $"a call with {arguments.Count} arguments for {parameters.Count} parameters");
 
-    return [.. arguments.Select((argument, index) => this.Argument(argument, parameters[index])),
-      .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), arguments.Count)];
+    return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(argument, parameters[index])),
+      .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
   }
 
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>
-  private IrExpr Property(MemberExpression member, ClassModel owner) {
+  private IrExpr Property(MemberExpression member, ClassModel owner, IrExpr? held = null) {
     var key = Binder.KeyOf(member) ?? throw this.Unsupported(member, "a computed member name");
     // A field derived classes declare accessors over is read through the getter of the object's class (#1402).
     if (owner.Field(key) is { Getter: { } virtualGetter } read)
-      return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, this.Expression(member.Object), []) { Kind = IrMethodCallKind.Virtual }, member);
+      return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
 
     if (owner.Field(key) is { } field)
-      return Read(new IrFieldLoad(this.Expression(member.Object), field.Ir!));
+      return Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
 
     if (owner.Member(MemberKind.Getter, key) is { } getter)
-      return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), this.Expression(member.Object), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
+      return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
+
+    // A property a class below declares is read of the object as one of that class (#2437).
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
+      return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
 
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
       ? "a method taken from its object"
@@ -231,6 +275,9 @@ internal sealed partial class Lowering {
   /// selects that very method.
   /// </summary>
   private IrExpr Inherited(BaseReference reference, Node node) {
+    if (reference.Receiver is { } receiver)
+      return this.Explicit(reference, receiver, node);
+
     var self = new IrLocalRef(this._receiver ?? throw this.Unsupported(node, "super outside a method"));
     if (reference.IsConstructor) {
       if (this._model.Candidate.Member != MemberKind.Constructor)
@@ -247,6 +294,27 @@ internal sealed partial class Lowering {
     return new IrMethodCall(types.ModelOf(method).ReturnType, called, self, this.Arguments(node, reference.Arguments, method)) {
       Kind = called.IsVirtual ? IrMethodCallKind.Base : IrMethodCallKind.Direct
     };
+  }
+
+  /// <summary>
+  /// <c>C.prototype.m.call(o, …)</c> (#2616): the method of C itself, not an override, runs on an object of C or of a class below it.
+  /// That is the call of the method of the object where every class the object may be of has C's method - the object is made there
+  /// by <c>new C(…)</c>, or no class below its own replaces the method - and is refused elsewhere, as is an object of another class.
+  /// </summary>
+  private IrMethodCall Explicit(BaseReference reference, Expression receiver, Node node) {
+    if (reference.Member is not { } method)
+      throw this.Unsupported(node, $"the method {reference.Key} of {reference.Owner.Name}, which it does not have");
+
+    if (types.Of(receiver).Class is not { } held || !held.Lineage.Contains(reference.Owner))
+      throw this.Unsupported(receiver, $"{types.Text(receiver)}, which is no object of {reference.Owner.Name}, as the object of a method of its prototype");
+
+    var made = receiver is NewExpression creation && types.Names.ClassNamed(creation.Callee) == held;
+    if (!(made ? held.Member(MemberKind.Method, reference.Key) == method
+        : types.Names.Classes.Values.Where(type => type.Lineage.Contains(held)).All(type => type.Member(MemberKind.Method, reference.Key) == method)))
+      throw this.Unsupported(node, $"the method {reference.Key} of {reference.Owner.Name} on an object whose class may replace it");
+
+    var called = ClassModel.MethodOf(method);
+    return this.Site(new IrMethodCall(types.ModelOf(method).ReturnType, called, this.Expression(receiver), this.Arguments(node, reference.Arguments, method)) { Kind = Dispatch(called) }, node);
   }
 
   /// <summary><c>++</c> and <c>--</c> of a static field or of a field of an object, as statements, in doubles; says whether it was one.</summary>
@@ -269,7 +337,15 @@ internal sealed partial class Lowering {
 
     var target = this.Once(this.Expression(member.Object), into);
     var current = new IrFieldLoad(target, field.Ir!);
-    into.Add(new IrFieldStore(target, field.Ir!, field.Ir!.Type == IrType.F64 ? new IrBinary(op, current, one) : throw this.Unsupported(step, $"{(step.Operator == Operator.Increment ? "++" : "--")} of the field {key} of the type {field.Ir.Type}")));
+    var type = field.Ir!.Type;
+    // A field that may still be undefined or null steps the number ToNumber makes of it, NaN or 0, and holds a number after (#2658).
+    // A field of BigInts is stepped by 1n, as ++ of a BigInt adds 1n (#2678).
+    var stepped = type == IrType.F64 ? new IrBinary(op, current, one)
+      : type.IsBigInt ? new IrBinary(op, current, new IrBigConst(1))
+      : type is { IsOptional: true, Underlying: var underlying } && underlying == IrType.F64
+        ? this.To(new Typed(new IrBinary(op, this.Present(new Typed(current, field.Variable.Type), member).Expr, one), JsType.F64), type, step)
+        : throw this.Unsupported(step, $"{(step.Operator == Operator.Increment ? "++" : "--")} of the field {key} of the type {type}");
+    into.Add(new IrFieldStore(target, field.Ir!, stepped));
     return true;
   }
 
@@ -285,7 +361,7 @@ internal sealed partial class Lowering {
     var type = first is IrNull { Type.Kind: IrTypeKind.Void } ? second.Type : first.Type;
     IrExpr Typed(IrExpr value) => value is IrNull { Type.Kind: IrTypeKind.Void } ? new IrNull(type) : value;
     var same = new IrReferenceEquals(Typed(first), Typed(second));
-    return op == Operator.StrictEquality ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
+    return op is Operator.StrictEquality or Operator.Equality ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
   }
 
 }

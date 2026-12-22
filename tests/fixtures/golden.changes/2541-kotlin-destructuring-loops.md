@@ -1,0 +1,2 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_DestructuringLoops.kt.tree.golden: the tree of the new fixture DestructuringLoops.kt (#2541) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
+- tests/fixtures/kotlin/golden/probes.golden: the probe `for ((a, b) in x)` now parses to a KFor with the names a and b instead of the refusal, and two new probes, a destructured lambda parameter beside a plain one and a loop over withIndex() (#2541) (source: the same parser, run on each probe)

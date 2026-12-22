@@ -17,7 +17,7 @@ The work order's pinned upstream context is:
   by the temporal pixel-difference calculation and spells its magnitude with
   the sign-mask idiom. Pixel operands are in 0..255. This is a derived scalar
   fixture, not a Kotlin import or execution of the deinterlacer.
-- [PB-Compiler O0077](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations/O0077-negation-idioms.md),
+- [PB-Compiler O0077](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations/O0077-negation-idioms.md),
   LGPL-3.0-or-later. Its `0 - x` forward negation is the compare-select spelling
   in `CompareSelect`. It supplies context for the reverse recognition, not
   expected outputs from Polypiler.

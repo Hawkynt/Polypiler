@@ -21,7 +21,7 @@ The work order's pinned upstream context is:
 - [Cipher OpCodes.js](https://github.com/Hawkynt/Hawkynt.github.io/blob/b3a8a8e92cbca83475986391c3cac56f0b185d29/Cipher/OpCodes.js),
   LGPL-3.0-or-later: `GetBit` as `((value >>> bitIndex) & 1) !== 0` and
   `SetBit` as `value | (1 << bitIndex)` / `value & ~(1 << bitIndex)`.
-- [PB-Compiler tests/LOWLEVEL.BAS](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/tests/LOWLEVEL.BAS),
+- [PB-Compiler tests/LOWLEVEL.BAS](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/tests/LOWLEVEL.BAS),
   LGPL-3.0-or-later: `BIT(s, 2)`, the target-side spelling.
 
 They supply context, not expected outputs from Polypiler.

@@ -22,7 +22,7 @@ division, exhaustive evaluation at 16 bits and Z3 at 16 bits.
 
 The work order's pinned upstream context is:
 
-- [PB-Compiler O0056](https://github.com/Hawkynt/PB-Compiler/blob/0d73acbea185a2597357d53f7ce9acb44758ba76/docs/optimizations/O0056-reciprocal-division.md),
+- [PB-Compiler O0056](https://github.com/Hawkynt/PB-Compiler/blob/8e2e306416a9cc53b55e049126cdb5bb4563e66e/docs/optimizations/O0056-reciprocal-division.md),
   LGPL-3.0-or-later: the forward transformation whose output this rule recovers.
 - [Cipher OpCodes.js](https://github.com/Hawkynt/Hawkynt.github.io/blob/b3a8a8e92cbca83475986391c3cac56f0b185d29/Cipher/OpCodes.js),
   LGPL-3.0-or-later: `MulHi32`, the high-product helper such sequences are built on.

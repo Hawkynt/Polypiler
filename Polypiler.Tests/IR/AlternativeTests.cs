@@ -13,6 +13,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Kotlin;
 using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
@@ -331,6 +332,7 @@ public sealed class AlternativeTests {
     yield return new TestCaseData((Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default))).SetArgDisplayNames("Python");
     yield return new TestCaseData((Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module))).SetArgDisplayNames("VBScript");
     yield return new TestCaseData((Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VisualBasicEmitter.Check(module, VisualBasicProfile.Default))).SetArgDisplayNames("VisualBasic");
+    yield return new TestCaseData((Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PowerBasicEmitter.Check(module, PowerBasicProfile.Default))).SetArgDisplayNames("PowerBasic");
     yield return new TestCaseData((Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JavaScriptEmitter.Check(module, JavaScriptProfile.Default))).SetArgDisplayNames("JavaScript");
     yield return new TestCaseData((Func<IrModule, IReadOnlyList<Diagnostic>>)(module => BatchEmitter.Check(module))).SetArgDisplayNames("Batch");
     yield return new TestCaseData((Func<IrModule, IReadOnlyList<Diagnostic>>)(module => DosBatchEmitter.Check(module))).SetArgDisplayNames("DosBatch");

@@ -128,6 +128,15 @@ public sealed class PerlProfileAndNamingTests {
   }
 
   [Test]
+  public void Local_AnotherObjectOfANamedVariable_TakesItsName() {
+    var x = L("x", IrType.I32);
+    var copy = L("x", IrType.I32);
+    var perl = Emit(new IrModule("M", [Function("Same", IrType.I32, [x], new IrReturn(R(copy)))]));
+    Assert.That(perl, Does.Contain("return $x_;"));
+    Assert.That(perl, Does.Not.Contain("$x_2"));
+  }
+
+  [Test]
   public void FileName_AndFunctionNames_WorkAndDetectCollisions() {
     var mod = new IrModule("Hawkynt.Checksums.Adler32", [
       Function("Compute", IrType.I32, [L("x", IrType.I32)], new IrReturn(R(L("x", IrType.I32)))),
@@ -146,6 +155,14 @@ public sealed class PerlProfileAndNamingTests {
     var problems = Problems(colliding);
     Assert.That(problems, Has.Some.Contains("PLY1774"));
     Assert.That(() => Emit(colliding), Throws.ArgumentException);
+
+    // Two exports apart only in case: the later one keeps its own name, which Perl tells apart.
+    var cased = PerlEmitter.FunctionNames(new IrModule("M", [
+      Function("fFunc", IrType.I32, [], new IrReturn(I(1))),
+      Function("FFunc", IrType.I32, [], new IrReturn(I(2)))
+    ]));
+    Assert.That(cased["fFunc"], Is.EqualTo("f_func"));
+    Assert.That(cased["FFunc"], Is.EqualTo("FFunc"));
 
     var emptyName = new IrModule("M", [
       Function("$$$", IrType.I32, [], new IrReturn(I(1)))

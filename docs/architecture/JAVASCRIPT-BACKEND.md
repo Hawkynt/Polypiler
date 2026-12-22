@@ -98,6 +98,12 @@ covers what `Atomics.wait` leaves of the length, so a sleep lasts at least as lo
 | ES2017 | `Date`, nanoseconds as halves | `performance.now()` or `Date.now()`, as halves | `Atomics.wait` where allowed, else busy wait |
 | ES2020, ES2022 | `Date`, nanoseconds as `BigInt` | `process.hrtime.bigint()`, `performance.now()` or `Date.now()` | `Atomics.wait` where allowed, else busy wait |
 
+The random number (#2574), the host operation `HostRandom`, an `f64` in [0, 1), is `Math.random()` on
+every host and level. The frontend lowers `Math.random()` to it, `performance.now()` to the monotonic
+clock divided by 10^6 (milliseconds with a fraction) and `Date.now()` to the wall clock in whole
+milliseconds. C# draws from one `System.Random` shared under a monitor; a backend without host
+operations refuses the draw by its diagnostic.
+
 The files (#1760) are node's synchronous `fs`, which `process.getBuiltinModule("fs")` gives an ES
 module and a script alike: `$fileOpen` returns an object of the descriptor, the mode and what is left to
 read; `$fileRead` decodes a text file at its first read (`TextDecoder` with `fatal` for UTF-8, a

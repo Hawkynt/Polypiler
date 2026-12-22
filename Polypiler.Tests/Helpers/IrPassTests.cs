@@ -609,6 +609,27 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>
+  /// A variable the body declares and an expression binds for its later reads, as call merging binds a call it reads twice, is a
+  /// new variable in every copy, in its declaration and in the bind alike (#2518).
+  /// </summary>
+  [Test]
+  public void Unrolling_GivesEveryCopyItsOwnBoundValue() {
+    var i = new IrLocal("i", IrType.I32);
+    var b = new IrLocal("$b", IrType.I32);
+    var read = Op(IrBinaryOp.Add, new IrBind(b, Op(IrBinaryOp.Multiply, new IrLocalRef(i), X)), new IrLocalRef(b));
+    var module = Module(Block(new IrDeclare(i, Int(0)),
+      new IrWhile(Op(IrBinaryOp.Less, new IrLocalRef(i), Int(3)), Block(new IrDeclare(b, Int(0)), new IrAssign(_x, Op(IrBinaryOp.Add, X, read)), Up)), new IrReturn(X)),
+      Block(new IrReturn(P)), [i, b]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var (result, _) = Run(new O0023Unrolling(), module);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrBlock>().Count(), Is.EqualTo(3));
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    var bound = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrBind>().Select(bind => bind.Local).ToList();
+    Assert.That(bound.Distinct().Count(), Is.EqualTo(3));
+    SameOutcomes(module, result, [0, 1, -1, 7]);
+  }
+
   [Test]
   public void Unrolling_KeepsALoopThatBreaksOrHasNoConstantBound() {
     var breaks = Counted(0, IrBinaryOp.Less, 3, Up, breaks: true);

@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "cc26706331752c97ed317f3ebb53ec3c6bd0173dd75734b0d471c14c6ce5b968",
+      "sha256": "7276f81a34540047b3a5ae36077eff9a3bb608bfdbbac516046d97bc6f0766ef",
       "role": "source"
     }
   ],
@@ -524,15 +524,7 @@
       "fallbackRung": "native"
     },
     {
-      "name": "PyListOf3_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
       "name": "PyListGet_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf2_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -565,6 +557,7 @@
     }
   ],
   "intrinsics": [
+    "INTRINSICS.ArrayOf",
     "INTRINSICS.FloatBits",
     "INTRINSICS.FormatEcma",
     "INTRINSICS.StrConcat",
@@ -1397,7 +1390,7 @@ export function catches(a, b) {
 // handlers(n: bigint): bigint
 export function handlers(n) {
   try {
-    return PyListGet_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n), $bigfit(n, -9223372036854775808n, 9223372036854775807n)) * PyFloorDivideInt(10n, n - 1n);
+    return PyListGet_list_bigint(Array.prototype.slice.call([1n, 2n, 3n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n)) * PyFloorDivideInt(10n, n - 1n);
   } catch ($e) {
     if ($e instanceof IndexOutOfRangeError) {
       return -1n;
@@ -1414,7 +1407,7 @@ export function handlers(n) {
 // lookup(n: bigint): bigint
 export function lookup(n) {
   try {
-    return PyListGet_list_bigint(PyListOf2_list_bigint(1n, 2n), $bigfit(n, -9223372036854775808n, 9223372036854775807n));
+    return PyListGet_list_bigint(Array.prototype.slice.call([1n, 2n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n));
   } catch ($e) {
     if ($e instanceof LookupError) {
       return -2n;
@@ -1809,15 +1802,6 @@ function PyFloorDivideInt(a, b) {
   return $udiv64(a, b);
 }
 
-// PyListOf3_list_bigint(v0: bigint, v1: bigint, v2: bigint): Array<bigint>
-function PyListOf3_list_bigint(v0, v1, v2) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  return list;
-}
-
 // PyListGet_list_bigint(list: Array<bigint>, index: bigint): bigint
 function PyListGet_list_bigint(list, index) {
   if (index < 0n) {
@@ -1827,14 +1811,6 @@ function PyListGet_list_bigint(list, index) {
     throw new IndexOutOfRangeError("list index out of range");
   }
   return $lget(list, Number(BigInt.asIntN(32, index)));
-}
-
-// PyListOf2_list_bigint(v0: bigint, v1: bigint): Array<bigint>
-function PyListOf2_list_bigint(v0, v1) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  return list;
 }
 
 // PyAbsInt(a: bigint): bigint
@@ -1959,9 +1935,9 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 265,
+    "places": 256,
     "levels": {
-      "exact": 181,
+      "exact": 172,
       "nominal": 74,
       "shape": 0,
       "optional": 10,
@@ -1969,7 +1945,7 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
       "variant": 0
     },
     "certainty": {
-      "proven": 265,
+      "proven": 256,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -3804,28 +3780,6 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
       "variants": []
     },
     {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -3839,28 +3793,6 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

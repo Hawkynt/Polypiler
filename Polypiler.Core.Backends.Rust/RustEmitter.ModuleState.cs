@@ -124,13 +124,18 @@ public static partial class RustEmitter {
       foreach (var global in module.Globals.Where(this.IsThreadLocal)) {
         this._construct = $"the global '{global.Name}'";
         var reader = this._readers[global.Name];
-        var copied = global.Type.IsCollection
+        // A list that may be null gives the copy of its elements in an Option: value.borrow().as_ref().map(|list| list.borrow().clone()).
+        var nullable = global.Type.IsCollection && this.IsNullableCollection(global.Type);
+        var copied = nullable
+          ? this.WithThreadLocal(global, value => new RsMethodCall(new RsMethodCall(new RsMethodCall(value, "borrow", []), "as_ref", []), "map",
+            [new RsClosure(false, [new RsParameter("list", "")], new RsMethodCall(new RsMethodCall(new RsPath("list"), "borrow", []), "clone", []))]))
+          : global.Type.IsCollection
           ? this.WithThreadLocal(global, value => new RsMethodCall(new RsMethodCall(new RsMethodCall(value, "borrow", []), "borrow", []), "clone", []))
           : this.ThreadLocalValue(global);
         var statements = new List<RsStatement>();
         if (module.Initializer is not null)
           statements.Add(new RsExpressionStatement(new RsCall(new RsPath(LoadFunction), [])));
-        yield return new RsFunction(reader, "pub", [], global.Type.IsCollection ? this.VectorType(global.Type) : global.Type.IsObject ? this.ObjectType(global.Type, true) : this.FunctionType(global.Type),
+        yield return new RsFunction(reader, "pub", [], nullable ? $"Option<{this.VectorType(global.Type)}>" : global.Type.IsCollection ? this.VectorType(global.Type) : global.Type.IsObject ? this.ObjectType(global.Type, true) : this.FunctionType(global.Type),
           new RsBlock(statements, copied)) { Docs = [$"The module state '{global.Name[(global.Name.LastIndexOf('.') + 1)..]}' as it is now."] };
       }
     }

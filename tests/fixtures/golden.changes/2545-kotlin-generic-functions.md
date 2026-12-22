@@ -1,0 +1,2 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_GenericFunctions.kt.tree.golden: the tree of the new fixture GenericFunctions.kt (#2545) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
+- tests/fixtures/kotlin/golden/probes.golden: the probe `fun <T> f() { }` now parses, to a KFunction with the type parameter T, instead of the refusal (#2545) (source: the same parser, run on each probe)

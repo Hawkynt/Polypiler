@@ -256,14 +256,17 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
-  class it writes), `new Error(m)`, `new Error(m, { cause })`, `e.message`, `e.cause`, and
-  `instanceof` a class of the file, `Error` (every exception), `RangeError` (the arithmetic family: in a
-  JavaScript source only a `BigInt` division by zero and an invalid array length raise it) and
-  `TypeError` (`NullReferenceException`: in a typed import only a member access on `null` raises it).
+  class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
+  of the same arguments, each the library exception its class stands for (#2499), `e.message`,
+  `e.cause`, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
+  arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
+  array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a
+  typed import only a member access on `null` raises it). An error made without a message has the
+  empty message, as in JavaScript, not the text of the library.
   A catch catches every exception into its binding and keeps the tests of its block as type tests;
   `throw e` of a binding that is never assigned is the rethrow. `return`, `break` and `continue`
-  leaving a `finally` block, `instanceof` another native error and `new` of a native error other
-  than `Error` are refused (`PLY1102`). A thrown value that is not an `Error` is accepted only where
+  leaving a `finally` block, `instanceof` another native error and `new` of one are refused
+  (`PLY1102`). A thrown value that is not an `Error` is accepted only where
   nothing observes it - a catch without a binding or with one it never reads - and is then the throw
   of an `Error`; where a catch reads it or it can leave the function it is refused with `PLY1107`
   ("a thrown value that is not an Error reaches {place}, which observes it"). A string that leaves
@@ -465,11 +468,34 @@ and `NegativeArraySizeException` `bounds`; `NullPointerException` `null`; `Illeg
 `RuntimeException`, `ArithmeticException`, `IllegalArgumentException`, `IllegalStateException`,
 `UnsupportedOperationException`, `IndexOutOfBoundsException`, `ArrayIndexOutOfBoundsException`,
 `NullPointerException`, `ClassCastException`, `NoSuchElementException` and `NumberFormatException` is
-the throw of the library class of the same meaning (`IllegalStateException` and
-`UnsupportedOperationException` are `InvalidOperationException`); `require` throws `ArgumentException`
-with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kotlin's own arithmetic
-needs no exception the IR's does not: the smallest value divided by -1 wraps, through a function of the
-module. `try`/`catch` is refused (#425).
+the throw of the library class of the same meaning (`IllegalStateException` is
+`InvalidOperationException`, `UnsupportedOperationException` `NotSupportedException`); `require` throws
+`ArgumentException` with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kotlin's
+own arithmetic needs no exception the IR's does not: the smallest value divided by -1 wraps, through a
+function of the module.
+
+`try`/`catch`/`finally` (#2368) is an `IrTry` with one catch for each library class the clauses select,
+deepest first, so the first clause whose JVM class matches runs:
+
+| Kotlin catches | IR classes selected |
+| --- | --- |
+| `Throwable`, `Exception`, `RuntimeException` | every class |
+| `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
+| `IllegalArgumentException` | `ArgumentException`, `FormatException`, not `ArgumentOutOfRangeException` |
+| `NumberFormatException` | `FormatException` |
+| `IllegalStateException` | `InvalidOperationException` |
+| `UnsupportedOperationException` | `NotSupportedException` |
+| `IndexOutOfBoundsException` | `IndexOutOfRangeException`, `ArgumentOutOfRangeException` |
+| `NullPointerException` | `NullReferenceException` |
+| `ClassCastException` | `InvalidCastException` |
+| `NoSuchElementException` | `KeyNotFoundException` |
+
+A class no clause selects is rethrown; a `catch` of a class of the module, of a nullable or a generic
+type is refused (PLY1640), as is a jump out of a `finally` (PLY1610). `runCatching { … }` followed by
+`getOrNull`, `getOrDefault`, `getOrElse`, `isSuccess` or `isFailure` is the `try` it stands for.
+`e.message` is the IR exception's message: for a trap of the IR that is .NET's text, where the JVM has
+its own (`/ by zero`) or none, and an exception thrown without a message has .NET's default text where
+Kotlin's `message` is `null`.
 
 ## Java
 
