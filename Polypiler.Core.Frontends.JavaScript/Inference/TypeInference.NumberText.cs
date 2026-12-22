@@ -21,6 +21,9 @@ internal sealed partial class TypeInference {
         return JsType.F64;
       case CallExpression call when this.IsGlobal(call, "String"):
         return JsType.String;
+      // Boolean(x) is ToBoolean of x (ECMA-262 §20.3.1.1, #2656).
+      case CallExpression call when this.IsGlobal(call, "Boolean"):
+        return JsType.Boolean;
       // parseInt of a short text of proven digits is a whole double (#1413).
       case CallExpression call when this.IsGlobal(call, "parseInt") && this.ParsedRange(call) is { } range:
         return range;
