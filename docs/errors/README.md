@@ -244,6 +244,13 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
 | [PLY1295](PLY1295.md) | error | 7 (OracleFailure) | `<reason>` | #248 |
 
+## PLY1300–PLY1399 · c
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1300](PLY1300.md) | error | 4 (InvalidSource) | `C syntax error: <clang's reason>, at clang's line and column` | #1681 |
+| [PLY1301](PLY1301.md) | error | 3 (UnsupportedConstruct) | `C construct not supported: <the construct named>` | #1681 |
+
 ## PLY1400–PLY1499 · cpp
 
 | Code | Severity | Exit code | Message | Owner |

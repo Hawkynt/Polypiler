@@ -1725,6 +1725,24 @@ codes:
     area: powerbasic
     owner: "#248"
     surfaces: "the diagnostics of PowerBasicRunner: driver output that is no image or trap line or has the wrong line count, an export without a DECLARE line, a DECLARE line that is not canonical, a signature that does not agree with it or uses opt or out, a profile that is not powerbasic/pb35 or powerbasic/pb36"
+  - code: PLY1300
+    severity: error
+    exit: InvalidSource
+    title: C syntax error
+    message: "C syntax error: <clang's reason>, at clang's line and column"
+    rule: c.syntax
+    area: c
+    owner: "#1681"
+    surfaces: "CFrontend.Parse and Import, and translate --from c, where clang -std=c17 -fsyntax-only refuses the source"
+  - code: PLY1301
+    severity: error
+    exit: UnsupportedConstruct
+    title: C construct not supported
+    message: "C construct not supported: <the construct named>"
+    rule: c.subset
+    area: c
+    owner: "#1681"
+    surfaces: "CFrontend.Parse for C the grammar does not read (a C23 spelling, a GNU extension, a preprocessor directive other than #include, #pragma and #line, a header the standard does not name, K&R, _Complex, nesting deeper than the parser's limit), and CFrontend.Import and translate --from c for every source that parses, naming the lowering that comes with the FE-C issues"
   - code: PLY1400
     severity: error
     exit: InvalidSource
