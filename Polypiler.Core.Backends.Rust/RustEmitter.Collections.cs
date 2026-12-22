@@ -271,6 +271,29 @@ public static partial class RustEmitter {
     };
 
     /// <summary>
+    /// Whether an array a list is made of is a copy of one another place keeps: a field's, or a variable's read again.
+    /// A global's is copied only where nothing may write it (<see cref="IsUnwrittenTable"/>).
+    /// </summary>
+    private bool IsListedCopy(IrExpr value) => value switch {
+      IrFieldLoad => true,
+      IrLocalRef reference => this._function.Parameters.Contains(reference.Local) || !this.IsLastUse(reference),
+      IrConditional choice => this.IsListedCopy(choice.WhenTrue) || this.IsListedCopy(choice.WhenFalse),
+      _ => false
+    };
+
+    /// <summary>
+    /// Whether the rows of a list made of copies are only ever read: those of the variable it is declared with, wherever
+    /// it goes; for a list no variable of the function holds, those of every list of its type in the module.
+    /// </summary>
+    private bool ListedRowsOnlyRead(IrCollection list) {
+      var fields = new HashSet<IrField>(ReferenceEqualityComparer.Instance);
+      if (IrClosures.Within(this._function.Body).OfType<IrDeclare>().FirstOrDefault(declare => ReferenceEquals(declare.Initializer, list)) is { } declared)
+        return this.RowsOnlyRead(declared.Local, [this._function], [], fields);
+
+      return this.OnlyRead(value => value is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var other, _] } && other.Type == list.Type, this._module.Functions, [], fields);
+    }
+
+    /// <summary>
     /// An array where a collection takes it, as a vector the collection owns: the variable's own where it is read for
     /// the last time (#2497), otherwise a copy. A copy of a variable written afterwards is refused: in the source the
     /// collection holds the array the writes reach.
@@ -359,6 +382,9 @@ public static partial class RustEmitter {
 
       if (operation.Op == IrCollectionOp.ListOf) {
         this.CollectionType(type);
+        // The list holds copies of arrays a field, a global or a variable still holds: a write of a row would miss them (#2614).
+        if (type.Element is { IsArray: true } && arguments.Any(this.IsListedCopy) && !this.ListedRowsOnlyRead(operation))
+          return this.Refuse("a list of arrays other places hold, whose rows are written");
         RsExpression listed = arguments.Count == 0 ? new RsCall(new RsPath("Vec::new"), []) { Type = type }
           : new RsMacro("vec", [new RsArray([.. arguments.Select(argument => this.Listed(argument, type))])]) { Bracketed = true, Type = type };
         return this.IsSharedCollection(type) ? this.SharedCollection(listed, type) : listed;
