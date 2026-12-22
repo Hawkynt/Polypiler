@@ -364,13 +364,22 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       IrType type = IrType.Void;
       this.Aside(() => {
         this.BindFunction(signature);
-        type = this.Probe(() => this.Expression(function.Expression!, null).Type);
+        type = this.Probe(() => {
+          var value = this.Expression(function.Expression!, null);
+          if (this.IsChar(value))
+            this._charResults.Add(signature);
+
+          return value.Type;
+        });
       });
       return type;
     } finally {
       this._inferring.RemoveAt(this._inferring.Count - 1);
     }
   }
+
+  /// <summary>The functions without a declared result type whose expression body is a <c>Char</c>.</summary>
+  private readonly HashSet<Signature> _charResults = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Starts a function: the receiver and the parameters in scope, all of them and its own.</summary>
   private (List<IrLocal> Parameters, List<IrLocal> Own) BindFunction(Signature signature) {
@@ -400,6 +409,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
         // A value of the function around that a local function assigns: the variable by reference, the body on a copy.
         var reference = this.NewLocal(parameter.Name + "Ref", signature.Parameters[index], declare: false) with { Mode = IrLocalMode.Ref };
         var copy = this.NewLocal(parameter.Name, signature.Parameters[index]);
+        this.MarkChar(copy, parameter.Type);
         this._copies.Add((reference, copy));
         this.Scope.Add(parameter.Name, new Variable(copy, true));
         own.Add(reference);
@@ -407,6 +417,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       }
 
       var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
+      // A parameter declared Char is a character, whose distance to another is an Int (#2703).
+      this.MarkChar(local, parameter.Type);
       this.Scope.Add(parameter.Name, new Variable(local, false));
       own.Add(local);
     }

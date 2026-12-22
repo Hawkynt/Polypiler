@@ -1460,7 +1460,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a signature: of a function of the module, a method on its receiver, or a constructor.</summary>
   private IrExpr Invoke(Signature signature, IrExpr? receiver, List<IrExpr> arguments, KNode at) {
     this.CheckAccess(!signature.IsPublic, signature.Owner, signature.Name, at);
-    return signature.Kind switch {
+    IrExpr call = signature.Kind switch {
       Callable.Constructor => new IrNew(IrType.Object(signature.Owner.Type!), signature.Creator!, arguments),
       Callable.Method => new IrMethodCall(signature.Result, signature.Method!, signature.Method!.IsStatic ? null : receiver, arguments) { Kind = this.CallKind(signature.Method) },
       Callable.DefaultMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
@@ -1468,6 +1468,8 @@ internal sealed partial class KotlinLowerer {
       Callable.Extension => new IrCall(signature.IrName, signature.Result, [this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
       _ => new IrCall(signature.IrName, signature.Result, arguments)
     };
+    // The result of a function declared Char, or whose expression body is one, is a character (#2703).
+    return signature.Declaration.Result is { Nullable: false } declared && Unqualified(declared.Name) == "Char" || this._charResults.Contains(signature) ? this.Char(call) : call;
   }
 
   #endregion

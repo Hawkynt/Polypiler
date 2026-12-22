@@ -35,6 +35,9 @@ internal sealed partial class KotlinLowerer {
       return new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, Int(1), target, Int(3), Int(4)]);
     }
 
+    if (owner == "Character" && member.Name == "toChars" && arguments.Count == 1)
+      return new IrCall(this.CodeUnitsOfCodePoint(), IrType.Array(IrType.U16), [this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])]);
+
     if (type is null)
       return null;
 

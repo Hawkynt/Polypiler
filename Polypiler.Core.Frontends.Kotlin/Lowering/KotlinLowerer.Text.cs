@@ -500,4 +500,58 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether a lambda's body is the literal <c>null</c> alone.</summary>
   private static bool IsNullLambda(KLambda lambda) => lambda.Body is [KExpressionStatement { Expression: KNull }];
 
+  #region Code units
+
+  /// <summary>
+  /// <c>String(chars)</c> and <c>String(chars, offset, length)</c> of a <c>CharArray</c>: the string of its
+  /// code units, of all of them or of a range (#2703); a range outside the array traps as <c>substring</c>
+  /// does. <c>String</c> of bytes decodes them, which is outside the subset.
+  /// </summary>
+  private IrExpr StringOfCodeUnits(IReadOnlyList<KExpression> arguments, KCall call) {
+    var units = this.Value(this.Expression(arguments[0], IrType.Array(IrType.U16)));
+    if (units.Type != IrType.Array(IrType.U16))
+      throw Refuse(KotlinFrontend.Function, call, $"String of a {Spelled(units.Type)} is outside the imported subset: a CharArray is in it, bytes to decode are not");
+
+    if (arguments.Count == 1)
+      return new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [units]);
+
+    IrExpr Int(int index) => this.Coerce(this.Expression(arguments[index], IrType.I32), IrType.I32, arguments[index]);
+    return new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [units, Int(1), Int(2)]);
+  }
+
+  /// <summary>
+  /// The function of <c>Character.toChars(codePoint)</c>: one code unit below U+10000, the surrogate pair
+  /// from there to U+10FFFF; any other value throws <c>IllegalArgumentException</c> naming its 32 bits in
+  /// hexadecimal capitals, as Java's message does (#2703).
+  /// </summary>
+  private string CodeUnitsOfCodePoint() => this.Helper("char toChars", IrType.Array(IrType.U16), [new IrLocal("code", IrType.I32)], parameters => {
+    var code = Local(parameters[0]);
+    var (units, bits, digits) = (new IrLocal("units", IrType.Array(IrType.U16)), new IrLocal("bits", IrType.I32), new IrLocal("digits", IrType.String));
+    IrStmt Digit() => new IrAssign(digits, Concat(new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String,
+      [new IrStrConst("0123456789ABCDEF"), Binary(IrBinaryOp.And, Local(bits), Integer(15)), Integer(1)]), Local(digits)));
+    IrStmt Shift() => new IrAssign(bits, Binary(IrBinaryOp.ShiftRightLogical, Local(bits), Integer(4)));
+    var supplementary = Binary(IrBinaryOp.Subtract, code, Integer(0x10000));
+    return [
+      new IrIf(Binary(IrBinaryOp.LogicalOr, Binary(IrBinaryOp.Less, code, Integer(0)), Binary(IrBinaryOp.Greater, code, Integer(0x10FFFF))), new IrBlock([
+        new IrDeclare(bits, code),
+        new IrDeclare(digits, new IrStrConst("")),
+        Digit(),
+        Shift(),
+        new IrWhile(Binary(IrBinaryOp.NotEqual, Local(bits), Integer(0)), new IrBlock([Digit(), Shift()])),
+        new IrThrow(this.NewException(IrExceptionClass.ArgumentException, Concat(new IrStrConst("Not a valid Unicode code point: 0x"), Local(digits))))
+      ]), null),
+      new IrIf(Binary(IrBinaryOp.Less, code, Integer(0x10000)), new IrBlock([
+        new IrDeclare(units, new IrNewArray(IrType.Array(IrType.U16), Integer(1))),
+        new IrStore(Local(units), Integer(0), new IrConvert(IrType.U16, code)),
+        new IrReturn(Local(units))
+      ]), null),
+      new IrDeclare(units, new IrNewArray(IrType.Array(IrType.U16), Integer(2))),
+      new IrStore(Local(units), Integer(0), new IrConvert(IrType.U16, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.ShiftRight, supplementary, Integer(10)), Integer(0xD800)))),
+      new IrStore(Local(units), Integer(1), new IrConvert(IrType.U16, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.And, supplementary, Integer(0x3FF)), Integer(0xDC00)))),
+      new IrReturn(Local(units))
+    ];
+  });
+
+  #endregion
+
 }

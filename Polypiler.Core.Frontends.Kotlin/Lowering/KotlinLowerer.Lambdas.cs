@@ -177,9 +177,15 @@ internal sealed partial class KotlinLowerer {
     return locals;
   }
 
-  /// <summary>The type of the result of a lambda: that of the last expression of its body, lowered to find out.</summary>
-  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null) => this.Probe(() => this.Scoped(() => {
-    this.BindParameters(lambda, types, declare: true);
+  /// <summary>
+  /// The type of the result of a lambda: that of the last expression of its body, lowered to find out;
+  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string.
+  /// </summary>
+  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false) => this.Probe(() => this.Scoped(() => {
+    var parameters = this.BindParameters(lambda, types, declare: true);
+    if (charElement && parameters.Count > 0)
+      this._charLocals.Add(parameters[^1]);
+
     var (loops, flags) = (this._loops.Count, this._flags.Count);
     var frame = new LambdaFrame(lambda.Label ?? name, IrType.Void, inline: true);
     this._lambdas.Add(frame);
@@ -459,7 +465,7 @@ internal sealed partial class KotlinLowerer {
 
     IrExpr Argument(IrExpr value) => value;
     IReadOnlyList<IrExpr> Arguments(IrExpr value) => indexed ? [new IrLocalRef(index!), value] : [Argument(value)];
-    IrType Result(IReadOnlyList<IrType> types) => this.InferResult(lambda, types, name);
+    IrType Result(IReadOnlyList<IrType> types) => this.InferResult(lambda, types, name, isChar);
     void Step(List<IrStmt> body) {
       if (index is not null)
         body.Add(new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1))));
