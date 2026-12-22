@@ -12,7 +12,9 @@ namespace Polypiler.Tests.Acceptance.Rust;
 /// (stream/tsc-4.js), the length and a slice of a string constant whose helper is inlined (block/frog.js), a field's array handed
 /// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js), a catch of every exception around code that
 /// may panic (ecc/cortex-code.js), a variable given a value that borrows it (compression/huffman.js, block/darkcrypt-rijndael256.js), a new array a closure
-/// writes (compression/snappy.js), and tables functions make, made on first use (compression/bcm.js). They give what the interpreter gives, which is node's.
+/// writes (compression/snappy.js), tables functions make, made on first use (compression/bcm.js), a list a spread binds (block/tea.js), two
+/// collections rotated through a third (compression/tunstall.js), a list reversed in place (compression/ans.js), a catch around a loop's step that breaks the loop (compression/golomb-bitstream.js), the bounds check of a read of a field's array (block/xtea.js) and a
+/// BigInt global made from another (asymmetric/x25519.js). They give what the interpreter gives, which is node's.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd")]
 [Layer("rust")]
@@ -255,6 +257,131 @@ public sealed class RustCipherShapeTests {
     PrototypeCall[] calls = [new("run", [0]), new("run", [3]), new("run", [6])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected, Is.EqualTo(new[] { "3483", "3093", "3483" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  private const string Gap = """
+    const Ops = {
+      /** @param {string} h @returns {uint8[]} */
+      Hex(h) { /** @type {uint8[]} */ const r = []; for (let i = 0; i < h.length; i += 2) r.push(parseInt(h.substr(i, 2), 16)); return r; },
+      /** @param {uint8} a @param {uint8} b @param {uint8} c @param {uint8} d @returns {uint32} */
+      Pack(a, b, c, d) { return ((a << 24) | (b << 16) | (c << 8) | d) >>> 0; }
+    };
+    class T {
+      constructor() {
+        /** @type {uint32} */
+        this.delta = Ops.Pack(...Ops.Hex("9E3779B9"));
+      }
+    }
+    /** @param {int32} k @returns {number} */
+    export function spread(k) { const t = new T(); return (t.delta ^ k) >>> 0; }
+    class E {
+      /** @param {int32} v */
+      constructor(v) { /** @type {int32} */ this.v = v; }
+    }
+    /** @param {E[]} entries */
+    function reverseTwice(entries) {
+      const n = entries.length;
+      /** @type {E[]} */
+      let src = entries.slice();
+      /** @type {E[]} */
+      let dst = new Array(n);
+      for (let width = 1; width < n; width *= 2) {
+        for (let k = 0; k < n; k++) dst[k] = src[n - 1 - k];
+        /** @type {E[]} */
+        const swap = src;
+        src = dst;
+        dst = swap;
+      }
+      for (let i = 0; i < n; i++) entries[i] = src[i];
+    }
+    /** @param {int32} k @returns {int32} */
+    export function rotate(k) {
+      const e = [new E(k), new E(3), new E(9)];
+      reverseTwice(e);
+      return e[0].v * 100 + e[1].v * 10 + e[2].v;
+    }
+    class X {
+      constructor() {
+        /** @type {uint32[]} */
+        this.words = [1, 2, 3, 4];
+        /** @type {uint32[]} */
+        this.sums = [];
+      }
+      /** @param {int32} k */
+      setup(k) {
+        this.words = [k >>> 0, (k + 1) >>> 0, (k + 2) >>> 0, (k + 3) >>> 0];
+        this.sums = new Array(8);
+        /** @type {uint32} */
+        let j = 0;
+        for (let i = 0; i < 8; i++) {
+          this.sums[i] = (j + this.words[j & 3]) >>> 0;
+          j = (j + 7) >>> 0;
+          this.sums[i] = (this.sums[i] + this.words[(j >>> 1) & 3]) >>> 0;
+        }
+      }
+    }
+    /** @param {int32} k @returns {number} */
+    export function words(k) { const x = new X(); x.setup(k); return x.sums[7]; }
+    /** @param {int32} k @returns {int32} */
+    export function reversed(k) {
+      /** @type {int32[]} */
+      const tail = [];
+      tail.push(k);
+      tail.push(2);
+      tail.push(3);
+      tail.reverse();
+      let s = 0;
+      for (let i = 0; i < tail.length; i++) s = s * 10 + tail[i];
+      return s;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function stepped(k) {
+      /** @type {int32[]} */
+      const a = [1, 2, 3, 4];
+      let s = 0;
+      for (let i = 0; i < 8; i++) {
+        try {
+          if (a[i] > k) break;
+          if (a[i] === 2) continue;
+          s += a[i];
+        } catch (e) {
+          break;
+        }
+      }
+      return s;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function outer(k) {
+      /** @type {int32[]} */
+      const a = [1, 2, 3, 4];
+      let s = 0;
+      around: for (let j = 0; j < 2; j++) {
+        for (let i = 0; i < 6; i++) {
+          try {
+            if (a[i] > k) break around;
+            s += a[i];
+          } catch (e) {
+            s = -1;
+          }
+        }
+      }
+      return s;
+    }
+    /** @type {BigInt} */
+    let P = (1n << 255n) - 19n;
+    const P_MINUS_2 = P - 2n;
+    /** @param {int32} k @returns {number} */
+    export function fixed(k) { return Number((P_MINUS_2 + BigInt(k)) % 1000n); }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task TheCipherGapShapes_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("gap.mjs", Gap).Module!;
+    PrototypeCall[] calls = [new("spread", [0]), new("spread", [5]), new("rotate", [1]), new("rotate", [7]), new("words", [2]), new("words", [100]), new("fixed", [0]), new("fixed", [9]), new("reversed", [1]), new("reversed", [7]), new("stepped", [10]), new("stepped", [2]), new("outer", [10]), new("outer", [2])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "2654435769", "2654435772", "139", "739", "54", "250", "947", "956", "321", "327", "8", "1", "-1", "3" }));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 

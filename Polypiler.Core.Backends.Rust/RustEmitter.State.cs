@@ -100,6 +100,21 @@ public static partial class RustEmitter {
     }
 
     /// <summary>
+    /// Whether a first value writes nothing and reads only other globals of the module that no statement assigns and
+    /// whose first values read and write nothing: made on first use, it gives what it gives at the module's start.
+    /// </summary>
+    private bool ReadsOnlyFixed(IrGlobal global, IrExpr first) {
+      var effects = this._effects!;
+      if (effects.Expression(first) is not { WritesAnything: false, ReadsEverything: false, Reads: var reads } || reads.Any(place => place.Kind != IrPlaceKind.Global))
+        return false;
+
+      var assigned = this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).OfType<IrGlobalAssign>().Select(assign => assign.Global.Name).ToHashSet();
+      var read = IrTree.Nodes(first).OfType<IrGlobalRef>().Select(reference => reference.Global).ToList();
+      return read.Count > 0 && read.All(other => other != global && !assigned.Contains(other.Name)
+        && (this.FirstValue(other) is not { } value || effects.Expression(value) is { WritesAnything: false, ReadsAnything: false }));
+    }
+
+    /// <summary>
     /// A global that has no atomic form, as a static of the process behind a <c>Mutex</c> (Rust 1.63 made
     /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, a
     /// string as <c>Mutex&lt;Vec&lt;u16&gt;&gt;</c>, a floating-point number and an enum as themselves. A first value
@@ -165,6 +180,9 @@ public static partial class RustEmitter {
           null => this.BigLiteral(0),
           // Made later than the source makes it: only a value that reads and writes nothing is the same then.
           _ when (this._effects ??= IrEffectQuery.Of(this._module)).Expression(first) is { WritesAnything: false, ReadsAnything: false } => this.Expression(first),
+          // Or one that reads only globals nothing assigns, whose own first values read nothing, P_MINUS_2 = P - 2n (#2625):
+          // those hold the value the module's start gave them whenever this one is made, and no two wait on each other.
+          _ when this.ReadsOnlyFixed(global, first) => this.Expression(first),
           _ => this.Refuse("a global with a computed first value")
         };
       } else {

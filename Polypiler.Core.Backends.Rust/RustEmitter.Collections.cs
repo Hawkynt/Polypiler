@@ -235,8 +235,10 @@ public static partial class RustEmitter {
       var local = reference.Local;
       bool Refers(IrExpr node) => node is IrLocalRef other && other.Local == local;
       // A frontend may hand one reference node to several reads; where the statement is known, its path decides.
-      if (this._statement is { } statement && Moves.Holds(this._function.Body, statement) && !this.IsLastRead(local))
-        return false;
+      // There the paths decide alone: a read the variable is given a new value after, before any other read, is its last
+      // one, as the rotation swap = src; src = dst; dst = swap has it in a loop (#2625).
+      if (this._statement is { } statement && Moves.Holds(this._function.Body, statement))
+        return this.IsLastRead(local);
 
       var statements = ArrayOwnership.Statements(this._function.Body).ToList();
       if (!statements.Any(statement => statement is IrTry) && statements.Any(statement => statement is IrReturn { Value: var returned } && ReferenceEquals(returned, reference)))
@@ -389,6 +391,11 @@ public static partial class RustEmitter {
           : new RsMacro("vec", [new RsArray([.. arguments.Select(argument => this.Listed(argument, type))])]) { Bracketed = true, Type = type };
         return this.IsSharedCollection(type) ? this.SharedCollection(listed, type) : listed;
       }
+
+      // A list bound where it is first read, the temporary of a spread (#2625): assigned once, then read through its variable,
+      // which the block's value would otherwise move out of and a position's length evaluate again.
+      if (arguments[0] is IrBind bind)
+        return this.Bound(bind, _ => this.Collection(operation with { Arguments = [new IrLocalRef(bind.Local), .. arguments.Skip(1)] }));
 
       var collection = arguments[0];
       this.CollectionType(collection.Type);

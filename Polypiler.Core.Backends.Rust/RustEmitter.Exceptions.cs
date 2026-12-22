@@ -487,7 +487,8 @@ public static partial class RustEmitter {
       var clause = attempt.Catches[0];
       var nodes = IrTree.Nodes(attempt.Body).ToList();
       var statements = IrClosures.Within(attempt.Body).ToList();
-      if (this._tries.Count > 0 || Escapes(attempt.Body.Statements, false)
+      var escapes = Escapes(attempt.Body.Statements, false);
+      if (this._tries.Count > 0
           || clause.Local is { } named && IrTree.Nodes(clause.Body).Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, named))
           || nodes.Any(node => node is IrLambda or IrInvoke || node is IrThrowExpression thrown && this.Propagates(thrown.Exception)
             || node is IrCall call && this._throwing.Contains(call.Function)
@@ -498,9 +499,8 @@ public static partial class RustEmitter {
 
       // A variable declared with no value outside the body cannot be given one in a closure (E0381).
       var inside = IrClosures.Within(attempt.Body).OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
-      var unset = this._function is { } function
-        ? IrClosures.Within(function.Body).OfType<IrDeclare>().Where(declare => declare.Initializer is null && !inside.Contains(declare.Local)).Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance)
-        : [];
+      var unset = IrClosures.Within(this._function.Body).OfType<IrDeclare>().Where(declare => declare.Initializer is null && !inside.Contains(declare.Local))
+        .Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
       if (nodes.Any(node => node is IrBind bind && unset.Contains(bind.Local)) || statements.Any(statement => statement is IrAssign assign && unset.Contains(assign.Local)))
         return false;
 
@@ -512,6 +512,13 @@ public static partial class RustEmitter {
 
       // A body every path of which returns gives the closure the function's value itself; one that may also end gives Some of it, None at its end.
       var returns = RustSyntaxRewriter.DescendantsAndSelf(block).Any(node => node is RsReturn);
+      if (escapes && returns)
+        return false;
+      if (escapes) {
+        this.UnwoundLoopStep(block, clause, into);
+        return true;
+      }
+
       var completes = CanComplete(attempt.Body);
       var unwound = block;
       if (returns && completes)
@@ -544,6 +551,33 @@ public static partial class RustEmitter {
         : [new RsMatchArm([$"Ok({value})"], new RsBlockExpression(new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath(value)))], null))),
           new RsMatchArm(["Err(_)"], new RsBlockExpression(handler))])));
       return true;
+    }
+
+    /// <summary>
+    /// A body that breaks or continues the loop around the <c>try</c> (#2625, compression/golomb-bitstream.js): the closure gives
+    /// back how it ended, 1 for a <c>break</c>, 2 for a <c>continue</c>, 0 at its end, and the loop does that after it,
+    /// <c>match std::panic::catch_unwind(..) { Ok(1) =&gt; break, Ok(2) =&gt; continue, Ok(_) =&gt; {} Err(_) =&gt; handler }</c>.
+    /// Only the unlabelled ones that leave the body; one that ends a loop of the body stays as it is. A labelled jump out of
+    /// the body is a flag and an unlabelled one by then, as the frontends lower a jump out of nested loops.
+    /// </summary>
+    private void UnwoundLoopStep(RsBlock block, IrCatch clause, List<RsStatement> into) {
+      var nested = RustSyntaxRewriter.DescendantsAndSelf(block).Where(node => node is RsWhile or RsLoop or RsFor)
+        .SelectMany(loop => RustSyntaxRewriter.DescendantsAndSelf(loop).Skip(1)).Where(node => node is RsBreak or RsContinue)
+        .ToHashSet(ReferenceEqualityComparer.Instance);
+      var stepped = RustSyntaxRewriter.Rewrite(block, node => nested.Contains(node) ? node : node switch {
+        RsBreak { Label: null } => new RsReturn(new RsLiteral("1")),
+        RsContinue { Label: null } => new RsReturn(new RsLiteral("2")),
+        _ => node
+      }) with { Tail = new RsLiteral("0") };
+      var run = new RsCall(new RsPath("std::panic::catch_unwind"), [new RsCall(new RsPath("std::panic::AssertUnwindSafe"), [new RsClosure(false, [], new RsBlockExpression(Tidy.Function(stepped, false)))])]);
+      var arms = new List<RsMatchArm>();
+      if (RustSyntaxRewriter.DescendantsAndSelf(stepped).Any(node => node is RsReturn { Value: RsLiteral { Text: "1" } }))
+        arms.Add(new RsMatchArm(["Ok(1)"], new RsBreak(null, null)));
+      if (RustSyntaxRewriter.DescendantsAndSelf(stepped).Any(node => node is RsReturn { Value: RsLiteral { Text: "2" } }))
+        arms.Add(new RsMatchArm(["Ok(2)"], new RsContinue(null)));
+      arms.Add(new RsMatchArm(["Ok(_)"], new RsBlockExpression(new RsBlock([], null))));
+      arms.Add(new RsMatchArm(["Err(_)"], new RsBlockExpression(this.Block(clause.Body.Statements))));
+      into.Add(new RsExpressionStatement(new RsMatch(run, arms)));
     }
 
     /// <summary>Whether statements hold a <c>break</c> or <c>continue</c> that leaves them: one outside every loop of theirs, a <c>continue</c> outside every loop when a <c>switch</c> takes the breaks.</summary>

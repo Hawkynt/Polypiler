@@ -72,7 +72,15 @@ public static partial class RustEmitter {
       foreach (var bind in binds)
         if (Named(bind.Local, bind.Value, function.Body) is { Target: IrLocalRef { Local.Type: var ownerType } } load && !this.IsPlain(ownerType) && binds.Count(other => ReferenceEquals(other.Local, bind.Local)) == 1
             && statements.OfType<IrDeclare>().All(declare => !ReferenceEquals(declare.Local, bind.Local) || declare.Initializer is null))
-          candidates.Add((bind.Local, load, function.Body, function.Body));
+          candidates.Add((bind.Local, load, function.Body, Within(bind) is { } own ? new IrBlock([own]) : function.Body));
+
+      // The statement a bind and every read of its variable are in, the bounds check of a read of a field's array (#2625):
+      // the variable lives in it alone, so only a replacement of the field there would part the two.
+      IrStmt? Within(IrBind bind) {
+        bool Names(IrExpr node) => node is IrLocalRef reference && ReferenceEquals(reference.Local, bind.Local);
+        var own = statements.FirstOrDefault(statement => IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => ReferenceEquals(node, bind)));
+        return own is not null && IrTree.Expressions(own).SelectMany(IrTree.Nodes).Count(Names) == IrTree.Nodes(function.Body).Count(Names) ? own : null;
+      }
 
       foreach (var (local, load, scope, used) in candidates) {
         var nodes = IrTree.Nodes(scope).ToList();
@@ -179,7 +187,6 @@ public static partial class RustEmitter {
         bool Touched(IrExpr target) => target switch {
           IrFieldLoad load => calls.Any(node => node switch {
             IrCall call => (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)) && !this.ReadsFieldOnly(call.Function, load.Field, []),
-            IrMethodCall { Kind: IrMethodCallKind.Direct } method => !this.ReadsFieldOnly(method.Method.Function, load.Field, []),
             _ => true
           }),
           _ => false
@@ -204,7 +211,7 @@ public static partial class RustEmitter {
     }
 
     /// <summary>
-    /// Whether a function of the module, or a method called directly, only reads the rows of a field's list of arrays: it names the
+    /// Whether a function of the module - a method called directly among them, once objects are lowered - only reads the rows of a field's list of arrays: it names the
     /// field only to read an element of the list or to count it, reads a row - or a variable it gives a row once - only for an element
     /// or its length, stores into no row, steps none, stores no field of that name, makes no closure, and what it calls reads the rows
     /// only as well or touches no such field (#2563, stream/tsc-4.js).
@@ -229,7 +236,7 @@ public static partial class RustEmitter {
         return false;
 
       bool Row(IrExpr expression) => RowRead(expression) || expression is IrLocalRef { Local: var local } && rows.Contains(local);
-      return !nodes.Any(node => node is IrLambda or IrInvoke || node is IrMethodCall { Kind: not IrMethodCallKind.Direct }
+      return !nodes.Any(node => node is IrLambda or IrInvoke || node is IrMethodCall
           || node is IrStep { Target: IrArrayLoad { Array: var stepped } } && Row(stepped))
         && statements.All(statement => statement is not IrFieldStore store || store.Field != field)
         && statements.All(statement => statement is not IrStore { Array: var stored } || !Row(stored))
@@ -240,20 +247,18 @@ public static partial class RustEmitter {
           : !Row(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
         && nodes.All(node => node switch {
           IrCall call => this.FieldsTouched(call.Function) is { } fields && !fields.Contains(field) || this.ReadsFieldOnly(call.Function, field, visiting),
-          IrMethodCall method => this.ReadsFieldOnly(method.Method.Function, field, visiting),
           _ => true
         });
     }
 
     /// <summary>
-    /// Whether <paramref name="parent"/> is a call of a function of the module, or a direct call of a method, that is given
+    /// Whether <paramref name="parent"/> is a call of a function of the module - a direct call of a method is one once objects are lowered - that is given
     /// <paramref name="argument"/>, a list of arrays, and only reads it: the parameter named only to count the list or to read an
     /// element of one of its arrays, or handed on to a call that only reads it (#2563).
     /// </summary>
     private bool ReadOnlyArgument(IrExpr parent, IrExpr argument, HashSet<(string, int)> visiting) {
       var (name, index) = parent switch {
         IrCall call => (call.Function, IndexOf(call.Arguments, argument)),
-        IrMethodCall { Kind: IrMethodCallKind.Direct } method when IndexOf(method.Arguments, argument) is >= 0 and var at => (method.Method.Function, at + 1),
         _ => (null, -1)
       };
       if (name is null || index < 0)
