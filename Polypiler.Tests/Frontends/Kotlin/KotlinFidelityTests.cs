@@ -8,7 +8,7 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 
 /// <summary>
 /// The differences the driver checks of MediaDroyd found against <c>kotlinc</c>: the message of
-/// <c>coerceIn</c> (#2721). The fixture <c>Fidelity.kt</c> holds the behavior against <c>kotlinc</c>
+/// <c>coerceIn</c> (#2721), the class of a negative array size (#2722). The fixture <c>Fidelity.kt</c> holds the behavior against <c>kotlinc</c>
 /// and the compiled C#.
 /// </summary>
 [TestFixture]
@@ -46,5 +46,19 @@ public sealed class KotlinFidelityTests {
   [Test]
   public void FloatingPointBounds_KeepTheShortMessage()
     => Assert.That(Run(Coerced("(if (2.5.coerceIn(3.0, a.toDouble()) > 0.0) 1 else 0)"), 1), Is.EqualTo("IAE Cannot coerce value to an empty range."));
+
+  // A negative array size is the IR's overflow, which NegativeArraySizeException catches and ArithmeticException does not (#2722).
+  [TestCase("IntArray(a).size", -1, "neg")]
+  [TestCase("Array(a) { 0 }.size", -4, "neg")]
+  [TestCase("arrayOfNulls<String>(a).size", -2, "neg")]
+  [TestCase("IntArray(a).size", 0, "0")]
+  [TestCase("IntArray(a).size", 3, "3")]
+  [TestCase("10 / a", 0, "arith")]
+  public void ANegativeSize_IsCaughtByItsOwnClass(string expression, int a, string expected)
+    => Assert.That(Run($"fun f(a: Int): String = try {{ \"\" + {expression} }} catch (e: ArithmeticException) {{ \"arith\" }} catch (e: NegativeArraySizeException) {{ \"neg\" }}", a), Is.EqualTo(expected));
+
+  [Test]
+  public void ANegativeSize_IsNoArithmeticException()
+    => Assert.That(Run("fun f(a: Int): String = try { \"\" + IntArray(a).size } catch (e: ArithmeticException) { \"arith\" } catch (e: RuntimeException) { \"runtime\" }", -3), Is.EqualTo("runtime"));
 
 }

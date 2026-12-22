@@ -1,5 +1,6 @@
 // The messages, the exception classes and the bits the driver checks of MediaDroyd found to differ
-// from kotlinc: coerceIn with bounds out of order (#2721). Written for this repository.
+// from kotlinc: coerceIn with bounds out of order (#2721), a negative array size (#2722). Written for
+// this repository.
 package fidelity
 
 class Bounds(val low: Int, val high: Int) {
@@ -37,4 +38,24 @@ fun coercedUnsigned(a: Int): String =
         "ok " + 5u.coerceIn(a.toUInt(), 4u)
     } catch (e: IllegalArgumentException) {
         "IAE " + e.message
+    }
+
+fun sized(a: Int): String =
+    try {
+        "ok " + IntArray(a shr 28).size + " " + arrayOfNulls<String>(a shr 29).size
+    } catch (e: ArithmeticException) {
+        "arithmetic"
+    } catch (e: NegativeArraySizeException) {
+        "negative size"
+    }
+
+fun sizedOrDivided(a: Int, b: Int): String =
+    try {
+        "ok " + Array(a shr 30) { b / (b and 1) }.size
+    } catch (e: NegativeArraySizeException) {
+        "negative size"
+    } catch (e: ArithmeticException) {
+        "arithmetic"
+    } catch (e: RuntimeException) {
+        "runtime"
     }

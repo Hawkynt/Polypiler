@@ -20,12 +20,17 @@ internal sealed partial class KotlinLowerer {
   /// IR class with another - <c>ArrayIndexOutOfBoundsException</c>, <c>StringIndexOutOfBoundsException</c>,
   /// <c>ConcurrentModificationException</c> - has no row: its catch would catch the other's exceptions
   /// (<c>docs/architecture/KOTLIN-FRONTEND.md</c>, "Exceptions as .NET types", #2600).
+  /// An array created with a negative size traps as the IR's overflow, which the frontend raises for
+  /// nothing else, Kotlin's integers wrapping: <c>NegativeArraySizeException</c> selects the
+  /// <c>OverflowException</c>, and <c>ArithmeticException</c>, which the JVM's class is no subclass of,
+  /// leaves it alone (#2722).
   /// </summary>
   private static readonly Dictionary<string, (IrClassType[] Selects, IrClassType[] Except)> _catchable = new(StringComparer.Ordinal) {
     ["Throwable"] = ([IrExceptionClass.Exception], []),
     ["Exception"] = ([IrExceptionClass.Exception], []),
     ["RuntimeException"] = ([IrExceptionClass.Exception], []),
-    ["ArithmeticException"] = ([IrExceptionClass.ArithmeticException], []),
+    ["ArithmeticException"] = ([IrExceptionClass.ArithmeticException], [IrExceptionClass.OverflowException]),
+    ["NegativeArraySizeException"] = ([IrExceptionClass.OverflowException], []),
     ["IllegalArgumentException"] = ([IrExceptionClass.ArgumentException, IrExceptionClass.FormatException], [IrExceptionClass.ArgumentOutOfRangeException]),
     ["NumberFormatException"] = ([IrExceptionClass.FormatException], []),
     ["IllegalStateException"] = ([IrExceptionClass.InvalidOperationException], []),
