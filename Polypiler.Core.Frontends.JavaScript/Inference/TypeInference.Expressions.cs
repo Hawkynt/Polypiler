@@ -369,7 +369,7 @@ internal sealed partial class TypeInference {
         return Binder.KeyOf(invoked) is { } key && owner.Member(MemberKind.Method, key) is { } called ? this.ResultOf(this.ModelOf(called)) : JsType.Unknown;
       case null when this.Names.Callee(call.Callee) is { } callee:
         var model = this.ModelOf(callee);
-        return this.ResultOf(model);
+        return this.Specialised(model, call) ?? this.ResultOf(model);
       case null when this.Of(call.Callee) is { Kind: JsKind.Function } function:
         return function.Callable!.Members.Select(member => this.ResultOf(this.ModelOf(member))).Aggregate(JsType.Join);
       default:
@@ -460,7 +460,8 @@ internal sealed partial class TypeInference {
         var second = this.Of(right, Coercion.Int32);
         return IsNumber(first) && IsNumber(second) ? new(Plan.Bitwise, Masked(op, first, second), IrType.I32) : new(Plan.Invalid, JsType.I32);
       case Operator.UnsignedRightShift:
-        return IsNumber(this.Of(left, Coercion.Uint32)) && IsNumber(this.Of(right, Coercion.Int32)) ? new(Plan.ShiftLogical, JsType.U32, IrType.U32) : new(Plan.Invalid, JsType.U32);
+        var shifted = this.Of(left, Coercion.Uint32);
+        return IsNumber(shifted) && IsNumber(this.Of(right, Coercion.Int32)) ? new(Plan.ShiftLogical, Unsigned(shifted, right), IrType.U32) : new(Plan.Invalid, JsType.U32);
       case Operator.Addition or Operator.Subtraction when Word(coercion) is { } word:
         if (System.Math.Max(Depth(left), Depth(right)) < ExactSumDepth && this.Of(left, Modulo(coercion)).IsWord && this.Of(right, Modulo(coercion)).IsWord)
           return new(Plan.WrapAdd, word, word.Ir);
@@ -505,6 +506,38 @@ internal sealed partial class TypeInference {
   }
 
   private static bool IsNumber(JsType type) => type.Kind is JsKind.Number or JsKind.Unknown;
+
+  /// <summary>
+  /// The type of <c>x &gt;&gt;&gt; 0</c>: an integer that is never negative is itself, as ToUint32 leaves it (#2608); any other
+  /// value, or a shift by anything but 0, is a 32-bit unsigned integer.
+  /// </summary>
+  private static JsType Unsigned(JsType shifted, Node count)
+    => count is NumericLiteral { Value: 0 } && shifted.IsInteger && shifted.Low >= 0 && shifted.Within(IrType.U32) ? shifted : JsType.U32;
+
+  /// <summary>
+  /// The result of a call of a small function of the file at this call (#2608): one whose body only returns bitwise operators
+  /// of its parameters and integer literals - <c>OpCodes.Xor32(a, b)</c>, <c>return (a ^ b) &gt;&gt;&gt; 0</c> - yields at
+  /// this call what those operators yield of the arguments given, as the same expression written in place would: <c>Xor32</c> of
+  /// two bytes is a byte. A call whose arguments are no integers, or a function of any other body, yields its result.
+  /// </summary>
+  private JsType? Specialised(FunctionModel model, CallExpression call) {
+    if (model.Candidate.Function.Body is not FunctionBody { Body: [ReturnStatement { Argument: { } returned }] } || call.Arguments.Count != model.Parameters.Count || call.Arguments.Any(argument => argument is SpreadElement)
+        || model.Parameters.Exists(parameter => parameter.Default is not null || parameter.Computed is not null)
+        || this.ResultOf(model) is not { Kind: JsKind.Number, IsInteger: true, Ir: { } general } result)
+      return null;
+
+    JsType? Range(Expression expression) => expression switch {
+      NumericLiteral { Value: var value } when value == System.Math.Truncate(value) && System.Math.Abs(value) <= int.MaxValue => JsType.Literal(value),
+      Identifier name when model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: true } parameter
+        && this.Of(call.Arguments[model.Parameters.IndexOf(parameter)]) is { Kind: JsKind.Number, IsInteger: true } given => given,
+      BinaryExpression { Operator: Operator.UnsignedRightShift } shift when Range(shift.Left) is { } value && Range(shift.Right) is not null
+        => Unsigned(value, shift.Right),
+      BinaryExpression { Operator: Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift } bitwise
+        when Range(bitwise.Left) is { } first && Range(bitwise.Right) is { } second => Masked(bitwise.Operator, first, second),
+      _ => null
+    };
+    return Range(returned) is { IsInteger: true } narrowed && narrowed.Within(general) && narrowed != result ? narrowed : null;
+  }
 
   /// <summary>
   /// The type of a bitwise result. <c>&amp;</c> with an operand that is never negative yields at most
