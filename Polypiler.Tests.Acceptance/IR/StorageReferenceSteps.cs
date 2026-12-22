@@ -88,7 +88,20 @@ public sealed class StorageReferenceSteps {
   /// <summary>Every outcome is the one of the fixture as the C# compiler built it.</summary>
   [Then("^every call has the outcome of the compiled fixture$")]
   public void AsCompiled()
-    => Assert.That(this._outcomes, Is.EqualTo(this._calls.Select(call => PrototypeFixture.InvokedOutcome(_compiled.GetMethod(call.Method)!, call))));
+    => Assert.That(this._outcomes, Is.EqualTo(CompiledOutcomes(this._calls)));
+
+  /// <summary>Guards the compiled fixture, whose <c>Static</c> writes a static field that every scenario shares (#2718).</summary>
+  private static readonly object _compiledLock = new();
+
+  /// <summary>
+  /// The outcomes of calls of the fixture as the C# compiler built it, one caller at a time: the
+  /// scenarios run in parallel and share the fixture's static field, so two callers at once would race
+  /// on it (#2718).
+  /// </summary>
+  internal static IReadOnlyList<string> CompiledOutcomes(IEnumerable<PrototypeCall> calls) {
+    lock (_compiledLock)
+      return [.. calls.Select(call => PrototypeFixture.InvokedOutcome(_compiled.GetMethod(call.Method)!, call))];
+  }
 
   /// <summary>The target's <c>f()</c> is perl's, and so is the interpreter's.</summary>
   [Then("^f gives \"(.*)\"$")]
