@@ -1,0 +1,399 @@
+(TranslationUnit 2:1
+  (Declaration 2:1
+    (Specifiers 2:1
+      (Struct 2:1 "Point"
+        (Member 2:16
+          (Specifiers 2:16
+            (TypeSpecifier 2:16 "int")
+          )
+          (Declarator 2:20
+            (Name 2:20 "x")
+          )
+          (Declarator 2:23
+            (Name 2:23 "y")
+          )
+        )
+      )
+    )
+  )
+  (Declaration 3:1
+    (Specifiers 3:1
+      (Struct 3:1 "Line"
+        (Member 3:15
+          (Specifiers 3:15
+            (Struct 3:15 "Point")
+          )
+          (Declarator 3:28
+            (Name 3:28 "from")
+          )
+          (Declarator 3:34
+            (Name 3:34 "to")
+          )
+        )
+        (Member 3:38
+          (Specifiers 3:38
+            (TypeSpecifier 3:38 "int")
+          )
+          (Declarator 3:42
+            (Name 3:42 "widths")
+            (Array 3:48
+              (Integer 3:49 "3")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 4:1
+    (Specifiers 4:1
+      (Struct 4:1 "Point")
+    )
+    (InitDeclarator 4:14
+      (Declarator 4:14
+        (Name 4:14 "origin")
+      )
+      (InitializerList 4:23
+        (Integer 4:25 "0")
+        (Integer 4:28 "0")
+      )
+    )
+  )
+  (Declaration 5:1
+    (Specifiers 5:1
+      (Struct 5:1 "Point")
+    )
+    (InitDeclarator 5:14
+      (Declarator 5:14
+        (Name 5:14 "named")
+      )
+      (InitializerList 5:22
+        (Designation 5:24
+          (MemberDesignator 5:24 "y")
+          (Integer 5:29 "2")
+        )
+        (Designation 5:32
+          (MemberDesignator 5:32 "x")
+          (Integer 5:37 "1")
+        )
+      )
+    )
+  )
+  (Declaration 6:1
+    (Specifiers 6:1
+      (TypeSpecifier 6:1 "int")
+    )
+    (InitDeclarator 6:5
+      (Declarator 6:5
+        (Name 6:5 "elements")
+        (Array 6:13
+          (Integer 6:14 "5")
+        )
+      )
+      (InitializerList 6:19
+        (Designation 6:21
+          (IndexDesignator 6:21
+            (Integer 6:22 "2")
+          )
+          (Integer 6:27 "5")
+        )
+        (Designation 6:30
+          (IndexDesignator 6:30
+            (Integer 6:31 "4")
+          )
+          (Integer 6:36 "7")
+        )
+      )
+    )
+  )
+  (Declaration 7:1
+    (Specifiers 7:1
+      (TypeSpecifier 7:1 "int")
+    )
+    (InitDeclarator 7:5
+      (Declarator 7:5
+        (Name 7:5 "grid")
+        (Array 7:9
+          (Integer 7:10 "2")
+        )
+        (Array 7:12
+          (Integer 7:13 "3")
+        )
+      )
+      (InitializerList 7:18
+        (Designation 7:20
+          (IndexDesignator 7:20
+            (Integer 7:21 "1")
+          )
+          (IndexDesignator 7:23
+            (Integer 7:24 "2")
+          )
+          (Integer 7:29 "3")
+        )
+        (Designation 7:32
+          (IndexDesignator 7:32
+            (Integer 7:33 "0")
+          )
+          (InitializerList 7:38
+            (Integer 7:40 "1")
+            (Integer 7:43 "2")
+          )
+        )
+      )
+    )
+  )
+  (Declaration 8:1
+    (Specifiers 8:1
+      (Struct 8:1 "Line")
+    )
+    (InitDeclarator 8:13
+      (Declarator 8:13
+        (Name 8:13 "line")
+      )
+      (InitializerList 8:20
+        (Designation 8:22
+          (MemberDesignator 8:22 "from")
+          (MemberDesignator 8:27 "x")
+          (Integer 8:32 "1")
+        )
+        (Designation 8:35
+          (MemberDesignator 8:35 "to")
+          (InitializerList 8:41
+            (Integer 8:43 "2")
+            (Integer 8:46 "3")
+          )
+        )
+        (Designation 8:51
+          (MemberDesignator 8:51 "widths")
+          (IndexDesignator 8:58
+            (Integer 8:59 "1")
+          )
+          (Integer 8:64 "4")
+        )
+        (Designation 8:67
+          (MemberDesignator 8:67 "widths")
+          (InitializerList 8:77
+            (Designation 8:79
+              (IndexDesignator 8:79
+                (Integer 8:80 "2")
+              )
+              (Integer 8:85 "5")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 9:1
+    (Specifiers 9:1
+      (Struct 9:1 "Line")
+    )
+    (InitDeclarator 9:13
+      (Declarator 9:13
+        (Name 9:13 "lines")
+        (Array 9:18
+          (Integer 9:19 "2")
+        )
+      )
+      (InitializerList 9:24
+        (Designation 9:26
+          (IndexDesignator 9:26
+            (Integer 9:27 "0")
+          )
+          (MemberDesignator 9:29 "from")
+          (MemberDesignator 9:34 "y")
+          (Integer 9:39 "1")
+        )
+        (Designation 9:42
+          (IndexDesignator 9:42
+            (Integer 9:43 "1")
+          )
+          (InitializerList 9:48
+            (Designation 9:50
+              (MemberDesignator 9:50 "to")
+              (MemberDesignator 9:53 "x")
+              (Integer 9:58 "2")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 10:1
+    (Specifiers 10:1
+      (TypeSpecifier 10:1 "char")
+    )
+    (InitDeclarator 10:6
+      (Declarator 10:6
+        (Name 10:6 "text")
+        (Array 10:10)
+      )
+      (String 10:15 "\"text\"")
+    )
+  )
+  (Declaration 11:1
+    (Specifiers 11:1
+      (TypeSpecifier 11:1 "char")
+    )
+    (InitDeclarator 11:6
+      (Declarator 11:6
+        (Name 11:6 "sized_text")
+        (Array 11:16
+          (Integer 11:17 "8")
+        )
+      )
+      (InitializerList 11:22
+        (String 11:24 "\"abc\"")
+      )
+    )
+  )
+  (Declaration 12:1
+    (Specifiers 12:1
+      (TypeSpecifier 12:1 "int")
+    )
+    (InitDeclarator 12:5
+      (Declarator 12:5
+        (Name 12:5 "nested")
+        (Array 12:11
+          (Integer 12:12 "2")
+        )
+        (Array 12:14
+          (Integer 12:15 "2")
+        )
+      )
+      (InitializerList 12:20
+        (InitializerList 12:22
+          (Integer 12:24 "1")
+          (Integer 12:27 "2")
+        )
+        (InitializerList 12:32
+          (Integer 12:34 "3")
+          (Integer 12:37 "4")
+        )
+      )
+    )
+  )
+  (Declaration 13:1
+    (Specifiers 13:1
+      (Struct 13:1 "Point")
+    )
+    (InitDeclarator 13:14
+      (Declarator 13:14
+        (Pointer 13:14)
+        (Name 13:15 "pointer")
+      )
+      (Unary 13:25 "&"
+        (CompoundLiteral 13:26
+          (TypeName 13:27
+            (Specifiers 13:27
+              (Struct 13:27 "Point")
+            )
+          )
+          (InitializerList 13:40
+            (Integer 13:42 "3")
+            (Integer 13:45 "4")
+          )
+        )
+      )
+    )
+  )
+  (Declaration 14:1
+    (Specifiers 14:1
+      (TypeSpecifier 14:1 "int")
+    )
+    (InitDeclarator 14:5
+      (Declarator 14:5
+        (Name 14:5 "empty_braces_scalar")
+      )
+      (InitializerList 14:27
+        (Integer 14:29 "1")
+      )
+    )
+  )
+  (FunctionDefinition 15:1
+    (Specifiers 15:1
+      (TypeSpecifier 15:1 "void")
+    )
+    (Declarator 15:6
+      (Name 15:6 "locals")
+      (Function 15:12
+        (Parameter 15:13
+          (Specifiers 15:13
+            (TypeSpecifier 15:13 "int")
+          )
+          (Declarator 15:17
+            (Name 15:17 "n")
+          )
+        )
+      )
+    )
+    (Compound 15:20
+      (Declaration 16:3
+        (Specifiers 16:3
+          (TypeSpecifier 16:3 "int")
+        )
+        (InitDeclarator 16:7
+          (Declarator 16:7
+            (Name 16:7 "a")
+            (Array 16:8
+              (Integer 16:9 "3")
+            )
+          )
+          (InitializerList 16:14
+            (Identifier 16:16 "n")
+            (Binary 16:21 "+"
+              (Identifier 16:19 "n")
+              (Integer 16:23 "1")
+            )
+          )
+        )
+      )
+      (Declaration 17:3
+        (Specifiers 17:3
+          (Struct 17:3 "Point")
+        )
+        (InitDeclarator 17:16
+          (Declarator 17:16
+            (Name 17:16 "p")
+          )
+          (InitializerList 17:20
+            (Designation 17:22
+              (MemberDesignator 17:22 "x")
+              (Identifier 17:27 "n")
+            )
+          )
+        )
+      )
+      (Declaration 18:3
+        (Specifiers 18:3
+          (Struct 18:3 "Point")
+        )
+        (InitDeclarator 18:16
+          (Declarator 18:16
+            (Name 18:16 "q")
+          )
+          (Identifier 18:20 "p")
+        )
+      )
+      (ExpressionStatement 19:3
+        (Cast 19:3
+          (TypeName 19:4
+            (Specifiers 19:4
+              (TypeSpecifier 19:4 "void")
+            )
+          )
+          (Identifier 19:9 "a")
+        )
+      )
+      (ExpressionStatement 19:12
+        (Cast 19:12
+          (TypeName 19:13
+            (Specifiers 19:13
+              (TypeSpecifier 19:13 "void")
+            )
+          )
+          (Identifier 19:18 "q")
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,22 @@
+(TranslationUnit 5:1
+  (Declaration 5:1
+    (Specifiers 5:1
+      (TypeSpecifier 5:1 "int")
+    )
+    (InitDeclarator 5:5
+      (Declarator 5:5
+        (Name 5:5 "after_markers")
+      )
+    )
+  )
+  (Declaration 7:1
+    (Specifiers 7:1
+      (TypeSpecifier 7:1 "int")
+    )
+    (InitDeclarator 7:5
+      (Declarator 7:5
+        (Name 7:5 "later")
+      )
+    )
+  )
+)
