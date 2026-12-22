@@ -283,9 +283,19 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       return;
 
     foreach (var declarator in declaration.Declarations)
-      if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && ConstantOf(name, value) is { } constant)
+      if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && (ConstantOf(name, value) ?? this.Alias(name, value)) is { } constant)
         this._constants.Add(constant);
   }
+
+  /// <summary>
+  /// A <c>const</c> that names a constant of a number, a truth value or a string declared before it, <c>const FOLD = N</c>
+  /// (#2663): a constant of the same value. A table is left out: two names of one array share its elements, which two
+  /// constants do not.
+  /// </summary>
+  private ModuleConstant? Alias(string name, Node value)
+    => value is Identifier { Name: var other } && this._constants.Where(constant => constant.Name == other).ToList() is [{ Type.Kind: not JsKind.Array } named]
+      ? new ModuleConstant(name, named.Type, named.Constant with { Name = name })
+      : null;
 
   /// <summary>
   /// Takes the variables a declaration at the top level of the file declares: those of a <c>let</c> or
