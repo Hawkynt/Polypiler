@@ -48,7 +48,8 @@ internal static class Classes {
       // Every method of JavaScript is virtual; in the IR one is where a derived class overrides it.
       foreach (var member in owner.Members)
         owner.Methods[member] = new IrMethod(ClassModel.IrName(member.Key), member.Name, member.IsStatic) {
-          Kind = member.Member switch { MemberKind.Getter => IrMethodKind.Getter, MemberKind.Setter => IrMethodKind.Setter, _ => IrMethodKind.Method },
+          // A static getter is a static method of no parameters, which Class.key calls (#2494).
+          Kind = member.IsStatic ? IrMethodKind.Method : member.Member switch { MemberKind.Getter => IrMethodKind.Getter, MemberKind.Setter => IrMethodKind.Setter, _ => IrMethodKind.Method },
           Visibility = member.Key.StartsWith('#') ? IrVisibility.Private : IrVisibility.Public,
           Dispatch = member.IsStatic ? IrDispatch.Static : member.Overrides is not null || member.OverridesField is not null ? IrDispatch.Override : member.IsOverridden ? IrDispatch.Virtual : IrDispatch.Instance,
           Overrides = member.Overrides is { } replaced ? ClassModel.MethodOf(replaced) : member.OverridesField is { } field ? Accessor(field, member.Member) : null
@@ -108,7 +109,7 @@ internal static class Classes {
       }
 
       var properties = new List<IrProperty>();
-      foreach (var key in owner.Members.Where(member => member.Member is MemberKind.Getter or MemberKind.Setter).Select(member => member.Key).Distinct()) {
+      foreach (var key in owner.Members.Where(member => member.Member is MemberKind.Getter or MemberKind.Setter && !member.IsStatic).Select(member => member.Key).Distinct()) {
         var getter = owner.OwnMember(MemberKind.Getter, key);
         var setter = owner.OwnMember(MemberKind.Setter, key);
         var type = getter is not null ? inference.ModelOf(getter).ReturnType : inference.ModelOf(setter!).Parameters[0].Parameter!.Type;

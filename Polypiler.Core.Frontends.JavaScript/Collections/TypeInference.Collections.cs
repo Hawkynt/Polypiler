@@ -57,6 +57,72 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>
+  /// <c>rows[r].push(x)</c> and the other changes of length of an array an element of a variable or a field holds (#2532): the
+  /// arrays the holder holds are lists, of what is added as well. Says whether a type changed.
+  /// </summary>
+  private bool ElementGrow(FunctionModel model, Flow flow) {
+    var holder = flow.Source is Identifier name ? (Variable)model.Bindings[name]
+      : this.Of(((MemberExpression)flow.Source!).Object).Class?.Field(Binder.KeyOf((MemberExpression)flow.Source)!)?.Variable;
+    if (holder?.Type is not { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true } inner } outer)
+      return false;
+
+    // A write into a row joins the value into the rows, which are lists unless it is proven inside the row (#2513).
+    if (flow.Node is AssignmentExpression store) {
+      var written = JsType.Join(inner.Element!, Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store));
+      var row = inner.IsGrowable || !this.RowInside(model, holder, store) ? JsType.ListOf(written) : JsType.ArrayOf(written, true);
+      return this.Reach(holder, outer.IsGrowable ? JsType.ListOf(row) : JsType.ArrayOf(row, true), store);
+    }
+
+    IEnumerable<Node> added = flow.Node switch {
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push => push.Arguments,
+      CallExpression { Callee: MemberExpression { Property: Identifier { Name: "splice" } } } splice => splice.Arguments.Skip(2),
+      _ => []
+    };
+    var element = added.Aggregate(inner.Element!, (type, argument) => JsType.Join(type, argument is SpreadElement spread
+      ? this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadElement } ? spreadElement : JsType.Unknown
+      : this.Of(argument)));
+    var lists = JsType.ListOf(element);
+    return this.Reach(holder, outer.IsGrowable ? JsType.ListOf(lists) : JsType.ArrayOf(lists, true), flow.Node);
+  }
+
+  /// <summary>
+  /// Whether a write into a row of a variable, <c>rows[r][c] = x</c>, is proven inside the row (#2513), given every row the variable
+  /// takes: the elements of the literal it is made as, what is stored into it and pushed onto it, each a literal, a <c>new Array</c>,
+  /// a copy, a variable made as one of those, or what a function of the file returns. A holder the function does not make, and a
+  /// row of any other making - a method's result, a parameter - is not decided here.
+  /// </summary>
+  private bool RowInside(FunctionModel model, Variable holder, AssignmentExpression store) {
+    if (holder.IsParameter)
+      return true;
+
+    bool IsHolder(Expression read) => read is Identifier name && model.Bindings.GetValueOrDefault(name) == holder;
+    var rows = new List<Node>();
+    foreach (var flow in model.Flows) {
+      if (flow.Kind == FlowKind.Assign && flow.Target == holder)
+        rows.AddRange(flow.Node is ArrayExpression literal ? literal.Elements.OfType<Node>() : []);
+      else if (flow.Kind == FlowKind.Store && flow.Target == holder && flow.Node is AssignmentExpression { Left: MemberExpression { Object: var into }, Right: var stored } && IsHolder(into))
+        rows.Add(stored);
+      else if (flow.Kind == FlowKind.Grow && flow.Target == holder && flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "push" } } } push)
+        rows.AddRange(push.Arguments);
+    }
+
+    // A row a variable holds is what the variable is made as, one a function of the file returns what it returns.
+    static IEnumerable<Node> Made(FunctionModel within, Node given)
+      => given is Identifier name && within.Bindings.GetValueOrDefault(name) is Variable { IsParameter: false } named
+        ? within.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == named).Select(flow => flow.Node) : [given];
+    var made = rows.SelectMany(given => given is CallExpression call && this.Names.Callee(call.Callee) is { } callee && this.ModelOf(callee) is var called
+      ? called.Flows.Where(flow => flow.Kind == FlowKind.Return).Select(Returned).OfType<Node>().SelectMany(returned => Made(called, returned))
+      : Made(model, given)).ToList();
+    var row = ((MemberExpression)((MemberExpression)store.Left).Object).Property;
+    return Bounds.Inside(model, made, store, measured => measured is MemberExpression { Computed: true, Object: var outer, Property: var at } && IsHolder(outer)
+      && (at, row) switch {
+        (Identifier reader, Identifier writer) => model.Bindings.GetValueOrDefault(reader) is Variable variable && model.Bindings.GetValueOrDefault(writer) == variable,
+        (NumericLiteral reader, NumericLiteral writer) => reader.Value == writer.Value,
+        _ => false
+      });
+  }
+
+  /// <summary>
   /// Makes the variable a value is read from, or the result of the function of the file it is the
   /// result of, a list where the place it goes to is one: the array is the one that changes its length
   /// there. Says whether a type changed.
@@ -68,12 +134,33 @@ internal sealed partial class TypeInference {
 
     // An Array or a list is the one array wherever it goes: one of narrower numbers that reaches a place of wider ones holds those,
     // the numbers JSDoc states for it a hint the values overrule, as JavaScript stores any Number in an Array (ADR 0300, #2428).
-    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } wider } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrower } given
-        && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
+    // So does one of 64-bit BigInts that reaches a place of any BigInts (#2527).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number or JsKind.BigInt } wider } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number or JsKind.BigInt } narrower } given
+        && narrower.Kind == wider.Kind && given.IsGrowable == place.IsGrowable && narrower != wider && JsType.Join(narrower, wider) == wider)
       return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(wider) : JsType.ArrayOf(wider, true));
+
+    // So do rows of narrower numbers that reach rows of wider ones, which a write into a row widens (#2513).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } widerRow } placeRow }
+        && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrowerRow } givenRow } givenRows
+        && givenRows.IsGrowable == place.IsGrowable && givenRow.IsGrowable == placeRow.IsGrowable && narrowerRow != widerRow && JsType.Join(narrowerRow, widerRow) == widerRow)
+      return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(placeRow) : JsType.ArrayOf(placeRow, true));
+
+    // An Array of arrays that reaches a place of lists holds those lists: the place it is read from holds lists as well (#2511).
+    if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: true } }
+        && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } nested } holder)
+      return this.Widen(model, source, holder.IsGrowable ? JsType.ListOf(nested.Grown) : JsType.ArrayOf(nested.Grown, true));
 
     if (!place.IsGrowable)
       return false;
+
+    // The array a for…of yields, and an element read of an Array of arrays, is the list it reaches: the Array holds lists (#2511).
+    var outer = source switch {
+      ForOfStatement { Right: var iterated } => iterated,
+      MemberExpression { Computed: true, Object: var indexed } => indexed,
+      _ => null
+    };
+    if (outer is not null && this.Of(outer) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } each } arrays)
+      return this.Widen(model, outer, arrays.IsGrowable ? JsType.ListOf(each.Grown) : JsType.ArrayOf(each.Grown, true));
 
     // The new array of map, filter or flatMap is the list it is assigned to (#1329).
     if (this.GrowCall(source))
@@ -94,6 +181,14 @@ internal sealed partial class TypeInference {
       return true;
     }
 
+    // The array a static getter returns is the list as well (#2494).
+    if (source is MemberExpression { Computed: false } got && this.Names.StaticGetter(got) is { } getter
+        && this.ModelOf(getter) is { Result: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } gotten } reading) {
+      reading.Result = gotten.Grown;
+      this._known.Clear();
+      return true;
+    }
+
     if (source is MemberExpression { Computed: false } read && this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { Variable: { Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } held } field })
       return this.Reach(field, held.Grown, source);
 
@@ -101,8 +196,9 @@ internal sealed partial class TypeInference {
     // nothing decided is that list (#2372).
     if (source is Identifier parameterName && model.Bindings.GetValueOrDefault(parameterName) is Variable { IsParameter: true, Type: { Kind: JsKind.Array, IsGrowable: false, IsView: false } stated } parameter
         && (stated.IsPlain || stated.IsStated) && parameter.Entry is { Kind: JsKind.Array, IsGrowable: false, IsView: false } entry && (entry.IsPlain || entry.IsStated)) {
-      parameter.Entry = JsType.ListOf(entry.Element!);
-      parameter.Type = JsType.ListOf(stated.Element!);
+      // The null or undefined a call may pass stays one the list may be (#2521).
+      parameter.Entry = entry.Grown;
+      parameter.Type = stated.Grown;
       this._known.Clear();
       return true;
     }
@@ -127,11 +223,17 @@ internal sealed partial class TypeInference {
         }
 
         return this.Reach(variable, list, source);
+      // The array a static getter returns widens what it returns, as a function's does (#2494).
+      case MemberExpression { Computed: false } got when this.Names.StaticGetter(got) is { } getter:
+        return this.Widened(this.ModelOf(getter), list);
       case MemberExpression { Computed: false } read when this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { } field:
         return this.Reach(field.Variable, list, source);
       // An element of an Array of arrays widens the elements of the Array it is read of (#2438).
       case MemberExpression { Computed: true, Object: var outer } when this.Of(outer) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: JsKind.Array } held:
         return this.Widen(model, outer, held.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
+      // The array a for…of yields widens the elements of the Array it iterates (#2511).
+      case ForOfStatement { Right: var iterated } when this.Of(iterated) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: JsKind.Array } iterating:
+        return this.Widen(model, iterated, iterating.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
@@ -168,6 +270,10 @@ internal sealed partial class TypeInference {
       "includes" => JsType.Boolean,
       // A copy of a list is a new Array of its elements, which may grow as the list does (#1385).
       "slice" when this.Of(member.Object).IsGrowable => JsType.ListOf(element),
+      // shift is pop at the other end; reverse yields the list itself, splice a new list of what it removes (#2488).
+      "shift" when this.Of(member.Object).IsGrowable => JsType.Join(element.Float == 32 ? JsType.F64 : element, JsType.UndefinedValue),
+      "reverse" when this.Of(member.Object).IsGrowable && call.Arguments.Count == 0 => this.Of(member.Object),
+      "splice" when this.Of(member.Object).IsGrowable && call.Arguments.Count is 1 or 2 => JsType.ListOf(element),
       _ => null
     };
   }

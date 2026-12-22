@@ -110,10 +110,10 @@ public sealed class ClassEdgeTests {
   /// <summary>Test design 11: the JavaScript refusals the construct table names, one each.</summary>
   [TestCase("export class P { constructor() { this.a = 1; } } export function f(a) { return new P(...a).a; }", "a spread argument")]
   [TestCase("export class P { constructor() { this.a = 1; } } export function f() { return new P().nope(); }", "the method nope of P, which it does not have")]
-  [TestCase("export class P { m() { return 1; } } export function f() { return new P().m(1, 2); }", "a call with 2 arguments for 0 parameters")]
+  [TestCase("export class P { m() { return 1; } } export function f() { return new P().m(1, Math.random()); }", "a call with 2 arguments for 0 parameters")]
   [TestCase("export class P { m() { return 1; } } export function f() { const p = new P(); p.m = 1; return 1; }", "an assignment to the method or getter m")]
   [TestCase("export class P { m() { return 1; } } export function f() { const p = new P(); p.m++; return 1; }", "++ of p.m, which is no field")]
-  [TestCase("export class P { static get x() { return 1; } } export function f() { return 1; }", "a static accessor")]
+  [TestCase("export class P { static set x(v) { } } export function f() { return 1; }", "a static setter")]
   [TestCase("export class P { } P.prototype.m = function () { return 1; }; export function f() { return 1; }", "prototype mutation")]
   [TestCase("function F() { this.a = 1; } Object.defineProperty(F.prototype, \"x\", { value: 1 }); export function f() { return new F().a; }", "a property descriptor other than get, set, configurable and enumerable")]
   [TestCase("function F() { this.a = 1; } Object.defineProperty(F.prototype, \"x\", descriptor()); function descriptor() { return 1; } export function f() { return new F().a; }", "prototype mutation")]

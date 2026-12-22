@@ -92,7 +92,9 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | `x === undefined`, `x !== undefined` of an array, `x === null` of one only ever undefined (#2389) | `false`, `true`: an array is `null` where it is absent - JSDoc's `T[]` admits `null`, a test vector's `input: null` is no input left out - so it is undefined only where the program shows it | supported |
 | a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
-| a string that `undefined` alone reaches (`pop`, `get`, a missing argument), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
+| a string that `undefined` alone reaches besides its strings - a function that returns one or `undefined`, a property a test vector leaves out (#2505) | `string` that may be null, whose null the types read as `undefined`: written as `undefined`, `typeof` `'undefined'`, `=== undefined` and `== null` true, `=== null` false | supported |
+| a parameter JSDoc states, of a function the file alone calls, that an argument may pass `null` or `undefined` (#2505) | the stated type with the absent value besides, as for a missing argument (#2407) | supported |
+| the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
 | a string both absent values reach (#2029) | `variant`: a reference has one `null`, the variant a tag for each | supported |
 | `a ?? b` of a variant | `b` where its tag is `null` or `undefined` | supported |
 

@@ -166,6 +166,29 @@ internal sealed partial class Lowering {
     var (first, second, joined) = (new IrLocal("a", type), new IrLocal("b", type), new IrLocal("r", type));
     IrExpr View(IrExpr array) => new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(type.Element!), [array]);
     var length = new IrArrayLength(new IrLocalRef(first));
+    // Only numbers have views, and an array of strings or objects is made of its elements: those of any other array - BigInts,
+    // strings, objects (#2528) - are added to a new list one by one, which becomes the array.
+    if (!type.Element!.IsNumeric) {
+      var (list, at) = (IrType.List(type.Element), new IrLocal("i", IrType.I32));
+      var collected = new IrLocal("l", list);
+      IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+      IrStmt Append(IrLocal from) => new IrBlock([
+        new IrAssign(at, I32(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), new IrArrayLength(Ref(from))), new IrBlock([
+          new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, Ref(collected), new IrArrayLoad(Ref(from), Ref(at)))),
+          new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
+        ]))
+      ]);
+      this.Callbacks.Add(new IrFunction(name, false, type, [first, second], [collected, at], new IrBlock([
+        new IrDeclare(collected, ListOp(IrCollectionOp.ListNew, list)),
+        new IrDeclare(at, I32(0)),
+        Append(first),
+        Append(second),
+        new IrReturn(ListOp(IrCollectionOp.ListCopyToArray, list, Ref(collected)))
+      ])));
+      return name;
+    }
+
     this.Callbacks.Add(new IrFunction(name, false, type, [first, second], [joined], new IrBlock([
       new IrDeclare(joined, new IrNewArray(type, new IrBinary(IrBinaryOp.Add, length, new IrArrayLength(new IrLocalRef(second))))),
       new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(new IrLocalRef(first)), View(new IrLocalRef(joined))])),

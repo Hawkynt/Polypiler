@@ -198,6 +198,9 @@ internal enum FlowKind {
   /// <summary>The node is an assignment to an element of the array the variable holds.</summary>
   Store,
 
+  /// <summary>The node is a call of <c>fill</c> on the variable: where it holds an Array, its value is stored into every element (#2500).</summary>
+  Fill,
+
   /// <summary>The node steps an element of the array the variable holds.</summary>
   StepElement,
 
@@ -240,6 +243,13 @@ internal enum FlowKind {
   /// - whose class the type of the object says; <see cref="Flow.Source"/> is the member that names the field (#1365).
   /// </summary>
   FieldGrow,
+
+  /// <summary>
+  /// A <see cref="Grow"/> of an array an element of another holds - <c>rows[r].push(x)</c>, <c>this.rows[r].splice(i, 1)</c> - which makes
+  /// the arrays of the holder lists; <see cref="Flow.Source"/> is the holder, a variable or a field (#2532). So does a write into
+  /// a row of a variable, <c>rows[r][c] = x</c>, that is not proven inside the row (#2513).
+  /// </summary>
+  ElementGrow,
 
   /// <summary>The node is a call of a function value, whose arguments reach the parameters of every function the value may be.</summary>
   Invoke,
@@ -309,6 +319,12 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// and the forms that count down, whose variable nothing but the update writes.
   /// </summary>
   public Dictionary<UpdateExpression, LoopCounter> Counters { get; } = [];
+
+  /// <summary>
+  /// The element reads of the array destructuring declarations of the body (#2524), by the name each declares:
+  /// <c>const [a, b] = s</c> reads <c>s[0]</c> into <c>a</c> and <c>s[1]</c> into <c>b</c>.
+  /// </summary>
+  public Dictionary<Identifier, MemberExpression> Elements { get; } = [];
 
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];

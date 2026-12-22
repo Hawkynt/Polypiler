@@ -38,6 +38,7 @@ public sealed class JavaScriptArbitraryBigIntTests {
     export function wide(n) { return Number(ShiftLn(1n, 8n) + BigInt(n | 0)); }
     export function prime(n) { return Number((D * BigInt(n | 0)) % P % 1000000n); }
     export function copied(n) { const c = H.slice(); c[0] = XorN(c[0], BigInt(n | 0)); return Number(c[0] * 100n + H[0] * 10n + c[2]); }
+    export function filled(n) { const c = H.slice(); c.fill(BigInt(n | 0)); return Number(c[0] + c[3] + H[3] % 1000n); }
     export function cut(n) { return Number(low(ShiftLn(BigInt(n | 0), 3)) & 0xFFFFn); }
     export function half(x) { return Number(BigInt(x / 2)); }
     export function counted(n) { let s = 0n; for (let i = 0n; i < BigInt(n | 0); i++) s += i * i; return Number(s); }
@@ -61,7 +62,7 @@ public sealed class JavaScriptArbitraryBigIntTests {
 
   /// <summary>
   /// Happy path, boundaries and equivalence classes: a shift past 64 bits and back, a BigInt count handed to
-  /// a stated int32, a product modulo a prime of 255 bits, a copy of an array of BigInts, a value cut to 64
+  /// a stated int32, a product modulo a prime of 255 bits, a copy of an array of BigInts, a copy filled with one, a value cut to 64
   /// bits, a step of a BigInt, the 128-bit state a field of a class keeps, at zero, positive and negative arguments.
   /// </summary>
   [TestCase("shifted", 0, 0.0)]
@@ -73,6 +74,8 @@ public sealed class JavaScriptArbitraryBigIntTests {
   [TestCase("prime", 7, 705089.0)]
   [TestCase("copied", 0, 113.0)]
   [TestCase("copied", 6, 713.0)]
+  [TestCase("filled", 0, 232.0)]
+  [TestCase("filled", 5, 242.0)]
   [TestCase("cut", 5, 41.0)]
   [TestCase("half", 4.0, 2.0)]
   [TestCase("counted", 0, 0.0)]
@@ -102,10 +105,14 @@ public sealed class JavaScriptArbitraryBigIntTests {
     Assert.That(_imported.Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.StatedInteger));
   }
 
-  /// <summary>Error paths: a BigInt mixed with a Number, a view of an array of BigInts and an absent BigInt in arithmetic stay refused.</summary>
+  /// <summary>
+  /// Error paths: a BigInt mixed with a Number, a view of an array of BigInts, an absent BigInt in arithmetic and fill of a part of
+  /// an array of BigInts stay refused.
+  /// </summary>
   [TestCase("export function f() { const x = 1n + 1; return 0; }", "'+ on bigint and number' is not supported yet")]
   [TestCase("/** @type {bigint[]} */ const H = [1n]; export function f() { return H.subarray(0).length; }", "'subarray on a plain Array' is not supported yet")]
   [TestCase("export function f(n) { let x = 1n; if (n > 0) x = null; return Number(x + 1n); }", "as a bigint' is not supported yet")]
+  [TestCase("export function f(n) { const c = [1n, 2n, BigInt(n)]; c.fill(3n, 1); return Number(c[1] + c[0]); }", "'fill on bigint[]' is not supported yet")]
   public void ABigIntOutsideTheSubset_IsRefused(string source, string message)
     => Assert.That(JavaScriptFrontend.Import("m.mjs", source).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EndsWith(message));
 

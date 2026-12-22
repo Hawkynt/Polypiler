@@ -121,7 +121,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       if (model.Parameters.Exists(earlier => earlier.Name == name))
         return Unsupported(parameter, $"a second parameter named {name}");
 
-      var (stated, type) = JsDoc.ParameterType(candidate.Documentation, name, this.Named);
+      var (stated, type) = JsDoc.ParameterType(candidate.Documentation, name, this.Named, declared is AssignmentPattern);
       var isFunction = stated && type is null && JsDoc.StatesFunction(candidate.Documentation, name, this.Named);
       if (stated && type is null && !isFunction)
         return this.Diagnose(parameter, JavaScriptFrontend.MissingTypeDescriptor, $"parameter '{name}' of '{candidate.Name}' has no supported JSDoc type");
@@ -132,8 +132,29 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     model.DeclaredResult = JsDoc.ResultType(candidate.Documentation);
-    model.StatedResult = JsDoc.StatedResult(candidate.Documentation, this.Named);
+    model.StatedResult = JsDoc.StatedResult(candidate.Documentation, this.Named) ?? this.SetterType(candidate);
     return null;
+  }
+
+  /// <summary>
+  /// The type the setter of the same key states for its value, for a getter that states no result and returns nothing but
+  /// <c>null</c> - the seed of a generator that cannot be read back (#2526): the getter of a property returns what its setter
+  /// takes, of which null is a value. <see langword="null"/> for anything else.
+  /// </summary>
+  private JsType? SetterType(Candidate candidate) {
+    if (candidate is not { Member: MemberKind.Getter, Class: { } owner, Function.Body: FunctionBody body }
+        || owner.OwnMember(MemberKind.Setter, candidate.Key) is not { Function.Params: [Identifier value] } setter)
+      return null;
+
+    var returns = new List<ReturnStatement>();
+    Lowering.Contains(body, node => {
+      if (node is ReturnStatement result)
+        returns.Add(result);
+
+      return false;
+    });
+    return returns.Count > 0 && returns.TrueForAll(result => result.Argument is NullLiteral)
+      && JsDoc.ParameterType(setter.Documentation, value.Name, this.Named) is (true, { Ir.IsNullable: true } stated) ? stated : null;
   }
 
   /// <summary>Whether an expression is a literal: a number, a string, a truth value or <c>null</c>, negated or not.</summary>
@@ -174,6 +195,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       models.Add(model);
       foreach (var callee in model.Callees.Concat(model.Nested.Values))
         pending.Enqueue(callee);
+
+      // The class of a constructor function an object holds comes whole with the constructor that makes its objects (#2521).
+      if (candidate is { Member: MemberKind.Constructor, Class: { Path: not null } made })
+        foreach (var member in made.Members)
+          pending.Enqueue(member);
     }
 
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
@@ -327,6 +353,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.FieldGrow:
         var member = (MemberExpression)flow.Source!;
         return this.Of(member.Object).Class?.Field(Binder.KeyOf(member)!) is { } grown && this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable });
+      case FlowKind.ElementGrow:
+        return this.ElementGrow(model, flow);
       case FlowKind.Entry:
         return this.Entry(flow);
       case FlowKind.Compound:
@@ -349,7 +377,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       // An element stored into the Array a field holds joins its elements as one stored into a variable's does (#2438).
       case FlowKind.FieldElement:
         var held = (MemberExpression)flow.Source!;
-        return this.Of(held.Object).Class?.Field(Binder.KeyOf(held)!) is { } array && this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable });
+        return this.Of(held.Object).Class?.Field(Binder.KeyOf(held)!) is { } array
+          && (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
+            | (array.Variable.Type is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } fixedField && !this.Inside(model, array, (AssignmentExpression)flow.Node, held)
+              && this.Reach(array.Variable, fixedField.Grown, flow.Node)));
+      case FlowKind.Fill:
+        var fill = (CallExpression)flow.Node;
+        return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }
+          && this.Reach(flow.Target, JsType.ArrayOf(this.Of(fill.Arguments[0]), true), flow.Node);
       case FlowKind.StepElement:
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true } stepped
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);
@@ -387,7 +422,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Alias(model, flow.Node, called.Type))
-          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent));
+          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
+          | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)));
     }
   }
 
@@ -451,6 +487,23 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     return fitted == element ? shaped : shaped.IsGrowable ? JsType.ListOf(fitted) : JsType.ArrayOf(fitted, true);
   }
 
+  /// <summary>
+  /// A parameter JSDoc states a string or an object of, of a function the file alone calls, takes the absent values an argument may
+  /// be besides the stated type, as it takes the undefined of a missing argument (#2407, #2505): a test of the parameter for null or
+  /// undefined then sees them, where the IR's null of the type holds them. An array takes null where JSDoc's array types admit it
+  /// (<see cref="Shape"/>); a number keeps the stated type, which the call converts the argument to.
+  /// </summary>
+  private bool Absent(Variable parameter, JsType argument) {
+    if (!argument.IsAbsent || parameter.Declared!.Kind is not (JsKind.String or JsKind.Object)
+        || (!argument.MayBeNull || parameter.Entry.MayBeNull) && (!argument.MayBeUndefined || parameter.Entry.MayBeUndefined))
+      return false;
+
+    var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
+    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    this._known.Clear();
+    return true;
+  }
+
   private bool Absent(Variable parameter) {
     if (parameter.Entry.MayBeUndefined)
       return false;
@@ -495,10 +548,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       parameter.IsCopiedIn = true;
     }
 
-    // A null passed before stays one the parameter takes (#2396), as does a null the argument may be (#2427), and so does an argument a call left out (#2407).
+    // A null passed before stays one the parameter takes (#2396), as does a null the argument may be (#2427), and so does an argument a call left out (#2407)
+    // or one that may be undefined, a parameter a caller's caller left out (#2521).
     if ((parameter.Entry.MayBeNull || argument.MayBeNull) && !entry.MayBeNull)
       entry = JsType.Join(entry, JsType.Null);
-    if (parameter.Entry.MayBeUndefined && !entry.MayBeUndefined)
+    if ((parameter.Entry.MayBeUndefined || argument.MayBeUndefined) && !entry.MayBeUndefined)
       entry = JsType.Join(entry, JsType.UndefinedValue);
 
     parameter.IsShaped = true;

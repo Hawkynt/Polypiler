@@ -90,6 +90,9 @@ internal sealed partial class Lowering {
         return Read(field);
       case MemberExpression { Computed: false, Object: MemberExpression inner } member when Binder.KeyOf(member) is "call" or "apply" or "bind" && types.Of(inner.Object).Class is not null:
         throw this.Unsupported(member, "call, apply or bind of a method");
+      case MemberExpression member when types.Names.StaticGetter(member) is { Class: { } holder } read:
+        // Class.key of a static getter calls it as a static method (#2494).
+        return new IrMethodCall(types.ModelOf(read).ReturnType, holder.Methods[read], null, []);
       case MemberExpression member when types.Of(member.Object).Class is { } owner:
         return this.Property(member, owner);
       case CallExpression { Callee: MemberExpression callee } call when types.Names.Callee(callee) is { Class: { } owner, IsStatic: true } method:
@@ -181,12 +184,12 @@ internal sealed partial class Lowering {
     if (callee is not null && types.ModelOf(callee).Problem is not null)
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
-    // A parameter left out that has a default takes it (#1365).
-    if (arguments.Count > parameters.Count || parameters.Skip(arguments.Count).Any(parameter => parameter.Default is null && parameter.Computed is null))
+    // A parameter left out takes its default or is undefined (#1365, #2495); an argument past the parameters is dropped.
+    if (callee is null ? arguments.Count > 0 : Extra(arguments, parameters.Count))
       throw this.Unsupported(call, $"a call with {arguments.Count} arguments for {parameters.Count} parameters");
 
-    return [.. arguments.Select((argument, index) => this.Argument(argument, parameters[index])),
-      .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), arguments.Count)];
+    return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(argument, parameters[index])),
+      .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
   }
 
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>

@@ -160,6 +160,47 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// <c>const [a, , b] = s</c> and <c>[a, b] = s</c> (#2524): every name a local - or a variable - with the element at its place,
+  /// read as <c>s[i]</c> reads it, past the end too. The array is evaluated once, into a temporary unless it is a variable
+  /// already. An array is all it takes apart: a string is taken apart by code points, which no
+  /// element read gives.
+  /// </summary>
+  private void Destructure(ArrayPattern pattern, Expression source, List<IrStmt> into, bool declares) {
+    foreach (var element in pattern.Elements)
+      if (element is not (null or Identifier))
+        throw this.Unsupported(element, element switch {
+          AssignmentPattern => "a default in a destructuring",
+          RestElement => "a rest element in a destructuring",
+          _ => "a nested destructuring"
+        });
+
+    if (types.Of(source).Kind != JsKind.Array)
+      throw this.Unsupported(source, $"a destructuring of {types.Of(source).Describe()}");
+
+    // An array is evaluated once. [s, t] = s cannot assign the array itself: s would hold an array and its element.
+    var names = pattern.Elements.OfType<Identifier>().ToList();
+    this._substitutes[source] = this.Once(this.Expression(source), into);
+    try {
+      foreach (var name in names) {
+        // A name the scoping rules refuse has no read of its own: its refusal comes first.
+        if (declares) {
+          this.Declared(name, this._model.Elements.GetValueOrDefault(name), into);
+          continue;
+        }
+
+        if (this._model.Bindings.GetValueOrDefault(name) is not Variable { IsConstant: false } variable)
+          throw this.Unsupported(name, this._model.Bindings.ContainsKey(name) ? $"an assignment to the constant {name.Name}" : $"an assignment to {name.Name}, which is not declared");
+
+        var value = this.Value(this._model.Elements[name], Read(variable).Type);
+        this._assigned = [.. this._assigned, variable];
+        into.Add(Write(variable, value));
+      }
+    } finally {
+      this._substitutes.Remove(source);
+    }
+  }
+
+  /// <summary>
   /// A record as the value of a struct of the same keys whose values have other types - a literal
   /// that holds an integer where the place holds a double: a new value of the place's struct, each
   /// value converted as a number is. The record is read once per key, so it has to be a new value

@@ -52,7 +52,7 @@ internal sealed partial class TypeInference {
     "includes" or "startsWith" or "endsWith" => JsType.Boolean,
     "split" => JsType.ArrayOf(JsType.String, true),
     "charAt" or "at" or "substring" or "substr" or "slice" or "concat" or "replace" or "replaceAll" or "trim" or "trimStart" or "trimEnd"
-      or "padStart" or "padEnd" or "repeat" => JsType.String,
+      or "padStart" or "padEnd" or "repeat" or "toUpperCase" or "toLowerCase" => JsType.String,
     _ => JsType.Unknown
   };
 

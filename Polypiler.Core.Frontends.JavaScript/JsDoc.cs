@@ -15,7 +15,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// </summary>
 internal static class JsDoc {
 
-  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?<name>[^\s*]+)", RegexOptions.CultureInvariant);
+  // An optional parameter is [name] or [name=default] (#2525); the default the code gives, not the comment, is the one it gets.
+  private static readonly Regex _parameter = new(@"@param\s*\{(?<type>(?:[^{}]|\{[^{}]*\})*)\}\s*(?:(?<optional>\[)\s*(?<name>[^\s=\]]+)\s*(?:=[^\]]*)?\]|(?<name>[^\s*]+))", RegexOptions.CultureInvariant);
   private static readonly Regex _result = new(@"@returns?\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _type = new(@"@type\s*\{(?<type>[^{}]*)\}", RegexOptions.CultureInvariant);
   private static readonly Regex _typedef = new(@"@typedef\s*\{(?<form>[^{}]*)\}\s*(?<name>[A-Za-z_$][\w$]*)", RegexOptions.CultureInvariant);
@@ -56,11 +57,21 @@ internal static class JsDoc {
   /// <param name="comment">The comment, or <see langword="null"/>.</param>
   /// <param name="name">The parameter.</param>
   /// <param name="classes">The class of the file a name names, or <see langword="null"/> when none does.</param>
-  public static (bool Stated, JsType? Type) ParameterType(string? comment, string name, System.Func<string, ClassModel?> classes) {
+  /// <param name="defaulted">
+  /// Whether the code gives the parameter a default. An optional parameter, <c>[name]</c>, that it does not give one may be
+  /// undefined, which no stated type holds: it takes what the calls pass, as one without JSDoc does (#2525). So does an optional
+  /// one of a spelling that is not supported.
+  /// </param>
+  public static (bool Stated, JsType? Type) ParameterType(string? comment, string name, System.Func<string, ClassModel?> classes, bool defaulted = true) {
     foreach (Match tag in _parameter.Matches(comment ?? ""))
-      if (tag.Groups["name"].Value == name)
+      if (tag.Groups["name"].Value == name) {
         // T[] of a @template T says no more than that the parameter is an array: it takes what the calls pass, as one without JSDoc (#1411).
-        return IsTemplateArray(tag.Groups["type"].Value, comment!) ? (false, null) : (true, Declared(tag.Groups["type"].Value, classes));
+        if (IsTemplateArray(tag.Groups["type"].Value, comment!))
+          return (false, null);
+
+        var type = Declared(tag.Groups["type"].Value, classes);
+        return tag.Groups["optional"].Success && (!defaulted || type is null) ? (false, null) : (true, type);
+      }
 
     return (false, null);
   }
@@ -126,6 +137,10 @@ internal static class JsDoc {
   /// </summary>
   private static JsType? Declared(string spelling, System.Func<string, ClassModel?> classes) {
     spelling = spelling.Trim();
+    // Array<T> is the generic spelling of T[] (#2529).
+    if (spelling.StartsWith("Array<", System.StringComparison.Ordinal) && spelling.EndsWith('>'))
+      return Declared($"{spelling[6..^1].Trim()}[]", classes);
+
     if (spelling.EndsWith("|null", System.StringComparison.Ordinal) && Declared(spelling[..^5], classes) is { } present)
       return JsType.Join(present, JsType.Null);
 
@@ -140,7 +155,8 @@ internal static class JsDoc {
     if (spelling.EndsWith("[]", System.StringComparison.Ordinal))
       // An array of stated arrays is one the calls decide as well, its elements to the arrays they pass (#2431).
       return Declared(spelling[..^2], classes) is { } element && element.Kind is JsKind.Object or JsKind.Array or JsKind.BigInt && !element.IsAbsent
-        ? element is { Kind: JsKind.Array, IsStated: true } ? JsType.ArrayOf(element, true).AsStated() : JsType.ArrayOf(element, true) : null;
+        // An Array of BigInts is one too: an Array or a list (#2527).
+        ? element is { Kind: JsKind.Array, IsStated: true } or { Kind: JsKind.BigInt } ? JsType.ArrayOf(element, true).AsStated() : JsType.ArrayOf(element, true) : null;
 
     // int64 and uint64 state a range, which Numbers or BigInts fill as the values decide (#1401).
     return TypeOf(spelling) is { } scalar ? (scalar.IsLong ? JsType.Of(scalar).AsStated() : JsType.Of(scalar)) : classes(spelling) is { } owner ? JsType.Object(owner) : null;

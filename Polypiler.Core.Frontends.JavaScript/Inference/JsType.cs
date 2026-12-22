@@ -166,7 +166,10 @@ internal sealed record JsType {
     // An argument that is a stated array nothing has decided either decides nothing.
     : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
       : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
-      : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true) : this.Decided;
+      : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true)
+      // An Array of BigInts JSDoc states is the BigInt64Array or BigUint64Array passed, which wraps what is stored into it (#2527).
+      : this.Element is { Kind: JsKind.BigInt } && argument.Element is { Kind: JsKind.BigInt } ? argument
+      : this.Decided;
 
   /// <summary>The stated elements of an array of arrays as the kind of array the argument's elements are: a list where they grow (#2431).</summary>
   private JsType InnerShapedAs(JsType argument)
@@ -399,8 +402,8 @@ internal sealed record JsType {
       JsKind.BigInt => IrType.BigInt,
       JsKind.String => IrType.String,
       JsKind.Array when this.IsView => this.IsMemory ? IrType.Memory(this.ViewedElement) : IrType.Span(this.ViewedElement),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
-      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
+      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
       JsKind.Map => IrType.Map(Held(this.Key!), Held(this.Element!), MapOrder.Insertion),

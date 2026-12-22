@@ -137,6 +137,33 @@ public static class RegexOperations {
   public static RegexProgram? ToProgram(string pattern, string flags, int maxInstructions = 4096)
     => new ProgramCompiler(maxInstructions).Compile(Parse(pattern, flags));
 
+  /// <summary>
+  /// The code units a pattern matches when every match is one of them or a run of them (#2473): a
+  /// class or a character, alone, in a group, or under a quantifier that takes exactly one unit
+  /// (<c>{1}</c>, a lazy <c>+?</c>) or as many as follow (a greedy <c>+</c>, <c>{1,}</c>). A replacement
+  /// over such a pattern is a walk over the code units, which every backend writes without a regular
+  /// expression engine.
+  /// </summary>
+  /// <param name="pattern">The pattern, as ECMAScript writes it between the slashes.</param>
+  /// <param name="flags">The flags, without <c>g</c>.</param>
+  /// <returns>The sorted ranges of the units and whether a run of them is one match; <see langword="null"/> for any other pattern.</returns>
+  /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
+  public static (IReadOnlyList<(char First, char Last)> Ranges, bool Run)? UnitClass(string pattern, string flags) {
+    static Node Bare(Node node) {
+      while (node is SequenceNode { Items.Count: 1 } or GroupNode)
+        node = node is SequenceNode sequence ? sequence.Items[0] : ((GroupNode)node).Inner;
+      return node;
+    }
+
+    return Bare(Parse(pattern, flags)) switch {
+      CharsetNode charset => (charset.Units.Ranges, false),
+      QuantifiedNode { Min: 1 } quantified when Bare(quantified.Inner) is CharsetNode charset
+        && (quantified.Max == 1 || quantified.Raw.EndsWith('?')) => (charset.Units.Ranges, false),
+      QuantifiedNode { Min: 1, Max: null } quantified when Bare(quantified.Inner) is CharsetNode charset => (charset.Units.Ranges, true),
+      _ => null
+    };
+  }
+
   private static Node Parse(string pattern, string flags) {
     var ignoreCase = false;
     foreach (var flag in flags)

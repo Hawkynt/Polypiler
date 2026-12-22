@@ -146,7 +146,9 @@ internal sealed partial class Lowering {
         if (types.Names.IsAbsentLiteral(identifier))
           return AbsentValue;
 
+        // Infinity and NaN are properties of the global object no declaration of the file hides (§19.1.1, §19.1.2).
         return this.FunctionValue(identifier)
+          ?? (JavaScriptFloatApi.FindConstant(identifier.Name) is { } global ? Number(global.Value) : null)
           ?? throw this.Unsupported(identifier, types.IsGlobal(identifier.Name) ? $"reading the variable {identifier.Name} before its declaration" : identifier.Name);
     }
   }
@@ -159,6 +161,18 @@ internal sealed partial class Lowering {
   private IrExpr StepValue(UpdateExpression step) {
     if (step.Argument is MemberExpression member && this.FieldStepValue(step, member) is { } field)
       return field;
+
+    // n = list[i]++ reads and writes one element of a list, and yields the number before or after the step (#2537).
+    if (step.Argument is MemberExpression { Computed: true } listed && this.ListOf(listed.Object) is { } list) {
+      var steps = new List<IrStmt>();
+      var holder = this.Once(this.Expression(listed.Object), steps);
+      var at = this.Once(this.ListIndex(listed.Property), steps);
+      var old = this.Once(this.Float(new Typed(Read(ListOp(IrCollectionOp.ListGet, list, holder, at)), types.Of(listed)), listed), steps);
+      IrExpr Next() => new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, old, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1.0)));
+      this.AccessesElements = true;
+      steps.Add(new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, holder, at, this.To(new Typed(Next(), JsType.F64), list.Element!, step))));
+      return new IrBlockValue(new IrBlock(steps), step.Prefix ? Next() : old);
+    }
 
     if (step.Argument is not Identifier target)
       return step.Prefix ? throw this.Unsupported(step, "a prefix ++ or -- on an array element inside an expression") : Read(this.StepElement(step));
@@ -472,7 +486,9 @@ internal sealed partial class Lowering {
   }
 
   private IrExpr Call(CallExpression call) {
-    if (call.Arguments.Any(argument => argument is SpreadElement))
+    // An Array spread as the last argument of a call of a function of the file gives it its parameters from there (#2507).
+    if (call.Arguments.Any(argument => argument is SpreadElement)
+        && !(call.Arguments.Count(argument => argument is SpreadElement) == 1 && call.Arguments[^1] is SpreadElement && types.Names.Callee(call.Callee) is not null))
       throw this.Unsupported(call, "a spread argument");
 
     // An enum object handed to anything - Object.keys, a function - is used as a value, which it is not.
@@ -513,6 +529,8 @@ internal sealed partial class Lowering {
         return this.Expression(this.Frozen(call));
       case "Array.from":
         return this.ArrayFrom(call);
+      case { } typedFrom when typedFrom.EndsWith(".from", System.StringComparison.Ordinal) && TypeInference.TypedArrays.TryGetValue(typedFrom[..^5], out var typedElement):
+        return this.TypedArrayFrom(call, typedFrom, typedElement);
       case "Math.imul":
         Takes(2);
         return new IrBinary(IrBinaryOp.Multiply, this.Int32(arguments[0]), this.Int32(arguments[1]));
@@ -552,6 +570,12 @@ internal sealed partial class Lowering {
 
         if (number.Type is { Kind: JsKind.BigInt, IsAbsent: false })
           return number.Expr;
+
+        // A literal text is the integer it spells, any other is parsed when it runs (#2489).
+        if (number.Type is { Kind: JsKind.String, IsAbsent: false })
+          return arguments[0] is StringLiteral { Value: var text }
+            ? BigIntOf(text) is { } spelled ? BigNumber(spelled) : throw this.Unsupported(call, $"BigInt of '{text}', which is no integer")
+            : this.BigIntOfText(number.Expr);
 
         if (number.Type is not { Kind: JsKind.Number, IsAbsent: false })
           throw this.Unsupported(call, $"BigInt of {number.Type.Describe()}");
@@ -667,17 +691,88 @@ internal sealed partial class Lowering {
     if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry is { Kind: JsKind.Conflict, IsDynamic: false } || parameter.Entry.Ir is { IsStorable: false }))
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
-    if (call.Arguments.Count > target.Parameters.Count)
+    if (Extra(call.Arguments, target.Parameters.Count))
       throw this.Unsupported(call, $"a call of {callee.Name} with {call.Arguments.Count} arguments for {target.Parameters.Count} parameters");
 
+    var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
     var arguments = new List<IrExpr>();
-    for (var index = 0; index < call.Arguments.Count; ++index)
+    if (call.Arguments is [.., SpreadElement spread]) {
+      for (var index = 0; index < call.Arguments.Count - 1; ++index)
+        arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
+
+      arguments.AddRange(this.Spread(spread, target.Parameters.Skip(call.Arguments.Count - 1).ToList()));
+      return new IrCall(callee.Name, target.ReturnType, arguments);
+    }
+
+    for (var index = 0; index < given; ++index)
       arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
 
     // A parameter no argument is given for is undefined.
-    arguments.AddRange(this.Missing(call, target, call.Arguments.Count));
+    arguments.AddRange(this.Missing(call, target, given));
 
     return new IrCall(callee.Name, target.ReturnType, arguments);
+  }
+
+  /// <summary>
+  /// The parameters an Array or a list spread as the last argument gives (#2507): its elements from the first on, the Array
+  /// evaluated once. An element past its length is the read past the length of an Array where it is passed, which traps (caveat
+  /// <c>js-oob-read</c>); JavaScript passes undefined.
+  /// </summary>
+  private List<IrExpr> Spread(SpreadElement spread, List<Variable> parameters) {
+    var value = this.Evaluate(spread.Argument);
+    var type = value.Expr.Type;
+    if (!type.IsArray && !type.IsList || value.Type.Element is not { } element)
+      throw this.Unsupported(spread, $"a spread of {value.Type.Describe()}");
+
+    if (parameters.Count == 0)
+      throw this.Unsupported(spread, "a spread argument past the parameters");
+
+    var (first, again) = this.Bound(value.Expr);
+    var arguments = new List<IrExpr>();
+    for (var index = 0; index < parameters.Count; ++index) {
+      var source = index == 0 ? first : again;
+      var at = new IrConst(IrType.I32, index);
+      IrExpr read = type.IsList ? ListOp(IrCollectionOp.ListGet, type, source, at) : new IrArrayLoad(source, at);
+      this.AccessesElements = true;
+      var parameter = parameters[index];
+      arguments.Add(this.To(new Typed(read, element), parameter.Parameter?.Type ?? this.Storable(parameter.Entry, spread), spread));
+    }
+
+    return arguments;
+  }
+
+  /// <summary>
+  /// Whether arguments past the parameters of a function are more than JavaScript would evaluate and drop (#2495): one that calls,
+  /// constructs, assigns, steps, awaits or yields, which the translation would have to run for its effect. Any other is dropped:
+  /// <c>super(algorithm, isInverse)</c> of a base class that takes the algorithm alone.
+  /// </summary>
+  private static bool Extra(IReadOnlyList<Node> arguments, int parameters)
+    => arguments.Skip(parameters).Any(argument => argument is SpreadElement
+      || Contains(argument, part => part is CallExpression or NewExpression or UpdateExpression or AssignmentExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression));
+
+  private string? _emptyStrings;
+
+  /// <summary>A length as an <c>int32</c>; one past it traps.</summary>
+  private static IrExpr Int32Length(IrExpr length) => length.Type == IrType.I32 ? length : new IrConvert(IrType.I32, length, IrConversion.Trap);
+
+  /// <summary>The function of the module that makes an array of empty strings of a length, by a list, since the IR makes no array of strings without its elements.</summary>
+  private string EmptyStrings() {
+    if (this._emptyStrings is { } known)
+      return known;
+
+    var name = this._emptyStrings = "$emptyStrings";
+    var list = IrType.List(IrType.String);
+    var (length, made, at) = (new IrLocal("n", IrType.I32), new IrLocal("l", list), new IrLocal("i", IrType.I32));
+    this.Callbacks.Add(new IrFunction(name, false, IrType.Array(IrType.String), [length], [made, at], new IrBlock([
+      new IrDeclare(made, ListOp(IrCollectionOp.ListNew, list)),
+      new IrDeclare(at, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrLocalRef(length)), new IrBlock([
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(made), new IrStrConst(""))),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+      ])),
+      new IrReturn(ListOp(IrCollectionOp.ListCopyToArray, list, new IrLocalRef(made)))
+    ])));
+    return name;
   }
 
   /// <summary>A new typed array of a length or of listed elements, or a new <c>Array</c> of a length.</summary>
@@ -688,24 +783,78 @@ internal sealed partial class Lowering {
       if (arguments.Count > 1 || arguments.FirstOrDefault() is SpreadElement)
         throw this.Unsupported(creation, "new Array with anything but one length");
 
+      // No string of the IR is undefined: an element of strings never stored reads the empty string, as join writes it (#2490).
+      if (type.Element!.IsString)
+        return new IrCall(this.EmptyStrings(), type, [arguments.Count == 0 ? I32(0) : Int32Length(this.ArrayLength(arguments[0]))]);
+
       if (arguments.Count == 0)
         return new IrNewArray(type, new IrConst(IrType.I32, 0));
 
       return new IrNewArray(type, this.ArrayLength(arguments[0]));
     }
 
+    // The buffer of a const that nothing but new DataView reads is the bytes the views read and write (#2530).
+    if (name == "ArrayBuffer" && this._viewedBuffers.Contains(creation) && arguments is [not SpreadElement])
+      return new IrNewArray(IrType.Array(IrType.U8), this.Length(this.Evaluate(arguments[0]), arguments[0]));
+
     if (name is null || !TypeInference.TypedArrays.TryGetValue(name, out var element))
       throw this.Unsupported(creation, $"new {types.Text(creation.Callee)}");
 
-    if (arguments is [ArrayExpression elements]) {
-      var coercion = element.IsInteger && !element.IsLong ? Coercion.Int32 : Coercion.None;
-      return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, this.Elements(elements).Select(item => this.Stored(this.Evaluate(item, coercion), element, false, item)).ToList());
-    }
+    if (arguments is [ArrayExpression elements])
+      return this.TypedOf(elements, type, element);
 
     if (arguments.Count != 1 || arguments[0] is SpreadElement)
       throw this.Unsupported(creation, $"new {name} with anything but one length or a list of elements");
 
-    return new IrNewArray(type, this.Length(this.Evaluate(arguments[0]), arguments[0]));
+    var given = this.Evaluate(arguments[0]);
+    return given.Type.Kind == JsKind.Array
+      ? this.TypedFrom(given, type, element, arguments[0])
+      : new IrNewArray(type, this.Length(given, arguments[0]));
+  }
+
+  /// <summary>
+  /// <c>Uint8Array.from(a)</c> of an Array, a list or a typed array (#2515; ECMA-262 §23.2.2.1 %TypedArray%.from, of an iterable and
+  /// no mapping function): the new typed array <c>new Uint8Array(a)</c> makes of it. Of <c>null</c>, which the constructor takes as
+  /// the length 0, <c>from</c> throws a TypeError: the copy reads the length of the null and traps. A mapping function is refused.
+  /// </summary>
+  private IrExpr TypedArrayFrom(CallExpression call, string name, IrType element) {
+    if (call.Arguments is not [not SpreadElement and var source])
+      throw this.Unsupported(call, $"{name} with {call.Arguments.Count} arguments");
+
+    if (source is ArrayExpression elements)
+      return this.TypedOf(elements, types.Of(call).Ir!, element);
+
+    var given = this.Evaluate(source);
+    if (given.Type.Kind != JsKind.Array)
+      throw this.Unsupported(call, $"{name} of {given.Type.Describe()}");
+
+    return this.TypedFrom(given, types.Of(call).Ir!, element, source, false);
+  }
+
+  /// <summary>The typed array of the elements an Array literal lists, each converted as a store into it converts it.</summary>
+  private IrExpr TypedOf(ArrayExpression elements, IrType type, IrType element) {
+    var coercion = element.IsInteger && !element.IsLong ? Coercion.Int32 : Coercion.None;
+    return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, this.Elements(elements).Select(item => this.Stored(this.Evaluate(item, coercion), element, false, item)).ToList());
+  }
+
+  /// <summary>
+  /// <c>new Uint8Array(a)</c> of an Array, a list or a typed array (#2479; ECMA-262 §23.2.5.1.2, InitializeTypedArrayFromArrayLike
+  /// and InitializeTypedArrayFromTypedArray): a new typed array of as many elements, each converted as a store into it converts
+  /// it - ToUint8 of a number wraps, a fraction is cut. <c>null</c>, which is no object, is the length 0, and so is an empty array.
+  /// </summary>
+  private IrExpr TypedFrom(Typed source, IrType type, IrType element, Node node, bool nullIsEmpty = true) {
+    if (source.Type.MayBeUndefined || source.Type.Element is not { } items || source.Expr.Type is not { } given || !(given.IsArray || given.IsList))
+      throw this.Unsupported(node, $"new {JsType.Spell(element)} array of {source.Type.Describe()}");
+
+    IrExpr Converted(IrExpr item) => this.Stored(new Typed(item, items), element, false, node);
+    IrExpr Copied(IrExpr array) => this.Copy(array.Type.IsList ? ListOp(IrCollectionOp.ListCopyToArray, array.Type, array) : array, type, Converted);
+    if (!source.Type.MayBeNull || !nullIsEmpty)
+      return Copied(source.Expr);
+
+    var into = new List<IrStmt>();
+    var once = this.Once(source.Expr, into);
+    var made = new IrConditional(new IrIsNull(once), new IrNewArray(type, I32(0)), Copied(once));
+    return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
   }
 
   /// <summary>
@@ -904,6 +1053,12 @@ internal sealed partial class Lowering {
         && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
       return ListOp(IrCollectionOp.ListCopyToArray, held.Type, held);
 
+    // An array of narrower numbers passed where an array of wider ones the function only reads is expected is the array of its
+    // elements in the wider type, copied: nobody writes the copy, so nobody sees it is one (#2519).
+    if (type.IsArray && type.Element!.IsNumeric && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower && Holds(type, narrower)
+        && types.OnlyReads(parameter) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
+      return this.Copy(narrow, type, value => Convert(value, type.Element));
+
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
     if (parameter.IsBigIntOnly && types.Of(argument) is { Kind: JsKind.BigInt, IsAbsent: false } big && type.IsInteger && !type.IsEnum) {
       var fits = !big.IsUnbounded && big.Within(type);
@@ -962,7 +1117,7 @@ internal sealed partial class Lowering {
       // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
       // for elements no array holds - arrays, objects, collections - the null reference (#2341).
       if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
-        return type.Element!.IsNumeric || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
+        return type.Element!.IsNumeric || type.Element == IrType.Bool || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
           ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
           : type.Element.IsNullable ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
           : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");
@@ -1032,9 +1187,15 @@ internal sealed partial class Lowering {
     // A new array where a list is expected is the list of its elements: nothing else holds the array, so no one sees the copy (#2387).
     // A new array of integers - whole doubles among them - every one of which the expected element type holds is an array of
     // that type, copied element by element: nothing else holds the array, so no one sees the copy (#2391).
-    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && type.Element is { IsInteger: true, IsEnum: false } wanted && from.IsArray && from.Element is { IsNumeric: true, IsEnum: false } given
-        && given != wanted && value.Type.Element is { IsExactInteger: true } elements && elements.Within(wanted) && value.Expr is not (IrNull or IrConditional) && this.IsFresh(node)) {
-      var copied = this.Copy(value.Expr, IrType.Array(wanted), element => Convert(element, wanted));
+    // One of integers the expected element type does not hold is copied the same way, each element trapping where it does not fit, as a
+    // single integer outside a stated type does (#2340, #2498): a list made by pushes as well as an Array; a typed array keeps the type it has.
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && type.Element is { IsInteger: true, IsEnum: false } wanted && from.Kind is IrTypeKind.Array or IrTypeKind.List
+        && from.Element is { IsNumeric: true, IsEnum: false } given && given != wanted && value.Type.Element is { IsExactInteger: true } elements
+        && (elements.Within(wanted) || value.Type.IsPlain && given.IsInteger && given.IsLong == wanted.IsLong) && value.Expr is not (IrNull or IrConditional) && this.IsFresh(node)) {
+      var fits = elements.Within(wanted);
+      this.TrapsRange |= !fits;
+      var array = from.IsArray ? value.Expr : ListOp(IrCollectionOp.ListCopyToArray, from, value.Expr);
+      var copied = this.Copy(array, IrType.Array(wanted), element => fits ? Convert(element, wanted) : new IrConvert(wanted, element, IrConversion.Trap));
       return type.IsArray ? copied : ListOp(IrCollectionOp.ListFromArray, type, copied);
     }
 

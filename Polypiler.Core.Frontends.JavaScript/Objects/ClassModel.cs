@@ -114,6 +114,18 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// <summary>The methods and accessors, in source order.</summary>
   public List<Candidate> Members { get; } = [];
 
+  /// <summary>
+  /// The statements of a constructor function that give each instance a method, <c>this.m = function (…) { … }</c> (#2521): the
+  /// method is a member of the class, and the constructor runs no such statement.
+  /// </summary>
+  public HashSet<Node> Defining { get; } = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The path a <c>new</c> names a constructor function an object holds by, <c>OpCodes._BitStream</c> (#2521); <see langword="null"/>
+  /// for a class a name of the module holds.
+  /// </summary>
+  public string? Path { get; init; }
+
   /// <summary>The method in the IR of every member but the constructor, once the types are known.</summary>
   public Dictionary<Candidate, IrMethod> Methods { get; } = [];
 

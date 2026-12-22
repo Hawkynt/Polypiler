@@ -72,7 +72,11 @@ public static class JavaScriptFloatApi {
     new("Number.MIN_SAFE_INTEGER", -MaxSafeInteger),
     new("Number.NaN", double.NaN),
     new("Number.POSITIVE_INFINITY", double.PositiveInfinity),
-    new("Number.NEGATIVE_INFINITY", double.NegativeInfinity)
+    new("Number.NEGATIVE_INFINITY", double.NegativeInfinity),
+
+    // The value properties of the global object (§19.1.1, §19.1.2), which a variable of the same name hides.
+    new("Infinity", double.PositiveInfinity),
+    new("NaN", double.NaN)
   ];
 
   private static readonly Dictionary<string, JavaScriptFloatMember> _members = Members.ToDictionary(member => member.Name);

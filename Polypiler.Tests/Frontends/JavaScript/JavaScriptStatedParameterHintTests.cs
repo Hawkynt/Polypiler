@@ -125,14 +125,20 @@ public sealed class JavaScriptStatedParameterHintTests {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "omitted", [value])), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: a spread leaves the parameters behind it undefined, which a wider call does not take away again; the spread is refused.</summary>
+  /// <summary>
+  /// Boundary: a spread gives the parameters behind it the elements of its Array (#2507), beside a wider call of the same function;
+  /// the inference ends, and node's value comes out where the wider argument fits the stated byte.
+  /// </summary>
   [Test]
-  public void SpreadAndWiderCall_Terminate()
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", """
+  public void SpreadAndWiderCall_Terminate() {
+    var result = JavaScriptFrontend.Import("m.mjs", """
       /** @param {uint8} b0 @param {uint8} b1 @returns {uint32} */
       function pack(b0, b1) { return (((b0 & 0xFF) << 8) | (b1 & 0xFF)) >>> 0; }
       export function f(v) { return pack(...[v, 2]) + pack(v * 1000, v); }
-      """).Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'a spread argument' is not supported yet" }));
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [0.0])), Is.EqualTo(2.0));
+  }
 
   private static IrFunction Function(string name) => _imported.Module!.Functions.Single(function => function.Name == name);
 

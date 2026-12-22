@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -145,7 +146,7 @@ public static partial class JavaScriptFrontend {
     "at an index that is not the integer of an element JavaScript reads undefined, lets an Array grow, and an element of new Array(n) "
     + "that was never stored is undefined; where such a value is returned, stored into an Array or computed with before a coercion, "
     + "and where an element is stepped or compounded, the imported code traps with 'index out of range' or 'integer overflow', takes "
-    + "an index that is a double without its fraction and reads 0 (a read directly under ToInt32, ToUint32 or ToNumber and a store "
+    + "an index that is a double without its fraction and reads 0, or the empty string for an element of strings (a read directly under ToInt32, ToUint32 or ToNumber and a store "
     + "into a typed array behave as in JavaScript)");
 
   /// <summary>The caveat of a module whose sort comparator returns a double, which a NaN makes inconsistent.</summary>
@@ -311,11 +312,13 @@ public static partial class JavaScriptFrontend {
       }
 
       // A class is imported whole, whichever of its members the functions exported use; so is what the module does when it is loaded.
-      chosen.AddRange(candidates.Where(candidate => (candidate.Class is not null || candidate == collector.Initializer) && !chosen.Contains(candidate)));
+      // A constructor function an object holds is imported where a function makes its objects, as the object's functions are (#2521).
+      chosen.AddRange(candidates.Where(candidate => (candidate.Class is { Path: null } || candidate == collector.Initializer) && !chosen.Contains(candidate)));
     }
 
     // With an export list the functions the named ones call are imported too; the types are found for all of them together.
     var models = inference.Solve(chosen, candidate => candidate != collector.Initializer && (exports is null ? candidate.IsPublic : exports.Contains(candidate.Name)));
+    classes = [.. classes.Where(type => type.Path is null || models.Exists(model => model.Candidate == type.Constructor))];
     if (copies.Count == 0 && Wanted(inference, models) is { Count: > 0 } split) {
       wanted = split;
       return Refused([]);
@@ -367,6 +370,9 @@ public static partial class JavaScriptFrontend {
     var lowered = candidates.Where(functions.ContainsKey).Select(candidate => functions[candidate]).ToList();
     // The functions that run the array callbacks (#1329).
     lowered.AddRange(lowering.Callbacks);
+    // The case mapping of toLowerCase and toUpperCase and the tables it reads (#2470).
+    var casing = Lowering.Casing.Closure(lowering.CaseMappings);
+    lowered.AddRange(casing);
 
     lowered.AddRange(Classes.Define(classes, inference));
     // The helpers of JavaScript's semantics table the variants are computed with (#1593).
@@ -379,7 +385,7 @@ public static partial class JavaScriptFrontend {
     var module = new IrModule(
       Path.GetFileNameWithoutExtension(path),
       lowered,
-      constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant).ToList()) {
+      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
       Initializer = initializer?.Name,
@@ -483,7 +489,13 @@ public static partial class JavaScriptFrontend {
     var nodes = new Stack<Node>([node]);
     while (nodes.TryPop(out var current)) {
       if (current is NewExpression creation) {
-        if (creation.Callee is not Identifier { Name: var name })
+        // A constructor function an object holds is named after its property, new OpCodes._BitStream(…) (#2521).
+        var name = creation.Callee switch {
+          Identifier { Name: var named } => named,
+          MemberExpression { Computed: false, Property: Identifier { Name: var property } } path when FunctionCollector.Path(path) is not null => property,
+          _ => null
+        };
+        if (name is null)
           return null;
 
         made.Add(name);

@@ -48,9 +48,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   public IReadOnlyDictionary<string, ClassModel> Classes { get; init; } = new Dictionary<string, ClassModel>();
 
   /// <summary>The class a name names: one of the file, where no local, parameter, variable or constant of its name hides it.</summary>
-  public ClassModel? ClassNamed(Node node)
-    => node is Identifier { Name: var name } && !this._scope.ContainsKey(name) && !this.Globals.ContainsKey(name) && !constants.ContainsKey(name)
-      && this.Classes.TryGetValue(name, out var type) ? type : null;
+  public ClassModel? ClassNamed(Node node) => node switch {
+    Identifier { Name: var name } when !this._scope.ContainsKey(name) && !this.Globals.ContainsKey(name) && !constants.ContainsKey(name)
+      => this.Classes.GetValueOrDefault(name),
+    // A constructor function an object holds is named by its path, new OpCodes._BitStream(…) (#2521).
+    MemberExpression member when FunctionCollector.Path(member) is { } path && !this._scope.ContainsKey(path[..path.IndexOf('.')])
+      => this.Classes.Values.FirstOrDefault(type => type.Path == path),
+    _ => null
+  };
 
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
@@ -76,6 +81,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     (MemberExpression a, MemberExpression b) => KeyOf(a) is { } key && key == KeyOf(b) && SameReference(a.Object, b.Object),
     _ => false
   };
+
+  /// <summary>The static getter a member expression reads, <c>Class.key</c>, or <see langword="null"/> (#2494).</summary>
+  public Candidate? StaticGetter(Node node)
+    => node is MemberExpression { Computed: false } member && this.ClassNamed(member.Object) is { } owner && KeyOf(member) is { } key ? owner.Member(MemberKind.Getter, key, true) : null;
 
   /// <summary>The static field a member expression names, <c>Class.key</c>, or <see langword="null"/>.</summary>
   private Variable? StaticField(Node node)
@@ -243,6 +252,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
   private void Statement(Statement statement) {
     switch (statement) {
+      // A method the constructor function gives each instance is a member of the class, which the constructor does not run (#2521).
+      case ExpressionStatement when model.Candidate is { Member: MemberKind.Constructor, Class: { } owner } && owner.Defining.Contains(statement):
+        break;
       case ExpressionStatement or ForOfStatement when this.KeyLoop(statement):
         break;
       case BlockStatement block:
@@ -384,8 +396,29 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
               model.Flows.Add(new Flow(FlowKind.Field, property, part, Source: declarator.Init));
 
           break;
+        case ArrayPattern pattern when declarator.Init is not null:
+          // const [a, , b] = s declares a and b, each with the element at its place; anything else in the pattern the lowering refuses (#2524).
+          for (var at = 0; at < pattern.Elements.Count; ++at)
+            if (pattern.Elements[at] is Identifier name && this.Declare(name, declaration, declarator.Init) is { } element)
+              this.Element(name, declarator.Init, at, element);
+
+          break;
       }
     }
+  }
+
+  /// <summary>
+  /// The read of the element at a place of an array destructuring (#2524): <c>s[at]</c>, made up for the name the pattern
+  /// has there, whose value it gives that name's variable.
+  /// </summary>
+  private void Element(Identifier name, Expression source, int at, Variable target) {
+    var place = new NumericLiteral(at, at.ToString(System.Globalization.CultureInfo.InvariantCulture)) { Range = name.Range, Location = name.Location };
+    var read = new MemberExpression(source, place, true, false) { Range = name.Range, Location = name.Location };
+    model.Elements[name] = read;
+    if (source is Identifier array && model.Bindings.GetValueOrDefault(array) is Variable used)
+      used.UsedAsArray ??= read;
+
+    model.Flows.Add(new Flow(FlowKind.Assign, read, target));
   }
 
   /// <summary>Declares a local, or records that the scoping rules refuse a second declaration of its name.</summary>
@@ -490,6 +523,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
           for (var index = 0; index < creation.Arguments.Count; ++index)
             model.Flows.Add(new Flow(FlowKind.Argument, creation.Arguments[index], null, constructor, index));
+
+          this.Omitted(model, creation, creation.Arguments.Count, constructor);
         }
 
         break;
@@ -574,6 +609,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
           for (var index = 0; index < inherited.Arguments.Count; ++index)
             model.Flows.Add(new Flow(FlowKind.Argument, inherited.Arguments[index], null, reached, index));
+
+          this.Omitted(model, call, inherited.Arguments.Count, reached);
         }
 
         break;
@@ -637,6 +674,22 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
         this.Expression(assignment.Right, op is { } applied ? Operands(applied).Right : Coercion.None, assignment);
         break;
+      case ArrayPattern pattern when op is null:
+        // [a, b] = s assigns a and b, each the element at its place, once s is read (#2524).
+        this.Expression(assignment.Right);
+        for (var at = 0; at < pattern.Elements.Count; ++at) {
+          if (pattern.Elements[at] is not Identifier part)
+            continue;
+
+          if (this.Lookup(part.Name, out var assigned)) {
+            model.Bindings[part] = assigned;
+            this.Element(part, assignment.Right, at, assigned);
+          } else if (constants.TryGetValue(part.Name, out var fixedValue)) {
+            model.Bindings[part] = fixedValue;
+          }
+        }
+
+        break;
       case MemberExpression element when this.StaticField(element) is { } field:
         model.Bindings[element] = field;
         if (op is { } combined) {
@@ -684,6 +737,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
             model.Flows.Add(new Flow(FlowKind.Grow, assignment, holder));
         } else if (element is { Computed: true, Object: MemberExpression { Computed: false } field } && KeyOf(field) is not null) {
           model.Flows.Add(new Flow(FlowKind.FieldElement, assignment, Source: field));
+        } else if (element is { Computed: true, Object: MemberExpression { Computed: true, Object: Identifier rows } } && model.Bindings.GetValueOrDefault(rows) is Variable) {
+          // A write into a row of a variable's rows may grow the row (#2513).
+          model.Flows.Add(new Flow(FlowKind.ElementGrow, assignment, Source: rows));
         }
 
         break;
@@ -765,16 +821,27 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     this._callee = call.Callee;
     this.Expression(call.Callee);
     this._callee = null;
-    // push, pop and splice change the length of the array a variable holds, which makes it a list (#1328); the
+    // push, pop, shift, unshift and splice change the length of the array a variable holds, which makes it a list (#1328, #2488); the
     // searches of the IR are those of lists, so indexOf and includes make a list of a JavaScript Array as well.
-    if (call.Callee is MemberExpression { Computed: false, Object: Identifier grown, Property: Identifier { Name: "push" or "pop" or "splice" or "indexOf" or "includes" or "set" or "add" } }
+    if (call.Callee is MemberExpression { Computed: false, Object: Identifier grown, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" or "set" or "add" } }
         && model.Bindings.GetValueOrDefault(grown) is Variable list)
       model.Flows.Add(new Flow(FlowKind.Grow, call, list));
 
+    // fill stores its value into every element of the Array a variable holds, so the elements take it as a store does (#2500); a method
+    // of that name of an object is no such store, which only the types tell.
+    if (call is { Callee: MemberExpression { Computed: false, Object: Identifier filled, Property: Identifier { Name: "fill" } }, Arguments.Count: > 0 }
+        && model.Bindings.GetValueOrDefault(filled) is Variable filledArray)
+      model.Flows.Add(new Flow(FlowKind.Fill, call, filledArray));
+
     // The same through a field, of this object or another, whose class only the types say (#1365).
-    if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression field, Property: Identifier { Name: "push" or "pop" or "splice" or "indexOf" or "includes" or "set" or "add" } }
+    if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression field, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" or "set" or "add" } }
         && KeyOf(field) is not null)
       model.Flows.Add(new Flow(FlowKind.FieldGrow, call, Source: field));
+
+    // The same of an array an element of a variable or a field holds: the arrays it holds are lists (#2532).
+    if (call.Callee is MemberExpression { Computed: false, Object: MemberExpression { Computed: true, Object: var grownHolder }, Property: Identifier { Name: "push" or "pop" or "shift" or "unshift" or "splice" or "indexOf" or "includes" } }
+        && (grownHolder is Identifier rows && model.Bindings.GetValueOrDefault(rows) is Variable || grownHolder is MemberExpression rowsField && KeyOf(rowsField) is not null))
+      model.Flows.Add(new Flow(FlowKind.ElementGrow, call, Source: grownHolder));
 
     // a.push.apply(a, b) pushes the elements of b, as a.push(...b) does.
     if (PushApply(call) is { Receiver: var pushedOnto }) {
@@ -800,9 +867,13 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
 
     // A method called on an object is one of the class of the object, which only the types say.
     if (builtin is null && this.Callee(call.Callee) is null && call.Callee is MemberExpression { Computed: false } invoked && KeyOf(invoked) is not null
-        && this.ClassNamed(invoked.Object) is null)
+        && this.ClassNamed(invoked.Object) is null) {
       for (var index = 0; index < call.Arguments.Count; ++index)
         model.Flows.Add(new Flow(FlowKind.MethodArgument, call.Arguments[index], null, null, index, call));
+
+      // The parameters past the arguments are undefined, as those of a call of a function are (#2495, #2521).
+      model.Flows.Add(new Flow(FlowKind.MethodArgument, call, null, null, call.Arguments.Count, call) { Missing = true });
+    }
 
     // The callback of Array.from({ length: n }, f) takes the element and the index, which only the types say (#2392).
     if (builtin == "Array.from" && call.Arguments.Count == 2)
@@ -819,13 +890,30 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     if (!model.Callees.Contains(callee))
       model.Callees.Add(callee);
 
-    for (var index = 0; index < call.Arguments.Count; ++index)
+    // An Array spread as the last argument gives its elements to the parameters from its place on (#2507).
+    var spread = call.Arguments is [.., SpreadElement last] ? last : null;
+    var positional = spread is null ? call.Arguments.Count : call.Arguments.Count - 1;
+    for (var index = 0; index < positional; ++index)
       model.Flows.Add(new Flow(FlowKind.Argument, call.Arguments[index], null, callee, index, call));
 
-    // A parameter no argument is given for is undefined, unless it has a literal default; a computed one replaces undefined in the function (#2422).
-    for (var index = call.Arguments.Count; index < callee.Function.Params.Count; ++index)
-      if (callee.Function.Params[index] is not AssignmentPattern { Right: var given } || !TypeInference.IsLiteral(given))
-        model.Flows.Add(new Flow(FlowKind.Argument, call, null, callee, index, call) { Missing = true });
+    if (spread is not null) {
+      for (var index = positional; index < callee.Function.Params.Count; ++index)
+        model.Flows.Add(new Flow(FlowKind.Argument, spread, null, callee, index, call));
+
+      return;
+    }
+
+    this.Omitted(model, call, call.Arguments.Count, callee, call);
+  }
+
+  /// <summary>
+  /// The parameters past the arguments a call, a <c>new</c> or a <c>super</c> call gives: each is undefined, unless it has a literal
+  /// default; a computed one replaces undefined in the function (#2422, #2495).
+  /// </summary>
+  private void Omitted(FunctionModel model, Node call, int given, Candidate callee, Node? source = null) {
+    for (var index = given; index < callee.Function.Params.Count; ++index)
+      if (callee.Function.Params[index] is not AssignmentPattern { Right: var value } || !TypeInference.IsLiteral(value))
+        model.Flows.Add(new Flow(FlowKind.Argument, call, null, callee, index, source) { Missing = true });
   }
 
   /// <summary>
@@ -887,6 +975,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       => $"{library.Name}.{property.Name}",
     { Computed: false, Object: Identifier { Name: "Array" } array, Property: Identifier { Name: "isArray" or "from" } name } when !model.Bindings.ContainsKey(array) => $"Array.{name.Name}",
     { Computed: false, Object: Identifier { Name: "Object" } holder, Property: Identifier { Name: "freeze" } } when !model.Bindings.ContainsKey(holder) => "Object.freeze",
+    { Computed: false, Object: Identifier { Name: var typed } holder, Property: Identifier { Name: "from" } } when TypeInference.TypedArrays.ContainsKey(typed) && !model.Bindings.ContainsKey(holder)
+      => $"{typed}.from",
     { Computed: false, Object: Identifier { Name: "ArrayBuffer" } buffer, Property: Identifier { Name: "isView" } } when !model.Bindings.ContainsKey(buffer) => "ArrayBuffer.isView",
     _ => null
   };

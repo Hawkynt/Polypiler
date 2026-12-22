@@ -123,6 +123,9 @@ internal sealed partial class TypeInference {
       return inherited;
 
     switch (node) {
+      // An element of the Array spread into the parameters of a call (#2507).
+      case SpreadElement spread:
+        return this.Of(spread.Argument) is { Kind: JsKind.Array, Element: { } spreadOne } ? spreadOne : JsType.Unknown;
       case NumericLiteral literal:
         return JsType.Literal(literal.Value);
       case BigIntLiteral literal:
@@ -134,7 +137,8 @@ internal sealed partial class TypeInference {
           Variable variable => this._narrowed.GetValueOrDefault(variable) ?? variable.Type,
           ModuleConstant constant => constant.Type,
           _ => identifier.Name == "undefined" ? JsType.UndefinedValue
-            : this._scope.FunctionValues.TryGetValue(identifier, out var function) ? JsType.Function(function.Shape) : JsType.Unknown
+            : this._scope.FunctionValues.TryGetValue(identifier, out var function) ? JsType.Function(function.Shape)
+            : JavaScriptFloatApi.FindConstant(identifier.Name) is { } global ? JsType.Literal(global.Value) : JsType.Unknown
         };
       case ChainExpression chain:
         // a?.b is undefined where a is null or undefined.
@@ -193,6 +197,9 @@ internal sealed partial class TypeInference {
         return JsType.Object(created);
       case MemberExpression member when this._scope!.Bindings.GetValueOrDefault(member) is Variable field:
         return field.Type;
+      // A static getter is what it returns (#2494).
+      case MemberExpression member when this.Names.StaticGetter(member) is { } getter:
+        return this.ModelOf(getter).Result;
       case MemberExpression held when this._scope!.FunctionValues.TryGetValue(held, out var property):
         return JsType.Function(property.Shape);
       case MemberExpression { Computed: false } member when this.Of(member.Object).Class is { } holder:
@@ -233,6 +240,8 @@ internal sealed partial class TypeInference {
         return creation.Callee is Identifier { Name: var name } constructor && !this._scope!.Bindings.ContainsKey(constructor)
           ? TypedArrays.TryGetValue(name, out var element) ? JsType.ArrayOf(JsType.Of(element), false)
             : name == "Array" ? JsType.ArrayOf(JsType.Unknown, true)
+            // The bytes of an ArrayBuffer only a DataView reads and writes (#2530).
+            : name == "ArrayBuffer" ? JsType.ArrayOf(JsType.Of(IrType.U8), false)
             : JsType.Unknown
           : JsType.Unknown;
       case ArrayExpression literal:
@@ -301,6 +310,9 @@ internal sealed partial class TypeInference {
       case "Array.from" when call.Arguments is [not SpreadElement and var source] && this.Of(source) is { Kind: JsKind.Array } from:
         // The copy of a stated T[] is as stated as it is, as its slice is (#1374).
         return from.IsGrowable ? JsType.ListOf(from.Element!) : from.IsStated ? JsType.ArrayOf(from.Element!, true).AsStated() : JsType.ArrayOf(from.Element!, true);
+      // Uint8Array.from of an array is a new typed array of its elements, as new Uint8Array of it is (#2515).
+      case { } typedFrom when typedFrom.EndsWith(".from", System.StringComparison.Ordinal) && TypedArrays.TryGetValue(typedFrom[..^5], out var typedElement):
+        return JsType.ArrayOf(JsType.Of(typedElement), false);
       case "Math.fround":
         return JsType.F32;
       // Math.min, max and abs of whole doubles and integers are whole doubles (#1416).
@@ -319,6 +331,8 @@ internal sealed partial class TypeInference {
       case "BigInt":
         return call.Arguments is not [var number] ? _i64 : this.Of(number) switch {
           { Kind: JsKind.BigInt } big => big,
+          // Of a string, the integer it spells: of a literal that literal, of any other text one of no bound (#2489).
+          { Kind: JsKind.String, IsAbsent: false } => number is StringLiteral { Value: var text } && Lowering.BigIntOf(text) is { } spelled ? JsType.BigLiteral(spelled) : JsType.UnboundedBigInt,
           { Kind: JsKind.Number, IsWord: false } => JsType.UnboundedBigInt,
           _ => _i64
         };
