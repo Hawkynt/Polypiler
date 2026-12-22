@@ -67,6 +67,9 @@ internal sealed partial class KotlinLowerer {
       case Spliced spliced:
         spliced.Emit(into);
         break;
+      case KLocalClass:
+        // Declared with the classes of the file, before any body is lowered.
+        break;
       default:
         this.DeclareLocalFunction(((KLocalFunction)statement).Function);
         break;

@@ -121,6 +121,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this._reserved.TryAdd(property, this.TakeName(property.Name));
 
     this.DeclareTypes(kotlin.Declarations, this._file);
+    this.DeclareLocalClasses(kotlin.Declarations, this._file);
     this.Inherit(this._file);
     foreach (var declaration in kotlin.Declarations.Where(declaration => declaration is not (KClass or KObject)))
       this.Guard(declaration, () => this.Declare(declaration));

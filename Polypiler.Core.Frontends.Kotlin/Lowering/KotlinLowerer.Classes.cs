@@ -172,6 +172,10 @@ internal sealed partial class KotlinLowerer {
       if (this._extended is { } extended)
         yield return extended;
 
+      // The body of a function sees the classes declared in it before any other.
+      if (this.LocalScope is { } local)
+        yield return local;
+
       for (var container = this._container; container is not null; container = container.Outer)
         if (!ReferenceEquals(container, this._extended))
           yield return container;
@@ -281,7 +285,8 @@ internal sealed partial class KotlinLowerer {
   /// named after; one of the file or of an enum class stands on its own.
   /// </summary>
   private void NestIn(IrTypeDeclaration declaration, Container owner, string name) {
-    if (ReferenceEquals(owner, this._file) || owner.Enum is not null)
+    // A class declared in a function is one of the module named after the function (#2683), not nested.
+    if (ReferenceEquals(owner, this._file) || owner.Enum is not null || this._localScopes.ContainsValue(owner))
       return;
 
     var module = ReferenceEquals(owner.Outer, this._file) && owner.Class is null && owner.Type is null && owner.Interface is null;

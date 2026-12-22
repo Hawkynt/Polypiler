@@ -303,6 +303,15 @@ public sealed partial class KotlinParser {
   private bool return_has_value()
     => !this.OnNewLine(this.Mark) && !this.Is("}") && !this.Is(";") && !this.Is(")") && !this.Is(",") && !this.Is("]") && !this.Is("else") && this.Peek().Kind != KTokenKind.End;
 
+  /// <summary>Where a statement declares a class or an interface: <c>class</c>, <c>interface</c> or <c>fun interface</c> after the modifiers of one.</summary>
+  private bool local_class_ahead() {
+    var index = this.Mark;
+    while (this.TokenAt(index) is { Kind: KTokenKind.Name } modifier && _modifiers.Contains(modifier.Text) && this.TokenAt(index + 1).Kind == KTokenKind.Name)
+      ++index;
+
+    return this.TokenAt(index).Text is "class" or "interface" || this.TokenAt(index).Text == "fun" && this.TokenAt(index + 1).Text == "interface";
+  }
+
   /// <summary>Where a <c>where</c> clause starts: the word before a constrained name and its colon, on any line.</summary>
   private bool where_ahead() => this.Is("where") && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name && this.TokenAt(this.Mark + 2).Text == ":";
 

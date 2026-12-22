@@ -217,6 +217,7 @@ StatementRest[KStatement]:
     | at=('val' | 'var') '(' n=&&(DestructuredName) ns=(',' !')' x=&&(DestructuredName) { x })* tc=[','] &&')' &&'=' e=&&(Expression) { new KDestructuring(at.Text == "var", Gathered(n, ns), e) { At = at.At } }
     | at=('val' | 'var') n=NAME t=[':' x=&&(Type) { x }] 'by' d=&&(Expression) { new KVariable(at.Text == "var", n.Text, t, null) { At = at.At, Delegate = d } }
     | p=LocalProperty { new KVariable(p.Mutable, p.Name, p.Type, p.Initializer) { At = p.At } }
+    | ?local_class_ahead d=&&(Declaration) { new KLocalClass((KClass)d) { At = d.At } }
     | &'fun' f=&&(Function) { new KLocalFunction(f) }
     | 'while' c=&&(Parenthesized) b=&&(LoopBody) { new KWhile(null, c, b) }
     | 'do' b=&&(Body) 'while' c=&&(Parenthesized) { new KDoWhile(null, b, c) }

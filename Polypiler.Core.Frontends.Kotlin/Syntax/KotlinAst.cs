@@ -281,6 +281,10 @@ public sealed record KReturn(KExpression? Value) : KStatement {
 /// <summary>A local function.</summary>
 public sealed record KLocalFunction(KFunction Function) : KStatement;
 
+/// <summary>A class or an interface declared in a body, <c>data class P(val x: Int)</c>.</summary>
+/// <param name="Class">The declaration.</param>
+public sealed record KLocalClass(KClass Class) : KStatement;
+
 #endregion
 
 #region Declarations

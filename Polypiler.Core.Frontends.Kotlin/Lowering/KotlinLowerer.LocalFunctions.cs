@@ -60,6 +60,9 @@ internal sealed partial class KotlinLowerer {
       };
       local = new LocalFunction(signature, [.. captured.Select(capture => (capture.Name, capture.Name))]) { Calls = calls };
       this._localFunctions[declaration] = local;
+      if (this._localScopes.TryGetValue(function, out var scope))
+        this._localScopes[declaration] = scope;
+
       this._localFunctions[function] = local;
       this.Aside(() => this._lowered.Add(this.LowerFunction(signature)));
     }
