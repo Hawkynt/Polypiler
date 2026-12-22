@@ -119,7 +119,7 @@ public sealed class MemoryEmitTests {
     var text = Emitted("public static int F(int n) => Get(new int[n]) + Get(new[] { n }) + Set(new int[2]); private static int Get(int[] a) => a.Length; private static int Set(int[] a) { a[0] = 1; return a[0]; }");
     Assert.That(text, Does.Contain("get(&vec![0; usize::try_from(n).expect(\"IntegerOverflow\")])"));
     Assert.That(text, Does.Contain("get(&[n])"));
-    Assert.That(text, Does.Contain("set(&mut vec![0; 2])"));
+    Assert.That(text, Does.Contain("set(&mut [0; 2])"));
   }
 
   [Test]

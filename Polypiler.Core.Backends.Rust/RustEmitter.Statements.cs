@@ -17,38 +17,47 @@ public static partial class RustEmitter {
     /// </summary>
     private void Statements(IReadOnlyList<IrStmt> statements, List<RsStatement> into) {
       for (var index = 0; index < statements.Count; ++index) {
-        if (this.ValueLoop(statements, index) is { } valued) {
-          into.Add(valued);
+        var start = index;
+        if (this.StatementsAt(statements, ref index, into))
           return;
-        }
 
-        if (this.InclusiveLoop(statements, index) is { } inclusive) {
-          into.Add(inclusive);
-          index += 2;
-          continue;
-        }
-
-        if (this.CountedLoop(statements, index) is { } counted) {
-          into.Add(counted);
-          ++index;
-          continue;
-        }
-
-        if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
-          into.Add(parallel);
-          index += consumed - 1;
-          continue;
-        }
-
-        if (this.SplitViews(statements, index) is { } split) {
-          into.Add(split);
-          ++index;
-          continue;
-        }
-
-        if (this.Statement(statements[index], into))
-          return;
+        if (this._dropsAfter.Count > 0)
+          this.DropGuards(statements.Skip(start).Take(index - start + 1), into);
       }
+    }
+
+    /// <summary>Writes the statement at a position, or the run of statements one Rust statement stands for, leaving the position at the last of them; <see langword="true"/> when control never goes on after it.</summary>
+    private bool StatementsAt(IReadOnlyList<IrStmt> statements, ref int index, List<RsStatement> into) {
+      if (this.ValueLoop(statements, index) is { } valued) {
+        into.Add(valued);
+        return true;
+      }
+
+      if (this.InclusiveLoop(statements, index) is { } inclusive) {
+        into.Add(inclusive);
+        index += 2;
+        return false;
+      }
+
+      if (this.CountedLoop(statements, index) is { } counted) {
+        into.Add(counted);
+        ++index;
+        return false;
+      }
+
+      if (this.ParallelLoop(statements, index, out var consumed) is { } parallel) {
+        into.Add(parallel);
+        index += consumed - 1;
+        return false;
+      }
+
+      if (this.SplitViews(statements, index) is { } split) {
+        into.Add(split);
+        ++index;
+        return false;
+      }
+
+      return this.Statement(statements[index], into);
     }
 
     private RsBlock Block(IReadOnlyList<IrStmt> statements) {
@@ -112,7 +121,7 @@ public static partial class RustEmitter {
           return false;
         case IrDeclare declare:
           into.Add(new RsLet(this._locals[declare.Local], this._mutable.Contains(declare) || this.IsWrittenVector(declare.Local) || this._fieldWritten.Contains(declare.Local) || this.IsChangedCollection(declare.Local) && !this.IsBorrowedCollection(declare.Local)
-            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner)
+            || this.IsFieldAlias(declare.Local) && this._arrayFacts.MutableLocals.Contains(declare.Local) && (this._takenAliases.Contains(declare.Local) || this._arrayFacts.FieldAliases[declare.Local].Target.Type is { IsObject: true } owner && !this.IsPlain(owner))
             || this.IsMutatedObject(declare.Local), this.LocalType(declare.Local),
             declare.Initializer switch {
               null => null,

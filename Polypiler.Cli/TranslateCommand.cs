@@ -429,7 +429,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   internal static PassRegistry Registry { get; } = PassRegistry.Core.With([
     .. CSharpTargetPasses.Pipeline.Entries, .. JavaScriptTargetPasses.Pipeline.Entries, .. PythonTargetPasses.Pipeline.Entries,
     .. RustTargetPasses.Pipeline.Entries, .. KotlinTargetPasses.Pipeline.Entries, .. GoTargetPasses.Pipeline.Entries,
-    .. VisualBasicTargetPasses.Pipeline.Entries, .. PowerBasicTargetPasses.Pipeline.Entries
+    .. VisualBasicTargetPasses.Pipeline.Entries, .. PowerBasicTargetPasses.Pipeline.Entries, PythonEmitter.IntegralFloats
   ]);
 
   /// <summary>What is wrong with the pipeline options: an unknown level, or an optimization number the pipeline does not have; the foundation refuses an empty item.</summary>
@@ -1312,7 +1312,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     RuleTarget.Neutral,
     [new(Profile, Choice(PythonProfile.Names)), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? PythonProfileOf(options).Error,
-    (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities),
+    (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
     PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms };

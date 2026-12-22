@@ -54,7 +54,7 @@ public sealed class NullableCollectionEmitTests {
   [Test]
   public void FieldsWhoseNamesMeet_AreToldApart() {
     var text = Emitted();
-    Assert.That(text, Does.Contain("    tag_size: Cell<i32>,\n    aad: RefCell<Vec<f64>>,\n    _aad: RefCell<Option<Rc<RefCell<Vec<f64>>>>>,\n    tag_size_holder: Cell<i32>,"));
+    Assert.That(text, Does.Contain("    pub tag_size: Cell<i32>,\n    pub aad: RefCell<Vec<f64>>,\n    pub _aad: RefCell<Option<Rc<RefCell<Vec<f64>>>>>,\n    pub tag_size_holder: Cell<i32>,"));
   }
 
 

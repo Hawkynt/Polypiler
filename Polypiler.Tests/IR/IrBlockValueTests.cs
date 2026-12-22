@@ -306,6 +306,51 @@ public sealed class IrBlockValueTests {
     Assert.That(IrBlockValues.Refusals(IrBlockValues.Lower(loop, IrBlockValueForms.Assignments), "python", IrBlockValueForms.Assignments).Single().Code, Is.EqualTo(IrBlockValues.Code));
   }
 
+  /// <summary>
+  /// #2602: a target with both forms keeps a block value of assignments for that form and makes any other the
+  /// call of a lambda, also one inside a block value of assignments, which stays where it stands.
+  /// </summary>
+  [Test]
+  public void BothForms_KeepAssignments_AndMakeEveryOtherBlockValueALambda() {
+    const IrBlockValueForms both = IrBlockValueForms.Assignments | IrBlockValueForms.Lambda;
+    var u = new IrLocal("u", IrType.I32);
+    var w = new IrLocal("w", IrType.I32);
+    IrExpr Under(IrExpr value) => new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Greater, value, I(2)));
+    IrBlock Set() => new([new IrAssign(Y, Add(R(Y), I(1)))]);
+
+    var step = Module([T], new IrIf(Under(PostIncrement()), Set(), null));
+    var kept = IrBlockValues.Lower(step, both);
+    Assert.That(IrVerifier.Verify(kept), Is.Empty);
+    Assert.That(IrTree.Nodes(F(kept).Body).OfType<IrBlockValue>(), Has.Exactly(1).Items, "the step stays for the assignments form");
+    Assert.That(IrTree.Nodes(F(kept).Body).OfType<IrLambda>(), Is.Empty);
+    Assert.That(IrBlockValues.Refusals(kept, "python", both), Is.Empty);
+
+    var loop = Module([u], new IrDeclare(u, I(0)), new IrIf(Under(Counted(u)), Set(), null));
+    var called = IrBlockValues.Lower(loop, both);
+    Assert.That(IrVerifier.Verify(called), Is.Empty);
+    Assert.That(IrTree.Nodes(F(called).Body).OfType<IrBlockValue>(), Is.Empty);
+    Assert.That(IrTree.Nodes(F(called).Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+    foreach (var flag in new[] { true, false })
+      Assert.That(IrInterpreter.Call(called, "F", [flag]), Is.EqualTo(IrInterpreter.Call(loop, "F", [flag])), $"F({flag})");
+
+    // w = (u = 0; while (u < 3) u = u + 1; u) + x; { w; }: the loop is a lambda inside the assignments.
+    var outer = new IrBlockValue(new IrBlock([new IrDeclare(w, Add(Counted(u), R(X))), new IrBlock([new IrExprStmt(R(w))])]), R(w));
+    var nested = Module([u, w], new IrDeclare(u, I(0)), new IrIf(Under(outer), Set(), null));
+    var inPlace = IrBlockValues.Lower(nested, both);
+    Assert.That(IrVerifier.Verify(inPlace), Is.Empty);
+    var value = IrTree.Nodes(F(inPlace).Body).OfType<IrBlockValue>().Single();
+    Assert.That(IrBlockValues.IsAssignments(value), Is.True);
+    Assert.That(IrTree.Nodes(value).OfType<IrLambda>(), Has.Exactly(1).Items);
+    Assert.That(IrBlockValues.Refusals(inPlace, "python", both), Is.Empty);
+    foreach (var flag in new[] { true, false })
+      Assert.That(IrInterpreter.Call(inPlace, "F", [flag]), Is.EqualTo(IrInterpreter.Call(nested, "F", [flag])), $"F({flag})");
+
+    // One form alone lowers as before: the assignments form leaves the loop, the lambda form takes the step too.
+    Assert.That(IrBlockValues.Refusals(IrBlockValues.Lower(loop, IrBlockValueForms.Assignments), "python", IrBlockValueForms.Assignments), Has.Count.EqualTo(1));
+    Assert.That(IrTree.Nodes(F(IrBlockValues.Lower(step, IrBlockValueForms.Lambda)).Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+    Assert.That(IrTree.Nodes(F(IrBlockValues.Lower(nested, IrBlockValueForms.Lambda)).Body).OfType<IrBlockValue>(), Is.Empty);
+  }
+
   /// <summary>The variables a function's block values read or write, whatever statement of the body writes them.</summary>
   [Test]
   public void Named_TheVariablesOfTheBlockValues_AndNoOthers() {

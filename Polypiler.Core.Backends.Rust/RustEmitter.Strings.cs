@@ -79,6 +79,8 @@ public static partial class RustEmitter {
       IrLocalRef reference when this.IsBorrowedString(reference) => new RsPath(this._locals[reference.Local]) { Type = IrType.String },
       IrIntrinsic { Op: IrIntrinsicOp.StrFromCodeUnit } unit => new RsReference(false, new RsArray([this.Expression(unit.Arguments[0])])) { Type = IrType.String },
       IrArrayLoad { Array: IrGlobalRef { Global: var locked } } when IsLocked(locked) => new RsReference(false, this.Operand(this.StringValue(text), 15)) { Type = IrType.String },
+      // A string bound for a second read is lent from the variable it is bound to, which the second read names again (#2549).
+      IrBind bind => new RsBlockExpression(new RsBlock([new RsExpressionStatement(this.Assignment(bind.Local, bind.Value))], this.StringArgument(new IrLocalRef(bind.Local)))) { Type = IrType.String },
       IrLocalRef or IrArrayLoad => new RsReference(false, this.StringPlace(text)) { Type = IrType.String },
       _ => new RsReference(false, this.Operand(this.StringValue(text), 15)) { Type = IrType.String }
     };

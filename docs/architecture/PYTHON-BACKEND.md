@@ -29,7 +29,7 @@ writes one module, `<module in snake_case>.py`, and the manifest beside it.
 
 ```mermaid
 flowchart LR
-  IR["Optimized IR"] --> Legalize["Legalize: operator wrappers inlined,<br/>portable float implementations,<br/>integer helpers of the library"]
+  IR["Optimized IR"] --> Legalize["Legalize: integral float trees as integers (O0030),<br/>operator wrappers inlined,<br/>portable float implementations,<br/>integer helpers of the library"]
   Legalize --> Check{"Check: types, operations,<br/>control, names"}
   Check -->|"refused"| Diagnose["PLY1850 / PLY1851 /<br/>PLY1858 / PLY1874"]
   Check -->|"accepted"| Build["Writer: Python tree"]
