@@ -117,7 +117,11 @@ public static partial class RustEmitter {
           && !IrTree.Nodes(block).All(node => node is not IrLocalRef reference || reference.Local != owner || IsFieldTarget(block, node));
         if (following is null || assigned || load.Target is not IrLocalRef)
           this.Refuse("a variable that names a field's array where the function touches the field otherwise while it lives");
-        else if (touches && this.TakesField(alias, load, following))
+        else if (touches && this.TakesField(function, alias, load, following))
+          this._takenAliases.Add(alias);
+        // A variable handed back as a whole would part from its field by a copy; one whose object nobody else can reach takes it (#2563).
+        else if (!touches && load.Target is IrLocalRef { Local: var maker } && Returned(function.Body, alias) && (!this.IsNullableArray(alias) || this.IsOptionGuard(alias))
+            && this.Confined(function, maker) && !this.TouchesField(new IrBlock(following), load.Field, maker))
           this._takenAliases.Add(alias);
         else if (touches && !direct && last.statement is not null && !this.TouchesField(new IrBlock(lived), load.Field))
           this.DropAfter(last.statement, alias);
@@ -155,18 +159,97 @@ public static partial class RustEmitter {
     /// object another array, and nothing before it touches the field - the field's old array is then the variable's
     /// alone, as .NET has it once the field holds the new one. One that may be null takes the field's <c>Option</c>.
     /// </summary>
-    private bool TakesField(IrLocal alias, IrFieldLoad load, IReadOnlyList<IrStmt> following) {
+    private bool TakesField(IrFunction function, IrLocal alias, IrFieldLoad load, IReadOnlyList<IrStmt> following) {
       if (load.Target is not IrLocalRef { Local: var owner } || this.IsNullableArray(alias) && !this.IsOptionGuard(alias))
         return false;
 
       var store = following.ToList().FindIndex(statement => statement is IrFieldStore { Target: IrLocalRef target } stored && ReferenceEquals(target.Local, owner) && stored.Field == load.Field);
+      // An object the function makes and keeps to itself, whose field nothing touches once the variable has it: nobody can
+      // see the field again, so the variable may take its array (#2563, ecc/parvaresh-vardy-code.js).
       if (store < 0)
-        return false;
+        return this.Confined(function, owner) && !this.TouchesField(new IrBlock(following), load.Field, owner);
 
       var before = new List<IrStmt>(following.Take(store)) { new IrExprStmt(((IrFieldStore)following[store]).Value) };
       return !this.TouchesField(new IrBlock(before), load.Field)
         && !ArrayOwnership.Statements(new IrBlock(before)).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner));
     }
+
+    /// <summary>
+    /// Whether a variable holds an object its function makes and that no other code can reach once the function returns: declared
+    /// once with a new object and never assigned, named only to read or store its fields and to be given to functions of the module or
+    /// methods called directly - its constructor among them - that do the same with it (#2563).
+    /// </summary>
+    private bool Confined(IrFunction function, IrLocal owner) {
+      var statements = ArrayOwnership.Statements(function.Body).ToList();
+      var declares = statements.OfType<IrDeclare>().Where(declare => ReferenceEquals(declare.Local, owner)).ToList();
+      if (declares is not [{ Initializer: { } made }] || !this.Made(made)
+          || statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner)))
+        return false;
+
+      return this.KeepsTo(function.Body, expression => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, owner), []);
+    }
+
+    /// <summary>
+    /// Whether an expression makes a new object no other code holds: a new object of a class of the module whose constructor keeps it
+    /// to itself, or a call of the maker of such objects, which declares one, keeps it to itself and hands it back (#2563).
+    /// </summary>
+    private bool Made(IrExpr value) {
+      if (value is IrNew creation)
+        return creation.Type.ClassType is { IsLibrary: false } && this.KeptBy(creation.Constructor.Function, 0, []);
+      if (value is not IrCall call || this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is not { } maker)
+        return false;
+
+      if (maker.Body.Statements is not [IrDeclare { Local: var made, Initializer: { } initializer }, .., IrReturn { Value: IrLocalRef { Local: var returned } } giveBack]
+          || !ReferenceEquals(made, returned) || !this.Made(initializer)
+          || ArrayOwnership.Statements(maker.Body).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, made)))
+        return false;
+
+      var rest = new IrBlock([.. maker.Body.Statements.Skip(1).SkipLast(1)]);
+      return ArrayOwnership.Statements(maker.Body).Count(statement => statement is IrReturn) == 1
+        && this.KeepsTo(rest, expression => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, made), []);
+    }
+
+    /// <summary>Whether a parameter of a function of the module is used only as <see cref="KeepsTo"/> allows: the object stays where it was.</summary>
+    private bool KeptBy(string name, int index, HashSet<(string, int)> visiting) {
+      if (!visiting.Add((name, index)))
+        return true;
+
+      var callee = this._module.Functions.FirstOrDefault(function => function.Name == name);
+      if (callee is null || index >= callee.Parameters.Count)
+        return false;
+
+      var parameter = callee.Parameters[index];
+      return !ArrayOwnership.Statements(callee.Body).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, parameter))
+        && this.KeepsTo(callee.Body, expression => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, parameter), visiting);
+    }
+
+    /// <summary>Whether a body names an object only as the target of a field read or store, or as an argument a callee keeps to itself; no closure is made there.</summary>
+    private bool KeepsTo(IrBlock body, Func<IrExpr, bool> names, HashSet<(string, int)> visiting) {
+      var nodes = IrTree.Nodes(body).ToList();
+      if (nodes.Any(node => node is IrLambda))
+        return false;
+
+      bool Kept(IrExpr parent, IrExpr operand) => parent switch {
+        IrFieldLoad load => ReferenceEquals(load.Target, operand),
+        IrCall call => Position(call.Arguments, operand) is >= 0 and var at && this.KeptBy(call.Function, at, visiting),
+        IrMethodCall { Kind: IrMethodCallKind.Direct } method => ReferenceEquals(method.Target, operand) ? this.KeptBy(method.Method.Function, 0, visiting)
+          : Position(method.Arguments, operand) is >= 0 and var at && this.KeptBy(method.Method.Function, at + 1, visiting),
+        _ => false
+      };
+      return nodes.All(parent => IrTree.Operands(parent).All(operand => !names(operand) || Kept(parent, operand)))
+        && ArrayOwnership.Statements(body).All(statement => IrTree.Expressions(statement).All(root => !names(root) || statement is IrFieldStore store && ReferenceEquals(store.Target, root)));
+
+      static int Position(IReadOnlyList<IrExpr> arguments, IrExpr argument) {
+        for (var at = 0; at < arguments.Count; ++at)
+          if (ReferenceEquals(arguments[at], argument))
+            return at;
+        return -1;
+      }
+    }
+
+    /// <summary>Whether a block hands a variable back as a whole, <c>return best;</c>.</summary>
+    private static bool Returned(IrBlock body, IrLocal local)
+      => ArrayOwnership.Statements(body).Any(statement => statement is IrReturn { Value: IrLocalRef { Local: var returned } } && ReferenceEquals(returned, local));
 
     /// <summary>Whether a node is the object or struct of a field read or written in a block, not a value of its own.</summary>
     private static bool IsFieldTarget(IrBlock block, IrExpr node)
