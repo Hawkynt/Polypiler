@@ -434,6 +434,12 @@ public static class CSharpPrinter {
           this._text.Append(") ");
           this.Embedded(loop.Body, depth);
           break;
+        case CsLock locked:
+          this._text.Append("lock (");
+          this.Expression(locked.Target, depth);
+          this._text.Append(") ");
+          this.Embedded(locked.Body, depth);
+          break;
         case CsWhile loop:
           this._text.Append("while (");
           this.Expression(loop.Condition, depth);

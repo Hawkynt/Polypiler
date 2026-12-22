@@ -187,6 +187,8 @@ public abstract class TreeDataflow<TFact> where TFact : IFact<TFact> {
         return this.Switch(choice, this.After(choice.Value, state));
       case IrUsing scope:
         return this.Block(scope.Body, this.Assign(scope.Resource, scope.Initializer, state, statement));
+      case IrMonitor monitor:
+        return this.Block(monitor.Body, this.After(monitor.Target, state));
       case IrTry attempt:
         return this.Try(attempt, state);
       case IrBreak:

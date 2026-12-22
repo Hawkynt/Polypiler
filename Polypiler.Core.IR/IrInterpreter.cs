@@ -578,6 +578,8 @@ public static partial class IrInterpreter {
           return Flow.Return;
         case IrUsing scope:
           return this.Using(scope, frame);
+        case IrMonitor monitor:
+          return this.Monitor(monitor, frame);
         case IrAlternativeStmt alternative:
           return this.Alternative(alternative, frame);
         default:

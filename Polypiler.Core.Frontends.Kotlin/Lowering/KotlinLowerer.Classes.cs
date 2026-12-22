@@ -131,12 +131,27 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The annotations without an effect on what a program computes.</summary>
   private static readonly HashSet<string> _inertAnnotations = new(StringComparer.Ordinal) {
-    "JvmStatic", "JvmField", "JvmOverloads", "JvmName", "Suppress", "SuppressWarnings", "Deprecated", "file", "kotlin.jvm.JvmStatic", "kotlin.Suppress",
-    "Volatile", "kotlin.jvm.Volatile"
+    "JvmStatic", "JvmField", "JvmOverloads", "JvmName", "Suppress", "SuppressWarnings", "Deprecated", "file", "kotlin.jvm.JvmStatic", "kotlin.Suppress"
   };
 
-  /// <summary>The annotations whose guarantee the single-threaded IR drops, with a warning: the lock of a synchronized function.</summary>
+  /// <summary>The annotation of a volatile property, whose field or global the IR marks volatile (#2362).</summary>
+  private static readonly HashSet<string> _volatileAnnotations = new(StringComparer.Ordinal) { "Volatile", "kotlin.jvm.Volatile" };
+
+  /// <summary>The annotation of a synchronized function: a monitor on the receiver of a member function (#2362), a warning that the lock is dropped anywhere else.</summary>
   private static readonly HashSet<string> _droppedAnnotations = new(StringComparer.Ordinal) { "Synchronized", "kotlin.jvm.Synchronized" };
+
+  /// <summary>Whether annotations make a property volatile.</summary>
+  private static bool IsVolatile(IEnumerable<string> annotations) => annotations.Any(_volatileAnnotations.Contains);
+
+  /// <summary>
+  /// Whether the lock of a function is dropped, with a warning: it is <c>@Synchronized</c> but no member of a class, so it has
+  /// no instance to hold the monitor of - a function of the file, an object or a companion, an extension.
+  /// </summary>
+  private static bool Unlocked(KFunction function, Container container, bool instance)
+    => IsSynchronized(function.Annotations) && !(instance && container.Type is not null && function.Receiver is null);
+
+  /// <summary>Whether annotations make a function synchronized.</summary>
+  private static bool IsSynchronized(IEnumerable<string> annotations) => annotations.Any(_droppedAnnotations.Contains);
 
   /// <summary>The modifiers of a class or object the subset reads; any other is refused.</summary>
   private static readonly HashSet<string> _classModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "companion", "enum", "data", "open", "abstract", "sealed" };
@@ -170,14 +185,16 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// Refuses an annotation that changes what a program computes. <c>@Volatile</c> changes nothing in
-  /// the single-threaded IR; <c>@Synchronized</c> is kept with a warning that its lock is dropped.
+  /// Refuses an annotation that changes what a program computes. <c>@Volatile</c> marks the field or global of its property
+  /// (#2362). <c>@Synchronized</c> of a function is the function's to lower (<paramref name="function"/>); on anything else
+  /// it is kept with a warning that its lock is dropped.
   /// </summary>
-  private void CheckAnnotations(IEnumerable<string> annotations, KNode at) {
+  private void CheckAnnotations(IEnumerable<string> annotations, KNode at, bool function = false) {
     foreach (var annotation in annotations)
-      if (_droppedAnnotations.Contains(annotation))
-        this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the lock of '@{annotation}' is dropped: the translated code does not synchronize");
-      else if (!_inertAnnotations.Contains(annotation))
+      if (_droppedAnnotations.Contains(annotation)) {
+        if (!function)
+          this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the lock of '@{annotation}' is dropped: the translated code does not synchronize");
+      } else if (!_inertAnnotations.Contains(annotation) && !_volatileAnnotations.Contains(annotation))
         throw Refuse(KotlinFrontend.Type, at, $"the annotation '@{annotation}' is outside the imported subset");
   }
 
@@ -403,7 +420,7 @@ internal sealed partial class KotlinLowerer {
       if (parameter.Modifiers.FirstOrDefault(modifier => !_memberModifiers.Contains(modifier)) is { } modifier)
         throw Refuse(KotlinFrontend.Type, parameter, $"the modifier '{modifier}' of the property '{parameter.Name}' is outside the imported subset");
 
-      this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter, parameter.Modifiers);
+      this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter, parameter.Modifiers, IsVolatile(parameter.Annotations));
       if (Unqualified(parameter.Type.Name) == "Char")
         this._charFields.Add(container.Fields[^1]);
     }
@@ -440,7 +457,7 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
 
       var fieldType = property.Type is { } explicitType ? this.TypeOf(explicitType) : this.InitializerType(container, type, property);
-      this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property, property.Modifiers);
+      this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property, property.Modifiers, IsVolatile(property.Annotations));
       if (property.Type is { Name: var typeName } && Unqualified(typeName) == "Char")
         this._charFields.Add(container.Fields[^1]);
     }
@@ -511,9 +528,13 @@ internal sealed partial class KotlinLowerer {
     }));
   }
 
-  private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null) {
+  private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null, bool isVolatile = false) {
     if (container.Members.ContainsKey(name))
       throw Refuse(KotlinFrontend.Function, at, $"the property '{name}' is declared twice");
+
+    // kotlinc refuses @Volatile on a val: nothing writes it after its initialization.
+    if (isVolatile && !mutable)
+      throw Refuse(KotlinFrontend.Type, at, $"the val '{name}' is @Volatile, which only a var may be");
 
     var implemented = this.OverriddenBy(container, name, modifiers ?? [], at);
     if (implemented.Count > 0 && mutable)
@@ -521,7 +542,7 @@ internal sealed partial class KotlinLowerer {
 
     // A property that overrides one of an interface keeps its value in a field of its own name and
     // is read through the getter that implements the interface's.
-    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public };
+    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, IsVolatile = isVolatile };
     container.Fields.Add(field);
     if (implemented.Count > 0) {
       var irName = this.TakeName($"{container.Type!.Name}.get_{name}");
@@ -614,7 +635,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   private void DeclareFunction(KFunction function, Container container, bool instance) {
-    CheckAnnotations(function.Annotations, function);
+    CheckAnnotations(function.Annotations, function, function: !Unlocked(function, container, instance));
     if (!ReferenceEquals(container, this._file))
       CheckModifiers(function, _memberModifiers, $"the function '{function.Name}'");
 
