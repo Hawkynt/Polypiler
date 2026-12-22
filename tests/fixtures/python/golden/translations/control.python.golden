@@ -148,7 +148,7 @@ def collatz(n: int) -> int:
     steps: int = 0
     steps = 0
     while n != 1:
-        if ((n & 0xFFFFFFFF & 1 & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000 == 0:
+        if ((n & 1) ^ 0x80000000) - 0x80000000 == 0:
             n = n >> 1
         else:
             n = 3 * n + 1
@@ -346,7 +346,7 @@ def _py_floor_divide_int(a: int, b: int) -> int:
   "outputs": [
     {
       "path": "control.py",
-      "sha256": "7773159fc026aee1fc0193e38b3a01cf1831f4121bbb78a5a289ce9fa0bea60b",
+      "sha256": "96ced6823276e93ecfa93dbd82cf81e42166ee0f6dfebfc2e0cdd2a3aec5ea35",
       "role": "source"
     }
   ],

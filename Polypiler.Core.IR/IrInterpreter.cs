@@ -348,7 +348,7 @@ public static partial class IrInterpreter {
 
   /// <summary>A .NET value as the interpreter carries it: every integer as a <see cref="long"/>.</summary>
   private static object Internal(object value) => value switch {
-    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference or Tagged or Held => value,
+    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference or Absent or ListValue or TableValue or Tagged or Held => value,
     ulong large => (long)large,
     char unit => (long)unit,
     _ => Convert.ToInt64(value, CultureInfo.InvariantCulture)
@@ -656,6 +656,8 @@ public static partial class IrInterpreter {
               created.SetValue(Default(element), index);
           else if (creation.Type.Element.IsFunction)
             Array.Fill((object[])created, NullReference.Value);
+          else if (creation.Type.Element.IsOptional)
+            Array.Fill((object[])created, Absent.Default(creation.Type.Element));
           else if (creation.Type.Element.IsVariant)
             Array.Fill((object[])created, EmptyVariant);
 
@@ -774,6 +776,8 @@ public static partial class IrInterpreter {
             return Strings.StringEvaluators.Evaluate(intrinsic, arguments);
           if (StringOperations.IsString(intrinsic.Op))
             return StringOperations.Evaluate(intrinsic, arguments);
+          if (UncheckedStringOperations.IsUnchecked(intrinsic.Op))
+            return UncheckedStringOperations.Evaluate(intrinsic, arguments);
           if (NumberTextOperations.IsNumberText(intrinsic.Op))
             return NumberTextOperations.Evaluate(intrinsic, arguments);
           if (intrinsic.Op == IrIntrinsicOp.EnumValues)

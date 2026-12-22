@@ -5,6 +5,7 @@
   <Project Path="Polypiler.Cli/Polypiler.Cli.csproj" />
   <Project Path="Polypiler.Core/Polypiler.Core.csproj" />
   <Project Path="Polypiler.Core.Analysis/Polypiler.Core.Analysis.csproj" />
+  <Project Path="Polypiler.Core.DataFlow/Polypiler.Core.DataFlow.csproj" />
   <Project Path="Polypiler.Core.Backends.Batch/Polypiler.Core.Backends.Batch.csproj" />
   <Project Path="Polypiler.Core.Backends.Cpp/Polypiler.Core.Backends.Cpp.csproj" />
   <Project Path="Polypiler.Core.Backends.CSharp/Polypiler.Core.Backends.CSharp.csproj" />
@@ -16,6 +17,7 @@
   <Project Path="Polypiler.Core.Backends.Mos6502/Polypiler.Core.Backends.Mos6502.csproj" />
   <Project Path="Polypiler.Core.Backends.Msil/Polypiler.Core.Backends.Msil.csproj" />
   <Project Path="Polypiler.Core.Backends.Perl/Polypiler.Core.Backends.Perl.csproj" />
+  <Project Path="Polypiler.Core.Backends.PowerBasic/Polypiler.Core.Backends.PowerBasic.csproj" />
   <Project Path="Polypiler.Core.Backends.Python/Polypiler.Core.Backends.Python.csproj" />
   <Project Path="Polypiler.Core.Backends.Rust/Polypiler.Core.Backends.Rust.csproj" />
   <Project Path="Polypiler.Core.Backends.VBScript/Polypiler.Core.Backends.VBScript.csproj" />
@@ -31,11 +33,14 @@
   <Project Path="Polypiler.Core.Frontends.Jvm/Polypiler.Core.Frontends.Jvm.csproj" />
   <Project Path="Polypiler.Core.Frontends.Msil/Polypiler.Core.Frontends.Msil.csproj" />
   <Project Path="Polypiler.Core.Frontends.Perl/Polypiler.Core.Frontends.Perl.csproj" />
+  <Project Path="Polypiler.Core.Frontends.PowerBasic/Polypiler.Core.Frontends.PowerBasic.csproj" />
   <Project Path="Polypiler.Core.Frontends.Python/Polypiler.Core.Frontends.Python.csproj" />
   <Project Path="Polypiler.Core.Frontends.Rust/Polypiler.Core.Frontends.Rust.csproj" />
   <Project Path="Polypiler.Core.Frontends.VBScript/Polypiler.Core.Frontends.VBScript.csproj" />
   <Project Path="Polypiler.Core.Frontends.VisualBasic/Polypiler.Core.Frontends.VisualBasic.csproj" />
+  <Project Path="Polypiler.Core.Frontends.AArch64/Polypiler.Core.Frontends.AArch64.csproj" />
   <Project Path="Polypiler.Core.Frontends.X86/Polypiler.Core.Frontends.X86.csproj" />
+  <Project Path="Polypiler.Core.Frontends.Arm32/Polypiler.Core.Frontends.Arm32.csproj" />
   <Project Path="Polypiler.Core.Languages.VisualBasic/Polypiler.Core.Languages.VisualBasic.csproj" />
   <Project Path="Polypiler.Core.IR/Polypiler.Core.IR.csproj" />
   <Project Path="Polypiler.Core.Legalize/Polypiler.Core.Legalize.csproj" />

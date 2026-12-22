@@ -1255,7 +1255,37 @@ public enum IrIntrinsicOp {
   StreamClose,
 
   /// <summary><c>stream&lt;T, c&gt; → stream&lt;T, c'&gt;</c>: the same stream as a type with a subset <c>c'</c> of its capabilities.</summary>
-  StreamRestrict
+  StreamRestrict,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width) → u8</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the limb of
+  /// <c>width</c> bits (1 to 8) from bit <c>position</c> on, at the bottom of the byte; bits above the
+  /// type read as 0, and a position outside the type or a width outside 1 to 8 gives 0. A profile whose
+  /// widest native integer is narrower than the type reads its limbs with it (ADR 0303); it never traps.
+  /// </summary>
+  Limb,
+
+  /// <summary>
+  /// <c>(T value, i32 position, i32 width, u8 limb) → T</c> for <c>T</c> of <c>u32</c> or <c>u64</c>: the
+  /// value with its <c>width</c> bits from bit <c>position</c> on replaced by the lowest bits of
+  /// <c>limb</c>, the inverse of <see cref="Limb"/>; bits above the type are dropped, and a position
+  /// outside the type or a width outside 1 to 8 gives the value unchanged. It never traps.
+  /// </summary>
+  WithLimb,
+
+  /// <summary>
+  /// <c>(str, i32) → u16</c>: the code unit at an index the caller has checked lies in <c>[0, length)</c>
+  /// (#1358). Only a helper of the library writes it, right after the check that
+  /// <see cref="StrCodeUnitAt"/> makes, so that a target whose own operation does not trap writes the
+  /// check once and its operation as it is; <see cref="UncheckedStringOperations"/> says where it may stand.
+  /// </summary>
+  UnitAtUnchecked,
+
+  /// <summary><c>(str, i32 start, i32 length) → str</c>: the code units of a range the caller has checked lies in the string; the unchecked form of <see cref="StrSubstring"/> (#1358).</summary>
+  SubstringUnchecked,
+
+  /// <summary><c>(str, str, i32 from) → i32</c>: the first start at or after a position the caller has checked lies in <c>[0, length]</c>; the unchecked form of <see cref="StrIndexOf"/> (#1358).</summary>
+  IndexOfUnchecked
 
 }
 

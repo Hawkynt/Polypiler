@@ -1,0 +1,715 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Frontends.Kotlin.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.Kotlin.Lowering;
+
+/// <summary>
+/// Function types and lambdas. A lambda that is a value - stored, passed to a function of the module,
+/// returned - is an <see cref="IrLambda"/> that captures the variables it uses, as Kotlin captures
+/// them: by reference, so that a <c>var</c> it changes is changed for the function too. A lambda that
+/// is the argument of one of the standard library's inline functions - <c>forEach</c>, <c>map</c>,
+/// <c>let</c> and the others - is lowered where it stands, inside the loop of the function, as kotlinc
+/// inlines it: a <c>return</c> in it returns from the enclosing function, <c>return@label</c> ends
+/// the pass of the lambda, and a <c>break</c> or <c>continue</c> leaves the loop the lambda stands in.
+/// </summary>
+internal sealed partial class KotlinLowerer {
+
+  /// <summary>
+  /// A lambda the statements are inside of: the label <c>return@label</c> names it by, the type of its
+  /// result, and how a return from it is lowered. An inline lambda assigns its result to
+  /// <see cref="Target"/> and leaves <see cref="Exit"/>, the one-pass loop around its body; a lambda
+  /// that is a value returns from its <see cref="IrLambda"/>.
+  /// </summary>
+  private sealed class LambdaFrame(string? label, IrType result, bool inline) {
+
+    public string? Label { get; } = label;
+
+    public IrType Result { get; } = result;
+
+    public bool Inline { get; } = inline;
+
+    public IrLocal? Target { get; set; }
+
+    public Loop? Exit { get; set; }
+
+  }
+
+  /// <summary>A statement the lowering puts into a loop it builds through <see cref="For"/>: the body of an inlined lambda.</summary>
+  private sealed record Spliced(Action<List<IrStmt>> Emit) : KStatement;
+
+  private readonly List<LambdaFrame> _lambdas = [];
+
+  /// <summary>The value of a call whose result is <c>Unit</c>: a constant, which a statement drops.</summary>
+  private static readonly IrExpr Unit = new IrConst(IrType.I32, 0);
+
+  /// <summary>The name of the variable of a loop of the library, one Kotlin cannot spell, so that the lambda inside sees the names of its own scope.</summary>
+  private const string EachName = "each_";
+
+  /// <summary>The type of the result a <c>return</c> returns: that of the innermost lambda that is a value, else that of the function.</summary>
+  private IrType ResultType => this._lambdas.LastOrDefault(frame => !frame.Inline)?.Result ?? this._function?.Result ?? IrType.Void;
+
+  /// <summary><c>(A, B) -&gt; R</c>: the IR's function type; <c>Unit</c> is a result of nothing.</summary>
+  private IrType FunctionType(KTypeRef type) {
+    var parameters = type.Arguments.Take(type.Arguments.Count - 1).Select(parameter => {
+      var lowered = this.TypeOf(parameter);
+      return lowered == IrType.Void ? throw Refuse(KotlinFrontend.Type, parameter, "a parameter of the type Unit is outside the imported subset") : lowered;
+    }).ToList();
+    return IrType.Function(new IrFunctionType(parameters, this.TypeOf(type.Arguments[^1])));
+  }
+
+  /// <summary>The signature a value of a type is called with: that of a function type, of a nullable function type the one it holds.</summary>
+  private static IrFunctionType? SignatureOf(IrType? type) => (type is { IsOptional: true } ? type.Underlying : type)?.Signature;
+
+  #region Lambdas as values
+
+  /// <summary>
+  /// A lambda as a value: the parameters of the function type it is expected as - one unnamed one is
+  /// <c>it</c> - or the types it declares, and the last expression of its body as the result.
+  /// </summary>
+  private IrExpr LambdaValue(KLambda lambda, IrType? expected) {
+    var signature = SignatureOf(expected);
+    var types = this.ParameterTypes(lambda, signature);
+    var result = signature?.Result ?? this.InferResult(lambda, types);
+    var (locals, flags, loops, pending) = (this._locals.ToList(), this._flags.ToList(), this._loops.ToList(), this._pending.ToList());
+    this._locals.Clear();
+    this._flags.Clear();
+    this._loops.Clear();
+    this._pending.Clear();
+    var frame = new LambdaFrame(lambda.Label, result, inline: false);
+    this._lambdas.Add(frame);
+    try {
+      return this.Scoped(() => {
+        var parameters = this.BindParameters(lambda, types, declare: false);
+        var body = new List<IrStmt>();
+        this.LambdaBody(lambda, frame, body, value => {
+          if (result == IrType.Void) {
+            this.ExpressionStatement(value, body);
+          } else {
+            this.Return(value, body);
+          }
+        });
+        body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
+        if (result != IrType.Void && !Terminates(body))
+          throw Refuse(KotlinFrontend.Function, lambda, "a lambda with a result ends without one");
+
+        return (IrExpr)IrLambda.Of(parameters, result, [.. this._locals], new IrBlock(body));
+      });
+    } finally {
+      this._lambdas.RemoveAt(this._lambdas.Count - 1);
+      this._locals.Clear();
+      this._flags.Clear();
+      this._loops.Clear();
+      this._pending.Clear();
+      this._locals.AddRange(locals);
+      this._flags.AddRange(flags);
+      this._loops.AddRange(loops);
+      this._pending.AddRange(pending);
+    }
+  }
+
+  /// <summary>The types of a lambda's parameters: those of the signature it is expected with, or those it declares.</summary>
+  private IReadOnlyList<IrType> ParameterTypes(KLambda lambda, IrFunctionType? signature) {
+    if (signature is null) {
+      if (lambda.Parameters.Any(parameter => parameter.Type is null))
+        throw Refuse(KotlinFrontend.Function, lambda, "the type of a lambda's parameter is not known: declare it, or the type the lambda is stored as");
+
+      return [.. lambda.Parameters.Select(parameter => this.TypeOf(parameter.Type!))];
+    }
+
+    var count = lambda.Parameters.Count == 0 && signature.Parameters.Count == 1 ? 1 : lambda.Parameters.Count;
+    if (count != signature.Parameters.Count)
+      throw Refuse(KotlinFrontend.Function, lambda, $"a lambda of {lambda.Parameters.Count} parameters where one of {signature.Parameters.Count} is expected");
+
+    foreach (var (parameter, type) in lambda.Parameters.Zip(signature.Parameters))
+      if (parameter.Type is { } declared && this.TypeOf(declared) != type)
+        throw Refuse(KotlinFrontend.Function, parameter, $"the parameter '{parameter.Name}' declared {this.TypeOf(declared)} where the lambda takes a {type}");
+
+    return signature.Parameters;
+  }
+
+  /// <summary>The locals of a lambda's parameters, in scope: one unnamed is <c>it</c>, and <c>_</c> names none.</summary>
+  private List<IrLocal> BindParameters(KLambda lambda, IReadOnlyList<IrType> types, bool declare) {
+    var names = lambda.Parameters.Count == 0 ? types.Select(_ => "it").ToList() : lambda.Parameters.Select(parameter => parameter.Name).ToList();
+    var locals = new List<IrLocal>();
+    foreach (var (name, type) in names.Zip(types)) {
+      var local = this.NewLocal(name == "_" ? "unused" : name, type, declare);
+      if (name != "_")
+        this.Scope.Add(name, new Variable(local, false));
+
+      locals.Add(local);
+    }
+
+    return locals;
+  }
+
+  /// <summary>The type of the result of a lambda: that of the last expression of its body, lowered to find out.</summary>
+  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null) => this.Probe(() => this.Scoped(() => {
+    this.BindParameters(lambda, types, declare: true);
+    var (loops, flags) = (this._loops.Count, this._flags.Count);
+    var frame = new LambdaFrame(lambda.Label ?? name, IrType.Void, inline: true);
+    this._lambdas.Add(frame);
+    try {
+      var scratch = new List<IrStmt>();
+      foreach (var statement in lambda.Body.Take(lambda.Body.Count - 1))
+        this.Statement(statement, scratch);
+
+      return lambda.Body.LastOrDefault() switch {
+        KExpressionStatement { Expression: KIf { Else: not null } or KWhen or KTry } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
+        KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
+        KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
+        _ => IrType.Void
+      };
+    } finally {
+      this._lambdas.RemoveAt(this._lambdas.Count - 1);
+      this._loops.RemoveRange(loops, this._loops.Count - loops);
+      this._flags.RemoveRange(flags, this._flags.Count - flags);
+    }
+  }));
+
+  /// <summary>The statements of a lambda's body, the last expression handed to <paramref name="last"/>.</summary>
+  private void LambdaBody(KLambda lambda, LambdaFrame frame, List<IrStmt> into, Action<KExpression> last) {
+    foreach (var statement in lambda.Body.Take(lambda.Body.Count - 1))
+      this.Statement(statement, into);
+
+    switch (lambda.Body.LastOrDefault()) {
+      case KExpressionStatement { Expression: KThrowExpression or KJumpExpression } or KReturn or KBreak or KContinue:
+        this.Statement(lambda.Body[^1], into);
+        break;
+      case KExpressionStatement { Expression: var value }:
+        last(value);
+        break;
+      case { } other when frame.Result == IrType.Void:
+        this.Statement(other, into);
+        break;
+      case null when frame.Result == IrType.Void:
+        break;
+      default:
+        throw Refuse(KotlinFrontend.Function, lambda, "a lambda with a result ends with no expression");
+    }
+
+    this.Flush(into);
+  }
+
+  /// <summary>
+  /// <c>return</c>, <c>return@label</c>: a plain return leaves the function, where no lambda that is a
+  /// value stands between; a labelled one leaves the lambda of the label - a value through its own
+  /// return, an inline one by its result and the end of its pass.
+  /// </summary>
+  private void Returned(KReturn result, List<IrStmt> into) {
+    if (result.Label is null || this._lambdas.All(frame => frame.Label != result.Label) && result.Label == this._function?.Name) {
+      if (result.Label is null && this._lambdas.Any(frame => !frame.Inline))
+        throw Refuse(KotlinFrontend.Function, result, "a return inside a lambda that is no argument of an inline function: Kotlin takes return@label there");
+
+      this.PlainReturn(result, into);
+      return;
+    }
+
+    var index = this._lambdas.FindLastIndex(frame => frame.Label == result.Label);
+    if (index < 0)
+      throw Refuse(KotlinFrontend.Function, result, $"there is no lambda labelled '{result.Label}'");
+
+    var frame = this._lambdas[index];
+    if (!frame.Inline) {
+      if (this._lambdas.Skip(index + 1).Any(inner => !inner.Inline))
+        throw Refuse(KotlinFrontend.Function, result, $"a return to the lambda '{result.Label}' from inside another lambda");
+
+      this.PlainReturn(result, into);
+      return;
+    }
+
+    if (frame.Target is { } target) {
+      if (result.Value is not { } value)
+        throw Refuse(KotlinFrontend.Function, result, $"return@{result.Label} without the value of the lambda");
+
+      this.AssignedValue(value, target, into);
+    } else if (result.Value is { } effect) {
+      this.ExpressionStatement(effect, into);
+    }
+
+    this.Flush(into);
+    // A probe for the type of the result has no loop to leave.
+    if (frame.Exit is { } exit)
+      this.JumpTo(this._loops.IndexOf(exit), isBreak: true, into);
+  }
+
+  /// <summary>A value assigned to a local: a branching one in each branch.</summary>
+  private void AssignedValue(KExpression value, IrLocal target, List<IrStmt> into) {
+    if (Branching(value)) {
+      this.Assigned(value, target, into);
+      return;
+    }
+
+    var lowered = this.Coerce(this.Expression(value, target.Type), target.Type, value);
+    if (this.IsChar(lowered))
+      this._charLocals.Add(target);
+
+    this.Flush(into);
+    into.Add(new IrAssign(target, lowered));
+  }
+
+  private void PlainReturn(KReturn result, List<IrStmt> into) {
+    if (result.Value is { } value)
+      this.Return(value, into);
+    else
+      into.Add(new IrReturn(null));
+  }
+
+  #endregion
+
+  #region Calls of function values
+
+  /// <summary><c>f(x)</c> of a variable or a property of a function type, and <c>f.invoke(x)</c>: the value called with the arguments, the callee first.</summary>
+  private IrExpr Invoke(IrExpr callee, KCall call) {
+    var signature = SignatureOf(callee.Type)!;
+    if (callee.Type.IsOptional)
+      throw Refuse(KotlinFrontend.Function, call, "the call of a nullable function value: Kotlin takes f?.invoke(…) there");
+
+    var arguments = call.Trailing is { } trailing ? [.. call.Arguments, trailing] : call.Arguments.ToList();
+    if (arguments.Count != signature.Parameters.Count || arguments.Any(argument => argument is KNamedArgument))
+      throw Refuse(KotlinFrontend.Function, call, $"a function value of {signature.Parameters.Count} parameters takes as many arguments, none of them named");
+
+    var function = this.Once(callee, "function");
+    var values = arguments.Zip(signature.Parameters).Select(pair => this.Coerce(this.Expression(pair.First, pair.Second), pair.Second, pair.First)).ToList();
+    return new IrInvoke(signature.Result, function, values);
+  }
+
+  #endregion
+
+  #region Inline functions of the library
+
+  /// <summary>The lambda of an inline function: the last argument or the trailing lambda; <see langword="null"/> where there is none.</summary>
+  private static KLambda? LambdaOf(KCall call) => call.Trailing ?? call.Arguments.LastOrDefault() as KLambda;
+
+  /// <summary>
+  /// A lambda lowered where it stands, with its parameters bound to values: the statements go to
+  /// <paramref name="into"/>, the result - where one is wanted - to a new local, which is returned.
+  /// A <c>return@label</c> in the body makes the body a loop of one pass that it leaves.
+  /// </summary>
+  private IrLocal? Inline(KLambda lambda, string name, IReadOnlyList<IrExpr> arguments, IrType result, List<IrStmt> into) {
+    var label = lambda.Label ?? name;
+    var frame = new LambdaFrame(label, result, inline: true);
+    if (result != IrType.Void) {
+      frame.Target = this.NewLocal("value", result);
+      into.Add(new IrDeclare(frame.Target, null));
+    }
+
+    var returns = KotlinAstWalker.Descendants(lambda).Any(pair => pair.Node is KReturn { Label: var target } && target == label);
+    this._lambdas.Add(frame);
+    try {
+      this.Scoped(() => {
+        if (lambda.Parameters.Count == 0 ? arguments.Count > 1 : lambda.Parameters.Count != arguments.Count)
+          throw Refuse(KotlinFrontend.Function, lambda, $"the lambda of {name} takes {arguments.Count} parameters");
+
+        var parameters = this.BindParameters(lambda, [.. arguments.Select(argument => argument.Type)], declare: true);
+        foreach (var (parameter, argument) in parameters.Zip(arguments)) {
+          if (this.IsChar(argument))
+            this._charLocals.Add(parameter);
+
+          into.Add(new IrDeclare(parameter, argument));
+        }
+
+        void Body(List<IrStmt> body) => this.LambdaBody(lambda, frame, body, value => {
+          if (frame.Target is { } target) {
+            this.AssignedValue(value, target, body);
+          } else {
+            this.ExpressionStatement(value, body);
+          }
+        });
+
+        if (!returns) {
+          Body(into);
+          return 0;
+        }
+
+        this.Looped(null, into, () => {
+          frame.Exit = this._loops[^1];
+          frame.Exit.Hidden = true;
+          var body = new List<IrStmt>();
+          Body(body);
+          body.Add(new IrBreak());
+          return new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(body));
+        });
+        return 0;
+      });
+    } finally {
+      this._lambdas.RemoveAt(this._lambdas.Count - 1);
+    }
+
+    return frame.Target;
+  }
+
+  /// <summary>
+  /// A loop of the library over a list, a set, an array, a string or a range: <paramref name="body"/>
+  /// builds each pass from the element and the frame of the loop, which <see cref="JumpTo"/> leaves.
+  /// </summary>
+  private void Each(KExpression source, List<IrStmt> into, Action<IrExpr, Loop, List<IrStmt>> body) {
+    var loop = new KFor(null, EachName, source, new KBlock([new Spliced(statements => {
+      var frame = this._loops[^1];
+      frame.Hidden = true;
+      body(new IrLocalRef(this.Scope.Find(EachName)!.Local), frame, statements);
+    }) { At = source.At }]) { At = source.At }) { At = source.At };
+    this.For(loop, into);
+  }
+
+  /// <summary>
+  /// The standard library's inline functions with a lambda: on a collection, an array, a string or a
+  /// range the loops <c>forEach</c>, <c>map</c>, <c>filter</c>, <c>any</c>, <c>sumOf</c> and the
+  /// others; on any value the scope functions <c>let</c>, <c>also</c>, <c>run</c>, <c>apply</c>,
+  /// <c>takeIf</c> and <c>takeUnless</c>. <see langword="null"/> where the call is none of them.
+  /// </summary>
+  private IrExpr? HigherOrder(KMember member, KCall call, IrType? expected) {
+    // A callable reference in the lambda's place is the lambda it stands for: list.map(::f).
+    if (call.Trailing is null && call.Arguments.LastOrDefault() is KReference { Name: not "class" } reference && _higherOrder.Contains(member.Name))
+      call = call with { Arguments = [.. call.Arguments.SkipLast(1), this.ReferenceLambda(reference, null).Lambda] };
+
+    if (LambdaOf(call) is not { } lambda)
+      return null;
+
+    var others = call.Trailing is null ? call.Arguments.Take(call.Arguments.Count - 1).ToList() : call.Arguments.ToList();
+    switch (member.Name) {
+      case "let" or "also" or "run" or "apply" or "takeIf" or "takeUnless" when others.Count == 0:
+        return this.Scoping(member, lambda, expected);
+      case "use" when others.Count == 0:
+        return this.Used(member, lambda);
+      case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
+        or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
+        or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending":
+        return this.Looping(member, call, lambda, others, expected);
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>The functions of the library <see cref="HigherOrder"/> inlines.</summary>
+  private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
+    "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
+    "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending"
+  };
+
+  /// <summary>The type of the elements a loop of the library runs over: found by a probe of the source.</summary>
+  private IrType ElementOf(KExpression source) {
+    if (this.RangeOf(source) is { } range)
+      return this.Probe(() => this.Value(this.Expression(range.First, null))).Type;
+
+    var type = this.Probe(() => this.Value(this.Expression(source, null))).Type;
+    return type switch {
+      { IsString: true } => IrType.U16,
+      ({ IsArray: true } or { IsList: true } or { Kind: IrTypeKind.Set }) => type.Element!,
+      _ => throw Refuse(KotlinFrontend.Function, source, $"a function of the library with a lambda on a {type} is outside the imported subset")
+    };
+  }
+
+  /// <summary>The loops of the library: a pass per element, the lambda inlined into it.</summary>
+  private IrExpr Looping(KMember member, KCall call, KLambda lambda, List<KExpression> others, IrType? expected) {
+    if (member.Safe)
+      throw Refuse(KotlinFrontend.Function, member, $"?.{member.Name} is outside the imported subset");
+
+    var name = member.Name;
+    var element = this.ElementOf(member.Receiver);
+    var isChar = element == IrType.U16 && this.Probe(() => this.IsChar(this.Value(this.Expression(member.Receiver, null)))) || element == IrType.U16 && this.Probe(() => this.Value(this.Expression(member.Receiver, null))).Type.IsString;
+    var indexed = name is "forEachIndexed" or "mapIndexed" or "filterIndexed";
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    IrLocal? index = null;
+    if (indexed || name is "indexOfFirst" or "indexOfLast") {
+      index = this.NewLocal("index", IrType.I32);
+      statements.Add(new IrDeclare(index, new IrConst(IrType.I32, indexed ? 0 : -1)));
+    }
+
+    IrExpr Argument(IrExpr value) => value;
+    IReadOnlyList<IrExpr> Arguments(IrExpr value) => indexed ? [new IrLocalRef(index!), value] : [Argument(value)];
+    IrType Result(IReadOnlyList<IrType> types) => this.InferResult(lambda, types, name);
+    void Step(List<IrStmt> body) {
+      if (index is not null)
+        body.Add(new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1))));
+    }
+
+    void Mark(IrLocal local) {
+      if (isChar)
+        this._charLocals.Add(local);
+    }
+
+    IrExpr result;
+    switch (name) {
+      case "forEach" or "forEachIndexed": {
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var held = this.Held(value, isChar);
+          this.Inline(lambda, name, Arguments(held), IrType.Void, body);
+          Step(body);
+        });
+        this.Restore(saved, statements);
+        return Unit;
+      }
+      case "map" or "mapIndexed" or "mapNotNull": {
+        var produced = Result(indexed ? [IrType.I32, element] : [element]);
+        var stored = name == "mapNotNull" ? (produced.IsOptional ? produced.Underlying! : produced) : produced;
+        var type = this.Checked(IrType.List(stored), call);
+        var list = this.NewLocal("mapped", type);
+        statements.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var target = this.Inline(lambda, name, Arguments(this.Held(value, isChar)), produced, body)!;
+          if (this._charLocals.Contains(target))
+            throw Refuse(KotlinFrontend.Type, lambda, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
+
+          if (name == "mapNotNull" && produced.IsOptional)
+            body.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(new IrLocalRef(target))),
+              new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrUnwrap(new IrLocalRef(target)) { IsTested = true }]))]), null));
+          else
+            body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(target)])));
+          Step(body);
+        });
+        result = new IrLocalRef(list);
+        break;
+      }
+      case "filter" or "filterNot" or "filterIndexed": {
+        var type = this.Checked(IrType.List(element), call);
+        var list = this.NewLocal("filtered", type);
+        statements.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var held = this.Held(value, isChar);
+          var test = this.Inline(lambda, name, Arguments(held), IrType.Bool, body)!;
+          IrExpr condition = name == "filterNot" ? new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(test)) : new IrLocalRef(test);
+          body.Add(new IrIf(condition, new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), held]))]), null));
+          Step(body);
+        });
+        result = new IrLocalRef(list);
+        break;
+      }
+      case "any" or "all" or "none": {
+        var found = this.NewLocal(name, IrType.Bool);
+        statements.Add(new IrDeclare(found, new IrConst(IrType.Bool, name == "any" ? 0 : 1)));
+        this.Each(member.Receiver, statements, (value, loop, body) => {
+          var test = this.Inline(lambda, name, [this.Held(value, isChar)], IrType.Bool, body)!;
+          IrExpr condition = name == "all" ? new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(test)) : new IrLocalRef(test);
+          var exit = new List<IrStmt> { new IrAssign(found, new IrConst(IrType.Bool, name == "any" ? 1 : 0)) };
+          this.JumpTo(this._loops.IndexOf(loop), isBreak: true, exit);
+          body.Add(new IrIf(condition, new IrBlock(exit), null));
+        });
+        result = new IrLocalRef(found);
+        break;
+      }
+      case "count": {
+        var count = this.NewLocal("count", IrType.I32);
+        statements.Add(new IrDeclare(count, new IrConst(IrType.I32, 0)));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var test = this.Inline(lambda, name, [this.Held(value, isChar)], IrType.Bool, body)!;
+          body.Add(new IrIf(new IrLocalRef(test), new IrBlock([new IrAssign(count, new IrBinary(IrBinaryOp.Add, new IrLocalRef(count), new IrConst(IrType.I32, 1)))]), null));
+        });
+        result = new IrLocalRef(count);
+        break;
+      }
+      case "sumOf": {
+        var type = Result([element]);
+        if (type != IrType.I32 && type != IrType.I64 && type != IrType.F64)
+          throw Refuse(KotlinFrontend.Function, lambda, $"sumOf of {type} values: Kotlin sums Int, Long and Double");
+
+        var sum = this.NewLocal("sum", type);
+        statements.Add(new IrDeclare(sum, new IrConst(type, 0)));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var term = this.Inline(lambda, name, [this.Held(value, isChar)], type, body)!;
+          body.Add(new IrAssign(sum, new IrBinary(IrBinaryOp.Add, new IrLocalRef(sum), new IrLocalRef(term))));
+        });
+        result = new IrLocalRef(sum);
+        break;
+      }
+      case "firstOrNull" or "lastOrNull" or "first" or "last": {
+        if (!element.IsOptionalUnderlying)
+          throw Refuse(KotlinFrontend.Function, call, $"{name} of {element} elements is outside the imported subset");
+
+        var type = IrType.Optional(element);
+        var found = this.NewLocal("found", type);
+        statements.Add(new IrDeclare(found, new IrNone(type)));
+        Mark(found);
+        var early = name is "firstOrNull" or "first";
+        this.Each(member.Receiver, statements, (value, loop, body) => {
+          var held = this.Held(value, isChar);
+          var test = this.Inline(lambda, name, [held], IrType.Bool, body)!;
+          var hit = new List<IrStmt> { new IrAssign(found, new IrSome(held)) };
+          if (early)
+            this.JumpTo(this._loops.IndexOf(loop), isBreak: true, hit);
+
+          body.Add(new IrIf(new IrLocalRef(test), new IrBlock(hit), null));
+        });
+        if (name is "first" or "last") {
+          statements.Add(new IrIf(new IrIsNone(new IrLocalRef(found)),
+            new IrBlock([new IrThrow(this.NewException(IrExceptionClass.KeyNotFoundException, "Collection contains no element matching the predicate."))]), null));
+          result = new IrUnwrap(new IrLocalRef(found)) { IsTested = true };
+          break;
+        }
+
+        result = new IrLocalRef(found);
+        break;
+      }
+      case "indexOfFirst" or "indexOfLast": {
+        var at = this.NewLocal("position", IrType.I32);
+        statements.Add(new IrDeclare(at, new IrConst(IrType.I32, -1)));
+        this.Each(member.Receiver, statements, (value, loop, body) => {
+          body.Add(new IrAssign(index!, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index!), new IrConst(IrType.I32, 1))));
+          var test = this.Inline(lambda, name, [this.Held(value, isChar)], IrType.Bool, body)!;
+          var hit = new List<IrStmt> { new IrAssign(at, new IrLocalRef(index!)) };
+          if (name == "indexOfFirst")
+            this.JumpTo(this._loops.IndexOf(loop), isBreak: true, hit);
+
+          body.Add(new IrIf(new IrLocalRef(test), new IrBlock(hit), null));
+        });
+        result = new IrLocalRef(at);
+        break;
+      }
+      case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull": {
+        var by = name.EndsWith("OrNull", StringComparison.Ordinal);
+        var type = Result([element]);
+        if (!type.IsInteger && !type.IsFloat)
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset");
+
+        if (type.IsFloat)
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of floating-point values, whose NaN Kotlin orders by its own rules, is outside the imported subset");
+
+        if (by && !element.IsOptionalUnderlying)
+          throw Refuse(KotlinFrontend.Function, call, $"{name} of {element} elements is outside the imported subset");
+
+        var best = this.NewLocal("best", type);
+        statements.Add(new IrDeclare(best, new IrConst(type, 0)));
+        var any = this.NewLocal("seen", IrType.Bool);
+        statements.Add(new IrDeclare(any, new IrConst(IrType.Bool, 0)));
+        IrLocal? chosen = null;
+        if (by) {
+          chosen = this.NewLocal("chosen", IrType.Optional(element));
+          statements.Add(new IrDeclare(chosen, new IrNone(IrType.Optional(element))));
+          Mark(chosen);
+        }
+
+        var greater = name.StartsWith("max", StringComparison.Ordinal);
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var held = this.Held(value, isChar);
+          var key = this.Inline(lambda, name, [held], type, body)!;
+          var better = new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrLocalRef(key), new IrLocalRef(best));
+          var take = new List<IrStmt> { new IrAssign(best, new IrLocalRef(key)), new IrAssign(any, new IrConst(IrType.Bool, 1)) };
+          if (chosen is not null)
+            take.Add(new IrAssign(chosen, new IrSome(held)));
+
+          body.Add(new IrIf(new IrBinary(IrBinaryOp.LogicalOr, new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)), better), new IrBlock(take), null));
+        });
+        if (by) {
+          result = new IrLocalRef(chosen!);
+          break;
+        }
+
+        statements.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)),
+          new IrBlock([new IrThrow(this.NewException(IrExceptionClass.KeyNotFoundException, "Collection is empty."))]), null));
+        result = new IrLocalRef(best);
+        break;
+      }
+      case "fold": {
+        if (others.Count != 1)
+          throw Refuse(KotlinFrontend.Function, call, "fold takes the initial value and the lambda");
+
+        var initial = this.Value(this.Expression(others[0], null));
+        var type = initial.Type;
+        var accumulator = this.NewLocal("accumulator", type);
+        this.Flush(statements);
+        statements.Add(new IrDeclare(accumulator, initial));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var next = this.Inline(lambda, name, [new IrLocalRef(accumulator), this.Held(value, isChar)], type, body)!;
+          body.Add(new IrAssign(accumulator, new IrLocalRef(next)));
+        });
+        result = new IrLocalRef(accumulator);
+        break;
+      }
+      case "joinToString": {
+        var separator = others.Count switch {
+          0 => (IrExpr)new IrStrConst(", "),
+          1 when others[0] is not KNamedArgument => this.Coerce(this.Expression(others[0], IrType.String), IrType.String, others[0]),
+          _ => throw Refuse(KotlinFrontend.Function, call, "joinToString with a prefix, a postfix or a limit is outside the imported subset")
+        };
+        var text = this.NewLocal("joined", IrType.String);
+        var first = this.NewLocal("first", IrType.Bool);
+        this.Flush(statements);
+        statements.Add(new IrDeclare(text, new IrStrConst("")));
+        statements.Add(new IrDeclare(first, new IrConst(IrType.Bool, 1)));
+        var gap = this.Once(separator, "separator");
+        this.Flush(statements);
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var part = this.Inline(lambda, name, [this.Held(value, isChar)], this.Probe(() => Result([element])), body)!;
+          body.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(first)), new IrBlock([new IrAssign(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrLocalRef(text), gap]))]), null));
+          body.Add(new IrAssign(first, new IrConst(IrType.Bool, 0)));
+          body.Add(new IrAssign(text, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrLocalRef(text), this.Text(new IrLocalRef(part), lambda)])));
+        });
+        result = new IrLocalRef(text);
+        break;
+      }
+      default:
+        throw Refuse(KotlinFrontend.Function, call, $"{name} with a lambda is outside the imported subset");
+    }
+
+    this.Restore(saved, statements);
+    return result;
+  }
+
+  /// <summary>An element as the lambda sees it: a character stays a character.</summary>
+  private IrExpr Held(IrExpr value, bool isChar) {
+    if (isChar && value is IrLocalRef { Local: var local })
+      this._charLocals.Add(local);
+
+    return value;
+  }
+
+  /// <summary>The statements of a loop of the library go before the statement it stands in, after what that statement needed before.</summary>
+  private void Restore(List<IrStmt> saved, List<IrStmt> statements) {
+    statements.InsertRange(0, this._pending);
+    this._pending.Clear();
+    this._pending.AddRange(saved);
+    this._pending.AddRange(statements);
+  }
+
+  /// <summary>
+  /// <c>let</c>, <c>also</c>, <c>run</c>, <c>apply</c>, <c>takeIf</c>, <c>takeUnless</c>: the receiver
+  /// evaluated once, the lambda inlined with it as <c>it</c> (or as <c>this</c>, which the subset
+  /// refuses), the result the lambda's or the receiver.
+  /// </summary>
+  private IrExpr Scoping(KMember member, KLambda lambda, IrType? expected) {
+    if (member.Name is "run" or "apply")
+      throw Refuse(KotlinFrontend.Function, member, $"{member.Name}, whose lambda sees its receiver as this, is outside the imported subset");
+
+    if (member.Safe)
+      return this.Safe(member.Receiver, receiver => new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }, expected);
+
+    var receiver = this.Once(this.Value(this.Expression(member.Receiver, null)), "receiver");
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    IrExpr result;
+    switch (member.Name) {
+      case "let": {
+        var type = this.InferResult(lambda, [receiver.Type], "let");
+        var produced = this.Inline(lambda, "let", [receiver], type, statements);
+        result = produced is null ? Unit : new IrLocalRef(produced);
+        break;
+      }
+      case "also":
+        this.Inline(lambda, "also", [receiver], IrType.Void, statements);
+        result = receiver;
+        break;
+      default: {
+        if (!receiver.Type.IsOptionalUnderlying)
+          throw Refuse(KotlinFrontend.Function, member, $"{member.Name} of a {receiver.Type} is outside the imported subset");
+
+        var test = this.Inline(lambda, member.Name, [receiver], IrType.Bool, statements)!;
+        var type = IrType.Optional(receiver.Type);
+        IrExpr condition = member.Name == "takeIf" ? new IrLocalRef(test) : new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(test));
+        result = new IrConditional(condition, new IrSome(receiver), new IrNone(type));
+        break;
+      }
+    }
+
+    this.Restore(saved, statements);
+    return result;
+  }
+
+  #endregion
+
+}

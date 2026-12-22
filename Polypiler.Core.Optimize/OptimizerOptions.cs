@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Cost;
 using Polypiler.Core.Recognize;
 
 namespace Polypiler.Core.Optimize;
@@ -77,6 +78,19 @@ public sealed record OptimizerOptions {
 
   /// <summary>The rules.</summary>
   public RuleTable Rules { get; init; } = RuleTable.Default;
+
+  /// <summary>The passes of the DataFlow stage (#2212), in the order they run; <c>O0603</c> by default.</summary>
+  public IReadOnlyList<DataFlow.IDirPass> DirPasses { get; init; } = DataFlow.DataFlowStage.DefaultPasses;
+
+  /// <summary>
+  /// The cost model of the target profile: with one, equality saturation (O0602) extracts the cheapest
+  /// form of every pure expression region after the rule fixpoint; without one it does not run, as no
+  /// form is cheaper than another.
+  /// </summary>
+  public ICostModel? Costs { get; init; }
+
+  /// <summary>What extraction by <see cref="Costs"/> minimizes.</summary>
+  public Objective Objective { get; init; } = Objective.Balanced;
 
   /// <summary>Functions entered outside ordinary exports, such as the source frontend's test functions.</summary>
   public IReadOnlySet<string> Roots { get; init; } = new HashSet<string>();

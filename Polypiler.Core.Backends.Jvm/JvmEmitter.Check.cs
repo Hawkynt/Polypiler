@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Jvm;
@@ -171,6 +172,19 @@ public static partial class JvmEmitter {
         case IrBinary binary:
           CheckExpr(binary.Left, problems);
           CheckExpr(binary.Right, problems);
+          // The verifier lets a union be an operand of == and != only.
+          if (binary.Left.Type.UnionType is { } union && !union.Members.All(IsComparableMember))
+            problems.Add(UnsupportedConstruct.At($"== of {binary.Left.Type} is not supported by the JVM backend"));
+          break;
+        case IrUnionOf made:
+          CheckType(made.Type, "union value", problems);
+          CheckExpr(made.Value, problems);
+          break;
+        case IrUnionTagOf tag:
+          CheckExpr(tag.Value, problems);
+          break;
+        case IrUnionValue read:
+          CheckExpr(read.Value, problems);
           break;
         case IrConvert conv:
           CheckType(conv.Type, "conversion target", problems);

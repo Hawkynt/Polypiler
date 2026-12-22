@@ -1,0 +1,27 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:47, Statements: [
+    KVariable(At: 6:5, Initializer: KString(At: 6:16, Value: ""), Mutable: true, Name: "text")
+    KFor(At: 7:5, Body: KBlock(At: 7:37, Statements: [
+      KDestructuring(At: 8:9, Initializer: KCall(Arguments: [
+        KName(At: 8:41, Name: "fit")
+        KBinary(At: 8:61, Left: KBinary(At: 8:53, Left: KName(At: 8:47, Name: "width"), Operator: "and", Right: KInteger(At: 8:57, Value: 15)), Operator: "/", Right: KFloat(At: 8:63, Single: true, Value: 9))
+        KBinary(At: 8:73, Left: KName(At: 8:67, Name: "width"), Operator: "and", Right: KInteger(At: 8:77, Value: 4095))
+        KBinary(At: 8:90, Left: KName(At: 8:83, Name: "height"), Operator: "and", Right: KInteger(At: 8:94, Value: 4095))], At: 8:40, Callee: KMember(At: 8:35, Name: "size", Receiver: KName(At: 8:22, Name: "PictureLayout"))), Names: [
+        "w"
+        "h"])
+      KAssignment(At: 9:9, Operator: "+=", Target: KName(At: 9:9, Name: "text"), Value: KTemplate(At: 9:17, Parts: [
+        KMember(At: 1:4, Name: "label", Receiver: KName(At: 1:1, Name: "fit"))
+        KString(At: 9:17, Value: "=")
+        KName(At: 9:17, Name: "w")
+        KString(At: 9:17, Value: ",")
+        KName(At: 9:17, Name: "h")
+        KString(At: 9:17, Value: " ")]))]), Range: KMember(At: 7:27, Name: "entries", Receiver: KName(At: 7:17, Name: "PictureFit")), Variable: "fit")
+    KReturn(At: 11:5, Value: KBinary(At: 11:164, Left: KBinary(At: 11:158, Left: KBinary(At: 11:90, Left: KBinary(At: 11:84, Left: KBinary(At: 11:17, Left: KName(At: 11:12, Name: "text"), Operator: "+", Right: KCall(At: 11:81, Callee: KMember(At: 11:75, Name: "toInt", Receiver: KBinary(At: 11:68, Left: KCall(Arguments: [
+      KBinary(At: 11:49, Left: KName(At: 11:43, Name: "width"), Operator: "/", Right: KFloat(At: 11:51, Single: true, Value: 7))
+      KBinary(At: 11:62, Left: KName(At: 11:55, Name: "height"), Operator: "/", Right: KFloat(At: 11:64, Single: true, Value: 5))], At: 11:42, Callee: KMember(At: 11:33, Name: "panorama", Receiver: KName(At: 11:20, Name: "PictureLayout"))), Operator: "*", Right: KInteger(At: 11:70, Value: 1000))))), Operator: "+", Right: KString(At: 11:86, Value: " ")), Operator: "+", Right: KCall(At: 11:155, Callee: KMember(At: 11:148, Name: "toLong", Receiver: KBinary(At: 11:142, Left: KCall(Arguments: [
+      KFloat(At: 11:109, Value: 0.25)
+      KBinary(At: 11:119, Left: KFloat(At: 11:115, Value: 1), Operator: "+", Right: KBinary(At: 11:135, Left: KBinary(At: 11:128, Left: KName(At: 11:122, Name: "width"), Operator: "and", Right: KInteger(At: 11:132, Value: 7)), Operator: "/", Right: KFloat(At: 11:137, Value: 8)))], At: 11:108, Callee: KMember(At: 11:101, Name: "source", Receiver: KName(At: 11:93, Name: "Panorama"))), Operator: "*", Right: KFloat(At: 11:144, Value: 1000000))))), Operator: "+", Right: KString(At: 11:160, Value: " ")), Operator: "+", Right: KCall(At: 11:210, Callee: KMember(At: 11:204, Name: "toInt", Receiver: KBinary(At: 11:197, Left: KCall(Arguments: [
+      KFloat(At: 11:186, Value: 0.75)
+      KFloat(At: 11:192, Value: 1.5)], At: 11:185, Callee: KMember(At: 11:175, Name: "stretchAt", Receiver: KName(At: 11:167, Name: "Panorama"))), Operator: "*", Right: KInteger(At: 11:199, Value: 1000))))))]), Name: "probeFit", Parameters: [
+    KParameter(At: 5:14, Name: "width", Type: KTypeRef(At: 5:21, Name: "Int"))
+    KParameter(At: 5:26, Name: "height", Type: KTypeRef(At: 5:34, Name: "Int"))], Result: KTypeRef(At: 5:40, Name: "String"))], Package: "com.hawkynt.mediadroyd.player")

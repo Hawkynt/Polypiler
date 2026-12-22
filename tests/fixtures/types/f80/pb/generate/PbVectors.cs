@@ -36,7 +36,7 @@ static string Hex(Extended80 value) {
 
 static string D(double value) => BitConverter.DoubleToUInt64Bits(value).ToString("X16", CultureInfo.InvariantCulture);
 
-Console.WriteLine("# PB-Compiler Extended80 (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, LGPL-3.0-or-later) on the value sets of Extended80Tests,");
+Console.WriteLine("# PB-Compiler Extended80 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, LGPL-3.0-or-later) on the value sets of Extended80Tests,");
 Console.WriteLine("# run by tests/fixtures/types/f80/pb/generate/regenerate.sh. Columns: operation, mode, a, b, result.");
 foreach (var value in samples)
   Console.WriteLine($"FloatConvert.f80\trne\t{D(value)}\t-\t{Hex(Extended80.FromDouble(value))}");

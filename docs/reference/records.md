@@ -83,7 +83,9 @@ differently.
 | `p.x = v`, `p.x++` after construction | — | `PLY1102`: an object literal written after it is built |
 | `p.z = v` | — | `PLY1102`: a new property of an object literal |
 | `delete p.x`, `p === q`, `p != q`, computed keys, spread, methods, getters, setters, string keys | — | `PLY1102` naming it |
-| one variable reached by two shapes | — | `PLY1105` |
+| one place reached by literals of different keys, `{ a: 1 }` and `{ a: 2, b: 3 }` (#2385) | one struct of the keys of all of them, the first literal's in its order, then those it lacks; a key a literal lacks holds `undefined` there, so `p.b === undefined` tells them apart | supported |
+| `Object.keys(p)` of such a record, whose keys differ between its values | — | `PLY1102` |
+| one variable reached by two shapes whose common key holds values of two kinds | — | `PLY1105` |
 | a literal whose shape reaches a place that objects of a class reach (#1388) | an object of a class made for the shape - see below | supported |
 
 Each distinct shape - the keys in source order and the IR type of each value - is one struct, named
@@ -107,8 +109,9 @@ class both reach is no record: the literals of that shape are objects of a class
 | `x instanceof C` where `x` may be such a literal | `IrTypeTest` of `C` and not of any class made for literals below it: false for a literal | supported for a variable |
 | `Object.keys(o)` of a value that may be such a literal | the keys of the class `o` is of: the literal's in its order, otherwise the fields base first; a loop over them is written once per class | supported for a variable |
 | `r[key] = o[key]` in a loop over `Object.keys(o)`, of keys `C` lacks, where `r` is a `const` of one `new C(…)` | the `new` makes an object of a class `CExtended` derived from `C`, with the keys copied as fields - one per list of keys, chosen by the class of `o`: a genuine `C` | supported where `o` is a `const` or a parameter never assigned and every key is copied on every pass |
+| literals of different keys at one place that meets objects of `C`, as vectors a few of which add `rounds` or `seed` (#2406) | each literal an object of the class made for its own keys, as it would be alone, not one class of all the keys; the place holds objects of the nearest class they derive from | supported |
 | one shape whose key holds values of two kinds | — | `PLY1105` |
-| a literal meeting a class of the library (`Error`) or of a frozen object | — | `PLY1105` |
+| a literal meeting a class of the library (`Error`) or of a frozen object, or whose keys met objects of an unrelated class at another place | — | `PLY1105` |
 | `instanceof` or `Object.keys` of an expression that may be such a literal and is no variable; keys copied from a variable assigned again, or only under a condition | — | `PLY1102` naming it |
 
 ### JSDoc typedef records (#1409)
@@ -210,3 +213,4 @@ by another typing of the fields it reads).
 | Python (#1599) | `@dataclass(slots=True, eq=False)` from Python 3.10, a class with `__slots__` and an `__init__` before; both compare by identity, as the dict does |
 | C++ (#1603) | a class with a public field per key at its default, held by `std::shared_ptr` and made by `std::make_shared<FPShape>()`, so that two variables share one record |
 | Go (#1601) | a struct with an exported field per key at its zero value, held through a pointer `*FPShape` and made by `&FPShape{}`, so that two variables share one record |
+| JVM (#1602) | a public final class with a public field per key at its default, made by `new FPShape()`; an object, so two variables share one record |

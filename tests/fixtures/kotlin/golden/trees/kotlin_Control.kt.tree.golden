@@ -109,4 +109,29 @@ KFile(At: 0:0, Declarations: [
       KName(At: 124:12, Name: "n")], At: 124:11, Callee: KName(At: 124:5, Name: "repeat"), Trailing: KLambda(At: 124:15, Body: [
       KAssignment(At: 125:9, Operator: "+=", Target: KName(At: 125:9, Name: "total"), Value: KBinary(At: 125:21, Left: KName(At: 125:18, Name: "it"), Operator: "*", Right: KName(At: 125:23, Name: "it")))])))
     KReturn(At: 127:5, Value: KName(At: 127:12, Name: "total"))]), Name: "repeated", Parameters: [
-    KParameter(At: 122:14, Name: "n", Type: KTypeRef(At: 122:17, Name: "Int"))], Result: KTypeRef(At: 122:23, Name: "Int"))], Package: "control")
+    KParameter(At: 122:14, Name: "n", Type: KTypeRef(At: 122:17, Name: "Int"))], Result: KTypeRef(At: 122:23, Name: "Int"))
+  KFunction(At: 130:1, Expression: KWhen(At: 130:27, Entries: [
+    KWhenEntry(At: 131:5, Body: KExpressionStatement(At: 131:10, Expression: KInteger(At: 131:10, Value: 100)), Conditions: [
+      KInteger(At: 131:5, Value: 0)])
+    KWhenEntry(At: 132:5, Body: KExpressionStatement(At: 132:14, Expression: KBinary(At: 132:19, Left: KName(At: 132:14, Name: "rest"), Operator: "*", Right: KInteger(At: 132:21, Value: 10))), Conditions: [
+      KInteger(At: 132:5, Value: 1)
+      KPrefix(At: 132:8, Operand: KInteger(At: 132:9, Value: 1), Operator: "-")])
+    KWhenEntry(At: 133:5, Body: KExpressionStatement(At: 133:13, Expression: KName(At: 133:13, Name: "rest")))], Subject: KWhenVariable(At: 130:33, Name: "rest", Value: KBinary(At: 130:46, Left: KName(At: 130:44, Name: "a"), Operator: "%", Right: KInteger(At: 130:48, Value: 4)))), Name: "bucket", Parameters: [
+    KParameter(At: 130:12, Name: "a", Type: KTypeRef(At: 130:15, Name: "Int"))], Result: KTypeRef(At: 130:21, Name: "Int"))
+  KFunction(At: 136:1, Body: KBlock(At: 136:26, Statements: [
+    KVariable(At: 137:5, Initializer: KWhen(At: 137:18, Entries: [
+      KWhenEntry(At: 138:9, Body: KBlock(At: 138:23, Statements: [
+        KVariable(At: 139:13, Initializer: KBinary(At: 139:32, Left: KName(At: 139:27, Name: "wide"), Operator: "*", Right: KInteger(At: 139:34, Value: 2)), Name: "doubled")
+        KExpressionStatement(At: 140:13, Expression: KBinary(At: 140:21, Left: KName(At: 140:13, Name: "doubled"), Operator: "+", Right: KInteger(At: 140:23, Value: 1)))]), Conditions: [
+        KWhenRange(At: 138:9, Range: KBinary(At: 138:14, Left: KInteger(At: 138:12, Long: true, Value: 0), Operator: "..", Right: KInteger(At: 138:16, Long: true, Value: 30)))])
+      KWhenEntry(At: 142:9, Body: KExpressionStatement(At: 142:17, Expression: KName(At: 142:17, Name: "wide")))], Subject: KWhenVariable(At: 137:24, Name: "wide", Type: KTypeRef(At: 137:34, Name: "Long"), Value: KBinary(At: 137:52, Left: KCall(At: 137:49, Callee: KMember(At: 137:42, Name: "toLong", Receiver: KName(At: 137:41, Name: "a"))), Operator: "*", Right: KInteger(At: 137:54, Value: 3)))), Name: "result")
+    KReturn(At: 144:5, Value: KName(At: 144:12, Name: "result"))]), Name: "scaled", Parameters: [
+    KParameter(At: 136:12, Name: "a", Type: KTypeRef(At: 136:15, Name: "Int"))], Result: KTypeRef(At: 136:21, Name: "Long"))
+  KFunction(At: 147:1, Body: KBlock(At: 147:27, Statements: [
+    KVariable(At: 148:5, Initializer: KInteger(At: 148:13, Value: 7), Name: "x")
+    KVariable(At: 149:5, Initializer: KWhen(At: 149:17, Entries: [
+      KWhenEntry(At: 150:9, Body: KExpressionStatement(At: 150:14, Expression: KBinary(At: 150:16, Left: KName(At: 150:14, Name: "x"), Operator: "*", Right: KInteger(At: 150:18, Value: 1000))), Conditions: [
+        KInteger(At: 150:9, Value: 0)])
+      KWhenEntry(At: 151:9, Body: KExpressionStatement(At: 151:17, Expression: KBinary(At: 151:19, Left: KName(At: 151:17, Name: "x"), Operator: "*", Right: KInteger(At: 151:21, Value: 100))))], Subject: KWhenVariable(At: 149:23, Name: "x", Value: KBinary(At: 149:33, Left: KName(At: 149:31, Name: "a"), Operator: "and", Right: KInteger(At: 149:37, Value: 3)))), Name: "inner")
+    KReturn(At: 153:5, Value: KBinary(At: 153:18, Left: KName(At: 153:12, Name: "inner"), Operator: "+", Right: KName(At: 153:20, Name: "x")))]), Name: "shadowed", Parameters: [
+    KParameter(At: 147:14, Name: "a", Type: KTypeRef(At: 147:17, Name: "Int"))], Result: KTypeRef(At: 147:23, Name: "Int"))], Package: "control")

@@ -160,6 +160,9 @@ internal static class DocumentationChecks {
   /// <summary>The six conditions of <c>docs/architecture/PARALLELIZATION.md</c> (#2246), each a section of its own.</summary>
   public static IReadOnlyList<string> ParallelizationConditions { get; } = ["Independence", "Exceptions", "Ordered effects", "Reductions", "Synchronization", "Placement"];
 
+  /// <summary>The six decisions of <c>docs/architecture/TARGET-EXECUTION.md</c> (#2236), each a section of its own, in the order they are taken.</summary>
+  public static IReadOnlyList<string> TargetExecutionDecisions { get; } = ["Integer representation", "Storage", "Invocation", "Exceptions", "Parallelism", "Memory access"];
+
   /// <summary>The section headings (<c>## …</c>, one level only, unlike <see cref="Headings"/>) of a Markdown text, in order.</summary>
   public static List<string> SectionHeadings(string markdown)
     => [.. Regex.Matches(markdown, @"(?m)^## (.+?)\s*$").Select(match => match.Groups[1].Value)];

@@ -104,6 +104,22 @@ public sealed class RustProfileTests {
     Assert.That(text, Does.Contain("fn do_it(a: i32) -> i32").And.Contain("fn do_it_2(a: i32) -> i32").And.Contain("do_it(a).wrapping_add(do_it_2(a))"));
   }
 
+  /// <summary>Exports that differ only in case keep the names of their source, which rustc lets pass where they are not snake_case (#2563).</summary>
+  [Test]
+  public void ExportsThatDifferOnlyInCase_KeepTheirSourceNames() {
+    var module = RustCrates.Import("public static int fFunc(int a) => a; public static int FFunc(int a) => fFunc(a) + 1;");
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("#[allow(non_snake_case)]\npub fn fFunc(a: i32) -> i32").And.Contain("#[allow(non_snake_case)]\npub fn FFunc(a: i32) -> i32"));
+    Assert.That(RustEmitter.Exports(module, RustProfile.Default), Is.EqualTo(new Dictionary<string, string> { ["fFunc"] = "snippet::fFunc", ["FFunc"] = "snippet::FFunc" }));
+  }
+
+  /// <summary>Exports that differ only in case stay refused where one of them is a keyword of Rust, or where a third converts to one of their names (#2563).</summary>
+  [TestCase("public static int @as(int a) => a; public static int As(int a) => a + 1;", TestName = "ExportsThatDifferOnlyInCase_OneAKeyword_AreRefused")]
+  [TestCase("public static int aB(int a) => a; public static int AB(int a) => a + 1; public static int a_b(int a) => a + 2; public static int A_B(int a) => a + 3;", TestName = "ExportsThatDifferOnlyInCase_BesideOthersOfTheirName_AreRefused")]
+  public void ExportsThatDifferOnlyInCase_WhereTheirNamesCannotStand_AreRefused(string source)
+    => Assert.That(RustCrates.Check(RustCrates.Import(source)).Select(problem => problem.Code), Does.Contain(RustEmitter.ExportCollision));
+
   [Test]
   public void CollidingExports_AreRefused() {
     var module = RustCrates.Import("public static int GetValue(int a) => a; public static int get_value(int a) => a + 1;");

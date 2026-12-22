@@ -148,7 +148,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0303](PLY0303.md) | error | 70 (InternalError) | `analysis '<analysis>' depends on itself through <path>` | ANA-MANAGER |
 | [PLY0304](PLY0304.md) | error | 70 (InternalError) | `stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation` | ANA-MANAGER |
 | [PLY0309](PLY0309.md) | error | 70 (InternalError) | `rewrite by '<rule>' in '<function>' is not equivalent: <counterexample>` | #2240 |
-| [PLY0352](PLY0352.md) | warning | — | `stage '<stage>' stopped after <n> iterations without reaching a fixed point \| function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is` | #157 |
+| [PLY0352](PLY0352.md) | warning | — | `stage '<stage>' stopped after <n> iterations without reaching a fixed point \| function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is \| function '<function>' exceeded its optimization budget in stage 'saturation'; its regions keep the cheapest form found so far` | #157 |
 | [PLY0353](PLY0353.md) | error | 70 (InternalError) | `pass '<id>' produced invalid IR in '<function>': <verifier messages>` | #157 |
 | [PLY0354](PLY0354.md) | error | 70 (InternalError) | `pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'` | #157 |
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
@@ -232,6 +232,15 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY1200](PLY1200.md) | error | 4 (InvalidSource) | `PowerBASIC syntax error: <detail>` | #2348 |
+| [PLY1201](PLY1201.md) | error | 3 (UnsupportedConstruct) | `PowerBASIC construct '<construct>' is not supported` | #2348 |
+| [PLY1202](PLY1202.md) | error | 4 (InvalidSource) | `unresolved PowerBASIC symbol: <detail>` | #2348 |
+| [PLY1203](PLY1203.md) | error | 4 (InvalidSource) | `the $INCLUDE file '<file>' is not found` | #2348 |
+| [PLY1250](PLY1250.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1251](PLY1251.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1255](PLY1255.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1265](PLY1265.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| ~~[PLY1267](PLY1267.md)~~ (retired) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
 | [PLY1291](PLY1291.md) | error | 6 (TargetBuildFailure) | `PB-Compiler rejected the input: <file>(<line>,<column>): <message>` | #248 |
 | [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
@@ -313,6 +322,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1620](PLY1620.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #423 |
 | [PLY1630](PLY1630.md) | error | 3 (UnsupportedConstruct) | `<the function or name and why>` | #422 |
 | [PLY1640](PLY1640.md) | error | 3 (UnsupportedConstruct) | `<the class, interface, object or nullable type>` | #425 |
+| [PLY1641](PLY1641.md) | warning | — (3 with --strict) | `the lock of '@Synchronized' is dropped: the translated code does not synchronize` | #2361 |
 | [PLY1650](PLY1650.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Kotlin representation in profile '<profile>'` | #419 |
 | [PLY1651](PLY1651.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Kotlin profile '<profile>'` | #419 |
 | [PLY1658](PLY1658.md) | error | 3 (UnsupportedConstruct) | `<the statement or jump and why>` | #416 |
@@ -554,6 +564,22 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
 | [PLY3705](PLY3705.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable` | ISA-X86-DECODE-EXT |
 
+## PLY3800–PLY3899 · arm
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3800](PLY3800.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not a defined <set> instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3801](PLY3801.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of <length> byte(s))` | ISA-ARM32-DECODE-A32 |
+| [PLY3802](PLY3802.md) | warning | — | `'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3803](PLY3803.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is UNPREDICTABLE (<reason>)` | ISA-ARM32-DECODE-A32 |
+| [PLY3804](PLY3804.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' or byte order '<order>' is not supported for ISA 'arm32'` | ISA-ARM32-DECODE-A32 |
+| [PLY3805](PLY3805.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>'` | ISA-ARM32-DECODE-A32 |
+| [PLY3850](PLY3850.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not an allocated A64 instruction` | ISA-A64-DECODE |
+| [PLY3851](PLY3851.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of 4 byte(s))` | ISA-A64-DECODE |
+| [PLY3852](PLY3852.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-A64-DECODE |
+| [PLY3853](PLY3853.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>'` | ISA-A64-DECODE |
+| [PLY3854](PLY3854.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' or byte order '<order>' is not supported for ISA 'aarch64'` | ISA-A64-DECODE |
+
 ## PLY3900–PLY3999 · tokenized-basic
 
 | Code | Severity | Exit code | Message | Owner |
@@ -621,3 +647,17 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4080](PLY4080.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be emitted as a linked Linux ELF kernel` | MACH-BIN-ELF |
 | [PLY4090](PLY4090.md) | error | 4 (InvalidSource) | `invalid x86-64 instruction in '<file>' at <address>` | #1575 |
 | [PLY4091](PLY4091.md) | error | 3 (UnsupportedConstruct) | `ELF scalar recovery of '<file>' cannot continue: <detail>` | #1575 |
+
+## PLY4100–PLY4199 · dataflow
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY4100](PLY4100.md) | error | 70 (InternalError) | `DIR '<function>' block <b> instruction <i>: operand <n> of '<operation>' has type <actual>, expected <expected>` | #130 |
+| [PLY4101](PLY4101.md) | error | 70 (InternalError) | `DIR '<function>': use of <value> in block <b> is not dominated by its definition` | #130 |
+| [PLY4102](PLY4102.md) | error | 70 (InternalError) | `DIR '<function>': edge <e> of block <b> to block <t> passes <k> arguments, the target has <m> parameters` | #130 |
+| [PLY4103](PLY4103.md) | info | — | `'<function>': structured through a dispatch loop (<reason>)` | #2209 |
+| [PLY4104](PLY4104.md) | error | 70 (InternalError) | `DIR '<function>' block <b>: <reason>` | #130 |
+| [PLY4105](PLY4105.md) | error | 70 (InternalError) | `DIR interpreter step budget of <n> exhausted in '<function>'` | #2207 |
+| [PLY4106](PLY4106.md) | error | 4 (InvalidSource) | `DIR text line <n>: <reason>` | #2206 |
+| [PLY4107](PLY4107.md) | warning | — | `'<function>' stays a tree: <construct> has no DIR form yet` | #2208 |
+| [PLY4108](PLY4108.md) | error | 70 (InternalError) | `DIR '<function>': call of '<callee>' with <k> arguments, it takes <m>` | #130 |

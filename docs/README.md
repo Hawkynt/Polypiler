@@ -63,6 +63,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [C# backend](architecture/CSHARP-BACKEND.md) — nine framework profiles, capability rows, target syntax, runtime contracts and verification.
 - [JavaScript frontend](architecture/JAVASCRIPT-FRONTEND.md) — Acornima parsing, value-flow typing, module selection and the import caveats.
 - [JavaScript backend](architecture/JAVASCRIPT-BACKEND.md) — ECMAScript levels and packaging, exact-width numbers, older-profile fallbacks and verification.
+- [PowerBASIC frontend](architecture/POWERBASIC-FRONTEND.md) — PowerBASIC 3.5 DOS programs parsed by a parser generated from `powerbasic.pgram`: types and wrapping, records as fields, scopes, the state machine of jumps, arrays, DATA and PRINT as PB-Compiler's runtime prints
 - [Python frontend](architecture/PYTHON-FRONTEND.md) — Python 3 parsed by CPython's `ast` module: the subset imported, how a value gets its static type, `int` exact within 64 bits, and the diagnostics.
 - [Python backend](architecture/PYTHON-BACKEND.md) — profile-specific syntax, fixed-width numeric contracts, helpers and verification under CPython.
 - [Rust frontend](architecture/RUST-FRONTEND.md) — parsing, typing, borrowing, overflow modes and the supported crate subset.
@@ -83,6 +84,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [Cross-backend translation showcase](translation-showcase.md) — live C# high-level construct translations across every supported backend (with assembler-like disassembly for binary MSIL and JVM targets), generated from `docs/showcase/` by `polypiler-tooling report showcase`.
 - [x86 executable examples](showcase/native-executables.md) — DOS loader traces, C# to C++ with native ELF and PE linking, and executable inspection.
 - [Parallel and heterogeneous execution](architecture/PARALLELIZATION.md) — the six conditions a parallelizing or placing pass must meet: independence proven or guarded with a sequential fallback, the sequentially first exception, ordered effects kept in order, reductions only where associative at the exact type, the target's memory model, and a CPU fallback for every placed region.
+- [Target execution](architecture/TARGET-EXECUTION.md) — the six decisions that place a program on a target, in the order they are taken: integer representation, storage, invocation, exceptions, parallelism and memory access; what each reads of the capability levels, the cost profile and the limits; and MS-DOS 6.22 `COMMAND.COM` described as a virtual architecture with its primitives, storage and limits.
 - [Recovery levels](architecture/RECOVERY-LEVELS.md) — the six levels of lifting machine code, what each delivers, may assume and falls back to, and the undefined values `undef`, `poison` and `freeze`.
 - [Backends: tree, passes, printer](architecture/BACKENDS.md) — the syntax tree each backend builds of its language, the target passes over it and the printer that writes it; how to add a capability row or a pass.
 

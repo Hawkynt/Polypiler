@@ -15,18 +15,185 @@ operation.
 | Level | Kind | Status on `main` |
 | --- | --- | --- |
 | SIR, the structured tree | stored form | implemented: every frontend, pass and backend |
-| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | decided; block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); built by the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) in `Polypiler.Core.DataFlow` |
+| DIR, SSA values in blocks with block parameters and arbitrary control flow | stored form | the data structure, its text and its bytes are implemented in `Polypiler.Core.DataFlow` ([DIR](#dir)); block parameters in a mutable arena per function, constants as values of the function ([ADR 0100](../adr/0100-dir-representation.md)); verifier (#130), interpreter, conversions and the `DataFlow` stage of the optimizer (#2212) are implemented, the rest follows in the issues of [#2203](https://github.com/Hawkynt/Polypiler/issues/2203) |
 | BIR, behaviour before recovery: indirect transfers, flags, undefined values | legality set over DIR, the same object model ([ADR 0100](../adr/0100-dir-representation.md)) | decided; [#2221](https://github.com/Hawkynt/Polypiler/issues/2221) |
 | AIR, algorithmic operations (the intrinsics and recognitions) | legality set over SIR and DIR | the intrinsics and recognition rules of today |
-| TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; [#2236](https://github.com/Hawkynt/Polypiler/issues/2236) |
+| TIR, target execution decisions | legality set over SIR and DIR | legalization and capability tables; the decisions and their order: [TARGET-EXECUTION.md](TARGET-EXECUTION.md) |
 | MIR, [MachineIR](MACHINE-IR.md) | stored form | implemented in `Polypiler.Core.MachineSemantics` |
 
 The tree enters DIR by SSA construction and leaves it by structuring, irreducible regions through a
 dispatch loop; the round trip of [#2210](https://github.com/Hawkynt/Polypiler/issues/2210) verifies both. Frontends and backends keep the tree.
 
+## DIR
+
+`Polypiler.Core.DataFlow` (layer 3, over `Polypiler.Core.IR` and, for its analyses, `Polypiler.Core.Analysis`) holds DIR as
+[ADR 0100](../adr/0100-dir-representation.md) decides it:
+
+- **`DirFunction`** owns a mutable arena of values, instructions and blocks. `DirValue` and `DirBlock` are
+  handles: numbers within their function. The entry block comes first; its parameters are the function's.
+- **Values:** a block parameter, a constant or an instruction result. A constant (`bool`, an integer or a
+  float, carried as `IrConst` carries it) is one value per type and value, usable in every block.
+- **Instructions (`DirInstruction`):** an operation of the tree with its arguments and the result type.
+  The operations are `DirBinary` (`IrBinaryOp`), `DirUnary`, `DirConvert` (`IrConversion`), `DirIntrinsic`
+  (`IrIntrinsicOp`), `DirCall`, `DirLoadElement`/`DirStoreElement` (as `IrArrayLoad`/`IrStore`), `DirArrayLength`/`DirNewArray` (as
+  `IrArrayLength`/`IrNewArray`) and `DirHost` (`IrHostOp`). Each means exactly the tree operation of the same
+  name. A value keeps its origins (`OriginsOf`): the tree node it was converted from, with its source location.
+- **Terminators:** `DirJump`, `DirBranch`, `DirSwitch`, `DirIndirectJump` (targets as edges, or unresolved),
+  `DirReturn` and `DirTrap`. Every edge passes one argument per parameter of its target.
+- **Edits:** `ReplaceUses` records an alias that every read resolves. `RemoveParameter` also removes the
+  argument from every incoming edge. `Predecessors` lists the incoming edges as block and edge index.
+  `Clone` copies the tables.
+
+`DirText` prints and parses a function exactly (print, parse and print again gives the same text):
+
+```text
+fn sum(n: i32) -> i32 {
+entry: jump loop(0, 0)
+loop(i: i32, s: i32):
+  c = lt.i32 i, n
+  branch c, body(), exit(s)
+body():
+  s2 = add.i32 s, i
+  i2 = add.i32 i, 1
+  jump loop(i2, s2)
+exit(r: i32): return r
+}
+```
+
+**Instructions.** An instruction is `name = operation.type operands`. One without a result is written
+`operation operands`, for example `store_element a, i, v` or `call @g(x)`.
+
+- For a binary or a unary operator, the type is that of its operands. A comparison yields `bool`. For every
+  other operation, the type is that of the result.
+- Operator names are short: `add`, `sub`, `mul`, `div`, `rem`, `and`, `or`, `xor`, `shl`, `shr`,
+  `shr_logical`, `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `neg`, `not`. Checked and logical forms carry a suffix,
+  such as `add_checked` or `logical_and`.
+- Conversions are `convert_wrap`, `convert_trap` and `convert_saturate`.
+- Arrays are `load_element`, `store_element`, `array_length` and `new_array`.
+- Intrinsics are the lower-case `IrIntrinsicOp` name (`popcount`). Host operations are `host_` and the
+  lower-case `IrHostOp` name (`host_writeoutput`).
+
+**Constants** are written inline. Where the position fixes the type, the constant stands alone: both
+operands of an operator, an edge argument, the returned value, a branch condition. Anywhere else it carries
+its type, as `5:i32`. A NaN is written as its bits in hexadecimal, so it reads back exactly.
+
+**Refused text.** Text that does not parse is refused with `PLY4106` ("DIR text line <n>: <reason>"). The
+dataflow block `PLY4100`–`PLY4199` is registered for the diagnostics of DIR.
+
+`DirFormat` writes a function as bytes in the manner of `IrModuleFormat`: magic `PLYDIRFN`, a version
+(`DirFormat.Version`), the content and its SHA-256. It keeps every value number, name, alias, removed
+parameter and removed instruction (version 3; version 2 had no removed instructions). Bytes of another version, or damaged bytes, are refused.
+
+**Coverage.** Text and bytes cover the types without declarations: `void`, `bool`, the numbers, `bigint`,
+`variant`, `str`, and pointers, arrays, spans, memories and optionals of those. Declared, tagged and
+qualified types, and `IrHostOp.Open` (whose result is a class of the library), arrive with the conversions
+of [#2208](https://github.com/Hawkynt/Polypiler/issues/2208), which bring the module's declarations.
+
+**From the tree.** `TreeToDir.Convert(module, function, diagnostics)` builds DIR by SSA construction
+(Braun et al., CC 2013): structured statements become blocks and terminators; a local the function changes
+becomes SSA values, with a block parameter where definitions meet and trivial parameters removed. A local
+whose address is taken stays memory: a region of one element (`arrayof`), read and written by element, its
+address `pin` of the region. Every instruction keeps the origins of its expression, or of its statement.
+`TreeToDir.Convert(module, diagnostics)` converts a module, leaving out a function whose calls reach one
+that stays a tree. A function with a construct DIR has no operation for (a lambda, `try`, `throw`, a
+reference, a global, a string, an object, a collection, a sequence, `await`, a pin or a `stackalloc` into a
+pointer, whose region lasts until the end of a block) stays a tree with `PLY4107` ("'<function>' stays a
+tree: <construct> has no DIR form yet"); it is never converted in part. The signature of an abstract method
+has no code and is left out of a module without a diagnostic. A step of a narrow integer is one in `i32`,
+narrowed back by wrapping or trapping, as the tree computes it. Of the 1 829 functions of the C# files of
+`tests/fixtures/prototype`, 1 396 (76.3 %) convert.
+
+**Running DIR.** `DirInterpreter.Run(module, function, arguments, options)` runs a function of a
+`DirModule`, a named set of functions that calls resolve against. It has no arithmetic of its own: each
+instruction is evaluated as the tree node of the same name over its arguments by
+`IrInterpreter.Semantics`, so every operator, trap and host effect is the tree interpreter's. The DIR
+interpreter adds block parameters, terminators and a step budget: each instruction and each terminator is
+one step, and a run that needs more than `DirInterpreterOptions.MaxSteps` is refused with `PLY4105` ("DIR
+interpreter step budget of <n> exhausted in '<function>'"). A `trap` terminator raises
+`IrTrap.InvalidOperation`. An indirect jump is refused: a machine address means something only at the
+machine level. Values cross the boundary as they cross `IrInterpreter.Call`. The fixtures of
+`tests/fixtures/dataflow` each have a C# tree equivalent beside them, and every function agrees with
+`IrInterpreter` on it.
+
+**Back to the tree.** `DirToTree.Structure(function, diagnostics)` structures a DIR function into the tree
+that every backend prints, by the dominator-tree algorithm of Ramsey ("Beyond Relooper", ICFP 2022). A
+loop header heads `while (true)`; a block that merge blocks follow is `do { … } while (false)`, the merge
+blocks after it, latest outermost; an edge back to a header is `continue`, an edge to a merge block is
+`break`, and an exit past an inner loop or switch sets an exit local and is taken again after it. A
+`switch` with one case is an `if`. Block parameters become locals, which every edge assigns in parallel:
+copies are ordered so that none reads a local already overwritten, and a cycle goes through one
+temporary. A value read once, by what is evaluated right after it, is written where it is read; every other
+value is a local assigned once, constants stay inline, and origins carry over. A section of a switch that
+ends the block before a merge block reaches it by its end, without an exit. Regions of one element come back
+as what they were made for: one only read is its value, one also written or pinned is a local whose
+address is taken. Given the constants of the module, a table the entry block makes of the values of one of
+them and only reads is read as that constant again. An
+irreducible graph, a structured form larger than 64 units (tree nodes) per instruction plus 10 000, or
+constructs nested deeper than 256, give the whole function as one dispatch loop, `while (true) switch
+(label)` with one section per block, reported as `PLY4103` (info). The irreducible fixtures are in
+`tests/fixtures/dataflow/irreducible/`.
+
+**The round trip.** The test tier `DataFlowRoundTrip` (#2210) converts every function of the C# prototype
+fixtures into DIR and structures it back, with the original tree as the oracle: every generated call of a
+function of scalars at its boundary values, and every call list of a fixture, has the original's result,
+trap and output in `IrInterpreter`; every backend in every profile takes each module round-tripped that it
+takes as written; the C# build of each, in every C# profile, computes what the C# compiler's build of the
+original does; and a second round trip writes the same IR text.
+
+**Analyses.** `Polypiler.Core.DataFlow.Analysis` (#2211) holds the analyses every SSA pass needs, as keys of
+the analysis manager (`DirAnalyses`): a pass asks a `SubjectAnalysisManager<DirFunction>` for them and
+declares what it preserved, as for the tree. `DataFlow` references `Polypiler.Core.Analysis` for this, a
+same-layer exception of the module rules.
+
+- `DominatorTree`: Cooper, Harvey and Kennedy's iterative algorithm over the reverse postorder, with
+  dominance frontiers. A block the entry does not reach has no dominator and dominates nothing.
+- `PostDominatorTree`, converted from PB-Compiler's `IrPostDominators`: dominance on the reversed graph from
+  a virtual exit. The exits (a return, a trap, an indirect jump whose targets are unknown) and every block
+  that reaches no exit hang from it, so a path into an endless region is never the one future of a branch.
+- `LoopInfo`, converted from PB-Compiler's `IrLoopAnalysis`: a natural loop per header that a back edge
+  reaches, with its latches, entering, exiting and exit blocks, nested by containment. With the back edges
+  removed, each remaining cycle (a strongly connected component of more than one block) is an irreducible
+  region: marked, never a loop.
+- `Liveness`: the parameters and instruction results live into and out of each block. A block's parameters
+  are live into it when read; its predecessors pass them as edge arguments instead.
+
+The dominator trees and the loops read only the edges, so `PreserveCfg` keeps them; liveness reads the
+instructions. 500 random graphs of up to 8 blocks (seed 2162) agree with a brute-force search on every
+immediate dominator and on post-dominance.
+
+**Verifier.** `DirVerifier.Verify(function, context)` (`Polypiler.Core.DataFlow.Verification`, #130) checks a
+DIR function and collects every violation as a diagnostic naming the function and the block, and the
+instruction where there is one; it never throws on bad DIR.
+
+- Types (`PLY4100`): an instruction is typed by the rules the tree verifier applies to the tree node of
+  the same name over its argument types (ADR 0015 §2). An operator's operands must have the type its name
+  carries, and the result must be the type the node computes. A branch takes a `bool`, a switch an
+  integer, and a return the function's type.
+- Dominance (`PLY4101`): a parameter is defined at the start of its block and an instruction at its
+  position. Constants are exempt. A block the entry does not reach is legal and checked for everything
+  but dominance.
+- Edges (`PLY4102`): as many arguments as the target has parameters, each of exactly the parameter's type.
+- Structure (`PLY4104`): a terminator in every block, no edge into the entry, entry parameters equal to the
+  signature the context gives, and distinct switch labels.
+- Calls (`PLY4108`): arity and argument types against the callee's signature, when the context
+  (`DirModuleContext`, of a DIR or a tree module) knows the callee.
+
+The arena makes the remaining invariants unrepresentable: one terminator slot per block, no edge to a
+block the function lacks, and every read resolving the aliases of `ReplaceUses`. Operation families add
+rules through `DirVerifierRuleRegistry`. A rule registered there runs on every instruction; a resolver
+names the rule for an operation. Every fixture under `tests/fixtures/dataflow/verifier` has an LLVM IR
+twin, with phis for the block parameters. `opt -passes=verify` accepts exactly the fixtures the verifier
+accepts, and `print<domtree>` prints the same dominator trees.
+
+**In the pipeline.** The `DataFlow` stage of the optimizer (#2212, [pipeline](PIPELINE.md)) converts a function
+to DIR only when an enabled `IDirPass` wants it, runs the passes that want it, verifies the DIR a pass
+changed, and structures the function back only when a pass changed it; every other function keeps its tree
+exactly. `DirFunction.RemoveInstruction` detaches an instruction a pass no longer needs. Its first pass is
+[O0603](../optimizations/O0603-dead-block-parameter-removal.md), removal of dead block parameters.
+
 ## Core data model
 
-- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it is decided (see [IR levels](#ir-levels)) and not yet built.
+- **Values and control:** typed expressions over named locals in structured statements (blocks, `if`, loops, `switch`, `break`/`continue`, `return`), explicit source locations. On `main` the tree is the only stored form of the semantic IR; an analysis may derive an SSA view and map its results back to tree nodes. A persistent data-flow form beside it, [DIR](#dir), exists as a data structure with text and bytes, which `TreeToDir` and `DirToTree` convert to and from; the `DataFlow` stage of the optimizer uses it for the functions a DIR pass wants (see [IR levels](#ir-levels)).
 - **Semantic types:** sized integers, arbitrary precision when required, floats with format and rounding, fixed point, encoded values, structures, variants, closed tagged unions ([unions](../reference/unions.md)), functions, ownership and dynamic shapes.
 - **Memory:** allocations, address spaces, provenance, alias classes, byte/bit offsets, alignment, lifetime and storage identity.
 - **Effects:** per-function summaries (`IrEffects`) of writes/reads, potential faults, exceptions, synchronization, device I/O, external calls, stack/register/flag state and dynamic control flow.

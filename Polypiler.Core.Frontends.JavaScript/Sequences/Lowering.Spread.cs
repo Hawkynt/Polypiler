@@ -21,11 +21,17 @@ internal sealed partial class Lowering {
   private readonly Dictionary<(IrType From, IrType To), string> _widenings = [];
 
   /// <summary>An array literal with at least one spread element, as a new array of the given element type.</summary>
-  private IrExpr Spread(ArrayExpression literal, IrType element) {
+  private IrExpr Spread(ArrayExpression literal, IrType element) => this.Spread(literal.Elements, element, true);
+
+  /// <summary>
+  /// The values and spread elements of a literal or of the arguments of a call, as one array of the given
+  /// element type, evaluated left to right; a new array where <paramref name="fresh"/> says one must be.
+  /// </summary>
+  private IrExpr Spread(IReadOnlyList<Node?> items, IrType element, bool fresh) {
     var type = IrType.Array(element);
     var parts = new List<IrExpr>();
     var run = new List<IrExpr>();
-    foreach (var item in literal.Elements) {
+    foreach (var item in items) {
       if (item is not SpreadElement spread) {
         run.Add(this.Value(item!, element));
         continue;
@@ -35,7 +41,7 @@ internal sealed partial class Lowering {
         parts.Add(new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, run));
 
       run = [];
-      parts.Add(this.Spread(spread, type, literal.Elements.Count == 1));
+      parts.Add(this.Spread(spread, type, fresh && items.Count == 1));
     }
 
     if (run.Count > 0)
@@ -64,6 +70,33 @@ internal sealed partial class Lowering {
     }
 
     return copy.Type == type ? copy : new IrCall(this.Widened(copy.Type, type, held.Element!, spread), type, [copy]);
+  }
+
+  /// <summary>The functions that make a list of a length whose elements are all the null reference, by the list type.</summary>
+  private readonly Dictionary<IrType, string> _nullLists = [];
+
+  /// <summary>
+  /// The function of the module that makes a list of a length of elements no array holds - arrays,
+  /// objects, collections - each the null reference, where JavaScript's <c>new Array(n)</c> has holes.
+  /// </summary>
+  private string NullList(IrType list) {
+    if (this._nullLists.TryGetValue(list, out var known))
+      return known;
+
+    var (length, made, at) = (new IrLocal("n", IrType.I32), new IrLocal("r", list), new IrLocal("i", IrType.I32));
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    var name = $"$nulls{this._nullLists.Count}";
+    this._nullLists[list] = name;
+    this.Callbacks.Add(new IrFunction(name, false, list, [length], [made, at], new IrBlock([
+      new IrDeclare(made, ListOp(IrCollectionOp.ListNew, list)),
+      new IrDeclare(at, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), Ref(length)), new IrBlock([
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, Ref(made), new IrNull(list.Element!))),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
+      ])),
+      new IrReturn(Ref(made))
+    ])));
+    return name;
   }
 
   /// <summary>

@@ -316,6 +316,12 @@ public static partial class CSharpEmitter {
   private static LibraryRewrite Rewrite(CSharpProfile profile, FloatMode mode, CSharpCapabilities table) {
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, mode, table));
     var helpers = Helpers(profile, table);
+    if (profile.LimbWidth is { } width) {
+      // A test profile with a narrow widest integer: its integer arithmetic comes from the limbs of the runtime library.
+      var limbs = NarrowIntegerLibrary.Rewrite(width);
+      return (expression, calls) => floats(expression, calls) ?? limbs(expression, calls) ?? helpers(expression, calls);
+    }
+
     return (expression, calls) => floats(expression, calls) ?? helpers(expression, calls);
   }
 
@@ -412,8 +418,8 @@ public static partial class CSharpEmitter {
 
   private static void Known(IrType type, List<string> unknown) {
     var scalar = type.Underlying ?? type;
-    while (scalar.Element is not null)
-      scalar = scalar.Element;
+    while ((scalar.Element ?? scalar.Underlying) is { } inner)
+      scalar = inner;
 
     if (scalar.Signature is { } signature) {
       foreach (var part in signature.Parameters.Append(signature.Result))
@@ -740,7 +746,7 @@ public static partial class CSharpEmitter {
       this._outer = module.Types.OfType<IrClassType>().Any(type => type.Fields.Select(field => field.Name).Concat(type.Methods.Select(method => method.Name))
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName],
         [.. this._taken, .. this._typeNames.Values]);
     }
 
@@ -929,6 +935,10 @@ public static partial class CSharpEmitter {
       this._iterator = IrSequences.IsIterator(function);
       this._scopes.Clear();
       this._scopes.Add(new Scope());
+      // A setter's value is the parameter value, which no local of its body may be named like.
+      if (this._value is not null)
+        this._scopes[0].Own.Add("value");
+
       var parameters = function.Parameters.Skip(skipped).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), this.Declare(parameter), Keyword(parameter.Mode))).ToList();
       var wraps = Expressions(statements).Any(this.Wraps);
       if (arrow && statements.Statements is [IrReturn { Value: { } result }] && this.Has(CSharpFeature.ExpressionBody) && !Unawaited(function)) {

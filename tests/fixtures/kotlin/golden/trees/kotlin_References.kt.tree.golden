@@ -1,0 +1,176 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:13, Binding: "var", Name: "level", Type: KTypeRef(At: 8:24, Name: "Int"))], Members: [
+    KFunction(At: 9:5, Expression: KName(At: 9:23, Name: "level"), Name: "read", Result: KTypeRef(At: 9:17, Name: "Int"))
+    KFunction(At: 11:5, Expression: KBinary(At: 11:42, Left: KName(At: 11:36, Name: "level"), Operator: "*", Right: KName(At: 11:44, Name: "factor")), Name: "scaled", Parameters: [
+      KParameter(At: 11:16, Name: "factor", Type: KTypeRef(At: 11:24, Name: "Int"))], Result: KTypeRef(At: 11:30, Name: "Int"))], Name: "Gauge")
+  KClass(At: 14:1, Constructor: [
+    KClassParameter(At: 14:17, Binding: "val", Name: "from", Type: KTypeRef(At: 14:27, Name: "Int"))
+    KClassParameter(At: 14:32, Binding: "val", Name: "to", Type: KTypeRef(At: 14:40, Name: "Int"))], Members: [
+    KProperty(At: 15:5, Getter: KAccessor(At: 15:20, Expression: KBinary(At: 15:31, Left: KName(At: 15:28, Name: "to"), Operator: "-", Right: KName(At: 15:33, Name: "from")), Kind: "get"), Name: "width", Type: KTypeRef(At: 15:16, Name: "Int"))], Modifiers: [
+    "data"], Name: "Span")
+  KObject(At: 18:1, Members: [
+    KFunction(At: 19:5, Expression: KBinary(At: 19:41, Left: KName(At: 19:35, Name: "value"), Operator: "*", Right: KInteger(At: 19:43, Value: 2)), Name: "double", Parameters: [
+      KParameter(At: 19:16, Name: "value", Type: KTypeRef(At: 19:23, Name: "Int"))], Result: KTypeRef(At: 19:29, Name: "Int"))], Name: "Tables")
+  KProperty(At: 22:1, Initializer: KInteger(At: 22:20, Value: 11), Modifiers: [
+    "private"], Name: "bias")
+  KFunction(At: 24:1, Expression: KBinary(At: 24:45, Left: KName(At: 24:39, Name: "value"), Operator: "*", Right: KName(At: 24:47, Name: "value")), Modifiers: [
+    "private"], Name: "square", Parameters: [
+    KParameter(At: 24:20, Name: "value", Type: KTypeRef(At: 24:27, Name: "Int"))], Result: KTypeRef(At: 24:33, Name: "Int"))
+  KFunction(At: 26:1, Expression: KBinary(At: 26:52, Left: KBinary(At: 26:48, Left: KName(At: 26:42, Name: "value"), Operator: "%", Right: KInteger(At: 26:50, Value: 2)), Operator: "!=", Right: KInteger(At: 26:55, Value: 0)), Modifiers: [
+    "private"], Name: "isOdd", Parameters: [
+    KParameter(At: 26:19, Name: "value", Type: KTypeRef(At: 26:26, Name: "Int"))], Result: KTypeRef(At: 26:32, Name: "Boolean"))
+  KFunction(At: 28:1, Expression: KBinary(At: 28:58, Left: KBinary(At: 28:53, Left: KName(At: 28:48, Name: "left"), Operator: "*", Right: KInteger(At: 28:55, Value: 10)), Operator: "+", Right: KName(At: 28:60, Name: "right")), Modifiers: [
+    "private"], Name: "join", Parameters: [
+    KParameter(At: 28:18, Name: "left", Type: KTypeRef(At: 28:24, Name: "Int"))
+    KParameter(At: 28:29, Name: "right", Type: KTypeRef(At: 28:36, Name: "Int"))], Result: KTypeRef(At: 28:42, Name: "Int"))
+  KFunction(At: 30:1, Expression: KBinary(At: 30:43, Left: KName(At: 30:37, Name: "value"), Operator: "+", Right: KInteger(At: 30:45, Value: 1)), Modifiers: [
+    "private"], Name: "pick", Parameters: [
+    KParameter(At: 30:18, Name: "value", Type: KTypeRef(At: 30:25, Name: "Int"))], Result: KTypeRef(At: 30:31, Name: "Int"))
+  KFunction(At: 32:1, Expression: KBinary(At: 32:55, Left: KName(At: 32:49, Name: "value"), Operator: "-", Right: KName(At: 32:57, Name: "other")), Modifiers: [
+    "private"], Name: "pick", Parameters: [
+    KParameter(At: 32:18, Name: "value", Type: KTypeRef(At: 32:25, Name: "Int"))
+    KParameter(At: 32:30, Name: "other", Type: KTypeRef(At: 32:37, Name: "Int"))], Result: KTypeRef(At: 32:43, Name: "Int"))
+  KFunction(At: 34:1, Expression: KCall(Arguments: [
+    KName(At: 34:73, Name: "value")], At: 34:72, Callee: KName(At: 34:63, Name: "transform")), Modifiers: [
+    "private"], Name: "apply", Parameters: [
+    KParameter(At: 34:19, Name: "value", Type: KTypeRef(At: 34:26, Name: "Int"))
+    KParameter(At: 34:31, Name: "transform", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 34:43, Name: "Int")
+      KTypeRef(At: 34:51, Name: "Int")], At: 34:42, IsFunction: true, Name: "->"))], Result: KTypeRef(At: 34:57, Name: "Int"))
+  KFunction(At: 36:1, Expression: KCall(Arguments: [
+    KName(At: 36:77, Name: "left")
+    KName(At: 36:83, Name: "right")], At: 36:76, Callee: KName(At: 36:74, Name: "by")), Modifiers: [
+    "private"], Name: "combine", Parameters: [
+    KParameter(At: 36:21, Name: "left", Type: KTypeRef(At: 36:27, Name: "Int"))
+    KParameter(At: 36:32, Name: "right", Type: KTypeRef(At: 36:39, Name: "Int"))
+    KParameter(At: 36:44, Name: "by", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 36:49, Name: "Int")
+      KTypeRef(At: 36:54, Name: "Int")
+      KTypeRef(At: 36:62, Name: "Int")], At: 36:48, IsFunction: true, Name: "->"))], Result: KTypeRef(At: 36:68, Name: "Int"))
+  KFunction(At: 38:1, Body: KBlock(At: 38:32, Statements: [
+    KVariable(At: 39:5, Initializer: KReference(At: 39:13, Name: "square"), Name: "f")
+    KVariable(At: 40:5, Initializer: KReference(At: 40:33, Name: "double", Receiver: KName(At: 40:27, Name: "Tables")), Name: "g", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 40:13, Name: "Int")
+      KTypeRef(At: 40:21, Name: "Int")], At: 40:12, IsFunction: true, Name: "->"))
+    KReturn(At: 41:5, Value: KBinary(At: 41:57, Left: KBinary(At: 41:32, Left: KBinary(At: 41:21, Left: KCall(Arguments: [
+      KName(At: 41:14, Name: "index")], At: 41:13, Callee: KName(At: 41:12, Name: "f")), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 41:25, Name: "index")], At: 41:24, Callee: KName(At: 41:23, Name: "g"))), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 41:40, Name: "index")
+      KReference(At: 41:47, Name: "square")], At: 41:39, Callee: KName(At: 41:34, Name: "apply"))), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 41:67, Name: "index")
+      KInteger(At: 41:74, Value: 3)
+      KReference(At: 41:77, Name: "join")], At: 41:66, Callee: KName(At: 41:59, Name: "combine"))))]), Name: "functions", Parameters: [
+    KParameter(At: 38:15, Name: "index", Type: KTypeRef(At: 38:22, Name: "Int"))], Result: KTypeRef(At: 38:28, Name: "Int"))
+  KFunction(At: 44:1, Body: KBlock(At: 44:32, Statements: [
+    KVariable(At: 45:5, Initializer: KReference(At: 45:29, Name: "pick"), Name: "one", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 45:15, Name: "Int")
+      KTypeRef(At: 45:23, Name: "Int")], At: 45:14, IsFunction: true, Name: "->"))
+    KVariable(At: 46:5, Initializer: KReference(At: 46:34, Name: "pick"), Name: "two", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 46:15, Name: "Int")
+      KTypeRef(At: 46:20, Name: "Int")
+      KTypeRef(At: 46:28, Name: "Int")], At: 46:14, IsFunction: true, Name: "->"))
+    KReturn(At: 47:5, Value: KBinary(At: 47:29, Left: KBinary(At: 47:23, Left: KCall(Arguments: [
+      KName(At: 47:16, Name: "index")], At: 47:15, Callee: KName(At: 47:12, Name: "one")), Operator: "*", Right: KInteger(At: 47:25, Value: 100)), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 47:35, Name: "index")
+      KInteger(At: 47:42, Value: 4)], At: 47:34, Callee: KName(At: 47:31, Name: "two"))))]), Name: "overloads", Parameters: [
+    KParameter(At: 44:15, Name: "index", Type: KTypeRef(At: 44:22, Name: "Int"))], Result: KTypeRef(At: 44:28, Name: "Int"))
+  KFunction(At: 50:1, Body: KBlock(At: 50:28, Statements: [
+    KVariable(At: 51:5, Initializer: KCall(Arguments: [
+      KName(At: 51:23, Name: "index")], At: 51:22, Callee: KName(At: 51:17, Name: "Gauge")), Mutable: true, Name: "gauge")
+    KVariable(At: 52:5, Initializer: KReference(At: 52:21, Name: "read", Receiver: KName(At: 52:16, Name: "gauge")), Name: "read")
+    KVariable(At: 53:5, Initializer: KReference(At: 53:22, Name: "scaled", Receiver: KName(At: 53:17, Name: "gauge")), Name: "scale")
+    KAssignment(At: 54:5, Operator: "=", Target: KName(At: 54:5, Name: "gauge"), Value: KCall(Arguments: [
+      KBinary(At: 54:25, Left: KName(At: 54:19, Name: "index"), Operator: "+", Right: KInteger(At: 54:27, Value: 50))], At: 54:18, Callee: KName(At: 54:13, Name: "Gauge")))
+    KReturn(At: 55:5, Value: KBinary(At: 55:37, Left: KBinary(At: 55:26, Left: KBinary(At: 55:19, Left: KCall(At: 55:16, Callee: KName(At: 55:12, Name: "read")), Operator: "*", Right: KInteger(At: 55:21, Value: 1000)), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 55:34, Value: 3)], At: 55:33, Callee: KName(At: 55:28, Name: "scale"))), Operator: "+", Right: KCall(At: 55:49, Callee: KMember(At: 55:44, Name: "read", Receiver: KName(At: 55:39, Name: "gauge")))))]), Name: "bound", Parameters: [
+    KParameter(At: 50:11, Name: "index", Type: KTypeRef(At: 50:18, Name: "Int"))], Result: KTypeRef(At: 50:24, Name: "Int"))
+  KFunction(At: 58:1, Body: KBlock(At: 58:35, Statements: [
+    KVariable(At: 59:5, Initializer: KCall(Arguments: [
+      KName(At: 59:23, Name: "index")], At: 59:22, Callee: KName(At: 59:17, Name: "Gauge")), Name: "gauge")
+    KVariable(At: 60:5, Initializer: KReference(At: 60:21, Name: "read", Receiver: KName(At: 60:16, Name: "gauge")), Name: "read")
+    KAssignment(At: 61:5, Operator: "=", Target: KMember(At: 61:10, Name: "level", Receiver: KName(At: 61:5, Name: "gauge")), Value: KBinary(At: 61:25, Left: KName(At: 61:19, Name: "index"), Operator: "*", Right: KInteger(At: 61:27, Value: 3)))
+    KReturn(At: 62:5, Value: KCall(At: 62:16, Callee: KName(At: 62:12, Name: "read")))]), Name: "boundChanged", Parameters: [
+    KParameter(At: 58:18, Name: "index", Type: KTypeRef(At: 58:25, Name: "Int"))], Result: KTypeRef(At: 58:31, Name: "Int"))
+  KFunction(At: 65:1, Body: KBlock(At: 65:30, Statements: [
+    KVariable(At: 66:5, Initializer: KReference(At: 66:37, Name: "read", Receiver: KName(At: 66:32, Name: "Gauge")), Name: "read", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 66:16, Name: "Gauge")
+      KTypeRef(At: 66:26, Name: "Int")], At: 66:15, IsFunction: true, Name: "->"))
+    KVariable(At: 67:5, Initializer: KReference(At: 67:23, Name: "scaled", Receiver: KName(At: 67:18, Name: "Gauge")), Name: "scaled")
+    KVariable(At: 68:5, Initializer: KReference(At: 68:21, Name: "width", Receiver: KName(At: 68:17, Name: "Span")), Name: "width")
+    KReturn(At: 69:5, Value: KBinary(At: 69:57, Left: KBinary(At: 69:31, Left: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 69:23, Name: "index")], At: 69:22, Callee: KName(At: 69:17, Name: "Gauge"))], At: 69:16, Callee: KName(At: 69:12, Name: "read")), Operator: "+", Right: KCall(Arguments: [
+      KCall(Arguments: [
+        KInteger(At: 69:46, Value: 2)], At: 69:45, Callee: KName(At: 69:40, Name: "Gauge"))
+      KName(At: 69:50, Name: "index")], At: 69:39, Callee: KName(At: 69:33, Name: "scaled"))), Operator: "+", Right: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 69:70, Name: "index")
+        KInteger(At: 69:77, Value: 20)], At: 69:69, Callee: KName(At: 69:65, Name: "Span"))], At: 69:64, Callee: KName(At: 69:59, Name: "width"))))]), Name: "unbound", Parameters: [
+    KParameter(At: 65:13, Name: "index", Type: KTypeRef(At: 65:20, Name: "Int"))], Result: KTypeRef(At: 65:26, Name: "Int"))
+  KFunction(At: 72:1, Body: KBlock(At: 72:35, Statements: [
+    KVariable(At: 73:5, Initializer: KReference(At: 73:16, Name: "Gauge"), Name: "make")
+    KVariable(At: 74:5, Initializer: KReference(At: 74:36, Name: "Span"), Name: "span", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 74:16, Name: "Int")
+      KTypeRef(At: 74:21, Name: "Int")
+      KTypeRef(At: 74:29, Name: "Span")], At: 74:15, IsFunction: true, Name: "->"))
+    KReturn(At: 75:5, Value: KBinary(At: 75:31, Left: KCall(At: 75:28, Callee: KMember(At: 75:23, Name: "read", Receiver: KCall(Arguments: [
+      KName(At: 75:17, Name: "index")], At: 75:16, Callee: KName(At: 75:12, Name: "make")))), Operator: "+", Right: KMember(At: 75:55, Name: "width", Receiver: KCall(Arguments: [
+      KName(At: 75:38, Name: "index")
+      KBinary(At: 75:51, Left: KName(At: 75:45, Name: "index"), Operator: "*", Right: KInteger(At: 75:53, Value: 4))], At: 75:37, Callee: KName(At: 75:33, Name: "span")))))]), Name: "constructors", Parameters: [
+    KParameter(At: 72:18, Name: "index", Type: KTypeRef(At: 72:25, Name: "Int"))], Result: KTypeRef(At: 72:31, Name: "Int"))
+  KFunction(At: 78:1, Body: KBlock(At: 78:33, Statements: [
+    KVariable(At: 79:5, Initializer: KReference(At: 79:29, Name: "level", Receiver: KCall(Arguments: [
+      KName(At: 79:23, Name: "index")], At: 79:22, Callee: KName(At: 79:17, Name: "Gauge"))), Name: "level")
+    KVariable(At: 80:5, Initializer: KReference(At: 80:16, Name: "bias"), Name: "read")
+    KReturn(At: 81:5, Value: KBinary(At: 81:20, Left: KCall(At: 81:17, Callee: KName(At: 81:12, Name: "level")), Operator: "+", Right: KCall(At: 81:26, Callee: KName(At: 81:22, Name: "read"))))]), Name: "properties", Parameters: [
+    KParameter(At: 78:16, Name: "index", Type: KTypeRef(At: 78:23, Name: "Int"))], Result: KTypeRef(At: 78:29, Name: "Int"))
+  KFunction(At: 84:1, Body: KBlock(At: 84:33, Statements: [
+    KVariable(At: 85:5, Initializer: KCall(Arguments: [
+      KName(At: 85:25, Name: "index")
+      KBinary(At: 85:38, Left: KName(At: 85:32, Name: "index"), Operator: "+", Right: KInteger(At: 85:40, Value: 1))
+      KBinary(At: 85:49, Left: KName(At: 85:43, Name: "index"), Operator: "+", Right: KInteger(At: 85:51, Value: 2))
+      KBinary(At: 85:60, Left: KName(At: 85:54, Name: "index"), Operator: "+", Right: KInteger(At: 85:62, Value: 3))], At: 85:24, Callee: KName(At: 85:18, Name: "listOf")), Name: "values")
+    KVariable(At: 86:5, Initializer: KCall(Arguments: [
+      KReference(At: 86:30, Name: "square")], At: 86:29, Callee: KMember(At: 86:25, Name: "map", Receiver: KName(At: 86:19, Name: "values"))), Name: "squares")
+    KVariable(At: 87:5, Initializer: KCall(Arguments: [
+      KReference(At: 87:29, Name: "isOdd")], At: 87:28, Callee: KMember(At: 87:21, Name: "filter", Receiver: KName(At: 87:15, Name: "values"))), Name: "odd")
+    KVariable(At: 88:5, Initializer: KCall(Arguments: [
+      KReference(At: 88:26, Name: "isOdd")], At: 88:25, Callee: KMember(At: 88:21, Name: "any", Receiver: KName(At: 88:15, Name: "values"))), Name: "any")
+    KVariable(At: 89:5, Initializer: KCall(Arguments: [
+      KInteger(At: 89:29, Value: 0)
+      KReference(At: 89:32, Name: "join")], At: 89:28, Callee: KMember(At: 89:23, Name: "fold", Receiver: KName(At: 89:17, Name: "values"))), Name: "total")
+    KVariable(At: 90:5, Initializer: KCall(Arguments: [
+      KReference(At: 90:35, Name: "double", Receiver: KName(At: 90:29, Name: "Tables"))], At: 90:28, Callee: KMember(At: 90:24, Name: "let", Receiver: KName(At: 90:19, Name: "index"))), Name: "doubled")
+    KVariable(At: 91:5, Initializer: KCall(Arguments: [
+      KReference(At: 91:29, Name: "Gauge")], At: 91:28, Callee: KMember(At: 91:24, Name: "map", Receiver: KName(At: 91:18, Name: "values"))), Name: "gauges")
+    KVariable(At: 92:5, Initializer: KCall(Arguments: [
+      KReference(At: 92:34, Name: "read", Receiver: KName(At: 92:29, Name: "Gauge"))], At: 92:28, Callee: KMember(At: 92:24, Name: "map", Receiver: KName(At: 92:18, Name: "gauges"))), Name: "levels")
+    KReturn(At: 93:5, Value: KTemplate(At: 93:12, Parts: [
+      KName(At: 93:12, Name: "squares")
+      KString(At: 93:12, Value: " ")
+      KName(At: 93:12, Name: "odd")
+      KString(At: 93:12, Value: " ")
+      KName(At: 93:12, Name: "any")
+      KString(At: 93:12, Value: " ")
+      KName(At: 93:12, Name: "total")
+      KString(At: 93:12, Value: " ")
+      KName(At: 93:12, Name: "doubled")
+      KString(At: 93:12, Value: " ")
+      KName(At: 93:12, Name: "levels")
+      KString(At: 93:12, Value: " ")
+      KCall(Arguments: [
+        KReference(At: 1:14, Name: "square")], At: 1:13, Callee: KMember(At: 1:7, Name: "sumOf", Receiver: KName(At: 1:1, Name: "values")))]))]), Name: "library", Parameters: [
+    KParameter(At: 84:13, Name: "index", Type: KTypeRef(At: 84:20, Name: "Int"))], Result: KTypeRef(At: 84:26, Name: "String"))
+  KFunction(At: 96:1, Body: KBlock(At: 96:31, Statements: [
+    KVariable(At: 97:5, Initializer: KCall(Arguments: [
+      KName(At: 97:23, Name: "index")], At: 97:22, Callee: KName(At: 97:17, Name: "Gauge")), Name: "gauge")
+    KReturn(At: 98:5, Value: KTemplate(At: 98:12, Parts: [
+      KMember(At: 1:13, Name: "simpleName", Receiver: KReference(At: 1:6, Name: "class", Receiver: KName(At: 1:1, Name: "Gauge")))
+      KString(At: 98:12, Value: " ")
+      KMember(At: 1:13, Name: "simpleName", Receiver: KReference(At: 1:6, Name: "class", Receiver: KName(At: 1:1, Name: "gauge")))
+      KString(At: 98:12, Value: " ")
+      KMember(At: 1:12, Name: "simpleName", Receiver: KReference(At: 1:5, Name: "class", Receiver: KName(At: 1:1, Name: "Span")))
+      KString(At: 98:12, Value: " ")
+      KMember(At: 1:14, Name: "simpleName", Receiver: KReference(At: 1:7, Name: "class", Receiver: KName(At: 1:1, Name: "Tables")))]))]), Name: "names", Parameters: [
+    KParameter(At: 96:11, Name: "index", Type: KTypeRef(At: 96:18, Name: "Int"))], Result: KTypeRef(At: 96:24, Name: "String"))], Package: "references")

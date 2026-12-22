@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "8adc84e8764decfb9d3a113afabf8e0254fb1924f1ce03a9e0bff9b532682f70",
+      "sha256": "7276f81a34540047b3a5ae36077eff9a3bb608bfdbbac516046d97bc6f0766ef",
       "role": "source"
     }
   ],
@@ -229,7 +229,7 @@
     },
     {
       "name": "enum_value",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "enum_compare",
@@ -293,7 +293,7 @@
     },
     {
       "name": "user_errors",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "reraise",
@@ -325,7 +325,7 @@
     },
     {
       "name": "raise_in_handler",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "not_implemented",
@@ -501,7 +501,7 @@
     },
     {
       "name": "PyStrLength",
-      "fallbackRung": "native"
+      "fallbackRung": "synthesized"
     },
     {
       "name": "PyEnumOf_Method",
@@ -524,15 +524,7 @@
       "fallbackRung": "native"
     },
     {
-      "name": "PyListOf3_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
       "name": "PyListGet_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf2_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -565,11 +557,12 @@
     }
   ],
   "intrinsics": [
+    "INTRINSICS.ArrayOf",
     "INTRINSICS.FloatBits",
     "INTRINSICS.FormatEcma",
     "INTRINSICS.StrConcat",
     "INTRINSICS.StrLength",
-    "INTRINSICS.StrNextCodePoint"
+    "INTRINSICS.UnitAtUnchecked"
   ],
   "floatingPoint": {
     "mode": "accurate",
@@ -624,16 +617,6 @@
       "size": 155,
       "dependsOn": [
         "ArgumentOutOfRangeError"
-      ]
-    },
-    {
-      "symbol": "$nextCodePoint",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 1,
-      "size": 301,
-      "dependsOn": [
-        "IndexOutOfRangeError"
       ]
     },
     {
@@ -736,7 +719,7 @@
       "symbol": "IndexOutOfRangeError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 14,
+      "callSites": 15,
       "size": 0,
       "dependsOn": []
     },
@@ -976,14 +959,6 @@ function $bits64(value) {
 function $len(length) {
   if (length < 0) throw new OverflowError("integer overflow");
   return length;
-}
-
-function $nextCodePoint(s, i) {
-  if (i < 0 || i >= s.length) throw new IndexOutOfRangeError("index out of range");
-  const high = s.charCodeAt(i);
-  if (high < 0xD800 || high > 0xDBFF || i + 1 >= s.length) return 1;
-  const low = s.charCodeAt(i + 1);
-  return low < 0xDC00 || low > 0xDFFF ? 1 : 2;
 }
 
 function $unwrap(value) {
@@ -1415,7 +1390,7 @@ export function catches(a, b) {
 // handlers(n: bigint): bigint
 export function handlers(n) {
   try {
-    return PyListGet_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n), $bigfit(n, -9223372036854775808n, 9223372036854775807n)) * PyFloorDivideInt(10n, n - 1n);
+    return PyListGet_list_bigint(Array.prototype.slice.call([1n, 2n, 3n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n)) * PyFloorDivideInt(10n, n - 1n);
   } catch ($e) {
     if ($e instanceof IndexOutOfRangeError) {
       return -1n;
@@ -1432,7 +1407,7 @@ export function handlers(n) {
 // lookup(n: bigint): bigint
 export function lookup(n) {
   try {
-    return PyListGet_list_bigint(PyListOf2_list_bigint(1n, 2n), $bigfit(n, -9223372036854775808n, 9223372036854775807n));
+    return PyListGet_list_bigint(Array.prototype.slice.call([1n, 2n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n));
   } catch ($e) {
     if ($e instanceof LookupError) {
       return -2n;
@@ -1762,7 +1737,25 @@ function PyStrLength(text) {
   let at = 0;
   let count = 0n;
   while (at < text.length) {
-    at = (at + $nextCodePoint(text, at)) | 0;
+    let stringNextCodePoint;
+    let index = at;
+    if ((index < 0) || (index >= text.length)) {
+      throw new IndexOutOfRangeError("index out of range");
+    }
+    let stringUnitAt = text.charCodeAt(index);
+    let high = stringUnitAt;
+    if (((high < 55296) || (high > 56319)) || (((index + 1) | 0) >= text.length)) {
+      stringNextCodePoint = 1;
+    } else {
+      let index3 = (index + 1) | 0;
+      if ((index3 < 0) || (index3 >= text.length)) {
+        throw new IndexOutOfRangeError("index out of range");
+      }
+      let stringUnitAt2 = text.charCodeAt(index3);
+      let low = stringUnitAt2;
+      stringNextCodePoint = ((low < 56320) || (low > 57343)) ? 1 : 2;
+    }
+    at = (at + stringNextCodePoint) | 0;
     count = BigInt.asIntN(64, count + 1n);
   }
   return count;
@@ -1809,15 +1802,6 @@ function PyFloorDivideInt(a, b) {
   return $udiv64(a, b);
 }
 
-// PyListOf3_list_bigint(v0: bigint, v1: bigint, v2: bigint): Array<bigint>
-function PyListOf3_list_bigint(v0, v1, v2) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  return list;
-}
-
 // PyListGet_list_bigint(list: Array<bigint>, index: bigint): bigint
 function PyListGet_list_bigint(list, index) {
   if (index < 0n) {
@@ -1827,14 +1811,6 @@ function PyListGet_list_bigint(list, index) {
     throw new IndexOutOfRangeError("list index out of range");
   }
   return $lget(list, Number(BigInt.asIntN(32, index)));
-}
-
-// PyListOf2_list_bigint(v0: bigint, v1: bigint): Array<bigint>
-function PyListOf2_list_bigint(v0, v1) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  return list;
 }
 
 // PyAbsInt(a: bigint): bigint
@@ -1959,9 +1935,9 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 265,
+    "places": 256,
     "levels": {
-      "exact": 181,
+      "exact": 172,
       "nominal": 74,
       "shape": 0,
       "optional": 10,
@@ -1969,7 +1945,7 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
       "variant": 0
     },
     "certainty": {
-      "proven": 265,
+      "proven": 256,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -3804,28 +3780,6 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
       "variants": []
     },
     {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -3839,28 +3793,6 @@ function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

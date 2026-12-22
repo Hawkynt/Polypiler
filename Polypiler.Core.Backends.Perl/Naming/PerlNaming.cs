@@ -150,8 +150,14 @@ public static class PerlNaming {
   public static string HashKey(string name) {
     ArgumentNullException.ThrowIfNull(name);
     var key = Snake(name).Trim('_');
-    if (key.Length == 0)
-      key = name;
+    return HashKeyOf(key.Length == 0 ? name : key);
+  }
+
+  /// <summary>Writes a hash key as it is: a bareword where perl reads one as the key, else a single-quoted string.</summary>
+  /// <param name="key">The key.</param>
+  /// <returns>A bareword or single-quoted Perl string.</returns>
+  public static string HashKeyOf(string key) {
+    ArgumentNullException.ThrowIfNull(key);
     var bare = key.Length > 0 && (char.IsAsciiLetter(key[0]) || key[0] == '_')
       && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
       && !Reserved.Contains(key);

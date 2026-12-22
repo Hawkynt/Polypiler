@@ -45,10 +45,13 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Backends.Mos6502",
     "Polypiler.Core.Backends.Msil",
     "Polypiler.Core.Backends.Perl",
+    "Polypiler.Core.Backends.PowerBasic",
     "Polypiler.Core.Backends.Python",
     "Polypiler.Core.Backends.Rust",
     "Polypiler.Core.Backends.VBScript",
     "Polypiler.Core.Backends.VisualBasic",
+    "Polypiler.Core.Frontends.AArch64",
+    "Polypiler.Core.Frontends.Arm32",
     "Polypiler.Core.Frontends.Batch",
     "Polypiler.Core.Frontends.Cpp",
     "Polypiler.Core.Frontends.Elf",
@@ -57,6 +60,7 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Frontends.Kotlin",
     "Polypiler.Core.Frontends.Msil",
     "Polypiler.Core.Frontends.Perl",
+    "Polypiler.Core.Frontends.PowerBasic",
     "Polypiler.Core.Frontends.Python",
     "Polypiler.Core.Frontends.Rust",
     "Polypiler.Core.Frontends.VBScript",
@@ -66,6 +70,9 @@ public sealed class ModulesSteps {
 
   /// <summary>The projects added after the module issue that the frontends share: the runtime of the generated parsers and the source generator that writes them (ADR 1000) and the classic Visual Basic both Visual Basic frontends lower with (#1633).</summary>
   private static readonly string[] _shared = ["Polypiler.Core.Languages.VisualBasic", "Polypiler.Core.Syntax", "Polypiler.Core.Syntax.Generator"];
+
+  /// <summary>The levels of the IR added after the module issue as projects of their own: the data-flow IR (ADR 0015, ADR 0100, #2206).</summary>
+  private static readonly string[] _levels = ["Polypiler.Core.DataFlow"];
 
   private static readonly string[] _tests = ["Polypiler.Benchmarks", "Polypiler.Tests", "Polypiler.Tests.Acceptance", "Polypiler.Tests.Generator", "Polypiler.Tests.Probe"];
 
@@ -186,7 +193,7 @@ public sealed class ModulesSteps {
   [Then(@"^the solution " + StepText.Quoted + @" lists each of the (\d+) projects named in this issue$")]
   public void SolutionListsTheProjects(string solution, int count) {
     Assert.That(_named, Has.Length.EqualTo(count));
-    string[] all = [.. _named.Concat(_languages).Concat(_shared).Concat(_tests).Order(System.StringComparer.Ordinal)];
+    string[] all = [.. _named.Concat(_languages).Concat(_shared).Concat(_levels).Concat(_tests).Order(System.StringComparer.Ordinal)];
     Assert.That(this._projects.Select(project => project.Name), Is.EqualTo(all));
     var listed = XDocument.Load(Path.Combine(_root, solution)).Descendants("Project").Select(project => Path.GetFileNameWithoutExtension((string)project.Attribute("Path")!));
     Assert.That(listed, Is.EquivalentTo(all));

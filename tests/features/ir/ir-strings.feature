@@ -40,7 +40,7 @@ Feature: Strings of UTF-16 code units
     When I run the translate command to JavaScript
     Then the exit code is 3 and the output contains "PLY1002", "StartsWith(string)" and "StringComparison.Ordinal"
 
-  Scenario: Case mapping is refused in JavaScript
-    Given the JavaScript function "export function f(s) { return s.toUpperCase(); }"
+  Scenario: Case mapping by the locale is refused in JavaScript
+    Given the JavaScript function "export function f(s) { return s.toLocaleUpperCase(); }"
     When I run the translate command to C#
-    Then the exit code is 3 and the output contains "PLY1102" and "toUpperCase"
+    Then the exit code is 3 and the output contains "PLY1102" and "toLocaleUpperCase"

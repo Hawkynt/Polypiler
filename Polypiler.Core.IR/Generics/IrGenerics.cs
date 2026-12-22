@@ -561,6 +561,8 @@ public static class IrGenerics {
         IrRef reference => new IrRef(this.Expression(reference.Place)),
         IrRefLoad through => new IrRefLoad(this.Local(through.Reference)),
         IrAlternative alternative => new IrAlternative(this.Expression(alternative.Chosen), this.Expression(alternative.Original)),
+        // The statements of a value computed by a block are the function's too: their calls renamed and their locals mapped (#2477).
+        IrBlockValue block => new IrBlockValue(this.Block(block.Body), this.Expression(block.Value)),
         _ => expression
       };
       var result = special(expression) is { } replaced ? replaced : rebuilt;

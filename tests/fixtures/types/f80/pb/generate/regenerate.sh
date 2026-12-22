@@ -1,12 +1,12 @@
 #!/bin/sh
 # Regenerates tests/fixtures/types/f80/pb/pb.tsv from PB-Compiler's Extended80.cs and FloatRounding.cs at the
 # pin of tooling/corpus/corpus.yaml, and records the SDK's version.
-# Usage: regenerate-pb.sh <PB-Compiler checkout at 0d73acbea185a2597357d53f7ce9acb44758ba76> <work directory>
+# Usage: regenerate-pb.sh <PB-Compiler checkout at 8e2e306416a9cc53b55e049126cdb5bb4563e66e> <work directory>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 checkout=$1
 work=$2
-test "$(git -C "$checkout" rev-parse HEAD)" = 0d73acbea185a2597357d53f7ce9acb44758ba76
+test "$(git -C "$checkout" rev-parse HEAD)" = 8e2e306416a9cc53b55e049126cdb5bb4563e66e
 mkdir -p "$work"
 cp "$checkout/PowerBasic.Compiler/Numerics/Extended80.cs" "$checkout/PowerBasic.Compiler/Numerics/FloatRounding.cs" "$here/PbVectors.cs" "$work/"
 cat > "$work/PbOracle.csproj" <<'PROJECT'

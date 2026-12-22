@@ -81,7 +81,7 @@ public sealed class PythonGeneratorTryTests {
   [TestCaseSource(nameof(JavaScript)), Category("EndToEnd")]
   public void TheEmittedJavaScript_OnNode_RunsAsCPython(string source, string expected, string level) {
     var profile = JavaScriptProfile.Parse(level, level == "es2022" ? "esm" : "cjs");
-    var text = JavaScriptEmitter.Emit(PythonSnippet.Module(source), profile).Single().Content;
+    var text = LegalizedJavaScript.Emit(PythonSnippet.Module(source), profile).Single().Content;
     var work = Directory.CreateTempSubdirectory("polypiler-generator-").FullName;
     try {
       File.WriteAllText(Path.Combine(work, "generators" + profile.Extension), text);

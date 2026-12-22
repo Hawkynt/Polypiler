@@ -50,7 +50,7 @@ public sealed class O0023Unrolling : IIrPass {
   }
 
   /// <summary>A loop that counts: its counter, the constant it starts from, the comparison and the step.</summary>
-  internal sealed record Counted(IrLocal Counter, IrConst Start, IrBinaryOp Compare, IrConst Bound, bool CounterLeft, IrBlock Body, IReadOnlyList<IrStmt> Step);
+  internal sealed record Counted(IrLocal Counter, IrConst Start, IrBinary Condition, IrBlock Body, IReadOnlyList<IrStmt> Step);
 
   /// <summary>The loop a statement is where the statement before it sets its counter to a constant; or <see langword="null"/>.</summary>
   internal static Counted? Recognize(IrStmt? before, IrStmt loop) {
@@ -71,26 +71,44 @@ public sealed class O0023Unrolling : IIrPass {
       return null;
 
     var counter = set.Item1;
-    var (counterLeft, bound) = (comparison.Left, comparison.Right) switch {
-      (IrLocalRef { Local: var left }, IrConst right) when left == counter => (true, right),
-      (IrConst left, IrLocalRef { Local: var right }) when right == counter => (false, left),
-      _ => (false, (IrConst?)null)
+    var bounded = (comparison.Left, comparison.Right) switch {
+      (var left, IrConst) when Reads(left, counter) => true,
+      (IrConst, var right) when Reads(right, counter) => true,
+      _ => false
     };
-    if (bound is null || step.Count == 0 || !step.All(statement => Steps(statement, counter)))
+    if (!bounded || step.Count == 0 || !step.All(statement => Steps(statement, counter)))
       return null;
 
     if (IrStatements.Writes(body).Contains(counter) || IrPassSupport.Statements(body).Any(statement => statement is IrBreak or IrContinue))
       return null;
 
-    return new Counted(counter, set.Item2, comparison.Op, bound, counterLeft, body, step);
+    return new Counted(counter, set.Item2, comparison, body, step);
   }
+
+  /// <summary>Whether an expression is the counter, read as it is or converted to another integer type.</summary>
+  private static bool Reads(IrExpr expression, IrLocal counter) => expression switch {
+    IrLocalRef { Local: var read } => read == counter,
+    IrConvert { Type.IsInteger: true, Contract: not IrConversion.Trap } conversion => Reads(conversion.Operand, counter),
+    _ => false
+  };
+
+  /// <summary>Whether an expression is the counter plus or minus a constant, either read through conversions between integers.</summary>
+  private static bool Moves(IrExpr expression, IrLocal counter) => expression switch {
+    IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Right: IrConst } binary => Reads(binary.Left, counter),
+    IrConvert { Type.IsInteger: true, Contract: not IrConversion.Trap } conversion => Moves(conversion.Operand, counter),
+    _ => false
+  };
 
   /// <summary>Whether a statement of the step adds a constant to the counter: an assignment of it plus or minus a constant, or a step of it.</summary>
   private static bool Steps(IrStmt statement, IrLocal counter) => statement switch {
-    IrAssign { Value: IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left: IrLocalRef { Local: var read }, Right: IrConst } } assign => assign.Local == counter && read == counter,
+    IrAssign assign => assign.Local == counter && Moves(assign.Value, counter),
     IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var stepped } } } => stepped == counter,
     _ => false
   };
+
+  /// <summary>An expression with every read of the counter the constant it holds.</summary>
+  private static IrExpr At(IrExpr expression, IrLocal counter, IrConst value)
+    => IrShape.Map(expression, node => node is IrLocalRef reference && reference.Local == counter ? value : null);
 
   /// <summary>
   /// The values of the counter of a counted loop, stepped as its type wraps: the one of every pass and,
@@ -101,8 +119,7 @@ public sealed class O0023Unrolling : IIrPass {
     var value = loop.Start;
     var values = new List<IrConst> { value };
     for (var trips = 0; trips <= Limit; ++trips) {
-      var test = loop.CounterLeft ? new IrBinary(loop.Compare, value, loop.Bound) : new IrBinary(loop.Compare, loop.Bound, value);
-      if (IrPassSupport.Evaluate(test) is not { } holds)
+      if (IrPassSupport.Evaluate(At(loop.Condition, loop.Counter, value)) is not { } holds)
         return null;
 
       if (holds.Value == 0)
@@ -110,14 +127,14 @@ public sealed class O0023Unrolling : IIrPass {
 
       foreach (var statement in loop.Step) {
         IrExpr next = statement switch {
-          IrAssign { Value: IrBinary step } => step with { Left = value },
+          IrAssign assign => At(assign.Value, loop.Counter, value),
           IrExprStmt { Expression: IrStep step } => new IrBinary(step.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, value, new IrConst(value.Type, 1)),
           _ => value
         };
         if (statement is IrExprStmt { Expression: IrStep { Trap: true } })
           next = new IrBinary(next is IrBinary { Op: IrBinaryOp.Add } ? IrBinaryOp.AddChecked : IrBinaryOp.SubtractChecked, value, new IrConst(value.Type, 1));
 
-        if (IrPassSupport.Evaluate(next) is not { } stepped)
+        if (IrPassSupport.Evaluate(next) is not { } stepped || stepped.Type != value.Type)
           return null;
 
         value = stepped;
@@ -185,7 +202,10 @@ public sealed class O0023Unrolling : IIrPass {
       return new IrBlock([.. body.Statements.Select(statement => IrPassSupport.Map(statement, Expression, inner => Substituted(inner, counter, value)))]);
     }
 
-    /// <summary>A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice.</summary>
+    /// <summary>
+    /// A copy of a body whose every variable it declares is a new one, so that the copies side by side never declare one twice; an
+    /// expression that binds such a variable binds the new one. A variable declared outside the body keeps its name where it is bound.
+    /// </summary>
     private IrBlock Fresh(IrBlock body) {
       var renamed = new Dictionary<IrLocal, IrLocal>();
       foreach (var declare in IrPassSupport.Statements(body).OfType<IrDeclare>())
@@ -202,6 +222,7 @@ public sealed class O0023Unrolling : IIrPass {
       IrExpr Expression(IrExpr expression) => IrShape.Map(expression, node => node switch {
         IrLocalRef reference when renamed.TryGetValue(reference.Local, out var local) => new IrLocalRef(local),
         IrRefLoad through when renamed.TryGetValue(through.Reference, out var local) => new IrRefLoad(local),
+        IrBind bind when renamed.TryGetValue(bind.Local, out var local) => bind with { Local = local },
         _ => null
       });
       return new IrBlock([.. block.Statements.Select(statement => IrPassSupport.Map(statement, Expression, inner => Renamed(inner, renamed)) switch {

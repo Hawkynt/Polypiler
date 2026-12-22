@@ -19,8 +19,8 @@ public static class ProfileLoader {
 
   private static readonly string[] _bodyKeys = ["isa", "addressBits", "byteOrder", "interruptVectors", "registers", "flags", "stack"];
   private static readonly string[] _registerKeys = ["name", "bits", "parent", "offset", "write", "class"];
-  private static readonly string[] _stackKeys = ["pointer", "framePointer", "direction", "slotBytes", "redZoneBytes", "returnAddress"];
-  private static readonly string[] _stackReturnKeys = ["stackOffset"];
+  private static readonly string[] _stackKeys = ["pointer", "framePointer", "direction", "slotBytes", "redZoneBytes", "returnAddress", "alignmentBytes"];
+  private static readonly string[] _stackReturnKeys = ["stackOffset", "register"];
   private static readonly string[] _flagKeys = ["name", "register", "bit"];
 
   /// <summary>Reads and checks a profile file.</summary>
@@ -97,7 +97,14 @@ public static class ProfileLoader {
       var value = reader.Integer(reader.Required(values, key), $"stack.{key}");
       return value is >= 0 and <= int.MaxValue ? (int)value : throw reader.Error($"stack.{key} is outside the range of a nonnegative integer");
     }
-    return new(pointer, frame, growsDown, Count(fields, "slotBytes"), Count(fields, "redZoneBytes"), Count(location, "stackOffset"));
+    // The return address is at a stack offset (x86) or in a register (x30 of AArch64), never both.
+    var register = location.TryGetValue("register", out var registerNode) ? reader.Text(registerNode, "stack.returnAddress.register") : null;
+    if (location.ContainsKey("stackOffset") == register is not null)
+      throw reader.Error("stack.returnAddress needs exactly one of stackOffset and register");
+    return new(pointer, frame, growsDown, Count(fields, "slotBytes"), Count(fields, "redZoneBytes"), register is null ? Count(location, "stackOffset") : null) {
+      ReturnAddressRegister = register,
+      AlignmentBytes = fields.ContainsKey("alignmentBytes") ? Count(fields, "alignmentBytes") : null
+    };
   }
 
   private static RegisterDescriptor Register(Reader reader, YamlNode node) {

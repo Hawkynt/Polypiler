@@ -60,6 +60,7 @@ public static class IrPurity {
     IrUnionTagOf tag => [tag.Value],
     IrUnionValue value => [value.Value],
     IrRef reference => [reference.Place],
+    IrHost operation => operation.Arguments,
     // A walk that asks what is read sees both parts of an alternative (ADR 0400).
     IrAlternative alternative => [alternative.Chosen, alternative.Original],
     _ => []
@@ -100,6 +101,8 @@ public static class IrPurity {
     IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrCursor or IrAwait or IrAsync => false,
     // A block value runs statements, which may write anything (#1994).
     IrForeignCall or IrLastError or IrBlockValue => false,
+    // A host operation reads or moves the state of the process, its files, its clocks or its random source (#2574): two of them never merge.
+    IrHost => false,
     // A reference binds a place a call may write, and a read through one depends on every write of the program (ADR 0013).
     IrRef or IrRefLoad => false,
     IrFieldLoad load => !load.Target.Type.IsObject,
@@ -201,7 +204,7 @@ public static class IrPurity {
     IrIntrinsicOp.RotateLeft, IrIntrinsicOp.RotateRight, IrIntrinsicOp.PopCount, IrIntrinsicOp.LeadingZeroCount, IrIntrinsicOp.TrailingZeroCount,
     IrIntrinsicOp.Parity, IrIntrinsicOp.ByteSwap, IrIntrinsicOp.BitReverse, IrIntrinsicOp.Min, IrIntrinsicOp.Max, IrIntrinsicOp.AbsWrap, IrIntrinsicOp.MulHigh,
     IrIntrinsicOp.Sign, IrIntrinsicOp.Log2, IrIntrinsicOp.IsolateLowestSet, IrIntrinsicOp.ClearLowestSet, IrIntrinsicOp.MaskToLowestSet,
-    IrIntrinsicOp.HighWord, IrIntrinsicOp.JoinWords
+    IrIntrinsicOp.HighWord, IrIntrinsicOp.JoinWords, IrIntrinsicOp.Limb, IrIntrinsicOp.WithLimb
   ];
 
   /// <summary>

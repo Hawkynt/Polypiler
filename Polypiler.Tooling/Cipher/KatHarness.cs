@@ -29,7 +29,7 @@ public enum KatStage {
 }
 
 /// <summary>What one target made of one file.</summary>
-/// <param name="Target">The target, <c>csharp</c> or <c>rust</c>.</param>
+/// <param name="Target">The target, <c>csharp</c>, <c>rust</c> or <c>python</c>.</param>
 /// <param name="Stage">How far it got.</param>
 /// <param name="Reason">The first diagnostic of a refusal, the first error of a build, why nothing ran; <see langword="null"/> after a run.</param>
 /// <param name="Passed">The vectors that passed.</param>
@@ -61,10 +61,18 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>Rust, edition 2024.</summary>
   public static KatTarget Rust { get; } = new("rust", "rust", null);
 
+  /// <summary>Python 3.14, the version the toolchain lock pins.</summary>
+  public static KatTarget Python { get; } = new("python", "python", "py3.14");
+
+  /// <summary>Perl 5, the default profile.</summary>
+  public static KatTarget Perl { get; } = new("perl", "perl", null);
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
-    [Rust.Name] = Rust
+    [Rust.Name] = Rust,
+    [Python.Name] = Python,
+    [Perl.Name] = Perl
   };
 
 }
@@ -110,16 +118,29 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
     if (Directory.Exists(folder))
       Directory.Delete(folder, true);
     var sources = Path.Combine(folder, target.Language == "rust" ? KatRustCrate.Translation : "src");
-    var argv = new List<string>(polypiler) {
-      "translate", Path.Combine(corpus, "algorithms", relative.Replace('/', Path.DirectorySeparatorChar)),
-      "--from", "javascript", "--to", target.Language, "--output", sources
-    };
-    if (target.Profile is { } profile)
-      argv.AddRange(["--profile", profile]);
+    ProcessResult Translate(string file) {
+      var argv = new List<string>(polypiler) { "translate", file, "--from", "javascript", "--to", target.Language, "--output", sources };
+      if (target.Profile is { } profile)
+        argv.AddRange(["--profile", profile]);
+      return runner.Run(argv, TranslateTimeout);
+    }
 
-    var translated = runner.Run(argv, TranslateTimeout);
+    static string Problem(ProcessResult translated) => FirstProblem(translated.TimedOut ? "the translation timed out" : translated.StandardError + "\n" + translated.StandardOutput, ": error ");
+
+    var own = Path.Combine(corpus, "algorithms", relative.Replace('/', Path.DirectorySeparatorChar));
+    var entry = this.Entry(folder, relative, checkable);
+    var translated = Translate(entry);
+    // A file translated together with the files of its vectors' instances that is refused so is still told apart from one refused on its own (#2439).
+    if (translated.ExitCode != 0 && entry != own) {
+      var together = Problem(translated);
+      var alone = Translate(own);
+      return alone.ExitCode != 0
+        ? new(target.Name, KatStage.Refused, Problem(alone), 0, [])
+        : new(target.Name, KatStage.Translated, $"translated alone; with the files of its instances refused: {together}", 0, []);
+    }
+
     if (translated.ExitCode != 0)
-      return new(target.Name, KatStage.Refused, FirstProblem(translated.TimedOut ? "the translation timed out" : translated.StandardError + "\n" + translated.StandardOutput, ": error "), 0, []);
+      return new(target.Name, KatStage.Refused, Problem(translated), 0, []);
 
     if (checkable.Count == 0)
       return new(target.Name, KatStage.Translated, "no known-answer test a translation can be checked on", 0, []);
@@ -127,8 +148,30 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
     return target.Language switch {
       "csharp" => this.RunCSharp(folder, target, checkable),
       "rust" => this.RunRust(folder, target, checkable),
+      "python" => this.RunPython(folder, target, checkable),
+      "perl" => this.RunPerl(folder, target, checkable),
       _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
+  }
+
+  /// <summary>
+  /// The file to translate: the algorithm file itself, or - where a vector is configured with an instance of an algorithm
+  /// another file registers, the block cipher of a mode (#2439) - a file of the same name in the folder that requires the
+  /// algorithm file and every such file, so that one translation registers all their algorithms.
+  /// </summary>
+  private string Entry(string folder, string relative, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable) {
+    var file = Path.Combine(corpus, "algorithms", relative.Replace('/', Path.DirectorySeparatorChar));
+    var others = checkable.SelectMany(entry => entry.Vector.Files).Where(other => other != relative).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+    if (others.Count == 0)
+      return file;
+
+    var entry = Path.Combine(folder, "entry", Path.GetFileName(file));
+    Directory.CreateDirectory(Path.GetDirectoryName(entry)!);
+    // The entry's folder is a new one of the work folder, so every file is one above it: '../…'.
+    string Required(string path) => $"require('{Path.GetRelativePath(Path.GetDirectoryName(entry)!, path).Replace(Path.DirectorySeparatorChar, '/')}');\n";
+
+    File.WriteAllText(entry, string.Concat([Required(file), .. others.Select(other => Required(Path.Combine(corpus, "algorithms", other.Replace('/', Path.DirectorySeparatorChar))))]));
+    return entry;
   }
 
   /// <summary>Writes the C# test project around the translation, runs <c>dotnet test</c> on it and reads its results.</summary>

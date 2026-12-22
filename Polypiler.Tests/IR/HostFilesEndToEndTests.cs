@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.IR;
@@ -87,7 +88,7 @@ public sealed class HostFilesEndToEndTests {
 
   /// <summary>Runs a module's <c>Run</c> on node in a fresh directory prepared by a step: its output and the files it left, each with its bytes in hex.</summary>
   private static (string Output, IReadOnlyDictionary<string, string> Files) RunNode(IrModule module, JavaScriptProfile profile, Action<string> prepare) {
-    var text = JavaScriptEmitter.Emit(module, profile).Single().Content;
+    var text = LegalizedJavaScript.Emit(module, profile).Single().Content;
     var build = Directory.CreateTempSubdirectory("polypiler-files-").FullName;
     try {
       File.WriteAllText(Path.Combine(build, "files" + profile.Extension), text);

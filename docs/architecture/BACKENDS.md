@@ -82,6 +82,17 @@ occurrence, ECMA-262's `split`, `padStart`, `padEnd` and `codePointAt`, and the 
 white-space sets. The C# rows take them where a profile lacks the member - `String.Trim()` before .NET
 Framework 4, `String.StartsWith(Char)` before .NET Standard 2.1 - and everywhere for what no framework has.
 
+JavaScript never traps where the IR does: `charCodeAt` gives a NaN outside the string, `substring`
+clamps, `indexOf` takes any position. The library's `StringUnitAt`, `StringSubstring`,
+`StringSubstringFrom` and `StringIndexOfFrom` are the check of the IR followed by an unchecked
+operation (`UnitAtUnchecked`, `SubstringUnchecked`, `IndexOfUnchecked`, #1358) that JavaScript writes
+as its own method. Only the library holds these operations: the C# frontend imports the methods that
+stand for them for the library alone, and the verifier accepts them only in a module that carries
+helpers of the library, where inlining may copy them (`UncheckedStringOperations`). The JavaScript rows
+(`JavaScriptLibrary.StringRows`, `StringLibrary.Checked`) take these, the comparison of operands not read
+once, the searches and replacements a level lacks and every algorithm ECMAScript has no method for
+from the library; what a level has, the writer writes.
+
 The passes over the legalized module ([pipeline](PIPELINE.md)) make a helper cheap where its arguments
 say more than its signature: `ushort.RotateLeft(x, 3)` becomes the call of `RotateLeftNarrow(x, 3, 16)`,
 which inlining (O0006), propagation (O0003), folding (O0001) and dead-code removal (O0005) turn into
@@ -107,6 +118,7 @@ and why:
 | --- | --- |
 | `Polypiler.Core.Backends.CSharp/Helpers/CSharpHelper.cs` | The type of a C# helper written as source lines, which the exceptions of the C# backend are made of. |
 | `Polypiler.Core.Backends.CSharp/Helpers/CSharpHelpers.cs` | `Ignore<T>` stands in for the discard C# 7 brought, `Fill<T>` and `Clear` for `Array.Fill` and `Array.Clear` on any element type: a generic of the target's language, where the library has a helper per type. |
+| `Polypiler.Core.Backends.CSharp/Helpers/Limbs.cs` | The limb access `Limb` and `WithLimb` of the narrow test profile `narrow8` (ADR 0303): a byte target addresses one limb of a value, which C# writes on the `uint` or `ulong` that holds the limbs; it moves bits without computing on them. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Views.cs` | Below .NET Standard 2.1 a view is an `ArraySegment<T>`; its helpers work on that representation, which the IR does not see. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Collections/CSharpCollectionClasses.cs` | The nested classes the keyed collections are where .NET's do not order or compare as the IR says: a representation of the target. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Host/CSharpHostFiles.cs` | The nested classes `HostFile` and `IoError`, `HostStreams`, and `HostClock` (the clock of #2067 on `DateTime`, `Stopwatch` and `Thread.Sleep`): the host files of ADR 0010 (#1760) on `FileStream`, the encodings and newline handlings as the IR states them, and the host-neutral error - the target's own runtime, which no IR function can express. |
@@ -129,8 +141,7 @@ and why:
 | `Polypiler.Core.Backends.JavaScript/Helpers/Pointers.cs` | A pointer is a region object `{ a, o, n, s, k }` and a byte offset, its loads and stores of another kind go through a `DataView` or the bits of a plain array's elements: a representation of the IR's bounded pointer, like the view's. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/Async.cs` | `$async` drives the generator an async function is at ECMAScript 2015 on the native `Promise`, `$whenAll` waits for every promise and rejects with the first rejection in argument order (#1330): both work on the target's `Promise`, of which the IR has no type the library could be written in. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/Enum/Enums.cs` | The frozen object an enum is, looked up by name and value: a representation. |
-| `Polypiler.Core.Backends.JavaScript/Helpers/String/Strings.cs` | The string operations of .NET and of the later levels in JavaScript: operations of the IR, not yet carried into the library (a follow-up of #1353). |
-| `Polypiler.Core.Backends.JavaScript/Helpers/String/NumberText.cs` | The numbers to text and back of .NET in JavaScript: operations of the IR, not yet carried into the library (a follow-up of #1353). |
+| `Polypiler.Core.Backends.JavaScript/Helpers/String/NumberText.cs` | The numbers to text and back of .NET in JavaScript: operations of the IR, not yet carried into the library (a follow-up of #1353). It keeps `$trimNet`, .NET's trim, for its parsing helpers and the enum helpers that call them; the string operations of the program take the trim from the library. |
 | `Polypiler.Core.Backends.JavaScript/Helpers/Variant.cs` | `$variant`: the payload of a value of the dynamic type, which JavaScript writes as a pair `[tag, payload]`, with the cast trap on another tag; `$unionTag`, `$union` and `$unionEq`: the tag, the checked payload and the equality of a closed union, written as its members' own values or as the same pair - the target's representation of the types, which no IR function sees. |
 | `Polypiler.Core.Backends.Python/Helpers/PythonHelpers.cs` | The operations of the IR Python has no expression for, written with what Python has: it cannot raise inside an expression, so every operation that traps is a function (the checked range of an integer, the truncating division and remainder, a negative index or array length, the conversions of a float to an integer); its float division and remainder raise where IEEE 754 gives an infinity or a NaN; it has no binary32 type, so rounding to it goes through `struct`; and the operations that have no portable implementation in the IR (square root, roundings, sign, IEEE minimum and maximum) are written as Python computes them exactly. Each is the operation itself, for which the IR has no weaker operation to write it with. |
 | `Polypiler.Core.Backends.Python/Helpers/PythonHelpers.Objects.cs` | The object model where Python has no expression: the checked cast (`_ply_cast`), an exception with its cause and its message, an assignment to a cell inside an expression, a raise where a value stands, the unwrap of an optional value, the orders and equalities of generic definitions, a dict key of a NaN, an array of distinct structs, the restartable sequence `_PlySequence` (an object whose every enumeration calls the generator function anew, as the IR's restartable sequence is), the names of an enum's values as .NET writes and parses them, the payload of a variant (`_ply_variant`), the tag, the checked payload and the equalities of a closed union (`_ply_union_tag`, `_ply_union`, `_ply_union_eq`, `_ply_union_pair_eq`), and ECMA-262's `ToInt32`/`ToUint32`: representations of the target and operations of the IR not yet carried into the library. |
@@ -159,11 +170,19 @@ the exception a trap of a class throws, with the class's default message (ADR 00
 
 ## Runtime synthesis
 
-**Status:** decided by [ADR 0301](../adr/0301-runtime-synthesis.md); not implemented yet. The first
-migration is the integer arithmetic of the DOS Batch profile
-([#2233](https://github.com/Hawkynt/Polypiler/issues/2233), [#2234](https://github.com/Hawkynt/Polypiler/issues/2234)), over the
-nibble table lookups that [ADR 0303](../adr/0303-batch-runtime-primitives.md) makes the primitives of
-`dos622`, with a limb library generic in the limb width.
+**Status:** decided by [ADR 0301](../adr/0301-runtime-synthesis.md); the first feature is implemented.
+The integer arithmetic of 32 and 64 bits over narrow limbs is the runtime library
+`Polypiler.Core.IR/Helpers/Runtime/IntegerLimbs.cs`, generic in the limb width, which
+`NarrowIntegerLibrary` legalizes into ([#2233](https://github.com/Hawkynt/Polypiler/issues/2233),
+[O0075](../optimizations/O0075-wide-integer-legalization.md#narrow-limbs)); the C# test profile `narrow8`
+(.NET 10 with integer arithmetic on bytes only) runs it end to end. The DOS Batch profile `dos622`
+computes all its integer arithmetic with it at the limb width 4
+([#2234](https://github.com/Hawkynt/Polypiler/issues/2234)), over the nibble table lookups that
+[ADR 0303](../adr/0303-batch-runtime-primitives.md) makes its primitives; `DosBatchEmitter.Legalize`
+brings the profile onto the shared path, and the helpers live in overlay frames so that the environment
+stays within 32 KB. The primitives such a profile writes itself are the limb access `Limb` and
+`WithLimb`, the operations whose operands and result lie within a byte, the equality of two words, and
+the conversions that only move limbs.
 
 The library above replaces an *operation* the profile lacks. A *feature* the profile lacks - classes
 and dispatch, closures, exceptions, coroutines, allocation, integers wider than the target's,
@@ -203,6 +222,7 @@ with which the passes share one namespace of numbers. A pass never prints and ne
 | --- | --- | --- |
 | [O0500](../optimizations/O0500-target-helper-inlining.md) | helper inlining | a call of a single-expression helper becomes its body where the cost rule says so |
 | [O0501](../optimizations/O0501-target-unused-declaration-removal.md) | unused declaration removal | a helper or private constant nothing names any more is removed; in Python also an `import` nothing uses; in Kotlin a helper function |
+| [O0502](../optimizations/O0502-target-mask-simplification.md) | mask simplification | Python: under a mask `& (2^n - 1)` a signed conversion or a mask that keeps the low `n` bits of `+ - * & \| ^ ~` or of what `<<` shifts is dropped |
 
 The emitter declares only the helpers the code calls (and those they call); a function legalization
 copied in from the library is a helper to these passes as well. O0501 removes what later passes made

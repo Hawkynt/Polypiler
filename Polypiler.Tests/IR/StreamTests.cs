@@ -13,6 +13,7 @@ using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Kotlin;
 using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.PowerBasic;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
@@ -655,6 +656,7 @@ public sealed class StreamTests {
     yield return new TestCaseData("rust", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
     yield return new TestCaseData("vbscript", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module)));
     yield return new TestCaseData("visual basic", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VisualBasicEmitter.Check(module, VisualBasicProfile.Default)));
+    yield return new TestCaseData("powerbasic", (Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PowerBasicEmitter.Check(module, PowerBasicProfile.Default)));
   }
 
   /// <summary>Every backend refuses a function that uses a stream until it has a target form, naming the function.</summary>

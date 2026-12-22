@@ -1,6 +1,7 @@
 // The known-answer tests of one Cipher algorithm file, run on its translation to C#: written by
 // polypiler-tooling cipher kat beside the translated sources. Every vector of kats.json is one test.
-// The algorithm comes from the registry of the translation, the instance from its CreateInstance;
+// The algorithm comes from the registry of the translation, the instance from its CreateInstance - as does an
+// instance a step is given, the block cipher of a mode, of an algorithm the translation registers as well;
 // the vector's steps set its properties and call its methods by name, as node did, and the result of
 // Feed and Result must be exactly the recorded bytes.
 using System;
@@ -93,6 +94,12 @@ public sealed class KatTests {
       return;
     }
 
+    // A setter that takes another type than its getter reads is a method of its own.
+    if (type.GetMethod("set_" + name, Members) is { } setter && setter.GetParameters() is [var parameter]) {
+      setter.Invoke(target, [Value(value, parameter.ParameterType)]);
+      return;
+    }
+
     Assert.Fail($"the translation of {type.Name} has no property '{name}' to set");
   }
 
@@ -136,10 +143,30 @@ public sealed class KatTests {
         return Sequence(value.GetProperty("v").EnumerateArray().Select(item => (object)(item.ValueKind == JsonValueKind.String ? double.Parse(item.GetString()!, CultureInfo.InvariantCulture) : item.GetDouble())).ToList(), target, typeof(double));
       case "array":
         return Sequence(value.GetProperty("v").EnumerateArray().Select(item => (object)item.Clone()).ToList(), target, typeof(object));
+      case "instance":
+        return Instance(value);
       default:
         Assert.Fail($"a recorded value of the kind '{kind}' cannot be given to the translation");
         return null;
     }
+  }
+
+  /// <summary>
+  /// An instance of a registered algorithm - the block cipher of a mode - made as node made it: by its algorithm's
+  /// CreateInstance, then set and called as the recorded steps say.
+  /// </summary>
+  private static object Instance(JsonElement value) {
+    using var inverse = JsonDocument.Parse(value.GetProperty("inverse").GetBoolean() ? "{\"t\":\"bool\",\"v\":true}" : "{\"t\":\"bool\",\"v\":false}");
+    var instance = Call(Registered(value.GetProperty("algorithm").GetString()!), "CreateInstance", [inverse.RootElement.Clone()]);
+    Assert.That(instance, Is.Not.Null, "CreateInstance gave no instance");
+    foreach (var step in value.GetProperty("steps").EnumerateArray()) {
+      if (step.TryGetProperty("call", out var called))
+        Call(instance!, called.GetString()!, [.. step.GetProperty("args").EnumerateArray()]);
+      else
+        Set(instance!, step.GetProperty("set").GetString()!, step.GetProperty("value"));
+    }
+
+    return instance!;
   }
 
   private static object Number(double number, Type target) {

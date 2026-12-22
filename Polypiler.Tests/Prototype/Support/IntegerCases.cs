@@ -104,6 +104,10 @@ internal static class IntegerCases {
     Each(IrIntrinsicOp.HighWord, [IrType.I64], _ => IrType.U32, type => [type]);
     Each(IrIntrinsicOp.JoinWords, [IrType.U32], _ => IrType.I64, type => [type, type]);
 
+    // The narrow limbs of a 32- or 64-bit integer (#2233, ADR 0303): one read and one replaced.
+    Each(IrIntrinsicOp.Limb, [IrType.U32, IrType.U64], _ => IrType.U8, type => [type, IrType.I32, IrType.I32]);
+    Each(IrIntrinsicOp.WithLimb, [IrType.U32, IrType.U64], Same, type => [type, IrType.I32, IrType.I32, IrType.U8]);
+
     // The bit permutations under a mask (#103), the byte shuffle (#105) and the CRC update (#352).
     foreach (var op in new[] { IrIntrinsicOp.ParallelBitExtract, IrIntrinsicOp.ParallelBitDeposit })
       Each(op, Integers, Same, type => [type, type]);

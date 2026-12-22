@@ -67,6 +67,7 @@ blocks:
   - { first: PLY3800, last: PLY3899, area: arm }
   - { first: PLY3900, last: PLY3999, area: tokenized-basic }
   - { first: PLY4000, last: PLY4099, area: machine }
+  - { first: PLY4100, last: PLY4199, area: dataflow }
 
 codes:
   - code: PLY0001
@@ -1188,11 +1189,11 @@ codes:
   - code: PLY0352
     severity: warning
     title: optimizer stage ended before its fixed point
-    message: "stage '<stage>' stopped after <n> iterations without reaching a fixed point | function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is"
+    message: "stage '<stage>' stopped after <n> iterations without reaching a fixed point | function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is | function '<function>' exceeded its optimization budget in stage 'saturation'; its regions keep the cheapest form found so far"
     rule: optimize.fixed-point
     area: optimization
     owner: "#157"
-    surfaces: "standard error of polypiler translate, when the rule fixpoint (stage 'rules', cap OptimizerOptions.PassLimit) or the passes over the legalized module (stage 'module passes', cap IrPassPipeline.RoundLimit) still changed the module in their last iteration, or when a function spent its work-unit budget (OptimizationBudget: 64 units per statement and expression node plus 10 000) and was left as it is for the rest of the stage; the output is valid and written"
+    surfaces: "standard error of polypiler translate, when the rule fixpoint (stage 'rules', cap OptimizerOptions.PassLimit) or the passes over the legalized module (stage 'module passes', cap IrPassPipeline.RoundLimit) still changed the module in their last iteration, or when a function spent its work-unit budget (OptimizationBudget: 64 units per statement and expression node plus 10 000) and was left as it is for the rest of the stage, or when a region of equality saturation (O0602, stage 'saturation') stopped at its node, round or work limit and kept the cheapest form found by then, or when a pass of the DataFlow stage (stage 'dataflow') would have taken a function over its budget and the function kept its tree; the output is valid and written"
   - code: PLY0353
     severity: error
     exit: InternalError
@@ -1201,7 +1202,7 @@ codes:
     rule: optimize.pass-verification
     area: optimization
     owner: "#157"
-    surfaces: "standard error of polypiler translate, when a rule of the rule fixpoint or a pass over the legalized module leaves a function the IR verifier rejects; only the functions the rule or pass changed or made are verified again, the verifier's own messages follow the colon, and no output is written; the PassVerificationException of Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.Verify"
+    surfaces: "standard error of polypiler translate, when a rule of the rule fixpoint or a pass over the legalized module leaves a function the IR verifier rejects, or a pass of the DataFlow stage leaves DIR the DIR verifier rejects or a tree the IR verifier rejects; only the functions the rule or pass changed or made are verified again, the verifier's own messages follow the colon, and no output is written; the PassVerificationException of Optimizer.Run and IrPassPipeline.Run with OptimizerOptions.Verify"
   - code: PLY0354
     severity: error
     exit: InternalError
@@ -1624,6 +1625,88 @@ codes:
     area: javascript
     owner: "#234"
     surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
+  - code: PLY1200
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC syntax error
+    message: "PowerBASIC syntax error: <detail>"
+    rule: powerbasic.frontend.syntax
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for source PowerBASIC 3.5 does not compile, an unbalanced $IF and an $INCLUDE nested deeper than 16 files; stops import
+  - code: PLY1201
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported PowerBASIC construct
+    message: "PowerBASIC construct '<construct>' is not supported"
+    rule: powerbasic.frontend.construct
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a statement or function the frontend does not import yet (devices, the graphics screen, inline assembler, REPLACE ANY, ENVIRON$ of a number, an array of strings laid over memory, FRE, ARRAY COLLATE); stops import
+  - code: PLY1202
+    severity: error
+    exit: InvalidSource
+    title: unresolved PowerBASIC symbol
+    message: "unresolved PowerBASIC symbol: <detail>"
+    rule: powerbasic.frontend.symbol
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a name, label, type or field that is not declared, a wrong number of arguments and a type mismatch; stops import
+  - code: PLY1203
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC include file not found
+    message: "the $INCLUDE file '<file>' is not found"
+    rule: powerbasic.frontend.include
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for an $INCLUDE file that is neither beside the source nor found without regard to case; stops import
+  - code: PLY1250
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no PowerBASIC representation
+    message: "<reason>"
+    rule: powerbasic.backend.type
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1251
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in PowerBASIC
+    message: "<reason>"
+    rule: powerbasic.backend.operation
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1255
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no PowerBASIC form
+    message: "<reason>"
+    rule: powerbasic.backend.control
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1265
+    severity: error
+    exit: UnsupportedConstruct
+    title: PowerBASIC names collide
+    message: "<reason>"
+    rule: powerbasic.backend.names
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1267
+    severity: error
+    exit: UnsupportedConstruct
+    title: signature has no PowerBASIC procedure form
+    message: "<reason>"
+    rule: powerbasic.backend.signature
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+    retired: true
   - code: PLY1291
     severity: error
     exit: TargetBuildFailure
@@ -2217,6 +2300,15 @@ codes:
     area: kotlin
     owner: "#425"
     surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1641
+    severity: warning
+    title: Kotlin guarantee or annotation dropped
+    message: "the lock of '@Synchronized' is dropped: the translated code does not synchronize"
+    strict: true
+    rule: kotlin.frontend.dropped
+    area: kotlin
+    owner: "#2361"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
   - code: PLY1650
     severity: error
     exit: UnsupportedConstruct
@@ -3790,6 +3882,103 @@ codes:
     area: x86
     owner: ISA-X86-DECODE-EXT
     surfaces: X86Decoder.Decode for POPCNT, a VEX BMI instruction or MOVBE outside the declared X86Features; X86Features.Parse for a feature name it does not know
+  - code: PLY3800
+    severity: error
+    exit: UnsupportedConstruct
+    title: undefined A32 encoding
+    message: "word <word> at <address> is not a defined <set> instruction"
+    rule: isa.arm32.undefined
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for a word the ARMv7-A ARM instruction set leaves UNDEFINED, including a conditional UDF and the unallocated encodings of condition 1111
+  - code: PLY3801
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated or misaligned A32 instruction
+    message: "instruction at <address> is truncated (<count> of <length> byte(s))"
+    rule: isa.arm32.truncated
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode when fewer than four bytes remain, or with "address <address> is not aligned to <alignment> for mode <mode>" for an address that is not a multiple of 4
+  - code: PLY3802
+    severity: warning
+    title: A32 instruction in an opaque group
+    message: "'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.arm32.opaque
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for the float-simd, atomic, system and dsp groups of spec/binary/arm32/instructions.yaml
+  - code: PLY3803
+    severity: error
+    exit: UnsupportedConstruct
+    title: UNPREDICTABLE A32 encoding
+    message: "word <word> at <address> is UNPREDICTABLE (<reason>)"
+    rule: isa.arm32.unpredictable
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for an encoding the Arm ARM calls UNPREDICTABLE (the PC where an operand may not be the PC, writeback to the transfer register, a should-be field that is not as the manual gives it) and for the SP or PC as a shifted register, which llvm-mc refuses
+  - code: PLY3804
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported ARM mode or byte order
+    message: "mode '<mode>' or byte order '<order>' is not supported for ISA 'arm32'"
+    rule: isa.arm32.mode
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for Thumb state or big-endian instructions; ArmDecoder.Disassemble for a mode other than arm
+  - code: PLY3805
+    severity: error
+    exit: UnsupportedConstruct
+    title: A32 instruction needs a CPU feature
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>'"
+    rule: isa.arm32.feature
+    area: arm
+    owner: ISA-ARM32-DECODE-A32
+    surfaces: ArmDecoder.Decode for SDIV and UDIV without ArmFeatures.Idiv
+  - code: PLY3850
+    severity: error
+    exit: UnsupportedConstruct
+    title: unallocated A64 encoding
+    message: "word <word> at <address> is not an allocated A64 instruction"
+    rule: isa.aarch64.unallocated
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for a word that no ARMv8.0-A instruction encodes, including a reserved logical-immediate pattern and a reserved MOVZ/MOVN shift
+  - code: PLY3851
+    severity: error
+    exit: UnsupportedConstruct
+    title: truncated or misaligned A64 instruction
+    message: "instruction at <address> is truncated (<count> of 4 byte(s))"
+    rule: isa.aarch64.truncated
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode when fewer than four bytes remain, or with "address <address> is not aligned to 4" for an address that is not a multiple of 4
+  - code: PLY3852
+    severity: warning
+    title: A64 instruction in an opaque group
+    message: "'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction"
+    rule: isa.aarch64.opaque
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for the FP/SIMD, atomic, system and (with the crc feature) CRC32 groups of spec/binary/aarch64/instructions.yaml
+  - code: PLY3853
+    severity: error
+    exit: UnsupportedConstruct
+    title: A64 CPU feature not enabled
+    message: "'<mnemonic>' at <address> requires CPU feature '<feature>'"
+    rule: isa.aarch64.feature
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode for a CRC32 instruction without A64Features.Crc
+  - code: PLY3854
+    severity: error
+    exit: UnsupportedConstruct
+    title: A64 mode or byte order not supported
+    message: "mode '<mode>' or byte order '<order>' is not supported for ISA 'aarch64'"
+    rule: isa.aarch64.mode
+    area: arm
+    owner: ISA-A64-DECODE
+    surfaces: A64Decoder.Decode and Disassemble for a mode other than a64 or a big-endian byte order
   - code: PLY3900
     severity: error
     exit: InvalidSource
@@ -4300,3 +4489,83 @@ codes:
     area: machine
     owner: "#1575"
     surfaces: ELF scalar recovery (x86-64 and i386 cdecl) for an unsupported image, symbol, call, instruction, stack frame or register dataflow
+  - code: PLY4100
+    severity: error
+    exit: InternalError
+    title: DIR value of the wrong type
+    message: "DIR '<function>' block <b> instruction <i>: operand <n> of '<operation>' has type <actual>, expected <expected>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for an instruction its tree form does not type: an operand of an operator other than the type its name carries ('operand 0 of 'add.i32' has type i64, expected i32'), a result other than the tree node's ('the result of 'lt.i32' has type i32, expected bool'), a wrong number of operands, a call result other than the callee's return type, or else the tree verifier's own reason ('is not well-typed: ...'); and, with 'terminator' in place of the instruction, a branch on a value other than a bool, a switch on a non-integer and a return of a value other than the function's type"
+  - code: PLY4101
+    severity: error
+    exit: InternalError
+    title: DIR use not dominated by its definition
+    message: "DIR '<function>': use of <value> in block <b> is not dominated by its definition"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a value read in a block the entry reaches where its definition does not dominate the read: an instruction defined later in the same block, in a block that does not dominate, in an unreachable block, or a parameter removed from its block; constants and the uses in unreachable blocks are exempt"
+  - code: PLY4102
+    severity: error
+    exit: InternalError
+    title: DIR edge arguments do not fit the target
+    message: "DIR '<function>': edge <e> of block <b> to block <t> passes <k> arguments, the target has <m> parameters"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for an edge of a jump, branch, switch or indirect jump with another number of arguments than its target has parameters, or, with the same number, 'argument <j> has type <actual>, parameter has <expected>'"
+  - code: PLY4103
+    severity: info
+    title: structured through a dispatch loop
+    message: "'<function>': structured through a dispatch loop (<reason>)"
+    rule: dataflow.dir.structuring
+    area: dataflow
+    owner: "#2209"
+    surfaces: "DirToTree.Structure for a function whose graph has an irreducible loop ('an irreducible loop'), or whose structured form is larger than 64 units per instruction plus 10 000 ('<size> units over the size budget of <budget>'), or whose constructs nest deeper than 256 ('constructs nested deeper than 256'): the whole function becomes while (true) switch (label)"
+  - code: PLY4104
+    severity: error
+    exit: InternalError
+    title: DIR block malformed
+    message: "DIR '<function>' block <b>: <reason>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a block without a terminator ('no terminator'), an entry block that edges lead to ('the entry block has predecessors'), entry parameters other than those of the function's signature in the context ('entry parameters differ from the function's') and a switch with a label twice ('duplicate switch label <v>')"
+  - code: PLY4105
+    severity: error
+    exit: InternalError
+    title: DIR interpreter step budget exhausted
+    message: "DIR interpreter step budget of <n> exhausted in '<function>'"
+    rule: dataflow.dir.budget
+    area: dataflow
+    owner: "#2207"
+    surfaces: "DirInterpreter.Run, thrown as a DirException, when the run takes more steps than DirInterpreterOptions.MaxSteps: each instruction and each terminator executed is one step, so a loop such as 'loop(): jump loop()' ends at the budget"
+  - code: PLY4106
+    severity: error
+    exit: InvalidSource
+    title: DIR text not valid
+    message: "DIR text line <n>: <reason>"
+    rule: dataflow.dir.syntax
+    area: dataflow
+    owner: "#2206"
+    surfaces: "DirText.Parse for text that does not describe a DIR function: a token out of place, an unbalanced parenthesis, an operation that does not exist ('frob' is not a DIR operation), a block without a terminator, a name defined twice or not defined, and a constant whose type its position does not fix or that is no value of its type"
+  - code: PLY4107
+    severity: warning
+    title: function stays a tree
+    message: "'<function>' stays a tree: <construct> has no DIR form yet"
+    rule: dataflow.dir.construction
+    area: dataflow
+    owner: "#2208"
+    surfaces: "TreeToDir.Convert for a function that uses a construct DIR has no operation for, which it leaves as a tree instead of converting part of it: a lambda, try, throw, a reference to a place, a global, a string, an object, a collection, a sequence, an await, a step of a place other than a local or an element, a call of a function the module does not define, and a value without a DIR constant"
+
+  - code: PLY4108
+    severity: error
+    exit: InternalError
+    title: DIR call does not fit its callee
+    message: "DIR '<function>': call of '<callee>' with <k> arguments, it takes <m>"
+    rule: dataflow.dir.verifier
+    area: dataflow
+    owner: "#130"
+    surfaces: "DirVerifier.Verify for a call of a function whose signature the context knows, with another number of arguments, or, with the same number, ': argument <j> has type <actual>, expected <expected>'"

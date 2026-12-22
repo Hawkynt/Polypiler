@@ -63,6 +63,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("Math.floor", 5, null)]
   [TestCase("Math.ceil", 5, null)]
   [TestCase("Math.round", 5, null)]
+  [TestCase("Math.random", 5, null)]
   [TestCase("Math.imul", 2015, "$imul")]
   [TestCase("Math.clz32", 2015, "LeadingZeroCount32")]
   [TestCase("Math.fround", 2015, "$fround")]
@@ -135,19 +136,20 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase(".indexOf", 5, null)]
   [TestCase(".lastIndexOf", 5, null)]
   [TestCase(".substring", 5, null)]
+  [TestCase(".substr", 5, null)]
   [TestCase(".split", 5, null)]
   [TestCase(".join", 5, null)]
   [TestCase(".replace", 5, null)]
   [TestCase(".trim", 5, null)]
-  [TestCase(".startsWith", 2015, "$startsWith")]
-  [TestCase(".endsWith", 2015, "$endsWith")]
+  [TestCase(".startsWith", 2015, "StringStartsWith")]
+  [TestCase(".endsWith", 2015, "StringEndsWith")]
   [TestCase(".includes", 2015, ".indexOf")]
-  [TestCase(".repeat", 2015, "$repeat")]
-  [TestCase(".codePointAt", 2015, "$codePointAt")]
-  [TestCase(".padStart", 2017, "$pad")]
-  [TestCase(".padEnd", 2017, "$pad")]
-  [TestCase(".trimStart", 2019, "$trimEcma")]
-  [TestCase(".trimEnd", 2019, "$trimEcma")]
+  [TestCase(".repeat", 2015, "StringRepeat")]
+  [TestCase(".codePointAt", 2015, "StringCodePointAt")]
+  [TestCase(".padStart", 2017, "StringPad")]
+  [TestCase(".padEnd", 2017, "StringPad")]
+  [TestCase(".trimStart", 2019, "StringTrimEcma")]
+  [TestCase(".trimEnd", 2019, "StringTrimEcma")]
   [TestCase(".replaceAll", 2021, ".split")]
   [TestCase("Array", 5, null)]
   [TestCase("Array.prototype", 5, null)]
@@ -226,7 +228,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [Test]
   public void Standard_NamesWhatIsNeverEmitted()
     => Assert.That(_table.Entries.Where(entry => !entry.Emitted).Select(entry => entry.Name),
-      Is.EquivalentTo(new[] { "**", "numeric separators", "Number.isNaN", "globalThis", "Math.asin", "Math.acos", "Math.atan", "Math.asinh", "Math.acosh", "Math.atanh", "Math.expm1", "Math.log1p", "*p, a pointer" }));
+      Is.EquivalentTo(new[] { "**", "numeric separators", "Number.isNaN", "globalThis", "Math.asin", "Math.acos", "Math.atan", "Math.asinh", "Math.acosh", "Math.atanh", "Math.expm1", "Math.log1p", "*p, a pointer", ".repeat", ".codePointAt" }));
 
   /// <summary>Everything above ECMAScript 5 that the emitter writes has a replacement, so no module is refused today.</summary>
   [Test]
@@ -278,8 +280,8 @@ public sealed class JavaScriptCapabilitiesTests {
 
   [Test]
   public void UnknownName_IsAnError() {
-    Assert.That(() => _table["Math.random"], Throws.ArgumentException.With.Message.StartsWith("The capability table has no entry 'Math.random'."));
-    Assert.That(() => _table.Has("Math.random", JavaScriptProfile.Default), Throws.ArgumentException);
+    Assert.That(() => _table["Math.sumPrecise"], Throws.ArgumentException.With.Message.StartsWith("The capability table has no entry 'Math.sumPrecise'."));
+    Assert.That(() => _table.Has("Math.sumPrecise", JavaScriptProfile.Default), Throws.ArgumentException);
   }
 
   [Test]
