@@ -30,12 +30,18 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// Finds the collection parameters a function gives back, <c>function eta(s) { s[0] ^= 1; return s; }</c>:
-    /// every return gives the parameter, which nothing assigns, and the function is no method and no
-    /// function value. The function takes the vector and gives it back, as JavaScript hands one list in and
-    /// out; a caller moves one it holds for the last time, or makes, into the call.
+    /// a return gives the parameter, which nothing assigns, every other return gives a value that does not
+    /// name it, <c>if (data.length === 0) return data; ... return result;</c>, and the function is no function
+    /// value and no method but one only ever called directly. The function takes the vector and gives it back,
+    /// or another, as JavaScript hands one list in and out; a caller moves one it holds for the last time, or
+    /// makes, into the call.
     /// </summary>
     private void MovedCollections(IrModule module) {
-      var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
+      var classes = module.Types.OfType<IrClassType>().ToList();
+      // A method of a slot or of an interface takes what every other method of the slot takes; a constructor or an accessor is no plain call.
+      var direct = classes.SelectMany(type => type.Methods).Where(method => !method.IsVirtual && method.Implements.Count == 0 && method.Kind == IrMethodKind.Method)
+        .Select(method => method.Function).ToHashSet(StringComparer.Ordinal);
+      var members = classes.SelectMany(type => type.Functions).Where(function => !direct.Contains(function)).ToHashSet(StringComparer.Ordinal);
       var values = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function).ToHashSet(StringComparer.Ordinal);
       this._movedCollections = module.Functions.ToDictionary(function => function.Name, function => {
         var moved = new HashSet<int>();
@@ -45,8 +51,9 @@ public static partial class RustEmitter {
         var returns = ArrayOwnership.Statements(function.Body).OfType<IrReturn>().ToList();
         for (var index = 0; index < function.Parameters.Count; ++index) {
           var parameter = function.Parameters[index];
-          if (parameter.Type.IsCollection && !this.IsSharedCollection(parameter.Type) && returns.Count > 0
-            && returns.All(returned => returned.Value is IrLocalRef { Local: var given } && given == parameter)
+          bool Gives(IrReturn returned) => returned.Value is IrLocalRef { Local: var given } && given == parameter;
+          if (parameter.Type.IsCollection && !this.IsSharedCollection(parameter.Type) && returns.Any(Gives)
+            && returns.All(returned => Gives(returned) || returned.Value is { } other && !IrTree.Nodes(other).Any(node => node is IrLocalRef { Local: var named } && named == parameter))
             && !ArrayOwnership.Statements(function.Body).Any(statement => statement is IrAssign { Local: var assigned } && assigned == parameter))
             moved.Add(index);
         }
