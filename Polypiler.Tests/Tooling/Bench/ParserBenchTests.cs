@@ -147,12 +147,13 @@ public sealed class ParserBenchTests {
     Assert.That(Assert.Throws<InvalidOperationException>(() => this.Run(broken, "--language", "toy", "--corpus", "c"))!.Message, Is.EqualTo("broken"));
   }
 
-  /// <summary>Test design 4: the parsers of this build - Go, Kotlin, Python, Rust and classic Visual Basic - run on their fixtures.</summary>
+  /// <summary>Test design 4: the parsers of this build - Go, Kotlin, Python, Rust, classic Visual Basic and x86 assembler text - run on their fixtures.</summary>
   [TestCase("go", "go/syntax", 1)]
   [TestCase("kotlin", "kotlin", 56)]
   [TestCase("python", "python/syntax", 1)]
   [TestCase("rust", "prototype/rust", 19)]
   [TestCase("visualbasic", "visualbasic/classic", 8)]
+  [TestCase("x86-asm", "x86-asm/accept", 13)]
   public void TheBuildsParsers_Run(string language, string corpus, int accepted) {
     var folder = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", corpus);
     var report = ParserBenchCommand.Measure(ParserBenchLanguages.All[language], folder, 0);
@@ -173,6 +174,8 @@ public sealed class ParserBenchTests {
   [TestCase("visualbasic", "Public Function F(ParamArray a())\nEnd Function\n", false)]
   [TestCase("rust", "fn f() {}\n", true)]
   [TestCase("rust", "fn f( {\n", false)]
+  [TestCase("x86-asm", "nop\n", true)]
+  [TestCase("x86-asm", "movq qx, qy\n", false)]
   public void TheBuildsParsers_GiveVerdicts(string language, string source, bool accepted)
     => Assert.That(ParserBenchLanguages.All[language].Parsers[0].Accepts(System.Text.Encoding.UTF8.GetBytes(source)), Is.EqualTo(accepted));
 

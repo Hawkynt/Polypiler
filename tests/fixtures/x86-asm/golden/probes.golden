@@ -1,0 +1,246 @@
+@@@ source
+bits 64
+mov eax, [rbx+rcx*4+0x10]
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 64))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 2:5, Name: "eax", Width: 32), AsmMemory(At: 2:10, Base: "rbx", Displacement: AsmNumber(At: 2:21, Value: 16), Index: "rcx", Relative: false, Scale: 4)]))
+@@@ source
+mov dword ptr [si], 7
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmMemory(At: 1:5, Index: "si", Relative: false, Scale: 1, Size: "dword"), AsmImmediate(At: 1:21, Value: AsmNumber(At: 1:21, Value: 7))]))
+@@@ source
+%define N 4
+@@@ outcome
+PLY3781 1:1 assembler construct '%define' is outside the accepted subset (nasm line 1)
+@@@ source
+movq qx, qy
+@@@ outcome
+PLY3782 1:1 'movq' is not a known x86 mnemonic (nasm line 1)
+@@@ source
+%rep 4 { }
+@@@ outcome
+PLY3781 1:1 assembler construct '%rep' is outside the accepted subset (nasm line 1)
+@@@ source
+@@@ outcome
+AsmListing
+@@@ source
+; hi
+@@@ outcome
+AsmListing
+@@@ source
+bits 32
+mov eax, [ebx+ecx*1]
+mov eax, [ebx+ecx*2+0]
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 2:5, Name: "eax", Width: 32), AsmMemory(At: 2:10, Base: "ebx", Index: "ecx", Relative: false, Scale: 1)]))
+  AsmLine(At: 3:1, Statement: AsmInstruction(At: 3:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 3:5, Name: "eax", Width: 32), AsmMemory(At: 3:10, Base: "ebx", Index: "ecx", Relative: false, Scale: 2)]))
+@@@ source
+bits 32
+value equ 1 + \
+  2 + \
+  3
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Label: "value", Statement: AsmEqu(At: 2:7, Value: AsmBinary(At: 2:11, Left: AsmBinary(At: 2:11, Left: AsmNumber(At: 2:11, Value: 1), Operator: "+", Right: AsmNumber(At: 3:3, Value: 2)), Operator: "+", Right: AsmNumber(At: 4:3, Value: 3))))
+@@@ source
+mov ax, word ptr [bx]
+mov byte [di], byte 1
+push word 5
+jmp near there
+there:
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmMemory(At: 1:9, Base: "bx", Relative: false, Scale: 1, Size: "word")]))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "mov", Operands: [AsmMemory(At: 2:5, Index: "di", Relative: false, Scale: 1, Size: "byte"), AsmImmediate(At: 2:16, Size: "byte", Value: AsmNumber(At: 2:21, Value: 1))]))
+  AsmLine(At: 3:1, Statement: AsmInstruction(At: 3:1, Mnemonic: "push", Operands: [AsmImmediate(At: 3:6, Size: "word", Value: AsmNumber(At: 3:11, Value: 5))]))
+  AsmLine(At: 4:1, Statement: AsmInstruction(At: 4:1, Mnemonic: "jmp", Operands: [AsmImmediate(At: 4:5, Distance: "near", Value: AsmSymbolReference(At: 4:10, Name: "there"))]))
+  AsmLine(At: 5:1, Label: "there")
+@@@ source
+bits 32
+mov eax, [ebx+4+label]
+mov eax, [ebx-label-4]
+mov eax, [ebx+4-4]
+label:
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 2:5, Name: "eax", Width: 32), AsmMemory(At: 2:10, Base: "ebx", Displacement: AsmBinary(At: 2:15, Left: AsmNumber(At: 2:15, Value: 4), Operator: "+", Right: AsmSymbolReference(At: 2:17, Name: "label")), Relative: false, Scale: 1)]))
+  AsmLine(At: 3:1, Statement: AsmInstruction(At: 3:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 3:5, Name: "eax", Width: 32), AsmMemory(At: 3:10, Base: "ebx", Displacement: AsmBinary(At: 3:15, Left: AsmUnary(At: 3:15, Operand: AsmSymbolReference(At: 3:15, Name: "label"), Operator: "-"), Operator: "-", Right: AsmNumber(At: 3:21, Value: 4)), Relative: false, Scale: 1)]))
+  AsmLine(At: 4:1, Statement: AsmInstruction(At: 4:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 4:5, Name: "eax", Width: 32), AsmMemory(At: 4:10, Base: "ebx", Relative: false, Scale: 1)]))
+  AsmLine(At: 5:1, Label: "label")
+@@@ source
+bits 64
+mov eax, [rip]
+mov eax, [rel rip+8]
+mov eax, [r12+rsp]
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 64))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 2:5, Name: "eax", Width: 32), AsmMemory(At: 2:10, Base: "rip", Relative: false, Scale: 1)]))
+  AsmLine(At: 3:1, Statement: AsmInstruction(At: 3:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 3:5, Name: "eax", Width: 32), AsmMemory(At: 3:10, Base: "rip", Displacement: AsmNumber(At: 3:19, Value: 8), Relative: true, Scale: 1)]))
+  AsmLine(At: 4:1, Statement: AsmInstruction(At: 4:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 4:5, Name: "eax", Width: 32), AsmMemory(At: 4:10, Base: "rsp", Index: "r12", Relative: false, Scale: 1)]))
+@@@ source
+rep
+movsb
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Prefixes: ["rep"]))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "movsb"))
+@@@ source
+db 'A', "BC", 1
+dw 1, 2,
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmData(At: 1:1, Directive: "db", Items: [AsmCharacters(At: 1:4, Text: "A"), AsmCharacters(At: 1:9, Text: "BC"), AsmNumber(At: 1:15, Value: 1)]))
+  AsmLine(At: 2:1, Statement: AsmData(At: 2:1, Directive: "dw", Items: [AsmNumber(At: 2:4, Value: 1), AsmNumber(At: 2:7, Value: 2)]))
+@@@ source
+mov ax, 0x
+@@@ outcome
+PLY3780 1:9 assembler syntax: '0x' is not a valid number (nasm line 1)
+@@@ source
+mov ax, 0b102
+@@@ outcome
+PLY3780 1:9 assembler syntax: '0b102' is not a valid number (nasm line 1)
+@@@ source
+mov ax, 0x1_
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmImmediate(At: 1:9, Value: AsmNumber(At: 1:9, Value: 1))]))
+@@@ source
+mov ax, ((((1))))
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmImmediate(At: 1:13, Value: AsmNumber(At: 1:13, Value: 1))]))
+@@@ source
+mov ax, (1
+@@@ outcome
+PLY3780 1:11 assembler syntax: expected ')', found the end of the line (nasm line 1)
+@@@ source
+mov ax, 1 +
+@@@ outcome
+PLY3780 1:12 assembler syntax: expected an expression, found the end of the line (nasm line 1)
+@@@ source
+section
+@@@ outcome
+PLY3780 1:8 assembler syntax: expected a name, found the end of the line (nasm line 1)
+@@@ source
+global
+@@@ outcome
+PLY3780 1:7 assembler syntax: expected a name, found the end of the line (nasm line 1)
+@@@ source
+times 2 bits 32
+@@@ outcome
+PLY3780 1:9 assembler syntax: expected an instruction or a data directive, found 'bits' (nasm line 1)
+@@@ source
+global a, b
+extern c
+a:
+b:
+dd c
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmSymbols(At: 1:1, Directive: "global", Names: ["a", "b"]))
+  AsmLine(At: 2:1, Statement: AsmSymbols(At: 2:1, Directive: "extern", Names: ["c"]))
+  AsmLine(At: 3:1, Label: "a")
+  AsmLine(At: 4:1, Label: "b")
+  AsmLine(At: 5:1, Statement: AsmData(At: 5:1, Directive: "dd", Items: [AsmSymbolReference(At: 5:4, Name: "c")]))
+@@@ source
+mov eax, tword [ebx]
+@@@ outcome
+PLY3781 1:10 assembler construct 'tword' is outside the accepted subset (nasm line 1)
+@@@ source
+mov ax, 1 ; a \
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmImmediate(At: 1:9, Value: AsmNumber(At: 1:9, Value: 1))]))
+@@@ source
+mov ax, 1 \
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmImmediate(At: 1:9, Value: AsmNumber(At: 1:9, Value: 1))]))
+@@@ source
+mov ax, 'abc
+@@@ outcome
+PLY3780 1:9 assembler syntax: unterminated string (nasm line 1)
+@@@ source
+mov ax, `abc
+@@@ outcome
+PLY3780 1:9 assembler syntax: unterminated string (nasm line 1)
+@@@ source
+a: b: nop
+@@@ outcome
+PLY3782 1:4 'b' is not a known x86 mnemonic (nasm line 1)
+@@@ source
+mov ax, [ss:bp+si+2]
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmMemory(At: 1:9, Base: "bp", Displacement: AsmNumber(At: 1:19, Value: 2), Index: "si", Relative: false, Scale: 1, Segment: "ss")]))
+@@@ source
+mov ax, [bx*2]
+@@@ outcome
+PLY3780 1:10 assembler syntax: invalid effective address: a 16-bit address pairs bx or bp with si or di (nasm line 1)
+@@@ source
+bits 32
+mov eax, [esp*1+esp]
+@@@ outcome
+PLY3780 2:11 assembler syntax: invalid effective address: 'esp' cannot be an index register (nasm line 2)
+@@@ source
+bits 32
+mov eax, [esp+eax*2]
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 2:5, Name: "eax", Width: 32), AsmMemory(At: 2:10, Base: "esp", Index: "eax", Relative: false, Scale: 2)]))
+@@@ source
+bits 32
+mov eax, [es+eax]
+@@@ outcome
+PLY3780 2:11 assembler syntax: invalid effective address: 'es' cannot address memory (nasm line 2)
+@@@ source
+bits 32
+xor eax, eax
+Xor Eax, Eax
+XOR EAX, EAX
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "xor", Operands: [AsmRegisterOperand(At: 2:5, Name: "eax", Width: 32), AsmRegisterOperand(At: 2:10, Name: "eax", Width: 32)]))
+  AsmLine(At: 3:1, Statement: AsmInstruction(At: 3:1, Mnemonic: "xor", Operands: [AsmRegisterOperand(At: 3:5, Name: "eax", Width: 32), AsmRegisterOperand(At: 3:10, Name: "eax", Width: 32)]))
+  AsmLine(At: 4:1, Statement: AsmInstruction(At: 4:1, Mnemonic: "xor", Operands: [AsmRegisterOperand(At: 4:5, Name: "eax", Width: 32), AsmRegisterOperand(At: 4:10, Name: "eax", Width: 32)]))
+@@@ source
+lock cmpxchg [bx], cx
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "cmpxchg", Operands: [AsmMemory(At: 1:14, Base: "bx", Relative: false, Scale: 1), AsmRegisterOperand(At: 1:20, Name: "cx", Width: 16)], Prefixes: ["lock"]))
+@@@ source
+mov ax, $ - $$
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmImmediate(At: 1:9, Value: AsmBinary(At: 1:9, Left: AsmHere(At: 1:9, SectionStart: false), Operator: "-", Right: AsmHere(At: 1:13, SectionStart: true)))]))
+@@@ source
+mov ax, 1 % 2 %% 3 // 4 / 5
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmImmediate(At: 1:9, Value: AsmBinary(At: 1:9, Left: AsmBinary(At: 1:9, Left: AsmBinary(At: 1:9, Left: AsmBinary(At: 1:9, Left: AsmNumber(At: 1:9, Value: 1), Operator: "%", Right: AsmNumber(At: 1:13, Value: 2)), Operator: "%%", Right: AsmNumber(At: 1:18, Value: 3)), Operator: "//", Right: AsmNumber(At: 1:23, Value: 4)), Operator: "/", Right: AsmNumber(At: 1:27, Value: 5)))]))
+@@@ source
+mov ax, ~1 ^ 2 & 3 | 4 >> 1 << 2
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmInstruction(At: 1:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 1:5, Name: "ax", Width: 16), AsmImmediate(At: 1:9, Value: AsmBinary(At: 1:9, Left: AsmBinary(At: 1:9, Left: AsmUnary(At: 1:9, Operand: AsmNumber(At: 1:10, Value: 1), Operator: "~"), Operator: "^", Right: AsmBinary(At: 1:14, Left: AsmNumber(At: 1:14, Value: 2), Operator: "&", Right: AsmNumber(At: 1:18, Value: 3))), Operator: "|", Right: AsmBinary(At: 1:22, Left: AsmBinary(At: 1:22, Left: AsmNumber(At: 1:22, Value: 4), Operator: ">>", Right: AsmNumber(At: 1:27, Value: 1)), Operator: "<<", Right: AsmNumber(At: 1:32, Value: 2))))]))
+@@@ source
+.local: nop
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Label: ".local", Statement: AsmInstruction(At: 1:9, Mnemonic: "nop"))
+@@@ source
+bits 64
+mov r8b, [r9 + r10 * 8 - 8]
+@@@ outcome
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 64))
+  AsmLine(At: 2:1, Statement: AsmInstruction(At: 2:1, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 2:5, Name: "r8b", Width: 8), AsmMemory(At: 2:10, Base: "r9", Displacement: AsmNumber(At: 2:26, Value: 18446744073709551608), Index: "r10", Relative: false, Scale: 8)]))

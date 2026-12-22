@@ -18,6 +18,8 @@ using Polypiler.Core.Frontends.Perl.Syntax;
 using Polypiler.Core.Frontends.Python.Syntax;
 using Polypiler.Core.Frontends.Rust.Syntax;
 using Polypiler.Core.Frontends.VBScript.Parsing;
+using Polypiler.Core.Frontends.X86.Asm;
+using Polypiler.Core.Frontends.X86.Asm.Syntax;
 using Polypiler.Core.Syntax;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 
@@ -50,8 +52,19 @@ public static class ParserBenchLanguages {
     ["python"] = new("python", ".py", [new("generated", Python)]),
     ["rust"] = new("rust", ".rs", [new("generated", Rust)]),
     ["vbscript"] = new("vbscript", ".vbs", [new("generated", VBScript)]),
-    ["visualbasic"] = new("visualbasic", ".bas", [new("generated", VisualBasic)])
+    ["visualbasic"] = new("visualbasic", ".bas", [new("generated", VisualBasic)]),
+    ["x86-asm"] = new("x86-asm", ".asm", [new("generated", X86Asm)])
   };
+
+  // The x86 assembler text of #1684: the parse and the checks of a whole file, which nasm -Werror decides alike.
+  private static bool X86Asm(byte[] source) {
+    try {
+      X86AsmGrammarParser.ReadSource(System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (X86AsmException) {
+      return false;
+    }
+  }
 
   /// <summary>Whether a script lexes and parses without a diagnostic: VBScript's parser reports every error and goes on.</summary>
   private static bool VBScript(byte[] source) {
