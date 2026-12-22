@@ -46,16 +46,25 @@ internal static class ModuleState {
     return state;
   }
 
-  /// <summary>Refuses an initializer that calls a function that reads or writes a variable of the module, directly or through other calls.</summary>
+  /// <summary>
+  /// Refuses an initializer that calls a function that reads or writes a variable of the module, directly or through other calls,
+  /// other than one declared before it where the module's initializer assigns the variable (#2652): the module evaluates its
+  /// declarations in source order (ECMA-262 §16.2), so those hold their values by then, while one declared after it, or the variable
+  /// itself, is not yet initialized. A static initializer calls no such function at all.
+  /// </summary>
   public static void CheckInitializers(IReadOnlyList<Variable> state, IReadOnlyList<IrFunction> functions, Lowering lowering, List<Diagnostic> diagnostics) {
     if (state.Count == 0)
       return;
 
-    var impure = IrVerifier.Impure(new IrModule("", functions));
+    var reached = IrVerifier.GlobalsReached(new IrModule("", functions));
+    var declared = state.ToDictionary(global => global.Name, global => global.Declaration.Start);
     var deferred = lowering.Deferred.ToDictionary(each => each.Variable, each => each.Value);
-    foreach (var global in state)
-      if ((deferred.GetValueOrDefault(global) ?? global.Global!.Initializer) is { } value && IrTree.Nodes(value).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is { } call)
+    foreach (var global in state) {
+      bool Early(string name) => deferred.ContainsKey(global) && declared.GetValueOrDefault(name, int.MaxValue) < global.Declaration.Start;
+      if ((deferred.GetValueOrDefault(global) ?? global.Global!.Initializer) is { } value
+          && IrTree.Nodes(value).OfType<IrCall>().FirstOrDefault(call => !reached.GetValueOrDefault(call.Function, []).All(Early)) is { } call)
         diagnostics.Add(lowering.Impure(global.Initializer!, call.Function));
+    }
   }
 
   /// <summary>

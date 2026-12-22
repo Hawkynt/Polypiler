@@ -51,6 +51,25 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The names of the function whose expressions are typed.</summary>
   public Binder Names => this._binders[this._scope!];
 
+  /// <summary>
+  /// Whether an expression calls a function of the file that reads or writes a variable of the module, directly or through the
+  /// functions it calls by name (#2652).
+  /// </summary>
+  public bool CallsModuleReader(Node expression) {
+    var seen = new HashSet<Candidate>();
+    bool Reads(Candidate candidate) {
+      if (!seen.Add(candidate))
+        return false;
+
+      var model = this.ModelOf(candidate);
+      return model.Bindings.Values.OfType<Variable>().Any(variable => variable.IsGlobal) || Calls(model, (Node)candidate.Function);
+    }
+
+    bool Calls(FunctionModel model, Node node)
+      => node is CallExpression call && this._binders[model].Callee(call.Callee) is { } callee && Reads(callee) || node.ChildNodes.Any(child => Calls(model, child));
+    return Calls(this._scope!, expression);
+  }
+
   /// <summary>The source text of a node on one line.</summary>
   public string Text(Node node) => _whiteSpace.Replace(source[node.Start..node.End], " ");
 

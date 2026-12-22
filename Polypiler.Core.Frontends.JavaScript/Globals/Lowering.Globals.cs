@@ -50,8 +50,9 @@ internal sealed partial class Lowering {
 
       var initializer = global.Initializer is null ? null : this.Value(global.Initializer, type);
       // An initializer the IR does not take as static - objects made with new, the length of an array - is assigned by the
-      // module's initializer when the module loads, and so is one that reads a variable assigned so, in source order (#2641).
-      if (initializer is not null && (!IrVerifier.IsStaticInitializer(initializer) || this.ReadsDeferred(initializer))) {
+      // module's initializer when the module loads, and so is one that reads a variable assigned so, in source order (#2641),
+      // and one that calls a function that reads or writes a variable of the module, as those declared before it (#2652).
+      if (initializer is not null && (!IrVerifier.IsStaticInitializer(initializer) || this.ReadsDeferred(initializer) || !type.IsArray && types.CallsModuleReader(global.Initializer!))) {
         // An array global holds one array for the whole life of the module: a listed one is made of its length and filled.
         if (type.IsArray && initializer is not IrIntrinsic { Op: IrIntrinsicOp.ArrayOf })
           throw this.Unsupported(global.Initializer!, $"an array in the variable {global.Name} of the module that is computed when the module loads");
