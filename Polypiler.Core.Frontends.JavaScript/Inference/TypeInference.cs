@@ -775,7 +775,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private JsType? StatedCall(Node node) => node switch {
     ConditionalExpression choice => this.StatedCall(choice.Consequent) ?? this.StatedCall(choice.Alternate),
     CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } owner && Binder.KeyOf(invoked) is { } key
-      && owner.Member(MemberKind.Method, key) is { } called && this.ModelOf(called) is { Result.Kind: JsKind.Unknown, StatedResult: { Ir: not null } stated }
+      && this.MethodOf(owner, key) is { } called && this.ModelOf(called) is { Result.Kind: JsKind.Unknown, StatedResult: { Ir: not null } stated }
       => stated.Decided,
     _ => null
   };

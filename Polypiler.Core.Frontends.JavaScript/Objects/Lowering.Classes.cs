@@ -102,11 +102,13 @@ internal sealed partial class Lowering {
         if (Binder.KeyOf(callee) is { } held && owner.Field(held) is not null)
           return this.Invocation(call);
 
-        if (Binder.KeyOf(callee) is not { } key || owner.Member(MemberKind.Method, key) is not { } invoked)
+        if (Binder.KeyOf(callee) is not { } key || types.MethodOf(owner, key) is not { } invoked)
           throw this.Unsupported(callee, $"the method {types.Text(callee.Property)} of {owner.Name}, which it does not have");
 
-        this.Hidden(call, callee, owner, invoked);
-        var target = this.Expression(callee.Object);
+        // A method a class below declares is called of the object as one of that class (#2619).
+        var below = owner.Member(MemberKind.Method, key) is null ? types.DeclaringMethod(owner, key) : null;
+        this.Hidden(call, callee, below ?? owner, invoked);
+        var target = below is null ? this.Expression(callee.Object) : new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object));
         var reached = ClassModel.MethodOf(invoked);
         return this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, this.Arguments(call, call.Arguments, invoked)) { Kind = Dispatch(reached) }, call);
       case MemberExpression { Object: MemberExpression { Property: Identifier { Name: "prototype" } } } member:

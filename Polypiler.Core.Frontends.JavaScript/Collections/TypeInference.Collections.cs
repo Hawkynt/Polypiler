@@ -186,7 +186,7 @@ internal sealed partial class TypeInference {
 
     // The array a method of a class returns, and the array a field holds, are the list as well (#2372).
     if (source is CallExpression { Callee: MemberExpression { Computed: false } invoked } && this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
-        && type.Member(MemberKind.Method, name) is { } method && this.ModelOf(method) is { Result: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } yielded } called) {
+        && this.MethodOf(type, name) is { } method && this.ModelOf(method) is { Result: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } yielded } called) {
       called.Result = yielded.Grown;
       this._known.Clear();
       return true;
@@ -248,7 +248,7 @@ internal sealed partial class TypeInference {
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
-          && type.Member(MemberKind.Method, name) is { } method:
+          && this.MethodOf(type, name) is { } method:
         return this.Widened(this.ModelOf(method), list);
       default:
         return false;
