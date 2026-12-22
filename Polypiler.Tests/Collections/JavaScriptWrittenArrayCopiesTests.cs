@@ -57,6 +57,16 @@ public sealed class JavaScriptWrittenArrayCopiesTests {
     export function f(n) { const h = new H(); const l = []; for (let i = 0; i < n; i++) l.push(i + 255); h.Feed(l); h.Add(l); return h.Result(); }
     """;
 
+  private const string NeverNull = """
+    export class H {
+      constructor() { this.total = 0; }
+      /** @param {uint8[]} data @returns {void} */
+      Add(data) { if (data == null) return; this.total += data.length; }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const h = new H(); const l = []; for (let i = 0; i < n; i++) l.push(i); h.Add(l); return h.total; }
+    """;
+
   private static IrModule Imported(string source, string[]? exports) {
     var imported = JavaScriptFrontend.Import("md.mjs", source, exports);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
@@ -124,4 +134,15 @@ public sealed class JavaScriptWrittenArrayCopiesTests {
         .Replace("export class H {", "/** @param {uint8[]} a */ function keep(a) { return a; }\n    export class H {", StringComparison.Ordinal))
       .Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Not.Empty);
 
+
+  /// <summary>
+  /// Expected to fail until #2624: a list nothing absent reaches is never null in the IR, so <c>data == null</c> is the constant false,
+  /// and the C# backend writes <c>if (false)</c>, which the compiler warns of (CS0162). Turn this round once the branch is dropped.
+  /// </summary>
+  [Test]
+  public void ANeverNullListTestedForNull_WarnsCS0162() {
+    var module = Imported(NeverNull, null);
+    Assert.That(IrInterpreter.Call(module, "f", [3.0]), Is.EqualTo(3.0));
+    Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false), Throws.InvalidOperationException.With.Message.Contains("CS0162"));
+  }
 }
