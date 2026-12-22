@@ -121,6 +121,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   entry is never accepted with a problem attached. The index is built from `spec/catalog/`, never edited by hand:
   after changing a document run `polypiler-tooling catalog build` and commit `catalog/index.json`; CI runs
   `catalog build --check` and refuses a stale index (`PLY0902`, [docs/catalog/store.md](docs/catalog/store.md)).
+  Documents of a whole source family are not written by hand but imported from a reviewed descriptor with
+  `polypiler-tooling catalog import --family tooling/catalog/families/<family>.yaml` ([docs/catalog/import.md](docs/catalog/import.md)).
 - Generated and foreign code is built and run only through the cross-language runner
   (`Polypiler.Core.Verification/Running`), under the limits of
   [`tooling/ci/runner.yaml`](tooling/ci/runner.yaml). On Linux with a working `bwrap` (bubblewrap) the

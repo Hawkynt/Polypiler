@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/catalog-family.schema.json",
+  "title": "Polypiler catalogue family descriptor",
+  "description": "tooling/catalog/families/<family>.yaml, written in YAML (#600): which files of one repository become which catalogue IDs, what may be taken from them, and where their vectors come from. 'polypiler-tooling catalog import --family <file>' reads it. The loader also requires every ID once per descriptor, every block's export to be an export of its entry, and every block to carry exactly the fields of its extractor; what 'take' may ask for is bounded by each file's licence (docs/catalog/import.md).",
+  "type": "object",
+  "required": ["schema", "family", "repository", "issue", "take", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "family": { "$ref": "#/$defs/name" },
+    "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "owner/name: a repository of tooling/corpus/corpus.yaml, or Hawkynt/Polypiler for this tree." },
+    "issue": { "type": "string", "minLength": 1, "description": "The backlog ID or issue that owns the family; the documents' 'issue'." },
+    "take": {
+      "type": "array",
+      "items": { "enum": ["identity", "vectors", "source"] },
+      "uniqueItems": true,
+      "contains": { "const": "identity" }
+    },
+    "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "hex": { "type": "string", "pattern": "^([0-9A-Fa-f]{2})*$" },
+    "key": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "entry": {
+      "type": "object",
+      "required": ["id", "title", "summary", "path", "language", "exports", "determinism", "exactness", "vectors"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}$", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1 },
+        "aliases": { "type": "array", "items": { "$ref": "#/$defs/key" }, "uniqueItems": true },
+        "tags": { "type": "array", "items": { "$ref": "#/$defs/key" }, "uniqueItems": true },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "path": { "type": "string", "pattern": "^[^/\\\\][^\\\\]*$", "description": "The file, relative to the repository root, with '/' separators." },
+        "language": { "$ref": "#/$defs/name" },
+        "profile": { "type": "string", "minLength": 1 },
+        "exports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "signature"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+              "signature": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "parameters"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "parameters": { "type": "object", "additionalProperties": { "type": "string" } }
+            }
+          }
+        },
+        "requires": { "type": "array", "items": { "$ref": "#/$defs/key" }, "uniqueItems": true },
+        "determinism": { "enum": ["deterministic", "seeded", "nondeterministic"] },
+        "exactness": { "enum": ["bit-exact", "exact", "tolerance"], "description": "'bit-exact' is written as 'exact'." },
+        "obligations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "text", "appliesTo"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "$ref": "#/$defs/name" },
+              "text": { "type": "string", "minLength": 1 },
+              "appliesTo": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "merge": { "enum": ["none", "alternate", "source"], "default": "none" },
+        "status": { "enum": ["draft", "normative"], "default": "draft" },
+        "vectors": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": ["extractor", "export"],
+      "properties": {
+        "extractor": { "enum": ["cipher-node", "reference-run", "published"] },
+        "export": { "type": "string", "minLength": 1 },
+        "protocol": { "$ref": "#/$defs/name", "default": "direct", "description": "A protocol of tooling/catalog/protocols.yaml." },
+        "onMismatch": { "enum": ["fail", "demote"], "default": "fail" }
+      },
+      "oneOf": [
+        {
+          "properties": { "extractor": { "const": "cipher-node" }, "export": true, "protocol": true, "onMismatch": true, "algorithm": { "type": "string", "minLength": 1 } },
+          "required": ["algorithm"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "extractor": { "const": "reference-run" }, "export": true, "protocol": true, "onMismatch": true,
+            "toolchain": { "$ref": "#/$defs/name" },
+            "command": { "type": "array", "minItems": 1, "items": { "type": "string" }, "contains": { "type": "string", "pattern": "\\{input\\}" } },
+            "inputs": { "type": "array", "items": { "$ref": "#/$defs/hex" } },
+            "implementation": { "enum": ["upstream", "independent"] }
+          },
+          "required": ["toolchain", "command", "inputs", "implementation"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "extractor": { "const": "published" }, "export": true, "protocol": true, "onMismatch": true,
+            "reference": { "type": "string", "minLength": 1 },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["input", "output"],
+                "additionalProperties": false,
+                "properties": { "input": { "$ref": "#/$defs/hex" }, "output": { "$ref": "#/$defs/hex" } }
+              }
+            }
+          },
+          "required": ["reference", "values"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}
