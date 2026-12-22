@@ -1,0 +1,129 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 7:1, Body: KBlock(At: 7:33, Statements: [
+    KVariable(At: 8:5, Initializer: KInteger(At: 8:17, Value: 0), Mutable: true, Name: "weave")
+    KVariable(At: 9:5, Initializer: KInteger(At: 9:21, Value: 255), Mutable: true, Name: "weaveDiff")
+    KLocalFunction(At: 10:5, Function: KFunction(At: 10:5, Body: KBlock(At: 10:40, Statements: [
+      KExpressionStatement(At: 11:9, Expression: KIf(At: 11:9, Condition: KBinary(At: 11:20, Left: KName(At: 11:13, Name: "weight"), Operator: "<=", Right: KName(At: 11:23, Name: "weaveDiff")), Then: KBlock(At: 11:34, Statements: [
+        KAssignment(At: 12:13, Operator: "=", Target: KName(At: 12:13, Name: "weave"), Value: KName(At: 12:21, Name: "value"))
+        KAssignment(At: 13:13, Operator: "=", Target: KName(At: 13:13, Name: "weaveDiff"), Value: KName(At: 13:25, Name: "weight"))])))]), Name: "merge", Parameters: [
+      KParameter(At: 10:15, Name: "value", Type: KTypeRef(At: 10:22, Name: "Int"))
+      KParameter(At: 10:27, Name: "weight", Type: KTypeRef(At: 10:35, Name: "Int"))]))
+    KLocalFunction(At: 16:5, Function: KFunction(At: 16:5, Expression: KCall(Arguments: [
+      KBinary(At: 16:46, Left: KBinary(At: 16:41, Left: KName(At: 16:39, Name: "u"), Operator: "+", Right: KName(At: 16:43, Name: "v")), Operator: "shr", Right: KInteger(At: 16:50, Value: 1))
+      KCall(Arguments: [
+        KBinary(At: 16:71, Left: KName(At: 16:69, Name: "u"), Operator: "-", Right: KName(At: 16:73, Name: "v"))], At: 16:68, Callee: KMember(At: 16:64, Name: "abs", Receiver: KMember(At: 16:59, Name: "math", Receiver: KName(At: 16:53, Name: "kotlin"))))], At: 16:37, Callee: KName(At: 16:32, Name: "merge")), Name: "pair", Parameters: [
+      KParameter(At: 16:14, Name: "u", Type: KTypeRef(At: 16:17, Name: "Int"))
+      KParameter(At: 16:22, Name: "v", Type: KTypeRef(At: 16:25, Name: "Int"))]))
+    KExpressionStatement(At: 17:5, Expression: KCall(Arguments: [
+      KBinary(At: 17:12, Left: KName(At: 17:10, Name: "a"), Operator: "and", Right: KInteger(At: 17:16, Value: 255))
+      KBinary(At: 17:23, Left: KName(At: 17:21, Name: "b"), Operator: "and", Right: KInteger(At: 17:27, Value: 255))], At: 17:9, Callee: KName(At: 17:5, Name: "pair")))
+    KExpressionStatement(At: 18:5, Expression: KCall(Arguments: [
+      KBinary(At: 18:12, Left: KName(At: 18:10, Name: "b"), Operator: "and", Right: KInteger(At: 18:16, Value: 127))
+      KBinary(At: 18:23, Left: KName(At: 18:21, Name: "a"), Operator: "and", Right: KInteger(At: 18:27, Value: 127))], At: 18:9, Callee: KName(At: 18:5, Name: "pair")))
+    KAssignment(At: 19:5, Operator: "=", Target: KName(At: 19:5, Name: "weaveDiff"), Value: KCall(Arguments: [
+      KBinary(At: 19:33, Left: KName(At: 19:23, Name: "weaveDiff"), Operator: "+", Right: KInteger(At: 19:35, Value: 1))
+      KInteger(At: 19:38, Value: 255)], At: 19:22, Callee: KName(At: 19:17, Name: "minOf")))
+    KExpressionStatement(At: 20:5, Expression: KCall(Arguments: [
+      KBinary(At: 20:12, Left: KName(At: 20:10, Name: "a"), Operator: "and", Right: KInteger(At: 20:16, Value: 63))
+      KBinary(At: 20:22, Left: KName(At: 20:20, Name: "a"), Operator: "and", Right: KInteger(At: 20:26, Value: 31))], At: 20:9, Callee: KName(At: 20:5, Name: "pair")))
+    KReturn(At: 21:5, Value: KBinary(At: 21:25, Left: KBinary(At: 21:18, Left: KName(At: 21:12, Name: "weave"), Operator: "*", Right: KInteger(At: 21:20, Value: 1000)), Operator: "+", Right: KName(At: 21:27, Name: "weaveDiff")))]), Name: "search", Parameters: [
+    KParameter(At: 7:12, Name: "a", Type: KTypeRef(At: 7:15, Name: "Int"))
+    KParameter(At: 7:20, Name: "b", Type: KTypeRef(At: 7:23, Name: "Int"))], Result: KTypeRef(At: 7:29, Name: "Int"))
+  KFunction(At: 24:1, Body: KBlock(At: 24:27, Statements: [
+    KVariable(At: 25:5, Initializer: KName(At: 25:13, Name: "a"), Mutable: true, Name: "n")
+    KVariable(At: 26:5, Initializer: KInteger(At: 26:17, Long: true, Value: 0), Mutable: true, Name: "total")
+    KVariable(At: 27:5, Initializer: KString(At: 27:16, Value: ""), Mutable: true, Name: "text")
+    KVariable(At: 28:5, Initializer: KNull(At: 28:23), Mutable: true, Name: "maybe", Type: KTypeRef(At: 28:16, Name: "Int", Nullable: true))
+    KLocalFunction(At: 29:5, Function: KFunction(At: 29:5, Body: KBlock(At: 29:16, Statements: [
+      KExpressionStatement(At: 30:9, Expression: KPostfix(At: 30:10, Operand: KName(At: 30:9, Name: "n"), Operator: "++"))
+      KAssignment(At: 31:9, Operator: "+=", Target: KName(At: 31:9, Name: "n"), Value: KInteger(At: 31:14, Value: 2))
+      KExpressionStatement(At: 32:9, Expression: KPrefix(At: 32:9, Operand: KName(At: 32:11, Name: "n"), Operator: "--"))
+      KAssignment(At: 33:9, Operator: "+=", Target: KName(At: 33:9, Name: "total"), Value: KName(At: 33:18, Name: "n"))
+      KAssignment(At: 34:9, Operator: "+=", Target: KName(At: 34:9, Name: "text"), Value: KName(At: 34:17, Name: "n"))
+      KAssignment(At: 35:9, Operator: "=", Target: KName(At: 35:9, Name: "maybe"), Value: KIf(At: 35:17, Condition: KBinary(At: 35:27, Left: KBinary(At: 35:23, Left: KName(At: 35:21, Name: "n"), Operator: "%", Right: KInteger(At: 35:25, Value: 2)), Operator: "==", Right: KInteger(At: 35:30, Value: 0)), Else: KExpressionStatement(At: 35:40, Expression: KNull(At: 35:40)), Then: KExpressionStatement(At: 35:33, Expression: KName(At: 35:33, Name: "n"))))]), Name: "step"))
+    KExpressionStatement(At: 37:5, Expression: KCall(At: 37:9, Callee: KName(At: 37:5, Name: "step")))
+    KExpressionStatement(At: 38:5, Expression: KCall(At: 38:9, Callee: KName(At: 38:5, Name: "step")))
+    KReturn(At: 39:5, Value: KTemplate(At: 39:12, Parts: [
+      KName(At: 39:12, Name: "n")
+      KString(At: 39:12, Value: ",")
+      KName(At: 39:12, Name: "total")
+      KString(At: 39:12, Value: ",")
+      KName(At: 39:12, Name: "text")
+      KString(At: 39:12, Value: ",")
+      KName(At: 39:12, Name: "maybe")]))]), Name: "kinds", Parameters: [
+    KParameter(At: 24:11, Name: "a", Type: KTypeRef(At: 24:14, Name: "Int"))], Result: KTypeRef(At: 24:20, Name: "String"))
+  KFunction(At: 42:1, Body: KBlock(At: 42:25, Statements: [
+    KVariable(At: 43:5, Initializer: KInteger(At: 43:13, Value: 0), Mutable: true, Name: "n")
+    KLocalFunction(At: 44:5, Function: KFunction(At: 44:5, Body: KBlock(At: 44:21, Statements: [
+      KAssignment(At: 45:9, Operator: "+=", Target: KName(At: 45:9, Name: "n"), Value: KName(At: 45:14, Name: "a"))
+      KExpressionStatement(At: 46:9, Expression: KIf(At: 46:9, Condition: KBinary(At: 46:15, Left: KName(At: 46:13, Name: "n"), Operator: ">", Right: KInteger(At: 46:17, Value: 10)), Then: KExpressionStatement(At: 46:21, Expression: KThrowExpression(At: 46:21, Value: KCall(Arguments: [
+        KString(At: 46:49, Value: "high")], At: 46:48, Callee: KName(At: 46:27, Name: "IllegalStateException"))))))
+      KAssignment(At: 47:9, Operator: "*=", Target: KName(At: 47:9, Name: "n"), Value: KInteger(At: 47:14, Value: 2))
+      KReturn(At: 48:9, Value: KName(At: 48:16, Name: "n"))]), Name: "bump", Result: KTypeRef(At: 44:17, Name: "Int")))
+    KReturn(At: 50:5, Value: KTry(At: 50:12, Body: KBlock(At: 50:16, Statements: [
+      KExpressionStatement(At: 51:9, Expression: KBinary(At: 51:16, Left: KCall(At: 51:13, Callee: KName(At: 51:9, Name: "bump")), Operator: "+", Right: KBinary(At: 51:25, Left: KCall(At: 51:22, Callee: KName(At: 51:18, Name: "bump")), Operator: "*", Right: KInteger(At: 51:27, Value: 100))))]), Catches: [
+      KCatch(At: 52:7, Body: KBlock(At: 52:40, Statements: [
+        KExpressionStatement(At: 53:9, Expression: KPrefix(At: 53:9, Operand: KName(At: 53:10, Name: "n"), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 52:17, Name: "IllegalStateException"))]))]), Name: "thrown", Parameters: [
+    KParameter(At: 42:12, Name: "a", Type: KTypeRef(At: 42:15, Name: "Int"))], Result: KTypeRef(At: 42:21, Name: "Int"))
+  KFunction(At: 57:1, Body: KBlock(At: 57:28, Statements: [
+    KVariable(At: 58:5, Initializer: KInteger(At: 58:17, Value: 0), Mutable: true, Name: "calls")
+    KLocalFunction(At: 59:5, Function: KFunction(At: 59:5, Body: KBlock(At: 59:27, Statements: [
+      KExpressionStatement(At: 60:9, Expression: KPostfix(At: 60:14, Operand: KName(At: 60:9, Name: "calls"), Operator: "++"))
+      KExpressionStatement(At: 61:9, Expression: KIf(At: 61:9, Condition: KBinary(At: 61:15, Left: KName(At: 61:13, Name: "k"), Operator: "<=", Right: KInteger(At: 61:18, Value: 0)), Then: KReturn(At: 61:21, Value: KInteger(At: 61:28, Value: 0))))
+      KReturn(At: 62:9, Value: KBinary(At: 62:18, Left: KName(At: 62:16, Name: "k"), Operator: "+", Right: KCall(Arguments: [
+        KBinary(At: 62:27, Left: KName(At: 62:25, Name: "k"), Operator: "-", Right: KInteger(At: 62:29, Value: 2))], At: 62:24, Callee: KName(At: 62:20, Name: "down"))))]), Name: "down", Parameters: [
+      KParameter(At: 59:14, Name: "k", Type: KTypeRef(At: 59:17, Name: "Int"))], Result: KTypeRef(At: 59:23, Name: "Int")))
+    KVariable(At: 64:5, Initializer: KCall(Arguments: [
+      KBinary(At: 64:22, Left: KName(At: 64:20, Name: "a"), Operator: "and", Right: KInteger(At: 64:26, Value: 15))], At: 64:19, Callee: KName(At: 64:15, Name: "down")), Name: "sum")
+    KReturn(At: 65:5, Value: KBinary(At: 65:22, Left: KBinary(At: 65:16, Left: KName(At: 65:12, Name: "sum"), Operator: "*", Right: KInteger(At: 65:18, Value: 100)), Operator: "+", Right: KName(At: 65:24, Name: "calls")))]), Name: "countdown", Parameters: [
+    KParameter(At: 57:15, Name: "a", Type: KTypeRef(At: 57:18, Name: "Int"))], Result: KTypeRef(At: 57:24, Name: "Int"))
+  KFunction(At: 68:1, Body: KBlock(At: 68:25, Statements: [
+    KVariable(At: 69:5, Initializer: KInteger(At: 69:15, Value: 0), Mutable: true, Name: "log")
+    KLocalFunction(At: 70:5, Function: KFunction(At: 70:5, Body: KBlock(At: 70:23, Statements: [
+      KAssignment(At: 71:9, Operator: "=", Target: KName(At: 71:9, Name: "log"), Value: KBinary(At: 71:24, Left: KBinary(At: 71:19, Left: KName(At: 71:15, Name: "log"), Operator: "*", Right: KInteger(At: 71:21, Value: 10)), Operator: "+", Right: KName(At: 71:26, Name: "x")))]), Name: "inner", Parameters: [
+      KParameter(At: 70:15, Name: "x", Type: KTypeRef(At: 70:18, Name: "Int"))]))
+    KLocalFunction(At: 73:5, Function: KFunction(At: 73:5, Body: KBlock(At: 73:23, Statements: [
+      KExpressionStatement(At: 74:9, Expression: KCall(Arguments: [
+        KName(At: 74:15, Name: "x")], At: 74:14, Callee: KName(At: 74:9, Name: "inner")))
+      KExpressionStatement(At: 75:9, Expression: KCall(Arguments: [
+        KBinary(At: 75:17, Left: KName(At: 75:15, Name: "x"), Operator: "+", Right: KInteger(At: 75:19, Value: 1))], At: 75:14, Callee: KName(At: 75:9, Name: "inner")))
+      KAssignment(At: 76:9, Operator: "+=", Target: KName(At: 76:9, Name: "log"), Value: KInteger(At: 76:16, Value: 1))]), Name: "outer", Parameters: [
+      KParameter(At: 73:15, Name: "x", Type: KTypeRef(At: 73:18, Name: "Int"))]))
+    KExpressionStatement(At: 78:5, Expression: KCall(Arguments: [
+      KBinary(At: 78:13, Left: KName(At: 78:11, Name: "a"), Operator: "and", Right: KInteger(At: 78:17, Value: 7))], At: 78:10, Callee: KName(At: 78:5, Name: "outer")))
+    KExpressionStatement(At: 79:5, Expression: KCall(Arguments: [
+      KInteger(At: 79:11, Value: 3)], At: 79:10, Callee: KName(At: 79:5, Name: "outer")))
+    KReturn(At: 80:5, Value: KName(At: 80:12, Name: "log"))]), Name: "nested", Parameters: [
+    KParameter(At: 68:12, Name: "a", Type: KTypeRef(At: 68:15, Name: "Int"))], Result: KTypeRef(At: 68:21, Name: "Int"))
+  KFunction(At: 83:1, Body: KBlock(At: 83:26, Statements: [
+    KVariable(At: 84:5, Initializer: KMember(At: 84:19, Name: "MIN_VALUE", Receiver: KName(At: 84:16, Name: "Int")), Mutable: true, Name: "best")
+    KExpressionStatement(At: 85:5, Expression: KCall(At: 85:37, Callee: KMember(At: 85:28, Name: "forEach", Receiver: KCall(Arguments: [
+      KName(At: 85:12, Name: "a")
+      KPrefix(At: 85:15, Operand: KName(At: 85:16, Name: "a"), Operator: "-")
+      KBinary(At: 85:21, Left: KName(At: 85:19, Name: "a"), Operator: "*", Right: KInteger(At: 85:23, Value: 3))
+      KInteger(At: 85:26, Value: 7)], At: 85:11, Callee: KName(At: 85:5, Name: "listOf"))), Trailing: KLambda(At: 85:37, Body: [
+      KLocalFunction(At: 86:9, Function: KFunction(At: 86:9, Body: KBlock(At: 86:26, Statements: [
+        KExpressionStatement(At: 87:13, Expression: KIf(At: 87:13, Condition: KBinary(At: 87:19, Left: KName(At: 87:17, Name: "x"), Operator: ">", Right: KName(At: 87:21, Name: "best")), Then: KAssignment(At: 87:27, Operator: "=", Target: KName(At: 87:27, Name: "best"), Value: KName(At: 87:34, Name: "x"))))]), Name: "keep", Parameters: [
+        KParameter(At: 86:18, Name: "x", Type: KTypeRef(At: 86:21, Name: "Int"))]))
+      KExpressionStatement(At: 89:9, Expression: KCall(Arguments: [
+        KName(At: 89:14, Name: "v")], At: 89:13, Callee: KName(At: 89:9, Name: "keep")))], Parameters: [
+      KParameter(At: 85:39, Name: "v")])))
+    KReturn(At: 91:5, Value: KName(At: 91:12, Name: "best"))]), Name: "lambdas", Parameters: [
+    KParameter(At: 83:13, Name: "a", Type: KTypeRef(At: 83:16, Name: "Int"))], Result: KTypeRef(At: 83:22, Name: "Int"))
+  KClass(At: 95:1, Constructor: [
+    KClassParameter(At: 95:14, Binding: "val", Name: "bias", Type: KTypeRef(At: 95:24, Name: "Int"))], Members: [
+    KObject(At: 96:5, Companion: true, Members: [
+      KFunction(At: 97:9, Body: KBlock(At: 97:32, Statements: [
+        KVariable(At: 98:13, Initializer: KInteger(At: 98:23, Value: 0), Mutable: true, Name: "acc")
+        KLocalFunction(At: 99:13, Function: KFunction(At: 99:13, Body: KBlock(At: 99:29, Statements: [
+          KAssignment(At: 100:17, Operator: "+=", Target: KName(At: 100:17, Name: "acc"), Value: KName(At: 100:24, Name: "x"))]), Name: "add", Parameters: [
+          KParameter(At: 99:21, Name: "x", Type: KTypeRef(At: 99:24, Name: "Int"))]))
+        KFor(At: 102:13, Body: KExpressionStatement(At: 102:42, Expression: KCall(Arguments: [
+          KName(At: 102:46, Name: "i")], At: 102:45, Callee: KName(At: 102:42, Name: "add"))), Range: KBinary(At: 102:25, Left: KInteger(At: 102:23, Value: 0), Operator: "until", Right: KBinary(At: 102:34, Left: KName(At: 102:32, Name: "a"), Operator: "and", Right: KInteger(At: 102:38, Value: 7))), Variable: "i")
+        KReturn(At: 103:13, Value: KName(At: 103:20, Name: "acc"))]), Name: "weave", Parameters: [
+        KParameter(At: 97:19, Name: "a", Type: KTypeRef(At: 97:22, Name: "Int"))], Result: KTypeRef(At: 97:28, Name: "Int"))], Modifiers: [
+      "companion"])], Name: "Weaver")
+  KFunction(At: 108:1, Expression: KBinary(At: 108:43, Left: KCall(Arguments: [
+    KName(At: 108:40, Name: "a")], At: 108:39, Callee: KMember(At: 108:33, Name: "weave", Receiver: KName(At: 108:27, Name: "Weaver"))), Operator: "+", Right: KMember(At: 108:54, Name: "bias", Receiver: KCall(Arguments: [
+    KName(At: 108:52, Name: "a")], At: 108:51, Callee: KName(At: 108:45, Name: "Weaver")))), Name: "weaver", Parameters: [
+    KParameter(At: 108:12, Name: "a", Type: KTypeRef(At: 108:15, Name: "Int"))], Result: KTypeRef(At: 108:21, Name: "Int"))], Package: "localwrites")
