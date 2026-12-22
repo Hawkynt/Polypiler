@@ -22,7 +22,12 @@ namespace Polypiler.Core.IR;
 /// The first value, of <paramref name="Type"/>; <see langword="null"/> for the default value, zero or
 /// false, which an array has none of.
 /// </param>
-public sealed record IrGlobal(string Name, IrType Type, IrExpr? Initializer);
+public sealed record IrGlobal(string Name, IrType Type, IrExpr? Initializer) {
+
+  /// <summary>Whether every load of the global acquires and every store releases (#2362), as <see cref="IrField.IsVolatile"/>.</summary>
+  public bool IsVolatile { get; init; }
+
+}
 
 /// <summary>The current value of a global of the module; of an array global, the array it holds.</summary>
 /// <param name="Global">The global read.</param>

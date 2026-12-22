@@ -581,7 +581,8 @@ public sealed class IrEffectTable {
         case IrWriteLine:
           this.Worst();
           break;
-        case IrForEachCollection or IrForEachSequence or IrUsing or IrYield or IrYieldFrom:
+        // A monitor orders what other threads see (#2362): nothing moves across it.
+        case IrForEachCollection or IrForEachSequence or IrUsing or IrMonitor or IrYield or IrYieldFrom:
           this.Worst();
           break;
       }

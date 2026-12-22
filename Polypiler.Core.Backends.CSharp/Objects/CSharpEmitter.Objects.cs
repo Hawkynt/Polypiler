@@ -61,6 +61,12 @@ public static partial class CSharpEmitter {
     private bool AutoProperties => this.Has(CSharpFeature.AutoProperty);
 
     /// <summary>
+    /// Whether the property of a field is an auto-property: where the profile has them, unless the field is volatile (#2362),
+    /// which needs a field of its own for the <c>volatile</c> modifier or for <c>Volatile.Read(ref …)</c>.
+    /// </summary>
+    private bool Auto(IrField? field) => this.AutoProperties && field is not { IsVolatile: true };
+
+    /// <summary>
     /// The C# name of every member of a class, by the field, property, method or static field it is:
     /// its own where C# can write it, the backing field of an auto-property the property's name where
     /// the language has auto-properties and <c>_&lt;name&gt;</c> where it has not.
@@ -71,9 +77,9 @@ public static partial class CSharpEmitter {
         return names;
 
       var owner = this._typeNames[type.Name].TrimStart('@');
-      var fields = type.Fields.Select(field => ((object)field, type.PropertyOf(field) is { } property ? (this.AutoProperties ? property.Name : "_" + property.Name) : field.Name)).ToList();
+      var fields = type.Fields.Select(field => ((object)field, type.PropertyOf(field) is { } property ? (this.Auto(field) ? property.Name : "_" + property.Name) : field.Name)).ToList();
       var others = new List<(object Member, string Name)>();
-      others.AddRange(type.Properties.Where(property => property.BackingField is null || !this.AutoProperties).Select(property => ((object)property, property.Name)));
+      others.AddRange(type.Properties.Where(property => property.BackingField is null || !this.Auto(property.BackingField)).Select(property => ((object)property, property.Name)));
       others.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, method.Name)));
       others.AddRange(type.StaticFields.Select(global => ((object)global, global.Name[(type.Name.Length + 1)..])));
       // The members other than fields keep their names; a field that one of them already names takes a suffix (#1897).
@@ -86,7 +92,7 @@ public static partial class CSharpEmitter {
         names[member] = spelledOthers[name];
 
       // An auto-property and its field are one name where the compiler declares the field.
-      foreach (var property in type.Properties.Where(property => property.BackingField is not null && this.AutoProperties))
+      foreach (var property in type.Properties.Where(property => property.BackingField is not null && this.Auto(property.BackingField)))
         names[property] = names[property.BackingField!];
 
       return this._classMembers[type] = names;
@@ -102,10 +108,21 @@ public static partial class CSharpEmitter {
       if (owner.IsLibrary)
         return field.Name;
 
-      return !this.AutoProperties && owner.PropertyOf(field) is { } property && !(target is IrLocalRef reference && reference.Local == this._receiver)
-        ? this.MemberNames(owner)[property]
-        : this.MemberNames(owner)[field];
+      return this.ThroughProperty(field, target, owner) ? this.MemberNames(owner)[this.OwnerProperty(owner, field)] : this.MemberNames(owner)[field];
     }
+
+    private IrProperty OwnerProperty(IrClassType owner, IrField field) => owner.PropertyOf(field)!;
+
+    /// <summary>Whether a field of an object is reached through its property: it has one over a field the class declares, and the target is no receiver of its own class.</summary>
+    private bool ThroughProperty(IrField field, IrExpr target, IrClassType owner)
+      => !this.Auto(field) && owner.PropertyOf(field) is not null && !(target is IrLocalRef reference && reference.Local == this._receiver);
+
+    /// <summary>
+    /// Whether a load or store of a field of an object goes through <c>Volatile</c> (#2362): the field is volatile, C# takes no
+    /// modifier on its type, and the access reaches the field itself, not its property, whose accessors do it.
+    /// </summary>
+    private bool VolatileAccess(IrField field, IrExpr target)
+      => ThroughVolatile(field.IsVolatile, field.Type) && !(target.Type.ClassType?.OwnerOf(field) is { IsLibrary: false } owner && this.ThroughProperty(field, target, owner));
 
     /// <summary>
     /// Whether a field is private to its class, belongs to no property and no record, and nothing of the
@@ -187,7 +204,7 @@ public static partial class CSharpEmitter {
       var functions = this._module.Functions.Where(function => this.Owners.GetValueOrDefault(function.Name) == type).ToDictionary(function => function.Name);
       var members = new List<CsMember>();
       foreach (var global in type.StaticFields)
-        members.Add(this.Global(global) with { Modifiers = ["public", "static"], Name = names[global] });
+        members.Add(this.Global(global) with { Modifiers = WithVolatile(["public", "static"], global.IsVolatile, global.Type), Name = names[global] });
 
       // A static field the initializer of the module assigns has its value once the module's class is initialized,
       // which a use of this class alone does not cause: its static constructor causes it (#2579).
@@ -196,8 +213,8 @@ public static partial class CSharpEmitter {
           [new CsMemberAccess(new CsTypeOf(new CsType(this._class)), "TypeHandle")]))])));
 
       var positional = type.IsRecord && this.Has(CSharpFeature.Record) && this._table.HasApi("IsExternalInit", this._profile) ? this.Positional(type, functions) : null;
-      foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.AutoProperties) && !this.WriteOnly(field)))
-        members.Add(new CsField([type.PropertyOf(field) is null ? Visibility(field.Visibility) : "private", .. field.IsReadOnly ? (string[])["readonly"] : []],
+      foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.Auto(field)) && !this.WriteOnly(field)))
+        members.Add(new CsField(WithVolatile([type.PropertyOf(field) is null ? Visibility(field.Visibility) : "private", .. field.IsReadOnly ? (string[])["readonly"] : []], field.IsVolatile, field.Type),
           new CsType(this.TypeName(field.Type)), names[field], this.EmptyMemory(field.Type)));
 
       foreach (var property in type.Properties.Where(property => positional is null || property.BackingField is null)) {
@@ -271,16 +288,18 @@ public static partial class CSharpEmitter {
       var modifiers = property.BackingField is null && (property.Getter ?? property.Setter) is { } accessor ? [.. this.MethodModifiers(accessor, !type.IsAbstract && !this.Derived(type))] : new[] { Visibility(property.Visibility) };
       var propertyType = new CsType(this.TypeName(property.Type));
       if (property.BackingField is { } field) {
-        if (this.AutoProperties) {
+        if (this.Auto(field)) {
           var setter = !property.HasSetter ? (this.Has(CSharpFeature.GetOnlyAutoProperty) ? null : "private set")
             : property.IsInitOnly && this.Has(CSharpFeature.InitAccessor) && this._table.HasApi("IsExternalInit", this._profile) && !this.WrittenOutside(type, field) ? "init" : "set";
           return new CsProperty(modifiers, propertyType, names[property], [new CsAccessor("get", null, null), .. setter is null ? [] : (CsAccessor[])[new CsAccessor(setter, null, null)]], null);
         }
 
         var backing = new CsMemberAccess(new CsName("this"), names[field]) { Type = field.Type };
-        List<CsAccessor> written = [new CsAccessor("get", new CsBlock([new CsReturn(backing)]), null)];
+        var through = ThroughVolatile(field.IsVolatile, field.Type);
+        List<CsAccessor> written = [new CsAccessor("get", new CsBlock([new CsReturn(through ? this.VolatileRead(backing, field.Type) : backing)]), null)];
         if (property.HasSetter)
-          written.Add(new CsAccessor("set", new CsBlock([new CsExpressionStatement(new CsAssignment(backing, "=", new CsName("value")))]), null));
+          written.Add(new CsAccessor("set", new CsBlock([new CsExpressionStatement(through ? this.VolatileWrite(backing, new CsName("value"))
+            : new CsAssignment(backing, "=", new CsName("value")))]), null));
 
         return new CsProperty(modifiers, propertyType, names[property], written, null);
       }
@@ -408,7 +427,8 @@ public static partial class CSharpEmitter {
           var left = this.Operand(equality.Left, Unary);
           return (new CsBinary(left, "==", this.Operand(equality.Right, Unary)), Loose);
         case IrFieldLoad load:
-          return (new CsMemberAccess(this.Operand(load.Target, Primary), this.ObjectFieldName(load.Field, load.Target)), Primary);
+          var field = new CsMemberAccess(this.Operand(load.Target, Primary), this.ObjectFieldName(load.Field, load.Target));
+          return (this.VolatileAccess(load.Field, load.Target) ? this.VolatileRead(field, load.Type) : field, Primary);
         default:
           var call = (IrMethodCall)expression;
           var owner = this.Owners.GetValueOrDefault(call.Method.Function);

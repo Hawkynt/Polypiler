@@ -20,7 +20,7 @@ public static partial class CSharpEmitter {
     /// </summary>
     private CsField Global(IrGlobal global) {
       var name = this._members[global.Name];
-      IReadOnlyList<string> modifiers = global.Type.IsArray ? ["private", "static", "readonly"] : ["private", "static"];
+      IReadOnlyList<string> modifiers = global.IsVolatile ? WithVolatile(["private", "static"], true, global.Type) : global.Type.IsArray ? ["private", "static", "readonly"] : ["private", "static"];
       var initializer = global.Initializer ?? (global.Type.IsFunction || global.Type.IsObject ? new IrNull(global.Type) : new IrConst(global.Type, 0));
       var value = this.Stored(initializer);
       // As in an expression-bodied method, whatever wraps around stands in an unchecked context of its own.

@@ -13,6 +13,13 @@ public sealed record IrField(string Name, IrType Type, bool IsReadOnly) {
   /// <summary>Who may name the field: everybody, the assembly, or only the members of its own declaration.</summary>
   public IrVisibility Visibility { get; init; } = IrVisibility.Public;
 
+  /// <summary>
+  /// Whether every load of the field acquires and every store releases (#2362): Kotlin's <c>@Volatile</c>, C#'s
+  /// <c>volatile</c>, Java's <c>volatile</c>. The IR runs on one thread and the interpreter ignores the mark; a target with
+  /// threads writes it, one without drops it with a remark.
+  /// </summary>
+  public bool IsVolatile { get; init; }
+
 }
 
 /// <summary>

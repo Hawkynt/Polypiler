@@ -287,7 +287,7 @@ public sealed class O0006Inlining : IIrPass {
 
     /// <summary>The first call of a statement that is inlined, or <see langword="null"/>.</summary>
     private IrCall? Site(IrStmt statement) {
-      if (statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence or IrBlock or IrTry or IrUsing)
+      if (statement is IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence or IrBlock or IrTry or IrUsing or IrMonitor)
         return null;
 
       foreach (var expression in IrTree.Expressions(statement)) {

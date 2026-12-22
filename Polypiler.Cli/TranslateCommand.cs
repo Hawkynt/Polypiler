@@ -366,6 +366,13 @@ public sealed partial class TranslateCommand : ICliCommand {
     if (UnusedBinding(module, options) is { } unused)
       return Refuse(context, unused);
 
+    // A target without threads writes a monitor as its body, and a volatile field as a plain one (#2362).
+    if (!backend.KeepsMonitors && IrThreads.Monitors(module) + IrThreads.VolatileMarks(module) > 0) {
+      context.Note($"{file}: note {SingleThreaded}: {SingleThreadedDescription}");
+      caveats = [.. caveats, new ManifestMessage(SingleThreaded, SingleThreadedDescription)];
+      module = IrThreads.Unlocked(module);
+    }
+
     if (!Checked(() => Optimized(file, module, options, context, backend), context, out var optimizedResult))
       return InternalError;
 
@@ -1142,7 +1149,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -1537,6 +1544,12 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="Tests">The functions that are the source's tests, by IR name.</param>
   internal sealed record CrateLayout(string? Package, IReadOnlyDictionary<string, string> Modules, IReadOnlyList<string> Tests);
 
+  /// <summary>The caveat of a module with a monitor or a volatile field translated for a target that writes neither (#2362).</summary>
+  internal const string SingleThreaded = "single-threaded";
+
+  /// <summary>What <see cref="SingleThreaded"/> means for the translation.</summary>
+  internal const string SingleThreadedDescription = "the target runs the code on one thread: a monitor (@Synchronized, lock) is written as its body without the lock, and a volatile field or global as a plain one";
+
   private sealed record Backend(
     string Name,
     string Runtime,
@@ -1556,6 +1569,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes an optional of several missing values (#2029): JavaScript natively, C#, Python, Rust and C++ as a struct.</summary>
     public bool WritesMissingSets { get; init; }
+
+    /// <summary>Whether the backend writes a monitor and the volatile mark of a field (#2362): C# as <c>lock</c> and <c>volatile</c>; every other target runs the code on one thread.</summary>
+    public bool KeepsMonitors { get; init; }
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }

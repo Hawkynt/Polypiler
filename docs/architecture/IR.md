@@ -726,6 +726,23 @@ never from a declared list. The tree IR has no opcode table, so the mapping live
 
 The body of a lambda is walked like the body of its function.
 
+## Monitors and volatile fields
+
+`IrMonitor(Target, Body)` (`Polypiler.Core.IR/Threads`, #2362) is Kotlin's `@Synchronized`, C#'s `lock` and Java's
+`synchronized`: it evaluates the target, an object, enters its monitor, runs the body and leaves the monitor on every way
+out of the body, an exception included. A monitor is re-entrant. `IrField.IsVolatile` and `IrGlobal.IsVolatile` mark a
+field or global whose every load acquires and every store releases (Kotlin's `@Volatile`).
+
+The IR runs on one thread. The verifier requires an object as the target and checks the body as any block; the
+interpreter traps on a `null` target (`NullReference`, as C# and the JVM throw) and otherwise runs the body; it ignores
+the volatile mark. The effect summaries treat a monitor as the worst statement, so nothing moves across it. The binary
+module format writes the monitor under its own tag, a volatile field as a bit beside its visibility and a volatile global
+as a byte before its type; a plain field or global keeps the bytes it always had.
+
+A backend states whether it writes threads. C# does (`lock`, `volatile`, `Volatile.Read`/`Write`); for every other target
+`translate` rewrites each monitor as the evaluation of its target followed by its body (`IrThreads.Unlocked`), leaves the
+volatile marks unread and writes the note `single-threaded`, which the manifest of the translation lists as a caveat.
+
 ## Pass contract and invariants
 
 Every transformation needs:

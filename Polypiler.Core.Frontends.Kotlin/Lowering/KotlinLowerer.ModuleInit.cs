@@ -42,11 +42,11 @@ internal sealed partial class KotlinLowerer {
         || created.Type.Element is not { IsNumeric: true })
         throw Refuse(KotlinFrontend.Function, property, $"the initializer of the property '{property.Name}' makes an array whose length is no constant, which the module's initializer cannot copy into its global");
 
-      global = new IrGlobal(name, type, created);
+      global = new IrGlobal(name, type, created) { IsVolatile = IsVolatile(property.Annotations) };
       statements.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void,
         [value, new IrConst(IrType.I32, 0), new IrGlobalRef(global), new IrConst(IrType.I32, 0), new IrArrayLength(value)])));
     } else {
-      global = new IrGlobal(name, type, type.IsString ? new IrStrConst("") : null);
+      global = new IrGlobal(name, type, type.IsString ? new IrStrConst("") : null) { IsVolatile = IsVolatile(property.Annotations) };
       statements.Add(new IrGlobalAssign(global, value));
     }
 
