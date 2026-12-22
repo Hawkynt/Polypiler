@@ -51,6 +51,41 @@ public static partial class JavaScriptFrontend {
   }
 
   /// <summary>
+  /// The calls of the copies of a function that writes its array parameter, grouped again by the kinds they pass once the copies
+  /// are made (#2647): the first pass sees the arrays its one function joined, a list of bytes as one of words, and the copies tell
+  /// them apart further. Empty where every copy's calls pass one kind and every kind goes to one copy.
+  /// </summary>
+  private static Dictionary<Node, (IFunction Function, int Copy)> Regrouped(TypeInference inference, List<FunctionModel> models, Dictionary<Node, (IFunction Function, int Copy)> copies) {
+    var regrouped = new Dictionary<Node, (IFunction Function, int Copy)>(copies);
+    var changed = false;
+    foreach (var function in copies.Values.Select(entry => entry.Function).Distinct()) {
+      var copied = models.Where(model => model.Candidate.Function == function).ToList();
+      if (!copied.Exists(model => model.Parameters.Exists(parameter => inference.IsCopiedPerArray(model, parameter))))
+        continue;
+
+      var calls = models
+        .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && copied.Exists(model => model.Candidate == flow.Callee) && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
+        .DistinctBy(entry => entry.Call)
+        .Select(entry => {
+          inference.Enter(entry.Caller);
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => Kind(inference.Of(argument), true))));
+        })
+        .ToList();
+      if (calls.GroupBy(call => copies[call.Call.Callee].Copy).All(copy => copy.Select(call => call.Kinds).Distinct().Count() == 1)
+          && calls.GroupBy(call => call.Kinds).All(kind => kind.Select(call => copies[call.Call.Callee].Copy).Distinct().Count() == 1))
+        continue;
+
+      var kinds = calls.Select(call => call.Kinds).Distinct().ToList();
+      foreach (var (call, kind) in calls)
+        regrouped[call.Callee] = (function, kinds.IndexOf(kind) + 1);
+
+      changed = true;
+    }
+
+    return changed ? regrouped : [];
+  }
+
+  /// <summary>
   /// The kind of a value a call passes, as the copies tell them apart: what it is when it is present; with <paramref name="fine"/>,
   /// an array or a list by the IR type of its elements as well (#2611).
   /// </summary>

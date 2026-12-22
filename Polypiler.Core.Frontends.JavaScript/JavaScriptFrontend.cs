@@ -279,9 +279,16 @@ public static partial class JavaScriptFrontend {
       exports = null;
 
     // A function the file does not export that its calls pass values of two kinds is imported once more with a copy per kind.
-    var result = Imported(path, source, program, comments, exports, entryLine, contracts, [], out var copies);
-    return copies.Count == 0 ? result : Imported(path, source, program, comments, exports, entryLine, contracts, copies, out _);
+    // Each import with copies may group their calls again, a few times at most (#2647).
+    var result = Imported(path, source, program, comments, exports, entryLine, contracts, [], true, out var copies);
+    for (var round = 1; copies.Count > 0; ++round)
+      result = Imported(path, source, program, comments, exports, entryLine, contracts, copies, round < CopyRounds, out copies);
+
+    return result;
   }
+
+  /// <summary>How many imports with copies may group their calls again (#2647); the last one takes the copies it is given.</summary>
+  private const int CopyRounds = 3;
 
   /// <summary>
   /// Imports a parsed file, with a copy of a function for every call <paramref name="copies"/> names;
@@ -290,7 +297,7 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
+      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
     wanted = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
@@ -335,6 +342,12 @@ public static partial class JavaScriptFrontend {
     classes = [.. classes.Where(type => type.Path is null || models.Exists(model => model.Candidate == type.Constructor))];
     if (copies.Count == 0 && Wanted(inference, models) is { Count: > 0 } split) {
       wanted = split;
+      return Refused([]);
+    }
+
+    // The copies may tell apart arrays the first pass saw joined: their calls are grouped again, and the file imported again (#2647).
+    if (regroup && copies.Count > 0 && Regrouped(inference, models, copies) is { Count: > 0 } regrouped) {
+      wanted = regrouped;
       return Refused([]);
     }
 
