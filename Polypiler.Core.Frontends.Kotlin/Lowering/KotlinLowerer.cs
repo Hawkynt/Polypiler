@@ -108,6 +108,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
     parsed = this.Innered(Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]));
+    this.FindUnorderedHashes(parsed);
     var kotlin = parsed.Count == 1 ? parsed[0]
       : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
