@@ -628,7 +628,7 @@ internal sealed partial class KotlinLowerer {
         var value = this.Once(receiver, "value");
         var low = this.Once(Argument(type), "low");
         var high = this.Once(this.Coerce(this.Expression(arguments[1], type), type, arguments[1]), "high");
-        return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low));
+        return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low), call);
       }
       case "floorDiv" or "mod" when arguments.Count == 1 && type.IsSigned:
         return this.Floored(name == "floorDiv", receiver, this.Value(this.Expression(arguments[0], null)), call);
@@ -670,7 +670,7 @@ internal sealed partial class KotlinLowerer {
         var low = this.Once(Argument(0), "low");
         var high = this.Once(Argument(1), "high");
         return this.EmptyRangeCheck(low, high, new IrConditional(new IrBinary(IrBinaryOp.Less, value, low), low,
-          new IrConditional(new IrBinary(IrBinaryOp.Greater, value, high), high, value)));
+          new IrConditional(new IrBinary(IrBinaryOp.Greater, value, high), high, value)), call);
       }
       case "coerceAtLeast" or "coerceAtMost" when arguments.Count == 1: {
         var value = this.Once(receiver, "value");
@@ -684,14 +684,21 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The coercion of a value into bounds as Kotlin's <c>coerceIn</c> has it: a lower bound above the upper one throws
-  /// an <c>IllegalArgumentException</c>; bounds that are constants in order need no test.
+  /// an <c>IllegalArgumentException</c> whose message names both bounds as the library writes them (#2721); bounds
+  /// that are constants in order need no test. The text of a floating-point bound is Java's, which the subset does
+  /// not write, so the message of a <c>Float</c> or <c>Double</c> stops before the bounds.
   /// </summary>
-  private IrExpr EmptyRangeCheck(IrExpr low, IrExpr high, IrExpr coerced) {
+  private IrExpr EmptyRangeCheck(IrExpr low, IrExpr high, IrExpr coerced, KNode at) {
     if (low is IrConst { Type.IsFloat: false } first && high is IrConst second && IrOperators.Number(first.Type, first.Value) <= IrOperators.Number(second.Type, second.Value))
       return coerced;
 
-    return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
-      new IrThrowExpression(coerced.Type, this.NewException(IrExceptionClass.ArgumentException, "Cannot coerce value to an empty range.")), coerced);
+    const string Empty = "Cannot coerce value to an empty range";
+    var message = low.Type.IsFloat ? new IrStrConst(Empty + ".")
+      : Concat(Concat(Concat(Concat(new IrStrConst(Empty + ": maximum "), this.Text(high, at)), new IrStrConst(" is less than minimum ")), this.Text(low, at)), new IrStrConst("."));
+    // The IR compares integers of 32 bits and more; a Byte or a Short is compared widened.
+    var narrow = !low.Type.IsFloat && low.Type.Bits < 32;
+    return new IrConditional(new IrBinary(IrBinaryOp.Greater, narrow ? Widen(low, IrType.I32) : low, narrow ? Widen(high, IrType.I32) : high),
+      new IrThrowExpression(coerced.Type, this.NewException(IrExceptionClass.ArgumentException, message)), coerced);
   }
 
   /// <summary>The functions of a string the subset has.</summary>
