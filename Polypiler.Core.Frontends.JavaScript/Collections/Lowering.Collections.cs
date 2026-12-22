@@ -53,6 +53,10 @@ internal sealed partial class Lowering {
     var element = list.Element!;
     switch (method) {
       case "pop" when call.Arguments.Count == 0:
+        // A list of arrays, lists or strings gives null for undefined, which the element's type holds (#2633); one whose elements
+        // may be null would give null for both, which a test against null tells apart.
+        if (IrCollections.Absent(element) is null && element.IsNullable && types.Of(member.Object).Element is { MayBeNull: false })
+          return this.Popped(list, this.Expression(member.Object));
         if (IrCollections.Absent(element) is null)
           throw this.Unsupported(call, $"the value of pop of a list of {JsType.Spell(element)}");
 

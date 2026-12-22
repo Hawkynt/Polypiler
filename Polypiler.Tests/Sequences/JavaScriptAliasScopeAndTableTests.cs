@@ -167,7 +167,7 @@ public sealed class JavaScriptAliasScopeAndTableTests {
     Assert.That(Import(Tables).Constants.Select(constant => constant.Name), Has.Member("T"));
   }
 
-  /// <summary>Boundary: a concatenation with anything but text is no constant, and a function reading it no initializer.</summary>
+  /// <summary>Boundary: a concatenation with anything but text is no constant; a function reading it gives the value of a variable declared after it when the module loads (#2652), 3 in node.</summary>
   [Test]
   public void AConcatenationWithANumber_IsNoConstant() {
     const string source = """
@@ -176,7 +176,8 @@ public sealed class JavaScriptAliasScopeAndTableTests {
       const N = first();
       export function n() { return N; }
       """;
-    Assert.That(Refusal(source), Does.Contain("an initializer that calls first, which reads or writes a variable of the module"));
+    Assert.That(Import(source).Constants.Select(constant => constant.Name), Has.No.Member("T"));
+    Check(source, "n", null, 3);
   }
 
 }

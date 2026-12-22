@@ -270,16 +270,25 @@ public static partial class JavaScriptFrontend {
 
   private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
     var comments = new List<Comment>();
-    if (Parse(source, comments, out var failure) is not { } program)
+    if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
+
+    var program = ArrayCalls.Rewrite(parsed);
 
     if (exports is { Count: 0 })
       exports = null;
 
     // A function the file does not export that its calls pass values of two kinds is imported once more with a copy per kind.
-    var result = Imported(path, source, program, comments, exports, entryLine, contracts, [], out var copies);
-    return copies.Count == 0 ? result : Imported(path, source, program, comments, exports, entryLine, contracts, copies, out _);
+    // Each import with copies may group their calls again, a few times at most (#2647).
+    var result = Imported(path, source, program, comments, exports, entryLine, contracts, [], true, out var copies);
+    for (var round = 1; copies.Count > 0; ++round)
+      result = Imported(path, source, program, comments, exports, entryLine, contracts, copies, round < CopyRounds, out copies);
+
+    return result;
   }
+
+  /// <summary>How many imports with copies may group their calls again (#2647); the last one takes the copies it is given.</summary>
+  private const int CopyRounds = 3;
 
   /// <summary>
   /// Imports a parsed file, with a copy of a function for every call <paramref name="copies"/> names;
@@ -288,7 +297,7 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
+      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
     wanted = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
@@ -336,6 +345,12 @@ public static partial class JavaScriptFrontend {
       return Refused([]);
     }
 
+    // The copies may tell apart arrays the first pass saw joined: their calls are grouped again, and the file imported again (#2647).
+    if (regroup && copies.Count > 0 && Regrouped(inference, models, copies) is { Count: > 0 } regrouped) {
+      wanted = regrouped;
+      return Refused([]);
+    }
+
     // A struct is named after the first variable, in source order, that holds a value of it, and
     // only where none does after the first array of it.
     var variables = models.SelectMany(model => model.Parameters.Concat(model.Locals)).OrderBy(variable => variable.Declaration.Start).ToList();
@@ -379,7 +394,18 @@ public static partial class JavaScriptFrontend {
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
+    // The module's initializer assigns the variables whose initializers are not static, in source order (#2641).
+    IrFunction? assigning = null;
+    if (lowering.Deferred.Count > 0) {
+      assigning = ModuleState.Assigning(initializer is null ? null : functions[initializer], lowering, candidates.Select(candidate => candidate.Name).Concat(globals.Select(global => global.Name)));
+      if (initializer is not null)
+        functions[initializer] = assigning;
+    }
+
     var lowered = candidates.Where(functions.ContainsKey).Select(candidate => functions[candidate]).ToList();
+    if (initializer is null && assigning is not null)
+      lowered.Add(assigning);
+
     // The functions that run the array callbacks (#1329).
     lowered.AddRange(lowering.Callbacks);
     // The case mapping of toLowerCase and toUpperCase and the tables it reads (#2470).
@@ -400,7 +426,7 @@ public static partial class JavaScriptFrontend {
       [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
-      Initializer = initializer?.Name,
+      Initializer = assigning?.Name ?? initializer?.Name,
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 

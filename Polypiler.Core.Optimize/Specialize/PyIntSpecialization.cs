@@ -51,9 +51,11 @@ public static class PyIntSpecialization {
     // A result that every return of its function proves bounded is returned in a fixed width, and
     // every call widens it back where it is used: the value is the same, only its type is narrower.
     // A function reached otherwise than by a direct call - a method through its class, a function
-    // value - keeps its result: no call of it is there to widen the narrower one back.
+    // value - keeps its result: no call of it is there to widen the narrower one back. So does one the
+    // initializer of a global calls, which the pass does not rewrite (#2629).
     var indirect = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function))
       .Concat(module.Functions.SelectMany(function => IrPassSupport.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function))
+      .Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrCall>().Select(call => call.Function))
       .ToHashSet(StringComparer.Ordinal);
     var results = new Dictionary<string, IrType>(StringComparer.Ordinal);
     foreach (var function in module.Functions.Where(function => function.ReturnType.IsBigInt && !indirect.Contains(function.Name)
@@ -418,8 +420,9 @@ public static class PyIntSpecialization {
           return new IrConst(type, IrBigInts.Wrap(type, constant.Value));
         case IrLocalRef reference when this._narrowed.TryGetValue(reference.Local, out var narrowed):
           return Converted(type, new IrLocalRef(narrowed));
+        // A call whose narrowed result is widened back: its arguments may name narrowed locals too (#2640).
         case IrConvert { Operand.Type.IsInteger: true } conversion when conversion.Type.IsBigInt:
-          return Converted(type, conversion.Operand);
+          return Converted(type, this.Rewrite(conversion.Operand));
         case IrBinary { Op: IrBinaryOp.And } mask when Mask(mask.Right) is { } bits:
           return Converted(type, this.Masked(mask.Left, bits));
         case IrBinary { Op: IrBinaryOp.And } mask when Mask(mask.Left) is { } bits:
@@ -487,7 +490,7 @@ public static class PyIntSpecialization {
         case IrLocalRef reference when this._narrowed.TryGetValue(reference.Local, out var narrowed):
           return Converted(type, new IrLocalRef(narrowed));
         case IrConvert { Operand.Type.IsInteger: true } conversion when conversion.Type.IsBigInt:
-          return Converted(type, conversion.Operand);
+          return Converted(type, this.Rewrite(conversion.Operand));
         case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary:
           return new IrBinary(binary.Op, this.Low(binary.Left, type), this.Low(binary.Right, type));
         case IrUnary { Op: IrUnaryOp.Negate } negation:

@@ -98,6 +98,12 @@ internal sealed partial class Lowering {
         var assigning = new List<IrStmt>();
         this.Assignment(assignment, assigning);
         return new IrBlockValue(new IrBlock(assigning), this.Expression(target));
+      case AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression } stored:
+        // A store of an element or a field inside an expression yields its right-hand side, evaluated once after the
+        // reference it stores into (ECMA-262 §13.15.2, #2681).
+        var storing = new List<IrStmt>();
+        var held = this.Chain(stored, storing);
+        return new IrBlockValue(new IrBlock(storing), held);
       case SequenceExpression sequence:
         // The comma: every expression but the last for what it does, the last as the value (#1994).
         var effects = new List<IrStmt>();
@@ -122,13 +128,41 @@ internal sealed partial class Lowering {
       ? new IrConst(type, value > long.MaxValue ? (long)(ulong)value : (long)value)
       : new IrBigConst(value);
 
+  /// <summary>The names of the function that stand as the object of a member, by function (#2659).</summary>
+  private readonly Dictionary<FunctionModel, HashSet<Node>> _dereferenced = [];
+
+  /// <summary>Whether a name stands as the object of a member, <c>x.k</c> or <c>x[i]</c> but not <c>x?.k</c>, in the function being lowered (#2659).</summary>
+  private bool Dereferenced(Identifier identifier) {
+    if (!this._dereferenced.TryGetValue(this._model, out var objects)) {
+      objects = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+      void Collect(Node node) {
+        if (node is MemberExpression { Object: Identifier held, Optional: false })
+          objects.Add(held);
+        foreach (var child in node.ChildNodes)
+          Collect(child);
+      }
+
+      Collect((Node)this._model.Candidate.Function);
+      this._dereferenced[this._model] = objects;
+    }
+
+    return objects.Contains(identifier);
+  }
+
   private IrExpr Name(Identifier identifier) {
     switch (this._model.Bindings.GetValueOrDefault(identifier)) {
       case Variable variable when this._views.ContainsKey(variable):
         throw this.Unsupported(identifier, $"the DataView '{identifier.Name}' used other than by its methods get… and set…");
       case Variable variable:
-        if (variable.IsUninitialized && !this._assigned.Contains(variable))
-          throw this.Refuse(identifier, JavaScriptFrontend.ReadBeforeAssignmentDescriptor, $"'{identifier.Name}' may be read before it is assigned");
+        // An array or an object read only for a member of it - x.length, x[i], x.m() - throws a TypeError in JavaScript while x
+        // is still undefined, as the IR's null it then starts as traps where it is read (#2659); any other read of it is refused.
+        if (variable.IsUninitialized && !this._assigned.Contains(variable)) {
+          if (!this._unassigned.TryGetValue(variable, out var declared) || !this.Dereferenced(identifier))
+            throw this.Refuse(identifier, JavaScriptFrontend.ReadBeforeAssignmentDescriptor, $"'{identifier.Name}' may be read before it is assigned");
+
+          // The declaration, still in the block being built, starts the local as null.
+          declared.Into[declared.At] = new IrDeclare(variable.Local!, new IrNull(variable.Local!.Type));
+        }
 
         // A variable of the module whose initializer is refused has no global to read (#2413): the read is refused with it.
         if (variable.IsGlobal && variable.Global is null)
@@ -175,7 +209,11 @@ internal sealed partial class Lowering {
     }
 
     if (step.Argument is not Identifier target)
-      return step.Prefix ? throw this.Unsupported(step, "a prefix ++ or -- on an array element inside an expression") : Read(this.StepElement(step));
+      // A prefix step yields the old value plus or minus one as a Number, which a typed array then wraps as it stores (#2679).
+      return step.Prefix && types.Of(step.Argument).Kind == JsKind.BigInt ? throw this.Unsupported(step, "a prefix ++ or -- on an element of BigInts inside an expression")
+        : step.Prefix
+        ? new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, Convert(Read(this.StepElement(step)), IrType.F64), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1.0)))
+        : Read(this.StepElement(step));
 
     var read = this.Expression(target);
     if (read.Type == IrType.Variant)
@@ -183,6 +221,15 @@ internal sealed partial class Lowering {
 
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {target.Name}");
+
+    // A variable undefined or null may reach yields the number ToNumber makes of it, before or after the step (#2645).
+    if (read.Type.IsOptional) {
+      var number = new IrLocal($"$t{this._locals.Count}", IrType.F64);
+      this._locals.Add(number);
+      var after = this.OptionalStep(step, new IrLocalRef(number), read.Type);
+      IrExpr yielded = step.Prefix ? new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, new IrLocalRef(number), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1))) : new IrLocalRef(number);
+      return new IrBlockValue(new IrBlock([new IrDeclare(number, this.Present(new Typed(read, types.Of(target)), step).Expr), Write(variable, after)]), yielded);
+    }
 
     if (!read.Type.IsBigInt && !read.Type.IsInteger)
       return new IrStep(read, step.Operator == Operator.Increment, !step.Prefix, false);
@@ -968,10 +1015,13 @@ internal sealed partial class Lowering {
 
     // Of a typed array or a view ArrayBuffer.isView is what Array.isArray is of an Array (#2373).
     var tested = value.Type is { Kind: JsKind.Array } array && array.IsPlain != view;
-    if (tested && value.Expr.Type.IsNullable && !(value.Expr.Type.IsList && !value.Type.IsAbsent))
+    // One whose type has no absent value is an Array where it is read, an array of fixed length as well as a list (#2650);
+    // an array of fixed length that an effect makes is read for the effect, and tested for null.
+    var effect = IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection);
+    if (tested && value.Expr.Type.IsNullable && (value.Type.IsAbsent || effect && !value.Expr.Type.IsList))
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
 
-    if (IrTree.Nodes(value.Expr).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrCollection))
+    if (effect)
       throw this.Unsupported(node, $"{name} of an operand with an effect");
 
     // A field of a class of a required file that no array reaches holds null alone, which no Array is (#2379).
@@ -1041,14 +1091,17 @@ internal sealed partial class Lowering {
   private IrExpr Argument(Node argument, Variable parameter) {
     var type = parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
     if (parameter.IsCoercedOnly && type.IsWord && types.Of(argument) is { IsWord: true, Enum: null } given && !given.Within(type))
-      return new IrConvert(type, this.Expression(argument), IrConversion.Wrap);
+      // A value that may be null is ToInt32's 0 there, as the type says once a test has ruled null out (#2642).
+      return new IrConvert(type, this.Present(this.Evaluate(argument), argument).Expr, IrConversion.Wrap);
 
     // A double such a parameter takes is the integer ToInt32 or ToUint32 makes of it, which is all the function sees of it:
     // a fraction is cut and a whole number outside the parameter's range wrapped, as JavaScript does (#2384).
     // One the function tests takes no fraction cut: 0.5 is true where 0 is not.
-    if (parameter is { IsCoercedOnly: true, IsTested: false } && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, IsAbsent: false, Float: not 0 } number
-        && (!number.IsWhole || !number.Within(type)))
-      return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type, [this.Float(argument)]);
+    // One that may be null or undefined is the number ToNumber makes of it first, 0 and NaN, which both coerce to 0 (#2658).
+    if (parameter is { IsCoercedOnly: true, IsTested: false } && (type == IrType.I32 || type == IrType.U32) && types.Of(argument) is { Kind: JsKind.Number, Float: not 0 } number
+        && (number.IsAbsent || !number.IsWhole || !number.Within(type)))
+      return new IrIntrinsic(type == IrType.I32 ? IrIntrinsicOp.ToInt32 : IrIntrinsicOp.ToUint32, type,
+        [number.IsAbsent ? Convert(this.Present(this.Evaluate(argument), argument).Expr, IrType.F64) : this.Float(argument)]);
 
     // A typed array passed where a list the function only reads is expected is the list of its elements, copied (#2431);
     // so is an Array of its own another call makes a list, and a list passed where an array is is the array of its elements:

@@ -65,9 +65,14 @@ public sealed class JavaScriptChainedAssignmentTests {
   public void PlacesBeforeTheValue_AreEvaluatedFirst(string source, int n, double expected)
     => Check(source, n, expected);
 
-  /// <summary>Error paths: a chain with a compound operator, and a chain as a value, stay refused by name.</summary>
-  [TestCase("export function f(n) { const a = [1]; const b = [0]; a[0] += b[0] = n; return a[0]; }")]
-  [TestCase("export function f(n) { const a = [0]; const b = [0]; return a[0] = b[0] = n; }")]
+  /// <summary>A chain with a compound operator and a chain as a value: a store inside an expression yields its right-hand side (#2681).</summary>
+  [TestCase("export function f(n) { const a = [1]; const b = [0]; a[0] += b[0] = n; return a[0] * 10 + b[0]; }", 4, 54.0)]
+  [TestCase("export function f(n) { const a = [0]; const b = [0]; return (a[0] = b[0] = n) * 100 + a[0] * 10 + b[0]; }", 4, 444.0)]
+  public void ChainOutsideAStatementOfPlainAssignments_YieldsItsValue(string source, int n, double expected)
+    => Check(source, n, expected);
+
+  /// <summary>Error path: a compound assignment into an element as a value stays refused by name.</summary>
+  [TestCase("export function f(n) { const a = [1]; return a[0] += n; }")]
   public void ChainOutsideAStatementOfPlainAssignments_IsRefused(string source) {
     var imported = JavaScriptFrontend.Import("refused.mjs", source);
     Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'an assignment inside an expression' is not supported yet"));

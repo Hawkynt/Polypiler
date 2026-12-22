@@ -71,6 +71,7 @@ internal sealed partial class Lowering(TypeInference types) {
   public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics) {
     this._model = model;
     this._locals.Clear();
+    this._unassigned.Clear();
     this.ResetJumps();
     this._assigned = [];
     this._receiver = null;
@@ -317,13 +318,14 @@ internal sealed partial class Lowering(TypeInference types) {
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
     var then = this.Within(whenTrue, conditional.Consequent, () => this.Body(conditional.Consequent));
-    var afterThen = Leaves(conditional.Consequent) ? null : this._assigned;
+    // A branch that never reaches its end - it jumps, returns or throws on every path - assigns nothing behind the if (#2621).
+    var afterThen = Ends(conditional.Consequent) ? null : this._assigned;
     this._assigned = before;
     IrBlock? otherwise = null;
     var afterElse = before;
     if (conditional.Alternate is not null) {
       otherwise = this.Within(whenFalse, conditional.Alternate, () => this.Body(conditional.Alternate));
-      afterElse = Leaves(conditional.Alternate) ? null : this._assigned;
+      afterElse = Ends(conditional.Alternate) ? null : this._assigned;
     }
 
     this._assigned = afterThen is null ? afterElse ?? before
@@ -386,6 +388,9 @@ internal sealed partial class Lowering(TypeInference types) {
     IfStatement { Alternate: not null } choice => Leaves(choice.Consequent) && Leaves(choice.Alternate),
     _ => false
   };
+
+  /// <summary>Whether a branch never runs to its end: it leaves by a jump, or every path returns or throws.</summary>
+  private static bool Ends(Statement branch) => Leaves(branch) || !Completes.MayComplete([branch]);
 
   /// <summary>Whether a node or anything inside it, other than a function, matches.</summary>
   internal static bool Contains(Node node, Func<Node, bool> matches)
@@ -546,8 +551,8 @@ internal sealed partial class Lowering(TypeInference types) {
       isDefault = false;
 
       // What stands behind the switch runs after every section that neither leaves the function or
-      // the loop nor is left early by a break inside it.
-      if (statements.Count == 0 || statements[^1] is not (ReturnStatement or ContinueStatement)) {
+      // the loop - by return, continue or throw (#2659) - nor is left early by a break inside it.
+      if (statements.Count == 0 || statements[^1] is not (ReturnStatement or ContinueStatement or ThrowStatement)) {
         var ended = statements.Exists(statement => Contains(statement, node => node is BreakStatement)) ? before : this._assigned;
         after = after is null ? ended : after.Intersect(ended).ToHashSet();
       }
@@ -624,8 +629,14 @@ internal sealed partial class Lowering(TypeInference types) {
     var value = init is null ? null : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
+    if (value is null && (local.Type.IsArray || local.Type.IsObject))
+      this._unassigned[variable] = (into, into.Count);
+
     into.Add(new IrDeclare(local, value));
   }
+
+  /// <summary>The declarations without a value of the arrays and objects of the function, where they stand in their block (#2659).</summary>
+  private readonly Dictionary<Variable, (List<IrStmt> Into, int At)> _unassigned = [];
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {
@@ -676,7 +687,7 @@ internal sealed partial class Lowering(TypeInference types) {
   /// first, each of the value itself - not of what the place before it stored. An object or a key that the
   /// value cannot change is read where the store reads it; any other is held from its place in that order.
   /// </summary>
-  private void Chain(AssignmentExpression chain, List<IrStmt> into) {
+  private IrExpr Chain(AssignmentExpression chain, List<IrStmt> into) {
     var links = new List<AssignmentExpression> { chain };
     while (links[^1].Right is AssignmentExpression { Operator: Operator.Assignment } inner)
       links.Add(inner);
@@ -706,6 +717,8 @@ internal sealed partial class Lowering(TypeInference types) {
 
         Hold(links[at], held);
       }
+
+      return held;
     } finally {
       foreach (var part in substituted)
         this._substitutes.Remove(part);
@@ -853,6 +866,12 @@ internal sealed partial class Lowering(TypeInference types) {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
+    // A variable undefined or null may reach is stepped as the number ToNumber makes of it, which it then holds (#2645).
+    if (read.Type.IsOptional) {
+      into.Add(Write(variable, this.OptionalStep(step, this.Present(new Typed(read, types.Of(target)), step).Expr, read.Type)));
+      return;
+    }
+
     // The counter of a for loop steps inside its 32 bits, which the test proves (#2398).
     if (read.Type == IrType.I32 && types.Counts(this._model, step)) {
       into.Add(Write(variable, new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, read, new IrConst(IrType.I32, 1))));
@@ -871,6 +890,12 @@ internal sealed partial class Lowering(TypeInference types) {
     into.Add(Write(variable, read.Type == IrType.Variant
       ? new IrVariantOf(IrVariantTag.F64, new IrBinary(op, this.Unboxed(read, IrType.F64, step), one))
       : new IrBinary(op, read, one)));
+  }
+
+  /// <summary>The value <c>++</c> or <c>--</c> leaves in a variable of an optional type: the number before, stepped in doubles, in the variable's type (#2645).</summary>
+  private IrExpr OptionalStep(UpdateExpression step, IrExpr number, IrType type) {
+    var sum = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, number, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)));
+    return this.To(new Typed(sum, JsType.F64), type, step);
   }
 
   /// <summary>

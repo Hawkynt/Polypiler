@@ -293,7 +293,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("/** @param {symbol} a */ function f(a) { }")]
   [TestCase("/** @param {Int32} a */ function f(a) { }")]
   [TestCase("/** @param {{x: int32}} a */ function f(a) { }")]
-  [TestCase("/** @param {boolean[]} a */ function f(a) { }")]
+  [TestCase("/** @param {symbol[]} a */ function f(a) { }")]
   [TestCase("/** @param {Uint8ClampedArray} a */ function f(a) { }")]
   public void ParameterWithAnUnsupportedType_IsRefused(string source) {
     var refusal = Refusal(source);
@@ -513,7 +513,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return this;", "this")]
   [TestCase("const p = { ...d }; return 1;", "a spread in an object literal (...)")]
   [TestCase("({ x: 1 }); return 1;", "an object literal")]
-  [TestCase("const q = [1]; return (q[0] = 2);", "an assignment inside an expression")]
+  [TestCase("const q = [1]; return (q[0] += 2);", "an assignment inside an expression")]
   [TestCase("return a?.x;", "?. on number")]
   [TestCase("const g = function () { return arguments.length; }; return g(a, a);", "arguments")]
   [TestCase("const g = function () { return this; }; return g();", "this")]
@@ -544,7 +544,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return f(a);", "a call of f with 1 arguments for 5 parameters")]
   [TestCase("return g(a);", "a call of g")]
   [TestCase("return a(1);", "a call of a")]
-  [TestCase("return d.reverse();", "a call of d.reverse")]
   [TestCase("d.push(1); return a;", "a call of d.push")]
   [TestCase("return d.pop();", "a call of d.pop")]
   [TestCase("return Math.imul(a);", "Math.imul with 1 arguments")]
@@ -606,7 +605,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("d[0] = 1n; return a;", "bigint as a number")]
   [TestCase("zz++; return a;", "zz")]
   [TestCase("a.x++; return a;", "a.x++")]
-  [TestCase("return ++d[0];", "a prefix ++ or -- on an array element inside an expression")]
   [TestCase("return a.x++;", "a.x++")]
   [TestCase("a; return a;", "a as a statement")]
   [TestCase("a + 1; return a;", "a + 1 as a statement")]

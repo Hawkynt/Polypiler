@@ -295,8 +295,8 @@ internal sealed record JsType {
     IrTypeKind.F32 => F32,
     IrTypeKind.F64 => F64,
     IrTypeKind.String => String,
-    // An array of strings is a JavaScript Array: no typed array holds a string.
-    IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString),
+    // An array of strings or of truth values is a JavaScript Array: no typed array holds either (#2655).
+    IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString || type.Element == IrType.Bool),
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan => ViewOf(Of(type.Element!)),
     IrTypeKind.Sequence => SequenceOf(Of(type.Element!)),
     IrTypeKind.BigInt => UnboundedBigInt,
@@ -308,6 +308,9 @@ internal sealed record JsType {
     => value == Math.Floor(value) && value >= int.MinValue && value <= uint.MaxValue && !(value == 0 && double.IsNegative(value))
       ? new(JsKind.Number) { Low = (Int128)value, High = (Int128)value, IsLiteral = true }
       : F64;
+
+  /// <summary>A <c>BigInt</c> between two bounds a 64-bit integer holds.</summary>
+  public static JsType BigWhole(Int128 low, Int128 high) => new(JsKind.BigInt) { Low = low, High = high };
 
   /// <summary>The type of a <c>BigInt</c> literal: bounded when 64 bits hold it.</summary>
   public static JsType BigLiteral(System.Numerics.BigInteger value)

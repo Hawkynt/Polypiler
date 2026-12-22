@@ -75,6 +75,18 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public Expression? Computed { get; init; }
 
+  /// <summary>
+  /// Whether a parameter holds wider numbers than its callers' arrays, which its entry then takes (#2428): their arrays become
+  /// those, rather than a copy of the function for each (#2611).
+  /// </summary>
+  public bool HoldsWider { get; set; }
+
+  /// <summary>
+  /// Whether an Array no element had reached was stored into a place, through which its elements are stored (#2632): it is
+  /// the array of the place, whatever the place grows to.
+  /// </summary>
+  public bool IsFilledThrough { get; set; }
+
   /// <summary>The type of every value that reaches the variable.</summary>
   public JsType Type { get; set; } = JsType.Unknown;
 
@@ -109,6 +121,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>The first expression that takes an element or the length of the variable, or <see langword="null"/>.</summary>
   public Node? UsedAsArray { get; set; }
 
+  /// <summary>
+  /// A call of a method of the variable that no Number has, <c>k.slice()</c>, or <see langword="null"/> (#2617): what the calls
+  /// pass decides a parameter such a call is made of, as no Number can be it.
+  /// </summary>
+  public Node? CalledAsObject { get; set; }
+
   /// <summary>The first expression that uses the variable as only a string can be used - a method only strings have, or the iterable of a <c>for…of</c> - or <see langword="null"/>.</summary>
   public Node? UsedAsString { get; set; }
 
@@ -141,7 +159,7 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>For the key of a loop over <c>Object.keys(o)</c>, the object <c>o</c> (#1373); <see langword="null"/> for any other variable.</summary>
   public Node? KeysOf { get; set; }
 
-  /// <summary>The first <c>Array.isArray</c> of the variable, which a function that requires an <c>Array</c> makes; <see langword="null"/> for none.</summary>
+  /// <summary>The first <c>Array.isArray</c> of the variable, which a function that requires an <c>Array</c> makes, or <c>concat</c> of it, which only an <c>Array</c> has (#2657); <see langword="null"/> for none.</summary>
   public Node? TestedAsArray { get; set; }
 
   /// <summary>Whether a call of the file has decided which array a parameter JSDoc states as <c>T[]</c> is (#1374).</summary>
@@ -278,7 +296,15 @@ internal sealed record Flow(FlowKind Kind, Node Node, Variable? Target = null, C
   /// <summary>Whether an argument is missing from the call, so that the parameter is <c>undefined</c> (#1322).</summary>
   public bool Missing { get; init; }
 
+  /// <summary>The <c>Array.isArray</c> tests the flow lies behind, each with the side it needs (#2650).</summary>
+  public IReadOnlyList<KindGuard> Guards { get; init; } = [];
+
 }
+
+/// <summary>A branch an <c>Array.isArray</c> of a variable guards (#2650).</summary>
+/// <param name="Tested">The variable tested.</param>
+/// <param name="IsArray">Whether the branch runs where the variable is an <c>Array</c>, or where it is not.</param>
+internal sealed record KindGuard(Variable Tested, bool IsArray);
 
 /// <summary>A constant of the scope that encloses the functions: a number, or a table of numbers.</summary>
 /// <param name="Name">The name.</param>
@@ -347,6 +373,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The type of every value the function returns; undefined when it returns none.</summary>
   public JsType Result { get; set; } = JsType.Unknown;
+
+  /// <summary>
+  /// Whether the function returns an Array no element had reached, which a caller stored into a place its elements are stored
+  /// through (#2632): it returns the array of the place, whatever the place grows to.
+  /// </summary>
+  public bool IsFilledThrough { get; set; }
 
   /// <summary>The <c>return</c> that decided the type of the result.</summary>
   public Node? ResultEvidence { get; set; }

@@ -84,6 +84,13 @@ internal sealed partial class Lowering {
         return new IrIntrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, [this.Expression(plus.Argument)]);
       case CallExpression call when this.IsGlobal(call, "String"):
         return call.Arguments.Count == 1 ? this.Written(call.Arguments[0], "the argument of String") : throw this.Unsupported(call, $"String with {call.Arguments.Count} arguments");
+      // Boolean() is false, Boolean(x) whether x counts as true (ECMA-262 §20.3.1.1, #2656).
+      case CallExpression call when this.IsGlobal(call, "Boolean"):
+        return call.Arguments.Count switch {
+          0 => new IrConst(IrType.Bool, 0),
+          1 => this.Condition(call.Arguments[0]),
+          _ => throw this.Unsupported(call, $"Boolean with {call.Arguments.Count} arguments")
+        };
       case CallExpression call when this.IsGlobal(call, "Number") && call.Arguments.Count == 1 && types.Of(call.Arguments[0]).Kind == JsKind.String:
         return new IrIntrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, [this.Expression(call.Arguments[0])]);
       case CallExpression { Arguments: [var big] } call when this.IsGlobal(call, "Number") && types.Of(big).Kind == JsKind.BigInt:

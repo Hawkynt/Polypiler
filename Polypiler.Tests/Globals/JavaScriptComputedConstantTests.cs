@@ -146,14 +146,14 @@ public sealed class JavaScriptComputedConstantTests {
     Assert.That(refusal.Message, Does.Contain("K, read before the module computes it"));
   }
 
-  /// <summary>Error path: a computed constant whose initializer calls a function that reads or writes the module's variables stays refused.</summary>
+  /// <summary>Error path: a computed constant whose initializer calls a function that writes a variable of the module declared after it stays refused (#2652).</summary>
   [Test]
   public void ImpureInitializer_IsRefused() {
     var refusal = Refusal("""
-      let calls = 0;
       /** @returns {number} */
       function h() { calls = calls + 1; return calls; }
       const K = h();
+      let calls = 0;
       export function f() { return K; }
       """);
     Assert.That(refusal.Message, Does.Contain("an initializer that calls h, which reads or writes a variable of the module"));
