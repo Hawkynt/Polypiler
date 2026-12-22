@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Cli;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
@@ -21,7 +23,8 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// operation <see cref="IrHostOp.Random"/>, an <c>f64</c> in [0, 1) that moves the state of its source;
 /// <c>performance.now</c> is the monotonic clock in milliseconds and <c>Date.now</c> the wall clock in
 /// whole milliseconds since 1970 (ECMA-262 21.3.2.27 and 21.4.3.1, W3C High Resolution Time). C# and
-/// JavaScript write them; a backend without the host refuses them by a diagnostic.
+/// JavaScript write them, Python as <c>random.random()</c>, <c>time.perf_counter_ns()</c> and <c>time.time_ns()</c>
+/// (#2585); a backend without the host refuses them by a diagnostic.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptRandomAndClockTests {
@@ -168,6 +171,55 @@ public sealed class JavaScriptRandomAndClockTests {
     Assert.That(GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, text);
   }
 
+  private static string Python(PythonCapabilities? capabilities = null) {
+    var module = PythonEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, PythonProfile.Default, FloatMode.Accurate, capabilities);
+    Assert.That(PythonEmitter.Check(module, PythonProfile.Default, capabilities), Is.Empty);
+    return PythonEmitter.Emit(module, PythonProfile.Default, capabilities).Single().Content;
+  }
+
+  /// <summary>#2585: Python draws with <c>random</c> and reads the clocks of <c>time</c>, each imported once, in every profile.</summary>
+  [Test]
+  public void Python_DrawsWithRandom_AndReadsTheClocksOfTime() {
+    var text = Python();
+    Assert.That(text, Does.Contain("\nimport random\n").And.Contain("\nimport time\n"));
+    Assert.That(text, Does.Contain("random.random()").And.Contain("time.perf_counter_ns()").And.Contain("time.time_ns()"));
+    Assert.That(text.Split("random.random()").Length - 1, Is.EqualTo(4), "draw, both of same, waste");
+    foreach (var name in new[] { PythonCapabilities.Random, PythonCapabilities.MonotonicClock, PythonCapabilities.WallClock })
+      Assert.That(PythonProfile.Names.Select(PythonProfile.Parse).All(profile => PythonCapabilities.Standard.Has(name, profile)), Is.True, name);
+  }
+
+  /// <summary>Error path: a table whose profile lacks one of them refuses the module by name, never by an internal error.</summary>
+  [TestCase(PythonCapabilities.Random)]
+  [TestCase(PythonCapabilities.MonotonicClock)]
+  [TestCase(PythonCapabilities.WallClock)]
+  public void Python_AProfileWithoutTheOperation_RefusesByName(string missing) {
+    var table = new PythonCapabilities(PythonCapabilities.Standard.Entries.Select(entry => entry.Name == missing ? entry with { Since = 99 } : entry));
+    var module = PythonEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, PythonProfile.Default, FloatMode.Accurate, table);
+    var problems = PythonEmitter.Check(module, PythonProfile.Default, table);
+    Assert.That(problems.Select(problem => problem.Code), Has.None.EqualTo("PLY0001"));
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("Host"));
+  }
+
+  /// <summary>The program Python runs: a thousand draws in [0, 1), two readings of the monotonic clock in order, the wall clock within a second.</summary>
+  [Test, Category("EndToEnd")]
+  public void Python_TheProgram_DrawsAndReadsAsJavaScriptDoes() {
+    var script = Python() + """
+
+
+      import time as _host
+      draws = [draw() for _ in range(1000)]
+      print(all(0.0 <= value < 1.0 for value in draws), len(set(draws)) > 1, elapsed() >= 0.0, now() >= 0.0)
+      print(abs(wall() - _host.time() * 1000.0) < 1000.0, waste(), same())
+      """;
+    var start = new ProcessStartInfo("python3", ["-I", "-c", script]) { RedirectStandardOutput = true, RedirectStandardError = true };
+    using var process = Process.Start(start)!;
+    var output = process.StandardOutput.ReadToEnd();
+    var error = process.StandardError.ReadToEnd();
+    process.WaitForExit();
+    Assert.That(process.ExitCode, Is.Zero, error + "\n" + script);
+    Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("True True True True\nTrue 1 False\n"), script);
+  }
+
   private static IrModule DrawOnly() => Imported("export function draw() { return Math.random(); }");
 
   /// <summary>Error path: a backend without the host refuses the draw by a diagnostic, never by an internal error.</summary>
@@ -175,7 +227,6 @@ public sealed class JavaScriptRandomAndClockTests {
   public void OtherBackends_RefuseTheDrawByADiagnostic() {
     var refusals = new Dictionary<string, IReadOnlyList<Diagnostic>> {
       ["rust"] = RustEmitter.Check(DrawOnly(), RustProfile.Default),
-      ["python"] = PythonEmitter.Check(DrawOnly(), PythonProfile.Default),
       ["perl"] = PerlEmitter.Check(DrawOnly()),
       ["powerbasic"] = PowerBasicEmitter.Check(DrawOnly(), PowerBasicProfile.Default)
     };

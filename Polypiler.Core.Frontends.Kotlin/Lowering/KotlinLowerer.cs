@@ -54,6 +54,22 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <summary>A function of the file, an object or a class: its name in the IR, its parameters, their defaults and its result.</summary>
   private sealed record Signature(string Name, string IrName, IReadOnlyList<IrType> Parameters, IReadOnlyList<KExpression?> Defaults, IrType Result, bool IsPublic, KFunction Declaration) {
 
+    /// <summary>The type of the result: where <see cref="Infer"/> is set, inferred from the expression body when first read.</summary>
+    public IrType Result {
+      get {
+        if (this.Infer is { } infer) {
+          field = infer(this);
+          this.Infer = null;
+        }
+
+        return field;
+      }
+      init;
+    } = Result;
+
+    /// <summary>The inference of the result of an expression body without a declared type, until it has run.</summary>
+    public Func<Signature, IrType>? Infer { get; set; }
+
     /// <summary>The file, object or class it is declared in.</summary>
     public Container Owner { get; init; } = null!;
 
@@ -77,6 +93,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     /// <summary>Whether it is private to its container.</summary>
     public bool IsPrivate { get; init; }
 
+    /// <summary>The function of the getter of a <c>val</c> computed on each read, which has neither a constant nor a global.</summary>
+    public Signature? Getter { get; init; }
+
   }
 
   private void Report(DiagnosticDescriptor descriptor, KPosition at, string message)
@@ -88,6 +107,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
+    parsed = Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]);
     var kotlin = parsed.Count == 1 ? parsed[0]
       : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
@@ -110,6 +130,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.DeclareFunctions(container);
 
     this.Implement(this._file);
+    this.DeclareSingletons(this._file);
+    this.MakeSingletons();
 
     this.FindWritten(kotlin);
     foreach (var declaration in kotlin.Declarations) {
@@ -128,7 +150,10 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
 
-    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors], this._constants) { Globals = this._globals, Types = this._types };
+    var initializer = this.ModuleInitializer();
+    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors, .. initializer is null ? [] : (IrFunction[])[initializer]], this._constants) {
+      Globals = this._globals, Types = this._types, Initializer = initializer?.Name
+    };
   }
 
   /// <summary>Runs a step of the lowering, a refusal reported where it stands.</summary>
@@ -171,31 +196,53 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     if (container.Properties.ContainsKey(property.Name))
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' is declared twice");
 
+    if (property is { Getter: { } getter, Setter: null, Mutable: false, Initializer: null } && (getter.Body is not null || getter.Expression is not null)) {
+      this.StaticGetter(property, getter, container);
+      return;
+    }
+
     var type = property.Type is { } declared ? this.TypeOf(declared) : null;
     if (property.Initializer is null)
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
 
     var isPrivate = property.Modifiers.Contains("private");
     this.BeginFunction(null);
+    // The locals of every property the module's initializer computes share its function.
+    this._localNames.UnionWith(this._initializationLocals.Select(local => local.Name));
     this._container = container;
     var value = this.Expression(property.Initializer, type);
     type ??= value.Type;
     value = this.Coerce(value, type, property.Initializer);
     var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
       : this._reserved.GetValueOrDefault(property) ?? this.TakeName(property.Name);
-    if (container.Type is null && !property.Mutable && this.ConstantOf(irName, type, value) is { } constant) {
+    var initialized = this.NeedsInitializer(value);
+    if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value) is { } constant) {
       this._constants.Add(constant);
       container.Properties[property.Name] = new Property(type, constant, null, false) { IsPrivate = isPrivate };
       return;
     }
 
-    if (this._pending.Count > 0)
-      throw Refuse(KotlinFrontend.Function, property, $"the initializer of the property '{property.Name}' needs statements");
-
-    var global = new IrGlobal(irName, type, value);
+    var global = initialized ? this.InitializedGlobal(irName, type, value, property) : new IrGlobal(irName, type, value);
     this._globals.Add(global);
     container.StaticFields.Add(global);
     container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
+  }
+
+  /// <summary>
+  /// A <c>val</c> of the file or an object with a getter and no backing field, <c>val x: Int get() = …</c>:
+  /// a function of its container, named after it, that every read calls.
+  /// </summary>
+  private void StaticGetter(KProperty property, KAccessor getter, Container container) {
+    if (property.Type is null && getter.Expression is null)
+      throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter with a block body and no declared type");
+
+    var function = new KFunction(HiddenMark + property.Name, [], property.Type, getter.Body, getter.Expression) {
+      // Of the file private, which no entry point of the module is; of an object as visible as the property.
+      At = getter.At, Modifiers = ReferenceEquals(container, this._file) || property.Modifiers.Contains("private") ? ["private"] : []
+    };
+    this.DeclareFunction(function, container, instance: false, stem: "get_" + property.Name);
+    var signature = container.Functions[function.Name][0];
+    container.Properties[property.Name] = new Property(signature.Result, null, null, false) { IsPrivate = property.Modifiers.Contains("private"), Getter = signature };
   }
 
   /// <summary>The constant of the module a value is, or <see langword="null"/> for a value that is computed.</summary>
@@ -244,6 +291,58 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// </summary>
   private IrFunction LowerFunction(Signature signature) {
     var function = signature.Declaration;
+    var (parameters, own) = this.BindFunction(signature);
+    var body = new List<IrStmt>();
+    if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
+      // The signature of an abstract member, which nothing calls: its body is empty.
+    } else if (signature.Kind == Callable.Constructor) {
+      this.ConstructorBody(signature.Owner, this._this!, own, body);
+    } else if (function.Expression is { } expression) {
+      if (signature.Result == IrType.Void) {
+        this.ExpressionStatement(expression, body);
+      } else {
+        this.Return(expression, body);
+      }
+    } else {
+      this.Block(function.Body!, body);
+      if (signature.Result != IrType.Void && !Terminates(body))
+        throw Refuse(KotlinFrontend.Control, function, $"the function '{function.Name}' can reach its end without a return");
+    }
+
+    body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
+    var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
+    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body));
+  }
+
+  /// <summary>The functions whose result is being inferred, outermost first: one met again is a recursion.</summary>
+  private readonly List<Signature> _inferring = [];
+
+  /// <summary>
+  /// The result type of an expression body without a declared one: the type of the expression,
+  /// lowered aside in a function of its own and forgotten. A function whose expression needs its own
+  /// result, directly or through others, is refused, as kotlinc refuses it.
+  /// </summary>
+  private IrType Inferred(Signature signature) {
+    var function = signature.Declaration;
+    if (this._inferring.Any(other => ReferenceEquals(other, signature)))
+      throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has an expression body without a declared result type that needs its own result, which kotlinc refuses as well");
+
+    this._inferring.Add(signature);
+    try {
+      IrType type = IrType.Void;
+      this.Aside(() => {
+        this.BindFunction(signature);
+        type = this.Probe(() => this.Expression(function.Expression!, null).Type);
+      });
+      return type;
+    } finally {
+      this._inferring.RemoveAt(this._inferring.Count - 1);
+    }
+  }
+
+  /// <summary>Starts a function: the receiver and the parameters in scope, all of them and its own.</summary>
+  private (List<IrLocal> Parameters, List<IrLocal> Own) BindFunction(Signature signature) {
+    var function = signature.Declaration;
     this.BeginFunction(signature);
     this._container = signature.Owner;
     var parameters = new List<IrLocal>();
@@ -269,26 +368,12 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     }
 
     parameters.AddRange(own);
-    var body = new List<IrStmt>();
-    if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
-      // The signature of an abstract member, which nothing calls: its body is empty.
-    } else if (signature.Kind == Callable.Constructor) {
-      this.ConstructorBody(signature.Owner, this._this!, own, body);
-    } else if (function.Expression is { } expression) {
-      if (signature.Result == IrType.Void) {
-        this.ExpressionStatement(expression, body);
-      } else {
-        this.Return(expression, body);
-      }
-    } else {
-      this.Block(function.Body!, body);
-      if (signature.Result != IrType.Void && !Terminates(body))
-        throw Refuse(KotlinFrontend.Control, function, $"the function '{function.Name}' can reach its end without a return");
-    }
+    // A local function calls itself with the values it reads, which are its own parameters.
+    if (this._localFunctions.TryGetValue(function, out var itself))
+      foreach (var called in itself.Calls.Append(itself))
+        this.Scope.AddFunction(called.Signature.Name, called with { Captures = [.. called.Captures.Select(capture => (capture.Parameter, capture.Parameter))] });
 
-    body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
-    var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
-    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body));
+    return (parameters, own);
   }
 
   /// <summary>

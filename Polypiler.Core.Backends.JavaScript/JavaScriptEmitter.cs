@@ -329,7 +329,10 @@ public static partial class JavaScriptEmitter {
     private bool Halves => !this.Native("BigInt");
 
     /// <summary>Whether elements of a type are kept in the typed array of their type: a BigInt of no bound has none, and is kept in an Array (#2383).</summary>
-    private bool TypedStorage(IrType element) => !element.IsBigInt && this.Native(Storage(element));
+    private bool TypedStorage(IrType element) => !element.IsBigInt && !Referenced(element) && this.Native(Storage(element));
+
+    /// <summary>Whether an element is a reference - an object, an array, a list or one of them that may be null - which only an Array holds.</summary>
+    private static bool Referenced(IrType element) => IrType.Array(element).IsReferenceArray;
 
     /// <summary>The keyword that declares a variable.</summary>
     private string Let => this.Native("let") ? "let" : "var";

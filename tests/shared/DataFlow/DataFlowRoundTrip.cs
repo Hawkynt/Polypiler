@@ -160,7 +160,7 @@ internal static class DataFlowRoundTrip {
     } catch (Exception exception) when (exception is not OutOfMemoryException) {
       // A backend that fails on a module refuses it: as written, the round trip is not held to it.
       code = Crashed;
-      error.Write(exception.Message);
+      error.Write(exception.ToString());
     }
 
     if (Directory.Exists(directory))
