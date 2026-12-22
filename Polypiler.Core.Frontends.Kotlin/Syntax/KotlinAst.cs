@@ -39,6 +39,9 @@ public sealed record KTypeRef(string Name, IReadOnlyList<KTypeRef> Arguments, bo
   /// </summary>
   public bool IsFunction { get; init; }
 
+  /// <summary>The receiver of a function type with one, <c>R.(A) -&gt; T</c>; <see langword="null"/> for any other type.</summary>
+  public KTypeRef? Receiver { get; init; }
+
 }
 
 #region Expressions
@@ -199,6 +202,9 @@ public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList
 
   /// <summary>The label written before the lambda, <c>label@{ … }</c>; <see langword="null"/> where none is.</summary>
   public string? Label { get; init; }
+
+  /// <summary>Whether it stands where a function type with a receiver is declared or taken, <c>val u: R.() -&gt; Unit = { … }</c>, which makes the receiver its <c>this</c>.</summary>
+  public bool WithReceiver { get; init; }
 
 }
 

@@ -109,6 +109,8 @@ internal sealed partial class KotlinLowerer {
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
       case KMember member when this.JavaStatic(member, call) is { } java:
         return java;
+      case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
+        return invoked;
       case KMember member:
         return this.Method(member, call, expected);
       default:
@@ -117,6 +119,23 @@ internal sealed partial class KotlinLowerer {
           ? this.Invoke(callee, call)
           : this.OperatorInvoke(callee, call) ?? throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function, a member or a function value is outside the imported subset");
     }
+  }
+
+  /// <summary>
+  /// <c>receiver.f(…)</c> of a variable <c>f</c> of a function type whose first parameter takes the
+  /// receiver, as a function type with a receiver is called (#2685): <c>f(receiver, …)</c>. A member of
+  /// the name wins over it, and it wins over an extension of the file, as kotlinc resolves them;
+  /// <see langword="null"/> where the call is none of these.
+  /// </summary>
+  private IrExpr? ReceiverInvoke(KMember member, KCall call) {
+    if (member.Safe || this.Scope.Find(member.Name) is not { Local: var function } || SignatureOf(function.Type) is not { Parameters: [var first, ..] })
+      return null;
+
+    var receiver = this.Probe(() => this.Value(this.Expression(member.Receiver, null))).Type;
+    if (receiver != first || this.ContainerOf(receiver) is { } owner && (this.MethodsOf(owner, member.Name) is not null || MemberOf(owner, member.Name) is not null))
+      return null;
+
+    return this.Invoke(new IrLocalRef(function), call with { Callee = new KName(member.Name) { At = member.At }, Arguments = [member.Receiver, .. call.Arguments] });
   }
 
   /// <summary>A call of a function by its name: one of the file, an array factory, or a function of the standard library the subset has.</summary>
@@ -246,7 +265,9 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, argument, "a positional argument after a named one out of its place");
       }
 
-      given[index] = argument;
+      // A lambda passed for a function type with a receiver sees the receiver as this.
+      given[index] = index < parameters.Count && parameters[index].Type is { IsFunction: true, Receiver: not null } && argument is KLambda received
+        ? received with { WithReceiver = true } : argument;
       order.Add(index);
     }
 

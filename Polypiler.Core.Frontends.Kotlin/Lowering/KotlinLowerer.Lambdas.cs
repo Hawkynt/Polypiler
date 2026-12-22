@@ -53,7 +53,8 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>(A, B) -&gt; R</c>: the IR's function type; <c>Unit</c> is a result of nothing.</summary>
   private IrType FunctionType(KTypeRef type) {
-    var parameters = type.Arguments.Take(type.Arguments.Count - 1).Select(parameter => {
+    // A receiver is the first parameter, R.(A) -> T the function (R, A) -> T, as Kotlin lets either be the other.
+    var parameters = (type.Receiver is { } receiver ? type.Arguments.SkipLast(1).Prepend(receiver) : type.Arguments.SkipLast(1)).Select(parameter => {
       var lowered = this.TypeOf(parameter);
       return lowered == IrType.Void ? throw Refuse(KotlinFrontend.Type, parameter, "a parameter of the type Unit is outside the imported subset") : lowered;
     }).ToList();
@@ -70,7 +71,10 @@ internal sealed partial class KotlinLowerer {
   /// <c>it</c> - or the types it declares, and the last expression of its body as the result.
   /// </summary>
   private IrExpr LambdaValue(KLambda lambda, IrType? expected) {
-    var signature = SignatureOf(expected);
+    var full = SignatureOf(expected);
+    // A lambda with a receiver takes it first, as this; its own parameters are the others.
+    var receiver = lambda.WithReceiver && full is { Parameters: [var first, ..] } ? first : null;
+    var signature = receiver is null ? full : new IrFunctionType([.. full!.Parameters.Skip(1)], full.Result);
     var types = this.ParameterTypes(lambda, signature);
     var result = signature?.Result ?? this.InferResult(lambda, types);
     var (locals, flags, loops, pending) = (this._locals.ToList(), this._flags.ToList(), this._loops.ToList(), this._pending.ToList());
@@ -82,7 +86,12 @@ internal sealed partial class KotlinLowerer {
     this._lambdas.Add(frame);
     try {
       return this.Scoped(() => {
+        var self = receiver is null ? null : this.NewLocal("receiver", receiver, declare: false);
+        using var seen = this.Receiving(self);
         var parameters = this.BindParameters(lambda, types, declare: false);
+        if (self is not null)
+          parameters.Insert(0, self);
+
         var body = new List<IrStmt>();
         this.LambdaBody(lambda, frame, body, value => {
           if (result == IrType.Void) {
@@ -108,6 +117,29 @@ internal sealed partial class KotlinLowerer {
       this._loops.AddRange(loops);
       this._pending.AddRange(pending);
     }
+  }
+
+  /// <summary>
+  /// The receiver of a lambda with one as the <c>this</c> of its body, until disposed: its members are
+  /// seen without a receiver, as those of an extension's are, after the locals around the lambda,
+  /// which win over them as kotlinc lets them. Nothing changes where there is no receiver.
+  /// </summary>
+  private Receiver Receiving(IrLocal? self) {
+    var saved = new Receiver(this, this._this, this._extending, this._extended);
+    if (self is not null) {
+      this._this = self;
+      this._extending = true;
+      this._extended = this.ContainerOf(self.Type);
+    }
+
+    return saved;
+  }
+
+  /// <summary>The receiver of the body around a lambda with one, restored when it ends.</summary>
+  private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended) : IDisposable {
+
+    public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended) = (self, extending, extended);
+
   }
 
   /// <summary>The types of a lambda's parameters: those of the signature it is expected with, or those it declares.</summary>

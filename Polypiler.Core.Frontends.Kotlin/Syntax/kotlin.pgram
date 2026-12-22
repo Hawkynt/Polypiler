@@ -104,16 +104,18 @@ Function[KFunction]:
 WhereClause[object]: ?where_ahead 'where' c=&&(TypeConstraint) cs=(',' x=&&(TypeConstraint) { x })* { Dummy }
 TypeConstraint[object]: an=Annotations n=&&(NAME) &&':' t=&&(Type) { Dummy }
 
-# The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.
+# The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.,
+# Outer.Inner. - the name after the last dot is the extension's.
 ExtensionReceiver[KTypeRef]:
-    | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n.Text, a ?? [], q is not null) { At = at.At } }
-    | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(n.Text, a ?? [], true) { At = at.At } }
+    | at=HERE n=NAME ns=ReceiverQualifier* a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(this.Dotted(n, ns), a ?? [], q is not null) { At = at.At } }
+    | at=HERE n=NAME ns=ReceiverQualifier* a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(this.Dotted(n, ns), a ?? [], true) { At = at.At } }
+ReceiverQualifier[KToken]: ?receiver_dot_ahead '.' m=NAME { m }
 
 Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { OneVararg(ps) }
 ParamSeq[List<KParameter>]: p=&&(Param) ps=(',' !')' q=&&(Param) { q })* { Gathered(p, ps) }
 Param[KParameter]:
-    | at=HERE an=Annotations ?at_vararg v=NAME n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, VarargType(t), d) { At = at.At, Vararg = true } }
-    | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, d) { At = at.At } }
+    | at=HERE an=Annotations ?at_vararg v=NAME n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, VarargType(t), Received(t, d)) { At = at.At, Vararg = true } }
+    | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, Received(t, d)) { At = at.At } }
 
 # A property of a file, an object or a class (spec: propertyDeclaration) with its getter and setter
 # (spec: getter, setter) or its delegate (spec: propertyDelegate); a local variable is the same without accessors (LocalProperty).
@@ -122,7 +124,7 @@ Property[KProperty]:
     | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] 'by' d=&&(Expression) { new KProperty(at.Text == "var", n.Text, t, null) { At = at.At, Delegate = d } }
     | p=LocalProperty g=Accessors { this.WithAccessors(p, g) }
 LocalProperty[KProperty]:
-    | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, i) { At = at.At } }
+    | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, Received(t, i)) { At = at.At } }
 Accessors[List<KAccessor>]: a=(?accessor_ahead x=&&(Accessor) { x })* { a }
 Accessor[KAccessor]:
     | an=Annotations at=HERE ms=AccessorModifiers k=NAME '(' ')' r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KAccessor(k.Text, ms, null, null, e) { At = at.At, Annotations = an } }
@@ -153,7 +155,7 @@ PrimaryConstructor[PrimaryConstructorParts]:
 ClassParameters[List<KClassParameter>]: ')' { [] } | ps=ClassParameterSeq [','] &&')' { ps }
 ClassParameterSeq[List<KClassParameter>]: p=&&(ClassParameter) ps=(',' !')' q=&&(ClassParameter) { q })* { Gathered(p, ps) }
 ClassParameter[KClassParameter]:
-    | an=Annotations at=HERE ms=(?parameter_modifier m=NAME { m })* b=[('val' | 'var')] n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KClassParameter(n.Text, b?.Text, t, d) { At = at.At, Modifiers = Texts(ms), Annotations = an } }
+    | an=Annotations at=HERE ms=(?parameter_modifier m=NAME { m })* b=[('val' | 'var')] n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KClassParameter(n.Text, b?.Text, t, Received(t, d)) { At = at.At, Modifiers = Texts(ms), Annotations = an } }
 
 Supertypes[List<KSupertype>]: ':' s=&&(Supertype) ss=(',' x=&&(Supertype) { x })* { Gathered(s, ss) }
 Supertype[KSupertype]: at=HERE t=&&(Type) a=[?same_line '(' x=&&(Arguments) { x }] d=[?same_line 'by' e=&&(Expression) { e }] { new KSupertype(t, a, d is not null) { At = at.At } }
@@ -181,7 +183,12 @@ UnsupportedPiece: t=ParenTree { t } | ?not_decl_boundary x=NOTEND { x }
 Type[KTypeRef]:
     | ?parenthesized_type at='(' t=&&(Type) &&')' q=[?same_line m='?' { m }] { t with { Nullable = t.Nullable || q is not null } }
     | at='(' ps=[!')' x=FunctionTypeParameters { x }] &&')' &&'->' r=&&(Type) { new KTypeRef("->", [.. ps ?? [], r], false) { At = at.At, IsFunction = true } }
+    | ?receiver_type_ahead at=HERE rc=ReceiverType '(' ps=[!')' x=FunctionTypeParameters { x }] &&')' &&'->' r=&&(Type) { new KTypeRef("->", [.. ps ?? [], r], false) { At = at.At, IsFunction = true, Receiver = rc } }
     | at=HERE n=&&(QualifiedDotName) a=['<' u=&&(TypeArgs) &&'>' { u }] q=[?same_line m='?' { m }] { new KTypeRef(n, a ?? [], q is not null) { At = at.At } }
+# The receiver of a function type with one (spec: functionType), Outer.Inner.() -> Unit, and the dot after it.
+ReceiverType[KTypeRef]:
+    | at=HERE n=QualifiedDotName a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n, a ?? [], q is not null) { At = at.At } }
+    | at=HERE n=QualifiedDotName a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(n, a ?? [], true) { At = at.At } }
 # The parameters of a function type, (Int, String) -> Unit, each with a name or without: (index: Int) -> Unit.
 FunctionTypeParameters[List<KTypeRef>]: p=FunctionTypeParameter ps=(',' q=&&(FunctionTypeParameter) { q })* { Gathered(p, ps) }
 FunctionTypeParameter[KTypeRef]: [?named_type_parameter NAME ':'] t=Type { t }

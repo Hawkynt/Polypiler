@@ -255,6 +255,36 @@ public sealed partial class KotlinParser {
     }
   }
 
+  /// <summary>
+  /// Where a function type with a receiver starts: a dotted name, its type arguments and its <c>?</c>,
+  /// then the dot and the parenthesis of the parameters, <c>Outer.Inner.(Int) -&gt; Unit</c>.
+  /// </summary>
+  private bool receiver_type_ahead() {
+    if (this.Peek().Kind != KTokenKind.Name)
+      return false;
+
+    var index = this.Mark + 1;
+    while (this.TokenAt(index).Text == "." && this.TokenAt(index + 1).Kind == KTokenKind.Name)
+      index += 2;
+
+    if (this.TokenAt(index).Text == "<")
+      for (var depth = 0; this.TokenAt(index).Kind != KTokenKind.End;) {
+        var text = this.TokenAt(index++).Text;
+        depth += text == "<" ? 1 : text == ">" ? -1 : 0;
+        if (depth == 0)
+          break;
+      }
+
+    if (this.TokenAt(index).Text == "?")
+      ++index;
+
+    return this.TokenAt(index).Text is "." or "?." && this.TokenAt(index + 1).Text == "(";
+  }
+
+  /// <summary>Where the type an extension extends goes on past a dot: the name after it is followed by another dot, type arguments or a <c>?.</c>.</summary>
+  private bool receiver_dot_ahead()
+    => this.Is(".") && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name && this.TokenAt(this.Mark + 2).Text is "." or "<" or "?." or "?";
+
   /// <summary>A parameter of a function type that carries a name, <c>index: Int</c>.</summary>
   private bool named_type_parameter() => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1).Text == ":";
 
@@ -534,6 +564,10 @@ public sealed partial class KotlinParser {
     => parameters.Where(parameter => parameter.Vararg).Skip(1).FirstOrDefault() is { } second
       ? throw new KotlinSyntaxException("a function with more than one vararg parameter", second.At)
       : parameters;
+
+  /// <summary>The value of a declaration of a type: a lambda where the type is a function type with a receiver, marked as one that sees it as <c>this</c>.</summary>
+  private static KExpression? Received(KTypeRef? type, KExpression? value)
+    => type is { IsFunction: true, Receiver: not null } && value is KLambda lambda ? lambda with { WithReceiver = true } : value;
 
   private static List<T> Sequence<T>(T? first, List<T> rest) => first is null ? rest : Gathered(first, rest);
 

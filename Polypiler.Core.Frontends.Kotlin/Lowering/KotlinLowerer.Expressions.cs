@@ -55,6 +55,9 @@ internal sealed partial class KotlinLowerer {
     if (value is IrConst constant && constant.Type.IsInteger && type.IsInteger && Fits(IrOperators.Number(constant.Type, constant.Value), type))
       return new IrConst(type, IrOperators.Wrap(type, (long)IrOperators.Number(constant.Type, constant.Value)));
 
+    if (value.Type.Signature is not null && type.Signature is not null)
+      throw Refuse(KotlinFrontend.Function, at, $"a function value of {value.Type} where one of {type} is expected");
+
     throw Refuse(KotlinFrontend.Scalar, at, $"a {value.Type} where a {type} is expected: Kotlin converts numbers only explicitly");
   }
 
