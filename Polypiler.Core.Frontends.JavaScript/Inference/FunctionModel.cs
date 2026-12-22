@@ -159,7 +159,7 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>For the key of a loop over <c>Object.keys(o)</c>, the object <c>o</c> (#1373); <see langword="null"/> for any other variable.</summary>
   public Node? KeysOf { get; set; }
 
-  /// <summary>The first <c>Array.isArray</c> of the variable, which a function that requires an <c>Array</c> makes; <see langword="null"/> for none.</summary>
+  /// <summary>The first <c>Array.isArray</c> of the variable, which a function that requires an <c>Array</c> makes, or <c>concat</c> of it, which only an <c>Array</c> has (#2657); <see langword="null"/> for none.</summary>
   public Node? TestedAsArray { get; set; }
 
   /// <summary>Whether a call of the file has decided which array a parameter JSDoc states as <c>T[]</c> is (#1374).</summary>

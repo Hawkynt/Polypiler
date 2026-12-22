@@ -838,6 +838,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         && call.Arguments is [Identifier tested] && this._scope.TryGetValue(tested.Name, out var array))
       array.TestedAsArray ??= call;
 
+    // So is x.concat(…): an Array has the method, no typed array has it (#2657).
+    if (call.Callee is MemberExpression { Computed: false, Object: Identifier joined, Property: Identifier { Name: "concat" } } && this._scope.TryGetValue(joined.Name, out var head))
+      head.TestedAsArray ??= call;
+
     // Number(s), parseFloat(s) and parseInt(s) parse their first argument, which is text (#1315).
     if (call.Callee is Identifier { Name: "Number" or "parseFloat" or "parseInt" } parser && !this._scope.ContainsKey(parser.Name) && this.Callee(parser) is null
         && call.Arguments is [Identifier argument, ..] && this._scope.TryGetValue(argument.Name, out var parsed))
