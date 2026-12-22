@@ -381,7 +381,18 @@ public static partial class JavaScriptFrontend {
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
+    // The module's initializer assigns the variables whose initializers are not static, in source order (#2641).
+    IrFunction? assigning = null;
+    if (lowering.Deferred.Count > 0) {
+      assigning = ModuleState.Assigning(initializer is null ? null : functions[initializer], lowering, candidates.Select(candidate => candidate.Name).Concat(globals.Select(global => global.Name)));
+      if (initializer is not null)
+        functions[initializer] = assigning;
+    }
+
     var lowered = candidates.Where(functions.ContainsKey).Select(candidate => functions[candidate]).ToList();
+    if (initializer is null && assigning is not null)
+      lowered.Add(assigning);
+
     // The functions that run the array callbacks (#1329).
     lowered.AddRange(lowering.Callbacks);
     // The case mapping of toLowerCase and toUpperCase and the tables it reads (#2470).
@@ -402,7 +413,7 @@ public static partial class JavaScriptFrontend {
       [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
-      Initializer = initializer?.Name,
+      Initializer = assigning?.Name ?? initializer?.Name,
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 

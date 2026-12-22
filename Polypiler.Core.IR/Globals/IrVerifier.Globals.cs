@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -57,6 +58,17 @@ public static partial class IrVerifier {
     }
 
     return earlier;
+  }
+
+  /// <summary>
+  /// Whether every node of an expression may stand in the initializer of a global, as far as its kind goes: a call is
+  /// taken as static here, since only the module knows which functions read or write a global (<see cref="Impure"/>).
+  /// </summary>
+  /// <param name="initializer">The expression.</param>
+  /// <returns>Whether a global may be initialized with it, given that the functions it calls are pure.</returns>
+  public static bool IsStaticInitializer(IrExpr initializer) {
+    ArgumentNullException.ThrowIfNull(initializer);
+    return IrTree.Nodes(initializer).All(node => IsStatic(node, []));
   }
 
   /// <summary>Whether a node may stand in the initializer of a global.</summary>

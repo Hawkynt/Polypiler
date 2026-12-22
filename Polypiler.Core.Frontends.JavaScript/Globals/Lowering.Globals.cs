@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
 using Polypiler.Core.IR;
@@ -48,10 +49,38 @@ internal sealed partial class Lowering {
         throw this.Unsupported(made, $"an object made by new in the variable {global.Name} of the module, which a function reads");
 
       var initializer = global.Initializer is null ? null : this.Value(global.Initializer, type);
+      // An initializer the IR does not take as static - objects made with new, the length of an array - is assigned by the
+      // module's initializer when the module loads, and so is one that reads a variable assigned so, in source order (#2641).
+      if (initializer is not null && (!IrVerifier.IsStaticInitializer(initializer) || this.ReadsDeferred(initializer))) {
+        // An array global holds one array for the whole life of the module: a listed one is made of its length and filled.
+        if (type.IsArray && initializer is not IrIntrinsic { Op: IrIntrinsicOp.ArrayOf })
+          throw this.Unsupported(global.Initializer!, $"an array in the variable {global.Name} of the module that is computed when the module loads");
+
+        // Until then the variable holds an empty value of its type, which nothing reads.
+        IrExpr? placeholder = type.Kind switch {
+          IrTypeKind.Array => new IrNewArray(type, new IrConst(IrType.I32, ((IrIntrinsic)initializer).Arguments.Count)),
+          IrTypeKind.String => new IrStrConst(""),
+          IrTypeKind.List => new IrCollection(IrCollectionOp.ListNew, type, []),
+          _ => null
+        };
+        global.Global = new IrGlobal(global.Name, type, placeholder);
+        this.Deferred.Add(new(global, initializer, [.. this._locals]));
+        return;
+      }
+
       global.Global = new IrGlobal(global.Name, type, initializer);
     } catch (Refusal refusal) {
       diagnostics.Add(refusal.Diagnostic);
     }
+  }
+
+  /// <summary>The variables of the module whose values the module's initializer assigns, in source order, with the locals their values declare (#2641).</summary>
+  public List<DeferredGlobal> Deferred { get; } = [];
+
+  /// <summary>Whether a value reads a variable of the module that the module's initializer assigns (#2641).</summary>
+  private bool ReadsDeferred(IrExpr value) {
+    var deferred = this.Deferred.Select(each => each.Variable.Global!).ToHashSet(ReferenceEqualityComparer.Instance);
+    return IrTree.Nodes(value).Any(node => node is IrGlobalRef reference && deferred.Contains(reference.Global));
   }
 
   /// <summary>Refuses a statement at the top level of a module that has variables: it would run, and change them, when the module is loaded.</summary>
@@ -69,3 +98,9 @@ internal sealed partial class Lowering {
     => this.Unsupported(initializer, $"an initializer that calls {function}, which reads or writes a variable of the module").Diagnostic;
 
 }
+
+/// <summary>A variable of the module that the module's initializer gives its value (#2641).</summary>
+/// <param name="Variable">The variable, lowered to its global with a placeholder value.</param>
+/// <param name="Value">The value of its initializer.</param>
+/// <param name="Locals">The locals the value declares.</param>
+internal sealed record DeferredGlobal(Variable Variable, IrExpr Value, IReadOnlyList<IrLocal> Locals);
