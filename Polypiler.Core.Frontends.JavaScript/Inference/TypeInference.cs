@@ -291,6 +291,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       parameter.Reason = $"@param {{{JsType.Spell(declared.Ir!)}}}";
       // A stated 64-bit integer that a call of the file may pass starts with nothing: those calls decide what it is (#1401).
       if (IsStatedLong(declared) && passed) {
+        // One the function tests with Number.isInteger or Number.isSafeInteger is a Number: a BigInt fails the test (#2623).
+        if (parameter.Uses.Exists(use => use.Use is CallExpression { Arguments: [Identifier] } test && this._binders[model].Builtin(test) is "Number.isInteger" or "Number.isSafeInteger")) {
+          parameter.Type = parameter.Entry = JsType.F64;
+          return;
+        }
+
         this._statedLongs.Add((parameter, declared, true));
         return;
       }
