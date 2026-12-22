@@ -857,6 +857,12 @@ internal sealed partial class Lowering(TypeInference types) {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
+    // A variable undefined or null may reach is stepped as the number ToNumber makes of it, which it then holds (#2645).
+    if (read.Type.IsOptional) {
+      into.Add(Write(variable, this.OptionalStep(step, this.Present(new Typed(read, types.Of(target)), step).Expr, read.Type)));
+      return;
+    }
+
     // The counter of a for loop steps inside its 32 bits, which the test proves (#2398).
     if (read.Type == IrType.I32 && types.Counts(this._model, step)) {
       into.Add(Write(variable, new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, read, new IrConst(IrType.I32, 1))));
@@ -875,6 +881,12 @@ internal sealed partial class Lowering(TypeInference types) {
     into.Add(Write(variable, read.Type == IrType.Variant
       ? new IrVariantOf(IrVariantTag.F64, new IrBinary(op, this.Unboxed(read, IrType.F64, step), one))
       : new IrBinary(op, read, one)));
+  }
+
+  /// <summary>The value <c>++</c> or <c>--</c> leaves in a variable of an optional type: the number before, stepped in doubles, in the variable's type (#2645).</summary>
+  private IrExpr OptionalStep(UpdateExpression step, IrExpr number, IrType type) {
+    var sum = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, number, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)));
+    return this.To(new Typed(sum, JsType.F64), type, step);
   }
 
   /// <summary>

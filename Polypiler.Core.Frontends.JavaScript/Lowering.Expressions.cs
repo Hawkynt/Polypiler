@@ -184,6 +184,15 @@ internal sealed partial class Lowering {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {target.Name}");
 
+    // A variable undefined or null may reach yields the number ToNumber makes of it, before or after the step (#2645).
+    if (read.Type.IsOptional) {
+      var number = new IrLocal($"$t{this._locals.Count}", IrType.F64);
+      this._locals.Add(number);
+      var after = this.OptionalStep(step, new IrLocalRef(number), read.Type);
+      IrExpr yielded = step.Prefix ? new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, new IrLocalRef(number), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1))) : new IrLocalRef(number);
+      return new IrBlockValue(new IrBlock([new IrDeclare(number, this.Present(new Typed(read, types.Of(target)), step).Expr), Write(variable, after)]), yielded);
+    }
+
     if (!read.Type.IsBigInt && !read.Type.IsInteger)
       return new IrStep(read, step.Operator == Operator.Increment, !step.Prefix, false);
 
