@@ -137,9 +137,9 @@ public sealed class JavaScriptDeferredGlobalTests {
     => Assert.That(JavaScriptFrontend.Import("deferred.mjs", "const T = [1, 2, 3];\nconst S = T.slice(0, 2);\n/** @param {number} i @returns {number} */\nexport function f(i) { return S[i]; }\n", null)
       .Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("an array in the variable S of the module that is computed when the module loads"));
 
-  /// <summary>Error path: an initializer given its value so that calls a function that reads a variable of the module stays refused.</summary>
+  /// <summary>Error path: an initializer given its value so that calls a function that reads a variable of the module declared after it stays refused (#2652).</summary>
   [Test]
   public void AnAssignedInitializerThatCallsAnImpureFunction_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("deferred.mjs", "let y = 1;\nfunction g() { return y; }\nconst T = [1, 2];\nlet x = T.length + g();\n/** @returns {number} */\nexport function f() { return x; }\n", null)
+    => Assert.That(JavaScriptFrontend.Import("deferred.mjs", "function g() { return y; }\nconst T = [1, 2];\nlet x = T.length + g();\nlet y = 1;\n/** @returns {number} */\nexport function f() { return x; }\n", null)
       .Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("an initializer that calls g, which reads or writes a variable of the module"));
 }

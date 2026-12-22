@@ -157,10 +157,10 @@ public sealed class JavaScriptBlockValueTests {
     Assert.That(written, Is.EqualTo((int)ExitCode.Success), message);
   }
 
-  /// <summary>A function that writes a variable of the module only inside an expression still writes it: an initializer that calls it is refused.</summary>
+  /// <summary>A function that writes a variable of the module only inside an expression still writes it: an initializer that calls it before the variable is declared is refused (#2652).</summary>
   [Test]
   public void AWriteOfTheModuleInsideAnExpression_MakesTheFunctionImpure() {
-    var result = JavaScriptFrontend.Import("g.mjs", "let g = 0;\nfunction set(a) { const y = (g = a, 1); return y; }\nconst h = set(2);\nexport function f() { return h + g; }\n");
+    var result = JavaScriptFrontend.Import("g.mjs", "function set(a) { const y = (g = a, 1); return y; }\nconst h = set(2);\nlet g = 0;\nexport function f() { return h + g; }\n");
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("set"));
   }
 

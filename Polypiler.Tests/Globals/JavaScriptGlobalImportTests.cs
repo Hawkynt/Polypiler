@@ -99,7 +99,7 @@ public sealed class JavaScriptGlobalImportTests {
   [TestCase("let counter = 0; export { counter }; export function f() { return counter; }", JavaScriptFrontend.Unsupported, "'the exported variable counter' is not supported yet")]
   [TestCase("const t = new Uint8Array(1); export default t; export function f() { return t[0]; }", JavaScriptFrontend.Unsupported, "'the exported variable t' is not supported yet")]
   [TestCase("let a = b; let b = 1; export function f() { return a; }", JavaScriptFrontend.Unsupported, "'reading the variable b before its declaration' is not supported yet")]
-  [TestCase("let y = 0; function g() { return y; } let x = g(); export function f() { return x; }", JavaScriptFrontend.Unsupported,
+  [TestCase("function g() { return y; } let x = g(); let y = 0; export function f() { return x; }", JavaScriptFrontend.Unsupported,
     "'an initializer that calls g, which reads or writes a variable of the module' is not supported yet")]
   [TestCase("let p = { x: 1 }; export function f() { return p.x; }", JavaScriptFrontend.Unsupported, "'an object in the variable p of the module' is not supported yet")]
   [TestCase("const t = new Uint8Array(2); export function f() { t = new Uint8Array(3); }", JavaScriptFrontend.Unsupported, "'an assignment to the constant t' is not supported yet")]
