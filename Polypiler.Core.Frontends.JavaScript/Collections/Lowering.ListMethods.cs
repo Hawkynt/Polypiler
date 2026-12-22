@@ -5,7 +5,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.JavaScript;
 
 /// <summary>
-/// <c>reverse</c>, <c>shift</c> and <c>splice</c> of a list as values (#2488): each a function of the module per list type, which
+/// <c>reverse</c>, <c>shift</c> and <c>splice</c> of a list as values (#2488), and <c>pop</c> of a list of references (#2633): each a function of the module per list type, which
 /// changes the list in place as ECMA-262 §23.1.3 does and yields what JavaScript yields - the list itself, the first element or
 /// <c>undefined</c>, the list of the removed elements.
 /// </summary>
@@ -14,6 +14,7 @@ internal sealed partial class Lowering {
   private readonly Dictionary<IrType, string> _reverses = [];
   private readonly Dictionary<IrType, string> _shifts = [];
   private readonly Dictionary<IrType, string> _splices = [];
+  private readonly Dictionary<IrType, string> _pops = [];
 
   /// <summary><c>reverse()</c> of a list (§23.1.3.26): the elements swapped in place from both ends inwards; the list is the value.</summary>
   private IrCall Reversed(IrType list, IrExpr source) {
@@ -60,6 +61,27 @@ internal sealed partial class Lowering {
     }
 
     return new IrCall(name, result, [source]);
+  }
+
+  /// <summary>
+  /// <c>pop()</c> of a list of arrays, lists or strings (§23.1.3.22): <c>undefined</c> for an empty list - null, which the element's
+  /// type holds - else the last element, which leaves the list (#2633). A list of numbers or objects pops as <see cref="IrCollectionOp.ListRemoveLast"/>.
+  /// </summary>
+  private IrCall Popped(IrType list, IrExpr source) {
+    var element = list.Element!;
+    if (!this._pops.TryGetValue(list, out var name)) {
+      name = this._pops[list] = $"$pop{this._pops.Count}";
+      var (items, last, at) = (new IrLocal("l", list), new IrLocal("v", element), new IrLocal("i", IrType.I32));
+      this.Callbacks.Add(new IrFunction(name, false, element, [items], [at, last], new IrBlock([
+        new IrDeclare(at, new IrBinary(IrBinaryOp.Subtract, ListOp(IrCollectionOp.ListCount, list, new IrLocalRef(items)), I32(1))),
+        new IrIf(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), I32(0)), new IrBlock([new IrReturn(new IrNull(element))]), null),
+        new IrDeclare(last, ListOp(IrCollectionOp.ListGet, list, new IrLocalRef(items), new IrLocalRef(at))),
+        new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, new IrLocalRef(items), new IrLocalRef(at))),
+        new IrReturn(new IrLocalRef(last))
+      ])));
+    }
+
+    return new IrCall(name, element, [source]);
   }
 
   /// <summary>
