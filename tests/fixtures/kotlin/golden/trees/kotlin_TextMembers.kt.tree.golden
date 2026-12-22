@@ -1,0 +1,342 @@
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 9:1, Initializer: KCall(Arguments: [
+    KString(At: 9:28, Value: "")
+    KString(At: 9:32, Value: "Hello")
+    KString(At: 9:41, Value: "WORLD")
+    KString(At: 9:50, Value: "straße")
+    KString(At: 9:60, Value: "ΣΑΣ ΟΔΟΣ")
+    KString(At: 9:72, Value: "İstanbul")
+    KString(At: 9:84, Value: "ǅemal")
+    KString(At: 9:93, Value: "ﬁne")
+    KString(At: 9:100, Value: "Ärger")
+    KString(At: 9:109, Value: "abc123")
+    KString(At: 9:119, Value: "ᾀᾳ")
+    KString(At: 9:125, Value: "mixed Case 7")
+    KString(At: 9:141, Value: "Σ")
+    KString(At: 9:146, Value: "AΣ")
+    KString(At: 9:152, Value: "AΣ.")], At: 9:27, Callee: KName(At: 9:21, Name: "listOf")), Modifiers: [
+    "private"], Name: "words")
+  KProperty(At: 11:1, Initializer: KCall(Arguments: [
+    KString(At: 11:28, Value: "hello")
+    KString(At: 11:37, Value: "HELLO")
+    KString(At: 11:46, Value: "hELLo")
+    KString(At: 11:55, Value: "İ")
+    KString(At: 11:60, Value: "i")
+    KString(At: 11:65, Value: "I")
+    KString(At: 11:70, Value: "ı")
+    KString(At: 11:75, Value: "ᾀ")
+    KString(At: 11:80, Value: "ᾈ")
+    KString(At: 11:85, Value: "ß")
+    KString(At: 11:90, Value: "SS")
+    KString(At: 11:96, Value: "ǅ")
+    KString(At: 11:101, Value: "ǆ")
+    KString(At: 11:106, Value: "Ǆ")
+    KString(At: 11:111, Value: "")
+    KString(At: 11:115, Value: "σ")
+    KString(At: 11:120, Value: "Σ")
+    KString(At: 11:125, Value: "ς")
+    KString(At: 11:130, Value: "help")
+    KString(At: 11:138, Value: "K")
+    KString(At: 11:143, Value: "k")
+    KString(At: 11:148, Value: "K")], At: 11:27, Callee: KName(At: 11:21, Name: "listOf")), Modifiers: [
+    "private"], Name: "cased")
+  KProperty(At: 13:1, Initializer: KCall(Arguments: [
+    KString(At: 13:30, Value: "12")
+    KString(At: 13:36, Value: "+12")
+    KString(At: 13:43, Value: "-0")
+    KString(At: 13:49, Value: "")
+    KString(At: 13:53, Value: "-")
+    KString(At: 13:58, Value: "+")
+    KString(At: 13:63, Value: "2147483647")
+    KString(At: 13:77, Value: "2147483648")
+    KString(At: 13:91, Value: "-2147483648")
+    KString(At: 13:106, Value: "-2147483649")
+    KString(At: 13:121, Value: " 1")
+    KString(At: 13:127, Value: "1 ")
+    KString(At: 13:133, Value: "١٢")
+    KString(At: 13:139, Value: "１２")
+    KString(At: 13:145, Value: "99999999999999999999")
+    KString(At: 14:5, Value: "0x10")
+    KString(At: 14:13, Value: "1_0")
+    KString(At: 14:20, Value: "ff")
+    KString(At: 14:26, Value: "FF")
+    KString(At: 14:32, Value: "-7f")
+    KString(At: 14:39, Value: "z")
+    KString(At: 14:44, Value: "Ｆ")
+    KString(At: 14:49, Value: "9223372036854775807")
+    KString(At: 14:72, Value: "9223372036854775808")
+    KString(At: 14:95, Value: "-9223372036854775808")
+    KString(At: 14:119, Value: "007")], At: 13:29, Callee: KName(At: 13:23, Name: "listOf")), Modifiers: [
+    "private"], Name: "numbers")
+  KProperty(At: 16:1, Initializer: KCall(Arguments: [
+    KString(At: 16:31, Value: "1.5")
+    KString(At: 16:38, Value: " 1.5 ")
+    KString(At: 16:47, Value: "1e3")
+    KString(At: 16:54, Value: "1E-3")
+    KString(At: 16:62, Value: ".5")
+    KString(At: 16:68, Value: "5.")
+    KString(At: 16:74, Value: "1.5f")
+    KString(At: 16:82, Value: "1.5d")
+    KString(At: 16:90, Value: "1.5F")
+    KString(At: 16:98, Value: "NaN")
+    KString(At: 16:105, Value: "-Infinity")
+    KString(At: 16:118, Value: "+Infinity")
+    KString(At: 16:131, Value: "Infinity ")
+    KString(At: 16:144, Value: "inf")
+    KString(At: 16:151, Value: "nan")
+    KString(At: 16:158, Value: "")
+    KString(At: 16:162, Value: "1,5")
+    KString(At: 17:5, Value: "1e")
+    KString(At: 17:11, Value: "e5")
+    KString(At: 17:17, Value: "-.5e+2")
+    KString(At: 17:27, Value: "3.4028236e38")
+    KString(At: 17:43, Value: "1e-50")
+    KString(At: 17:52, Value: "١٢")
+    KString(At: 17:58, Value: "	2\n")
+    KString(At: 17:67, Value: "1.5ff")
+    KString(At: 17:76, Value: "+")
+    KString(At: 17:81, Value: ".")
+    KString(At: 17:86, Value: "1__0")
+    KString(At: 17:94, Value: "0.1")
+    KString(At: 17:101, Value: "1e400")
+    KString(At: 17:110, Value: "1.0000000000000002")
+    KString(At: 17:132, Value: " 7 ")
+    KString(At: 17:139, Value: "2.5D")
+    KString(At: 17:147, Value: "-0")
+    KString(At: 17:153, Value: "+NaN")
+    KString(At: 17:161, Value: "  ")
+    KString(At: 17:167, Value: "1e-400")
+    KString(At: 17:177, Value: "123456789012345678901234567890")
+    KString(At: 17:211, Value: " x ")
+    KString(At: 17:218, Value: " 1")], At: 16:30, Callee: KName(At: 16:24, Name: "listOf")), Modifiers: [
+    "private"], Name: "decimals")
+  KProperty(At: 19:1, Initializer: KCall(Arguments: [
+    KString(At: 19:28, Value: "")
+    KString(At: 19:32, Value: "/")
+    KString(At: 19:37, Value: "//a/b//")
+    KString(At: 19:48, Value: "a")
+    KString(At: 19:53, Value: "00120")
+    KString(At: 19:62, Value: "x.-")
+    KString(At: 19:69, Value: "aaa")
+    KString(At: 19:76, Value: "-.-")
+    KString(At: 19:83, Value: ". a .")
+    KString(At: 19:92, Value: "/x/")
+    KString(At: 19:99, Value: "0.500")], At: 19:27, Callee: KName(At: 19:21, Name: "listOf")), Modifiers: [
+    "private"], Name: "paths")
+  KFunction(At: 22:1, Expression: KIf(At: 22:41, Condition: KBinary(At: 22:47, Left: KName(At: 22:45, Name: "v"), Operator: "==", Right: KNull(At: 22:50)), Else: KExpressionStatement(At: 22:68, Expression: KIf(At: 22:68, Condition: KCall(At: 22:79, Callee: KMember(At: 22:73, Name: "isNaN", Receiver: KName(At: 22:72, Name: "v"))), Else: KExpressionStatement(At: 22:94, Expression: KBinary(At: 22:97, Left: KString(At: 22:94, Value: ""), Operator: "+", Right: KCall(At: 22:110, Callee: KMember(At: 22:100, Name: "toRawBits", Receiver: KName(At: 22:99, Name: "v"))))), Then: KExpressionStatement(At: 22:83, Expression: KString(At: 22:83, Value: "NaN")))), Then: KExpressionStatement(At: 22:56, Expression: KString(At: 22:56, Value: "null"))), Modifiers: [
+    "private"], Name: "single", Parameters: [
+    KParameter(At: 22:20, Name: "v", Type: KTypeRef(At: 22:23, Name: "Float", Nullable: true))], Result: KTypeRef(At: 22:32, Name: "String"))
+  KFunction(At: 24:1, Expression: KIf(At: 24:42, Condition: KBinary(At: 24:48, Left: KName(At: 24:46, Name: "v"), Operator: "==", Right: KNull(At: 24:51)), Else: KExpressionStatement(At: 24:69, Expression: KIf(At: 24:69, Condition: KCall(At: 24:80, Callee: KMember(At: 24:74, Name: "isNaN", Receiver: KName(At: 24:73, Name: "v"))), Else: KExpressionStatement(At: 24:95, Expression: KBinary(At: 24:98, Left: KString(At: 24:95, Value: ""), Operator: "+", Right: KCall(At: 24:111, Callee: KMember(At: 24:101, Name: "toRawBits", Receiver: KName(At: 24:100, Name: "v"))))), Then: KExpressionStatement(At: 24:84, Expression: KString(At: 24:84, Value: "NaN")))), Then: KExpressionStatement(At: 24:57, Expression: KString(At: 24:57, Value: "null"))), Modifiers: [
+    "private"], Name: "double", Parameters: [
+    KParameter(At: 24:20, Name: "v", Type: KTypeRef(At: 24:23, Name: "Double", Nullable: true))], Result: KTypeRef(At: 24:33, Name: "String"))
+  KFunction(At: 26:1, Expression: KIndex(At: 26:41, Index: KCall(Arguments: [
+    KMember(At: 26:53, Name: "size", Receiver: KName(At: 26:48, Name: "words"))], At: 26:47, Callee: KMember(At: 26:43, Name: "mod", Receiver: KName(At: 26:42, Name: "k"))), Receiver: KName(At: 26:36, Name: "words")), Modifiers: [
+    "private"], Name: "word", Parameters: [
+    KParameter(At: 26:18, Name: "k", Type: KTypeRef(At: 26:21, Name: "Int"))], Result: KTypeRef(At: 26:27, Name: "String"))
+  KFunction(At: 28:1, Expression: KBinary(At: 28:57, Left: KBinary(At: 28:35, Left: KString(At: 28:31, Value: "<"), Operator: "+", Right: KCall(At: 28:54, Callee: KMember(At: 28:44, Name: "lowercase", Receiver: KCall(Arguments: [
+    KName(At: 28:42, Name: "k")], At: 28:41, Callee: KName(At: 28:37, Name: "word"))))), Operator: "+", Right: KString(At: 28:59, Value: ">")), Name: "lowered", Parameters: [
+    KParameter(At: 28:13, Name: "k", Type: KTypeRef(At: 28:16, Name: "Int"))], Result: KTypeRef(At: 28:22, Name: "String"))
+  KFunction(At: 30:1, Expression: KBinary(At: 30:57, Left: KBinary(At: 30:35, Left: KString(At: 30:31, Value: "<"), Operator: "+", Right: KCall(At: 30:54, Callee: KMember(At: 30:44, Name: "uppercase", Receiver: KCall(Arguments: [
+    KName(At: 30:42, Name: "k")], At: 30:41, Callee: KName(At: 30:37, Name: "word"))))), Operator: "+", Right: KString(At: 30:59, Value: ">")), Name: "uppered", Parameters: [
+    KParameter(At: 30:13, Name: "k", Type: KTypeRef(At: 30:16, Name: "Int"))], Result: KTypeRef(At: 30:22, Name: "String"))
+  KFunction(At: 32:1, Expression: KBinary(At: 32:67, Left: KCall(At: 32:64, Callee: KMember(At: 32:54, Name: "lowercase", Receiver: KBinary(At: 32:45, Left: KBinary(At: 32:41, Left: KString(At: 32:34, Value: "Abc-"), Operator: "+", Right: KName(At: 32:43, Name: "k")), Operator: "+", Right: KString(At: 32:47, Value: "-XyZ")))), Operator: "+", Right: KCall(At: 32:100, Callee: KMember(At: 32:90, Name: "uppercase", Receiver: KBinary(At: 32:81, Left: KBinary(At: 32:77, Left: KString(At: 32:70, Value: "Abc-"), Operator: "+", Right: KName(At: 32:79, Name: "k")), Operator: "+", Right: KString(At: 32:83, Value: "-XyZ"))))), Name: "asciiCase", Parameters: [
+    KParameter(At: 32:15, Name: "k", Type: KTypeRef(At: 32:18, Name: "Int"))], Result: KTypeRef(At: 32:24, Name: "String"))
+  KFunction(At: 34:1, Expression: KCall(Arguments: [
+    KIndex(At: 34:86, Index: KCall(Arguments: [
+      KMember(At: 34:98, Name: "size", Receiver: KName(At: 34:93, Name: "cased"))], At: 34:92, Callee: KMember(At: 34:88, Name: "mod", Receiver: KName(At: 34:87, Name: "b"))), Receiver: KName(At: 34:81, Name: "cased"))
+    KNamedArgument(At: 34:107, Name: "ignoreCase", Value: KBoolean(At: 34:120, Value: true))], At: 34:80, Callee: KMember(At: 34:73, Name: "equals", Receiver: KIndex(At: 34:54, Index: KCall(Arguments: [
+    KMember(At: 34:66, Name: "size", Receiver: KName(At: 34:61, Name: "cased"))], At: 34:60, Callee: KMember(At: 34:56, Name: "mod", Receiver: KName(At: 34:55, Name: "a"))), Receiver: KName(At: 34:49, Name: "cased")))), Name: "sameIgnoringCase", Parameters: [
+    KParameter(At: 34:22, Name: "a", Type: KTypeRef(At: 34:25, Name: "Int"))
+    KParameter(At: 34:30, Name: "b", Type: KTypeRef(At: 34:33, Name: "Int"))], Result: KTypeRef(At: 34:39, Name: "Boolean"))
+  KFunction(At: 36:1, Expression: KCall(Arguments: [
+    KIndex(At: 36:80, Index: KCall(Arguments: [
+      KMember(At: 36:92, Name: "size", Receiver: KName(At: 36:87, Name: "cased"))], At: 36:86, Callee: KMember(At: 36:82, Name: "mod", Receiver: KName(At: 36:81, Name: "b"))), Receiver: KName(At: 36:75, Name: "cased"))
+    KBinary(At: 36:103, Left: KName(At: 36:101, Name: "a"), Operator: ">", Right: KName(At: 36:105, Name: "b"))], At: 36:74, Callee: KMember(At: 36:67, Name: "equals", Receiver: KIndex(At: 36:48, Index: KCall(Arguments: [
+    KMember(At: 36:60, Name: "size", Receiver: KName(At: 36:55, Name: "cased"))], At: 36:54, Callee: KMember(At: 36:50, Name: "mod", Receiver: KName(At: 36:49, Name: "a"))), Receiver: KName(At: 36:43, Name: "cased")))), Name: "sameByFlag", Parameters: [
+    KParameter(At: 36:16, Name: "a", Type: KTypeRef(At: 36:19, Name: "Int"))
+    KParameter(At: 36:24, Name: "b", Type: KTypeRef(At: 36:27, Name: "Int"))], Result: KTypeRef(At: 36:33, Name: "Boolean"))
+  KFunction(At: 38:1, Expression: KCall(Arguments: [
+    KIndex(At: 38:81, Index: KCall(Arguments: [
+      KMember(At: 38:93, Name: "size", Receiver: KName(At: 38:88, Name: "cased"))], At: 38:87, Callee: KMember(At: 38:83, Name: "mod", Receiver: KName(At: 38:82, Name: "b"))), Receiver: KName(At: 38:76, Name: "cased"))
+    KNamedArgument(At: 38:102, Name: "ignoreCase", Value: KBoolean(At: 38:115))], At: 38:75, Callee: KMember(At: 38:68, Name: "equals", Receiver: KIndex(At: 38:49, Index: KCall(Arguments: [
+    KMember(At: 38:61, Name: "size", Receiver: KName(At: 38:56, Name: "cased"))], At: 38:55, Callee: KMember(At: 38:51, Name: "mod", Receiver: KName(At: 38:50, Name: "a"))), Receiver: KName(At: 38:44, Name: "cased")))), Name: "sameExactly", Parameters: [
+    KParameter(At: 38:17, Name: "a", Type: KTypeRef(At: 38:20, Name: "Int"))
+    KParameter(At: 38:25, Name: "b", Type: KTypeRef(At: 38:28, Name: "Int"))], Result: KTypeRef(At: 38:34, Name: "Boolean"))
+  KFunction(At: 40:1, Body: KBlock(At: 40:38, Statements: [
+    KVariable(At: 41:5, Initializer: KBinary(At: 41:24, Left: KCall(Arguments: [
+      KName(At: 41:21, Name: "a")], At: 41:20, Callee: KName(At: 41:16, Name: "word")), Operator: "+", Right: KIndex(At: 41:31, Index: KCall(Arguments: [
+      KMember(At: 41:43, Name: "size", Receiver: KName(At: 41:38, Name: "cased"))], At: 41:37, Callee: KMember(At: 41:33, Name: "mod", Receiver: KName(At: 41:32, Name: "b"))), Receiver: KName(At: 41:26, Name: "cased"))), Name: "text")
+    KVariable(At: 42:5, Initializer: KIndex(At: 42:21, Index: KCall(Arguments: [
+      KMember(At: 42:33, Name: "size", Receiver: KName(At: 42:28, Name: "cased"))], At: 42:27, Callee: KMember(At: 42:23, Name: "mod", Receiver: KName(At: 42:22, Name: "b"))), Receiver: KName(At: 42:16, Name: "cased")), Name: "part")
+    KReturn(At: 43:5, Value: KBinary(At: 43:132, Left: KBinary(At: 43:99, Left: KBinary(At: 43:58, Left: KBinary(At: 43:15, Left: KString(At: 43:12, Value: ""), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 43:33, Name: "part")
+      KNamedArgument(At: 43:39, Name: "ignoreCase", Value: KBoolean(At: 43:52, Value: true))], At: 43:32, Callee: KMember(At: 43:21, Name: "startsWith", Receiver: KName(At: 43:17, Name: "text")))), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 43:74, Name: "part")
+      KNamedArgument(At: 43:80, Name: "ignoreCase", Value: KBoolean(At: 43:93, Value: true))], At: 43:73, Callee: KMember(At: 43:64, Name: "endsWith", Receiver: KName(At: 43:60, Name: "text")))), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 43:120, Name: "part")
+      KBoolean(At: 43:126, Value: true)], At: 43:119, Callee: KMember(At: 43:108, Name: "startsWith", Receiver: KCall(Arguments: [
+      KName(At: 43:106, Name: "a")], At: 43:105, Callee: KName(At: 43:101, Name: "word"))))), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 43:151, Name: "part")
+      KBoolean(At: 43:157, Value: true)], At: 43:150, Callee: KMember(At: 43:141, Name: "endsWith", Receiver: KCall(Arguments: [
+      KName(At: 43:139, Name: "a")], At: 43:138, Callee: KName(At: 43:134, Name: "word"))))))]), Name: "prefixed", Parameters: [
+    KParameter(At: 40:14, Name: "a", Type: KTypeRef(At: 40:17, Name: "Int"))
+    KParameter(At: 40:22, Name: "b", Type: KTypeRef(At: 40:25, Name: "Int"))], Result: KTypeRef(At: 40:31, Name: "String"))
+  KClass(At: 47:1, Constructor: [
+    KClassParameter(At: 47:21, Binding: "val", Name: "name", Type: KTypeRef(At: 47:31, Name: "String"))], Members: [
+    KFunction(At: 48:5, Expression: KBinary(At: 48:75, Left: KCall(At: 48:72, Callee: KMember(At: 48:62, Name: "lowercase", Receiver: KCall(Arguments: [
+      KChar(At: 48:54, Value: .)
+      KString(At: 48:59, Value: "")], At: 48:53, Callee: KMember(At: 48:34, Name: "substringAfterLast", Receiver: KName(At: 48:30, Name: "name"))))), Operator: "in", Right: KCall(Arguments: [
+      KString(At: 48:85, Value: "mkv")
+      KString(At: 48:92, Value: "mp4")], At: 48:84, Callee: KName(At: 48:78, Name: "listOf"))), Name: "isVideo", Result: KTypeRef(At: 48:20, Name: "Boolean"))], Modifiers: [
+    "private"], Name: "Named")
+  KFunction(At: 51:1, Expression: KBinary(At: 51:109, Left: KBinary(At: 51:85, Left: KBinary(At: 51:61, Left: KBinary(At: 51:35, Left: KString(At: 51:32, Value: ""), Operator: "+", Right: KCall(Arguments: [
+    KChar(At: 51:56, Value: H)], At: 51:55, Callee: KMember(At: 51:44, Name: "startsWith", Receiver: KCall(Arguments: [
+    KName(At: 51:42, Name: "k")], At: 51:41, Callee: KName(At: 51:37, Name: "word"))))), Operator: "+", Right: KCall(Arguments: [
+    KChar(At: 51:80, Value: o)], At: 51:79, Callee: KMember(At: 51:70, Name: "endsWith", Receiver: KCall(Arguments: [
+    KName(At: 51:68, Name: "k")], At: 51:67, Callee: KName(At: 51:63, Name: "word"))))), Operator: "+", Right: KCall(Arguments: [
+    KChar(At: 51:104, Value: 7)], At: 51:103, Callee: KMember(At: 51:94, Name: "endsWith", Receiver: KCall(Arguments: [
+    KName(At: 51:92, Name: "k")], At: 51:91, Callee: KName(At: 51:87, Name: "word"))))), Operator: "+", Right: KCall(At: 51:149, Callee: KMember(At: 51:141, Name: "isVideo", Receiver: KCall(Arguments: [
+    KBinary(At: 51:132, Left: KBinary(At: 51:122, Left: KString(At: 51:117, Value: "a."), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 51:129, Name: "k")], At: 51:128, Callee: KName(At: 51:124, Name: "word"))), Operator: "+", Right: KString(At: 51:134, Value: ".MKV"))], At: 51:116, Callee: KName(At: 51:111, Name: "Named"))))), Name: "charEnds", Parameters: [
+    KParameter(At: 51:14, Name: "k", Type: KTypeRef(At: 51:17, Name: "Int"))], Result: KTypeRef(At: 51:23, Name: "String"))
+  KFunction(At: 53:1, Body: KBlock(At: 53:29, Statements: [
+    KVariable(At: 54:5, Initializer: KIndex(At: 54:18, Index: KCall(Arguments: [
+      KMember(At: 54:30, Name: "size", Receiver: KName(At: 54:25, Name: "paths"))], At: 54:24, Callee: KMember(At: 54:20, Name: "mod", Receiver: KName(At: 54:19, Name: "k"))), Receiver: KName(At: 54:13, Name: "paths")), Name: "p")
+    KReturn(At: 55:5, Value: KBinary(At: 55:193, Left: KBinary(At: 55:163, Left: KBinary(At: 55:156, Left: KBinary(At: 55:137, Left: KBinary(At: 55:130, Left: KBinary(At: 55:116, Left: KBinary(At: 55:109, Left: KBinary(At: 55:87, Left: KBinary(At: 55:80, Left: KBinary(At: 55:61, Left: KBinary(At: 55:54, Left: KBinary(At: 55:40, Left: KBinary(At: 55:33, Left: KBinary(At: 55:16, Left: KString(At: 55:12, Value: "["), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 55:28, Value: /)], At: 55:27, Callee: KMember(At: 55:19, Name: "trimEnd", Receiver: KName(At: 55:18, Name: "p")))), Operator: "+", Right: KString(At: 55:35, Value: "][")), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 55:49, Value: /)], At: 55:48, Callee: KMember(At: 55:43, Name: "trim", Receiver: KName(At: 55:42, Name: "p")))), Operator: "+", Right: KString(At: 55:56, Value: "][")), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 55:75, Value: 0)], At: 55:74, Callee: KMember(At: 55:64, Name: "trimStart", Receiver: KName(At: 55:63, Name: "p")))), Operator: "+", Right: KString(At: 55:82, Value: "][")), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 55:99, Value: .)
+      KChar(At: 55:104, Value: -)], At: 55:98, Callee: KMember(At: 55:90, Name: "trimEnd", Receiver: KName(At: 55:89, Name: "p")))), Operator: "+", Right: KString(At: 55:111, Value: "][")), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 55:125, Value: a)], At: 55:124, Callee: KMember(At: 55:119, Name: "trim", Receiver: KName(At: 55:118, Name: "p")))), Operator: "+", Right: KString(At: 55:132, Value: "][")), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 55:146, Value:  )
+      KChar(At: 55:151, Value: .)], At: 55:145, Callee: KMember(At: 55:140, Name: "trim", Receiver: KName(At: 55:139, Name: "p")))), Operator: "+", Right: KString(At: 55:158, Value: "][")), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 55:188, Value: .)], At: 55:187, Callee: KMember(At: 55:179, Name: "trimEnd", Receiver: KCall(Arguments: [
+      KChar(At: 55:175, Value: 0)], At: 55:174, Callee: KMember(At: 55:166, Name: "trimEnd", Receiver: KName(At: 55:165, Name: "p")))))), Operator: "+", Right: KString(At: 55:195, Value: "]")))]), Name: "trimmed", Parameters: [
+    KParameter(At: 53:13, Name: "k", Type: KTypeRef(At: 53:16, Name: "Int"))], Result: KTypeRef(At: 53:22, Name: "String"))
+  KFunction(At: 58:1, Body: KBlock(At: 58:31, Statements: [
+    KVariable(At: 59:5, Initializer: KIf(At: 59:25, Condition: KBinary(At: 59:31, Left: KName(At: 59:29, Name: "k"), Operator: "<", Right: KInteger(At: 59:33, Value: 0)), Else: KExpressionStatement(At: 59:46, Expression: KIndex(At: 59:80, Index: KCall(Arguments: [
+      KInteger(At: 59:87, Value: 5)], At: 59:86, Callee: KMember(At: 59:82, Name: "mod", Receiver: KName(At: 59:81, Name: "k"))), Receiver: KCall(Arguments: [
+      KString(At: 59:53, Value: "")
+      KString(At: 59:57, Value: " ")
+      KString(At: 59:62, Value: " 	")
+      KString(At: 59:69, Value: "a")
+      KString(At: 59:74, Value: " a ")], At: 59:52, Callee: KName(At: 59:46, Name: "listOf")))), Then: KExpressionStatement(At: 59:36, Expression: KNull(At: 59:36))), Name: "text", Type: KTypeRef(At: 59:15, Name: "String", Nullable: true))
+    KVariable(At: 60:5, Initializer: KCall(Arguments: [
+      KName(At: 60:22, Name: "k")], At: 60:21, Callee: KName(At: 60:17, Name: "word")), Name: "plain")
+    KReturn(At: 61:5, Value: KBinary(At: 61:85, Left: KBinary(At: 61:61, Left: KBinary(At: 61:38, Left: KBinary(At: 61:15, Left: KString(At: 61:12, Value: ""), Operator: "+", Right: KCall(At: 61:35, Callee: KMember(At: 61:21, Name: "isNullOrEmpty", Receiver: KName(At: 61:17, Name: "text")))), Operator: "+", Right: KCall(At: 61:58, Callee: KMember(At: 61:44, Name: "isNullOrBlank", Receiver: KName(At: 61:40, Name: "text")))), Operator: "+", Right: KCall(At: 61:82, Callee: KMember(At: 61:68, Name: "isNullOrEmpty", Receiver: KName(At: 61:63, Name: "plain")))), Operator: "+", Right: KCall(At: 61:106, Callee: KMember(At: 61:92, Name: "isNullOrBlank", Receiver: KName(At: 61:87, Name: "plain")))))]), Name: "emptiness", Parameters: [
+    KParameter(At: 58:15, Name: "k", Type: KTypeRef(At: 58:18, Name: "Int"))], Result: KTypeRef(At: 58:24, Name: "String"))
+  KFunction(At: 64:1, Body: KBlock(At: 64:30, Statements: [
+    KVariable(At: 65:5, Initializer: KInteger(At: 65:16, Value: 0), Mutable: true, Name: "runs")
+    KVariable(At: 66:5, Initializer: KIndex(At: 66:36, Index: KCall(Arguments: [
+      KInteger(At: 66:43, Value: 3)], At: 66:42, Callee: KMember(At: 66:38, Name: "mod", Receiver: KName(At: 66:37, Name: "k"))), Receiver: KCall(Arguments: [
+      KString(At: 66:23, Value: "")
+      KString(At: 66:27, Value: " ")
+      KString(At: 66:32, Value: "x")], At: 66:22, Callee: KName(At: 66:16, Name: "listOf"))), Name: "text")
+    KVariable(At: 67:5, Initializer: KCall(At: 67:30, Callee: KMember(At: 67:21, Name: "ifEmpty", Receiver: KName(At: 67:17, Name: "text")), Trailing: KLambda(At: 67:30, Body: [
+      KExpressionStatement(At: 67:32, Expression: KPostfix(At: 67:36, Operand: KName(At: 67:32, Name: "runs"), Operator: "++"))
+      KExpressionStatement(At: 67:40, Expression: KString(At: 67:40, Value: "E"))])), Name: "empty")
+    KVariable(At: 68:5, Initializer: KCall(At: 68:30, Callee: KMember(At: 68:21, Name: "ifBlank", Receiver: KName(At: 68:17, Name: "text")), Trailing: KLambda(At: 68:30, Body: [
+      KAssignment(At: 68:32, Operator: "+=", Target: KName(At: 68:32, Name: "runs"), Value: KInteger(At: 68:40, Value: 10))
+      KExpressionStatement(At: 68:44, Expression: KString(At: 68:44, Value: "B"))])), Name: "blank")
+    KVariable(At: 69:5, Initializer: KCall(At: 69:29, Callee: KMember(At: 69:20, Name: "ifEmpty", Receiver: KName(At: 69:16, Name: "text")), Trailing: KLambda(At: 69:29, Body: [
+      KExpressionStatement(At: 69:31, Expression: KNull(At: 69:31))])), Name: "none")
+    KReturn(At: 70:5, Value: KTemplate(At: 70:12, Parts: [
+      KString(At: 70:12, Value: "[")
+      KName(At: 70:12, Name: "empty")
+      KString(At: 70:12, Value: "][")
+      KName(At: 70:12, Name: "blank")
+      KString(At: 70:12, Value: "][")
+      KName(At: 70:12, Name: "none")
+      KString(At: 70:12, Value: "]")
+      KName(At: 70:12, Name: "runs")]))]), Name: "fallback", Parameters: [
+    KParameter(At: 64:14, Name: "k", Type: KTypeRef(At: 64:17, Name: "Int"))], Result: KTypeRef(At: 64:23, Name: "String"))
+  KFunction(At: 73:1, Body: KBlock(At: 73:29, Statements: [
+    KVariable(At: 74:5, Initializer: KIndex(At: 74:20, Index: KCall(Arguments: [
+      KMember(At: 74:34, Name: "size", Receiver: KName(At: 74:27, Name: "numbers"))], At: 74:26, Callee: KMember(At: 74:22, Name: "mod", Receiver: KName(At: 74:21, Name: "k"))), Receiver: KName(At: 74:13, Name: "numbers")), Name: "t")
+    KReturn(At: 75:5, Value: KBinary(At: 75:90, Left: KBinary(At: 75:84, Left: KBinary(At: 75:65, Left: KBinary(At: 75:59, Left: KBinary(At: 75:39, Left: KBinary(At: 75:33, Left: KBinary(At: 75:15, Left: KString(At: 75:12, Value: ""), Operator: "+", Right: KCall(At: 75:30, Callee: KMember(At: 75:18, Name: "toIntOrNull", Receiver: KName(At: 75:17, Name: "t")))), Operator: "+", Right: KString(At: 75:35, Value: ",")), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 75:55, Value: 16)], At: 75:54, Callee: KMember(At: 75:42, Name: "toIntOrNull", Receiver: KName(At: 75:41, Name: "t")))), Operator: "+", Right: KString(At: 75:61, Value: ",")), Operator: "+", Right: KCall(At: 75:81, Callee: KMember(At: 75:68, Name: "toLongOrNull", Receiver: KName(At: 75:67, Name: "t")))), Operator: "+", Right: KString(At: 75:86, Value: ",")), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 75:107, Value: 36)], At: 75:106, Callee: KMember(At: 75:93, Name: "toLongOrNull", Receiver: KName(At: 75:92, Name: "t")))))]), Name: "integer", Parameters: [
+    KParameter(At: 73:13, Name: "k", Type: KTypeRef(At: 73:16, Name: "Int"))], Result: KTypeRef(At: 73:22, Name: "String"))
+  KFunction(At: 78:1, Expression: KTry(At: 78:31, Body: KBlock(At: 78:35, Statements: [
+    KExpressionStatement(At: 79:5, Expression: KBinary(At: 79:8, Left: KString(At: 79:5, Value: ""), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 79:27, Name: "k")], At: 79:26, Callee: KMember(At: 79:14, Name: "toIntOrNull", Receiver: KString(At: 79:10, Value: "11")))))]), Catches: [
+    KCatch(At: 80:3, Body: KBlock(At: 80:39, Statements: [
+      KExpressionStatement(At: 81:5, Expression: KBinary(At: 81:12, Left: KString(At: 81:5, Value: "IAE:"), Operator: "+", Right: KMember(At: 81:15, Name: "message", Receiver: KName(At: 81:14, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 80:13, Name: "IllegalArgumentException"))]), Name: "radixed", Parameters: [
+    KParameter(At: 78:13, Name: "k", Type: KTypeRef(At: 78:16, Name: "Int"))], Result: KTypeRef(At: 78:22, Name: "String"))
+  KFunction(At: 84:1, Body: KBlock(At: 84:36, Statements: [
+    KVariable(At: 85:5, Initializer: KIndex(At: 85:20, Index: KCall(Arguments: [
+      KMember(At: 85:34, Name: "size", Receiver: KName(At: 85:27, Name: "numbers"))], At: 85:26, Callee: KMember(At: 85:22, Name: "mod", Receiver: KName(At: 85:21, Name: "k"))), Receiver: KName(At: 85:13, Name: "numbers")), Name: "t")
+    KVariable(At: 86:5, Initializer: KTry(At: 86:19, Body: KBlock(At: 86:23, Statements: [
+      KExpressionStatement(At: 86:25, Expression: KBinary(At: 86:28, Left: KString(At: 86:25, Value: ""), Operator: "+", Right: KCall(At: 86:37, Callee: KMember(At: 86:31, Name: "toInt", Receiver: KName(At: 86:30, Name: "t")))))]), Catches: [
+      KCatch(At: 86:42, Body: KBlock(At: 86:75, Statements: [
+        KExpressionStatement(At: 86:77, Expression: KBinary(At: 86:84, Left: KString(At: 86:77, Value: "NFE:"), Operator: "+", Right: KMember(At: 86:87, Name: "message", Receiver: KName(At: 86:86, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 86:52, Name: "NumberFormatException"))]), Name: "decimal")
+    KVariable(At: 87:5, Initializer: KTry(At: 87:15, Body: KBlock(At: 87:19, Statements: [
+      KExpressionStatement(At: 87:21, Expression: KBinary(At: 87:24, Left: KString(At: 87:21, Value: ""), Operator: "+", Right: KCall(Arguments: [
+        KInteger(At: 87:34, Value: 16)], At: 87:33, Callee: KMember(At: 87:27, Name: "toInt", Receiver: KName(At: 87:26, Name: "t")))))]), Catches: [
+      KCatch(At: 87:40, Body: KBlock(At: 87:73, Statements: [
+        KExpressionStatement(At: 87:75, Expression: KBinary(At: 87:82, Left: KString(At: 87:75, Value: "NFE:"), Operator: "+", Right: KMember(At: 87:85, Name: "message", Receiver: KName(At: 87:84, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 87:50, Name: "NumberFormatException"))]), Name: "hex")
+    KVariable(At: 88:5, Initializer: KTry(At: 88:16, Body: KBlock(At: 88:20, Statements: [
+      KExpressionStatement(At: 88:22, Expression: KBinary(At: 88:25, Left: KString(At: 88:22, Value: ""), Operator: "+", Right: KCall(At: 88:35, Callee: KMember(At: 88:28, Name: "toLong", Receiver: KName(At: 88:27, Name: "t")))))]), Catches: [
+      KCatch(At: 88:40, Body: KBlock(At: 88:73, Statements: [
+        KExpressionStatement(At: 88:75, Expression: KBinary(At: 88:82, Left: KString(At: 88:75, Value: "NFE:"), Operator: "+", Right: KMember(At: 88:85, Name: "message", Receiver: KName(At: 88:84, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 88:50, Name: "NumberFormatException"))]), Name: "long")
+    KReturn(At: 89:5, Value: KTemplate(At: 89:12, Parts: [
+      KName(At: 89:12, Name: "decimal")
+      KString(At: 89:12, Value: "|")
+      KName(At: 89:12, Name: "hex")
+      KString(At: 89:12, Value: "|")
+      KName(At: 89:12, Name: "long")]))]), Name: "integerOrThrow", Parameters: [
+    KParameter(At: 84:20, Name: "k", Type: KTypeRef(At: 84:23, Name: "Int"))], Result: KTypeRef(At: 84:29, Name: "String"))
+  KFunction(At: 92:1, Body: KBlock(At: 92:30, Statements: [
+    KVariable(At: 93:5, Initializer: KIndex(At: 93:21, Index: KCall(Arguments: [
+      KMember(At: 93:36, Name: "size", Receiver: KName(At: 93:28, Name: "decimals"))], At: 93:27, Callee: KMember(At: 93:23, Name: "mod", Receiver: KName(At: 93:22, Name: "k"))), Receiver: KName(At: 93:13, Name: "decimals")), Name: "t")
+    KReturn(At: 94:5, Value: KBinary(At: 94:44, Left: KBinary(At: 94:38, Left: KCall(Arguments: [
+      KCall(At: 94:34, Callee: KMember(At: 94:20, Name: "toFloatOrNull", Receiver: KName(At: 94:19, Name: "t")))], At: 94:18, Callee: KName(At: 94:12, Name: "single")), Operator: "+", Right: KString(At: 94:40, Value: ",")), Operator: "+", Right: KCall(Arguments: [
+      KCall(At: 94:69, Callee: KMember(At: 94:54, Name: "toDoubleOrNull", Receiver: KName(At: 94:53, Name: "t")))], At: 94:52, Callee: KName(At: 94:46, Name: "double"))))]), Name: "floating", Parameters: [
+    KParameter(At: 92:14, Name: "k", Type: KTypeRef(At: 92:17, Name: "Int"))], Result: KTypeRef(At: 92:23, Name: "String"))
+  KFunction(At: 97:1, Body: KBlock(At: 97:37, Statements: [
+    KVariable(At: 98:5, Initializer: KIndex(At: 98:21, Index: KCall(Arguments: [
+      KMember(At: 98:36, Name: "size", Receiver: KName(At: 98:28, Name: "decimals"))], At: 98:27, Callee: KMember(At: 98:23, Name: "mod", Receiver: KName(At: 98:22, Name: "k"))), Receiver: KName(At: 98:13, Name: "decimals")), Name: "t")
+    KVariable(At: 99:5, Initializer: KTry(At: 99:18, Body: KBlock(At: 99:22, Statements: [
+      KExpressionStatement(At: 99:24, Expression: KCall(Arguments: [
+        KCall(At: 99:40, Callee: KMember(At: 99:32, Name: "toFloat", Receiver: KName(At: 99:31, Name: "t")))], At: 99:30, Callee: KName(At: 99:24, Name: "single")))]), Catches: [
+      KCatch(At: 99:46, Body: KBlock(At: 99:79, Statements: [
+        KExpressionStatement(At: 99:81, Expression: KBinary(At: 99:88, Left: KString(At: 99:81, Value: "NFE:"), Operator: "+", Right: KMember(At: 99:91, Name: "message", Receiver: KName(At: 99:90, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 99:56, Name: "NumberFormatException"))]), Name: "single")
+    KVariable(At: 100:5, Initializer: KTry(At: 100:18, Body: KBlock(At: 100:22, Statements: [
+      KExpressionStatement(At: 100:24, Expression: KCall(Arguments: [
+        KCall(At: 100:41, Callee: KMember(At: 100:32, Name: "toDouble", Receiver: KName(At: 100:31, Name: "t")))], At: 100:30, Callee: KName(At: 100:24, Name: "double")))]), Catches: [
+      KCatch(At: 100:47, Body: KBlock(At: 100:80, Statements: [
+        KExpressionStatement(At: 100:82, Expression: KBinary(At: 100:89, Left: KString(At: 100:82, Value: "NFE:"), Operator: "+", Right: KMember(At: 100:92, Name: "message", Receiver: KName(At: 100:91, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 100:57, Name: "NumberFormatException"))]), Name: "double")
+    KReturn(At: 101:5, Value: KTemplate(At: 101:12, Parts: [
+      KName(At: 101:12, Name: "single")
+      KString(At: 101:12, Value: "|")
+      KName(At: 101:12, Name: "double")]))]), Name: "floatingOrThrow", Parameters: [
+    KParameter(At: 97:21, Name: "k", Type: KTypeRef(At: 97:24, Name: "Int"))], Result: KTypeRef(At: 97:30, Name: "String"))
+  KFunction(At: 104:1, Body: KBlock(At: 104:27, Statements: [
+    KVariable(At: 105:5, Initializer: KIndex(At: 105:72, Index: KCall(Arguments: [
+      KInteger(At: 105:79, Value: 7)], At: 105:78, Callee: KMember(At: 105:74, Name: "mod", Receiver: KName(At: 105:73, Name: "k"))), Receiver: KCall(Arguments: [
+      KString(At: 105:20, Value: "a,b,,c,")
+      KString(At: 105:31, Value: "")
+      KString(At: 105:35, Value: ",")
+      KString(At: 105:40, Value: "abc")
+      KString(At: 105:47, Value: "a b	c")
+      KString(At: 105:57, Value: "a::b::")
+      KString(At: 105:67, Value: "::")], At: 105:19, Callee: KName(At: 105:13, Name: "listOf"))), Name: "t")
+    KVariable(At: 106:5, Initializer: KIf(At: 106:17, Condition: KBinary(At: 106:23, Left: KName(At: 106:21, Name: "k"), Operator: ">", Right: KInteger(At: 106:25, Value: 100)), Else: KExpressionStatement(At: 106:38, Expression: KString(At: 106:38, Value: "::")), Then: KExpressionStatement(At: 106:30, Expression: KString(At: 106:30, Value: ""))), Name: "empty")
+    KReturn(At: 107:5, Value: KBinary(At: 107:104, Left: KBinary(At: 107:84, Left: KBinary(At: 107:63, Left: KBinary(At: 107:46, Left: KBinary(At: 107:30, Left: KBinary(At: 107:15, Left: KString(At: 107:12, Value: ""), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 107:25, Value: ,)], At: 107:24, Callee: KMember(At: 107:18, Name: "split", Receiver: KName(At: 107:17, Name: "t")))), Operator: "+", Right: KCall(Arguments: [
+      KString(At: 107:40, Value: "::")], At: 107:39, Callee: KMember(At: 107:33, Name: "split", Receiver: KName(At: 107:32, Name: "t")))), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 107:56, Name: "empty")], At: 107:55, Callee: KMember(At: 107:49, Name: "split", Receiver: KName(At: 107:48, Name: "t")))), Operator: "+", Right: KCall(Arguments: [
+      KChar(At: 107:73, Value:  )
+      KChar(At: 107:78, Value: 	)], At: 107:72, Callee: KMember(At: 107:66, Name: "split", Receiver: KName(At: 107:65, Name: "t")))), Operator: "+", Right: KMember(At: 107:98, Name: "size", Receiver: KCall(Arguments: [
+      KString(At: 107:94, Value: ",")], At: 107:93, Callee: KMember(At: 107:87, Name: "split", Receiver: KName(At: 107:86, Name: "t"))))), Operator: "+", Right: KCall(At: 107:123, Callee: KMember(At: 107:118, Name: "map", Receiver: KCall(Arguments: [
+      KChar(At: 107:114, Value: :)], At: 107:113, Callee: KMember(At: 107:107, Name: "split", Receiver: KName(At: 107:106, Name: "t")))), Trailing: KLambda(At: 107:123, Body: [
+      KExpressionStatement(At: 107:125, Expression: KMember(At: 107:127, Name: "length", Receiver: KName(At: 107:125, Name: "it")))]))))]), Name: "split", Parameters: [
+    KParameter(At: 104:11, Name: "k", Type: KTypeRef(At: 104:14, Name: "Int"))], Result: KTypeRef(At: 104:20, Name: "String"))
+  KFunction(At: 110:1, Expression: KBinary(At: 110:37, Left: KString(At: 110:34, Value: ""), Operator: "+", Right: KCall(Arguments: [
+    KString(At: 110:77, Value: "")], At: 110:76, Callee: KMember(At: 110:70, Name: "split", Receiver: KIndex(At: 110:60, Index: KCall(Arguments: [
+    KInteger(At: 110:67, Value: 3)], At: 110:66, Callee: KMember(At: 110:62, Name: "mod", Receiver: KName(At: 110:61, Name: "k"))), Receiver: KCall(Arguments: [
+    KString(At: 110:46, Value: "")
+    KString(At: 110:50, Value: "a")
+    KString(At: 110:55, Value: "ab")], At: 110:45, Callee: KName(At: 110:39, Name: "listOf")))))), Name: "splitEmpty", Parameters: [
+    KParameter(At: 110:16, Name: "k", Type: KTypeRef(At: 110:19, Name: "Int"))], Result: KTypeRef(At: 110:25, Name: "String"))], Package: "textmembers")
