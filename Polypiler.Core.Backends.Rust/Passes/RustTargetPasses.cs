@@ -106,11 +106,16 @@ public sealed class RustHelperInlining : ITargetPass<RustCrate, RustProfile> {
       .Concat(nodes.OfType<RsFunction>().SelectMany(inner => inner.Parameters).Concat(nodes.OfType<RsClosure>().SelectMany(closure => closure.Parameters)).Select(parameter => parameter.Name))
       .ToHashSet(StringComparer.Ordinal);
     // A collect whose type the helper's result decided, inlined where a borrow alone takes it - &[u16], which cannot be
-    // collected into - names the type itself (#2508).
+    // collected into - names the type itself (#2508); so does one whose method is called or that is indexed, which
+    // gives the collect no type either (#2563).
     var collected = new Dictionary<RsExpression, string>(ReferenceEqualityComparer.Instance);
     return RustSyntaxRewriter.Rewrite(function, node => {
       if (node is RsReference { Operand: RsMethodCall operand } borrowed && collected.TryGetValue(operand, out var result))
         return borrowed with { Operand = operand with { Name = $"collect::<{result}>" } };
+      if (node is RsMethodCall { Receiver: RsMethodCall receiver } method && collected.TryGetValue(receiver, out var received))
+        return method with { Receiver = receiver with { Name = $"collect::<{received}>" } };
+      if (node is RsIndex { Target: RsMethodCall target } index && collected.TryGetValue(target, out var indexed))
+        return index with { Target = target with { Name = $"collect::<{indexed}>" } };
       if (node is not RsCall { Callee: RsPath { Name: var name } } call || !helpers.TryGetValue(name, out var helper) || Substituted(helper.Function, helper.Body, call, locals) is not { } inlined)
         return node;
 
