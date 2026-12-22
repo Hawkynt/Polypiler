@@ -51,7 +51,7 @@ public sealed class IrTests {
     yield return Case("function declared twice", new IrModule("M", [Function("F", IrType.Void, [], []), Function("F", IrType.Void, [], [])]), "declares the function twice");
     yield return Case("void parameter", new IrModule("M", [Function("F", IrType.Void, [new IrLocal("p", IrType.Void)], [])]), "parameter 'p' has the type void");
     yield return Case("parameter twice", new IrModule("M", [Function("F", IrType.Void, [_a, _a], [])]), "parameter 'a' is declared twice");
-    yield return Case("local of arrays of arrays", new IrModule("M", [Function("F", IrType.Void, [], [new IrLocal("l", IrType.Array(_ints))])]), "local 'l' has the type i32[][]");
+    yield return Case("local of arrays of optional numbers", new IrModule("M", [Function("F", IrType.Void, [], [new IrLocal("l", IrType.Array(IrType.Optional(IrType.I32)))])]), "local 'l' has the type i32?[]");
     yield return Case("unlisted local", Statement(new IrDeclare(new IrLocal("y", IrType.I32), null)), "local 'y' is not among the locals");
     yield return Case("local twice", Statement(new IrDeclare(_x, null), new IrDeclare(_x, _one)), "local 'x' is declared twice");
     yield return Case("initializer type", Statement(new IrDeclare(_x, _true)), "the initializer of 'x' has the type bool, expected i32");

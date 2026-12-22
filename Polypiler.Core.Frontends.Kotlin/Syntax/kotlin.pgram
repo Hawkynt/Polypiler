@@ -21,8 +21,8 @@
 #     and 'else' stand at the start of a line; an 'else' before '->' is the entry of the enclosing when, never
 #     the else of an if in the branch before it.
 #   - Constructs outside the imported subset are refused with the message the frontend has always
-#     raised: a generic function, an extension function, a vararg parameter, a function type, a
-#     destructuring for loop, spread arguments, a type test in when, an object, a super or a
+#     raised: an extension function, a function type,
+#     a type test in when, an object, a super or a
 #     try expression; an interface or type alias becomes a KUnsupportedDeclaration named by its
 #     keyword, and a secondary constructor one of its class, read as far as is needed to skip it.
 #     Classes and objects are read whole (KClass, KObject), the lowering deciding what of them it takes.
@@ -93,28 +93,28 @@ DeclRest[KDeclaration]:
     | h=HERE { throw this.Error("a declaration expected, found " + this.Found()) }
 
 Function[KFunction]:
-    | 'fun' ?at_angle { throw new KotlinSyntaxException("a generic function is outside the imported subset", this.Peek().At) }
-    | at='fun' r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, rt, null, e) { At = at.At, Receiver = r } }
-    | at='fun' r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, rt, b, null) { At = at.At, Receiver = r } }
-    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At } }
-    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At } }
-    | at='fun' n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At } }
+    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, rt, null, e) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] r=ExtensionReceiver n=&&(NAME) &&'(' ps=&&(Params) rt=[':' x=&&(Type) { x }] b=&&(Block) { new KFunction(n.Text, ps, rt, b, null) { At = at.At, Receiver = r, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] '=' e=&&(Expression) { new KFunction(n.Text, ps, r, null, e) { At = at.At, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] b=Block { new KFunction(n.Text, ps, r, b, null) { At = at.At, TypeParameters = tp ?? [] } }
+    | at='fun' tp=[TypeParameters] n=&&(NAME) &&'(' ps=&&(Params) r=[':' x=&&(Type) { x }] ?bodiless_end { new KFunction(n.Text, ps, r, null, null) { At = at.At, TypeParameters = tp ?? [] } }
 
 # The type an extension extends and the dot after it (spec: receiverType): String., List<Int>., Text?.
 ExtensionReceiver[KTypeRef]:
     | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n.Text, a ?? [], q is not null) { At = at.At } }
     | at=HERE n=NAME a=['<' u=&&(TypeArgs) &&'>' { u }] '?.' { new KTypeRef(n.Text, a ?? [], true) { At = at.At } }
 
-Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { ps }
+Params[List<KParameter>]: ')' { [] } | ps=ParamSeq tc=[','] &&')' { OneVararg(ps) }
 ParamSeq[List<KParameter>]: p=&&(Param) ps=(',' !')' q=&&(Param) { q })* { Gathered(p, ps) }
 Param[KParameter]:
-    | at=HERE an=Annotations ?at_vararg { throw new KotlinSyntaxException("a vararg parameter is outside the imported subset", at.At) }
+    | at=HERE an=Annotations ?at_vararg v=NAME n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, VarargType(t), d) { At = at.At, Vararg = true } }
     | at=HERE an=Annotations n=&&(NAME) &&':' t=&&(Type) d=['=' e=&&(Expression) { e }] { new KParameter(n.Text, t, d) { At = at.At } }
 
 # A property of a file, an object or a class (spec: propertyDeclaration) with its getter and setter
-# (spec: getter, setter); a local variable is the same without accessors (LocalProperty).
+# (spec: getter, setter) or its delegate (spec: propertyDelegate); a local variable is the same without accessors (LocalProperty).
 Property[KProperty]:
     | at=('val' | 'var') r=ExtensionReceiver n=&&(NAME) t=[':' x=&&(Type) { x }] g=Accessors { this.WithAccessors(new KProperty(at.Text == "var", n.Text, t, null) { At = at.At, Receiver = r }, g) }
+    | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] 'by' d=&&(Expression) { new KProperty(at.Text == "var", n.Text, t, null) { At = at.At, Delegate = d } }
     | p=LocalProperty g=Accessors { this.WithAccessors(p, g) }
 LocalProperty[KProperty]:
     | at=('val' | 'var') n=&&(NAME) t=[':' x=&&(Type) { x }] i=['=' e=&&(Expression) { e }] { new KProperty(at.Text == "var", n.Text, t, i) { At = at.At } }
@@ -211,10 +211,10 @@ StatementRest[KStatement]:
     | &'fun' f=&&(Function) { new KLocalFunction(f) }
     | 'while' c=&&(Parenthesized) b=&&(LoopBody) { new KWhile(null, c, b) }
     | 'do' b=&&(Body) 'while' c=&&(Parenthesized) { new KDoWhile(null, b, c) }
-    | 'for' &&'(' [RefuseDestructuring] v=&&(NAME) t=[':' x=&&(Type) { x }] &&'in' r=&&(Expression) &&')' b=&&(LoopBody) { new KFor(null, v.Text, r, b) }
+    | 'for' &&'(' '(' n=&&(DestructuredName) ns=(',' !')' x=&&(DestructuredName) { x })* tc=[','] &&')' &&'in' r=&&(Expression) &&')' b=&&(LoopBody) { new KFor(null, "", r, b) { Names = Gathered(n, ns) } }
+    | 'for' &&'(' v=&&(NAME) t=[':' x=&&(Type) { x }] &&'in' r=&&(Expression) &&')' b=&&(LoopBody) { new KFor(null, v.Text, r, b) }
     | e=Expression a=[AssignTail] { a is null ? this.StatementOf(e) : new KAssignment(e, a.Operator, a.Value) { At = e.At } }
 DestructuredName[string]: n=NAME t=[':' x=&&(Type) { x }] { n.Text }
-RefuseDestructuring: ?at_paren { throw new KotlinSyntaxException("a destructuring for loop is outside the imported subset", this.Peek().At) }
 AssignTail[AssignTail]: ?same_line o=('=' | '+=' | '-=' | '*=' | '/=' | '%=') v=&&(Expression) { new AssignTail(o.Text, v) }
 Parenthesized[KExpression]: &&'(' e=&&(Expression) &&')' { e }
 
@@ -262,8 +262,9 @@ ReferenceName[KToken]: n=NAME { n } | n='class' { n }
 Arguments[List<KExpression>]: ')' { [] } | a=ArgSeq tc=[','] &&')' { a }
 ArgSeq[List<KExpression>]: a0=&&(Argument) a=(',' !')' x=&&(Argument) { x })* { Gathered(a0, a) }
 Argument[KExpression]:
+    | ?named_arg_ahead n=NAME '=' t='*' e=&&(Expression) { new KNamedArgument(n.Text, new KSpread(e) { At = t.At }) { At = n.At } }
     | ?named_arg_ahead n=NAME '=' e=&&(Expression) { new KNamedArgument(n.Text, e) { At = n.At } }
-    | t='*' { throw new KotlinSyntaxException("a spread argument is outside the imported subset", t.At) }
+    | t='*' e=&&(Expression) { new KSpread(e) { At = t.At } }
     | e=&&(Expression) { e }
 
 Primary[KExpression]:
@@ -301,8 +302,9 @@ FinallyClause[KBlock]: &((';' *) 'finally') (';' *) 'finally' b=&&(Block) { b }
 
 When[KWhen]:
     | at='when' sub=[WhenSubject] &&'{' sc=SemiList es=WhenEntryList &&'}' { this.ExitWhen(sub, new KWhen(sub, es) { At = at.At }) }
-WhenSubject[KExpression]: '(' [RefuseSubjectVal] e=&&(Expression) &&')' { this.EnterWhenSubject(e) }
-RefuseSubjectVal: ?at_val_subject { throw new KotlinSyntaxException("a when subject that declares a variable is outside the imported subset", this.Peek().At) }
+WhenSubject[KExpression]:
+    | '(' at='val' n=&&(NAME) t=[':' x=&&(Type) { x }] &&'=' e=&&(Expression) &&')' { this.EnterWhenSubject(new KWhenVariable(n.Text, t, e) { At = at.At }) }
+    | '(' e=&&(Expression) &&')' { this.EnterWhenSubject(e) }
 WhenEntryList[List<KWhenEntry>]: entries=WhenEntrySeq* { entries }
 WhenEntrySeq[KWhenEntry]: !'}' !END e=&&(WhenEntry) sc=SemiList { e }
 WhenEntry[KWhenEntry]: at=HERE cs=WhenConditions &&'->' b=&&(Body) { new KWhenEntry(cs, b) { At = at.At } }
@@ -323,8 +325,10 @@ JumpExpression[KJumpExpression]:
 JumpLabel[string]: ?no_newline_before '@' n=&&(NAME) { n.Text }
 
 Lambda[KLambda]:
-    | at='{' ps=[LambdaParams] sc=SemiList body=LambdaBodyList &&'}' { new KLambda(ps ?? [], body) { At = at.At } }
+    | at='{' ps=[LambdaParams] sc=SemiList body=LambdaBodyList &&'}' { Unpacked(new KLambda(ps ?? [], body) { At = at.At }) }
 LambdaParams[List<KParameter>]: &((LP ',') * LP '->') ps=&&(LP) ps2=(',' q=&&(LP) { q })* '->' { Gathered(ps, ps2) }
-LP[KParameter]: at=HERE n=NAME t=[':' x=&&(TypeSoft) { x }] { new KParameter(n.Text, t, null) { At = at.At } }
+LP[KParameter]:
+    | at=HERE '(' n=DestructuredName ns=(',' !')' x=DestructuredName { x })* tc=[','] ')' t=[':' x=&&(TypeSoft) { x }] { new KParameter("", t, null) { At = at.At, Destructured = Gathered(n, ns) } }
+    | at=HERE n=NAME t=[':' x=&&(TypeSoft) { x }] { new KParameter(n.Text, t, null) { At = at.At } }
 LambdaBodyList[List<KStatement>]: body=LambdaBodySeq* { body }
 LambdaBodySeq[KStatement]: !'}' !END s=&&(Statement) sc=SemiList { s }

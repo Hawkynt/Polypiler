@@ -234,9 +234,6 @@ public sealed partial class KotlinParser {
 
   private bool at_angle() => this.Is("<");
 
-
-  private bool at_paren() => this.Is("(");
-
   /// <summary>
   /// A parenthesis that encloses one type and is not a function type's parameter list: <c>(() -&gt; Unit)?</c>.
   /// The parameter list of a function type is followed by <c>-&gt;</c> after its closing parenthesis.
@@ -266,8 +263,6 @@ public sealed partial class KotlinParser {
 
   /// <summary>An annotation of the file, <c>@file:…</c>; any other annotation before the first declaration belongs to that declaration.</summary>
   private bool file_annotation() => this.Is("@") && this.TokenAt(this.Mark + 1).Text == "file" && this.TokenAt(this.Mark + 2).Text == ":";
-
-  private bool at_val_subject() => this.Is("val");
 
   private bool bang_in_pair()
     => !this.OnNewLine(this.Mark) && this.Is("!") && this.TokenAt(this.Mark + 1) is { Text: "in" } next && !next.NewlineBefore;
@@ -496,6 +491,33 @@ public sealed partial class KotlinParser {
 
     return left;
   }
+
+  /// <summary>
+  /// A lambda with destructured parameters, <c>{ (a, b), c -> … }</c>: each such parameter gets a
+  /// hidden name, <c>#</c> and its position, which no Kotlin name reaches, and the body starts with
+  /// <c>val (a, b) = #0</c>, so the names are the lambda's own <c>val</c>s.
+  /// </summary>
+  private static KLambda Unpacked(KLambda lambda) {
+    if (lambda.Parameters.All(parameter => parameter.Destructured.Count == 0))
+      return lambda;
+
+    var parameters = lambda.Parameters.Select((parameter, index) => parameter.Destructured.Count == 0 ? parameter : parameter with { Name = $"#{index}" }).ToList();
+    var unpacked = parameters.Where(parameter => parameter.Destructured.Count > 0)
+      .Select(parameter => (KStatement)new KDestructuring(false, parameter.Destructured, new KName(parameter.Name) { At = parameter.At }) { At = parameter.At });
+    return lambda with { Parameters = parameters, Body = [.. unpacked, .. lambda.Body] };
+  }
+
+  /// <summary>The array a <c>vararg</c> parameter of an element type is: <c>IntArray</c> of <c>Int</c> and the other primitives, <c>Array&lt;T&gt;</c> of any other.</summary>
+  private static KTypeRef VarargType(KTypeRef element)
+    => element is { Nullable: false, Arguments.Count: 0, Name: "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Boolean" or "Char" or "UByte" or "UShort" or "UInt" or "ULong" }
+      ? element with { Name = element.Name + "Array" }
+      : new KTypeRef("Array", [element], false) { At = element.At };
+
+  /// <summary>The parameters of a function, of which at most one is <c>vararg</c>, as kotlinc requires.</summary>
+  private static List<KParameter> OneVararg(List<KParameter> parameters)
+    => parameters.Where(parameter => parameter.Vararg).Skip(1).FirstOrDefault() is { } second
+      ? throw new KotlinSyntaxException("a function with more than one vararg parameter", second.At)
+      : parameters;
 
   private static List<T> Sequence<T>(T? first, List<T> rest) => first is null ? rest : Gathered(first, rest);
 

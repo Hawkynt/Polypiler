@@ -74,7 +74,7 @@ public static partial class JavaScriptEmitter {
           return (new JsAssignment(new JsMember(this.Operand(arguments[0]), "length"), "=", Number("0")), false);
         case IrCollectionOp.ListCopyToArray when element.StructType is { } copied:
           return (new JsCall(new JsMember(this.Operand(arguments[0]), "map"), [Id(this.StructHelper("copy", copied))]), true);
-        case IrCollectionOp.ListCopyToArray when !element.IsString && !element.IsObject && this.Native(Storage(element)):
+        case IrCollectionOp.ListCopyToArray when !element.IsString && this.TypedStorage(element):
           return (new JsNew(Id(Storage(element)), [this.Text(arguments[0])]), true);
         case IrCollectionOp.ListCopyToArray:
           return (new JsCall(new JsMember(this.Operand(arguments[0]), "slice"), []), true);
