@@ -133,7 +133,12 @@ internal sealed partial class KotlinLowerer {
   /// A property of an instance: a field, or a getter without one. A <c>val</c> is written only by the
   /// constructor; a private setter only by the members of its class.
   /// </summary>
-  private sealed record InstanceProperty(string Name, IrType Type, IrField? Field, IrMethod? Getter, bool Mutable, bool PrivateSetter, bool Private, Container Owner);
+  private sealed record InstanceProperty(string Name, IrType Type, IrField? Field, IrMethod? Getter, bool Mutable, bool PrivateSetter, bool Private, Container Owner) {
+
+    /// <summary>The setter of a computed <c>var</c>, which every store calls (#2566).</summary>
+    public IrMethod? Setter { get; init; }
+
+  }
 
   /// <summary>What a signature is: a function of the module, a method, a getter or a constructor of a class, a member function of an enum class (a function of the module whose first parameter is the receiver).</summary>
   private enum Callable { Function, Method, Getter, Constructor, EnumMethod, DefaultMethod, Extension }
@@ -466,6 +471,11 @@ internal sealed partial class KotlinLowerer {
       if (property.Modifiers.Contains("const"))
         throw Refuse(KotlinFrontend.Type, property, $"the const property '{property.Name}' outside an object");
 
+      if (IsComputedVar(property)) {
+        this.AddAccessors(container, property, this.TypeOf(property.Type!));
+        continue;
+      }
+
       if (property.Setter is { } setter && (setter.Body is not null || setter.Expression is not null))
         throw Refuse(KotlinFrontend.Type, setter, $"a custom setter of the property '{property.Name}' is outside the imported subset");
 
@@ -653,6 +663,26 @@ internal sealed partial class KotlinLowerer {
     container.Members[property.Name] = new InstanceProperty(property.Name, type, null, getter, false, false, isPrivate, container);
     var body = new KFunction(property.Name, [], property.Type, property.Getter!.Body, property.Getter.Expression) { At = property.At };
     this._bodies.Add(new Signature(property.Name, irName, [], [], type, !isPrivate, body) { Owner = container, Kind = Callable.Getter, Method = getter });
+  }
+
+  /// <summary>
+  /// A computed <c>var</c> of a class (<see cref="IsComputedVar"/>): a getter as <see cref="AddGetter"/>
+  /// makes and a setter method of the instances that takes the value, both accessors of one property (#2566).
+  /// </summary>
+  private void AddAccessors(Container container, KProperty property, IrType type) {
+    this.AddGetter(container, property, type, []);
+    var read = container.Members[property.Name];
+    var setter = new IrMethod(property.Name, this.TakeName($"{container.Type!.Name}.set_{property.Name}"), false) {
+      Kind = IrMethodKind.Setter, Visibility = read.Getter!.Visibility, Dispatch = IrDispatch.Instance
+    };
+    container.IrMethods.Add(setter);
+    var index = container.IrProperties.FindIndex(declared => declared.Getter == read.Getter);
+    container.IrProperties[index] = new IrProperty(property.Name, type) { Getter = read.Getter, Setter = setter, HasSetter = true, Visibility = read.Getter.Visibility };
+    container.Members[property.Name] = read with { Mutable = true, Setter = setter };
+    var accessor = property.Setter!;
+    var parameter = new KParameter(accessor.Parameter ?? "value", property.Type, null) { At = accessor.At };
+    var body = new KFunction(property.Name, [parameter], new KTypeRef("Unit", [], false) { At = accessor.At }, accessor.Body, accessor.Expression) { At = accessor.At };
+    this._bodies.Add(new Signature(property.Name, setter.Function, [type], [null], IrType.Void, !property.Modifiers.Contains("private"), body) { Owner = container, Kind = Callable.Method, Method = setter });
   }
 
   private readonly HashSet<Container> _declared = new(ReferenceEqualityComparer.Instance);
@@ -933,7 +963,7 @@ internal sealed partial class KotlinLowerer {
   private void LowerStatic(KProperty property, Container container) {
     CheckAnnotations(property.Annotations, property);
     CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
-    if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
+    if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && !IsComputedVar(property) && (property.Getter is not null || property.Setter is not null))
       throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
 
     this._container = container;
@@ -1139,6 +1169,9 @@ internal sealed partial class KotlinLowerer {
     this.CheckAccess(member.Private, member.Owner, member.Name, at);
     var initializing = this._function is { Kind: Callable.Constructor } constructor && ReferenceEquals(constructor.Owner, member.Owner)
       && member.Owner.AssignedInInit.Contains(member.Name) && member.Field is not null;
+    if (!initializing && member.Setter is { } setter)
+      return (member.Type, value => new IrExprStmt(new IrMethodCall(IrType.Void, setter, target, [value]) { Kind = this.CallKind(setter) }));
+
     if (!initializing && (!member.Mutable || member.Field is null))
       throw Refuse(KotlinFrontend.Function, at, $"'{member.Name}' is a val and cannot be reassigned");
 
@@ -1152,6 +1185,9 @@ internal sealed partial class KotlinLowerer {
     this.CheckAccess(property.IsPrivate, owner, name, at);
     if (!property.Mutable)
       throw Refuse(KotlinFrontend.Function, at, $"'{name}' is a val and cannot be reassigned");
+
+    if (property.Setter is { } setter)
+      return (property.Type, value => new IrExprStmt(this.Invoke(setter, null, [value], at)));
 
     var global = property.Global!;
     return (global.Type, value => new IrGlobalAssign(global, value));
