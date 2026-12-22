@@ -254,4 +254,4 @@ packages:
   - { id: SharpFuzz, version: 2.3.0, licence: MIT }
   - { id: System.CommandLine, version: 2.0.15, licence: MIT }
   - { id: System.Reflection.MetadataLoadContext, version: 10.0.0, licence: MIT }
-  - { id: YamlDotNet, version: 18.1.0, licence: MIT }
+  - { id: YamlDotNet, version: 18.1.2, licence: MIT }
