@@ -126,7 +126,21 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a local is an owned array that is written, which needs <c>let mut</c>.</summary>
     private bool IsWrittenVector(IrLocal local)
-      => local.Type.IsArray && this._arrayFacts.Locals.GetValueOrDefault(local) == ArrayHolder.Owned && this._arrayFacts.MutableLocals.Contains(local);
+      => local.Type.IsArray && (this._arrayFacts.Locals.GetValueOrDefault(local) == ArrayHolder.Owned && this._arrayFacts.MutableLocals.Contains(local) || this.IsWrittenArrayOfAClosure(local));
+
+    /// <summary>
+    /// Whether a variable a closure declares with a new array writes it: the analysis of the function's arrays sees the
+    /// function's own statements, not those of the closures it makes (a copy taken where a call hands an array on, #2519).
+    /// </summary>
+    private bool IsWrittenArrayOfAClosure(IrLocal local) {
+      bool Names(IrExpr array) => array is IrLocalRef reference && reference.Local == local;
+      var body = this._function.Body;
+      return IrClosures.Within(body).Any(statement => statement is IrDeclare { Initializer: IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } } declare && declare.Local == local)
+        && !ArrayOwnership.Statements(body).Any(statement => statement is IrDeclare declare && declare.Local == local)
+        && (IrClosures.Within(body).Any(statement => statement is IrStore store && Names(store.Array))
+          || IrTree.Nodes(body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Names(stepped.Array)
+            || node is IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill && Names(fill.Arguments[0])));
+    }
 
     /// <summary>Whether an array variable is a reference already: a parameter, or a local that borrows.</summary>
     private bool IsReference(IrLocal local)

@@ -11,7 +11,8 @@ namespace Polypiler.Tests.Acceptance.Rust;
 /// Shapes of the Cipher corpus built by <c>rustc</c> (#2563): a row of a field's list written while a method reads rows of the list
 /// (stream/tsc-4.js), the length and a slice of a string constant whose helper is inlined (block/frog.js), a field's array handed
 /// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js), a catch of every exception around code that
-/// may panic (ecc/cortex-code.js), and a variable given a value that borrows it (compression/huffman.js, block/darkcrypt-rijndael256.js). They give what the interpreter gives, which is node's.
+/// may panic (ecc/cortex-code.js), a variable given a value that borrows it (compression/huffman.js, block/darkcrypt-rijndael256.js), and a new array a closure
+/// writes (compression/snappy.js). They give what the interpreter gives, which is node's.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd")]
 [Layer("rust")]
@@ -187,6 +188,33 @@ public sealed class RustCipherShapeTests {
     PrototypeCall[] calls = [new("depth", [5]), new("depth", [-3]), new("run", [1]), new("run", [6])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected, Is.EqualTo(new[] { "8", "0", "4", "3" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  private const string Copied = """
+    class Q {
+      constructor() {
+        /** @type {uint8[]} */
+        this.buf = [];
+      }
+      /** @param {uint8} b */
+      feed(b) { this.buf.push(b); }
+      /** @param {uint8[]} input @returns {int32} */
+      sum(input) { let s = 0; for (let i = 0; i < input.length; i++) s += input[i]; return s; }
+      /** @returns {int32} */
+      result() { return this.sum(new Uint8Array(this.buf)); }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) { const q = new Q(); q.feed(k & 255); q.feed(7); return q.result(); }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task ANewArrayAClosureWrites_RunsAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("copy.mjs", Copied).Module!;
+    PrototypeCall[] calls = [new("run", [3]), new("run", [300])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "10", "51" }));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
