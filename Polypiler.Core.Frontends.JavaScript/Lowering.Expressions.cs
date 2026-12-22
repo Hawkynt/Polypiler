@@ -98,6 +98,12 @@ internal sealed partial class Lowering {
         var assigning = new List<IrStmt>();
         this.Assignment(assignment, assigning);
         return new IrBlockValue(new IrBlock(assigning), this.Expression(target));
+      case AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression } stored:
+        // A store of an element or a field inside an expression yields its right-hand side, evaluated once after the
+        // reference it stores into (ECMA-262 §13.15.2, #2681).
+        var storing = new List<IrStmt>();
+        var held = this.Chain(stored, storing);
+        return new IrBlockValue(new IrBlock(storing), held);
       case SequenceExpression sequence:
         // The comma: every expression but the last for what it does, the last as the value (#1994).
         var effects = new List<IrStmt>();

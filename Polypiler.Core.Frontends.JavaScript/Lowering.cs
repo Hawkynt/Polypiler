@@ -687,7 +687,7 @@ internal sealed partial class Lowering(TypeInference types) {
   /// first, each of the value itself - not of what the place before it stored. An object or a key that the
   /// value cannot change is read where the store reads it; any other is held from its place in that order.
   /// </summary>
-  private void Chain(AssignmentExpression chain, List<IrStmt> into) {
+  private IrExpr Chain(AssignmentExpression chain, List<IrStmt> into) {
     var links = new List<AssignmentExpression> { chain };
     while (links[^1].Right is AssignmentExpression { Operator: Operator.Assignment } inner)
       links.Add(inner);
@@ -717,6 +717,8 @@ internal sealed partial class Lowering(TypeInference types) {
 
         Hold(links[at], held);
       }
+
+      return held;
     } finally {
       foreach (var part in substituted)
         this._substitutes.Remove(part);
