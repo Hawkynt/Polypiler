@@ -83,5 +83,7 @@ tests/fixtures/retro/x86-16/exit-emit/golden/* text eol=lf
 # The catalogue index is compared byte for byte with its rebuild (#602), and the store fixtures hold expected indexes and sealed vector files.
 catalog/index.json text eol=lf
 tests/fixtures/catalog/store/** text eol=lf
+# The naming fixture's catalogue is built and checked byte for byte against its committed index (#601).
+tests/fixtures/catalog/naming/** text eol=lf
 # The standard input of the PowerBASIC fixtures is read byte by byte (INPUT$, INKEY$); a carriage return would be a key.
 tests/fixtures/powerbasic/**/*.IN text eol=lf
