@@ -115,6 +115,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>The first expression that takes an element or the length of the variable, or <see langword="null"/>.</summary>
   public Node? UsedAsArray { get; set; }
 
+  /// <summary>
+  /// A call of a method of the variable that no Number has, <c>k.slice()</c>, or <see langword="null"/> (#2617): what the calls
+  /// pass decides a parameter such a call is made of, as no Number can be it.
+  /// </summary>
+  public Node? CalledAsObject { get; set; }
+
   /// <summary>The first expression that uses the variable as only a string can be used - a method only strings have, or the iterable of a <c>for…of</c> - or <see langword="null"/>.</summary>
   public Node? UsedAsString { get; set; }
 

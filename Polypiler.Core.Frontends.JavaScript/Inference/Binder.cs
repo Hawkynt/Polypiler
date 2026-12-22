@@ -851,6 +851,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         model.Flows.Add(new Flow(FlowKind.FieldGrow, call, Source: appliedField));
     }
 
+    // A method no Number has, called of a variable, says it is no Number (#2617).
+    if (call.Callee is MemberExpression { Computed: false, Object: Identifier methodOwner, Property: Identifier { Name: not ("toString" or "toFixed" or "toPrecision" or "toExponential" or "toLocaleString" or "valueOf") } }
+        && model.Bindings.GetValueOrDefault(methodOwner) is Variable called)
+      called.CalledAsObject ??= call;
+
     var builtin = this.Builtin(call);
     for (var index = 0; index < call.Arguments.Count; ++index) {
       var coercion = builtin switch {

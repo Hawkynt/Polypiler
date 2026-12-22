@@ -333,7 +333,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     // An array has no type of its own to start with: it takes the type of the arrays the file passes.
     parameter.IsArrayByCall = external && parameter.UsedAsArray is not null;
-    if (!external || parameter.IsArrayByCall)
+    // A parameter of a method of the file that a call of the file may pass, of which a method no Number has is called, takes what
+    // those calls pass (#2617).
+    if (!external || parameter.IsArrayByCall || (passed && model.Candidate.Class is not null && !model.IsPublic && parameter.CalledAsObject is not null))
       return;
 
     var coerced = parameter.Prologue ?? (parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is not (Coercion.None or Coercion.Modulo32 or Coercion.ModuloU32))
