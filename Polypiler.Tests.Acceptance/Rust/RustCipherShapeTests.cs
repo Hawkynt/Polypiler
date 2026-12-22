@@ -9,9 +9,9 @@ namespace Polypiler.Tests.Acceptance.Rust;
 
 /// <summary>
 /// Shapes of the Cipher corpus built by <c>rustc</c> (#2563): a row of a field's list written while a method reads rows of the list
-/// (stream/tsc-4.js), the length and a slice of a string constant whose helper is inlined (block/frog.js), and a field's array handed
-/// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js), and a catch of every exception around code that
-/// may panic (ecc/cortex-code.js). They give what the interpreter gives, which is node's.
+/// (stream/tsc-4.js), the length and a slice of a string constant whose helper is inlined (block/frog.js), a field's array handed
+/// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js), a catch of every exception around code that
+/// may panic (ecc/cortex-code.js), and a variable given a value that borrows it (compression/huffman.js, block/darkcrypt-rijndael256.js). They give what the interpreter gives, which is node's.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd")]
 [Layer("rust")]
@@ -128,6 +128,65 @@ public sealed class RustCipherShapeTests {
     PrototypeCall[] calls = [new("f", [5.0]), new("f", [12.0]), new("g", [3.0]), new("g", [12.0])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected, Is.EqualTo(new[] { "0", "1", "507", "-93" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  private const string Walk = """
+    class Node {
+      /** @param {int32} value */
+      constructor(value) {
+        /** @type {int32} */
+        this.value = value;
+        /** @type {Node|null} */
+        this.left = null;
+      }
+    }
+    /** @param {int32} n @returns {int32} */
+    export function depth(n) {
+      const root = new Node(1);
+      root.left = new Node(2);
+      root.left.left = new Node(n);
+      /** @type {Node|null} */
+      let node = root;
+      /** @type {int32} */
+      let sum = 0;
+      while (node !== null) {
+        sum += node.value;
+        node = node.left;
+      }
+      return sum;
+    }
+    /** @type {uint8[]} */
+    const SBOX = [3, 1, 2, 0];
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      /** @type {uint8[][]} */
+      const w = new Array(4);
+      for (let i = 0; i < 2; i++) {
+        /** @type {uint8[]} */
+        const word = [k & 3, (k + 1) & 3];
+        w[i] = word;
+      }
+      for (let i = 2; i < 4; i++) {
+        /** @type {uint8[]} */
+        let temp = w[i - 1].slice();
+        if (i % 2 === 0) {
+          temp = [SBOX[temp[1]], SBOX[temp[0]]];
+          temp[0] = temp[0] ^ 1;
+        }
+        w[i] = temp;
+      }
+      return w[3][0] + w[2][1];
+    }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task AVariableGivenAValueThatBorrowsIt_RunsAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("walk.mjs", Walk).Module!;
+    PrototypeCall[] calls = [new("depth", [5]), new("depth", [-3]), new("run", [1]), new("run", [6])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "8", "0", "4", "3" }));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
