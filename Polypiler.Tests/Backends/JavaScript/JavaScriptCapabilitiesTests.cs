@@ -194,6 +194,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("Array.isArray", 5, null)]
   [TestCase("process", 5, null)]
   [TestCase("process.getBuiltinModule", 5, null)]
+  [TestCase(".randomBytes", 5, null)]
   [TestCase("Atomics.wait", 2017, "a busy wait on Date.now")]
   [TestCase("Atomics.load", 2017, null)]
   [TestCase("Atomics.store", 2017, null)]
