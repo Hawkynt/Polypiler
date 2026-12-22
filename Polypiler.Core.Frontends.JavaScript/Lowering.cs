@@ -71,6 +71,7 @@ internal sealed partial class Lowering(TypeInference types) {
   public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics) {
     this._model = model;
     this._locals.Clear();
+    this._unassigned.Clear();
     this.ResetJumps();
     this._assigned = [];
     this._receiver = null;
@@ -550,8 +551,8 @@ internal sealed partial class Lowering(TypeInference types) {
       isDefault = false;
 
       // What stands behind the switch runs after every section that neither leaves the function or
-      // the loop nor is left early by a break inside it.
-      if (statements.Count == 0 || statements[^1] is not (ReturnStatement or ContinueStatement)) {
+      // the loop - by return, continue or throw (#2659) - nor is left early by a break inside it.
+      if (statements.Count == 0 || statements[^1] is not (ReturnStatement or ContinueStatement or ThrowStatement)) {
         var ended = statements.Exists(statement => Contains(statement, node => node is BreakStatement)) ? before : this._assigned;
         after = after is null ? ended : after.Intersect(ended).ToHashSet();
       }
@@ -628,8 +629,14 @@ internal sealed partial class Lowering(TypeInference types) {
     var value = init is null ? null : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
+    if (value is null && (local.Type.IsArray || local.Type.IsObject))
+      this._unassigned[variable] = (into, into.Count);
+
     into.Add(new IrDeclare(local, value));
   }
+
+  /// <summary>The declarations without a value of the arrays and objects of the function, where they stand in their block (#2659).</summary>
+  private readonly Dictionary<Variable, (List<IrStmt> Into, int At)> _unassigned = [];
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {

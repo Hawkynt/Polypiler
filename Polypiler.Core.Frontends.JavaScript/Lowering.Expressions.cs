@@ -122,13 +122,41 @@ internal sealed partial class Lowering {
       ? new IrConst(type, value > long.MaxValue ? (long)(ulong)value : (long)value)
       : new IrBigConst(value);
 
+  /// <summary>The names of the function that stand as the object of a member, by function (#2659).</summary>
+  private readonly Dictionary<FunctionModel, HashSet<Node>> _dereferenced = [];
+
+  /// <summary>Whether a name stands as the object of a member, <c>x.k</c> or <c>x[i]</c> but not <c>x?.k</c>, in the function being lowered (#2659).</summary>
+  private bool Dereferenced(Identifier identifier) {
+    if (!this._dereferenced.TryGetValue(this._model, out var objects)) {
+      objects = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+      void Collect(Node node) {
+        if (node is MemberExpression { Object: Identifier held, Optional: false })
+          objects.Add(held);
+        foreach (var child in node.ChildNodes)
+          Collect(child);
+      }
+
+      Collect((Node)this._model.Candidate.Function);
+      this._dereferenced[this._model] = objects;
+    }
+
+    return objects.Contains(identifier);
+  }
+
   private IrExpr Name(Identifier identifier) {
     switch (this._model.Bindings.GetValueOrDefault(identifier)) {
       case Variable variable when this._views.ContainsKey(variable):
         throw this.Unsupported(identifier, $"the DataView '{identifier.Name}' used other than by its methods get… and set…");
       case Variable variable:
-        if (variable.IsUninitialized && !this._assigned.Contains(variable))
-          throw this.Refuse(identifier, JavaScriptFrontend.ReadBeforeAssignmentDescriptor, $"'{identifier.Name}' may be read before it is assigned");
+        // An array or an object read only for a member of it - x.length, x[i], x.m() - throws a TypeError in JavaScript while x
+        // is still undefined, as the IR's null it then starts as traps where it is read (#2659); any other read of it is refused.
+        if (variable.IsUninitialized && !this._assigned.Contains(variable)) {
+          if (!this._unassigned.TryGetValue(variable, out var declared) || !this.Dereferenced(identifier))
+            throw this.Refuse(identifier, JavaScriptFrontend.ReadBeforeAssignmentDescriptor, $"'{identifier.Name}' may be read before it is assigned");
+
+          // The declaration, still in the block being built, starts the local as null.
+          declared.Into[declared.At] = new IrDeclare(variable.Local!, new IrNull(variable.Local!.Type));
+        }
 
         // A variable of the module whose initializer is refused has no global to read (#2413): the read is refused with it.
         if (variable.IsGlobal && variable.Global is null)
