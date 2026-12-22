@@ -199,13 +199,38 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: a value a function of the factory requires stays refused (#2409 loads files for their effect only).</summary>
-  [Test]
-  public void ValueRequiredInsideTheFactory_IsRefused() {
+  /// <summary>
+  /// A file a function of the factory binds to a name, <c>const M = require('…')</c> (#2615), as <c>block/lion.js</c> loads SHA-1
+  /// in its hash: the file is linked before the module and <c>M.x</c> is the name <c>x</c> has in it. Happy path and equivalence classes:
+  /// one function, two functions binding one name to one file, a probing <c>if</c> around a <c>try</c>, two names of one file in one
+  /// declaration, and one probing <c>if</c> of the factory itself, which is blanked. The registry is one object wherever it is
+  /// required, as in node, which gives 1, 2, 10, 2 and 0.
+  /// </summary>
+  [TestCase("  function f() { const R = require('./reg'); R.add(4); return R.count(); }\n  return { f };", 1.0)]
+  [TestCase("  function g() { const R = require('./reg'); R.add(1); }\n  function f() { g(); const R = require('./reg'); R.add(2); return R.count(); }\n  return { f };", 2.0)]
+  [TestCase("  function f() { if (typeof require !== 'undefined') { try { const R = require('./reg'); R.add(3); return R.count() * 10; } catch (e) { } } return -1; }\n  return { f };", 10.0)]
+  [TestCase("  function f() { const R = require('./reg'), Q = require('./reg'); R.add(1); Q.add(2); return Q.count(); }\n  return { f };", 2.0)]
+  [TestCase("  if (typeof require !== 'undefined') { try { const R = require('./reg'); } catch (e) { } }\n  function f() { const R = require('./reg'); return R.count(); }\n  return { f };", 0.0)]
+  public void FileAFunctionOfTheFactoryBinds_IsLinkedUnderItsName(string body, double expected) {
+    var module = Imported("a.js",
+      ("a.js", Factory("", "", body)),
+      ("reg.js", Factory("", "", "  const items = [];\n  function add(x) { items.push(x); }\n  function count() { return items.length; }\n  return { add, count };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error paths: a name a function binds to one file and another function to another, and one the module declares as another value
+  /// as well, a parameter or a variable, are refused by name rather than read as the file everywhere.
+  /// </summary>
+  [TestCase("  function f() { const R = require('./reg'); return R.count(); }\n  function g() { const R = require('./other'); return R.count(); }\n  return { f, g };", "binds two required files")]
+  [TestCase("  function f() { const R = require('./reg'); return R.count(); }\n  function g(R) { return R; }\n  return { f, g };", "declared as another value")]
+  [TestCase("  function f() { const R = require('./reg'); return R.count(); }\n  function g() { const R = 3; return R; }\n  return { f, g };", "declared as another value")]
+  public void NameBoundToARequiredFileAndAnotherValue_IsRefused(string body, string message) {
     var refusal = Refusal("a.js",
-      ("a.js", Factory("", "", "  function f() { const R = require('./reg'); return R.count(); }\n  return { f };")),
-      ("reg.js", Factory("", "", "  function count() { return 0; }\n  return { count };")));
-    Assert.That(refusal.Message, Does.Contain("require"));
+      ("a.js", Factory("", "", body)),
+      ("reg.js", Factory("", "", "  function count() { return 0; }\n  return { count };")),
+      ("other.js", Factory("", "", "  function count() { return 1; }\n  return { count };")));
+    Assert.That(refusal.Message, Does.Contain(message));
   }
 
   /// <summary>
