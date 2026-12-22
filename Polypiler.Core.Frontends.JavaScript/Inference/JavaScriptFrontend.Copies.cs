@@ -37,7 +37,7 @@ public static partial class JavaScriptFrontend {
           inference.Enter(entry.Caller);
           // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
           // A stated BigInt the calls pass Numbers and BigInts gets a copy per kind, a Number of any range being one (#2677).
-          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { Declared: { Kind: JsKind.BigInt, IsStated: true } }
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && IsStatedBigInt(parameter)
             ? inference.Of(argument).Present.Kind.ToString() : Kind(inference.Of(argument), fine))));
         })
         .ToList();
@@ -53,7 +53,10 @@ public static partial class JavaScriptFrontend {
   }
 
   /// <summary>Whether the calls decide a parameter: one JSDoc states nothing of, or a BigInt it states, which Numbers may take (#2677).</summary>
-  private static bool Undecided(Variable parameter) => parameter.Declared is null or { Kind: JsKind.BigInt, IsStated: true };
+  private static bool Undecided(Variable parameter) => parameter.Declared is null || IsStatedBigInt(parameter);
+
+  /// <summary>Whether JSDoc states a parameter as a BigInt of any magnitude, which Numbers may take (#2677); a stated int64 keeps its one kind (#1401).</summary>
+  internal static bool IsStatedBigInt(Variable parameter) => parameter.Declared is { Kind: JsKind.BigInt, IsStated: true, IsUnbounded: true };
 
   /// <summary>
   /// The calls of the copies of a function that writes its array parameter, grouped again by the kinds they pass once the copies

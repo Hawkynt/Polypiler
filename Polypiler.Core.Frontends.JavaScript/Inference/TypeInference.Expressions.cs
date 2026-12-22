@@ -425,6 +425,11 @@ internal sealed partial class TypeInference {
   /// value. An operand that is a variant, and two values of kinds no typed operator takes, such as
   /// <c>true + 1</c>, are computed by JavaScript's semantics table (#1593).
   /// </summary>
+  /// <summary>Whether an operand is a parameter JSDoc states as a BigInt of any magnitude that no value has reached yet (#2677).</summary>
+  private bool Waits(Node operand, JsType type)
+    => type.Kind == JsKind.Unknown && operand is Identifier && this._scope?.Bindings.GetValueOrDefault(operand) is Variable { IsParameter: true } parameter
+      && JavaScriptFrontend.IsStatedBigInt(parameter);
+
   public Operation Decide(Operator op, Node left, Node right, Coercion coercion) {
     var (a, b) = (this.Of(left), this.Of(right));
     // Text joined to anything is text, a variant as well.
@@ -434,9 +439,10 @@ internal sealed partial class TypeInference {
     if ((a.IsDynamic || b.IsDynamic) && DecideDynamic(op, a, b) is { } variant)
       return variant;
 
-    // An operand no value has reached yet may still be a BigInt, as a helper's parameter is before its calls are seen: an
-    // operator BigInts have as well waits for it, rather than make the result a Number for good (#2677).
-    if ((a.Kind == JsKind.Unknown || b.Kind == JsKind.Unknown) && op is Operator.Subtraction or Operator.Multiplication
+    // A parameter JSDoc states as a BigInt that no call has reached yet may still be one, as a helper's parameter is before its calls
+    // are seen: an operator BigInts have as well waits for it, rather than make the result a Number for good (#2677). Any other operand
+    // no value has reached is a Number, as a field the operator itself computes is - this.count = (this.count | 0) + 1.
+    if ((this.Waits(left, a) || this.Waits(right, b)) && op is Operator.Subtraction or Operator.Multiplication
         or Operator.Division or Operator.Remainder or Operator.Exponentiation or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd
         or Operator.LeftShift or Operator.RightShift)
       return new(Plan.Invalid, JsType.Unknown);
