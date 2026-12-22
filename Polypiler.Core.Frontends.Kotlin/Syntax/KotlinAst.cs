@@ -11,6 +11,9 @@ namespace Polypiler.Core.Frontends.Kotlin.Syntax;
 /// <param name="Column">The column, in UTF-16 code units.</param>
 public readonly record struct KPosition(int Line, int Column) {
 
+  /// <summary>Which of the sources imported together the position is in, 0 for the first.</summary>
+  public int Source { get; init; }
+
   /// <summary>The position as a diagnostic writes it, <c>line:column</c>.</summary>
   public override string ToString() => $"{this.Line}:{this.Column}";
 
@@ -28,7 +31,15 @@ public abstract record KNode {
 /// <param name="Name">The name.</param>
 /// <param name="Arguments">The type arguments.</param>
 /// <param name="Nullable">Whether it is written with <c>?</c>.</param>
-public sealed record KTypeRef(string Name, IReadOnlyList<KTypeRef> Arguments, bool Nullable) : KNode;
+public sealed record KTypeRef(string Name, IReadOnlyList<KTypeRef> Arguments, bool Nullable) : KNode {
+
+  /// <summary>
+  /// Whether this is a function type, <c>(A, B) -&gt; R</c>: its <see cref="Arguments"/> are the types of
+  /// the parameters followed by the type of the result, and its name is <c>-&gt;</c>.
+  /// </summary>
+  public bool IsFunction { get; init; }
+
+}
 
 #region Expressions
 
@@ -75,11 +86,21 @@ public sealed record KName(string Name) : KExpression;
 /// <param name="Safe">Whether it is <c>?.</c>.</param>
 public sealed record KMember(KExpression Receiver, string Name, bool Safe) : KExpression;
 
+/// <summary>A callable reference, <c>::f</c>, <c>C::f</c> or <c>c::f</c>, or a class literal, <c>C::class</c>.</summary>
+/// <param name="Receiver">What stands before the <c>::</c>; <see langword="null"/> where nothing does.</param>
+/// <param name="Name">The name after it; <c>class</c> for a class literal.</param>
+public sealed record KReference(KExpression? Receiver, string Name) : KExpression;
+
 /// <summary><c>callee(arguments)</c>, with a trailing lambda where one follows.</summary>
 /// <param name="Callee">What is called.</param>
 /// <param name="Arguments">The arguments.</param>
 /// <param name="Trailing">The lambda after the parentheses, or <see langword="null"/>.</param>
-public sealed record KCall(KExpression Callee, IReadOnlyList<KExpression> Arguments, KLambda? Trailing) : KExpression;
+public sealed record KCall(KExpression Callee, IReadOnlyList<KExpression> Arguments, KLambda? Trailing) : KExpression {
+
+  /// <summary>The type arguments written after the callee, <c>emptyList&lt;Int&gt;()</c>.</summary>
+  public IReadOnlyList<KTypeRef> TypeArguments { get; init; } = [];
+
+}
 
 /// <summary>A named argument of a call, <c>name = value</c>.</summary>
 /// <param name="Name">The name of the parameter.</param>
@@ -89,7 +110,12 @@ public sealed record KNamedArgument(string Name, KExpression Value) : KExpressio
 /// <summary><c>receiver[index]</c>.</summary>
 /// <param name="Receiver">The indexed value.</param>
 /// <param name="Index">The index.</param>
-public sealed record KIndex(KExpression Receiver, KExpression Index) : KExpression;
+public sealed record KIndex(KExpression Receiver, KExpression Index) : KExpression {
+
+  /// <summary>The indices after the first, <c>a[i, j]</c>, which only an <c>operator fun get</c> of several parameters takes.</summary>
+  public IReadOnlyList<KExpression> Rest { get; init; } = [];
+
+}
 
 /// <summary>A prefix operator: <c>-</c>, <c>+</c>, <c>!</c>, <c>++</c>, <c>--</c>.</summary>
 /// <param name="Operator">The operator.</param>
@@ -129,6 +155,32 @@ public sealed record KWhenEntry(IReadOnlyList<KExpression> Conditions, KNode Bod
 /// <param name="Negated">Whether it is <c>!in</c>.</param>
 public sealed record KWhenRange(KExpression Range, bool Negated) : KExpression;
 
+/// <summary>A condition of a <c>when</c> with a subject, <c>is T -&gt;</c> or <c>!is T -&gt;</c>: whether the subject is of a type.</summary>
+/// <param name="Type">The type.</param>
+/// <param name="Negated">Whether it is <c>!is</c>.</param>
+public sealed record KWhenIs(KTypeRef Type, bool Negated) : KExpression;
+
+/// <summary>An object expression, <c>object : I { … }</c>: an instance of a class without a name, made where it stands.</summary>
+/// <param name="Supertypes">The class it derives from and the interfaces it implements.</param>
+/// <param name="Members">The members of its body.</param>
+public sealed record KObjectExpression(IReadOnlyList<KSupertype> Supertypes, IReadOnlyList<KDeclaration> Members) : KExpression;
+
+/// <summary><c>try { … } catch (e: T) { … } finally { … }</c>, as a statement or a value: a catch clause or a finally block, or both.</summary>
+/// <param name="Body">The block that runs first; its last expression is the value where nothing is thrown.</param>
+/// <param name="Catches">The catch clauses, in the order they are tested.</param>
+/// <param name="Finally">The block that runs on every way out, or <see langword="null"/>; it does not change the value.</param>
+public sealed record KTry(KBlock Body, IReadOnlyList<KCatch> Catches, KBlock? Finally) : KExpression;
+
+/// <summary>A catch clause of a <see cref="KTry"/>: the name the exception caught has, its class and the block.</summary>
+/// <param name="Name">The name of the exception in <paramref name="Body"/>.</param>
+/// <param name="Type">The class it catches.</param>
+/// <param name="Body">The block that runs; its last expression is the value.</param>
+public sealed record KCatch(string Name, KTypeRef Type, KBlock Body) : KNode;
+
+/// <summary><c>super</c>, or <c>super&lt;T&gt;</c>, as the receiver of a member of a supertype.</summary>
+/// <param name="Qualifier">The supertype named, or <see langword="null"/>.</param>
+public sealed record KSuper(KTypeRef? Qualifier) : KExpression;
+
 /// <summary><c>when (subject) { … }</c> or <c>when { … }</c>.</summary>
 /// <param name="Subject">The subject, or <see langword="null"/>.</param>
 /// <param name="Entries">The branches.</param>
@@ -137,7 +189,12 @@ public sealed record KWhen(KExpression? Subject, IReadOnlyList<KWhenEntry> Entri
 /// <summary>A lambda, <c>{ a, b -&gt; … }</c>.</summary>
 /// <param name="Parameters">The parameters; empty where the lambda declares none.</param>
 /// <param name="Body">The statements.</param>
-public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList<KStatement> Body) : KExpression;
+public sealed record KLambda(IReadOnlyList<KParameter> Parameters, IReadOnlyList<KStatement> Body) : KExpression {
+
+  /// <summary>The label written before the lambda, <c>label@{ … }</c>; <see langword="null"/> where none is.</summary>
+  public string? Label { get; init; }
+
+}
 
 /// <summary><c>throw value</c>.</summary>
 /// <param name="Value">The exception.</param>
@@ -189,7 +246,12 @@ public sealed record KBreak(string? Label) : KStatement;
 public sealed record KContinue(string? Label) : KStatement;
 
 /// <summary><c>return</c>, <c>return value</c>.</summary>
-public sealed record KReturn(KExpression? Value) : KStatement;
+public sealed record KReturn(KExpression? Value) : KStatement {
+
+  /// <summary>The label of <c>return@label</c>, which returns from the lambda of that label; <see langword="null"/> for a plain <c>return</c>.</summary>
+  public string? Label { get; init; }
+
+}
 
 /// <summary>A local function.</summary>
 public sealed record KLocalFunction(KFunction Function) : KStatement;
@@ -218,7 +280,12 @@ public sealed record KParameter(string Name, KTypeRef? Type, KExpression? Defaul
 /// <param name="Result">The declared result type, or <see langword="null"/>.</param>
 /// <param name="Body">The block body, or <see langword="null"/> where <see cref="Expression"/> is the body.</param>
 /// <param name="Expression">The expression body, or <see langword="null"/>.</param>
-public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters, KTypeRef? Result, KBlock? Body, KExpression? Expression) : KDeclaration;
+public sealed record KFunction(string Name, IReadOnlyList<KParameter> Parameters, KTypeRef? Result, KBlock? Body, KExpression? Expression) : KDeclaration {
+
+  /// <summary>The type an extension function extends, <c>fun String.f()</c>; <see langword="null"/> for any other function.</summary>
+  public KTypeRef? Receiver { get; init; }
+
+}
 
 /// <summary>A property of a file, an object or a class: <c>val</c>, <c>var</c> or <c>const val</c>, with its accessors.</summary>
 public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KDeclaration {
@@ -228,6 +295,9 @@ public sealed record KProperty(bool Mutable, string Name, KTypeRef? Type, KExpre
 
   /// <summary>The setter, or <see langword="null"/>.</summary>
   public KAccessor? Setter { get; init; }
+
+  /// <summary>The type an extension property extends, <c>val String.p</c>; <see langword="null"/> for any other property.</summary>
+  public KTypeRef? Receiver { get; init; }
 
 }
 
@@ -283,6 +353,9 @@ public sealed record KClass(string Name, IReadOnlyList<string> TypeParameters, I
 
   /// <summary>The names of the annotations of the primary constructor, before its keyword.</summary>
   public IReadOnlyList<string> ConstructorAnnotations { get; init; } = [];
+
+  /// <summary>Whether the declaration is an interface, <c>interface I { … }</c>, rather than a class.</summary>
+  public bool IsInterface { get; init; }
 
 }
 

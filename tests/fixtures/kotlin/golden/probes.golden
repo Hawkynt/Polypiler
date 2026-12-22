@@ -20,7 +20,8 @@ KFile(At: 0:0, Imports: [
 @Suppress("x") fun f() { }
 @@@ outcome
 KFile(At: 0:0, Declarations: [
-  KFunction(At: 1:16, Body: KBlock(At: 1:24), Name: "f")])
+  KFunction(Annotations: [
+    "Suppress"], At: 1:16, Body: KBlock(At: 1:24), Name: "f")])
 @@@ source
 fun f() { }
 ;
@@ -77,7 +78,8 @@ fun f() = g<Int>(1)
 @@@ outcome
 KFile(At: 0:0, Declarations: [
   KFunction(At: 1:1, Expression: KCall(Arguments: [
-    KInteger(At: 1:18, Value: 1)], At: 1:17, Callee: KName(At: 1:11, Name: "g")), Name: "f")])
+    KInteger(At: 1:18, Value: 1)], At: 1:17, Callee: KName(At: 1:11, Name: "g"), TypeArguments: [
+    KTypeRef(At: 1:13, Name: "Int")]), Name: "f")])
 @@@ source
 fun f() = x as Int
 fun g() = y as? String?
@@ -140,7 +142,7 @@ fun f() = label@ { 1 }
 @@@ outcome
 KFile(At: 0:0, Declarations: [
   KFunction(At: 1:1, Expression: KLambda(At: 1:18, Body: [
-    KExpressionStatement(At: 1:20, Expression: KInteger(At: 1:20, Value: 1))]), Name: "f")])
+    KExpressionStatement(At: 1:20, Expression: KInteger(At: 1:20, Value: 1))], Label: "label"), Name: "f")])
 @@@ source
 fun f() = a.let { it }
 @@@ outcome
@@ -192,7 +194,8 @@ fun <T> f() { }
 @@@ source
 fun Int.double() = this
 @@@ outcome
-1:8: the extension function 'Int.double' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KName(At: 1:20, Name: "this"), Name: "double", Receiver: KTypeRef(At: 1:5, Name: "Int"))])
 @@@ source
 fun f(vararg x: Int) { }
 @@@ outcome
@@ -200,7 +203,11 @@ fun f(vararg x: Int) { }
 @@@ source
 val f: (Int) -> Int = { it }
 @@@ outcome
-1:8: a function type is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KLambda(At: 1:23, Body: [
+    KExpressionStatement(At: 1:25, Expression: KName(At: 1:25, Name: "it"))]), Name: "f", Type: KTypeRef(Arguments: [
+    KTypeRef(At: 1:9, Name: "Int")
+    KTypeRef(At: 1:17, Name: "Int")], At: 1:8, IsFunction: true, Name: "->"))])
 @@@ source
 fun f() { for ((a, b) in x) { } }
 @@@ outcome
@@ -222,19 +229,30 @@ fun f() = when (val x = 1) { else -> 1 }
 @@@ source
 fun f(x: Any) = when (x) { is Int -> 1 else -> 2 }
 @@@ outcome
-1:28: a type test in when is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:28, Body: KExpressionStatement(At: 1:38, Expression: KInteger(At: 1:38, Value: 1)), Conditions: [
+      KWhenIs(At: 1:28, Type: KTypeRef(At: 1:31, Name: "Int"))])
+    KWhenEntry(At: 1:40, Body: KExpressionStatement(At: 1:48, Expression: KInteger(At: 1:48, Value: 2)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Any"))])])
 @@@ source
 val x = object { }
 @@@ outcome
-1:9: 'object' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 1:1, Initializer: KObjectExpression(At: 1:9), Name: "x")])
 @@@ source
 fun f() = super.toString()
 @@@ outcome
-1:11: 'super' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KCall(At: 1:25, Callee: KMember(At: 1:16, Name: "toString", Receiver: KSuper(At: 1:11))), Name: "f")])
 @@@ source
 fun f() = try { 1 } catch (e: Exception) { 2 }
 @@@ outcome
-1:11: 'try' is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KTry(At: 1:11, Body: KBlock(At: 1:15, Statements: [
+    KExpressionStatement(At: 1:17, Expression: KInteger(At: 1:17, Value: 1))]), Catches: [
+    KCatch(At: 1:21, Body: KBlock(At: 1:42, Statements: [
+      KExpressionStatement(At: 1:44, Expression: KInteger(At: 1:44, Value: 2))]), Name: "e", Type: KTypeRef(At: 1:31, Name: "Exception"))]), Name: "f")])
 @@@ source
 data class Point(val x: Int)
 @@@ outcome
@@ -258,7 +276,7 @@ typealias A = Int
 @@@ outcome
 KFile(At: 0:0, Declarations: [
   KClass(At: 1:1, Name: "C")
-  KUnsupportedDeclaration(At: 3:1, Kind: "interface", Name: "I")
+  KClass(At: 3:1, IsInterface: true, Name: "I")
   KObject(At: 4:1, Name: "O")
   KUnsupportedDeclaration(At: 5:1, Kind: "typealias", Name: "A")])
 @@@ source
@@ -327,4 +345,9 @@ KFile(At: 0:0, Declarations: [
 @@@ source
 fun f(x: Any) = when (x) { ! is Int -> 1 else -> 2 }
 @@@ outcome
-1:28: a type test in when is outside the imported subset
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 1:1, Expression: KWhen(At: 1:17, Entries: [
+    KWhenEntry(At: 1:28, Body: KExpressionStatement(At: 1:40, Expression: KInteger(At: 1:40, Value: 1)), Conditions: [
+      KWhenIs(At: 1:28, Negated: true, Type: KTypeRef(At: 1:33, Name: "Int"))])
+    KWhenEntry(At: 1:42, Body: KExpressionStatement(At: 1:50, Expression: KInteger(At: 1:50, Value: 2)))], Subject: KName(At: 1:23, Name: "x")), Name: "f", Parameters: [
+    KParameter(At: 1:7, Name: "x", Type: KTypeRef(At: 1:10, Name: "Any"))])])

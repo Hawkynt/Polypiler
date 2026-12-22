@@ -468,11 +468,34 @@ and `NegativeArraySizeException` `bounds`; `NullPointerException` `null`; `Illeg
 `RuntimeException`, `ArithmeticException`, `IllegalArgumentException`, `IllegalStateException`,
 `UnsupportedOperationException`, `IndexOutOfBoundsException`, `ArrayIndexOutOfBoundsException`,
 `NullPointerException`, `ClassCastException`, `NoSuchElementException` and `NumberFormatException` is
-the throw of the library class of the same meaning (`IllegalStateException` and
-`UnsupportedOperationException` are `InvalidOperationException`); `require` throws `ArgumentException`
-with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kotlin's own arithmetic
-needs no exception the IR's does not: the smallest value divided by -1 wraps, through a function of the
-module. `try`/`catch` is refused (#425).
+the throw of the library class of the same meaning (`IllegalStateException` is
+`InvalidOperationException`, `UnsupportedOperationException` `NotSupportedException`); `require` throws
+`ArgumentException` with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kotlin's
+own arithmetic needs no exception the IR's does not: the smallest value divided by -1 wraps, through a
+function of the module.
+
+`try`/`catch`/`finally` (#2368) is an `IrTry` with one catch for each library class the clauses select,
+deepest first, so the first clause whose JVM class matches runs:
+
+| Kotlin catches | IR classes selected |
+| --- | --- |
+| `Throwable`, `Exception`, `RuntimeException` | every class |
+| `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
+| `IllegalArgumentException` | `ArgumentException`, `FormatException`, not `ArgumentOutOfRangeException` |
+| `NumberFormatException` | `FormatException` |
+| `IllegalStateException` | `InvalidOperationException` |
+| `UnsupportedOperationException` | `NotSupportedException` |
+| `IndexOutOfBoundsException` | `IndexOutOfRangeException`, `ArgumentOutOfRangeException` |
+| `NullPointerException` | `NullReferenceException` |
+| `ClassCastException` | `InvalidCastException` |
+| `NoSuchElementException` | `KeyNotFoundException` |
+
+A class no clause selects is rethrown; a `catch` of a class of the module, of a nullable or a generic
+type is refused (PLY1640), as is a jump out of a `finally` (PLY1610). `runCatching { … }` followed by
+`getOrNull`, `getOrDefault`, `getOrElse`, `isSuccess` or `isFailure` is the `try` it stands for.
+`e.message` is the IR exception's message: for a trap of the IR that is .NET's text, where the JVM has
+its own (`/ by zero`) or none, and an exception thrown without a message has .NET's default text where
+Kotlin's `message` is `null`.
 
 ## Java
 

@@ -134,6 +134,9 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string VbRemoveIntegerChecksOption = "--vb-removeintchecks";
   private const string VbIntegerChecksOption = "--vb-integer-checks";
 
+  /// <summary>Another Kotlin file compiled with the one translated, whose declarations it uses.</summary>
+  private const string KotlinWithOption = "--kotlin-with";
+
   /// <summary>The version of Python 3 a Python source is parsed for, such as <c>3.10</c>.</summary>
   private const string PythonVersionOption = "--python-version";
 
@@ -189,6 +192,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     [VbLanguageVersionOption] = "Visual Basic .NET source (.vb): the language version it is compiled as, 9 to 16.9 (the default)",
     [VbIntegerChecksOption] = "Visual Basic .NET target (vbnet/...): a project with integer checks on, its wrapping arithmetic written out, instead of RemoveIntegerChecks",
     [VbRemoveIntegerChecksOption] = "Visual Basic .NET source (.vb): integer arithmetic wraps instead of throwing an OverflowException, as /removeintchecks compiles it",
+    [KotlinWithOption] = "Kotlin source: another file of the package compiled with the file, whose declarations it uses and which is translated with it, repeatable",
     [PythonVersionOption] = "Python source: the version of Python 3 the source is written for, 3.8 to 3.14 (the default); later constructs are syntax errors"
   };
 
@@ -225,7 +229,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
     new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
-    new("kotlin", [], _ => null, ImportKotlin)
+    new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -275,7 +279,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       return new Option<bool>(option.Name) { Description = description };
 
     var helpName = option.Value[1..option.Value.IndexOf('>')];
-    return option.Name is DisableOpt or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption
+    return option.Name is DisableOpt or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption or KotlinWithOption
       ? new Option<string[]>(option.Name) { Description = description, HelpName = helpName }
       : new Option<string>(option.Name) { Description = description, HelpName = helpName, Required = _required.Contains(option.Name) };
   }
@@ -328,7 +332,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       if (parse.GetResult(option) is { Implicit: false })
         options[option.Name] = option switch {
           Option<bool> => "",
-          Option<string[]> list => string.Join(option.Name is PerlContractOption or VBScriptContractOption ? '\n' : ',', parse.GetValue(list)!),
+          Option<string[]> list => string.Join(option.Name is PerlContractOption or VBScriptContractOption or KotlinWithOption ? '\n' : ',', parse.GetValue(list)!),
           _ => parse.GetValue((Option<string>)option)!
         };
 
@@ -848,7 +852,15 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <summary>Imports Kotlin, parsed by the frontend's own parser; a syntax error is an invalid source, anything else outside the subset an unsupported construct.</summary>
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportKotlin(
     string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
-    var imported = KotlinFrontend.Import(file, source);
+    var sources = new List<KotlinSource> { new(file, source) };
+    foreach (var other in options.GetValueOrDefault(KotlinWithOption, "").Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
+      if (!CliPaths.RequireInput(other, context))
+        return (null, (int)ExitCode.EnvironmentError, []);
+
+      sources.Add(new(other, File.ReadAllText(context.Resolve(other))));
+    }
+
+    var imported = KotlinFrontend.Import(sources);
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 

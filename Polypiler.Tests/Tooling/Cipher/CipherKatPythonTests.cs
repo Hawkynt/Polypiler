@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NUnit.Framework;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Tooling.Corpus;
@@ -66,6 +67,22 @@ public sealed class CipherKatPythonTests {
   }
 
   private static string Compact(JsonElement element) => JsonSerializer.Serialize(element);
+
+  /// <summary>#2556: the steps of an instance a vector is given - the block cipher of a mode - name the members of the translation, in nested values too.</summary>
+  [Test]
+  public void Named_GivesTheStepsOfAnInstanceTheirPythonNames_InNestedValuesToo() {
+    var node = JsonNode.Parse("""
+      {"t":"array","v":[{"t":"instance","algorithm":"AES","inverse":false,"steps":[{"set":"keySize","value":{"t":"number","v":16}},{"call":"setKey","args":[{"t":"instance","algorithm":"X","steps":[{"call":"init","args":[]}]}]},{"other":"keepMe"}]}]}
+      """);
+    Assert.That(KatPython.Named(node)!.ToJsonString(),
+      Is.EqualTo("""{"t":"array","v":[{"t":"instance","algorithm":"AES","inverse":false,"steps":[{"set":"key_size","value":{"t":"number","v":16}},{"call":"set_key","args":[{"t":"instance","algorithm":"X","steps":[{"call":"init","args":[]}]}]},{"other":"keepMe"}]}]}"""));
+    // A value of another kind, an instance without steps and nothing at all stay as they are.
+    Assert.That(KatPython.Named(JsonNode.Parse("""{"t":"bytes","v":"00","steps":[{"set":"keySize"}]}"""))!.ToJsonString(), Is.EqualTo("""{"t":"bytes","v":"00","steps":[{"set":"keySize"}]}"""));
+    Assert.That(KatPython.Named(JsonNode.Parse("""{"t":"instance","algorithm":"X"}"""))!.ToJsonString(), Is.EqualTo("""{"t":"instance","algorithm":"X"}"""));
+    Assert.That(KatPython.Named(JsonNode.Parse("""{"t":"instance","steps":[{"set":3}]}"""))!.ToJsonString(), Is.EqualTo("""{"t":"instance","steps":[{"set":3}]}"""));
+    Assert.That(KatPython.Named(JsonNode.Parse("""{"t":5,"steps":[{"set":"keySize"}]}"""))!.ToJsonString(), Is.EqualTo("""{"t":5,"steps":[{"set":"keySize"}]}"""));
+    Assert.That(KatPython.Named(null), Is.Null);
+  }
 
   [Test]
   public void Write_OfNoVector_WritesAnEmptyList() {

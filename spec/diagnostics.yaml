@@ -2282,6 +2282,15 @@ codes:
     area: kotlin
     owner: "#425"
     surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1641
+    severity: warning
+    title: Kotlin guarantee dropped by the single-threaded IR
+    message: "the lock of '@Synchronized' is dropped: the translated code does not synchronize"
+    strict: true
+    rule: kotlin.frontend.dropped
+    area: kotlin
+    owner: "#2361"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
   - code: PLY1650
     severity: error
     exit: UnsupportedConstruct
