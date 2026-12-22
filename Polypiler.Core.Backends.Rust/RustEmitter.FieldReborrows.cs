@@ -174,8 +174,14 @@ public static partial class RustEmitter {
         // A position that cannot change the list: no step, no bind, no call of a function value or a method, and no call that may store a field.
         static bool Unchanging(IrExpr operand, IReadOnlyDictionary<string, HashSet<IrField>?> stored) => IrTree.Nodes(operand).All(node => node is not (IrStep or IrBind or IrInvoke or IrMethodCall or IrLambda)
           && (node is not IrCall call || stored.TryGetValue(call.Function, out var fields) && fields is { Count: 0 }));
+        // A call touches a field's list unless it touches no such field, or only reads rows of it: each use reads the row from the list
+        // again, so a callee that reads it sees what the variable names, and borrows the list no longer than its own read (#2563).
         bool Touched(IrExpr target) => target switch {
-          IrFieldLoad load => calls.Any(node => node is not IrCall call || this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)),
+          IrFieldLoad load => calls.Any(node => node switch {
+            IrCall call => (this.FieldsTouched(call.Function) is not { } fields || fields.Contains(load.Field)) && !this.ReadsFieldOnly(call.Function, load.Field, []),
+            IrMethodCall { Kind: IrMethodCallKind.Direct } method => !this.ReadsFieldOnly(method.Method.Function, load.Field, []),
+            _ => true
+          }),
           _ => false
         };
         // The list named there only where an element of it is read or counted, or, a variable's, given to a function that only reads it (#2563).
@@ -195,6 +201,48 @@ public static partial class RustEmitter {
           yield return (local, element with { Arguments = [list, new IrLocalRef(position)] }, new IrDeclare(position, index));
         }
       }
+    }
+
+    /// <summary>
+    /// Whether a function of the module, or a method called directly, only reads the rows of a field's list of arrays: it names the
+    /// field only to read an element of the list or to count it, reads a row - or a variable it gives a row once - only for an element
+    /// or its length, stores into no row, steps none, stores no field of that name, makes no closure, and what it calls reads the rows
+    /// only as well or touches no such field (#2563, stream/tsc-4.js).
+    /// </summary>
+    private bool ReadsFieldOnly(string name, IrField field, HashSet<string> visiting) {
+      if (!visiting.Add(name))
+        return true;
+
+      var callee = this._module.Functions.FirstOrDefault(function => function.Name == name);
+      if (callee is null)
+        return false;
+
+      var nodes = IrTree.Nodes(callee.Body).ToList();
+      var statements = ArrayOwnership.Statements(callee.Body).ToList();
+      bool Field(IrExpr expression) => expression is IrFieldLoad load && load.Field == field;
+      bool RowRead(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Field(list);
+      var rows = statements.OfType<IrDeclare>().Where(declare => declare.Initializer is { } value && RowRead(value)).Select(declare => declare.Local)
+        .ToHashSet(ReferenceEqualityComparer.Instance);
+      if (rows.Any(row => statements.Count(statement => statement is IrDeclare declare && ReferenceEquals(declare.Local, row)) != 1
+          || statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, row))
+          || nodes.Any(node => node is IrBind bind && ReferenceEquals(bind.Local, row))))
+        return false;
+
+      bool Row(IrExpr expression) => RowRead(expression) || expression is IrLocalRef { Local: var local } && rows.Contains(local);
+      return !nodes.Any(node => node is IrLambda or IrInvoke || node is IrMethodCall { Kind: not IrMethodCallKind.Direct }
+          || node is IrStep { Target: IrArrayLoad { Array: var stepped } } && Row(stepped))
+        && statements.All(statement => statement is not IrFieldStore store || store.Field != field)
+        && statements.All(statement => statement is not IrStore { Array: var stored } || !Row(stored))
+        && statements.All(statement => IrTree.Expressions(statement).All(root => !Field(root)
+          && (!Row(root) || statement is IrDeclare declare && rows.Contains(declare.Local) && RowRead(root))))
+        && nodes.All(parent => IrTree.Operands(parent).All(operand =>
+          Field(operand) ? parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } use && ReferenceEquals(use.Arguments[0], operand)
+          : !Row(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
+        && nodes.All(node => node switch {
+          IrCall call => this.FieldsTouched(call.Function) is { } fields && !fields.Contains(field) || this.ReadsFieldOnly(call.Function, field, visiting),
+          IrMethodCall method => this.ReadsFieldOnly(method.Method.Function, field, visiting),
+          _ => true
+        });
     }
 
     /// <summary>
