@@ -14,7 +14,7 @@ alone, as before.
 
 | Shape | Form | The module | Its requirements | Its exports |
 | --- | --- | --- | --- | --- |
-| UMD factory | `(function (root, factory) { … factory(require('a'), require('b')) … }(global, function (A, B) { … }))` | the body of the factory | the `require` calls of the wrapper's call of `factory` whose every argument is one, by position of the factory's parameters | the factory's `return { x, y }`, or `return X` |
+| UMD factory | `(function (root, factory) { … factory(require('a'), require('b')) … }(global, function (A, B) { … }))` | the body of the factory | the `require` calls of the wrapper's call of `factory` whose every argument is one, by position of the factory's parameters; before them a `require('c');` the wrapper makes as a statement of its own, for what `c` does when it is loaded - registering an algorithm the module looks up by name (#2380); and a `require('c');` the factory makes for its effect from a guarded block or function - `if (!X && typeof require !== 'undefined') { try { require('c'); } catch (e) {} }` - which is linked before the module too, the call removed and `typeof require` read as `"function"`; loading is with the module, not at the time of the call, and a value required inside a function stays refused (#2409) | the factory's `return { x, y }`, or `return X` |
 | Wrapper | `(function (global) { … module.exports = X; })(this)` | the body of the wrapper | its `const B = require('…')` | what it assigns `module.exports` |
 | CommonJS | a file whose top level requires another or assigns `module.exports` | the file | its `const B = require('…')` | what it assigns `module.exports` |
 

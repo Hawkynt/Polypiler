@@ -1,0 +1,1353 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Frontends.Kotlin.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.Kotlin.Lowering;
+
+internal sealed partial class KotlinLowerer {
+
+  /// <summary>
+  /// A scope of declarations: the file, an object or a class with its companion. Its static members -
+  /// the functions and properties of the file, of an object and of a companion - are looked up by
+  /// name; the instance members of a class through a receiver. The file and the object named as the
+  /// file have no class of the IR: their members are the module's own.
+  /// </summary>
+  private sealed class Container(string name, Container? outer) {
+
+    /// <summary>The Kotlin name, the names of the declarations around it in front: <c>Outer.Inner</c>.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>The simple name.</summary>
+    public string SimpleName => this.Name[(this.Name.LastIndexOf('.') + 1)..];
+
+    public Container? Outer { get; } = outer;
+
+    /// <summary>The class of the IR; <see langword="null"/> for the file and the module object.</summary>
+    public IrClassType? Type { get; set; }
+
+    /// <summary>The class declaration whose instances the container has, or <see langword="null"/> for an object.</summary>
+    public KClass? Class { get; set; }
+
+    /// <summary>Whether the declaration is private to the container around it.</summary>
+    public bool IsPrivate { get; set; }
+
+    public Dictionary<string, List<Signature>> Functions { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, Property> Properties { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, List<Signature>> Methods { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, InstanceProperty> Members { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The properties without an initializer that an <c>init</c> block assigns, which its constructor stores once.</summary>
+    public HashSet<string> AssignedInInit { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, Container> Nested { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The static members and the bodies declared into the container, in source order: its own and its companion's.</summary>
+    public List<KDeclaration> Statics { get; } = [];
+
+    public List<IrField> Fields { get; } = [];
+
+    public List<IrMethod> IrMethods { get; } = [];
+
+    public List<IrProperty> IrProperties { get; } = [];
+
+    public List<IrGlobal> StaticFields { get; } = [];
+
+    /// <summary>The enum of the IR of an enum class, whose values are the ordinals of its entries.</summary>
+    public IrEnumType? Enum { get; set; }
+
+    /// <summary>The properties of the primary constructor of an enum class: each entry's constant value, by name.</summary>
+    public Dictionary<string, (IrType Type, IrExpr[] Values)> EnumProperties { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The properties of the body of an enum class, each the function of its getter, by name.</summary>
+    public Dictionary<string, KFunction> EnumGetters { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Whether the fields of the class were refused, so that its members are not declared.</summary>
+    public bool Failed { get; set; }
+
+    /// <summary>The primary constructor, for a class.</summary>
+    public Signature? Constructor { get; set; }
+
+    /// <summary>The interface of the IR, for an interface.</summary>
+    public IrInterfaceType? Interface { get; set; }
+
+    /// <summary>The supertypes the declaration names, <c>: B(…), I</c>.</summary>
+    public IReadOnlyList<KSupertype> Supertypes { get; set; } = [];
+
+    /// <summary>The class it derives from, or <see langword="null"/>.</summary>
+    public Container? Base { get; set; }
+
+    /// <summary>The interfaces it names as implemented or, for an interface, extended.</summary>
+    public List<Container> Interfaces { get; } = [];
+
+    /// <summary>Whether classes may derive from it: an <c>open</c>, <c>abstract</c> or <c>sealed</c> class, or an interface.</summary>
+    public bool IsOpen { get; set; }
+
+    /// <summary>Whether it has no instances of its own: an <c>abstract</c> or <c>sealed</c> class, or an interface.</summary>
+    public bool IsAbstract { get; set; }
+
+    /// <summary>Whether its subtypes are those of the module alone, which a <c>when</c> over them names exhaustively: a <c>sealed</c> class or interface.</summary>
+    public bool IsSealedHierarchy { get; set; }
+
+    /// <summary>The class or interface itself, then its base classes, then every interface any of them implements, each once.</summary>
+    public IEnumerable<Container> Supers {
+      get {
+        var seen = new HashSet<Container>(ReferenceEqualityComparer.Instance);
+        var lineage = new List<Container>();
+        for (var type = this; type is not null && seen.Add(type); type = type.Base) {
+          lineage.Add(type);
+          yield return type;
+        }
+
+        var pending = new Queue<Container>(lineage.SelectMany(type => type.Interfaces));
+        while (pending.TryDequeue(out var next)) {
+          if (!seen.Add(next))
+            continue;
+
+          yield return next;
+          foreach (var inherited in next.Interfaces)
+            pending.Enqueue(inherited);
+        }
+      }
+    }
+
+    /// <summary>Whether this container is, or lies inside, another.</summary>
+    public bool Within(Container other) {
+      for (var container = this; container is not null; container = container.Outer)
+        if (ReferenceEquals(container, other))
+          return true;
+
+      return false;
+    }
+
+  }
+
+  /// <summary>
+  /// A property of an instance: a field, or a getter without one. A <c>val</c> is written only by the
+  /// constructor; a private setter only by the members of its class.
+  /// </summary>
+  private sealed record InstanceProperty(string Name, IrType Type, IrField? Field, IrMethod? Getter, bool Mutable, bool PrivateSetter, bool Private, Container Owner);
+
+  /// <summary>What a signature is: a function of the module, a method, a getter or a constructor of a class, a member function of an enum class (a function of the module whose first parameter is the receiver).</summary>
+  private enum Callable { Function, Method, Getter, Constructor, EnumMethod, DefaultMethod, Extension }
+
+  /// <summary>The annotations without an effect on what a program computes.</summary>
+  private static readonly HashSet<string> _inertAnnotations = new(StringComparer.Ordinal) {
+    "JvmStatic", "JvmField", "JvmOverloads", "JvmName", "Suppress", "SuppressWarnings", "Deprecated", "file", "kotlin.jvm.JvmStatic", "kotlin.Suppress",
+    "Volatile", "kotlin.jvm.Volatile", "OptIn", "kotlin.OptIn", "androidx.annotation.OptIn", "Throws", "kotlin.Throws", "kotlin.jvm.Throws",
+    "PublishedApi", "kotlin.PublishedApi", "JvmSynthetic", "kotlin.jvm.JvmSynthetic", "JvmWildcard", "JvmSuppressWildcards", "Strictfp", "kotlin.jvm.Strictfp",
+    "SinceKotlin", "Keep", "VisibleForTesting", "RequiresApi", "ChecksSdkIntAtLeast", "CallSuper", "CheckResult", "MainThread", "WorkerThread", "UiThread",
+    "AnyThread", "Nullable", "NonNull"
+  };
+
+  /// <summary>The annotations whose guarantee the single-threaded IR drops, with a warning: the lock of a synchronized function.</summary>
+  private static readonly HashSet<string> _droppedAnnotations = new(StringComparer.Ordinal) { "Synchronized", "kotlin.jvm.Synchronized" };
+
+  /// <summary>The modifiers of a class or object the subset reads; any other is refused.</summary>
+  private static readonly HashSet<string> _classModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "companion", "enum", "data", "open", "abstract", "sealed" };
+
+  /// <summary>The modifiers of a member the subset reads; any other is refused.</summary>
+  private static readonly HashSet<string> _memberModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "const", "inline", "operator", "infix", "tailrec", "open", "abstract", "override" };
+
+  private readonly Container _file = new("", null);
+  private readonly List<IrTypeDeclaration> _types = [];
+  private readonly Dictionary<IrClassType, Container> _byType = new(ReferenceEqualityComparer.Instance);
+  private readonly Dictionary<IrEnumType, Container> _byEnum = new(ReferenceEqualityComparer.Instance);
+  private readonly Dictionary<IrInterfaceType, Container> _byInterface = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The container whose members the body being lowered sees first.</summary>
+  private Container _container = null!;
+
+  /// <summary>The receiver of the member being lowered, or <see langword="null"/> outside an instance member.</summary>
+  private IrLocal? _this;
+
+  /// <summary>The containers the body being lowered sees, innermost first.</summary>
+  private IEnumerable<Container> Containers {
+    get {
+      // The body of an extension of a class sees the class's members first, through its receiver.
+      if (this._extended is { } extended)
+        yield return extended;
+
+      for (var container = this._container; container is not null; container = container.Outer)
+        if (!ReferenceEquals(container, this._extended))
+          yield return container;
+    }
+  }
+
+  /// <summary>
+  /// Drops the annotations of a declaration. Those that change nothing a program computes
+  /// (<c>@Volatile</c> in the single-threaded IR, <c>@OptIn</c>, <c>@Throws</c> …) go silently;
+  /// <c>@Synchronized</c> with a warning that its lock is dropped, any other (<c>@Serializable</c>,
+  /// <c>@Inject</c>, one of the program) with a warning that what it means is dropped.
+  /// </summary>
+  private void CheckAnnotations(IEnumerable<string> annotations, KNode at) {
+    foreach (var annotation in annotations)
+      if (_droppedAnnotations.Contains(annotation))
+        this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the lock of '@{annotation}' is dropped: the translated code does not synchronize");
+      else if (!_inertAnnotations.Contains(annotation))
+        this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the annotation '@{annotation}' is dropped: the translated code does nothing it would generate or mean");
+  }
+
+  private static void CheckModifiers(KDeclaration declaration, HashSet<string> allowed, string what) {
+    if (declaration.Modifiers.FirstOrDefault(modifier => !allowed.Contains(modifier)) is { } other)
+      throw Refuse(KotlinFrontend.Type, declaration, $"the modifier '{other}' of {what} is outside the imported subset");
+  }
+
+  #region Declaration
+
+  /// <summary>
+  /// Declares the objects and classes of a container, their own nested ones and the static members
+  /// of each: a class of the IR for every class and every object but the module object, whose
+  /// members are the module's.
+  /// </summary>
+  private void DeclareTypes(IReadOnlyList<KDeclaration> declarations, Container owner) {
+    foreach (var declaration in declarations) {
+      switch (declaration) {
+        case KObject { Companion: true } companion:
+          this.Guard(companion, () => {
+            if (owner.Class is null)
+              throw Refuse(KotlinFrontend.Type, companion, "a companion object outside a class");
+
+            this.CheckObject(companion);
+            owner.Statics.AddRange(companion.Members.Where(member => member is not (KClass or KObject)));
+            this.DeclareTypes([.. companion.Members.Where(member => member is KClass or KObject)], owner);
+          });
+          break;
+        case KObject named:
+          this.Guard(named, () => {
+            this.CheckObject(named);
+            var container = this.Nest(owner, named.Name!, named);
+            container.IsPrivate = named.Modifiers.Contains("private");
+            if (!(ReferenceEquals(owner, this._file) && named.Name == this._moduleName)) {
+              container.Type = new IrClassType(this.TypeName(container)) { IsSealed = true, Visibility = this.VisibilityOf(container) };
+              this.Register(container);
+            }
+
+            container.Statics.AddRange(named.Members.Where(member => member is not (KClass or KObject)));
+            this.DeclareTypes([.. named.Members.Where(member => member is KClass or KObject)], container);
+          });
+          break;
+        case KClass type:
+          this.Guard(type, () => {
+            this.CheckClass(type);
+            var container = this.Nest(owner, type.Name, type);
+            container.Class = type;
+            container.IsPrivate = type.Modifiers.Contains("private");
+            container.Supertypes = type.Supertypes;
+            container.IsSealedHierarchy = type.Modifiers.Contains("sealed");
+            container.IsAbstract = type.IsInterface || type.Modifiers.Contains("abstract") || container.IsSealedHierarchy;
+            container.IsOpen = container.IsAbstract || type.Modifiers.Contains("open");
+            if (type.Modifiers.Contains("enum")) {
+              container.Enum = new IrEnumType(this.TypeName(container), IrType.I32, [.. type.Entries.Select((entry, ordinal) => new IrEnumMember(entry.Name, ordinal))]) { IsPublic = !container.IsPrivate };
+              this._types.Add(container.Enum);
+              this._byEnum[container.Enum] = container;
+            } else if (type.IsInterface) {
+              container.Interface = new IrInterfaceType(this.TypeName(container)) { Visibility = this.VisibilityOf(container) };
+              this._types.Add(container.Interface);
+              this._byInterface[container.Interface] = container;
+            } else {
+              container.Type = new IrClassType(this.TypeName(container)) {
+                IsSealed = !container.IsOpen, IsAbstract = container.IsAbstract, Visibility = this.VisibilityOf(container)
+              };
+              this.Register(container);
+            }
+
+            foreach (var member in type.Members.Where(member => member is KObject { Companion: false } or KClass))
+              this.DeclareTypes([member], container);
+
+            foreach (var member in type.Members.OfType<KObject>().Where(member => member.Companion))
+              this.DeclareTypes([member], container);
+          });
+          break;
+      }
+    }
+  }
+
+  /// <summary>Who may name a class: a private one of the file is the file's, which is the module's in a target without files of their own.</summary>
+  private IrVisibility VisibilityOf(Container container)
+    => !container.IsPrivate ? IrVisibility.Public
+      : ReferenceEquals(container.Outer, this._file) || container.Class is { } declared && this._objectTypes.Contains(declared) ? IrVisibility.Internal : IrVisibility.Private;
+
+  /// <summary>
+  /// Who may use a private member of a class or an object: the class alone, or the module where an
+  /// object expression inside it, which is a class of its own, may read it as Kotlin lets it.
+  /// </summary>
+  private IrVisibility Hidden(Container container) {
+    if (!this._opened.TryGetValue(container, out var opened)) {
+      opened = (container.Class is { } declared ? [declared] : container.Statics.Cast<KNode>())
+        .Any(node => KotlinAstWalker.Descendants(node).Any(pair => pair.Node is KObjectExpression));
+      this._opened[container] = opened;
+    }
+
+    return opened ? IrVisibility.Internal : IrVisibility.Private;
+  }
+
+  /// <summary>Whether a class or an object holds an object expression, by the container.</summary>
+  private readonly Dictionary<Container, bool> _opened = [];
+
+  private Container Nest(Container owner, string name, KDeclaration declaration) {
+    if (owner.Nested.ContainsKey(name))
+      throw Refuse(KotlinFrontend.Type, declaration, $"the name '{name}' is declared twice");
+
+    var container = new Container(owner.Name.Length == 0 ? name : owner.Name + "." + name, owner);
+    owner.Nested[name] = container;
+    return container;
+  }
+
+  private void Register(Container container) {
+    this._types.Add(container.Type!);
+    this._byType[container.Type!] = container;
+  }
+
+  /// <summary>The name of the class of the IR: the Kotlin name with the containers' names joined by <c>_</c>, unique among the module's names.</summary>
+  private string TypeName(Container container) => this.TakeName(container.Name.Replace('.', '_'));
+
+  private void CheckObject(KObject declaration) {
+    CheckAnnotations(declaration.Annotations, declaration);
+    CheckModifiers(declaration, _classModifiers, "an object");
+    if (declaration.Supertypes.Count > 0)
+      throw Refuse(KotlinFrontend.Type, declaration.Supertypes[0], $"the supertype of the object '{declaration.Name ?? "Companion"}' is outside the imported subset");
+  }
+
+  private void CheckClass(KClass declaration) {
+    CheckAnnotations(declaration.Annotations.Concat(declaration.ConstructorAnnotations), declaration);
+    if (declaration.Modifiers.Contains("data")) {
+      if (declaration.Constructor is not [_, ..] parameters)
+        throw Refuse(KotlinFrontend.Type, declaration, $"the data class '{declaration.Name}' needs a parameter of its primary constructor");
+
+      if (parameters.FirstOrDefault(parameter => parameter.Binding is null) is { } plain)
+        throw Refuse(KotlinFrontend.Type, plain, $"the parameter '{plain.Name}' of the data class '{declaration.Name}' is no val or var");
+    }
+
+    if (declaration.Entries.FirstOrDefault(entry => entry.HasBody) is { } bodied)
+      throw Refuse(KotlinFrontend.Type, bodied, $"the entry '{bodied.Name}' of the enum class '{declaration.Name}' with a body of its own is outside the imported subset");
+
+    if (declaration.Modifiers.Contains("enum") && declaration.Entries.Count == 0)
+      throw Refuse(KotlinFrontend.Type, declaration, $"the enum class '{declaration.Name}' without entries is outside the imported subset");
+
+    CheckModifiers(declaration, _classModifiers, $"the class '{declaration.Name}'");
+    if (declaration.TypeParameters.Count > 0)
+      throw Refuse(KotlinFrontend.Type, declaration, $"the generic class '{declaration.Name}' is outside the imported subset");
+
+    if (declaration.Supertypes.Count > 0 && declaration.Modifiers.Contains("enum"))
+      throw Refuse(KotlinFrontend.Type, declaration.Supertypes[0], $"the supertype of the enum class '{declaration.Name}' is outside the imported subset");
+  }
+
+  private readonly HashSet<Container> _fielded = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Gives every class its fields, from the parameters of its primary constructor and the properties of its body.</summary>
+  private void DeclareFields(Container container) {
+    if (!this._fielded.Add(container))
+      return;
+
+    // A base class and the interfaces first: a property that overrides one of theirs finds it.
+    foreach (var super in container.Supers.Skip(1))
+      this.DeclareFields(super);
+
+    foreach (var nested in container.Nested.Values)
+      this.DeclareFields(nested);
+
+    if (container.Interface is not null) {
+      this.Guard(container.Class!, () => {
+        try {
+          this.InterfaceProperties(container, container.Class!);
+        } catch {
+          container.Failed = true;
+          throw;
+        } finally {
+          this._container = this._file;
+        }
+      });
+      return;
+    }
+
+    if (container.Enum is not null && container.Class is { } enumClass) {
+      this.Guard(enumClass, () => {
+        try {
+          this.EnumFields(container, enumClass);
+        } catch {
+          container.Failed = true;
+          throw;
+        } finally {
+          this._container = this._file;
+        }
+      });
+      return;
+    }
+
+    if (container.Type is not { IsDefined: false } declared)
+      return;
+
+    if (container.Class is not { } type) {
+      declared.Define([]);
+      return;
+    }
+
+    try {
+      this.Guard(type, () => {
+        try {
+          this.Fields(container, type);
+        } catch {
+          container.Failed = true;
+          throw;
+        }
+      });
+    } finally {
+      this._this = null;
+      this._container = this._file;
+      if (!declared.IsDefined)
+        declared.Define([]);
+    }
+  }
+
+  private void Fields(Container container, KClass type) {
+    this._container = container;
+    foreach (var parameter in type.Constructor ?? []) {
+      CheckAnnotations(parameter.Annotations, parameter);
+      if (parameter.Binding is null)
+        continue;
+
+      if (parameter.Modifiers.FirstOrDefault(modifier => !_memberModifiers.Contains(modifier)) is { } modifier)
+        throw Refuse(KotlinFrontend.Type, parameter, $"the modifier '{modifier}' of the property '{parameter.Name}' is outside the imported subset");
+
+      this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter, parameter.Modifiers);
+      if (Unqualified(parameter.Type.Name) == "Char")
+        this._charFields.Add(container.Fields[^1]);
+    }
+
+    foreach (var property in type.Members.OfType<KProperty>()) {
+      if (property.Receiver is not null)
+        throw Refuse(KotlinFrontend.Type, property, $"the extension property '{property.Receiver.Name}.{property.Name}' of a class, which has two receivers, is outside the imported subset");
+
+      CheckAnnotations(property.Annotations.Concat(property.Getter?.Annotations ?? []).Concat(property.Setter?.Annotations ?? []), property);
+      CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
+      if (property.Modifiers.Contains("const"))
+        throw Refuse(KotlinFrontend.Type, property, $"the const property '{property.Name}' outside an object");
+
+      if (property.Setter is { } setter && (setter.Body is not null || setter.Expression is not null))
+        throw Refuse(KotlinFrontend.Type, setter, $"a custom setter of the property '{property.Name}' is outside the imported subset");
+
+      if (property.Getter is { Body: null, Expression: null } getterOnly)
+        throw Refuse(KotlinFrontend.Type, getterOnly, $"a getter without a body of the property '{property.Name}' is outside the imported subset");
+
+      if (property.Getter is not null && property.Initializer is not null)
+        throw Refuse(KotlinFrontend.Type, property.Getter, $"the getter of the property '{property.Name}' has a backing field, which is outside the imported subset");
+
+      if (property.Getter is not null) {
+        if (property.Mutable)
+          throw Refuse(KotlinFrontend.Type, property, $"the var '{property.Name}' with a getter is outside the imported subset");
+
+        var getterType = property.Type is { } declaredType ? this.TypeOf(declaredType)
+          : throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter without a declared type, which the frontend does not infer");
+        this.AddGetter(container, property, getterType, this.OverriddenBy(container, property.Name, property.Modifiers, property));
+        continue;
+      }
+
+      if (property.Initializer is null) {
+        if (property.Type is null || !AssignsInInit(type, property.Name))
+          throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
+
+        container.AssignedInInit.Add(property.Name);
+      }
+
+      var fieldType = property.Type is { } explicitType ? this.TypeOf(explicitType) : this.InitializerType(container, type, property);
+      this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property, property.Modifiers);
+      if (property.Type is { Name: var typeName } && Unqualified(typeName) == "Char")
+        this._charFields.Add(container.Fields[^1]);
+    }
+
+    container.Type!.Define(container.Fields);
+  }
+
+  /// <summary>
+  /// The properties of an enum class: each <c>val</c> of its primary constructor, whose value for every
+  /// entry is a constant - the entry's argument, by position or by name, or the default; and each
+  /// <c>val</c> of the body (<see cref="EnumGetter"/>).
+  /// </summary>
+  private void EnumFields(Container container, KClass type) {
+    this._container = container;
+    foreach (var property in type.Members.OfType<KProperty>())
+      container.EnumGetters[property.Name] = EnumGetter(property, type);
+
+    var parameters = type.Constructor ?? [];
+    foreach (var parameter in parameters) {
+      CheckAnnotations(parameter.Annotations, parameter);
+      if (parameter.Binding == "var")
+        throw Refuse(KotlinFrontend.Type, parameter, $"the var '{parameter.Name}' of the enum class '{type.Name}' is outside the imported subset");
+    }
+
+    var types = parameters.Select(parameter => this.TypeOf(parameter.Type)).ToList();
+    var values = parameters.Select(_ => new IrExpr[type.Entries.Count]).ToList();
+    for (var ordinal = 0; ordinal < type.Entries.Count; ++ordinal) {
+      var entry = type.Entries[ordinal];
+      var given = new KExpression?[parameters.Count];
+      for (var position = 0; position < entry.Arguments.Count; ++position) {
+        var argument = entry.Arguments[position];
+        var index = argument is KNamedArgument named ? Enumerable.Range(0, parameters.Count).FirstOrDefault(candidate => parameters[candidate].Name == named.Name, -1) : position;
+        if (index < 0 || index >= parameters.Count || given[index] is not null)
+          throw Refuse(KotlinFrontend.Function, argument, $"the arguments of the entry '{entry.Name}' do not fit the constructor of '{type.Name}'");
+
+        given[index] = argument is KNamedArgument { Value: var value } ? value : argument;
+      }
+
+      for (var index = 0; index < parameters.Count; ++index) {
+        var argument = given[index] ?? parameters[index].Default
+          ?? throw Refuse(KotlinFrontend.Function, entry, $"the entry '{entry.Name}' gives no value for '{parameters[index].Name}'");
+        this.BeginFunction(null);
+        this._container = container;
+        var lowered = this.Coerce(this.Expression(argument, types[index]), types[index], argument);
+        values[index][ordinal] = this._pending.Count == 0 && IsConstantValue(lowered) ? lowered
+          : throw Refuse(KotlinFrontend.Function, argument, $"the value of '{parameters[index].Name}' of the entry '{entry.Name}' is no constant, which the imported subset needs");
+      }
+    }
+
+    for (var index = 0; index < parameters.Count; ++index)
+      if (parameters[index].Binding is not null)
+        container.EnumProperties[parameters[index].Name] = (types[index], values[index]);
+  }
+
+  /// <summary>
+  /// The type of a property of a class without a declared type: that of its initializer, which is
+  /// lowered for its type alone in the scope of the constructor, where the plain parameters are visible.
+  /// </summary>
+  private IrType InitializerType(Container container, KClass type, KProperty property) {
+    if (this.ConstructedType(property.Initializer!) is { } constructed)
+      return constructed;
+
+    this.BeginFunction(null);
+    this._container = container;
+    this._this = this.NewLocal("this", IrType.Object(container.Type!), declare: false);
+    this._typingFields = true;
+    try {
+      return this.Probe(() => this.Scoped(() => {
+        foreach (var parameter in type.Constructor ?? [])
+          this.Scope.Add(parameter.Name, new Variable(this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false), false));
+
+        // Array(n) { … }: the type of the elements alone, so that the length may be a constant declared later.
+        return property.Initializer is KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { } elements, TypeArguments.Count: 0 }
+          ? this.Arrayed(this.InitializedType(elements), property.Initializer)
+          : this.Expression(property.Initializer!, null).Type;
+      }));
+    } finally {
+      this._typingFields = false;
+    }
+  }
+
+  /// <summary>
+  /// The type of an array a property's initializer constructs, read from the call alone - <c>IntArray(n)</c>,
+  /// <c>Array(n) { IntArray(m) }</c>, <c>arrayOfNulls&lt;T&gt;(n)</c> - so that the length and the elements may
+  /// use the companion's constants and the class's methods, which are declared after the fields (#2578);
+  /// <see langword="null"/> where the initializer has to be lowered for its type.
+  /// </summary>
+  private IrType? ConstructedType(KExpression initializer) => initializer switch {
+    KCall { Callee: KName { Name: var name }, Arguments.Count: 1 } when name.EndsWith("Array", StringComparison.Ordinal) && name != "Array" && Scalar(name[..^5]) is not null
+      => this.TypeOf(new KTypeRef(name, [], false) { At = initializer.At }),
+    KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: not null, TypeArguments: [var element] } => this.Arrayed(this.TypeOf(element), initializer),
+    KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { Body: [.., KExpressionStatement { Expression: var last }] } } when this.ConstructedType(last) is { } element
+      => this.Arrayed(element, initializer),
+    KCall { Callee: KName { Name: "arrayOfNulls" }, Arguments.Count: 1, Trailing: null, TypeArguments: [var element] } => this.Arrayed(this.TypeOf(element with { Nullable = true }), initializer),
+    _ => null
+  };
+
+  private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null) {
+    if (container.Members.ContainsKey(name))
+      throw Refuse(KotlinFrontend.Function, at, $"the property '{name}' is declared twice");
+
+    var implemented = this.OverriddenBy(container, name, modifiers ?? [], at);
+    if (implemented.Count > 0 && mutable)
+      throw Refuse(KotlinFrontend.Type, at, $"the var '{name}' that overrides a property is outside the imported subset");
+
+    // A property that overrides one of an interface keeps its value in a field of its own name and
+    // is read through the getter that implements the interface's.
+    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public };
+    container.Fields.Add(field);
+    if (implemented.Count > 0) {
+      var irName = this.TakeName($"{container.Type!.Name}.get_{name}");
+      var getter = new IrMethod(name, irName, false) { Kind = IrMethodKind.Getter, Implements = implemented, Dispatch = container.IsOpen ? IrDispatch.Virtual : IrDispatch.Instance };
+      container.IrMethods.Add(getter);
+      container.IrProperties.Add(new IrProperty(name, type) { Getter = getter });
+      var self = new KName("this") { At = at.At };
+      var body = new KFunction(name, [], null, null, new KMember(self, name, false) { At = at.At }) { At = at.At };
+      this._bodies.Add(new Signature(name, irName, [], [], type, true, body) { Owner = container, Kind = Callable.Getter, Method = getter });
+    } else if (!isPrivate) {
+      container.IrProperties.Add(new IrProperty(name, type) { BackingField = field, HasSetter = mutable });
+    }
+
+    container.Members[name] = new InstanceProperty(name, type, field, null, mutable, privateSetter, isPrivate, container);
+  }
+
+  /// <summary>The getters of interfaces a property declared <c>override</c> implements; an <c>open</c> or <c>abstract</c> property is refused.</summary>
+  private List<IrMethod> OverriddenBy(Container container, string name, IReadOnlyList<string> modifiers, KNode at) {
+    if (modifiers.FirstOrDefault(modifier => modifier is "open" or "abstract") is { } modifier)
+      throw Refuse(KotlinFrontend.Type, at, $"the {modifier} property '{name}' is outside the imported subset");
+
+    if (!modifiers.Contains("override"))
+      return [];
+
+    var implemented = OverriddenGetters(container, name);
+    return implemented.Count > 0 ? implemented : throw Refuse(KotlinFrontend.Type, at, $"the property '{name}' overrides no property of an interface of '{container.Name}'");
+  }
+
+  private void AddGetter(Container container, KProperty property, IrType type, List<IrMethod> implemented) {
+    if (container.Members.ContainsKey(property.Name))
+      throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' is declared twice");
+
+    var isPrivate = property.Modifiers.Contains("private");
+    var irName = this.TakeName($"{container.Type!.Name}.get_{property.Name}");
+    var getter = new IrMethod(property.Name, irName, false) {
+      Kind = IrMethodKind.Getter, Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, Implements = implemented,
+      Dispatch = implemented.Count > 0 && container.IsOpen ? IrDispatch.Virtual : IrDispatch.Instance
+    };
+    container.IrMethods.Add(getter);
+    container.IrProperties.Add(new IrProperty(property.Name, type) { Getter = getter, Visibility = getter.Visibility });
+    container.Members[property.Name] = new InstanceProperty(property.Name, type, null, getter, false, false, isPrivate, container);
+    var body = new KFunction(property.Name, [], property.Type, property.Getter!.Body, property.Getter.Expression) { At = property.At };
+    this._bodies.Add(new Signature(property.Name, irName, [], [], type, !isPrivate, body) { Owner = container, Kind = Callable.Getter, Method = getter });
+  }
+
+  private readonly HashSet<Container> _declared = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The bodies the module lowers besides the functions of the file: methods, getters and constructors, in declaration order.</summary>
+  private readonly List<Signature> _bodies = [];
+
+  /// <summary>
+  /// Declares the functions of a container and of the containers inside it: those of the file and of
+  /// the module object as functions of the module, those of an object or a companion as static
+  /// methods, those of a class as instance methods, and the primary constructor.
+  /// </summary>
+  private void DeclareFunctions(Container container) {
+    if (!this._declared.Add(container))
+      return;
+
+    // A base class and the interfaces first: an override finds what it overrides.
+    foreach (var super in container.Supers.Skip(1))
+      this.DeclareFunctions(super);
+
+    foreach (var function in container.Statics.OfType<KFunction>())
+      this.Guard(function, () => this.DeclareFunction(function, container, instance: false));
+
+    foreach (var property in container.Statics.OfType<KProperty>().Where(property => property.Receiver is not null))
+      this.Guard(property, () => this.DeclareExtensionProperty(property, container));
+
+    if (container.Class is { } type && !container.Failed) {
+      foreach (var function in type.Members.OfType<KFunction>().Concat(container.EnumGetters.Values))
+        this.Guard(function, () => this.DeclareFunction(function, container, instance: true));
+
+      if (container.Enum is null && container.Interface is null)
+        this.Guard(type, () => this.DeclareConstructor(container, type));
+
+      if (type.Modifiers.Contains("data"))
+        foreach (var function in DataFunctions(type).Where(function => !container.Methods.ContainsKey(function.Name)))
+          this.Guard(type, () => this.DeclareFunction(function, container, instance: true));
+
+      foreach (var unsupported in type.Members.OfType<KUnsupportedDeclaration>())
+        this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} of the class '{type.Name}' is outside the imported subset"));
+    }
+
+    foreach (var unsupported in container.Statics.OfType<KUnsupportedDeclaration>())
+      this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset"));
+
+    foreach (var nested in container.Nested.Values)
+      this.DeclareFunctions(nested);
+  }
+
+  private void DeclareFunction(KFunction function, Container container, bool instance, string? stem = null) {
+    CheckAnnotations(function.Annotations, function);
+    if (!ReferenceEquals(container, this._file))
+      CheckModifiers(function, _memberModifiers, $"the function '{function.Name}'");
+
+    if (function.TypeParameters.Count > 0) {
+      this.DeclareGeneric(function, container, instance);
+      return;
+    }
+
+    this._container = container;
+    try {
+      var parameters = function.Parameters.Select(this.ParameterType).ToList();
+      var result = this.ResultOf(function);
+      if (function.Receiver is not null) {
+        if (instance)
+          throw Refuse(KotlinFrontend.Type, function, $"the extension function '{function.Receiver.Name}.{function.Name}' of a class, which has two receivers, is outside the imported subset");
+
+        this.DeclareExtension(function, container, this._extensions, parameters, result);
+        return;
+      }
+
+      if (!instance && ReferenceEquals(container, this._file) && this._generics.ContainsKey(function.Name))
+        throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' has an overload, which is outside the imported subset");
+
+      var table = instance ? container.Methods : container.Functions;
+      if (!table.TryGetValue(function.Name, out var overloads))
+        table[function.Name] = overloads = [];
+
+      if (overloads.Any(other => other.Parameters.SequenceEqual(parameters)))
+        throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' is declared twice with the same parameters");
+
+      var own = stem ?? function.Name;
+      stem = container.Type is { } owner ? $"{owner.Name}.{own}" : container.Enum is { } enumeration ? $"{enumeration.Name}.{own}" : own;
+      var irName = this.TakeName(overloads.Count == 0 ? stem : stem + "_" + string.Join("_", parameters.Select(type => type.ToString())));
+      var isPublic = !function.Modifiers.Contains("private");
+      if (function.Body is null && function.Expression is null && !(instance && (container.Interface is not null || function.Modifiers.Contains("abstract"))))
+        throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has no body");
+
+      IrMethod? method = null;
+      if (container.Type is not null || container.Interface is not null) {
+        method = this.MethodOf(function, container, instance, irName, parameters, isPublic);
+        container.IrMethods.Add(method);
+        if (container.Interface is not null && (function.Body is not null || function.Expression is not null))
+          this.DefaultBody(container, method, function, parameters, result);
+      }
+
+      overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, isPublic, function) {
+        Owner = container, Kind = method is not null ? Callable.Method : instance && container.Enum is not null ? Callable.EnumMethod : Callable.Function, Method = method,
+        Infer = result is null ? this.Inferred : null
+      });
+    } finally {
+      this._container = this._file;
+    }
+  }
+
+  /// <summary>
+  /// The method of a function of a class or an interface: abstract in an interface or where declared
+  /// so, an override of the base class's method it overrides, virtual where a derived class may
+  /// override it, and the implementation of the interfaces' methods it overrides.
+  /// </summary>
+  private IrMethod MethodOf(KFunction function, Container container, bool instance, string irName, IReadOnlyList<IrType> parameters, bool isPublic) {
+    var visibility = isPublic ? IrVisibility.Public : this.Hidden(container);
+    if (!instance)
+      return function.Modifiers.FirstOrDefault(modifier => modifier is "open" or "abstract" or "override") is { } modifier
+        ? throw Refuse(KotlinFrontend.Type, function, $"the {modifier} function '{function.Name}' of an object")
+        : new IrMethod(function.Name, irName, true) { Visibility = visibility };
+
+    if (container.Interface is not null) {
+      var member = new IrMethod(function.Name, irName, false) { Visibility = visibility, Dispatch = IrDispatch.Abstract };
+      this._interfaceMethods.Add(member);
+      return member;
+    }
+
+    var isAbstract = function.Modifiers.Contains("abstract");
+    if (isAbstract && !container.IsAbstract)
+      throw Refuse(KotlinFrontend.Type, function, $"the abstract function '{function.Name}' of the class '{container.Name}', which is not abstract");
+
+    if (isAbstract && (function.Body is not null || function.Expression is not null))
+      throw Refuse(KotlinFrontend.Type, function, $"the abstract function '{function.Name}' has a body");
+
+    var isOverride = function.Modifiers.Contains("override");
+    var (overridden, implemented) = isOverride ? this.Overridden(container, function.Name, parameters) : (null, []);
+    if (isOverride && overridden is null && implemented.Count == 0)
+      throw Refuse(KotlinFrontend.Type, function, $"the function '{function.Name}' overrides nothing of a supertype of '{container.Name}'");
+
+    var open = container.IsOpen && (isAbstract || function.Modifiers.Contains("open") || isOverride && !function.Modifiers.Contains("final"));
+    return new IrMethod(function.Name, irName, false) {
+      Visibility = visibility, Overrides = overridden, Implements = implemented, IsSealedOverride = overridden is not null && !open,
+      Dispatch = isAbstract ? IrDispatch.Abstract : overridden is not null ? IrDispatch.Override : open ? IrDispatch.Virtual : IrDispatch.Instance
+    };
+  }
+
+  /// <summary>
+  /// The functions Kotlin gives a data class, written as its own: <c>componentN()</c>, the N-th
+  /// property of the primary constructor, and <c>copy(…)</c>, a new instance whose every parameter
+  /// defaults to the receiver's property.
+  /// </summary>
+  private static IEnumerable<KFunction> DataFunctions(KClass type) {
+    var parameters = type.Constructor!;
+    KExpression Own(KClassParameter parameter) => new KMember(new KName("this") { At = type.At }, parameter.Name, false) { At = type.At };
+    for (var index = 0; index < parameters.Count; ++index)
+      yield return new KFunction($"component{index + 1}", [], parameters[index].Type, null, Own(parameters[index])) { At = type.At };
+
+    var copied = parameters.Select(parameter => new KParameter(parameter.Name, parameter.Type, Own(parameter)) { At = parameter.At }).ToList();
+    var made = new KCall(new KName(type.Name) { At = type.At }, [.. parameters.Select(parameter => (KExpression)new KName(parameter.Name) { At = type.At })], null) { At = type.At };
+    yield return new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
+  }
+
+  /// <summary>The data class a type names, or null for any other type.</summary>
+  private Container? DataClassOf(IrType type)
+    => this.ContainerOf(type) is { Class: { } declared } container && declared.Modifiers.Contains("data") ? container : null;
+
+  /// <summary>
+  /// Whether two instances of a data class are equal as Kotlin's generated <c>equals</c> says: every
+  /// property of the primary constructor equal - a floating-point one as <c>Double.equals</c> compares,
+  /// NaN equal to NaN and -0.0 not to 0.0; another data class by its own equality; any other object and
+  /// an array by identity.
+  /// </summary>
+  private string DataEquals(Container container) {
+    var key = container.Type!.Name + ".equals";
+    if (this._enumHelpers.TryGetValue(key, out var name)) {
+      // Made before, or being made: a class of a property of a list of its own class compares through itself.
+      if (this._helpers.ContainsKey(name) || this._building.Contains(name))
+        return name;
+    } else {
+      name = this.TakeName(key);
+      this._enumHelpers[key] = name;
+    }
+
+    this._building.Add(name);
+    var type = IrType.Object(container.Type);
+    var (left, right) = (new IrLocal("a", type), new IrLocal("b", type));
+    IrExpr all = new IrConst(IrType.Bool, 1);
+    foreach (var parameter in container.Class!.Constructor!.Reverse()) {
+      var field = container.Members[parameter.Name].Field!;
+      IrExpr a = new IrFieldLoad(new IrLocalRef(left), field), b = new IrFieldLoad(new IrLocalRef(right), field);
+      var same = this.Same(a, b, field.Type);
+      all = all is IrConst ? same : new IrBinary(IrBinaryOp.LogicalAnd, same, all);
+    }
+
+    this._building.Remove(name);
+    this._helpers[name] = new IrFunction(name, false, IrType.Bool, [left, right], [], new IrBlock([new IrReturn(all)]));
+    return name;
+  }
+
+  /// <summary>The helper functions whose bodies are being made, which a call inside them names before they exist.</summary>
+  private readonly HashSet<string> _building = new(StringComparer.Ordinal);
+
+  /// <summary>The bits of a floating-point value, as an integer of its width.</summary>
+  private static IrExpr Bits(IrExpr value)
+    => new IrIntrinsic(IrIntrinsicOp.FloatBits, value.Type == IrType.F32 ? IrType.I32 : IrType.I64, [value]);
+
+  /// <summary>The primary constructor of a class: its parameters, then the properties and <c>init</c> blocks of the body in declaration order.</summary>
+  private void DeclareConstructor(Container container, KClass type) {
+    this._container = container;
+    try {
+      var parameters = (type.Constructor ?? []).Select(parameter => new KParameter(parameter.Name, parameter.Type, parameter.Default) { At = parameter.At }).ToList();
+      var types = parameters.Select(parameter => this.TypeOf(parameter.Type!)).ToList();
+      var irName = this.TakeName(container.Type!.Name + ".ctor");
+      var creator = new IrConstructor(irName);
+      var body = new KFunction("<init>", parameters, null, new KBlock([]), null) { At = type.At };
+      container.Constructor = new Signature(type.Name, irName, types, [.. parameters.Select(parameter => parameter.Default)], IrType.Void, true, body) {
+        Owner = container, Kind = Callable.Constructor, Creator = creator
+      };
+    } finally {
+      this._container = this._file;
+    }
+  }
+
+  /// <summary>Gives every class of a container its members, once the signatures are declared.</summary>
+  private void DefineMembers(Container container) {
+    if (container.Type is { HasMembers: false } type)
+      type.DefineMembers(container.Constructor?.Creator is { } creator ? [creator] : [], container.IrMethods, container.IrProperties, container.StaticFields);
+
+    if (container.Interface is { HasMembers: false } contract)
+      contract.DefineMembers(container.IrMethods, container.IrProperties, [.. container.Interfaces.Select(super => super.Interface!)]);
+
+    foreach (var nested in container.Nested.Values)
+      this.DefineMembers(nested);
+  }
+
+  /// <summary>The containers in declaration order: the file, then each one before those inside it.</summary>
+  private IEnumerable<Container> AllContainers(Container container) {
+    yield return container;
+    foreach (var nested in container.Nested.Values)
+      foreach (var inner in this.AllContainers(nested))
+        yield return inner;
+  }
+
+  #endregion
+
+  #region Static properties
+
+  /// <summary>
+  /// The static properties of the objects and companions, in declaration order: in the file and the
+  /// module object constants and globals of the module, as the file's own properties are; in any other
+  /// object or companion static fields of its class.
+  /// </summary>
+  private void LowerStatics(Container container) {
+    foreach (var property in container.Statics.OfType<KProperty>().Where(property => property.Receiver is null))
+      this.Guard(property, () => {
+        CheckAnnotations(property.Annotations, property);
+        CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
+        if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
+          throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
+
+        this._container = container;
+        try {
+          this.LowerProperty(property, container);
+        } finally {
+          this._container = this._file;
+        }
+      });
+
+    foreach (var nested in container.Nested.Values)
+      this.LowerStatics(nested);
+  }
+
+  #endregion
+
+  #region Bodies
+
+  /// <summary>
+  /// The body of a constructor: the parameters that are properties stored, then the initializers of
+  /// the properties and the <c>init</c> blocks in the order they stand in.
+  /// </summary>
+  private void ConstructorBody(Container container, IrLocal self, IReadOnlyList<IrLocal> parameters, List<IrStmt> body) {
+    var type = container.Class!;
+    if (container.Base is { } @base) {
+      // The constructor of the base class first, with the arguments the supertype gives it.
+      var supertype = container.Supertypes.First(supertype => supertype.Arguments is not null);
+      var constructor = @base.Constructor ?? throw Refuse(KotlinFrontend.Type, supertype, $"the class '{@base.Name}' has no constructor to call");
+      var call = new KCall(new KName(@base.Name) { At = supertype.At }, supertype.Arguments!, null) { At = supertype.At };
+      var arguments = this.Arguments(constructor, call, null, strict: true)!.Value.Values;
+      this.Flush(body);
+      body.Add(new IrExprStmt(new IrCall(constructor.Creator!.Function, IrType.Void, [new IrLocalRef(self), .. arguments])));
+    }
+
+    for (var index = 0; index < parameters.Count; ++index)
+      if (type.Constructor![index].Binding is not null)
+        body.Add(new IrFieldStore(new IrLocalRef(self), container.Members[type.Constructor[index].Name].Field!, new IrLocalRef(parameters[index])));
+
+    foreach (var member in type.Members) {
+      switch (member) {
+        case KProperty { Getter: null, Initializer: { } initializer } property: {
+          var field = container.Members[property.Name].Field!;
+          var value = this.Coerce(this.Expression(initializer, field.Type), field.Type, initializer);
+          this.Flush(body);
+          body.Add(new IrFieldStore(new IrLocalRef(self), field, value));
+          break;
+        }
+        case KInit init:
+          this.Block(init.Body, body);
+          break;
+      }
+    }
+  }
+
+  #endregion
+
+  #region Members
+
+  /// <summary>The receiver through which the body being lowered reaches the instance members of a class: <c>this</c> where the body is a member of it.</summary>
+  private IrExpr? ThisOf(Container container)
+    => this._this is { } self && (self.Type.EnumType is { } enumeration ? ReferenceEquals(enumeration, container.Enum) : this.ContainerOf(self.Type) is { } own && own.Supers.Contains(container))
+      ? new IrLocalRef(self) : null;
+
+  /// <summary>The container of a class of the IR.</summary>
+  private Container? ContainerOf(IrType type)
+    => type.ClassType is { } declared && this._byType.TryGetValue(declared, out var container) ? container
+      : type.EnumType is { } enumeration && this._byEnum.TryGetValue(enumeration, out var enumClass) ? enumClass
+      : type.InterfaceType is { } contract && this._byInterface.TryGetValue(contract, out var implemented) ? implemented : null;
+
+  /// <summary>
+  /// The object or class a name or a qualified name stands for, where no variable or property of that
+  /// name hides it, through whose name its static members are reached: not an object with supertypes,
+  /// whose name is its instance (#2580).
+  /// </summary>
+  private Container? StaticContainer(KExpression expression)
+    => this.NamedContainer(expression) is { } container && !this._singletons.ContainsKey(container) ? container : null;
+
+  /// <summary>The object or class a name or a qualified name stands for, where no variable or property of that name hides it.</summary>
+  private Container? NamedContainer(KExpression expression) {
+    switch (expression) {
+      case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name):
+        foreach (var container in this.Containers) {
+          if (container.Nested.TryGetValue(name, out var nested))
+            return nested;
+
+          if (container.SimpleName == name && !ReferenceEquals(container, this._file))
+            return container;
+        }
+
+        return null;
+      case KMember { Safe: false, Receiver: var receiver, Name: var name } when this.NamedContainer(receiver) is { } outer:
+        return outer.Nested.GetValueOrDefault(name);
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>Whether a name is a property the body sees, which hides a class or object of the name.</summary>
+  private bool IsValueName(string name) => this.Containers.Any(container => container.Properties.ContainsKey(name) || MemberOf(container, name) is not null && this.ThisOf(container) is not null);
+
+  /// <summary>Refuses a private member reached from outside its container.</summary>
+  private void CheckAccess(bool isPrivate, Container owner, string name, KNode at) {
+    if (isPrivate && !this._container.Within(owner))
+      throw Refuse(KotlinFrontend.Function, at, $"'{name}' is private in '{owner.Name}'");
+  }
+
+  /// <summary>The value of a property of an instance: its field, or a call of its getter.</summary>
+  private IrExpr Read(InstanceProperty member, IrExpr target, KNode at) {
+    this.CheckAccess(member.Private, member.Owner, member.Name, at);
+    return member.Field is { } field ? new IrFieldLoad(target, field) : new IrMethodCall(member.Type, member.Getter!, target, []) { Kind = this.CallKind(member.Getter!) };
+  }
+
+  /// <summary>The value of a static property of a container.</summary>
+  private IrExpr ReadStatic(Property property, Container owner, string name, KNode at) {
+    this.CheckAccess(property.IsPrivate, owner, name, at);
+    return property.Getter is { } getter ? this.Invoke(getter, null, [], at)
+      : property.Constant is { } constant ? new IrConstRef(constant) : new IrGlobalRef(property.Global!);
+  }
+
+  /// <summary>
+  /// Whether an <c>init</c> block of a class assigns a property, <c>x = …</c> or <c>this.x = …</c>,
+  /// which makes one without an initializer a field its constructor stores; that every path assigns
+  /// it once before it is read, kotlinc has checked.
+  /// </summary>
+  private static bool AssignsInInit(KClass type, string name)
+    => type.Members.OfType<KInit>().Any(init => KotlinAstWalker.Descendants(init.Body).Any(pair => pair.Node is KAssignment { Operator: "=" } assignment
+      && assignment.Target switch {
+        KName target => target.Name == name,
+        KMember { Receiver: KName { Name: "this" } } member => member.Name == name,
+        _ => false
+      }));
+
+  /// <summary>
+  /// The place a property of an instance is: its type and the statement that stores a value into it;
+  /// a <c>val</c> an <c>init</c> block assigns is a place in the body of its class's constructor.
+  /// </summary>
+  private (IrType Type, Func<IrExpr, IrStmt> Store) MemberPlace(InstanceProperty member, IrExpr target, KNode at) {
+    this.CheckAccess(member.Private, member.Owner, member.Name, at);
+    var initializing = this._function is { Kind: Callable.Constructor } constructor && ReferenceEquals(constructor.Owner, member.Owner)
+      && member.Owner.AssignedInInit.Contains(member.Name) && member.Field is not null;
+    if (!initializing && (!member.Mutable || member.Field is null))
+      throw Refuse(KotlinFrontend.Function, at, $"'{member.Name}' is a val and cannot be reassigned");
+
+    this.CheckAccess(member.PrivateSetter, member.Owner, member.Name + "'s setter", at);
+    var field = member.Field!;
+    return (member.Type, value => new IrFieldStore(target, field, value));
+  }
+
+  /// <summary>The place a static property is.</summary>
+  private (IrType Type, Func<IrExpr, IrStmt> Store) StaticPlace(Property property, Container owner, string name, KNode at) {
+    this.CheckAccess(property.IsPrivate, owner, name, at);
+    if (!property.Mutable)
+      throw Refuse(KotlinFrontend.Function, at, $"'{name}' is a val and cannot be reassigned");
+
+    var global = property.Global!;
+    return (global.Type, value => new IrGlobalAssign(global, value));
+  }
+
+  /// <summary>A name the body sees that is a property: of the instance through <c>this</c>, of a container, or <see langword="null"/>.</summary>
+  private IrExpr? PropertyName(KName name) {
+    foreach (var container in this.Containers) {
+      if (MemberOf(container, name.Name) is { } member && this.ThisOf(container) is { } self)
+        return this.Read(member, self, name);
+
+      if (container.Enum is { } enumeration) {
+        if (EntryOf(enumeration, name.Name) is { } entry)
+          return entry;
+
+        if (this.ThisOf(container) is { } receiver && this.EnumMember(container, receiver, name.Name) is { } value)
+          return value;
+      }
+
+      if (container.Properties.TryGetValue(name.Name, out var property))
+        return this.ReadStatic(property, container, name.Name, name);
+
+      if (this._typingFields && LaterStatic(container, name.Name) is { } later)
+        return new IrThrowExpression(this.LaterStaticType(later, container), new IrConst(IrType.I32, 0));
+    }
+
+    return null;
+  }
+
+  /// <summary>Whether the type of a property's initializer is being worked out, before the statics of the file are lowered.</summary>
+  private bool _typingFields;
+
+  /// <summary>The statics whose type <see cref="LaterStaticType"/> is working out, so that two that read each other are refused rather than followed for ever.</summary>
+  private readonly HashSet<KProperty> _typingStatics = [];
+
+  /// <summary>A property of an object or a companion that is not lowered yet, or <see langword="null"/>.</summary>
+  private static KProperty? LaterStatic(Container container, string name)
+    => container.Statics.OfType<KProperty>().FirstOrDefault(property => property.Receiver is null && property.Name == name);
+
+  /// <summary>
+  /// The type of a static the initializer of a field reads before the statics are lowered - a constant
+  /// of the companion declared after the field, or of an object a nested class stands in (#2595): its
+  /// declared type, else the type of its initializer, which stands in for the value in the probe.
+  /// </summary>
+  private IrType LaterStaticType(KProperty property, Container container) {
+    if (property.Type is { } declared)
+      return this.TypeOf(declared);
+
+    if (property.Initializer is null || !this._typingStatics.Add(property))
+      throw Refuse(KotlinFrontend.Function, property, $"the type of the property '{property.Name}' is needed before it is declared");
+
+    var (outerContainer, outerThis, outerScope) = (this._container, this._this, this._scope);
+    try {
+      this._container = container;
+      this._this = null;
+      this._scope = new Names(null);
+      return this.Probe(() => this.Expression(property.Initializer, null).Type);
+    } finally {
+      (this._container, this._this, this._scope) = (outerContainer, outerThis, outerScope);
+      this._typingStatics.Remove(property);
+    }
+  }
+
+  /// <summary>The place a name the body sees is, or <see langword="null"/>.</summary>
+  private (IrType Type, Func<IrExpr, IrStmt> Store)? PropertyPlace(KName name) {
+    foreach (var container in this.Containers) {
+      if (MemberOf(container, name.Name) is { } member && this.ThisOf(container) is { } self)
+        return this.MemberPlace(member, self, name);
+
+      if (container.Properties.TryGetValue(name.Name, out var property))
+        return this.StaticPlace(property, container, name.Name, name);
+    }
+
+    return null;
+  }
+
+  /// <summary><c>Owner.name</c> as a property of an object or a class, or <see langword="null"/> where the receiver names none.</summary>
+  private IrExpr? StaticMemberRead(KMember member) {
+    if (this.StaticContainer(member.Receiver) is not { } owner)
+      return null;
+
+    if (owner.Enum is { } enumeration) {
+      if (EntryOf(enumeration, member.Name) is { } entry)
+        return entry;
+
+      if (member.Name == "entries")
+        return Entries(enumeration);
+    }
+
+    if (owner.Properties.TryGetValue(member.Name, out var property))
+      return this.ReadStatic(property, owner, member.Name, member);
+
+    return this._typingFields && LaterStatic(owner, member.Name) is { } later
+      ? new IrThrowExpression(this.LaterStaticType(later, owner), new IrConst(IrType.I32, 0))
+      : throw Refuse(KotlinFrontend.Function, member, $"'{owner.Name}' has no property '{member.Name}'");
+  }
+
+  /// <summary><c>receiver.name</c> as a property of an instance, or <see langword="null"/> where the receiver is no instance of a class.</summary>
+  private IrExpr? InstanceMemberRead(IrExpr receiver, KMember member) {
+    if (this.ContainerOf(receiver.Type) is not { } container)
+      return null;
+
+    if (container.Enum is not null)
+      return this.EnumMember(container, receiver, member.Name) ?? this.ExtensionRead(receiver, member)
+        ?? throw Refuse(KotlinFrontend.Function, member, $"the enum class '{container.Name}' has no property '{member.Name}'");
+
+    return MemberOf(container, member.Name) is { } found
+      ? this.Read(found, receiver, member)
+      : this.ExtensionRead(receiver, member) ?? throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
+  }
+
+  /// <summary>The place <c>receiver.name</c> is - its type, the store into it and the read of it - or <see langword="null"/> where the receiver is no object, class or instance.</summary>
+  private (IrType Type, Func<IrExpr, IrStmt> Store, Func<IrExpr> Load)? MemberPlace(KMember member, bool once) {
+    if (member.Safe)
+      return null;
+
+    if (this.StaticContainer(member.Receiver) is { } owner) {
+      if (!owner.Properties.TryGetValue(member.Name, out var property))
+        throw Refuse(KotlinFrontend.Function, member, $"'{owner.Name}' has no property '{member.Name}'");
+
+      var (type, store) = this.StaticPlace(property, owner, member.Name, member);
+      return (type, store, () => this.ReadStatic(property, owner, member.Name, member));
+    }
+
+    var receiver = this.Value(this.Expression(member.Receiver, null));
+    if (this.ContainerOf(receiver.Type) is not { } container)
+      return null;
+
+    if (MemberOf(container, member.Name) is not { } found)
+      throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
+
+    var target = once ? this.Once(receiver, "receiver") : receiver;
+    var (memberType, memberStore) = this.MemberPlace(found, target, member);
+    return (memberType, memberStore, () => this.Read(found, target, member));
+  }
+
+  /// <summary>A call by a simple name of a method of the instance, a function of a container or a constructor, or <see langword="null"/>.</summary>
+  private IrExpr? ContainerCall(string name, KCall call) {
+    foreach (var container in this.Containers) {
+      if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is { } self)
+        return this.UserCall(name, methods, call, self);
+
+      if (container.Functions.TryGetValue(name, out var functions))
+        return this.UserCall(name, functions, call, null);
+
+      if (ReferenceEquals(container, this._file) && this._generics.TryGetValue(name, out var templates))
+        return this.GenericCall(templates[0], call);
+
+      if (container.Nested.TryGetValue(name, out var nested))
+        return this.Construct(nested, call);
+    }
+
+    return null;
+  }
+
+  /// <summary>A call of the constructor of a class.</summary>
+  private IrExpr Construct(Container type, KCall call) {
+    if (type.Constructor is not { } constructor)
+      throw Refuse(KotlinFrontend.Type, call, type.Failed ? $"the class '{type.Name}' is outside the imported subset"
+        : type.Enum is not null ? $"the enum class '{type.Name}' has no constructor to call" : $"the object '{type.Name}' is no class and has no constructor");
+
+    if (type.IsAbstract)
+      throw Refuse(KotlinFrontend.Type, call, $"the abstract class '{type.Name}' has no instances of its own");
+
+    this.CheckAccess(type.IsPrivate, type.Outer!, type.Name, call);
+    return this.UserCall(type.Name, [constructor], call, null);
+  }
+
+  /// <summary><c>Owner.f(…)</c> as a call of a function of an object or a class, or of a nested class's constructor; <see langword="null"/> where the receiver names none.</summary>
+  private IrExpr? StaticMemberCall(KMember member, KCall call) {
+    if (this.StaticContainer(member.Receiver) is not { } owner)
+      return null;
+
+    if (owner.Enum is { } enumeration && member.Name is "values" or "valueOf" && !owner.Functions.ContainsKey(member.Name))
+      return this.EnumFunction(enumeration, member.Name, call);
+
+    if (owner.Functions.TryGetValue(member.Name, out var functions))
+      return this.UserCall(member.Name, functions, call, null);
+
+    if (owner.Nested.TryGetValue(member.Name, out var nested))
+      return this.Construct(nested, call);
+
+    throw Refuse(KotlinFrontend.Function, call, $"'{owner.Name}' has no function '{member.Name}'");
+  }
+
+  /// <summary><c>receiver.f(…)</c> as a call of a method of an instance, or <see langword="null"/> where the receiver is no instance of a class.</summary>
+  private IrExpr? InstanceMemberCall(IrExpr receiver, KMember member, KCall call) {
+    if (this.ContainerOf(receiver.Type) is not { } container)
+      return null;
+
+    if (this.IsProgression(receiver.Type) && member.Name == "isEmpty" && call is { Arguments.Count: 0, Trailing: null })
+      return this.ProgressionEmpty(receiver);
+
+    return this.MethodsOf(container, member.Name) is { } methods
+      ? this.UserCall(member.Name, methods, call, receiver)
+      : this.ExtensionCall(receiver, member, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
+  }
+
+  /// <summary>The entry of an enum of a name, as a constant of the enum, or <see langword="null"/>.</summary>
+  private static IrConst? EntryOf(IrEnumType enumeration, string name)
+    => enumeration.Members.FirstOrDefault(member => member.Name == name) is { } entry ? new IrConst(IrType.Enum(enumeration), entry.Value) : null;
+
+  /// <summary><c>E.entries</c> and <c>E.values()</c>: the entries in declaration order, in an array.</summary>
+  private static IrExpr Entries(IrEnumType enumeration)
+    => new IrIntrinsic(IrIntrinsicOp.EnumValues, IrType.Array(IrType.Enum(enumeration)), [new IrConst(IrType.Enum(enumeration), 0)]);
+
+  /// <summary>The ordinal of a value of an enum.</summary>
+  private static IrExpr Ordinal(IrExpr value)
+    => value is IrConst constant ? new IrConst(IrType.I32, constant.Value) : new IrConvert(IrType.I32, value);
+
+  /// <summary>
+  /// Whether a value is computed from constants alone, so that computing it on each read of an entry's
+  /// property is computing it once: <c>"a" + "b"</c>, <c>4f / 3f</c>, <c>null</c>, <c>-1</c>. An integer
+  /// division or remainder by anything but a constant other than zero is not, since it may throw.
+  /// </summary>
+  private static bool IsConstantValue(IrExpr value)
+    => IrTree.Nodes(value).All(node => node switch {
+      IrConst or IrBigConst or IrStrConst or IrConstRef or IrNone or IrNull or IrSome or IrUnary or IrConvert => true,
+      IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder } binary when !binary.Type.IsFloat => binary.Right is IrConst { Value: not 0 },
+      IrBinary => true,
+      IrIntrinsic { Op: IrIntrinsicOp.StrConcat } => true,
+      _ => false
+    });
+
+  /// <summary>
+  /// A <c>val</c> of the body of an enum class as the function of its getter, which every read calls:
+  /// <c>val moving: Boolean get() = this == MOTION</c>, or <c>val size = label.length</c>, whose
+  /// initializer reads the entry's constructor properties and constants only, so that computing it on
+  /// each read is computing it once per entry. A <c>var</c>, a setter and an initializer that calls a
+  /// function or makes a lambda are refused.
+  /// </summary>
+  private static KFunction EnumGetter(KProperty property, KClass type) {
+    if (property.Mutable || property.Setter is not null)
+      throw Refuse(KotlinFrontend.Type, property, $"the var '{property.Name}' of the body of the enum class '{type.Name}', whose entries would share it, is outside the imported subset");
+
+    if (property.Receiver is not null)
+      throw Refuse(KotlinFrontend.Type, property, $"the extension property '{property.Name}' of the enum class '{type.Name}' is outside the imported subset");
+
+    if (property.Getter is { Body: null, Expression: null } or null && property.Initializer is null)
+      throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
+
+    if (property.Getter is { } getter && (getter.Body is not null || getter.Expression is not null) && property.Initializer is not null)
+      throw Refuse(KotlinFrontend.Type, getter, $"the getter of the property '{property.Name}' has a backing field, which is outside the imported subset");
+
+    if (property.Initializer is { } initializer && KotlinAstWalker.Descendants(initializer).Select(pair => pair.Node).Prepend(initializer).Any(node => node is KCall or KLambda or KObjectExpression))
+      throw Refuse(KotlinFrontend.Type, initializer, $"the initializer of the property '{property.Name}' of the enum class '{type.Name}' computes more than its entry's properties, which is outside the imported subset");
+
+    return new KFunction(property.Name, [], property.Type, property.Getter?.Body, property.Getter?.Expression ?? property.Initializer) {
+      At = property.At, Modifiers = property.Modifiers, Annotations = property.Annotations
+    };
+  }
+
+  /// <summary><c>e.name</c>, <c>e.ordinal</c> and the properties of an enum class's constructor, or <see langword="null"/>.</summary>
+  private IrExpr? EnumMember(Container container, IrExpr receiver, string name) {
+    switch (name) {
+      case "name":
+        return new IrIntrinsic(IrIntrinsicOp.EnumToString, IrType.String, [receiver]);
+      case "ordinal":
+        return Ordinal(receiver);
+    }
+
+    if (container.EnumGetters.ContainsKey(name) && this.MethodsOf(container, name) is [{ Declaration.Parameters.Count: 0 } getter])
+      return this.Invoke(getter, receiver, [], getter.Declaration);
+
+    if (!container.EnumProperties.TryGetValue(name, out var property))
+      return null;
+
+    if (receiver is IrConst constant)
+      return property.Values[constant.Value];
+
+    var type = IrType.Enum(container.Enum!);
+    return new IrCall(this.EnumHelper(container.Enum!, name, property.Type, type, self => {
+      // The value of the entry: one return per entry but the last, whose value is the one that is left.
+      var body = new List<IrStmt>();
+      for (var index = 0; index < property.Values.Length - 1; ++index)
+        body.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, Ordinal(self), new IrConst(IrType.I32, index)), new IrBlock([new IrReturn(property.Values[index])]), null));
+
+      body.Add(new IrReturn(property.Values[^1]));
+      return body;
+    }), property.Type, [receiver]);
+  }
+
+  /// <summary>
+  /// A function of the module for an enum - the getter of a property of its entries, <c>valueOf</c> -
+  /// made once: a call of it evaluates its argument where it stands, as Kotlin does.
+  /// </summary>
+  private string EnumHelper(IrEnumType enumeration, string member, IrType result, IrType parameter, Func<IrExpr, List<IrStmt>> body) {
+    // Named once; made again where a probe, whose helpers go when it ends, made it.
+    var key = $"{enumeration.Name}.{member}";
+    if (!this._enumHelpers.TryGetValue(key, out var name)) {
+      name = this.TakeName(key);
+      this._enumHelpers[key] = name;
+    } else if (this._helpers.ContainsKey(name))
+      return name;
+
+    var argument = new IrLocal(parameter.IsString ? "name" : "entry", parameter);
+    this._helpers[name] = new IrFunction(name, false, result, [argument], [], new IrBlock(body(new IrLocalRef(argument))));
+    return name;
+  }
+
+  private readonly Dictionary<string, string> _enumHelpers = new(StringComparer.Ordinal);
+
+  /// <summary><c>E.values()</c>, and <c>E.valueOf(name)</c>, which throws <c>IllegalArgumentException</c> for a name of no entry.</summary>
+  private IrExpr EnumFunction(IrEnumType enumeration, string name, KCall call) {
+    if (name == "values")
+      return call.Arguments.Count == 0 ? Entries(enumeration) : throw Refuse(KotlinFrontend.Function, call, "values() takes no arguments");
+
+    if (call.Arguments is not [var argument] || argument is KNamedArgument)
+      throw Refuse(KotlinFrontend.Function, call, "valueOf takes one argument");
+
+    var type = IrType.Enum(enumeration);
+    var text = this.Coerce(this.Expression(argument, IrType.String), IrType.String, argument);
+    return new IrCall(this.EnumHelper(enumeration, "valueOf", type, IrType.String, given => {
+      var body = new List<IrStmt>();
+      foreach (var member in enumeration.Members)
+        body.Add(new IrIf(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [given, new IrStrConst(member.Name)]), new IrBlock([new IrReturn(new IrConst(type, member.Value))]), null));
+
+      body.Add(new IrThrow(this.NewException(IrExceptionClass.ArgumentException, $"No enum constant {enumeration.Name}")));
+      return body;
+    }), type, [text]);
+  }
+
+  /// <summary>A call of a signature: of a function of the module, a method on its receiver, or a constructor.</summary>
+  private IrExpr Invoke(Signature signature, IrExpr? receiver, List<IrExpr> arguments, KNode at) {
+    this.CheckAccess(!signature.IsPublic, signature.Owner, signature.Name, at);
+    return signature.Kind switch {
+      Callable.Constructor => new IrNew(IrType.Object(signature.Owner.Type!), signature.Creator!, arguments),
+      Callable.Method => new IrMethodCall(signature.Result, signature.Method!, signature.Method!.IsStatic ? null : receiver, arguments) { Kind = this.CallKind(signature.Method) },
+      Callable.DefaultMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
+      Callable.EnumMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
+      Callable.Extension => new IrCall(signature.IrName, signature.Result, [this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
+      _ => new IrCall(signature.IrName, signature.Result, arguments)
+    };
+  }
+
+  #endregion
+
+}

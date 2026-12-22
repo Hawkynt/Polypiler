@@ -17,7 +17,7 @@ namespace Polypiler.Kotlin.Testing;
 internal static class KotlinFixture {
 
   /// <summary>The fixtures, by the name of their file without the extension.</summary>
-  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions"];
+  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes", "Calls", "Enums", "DataClasses", "Nullable", "Collections", "Lambdas", "References", "Inheritance", "Exceptions", "Extensions", "ObjectExpressions", "Operators", "DestructuringLoops", "LocalFunctions", "Varargs", "EnumBodies", "GenericFunctions", "Progressions", "Delegates", "ReferenceArrays", "ModuleInit", "Singletons", "Members", "Closeables"];
 
   /// <summary>The folder of the fixtures.</summary>
   public static string Directory { get; } = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "kotlin");
@@ -41,9 +41,26 @@ internal static class KotlinFixture {
   public static IReadOnlyDictionary<string, string> NamesOf(IrModule module) {
     var names = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     return module.Functions.ToDictionary(function => function.Name,
-      function => function.Name.IndexOf('_', StringComparison.Ordinal) is var cut and > 0 && names.Contains(function.Name[..cut]) ? function.Name[..cut] : function.Name,
+      function => Qualified(module.Name, function.Name.IndexOf('_', StringComparison.Ordinal) is var cut and > 0 && names.Contains(function.Name[..cut]) ? function.Name[..cut] : function.Name),
       StringComparer.Ordinal);
   }
+
+  /// <summary>The functions of the object named as its file, by fixture: the module's own in IR, which Kotlin calls through the object.</summary>
+  private static readonly Dictionary<string, string[]> _objectFunctions = new(StringComparer.Ordinal) {
+    ["Objects"] = ["scaled"]
+  };
+
+  private static string Qualified(string module, string name) => _objectFunctions.TryGetValue(module, out var names) && names.Contains(name) ? module + "." + name : name;
+
+  /// <summary>The public functions of a module the calls are made of: those of the module itself, not the members of its classes, whose values are all ones a call can write and read - no enum and no object.</summary>
+  public static IEnumerable<IrFunction> Callable(IrModule module) {
+    var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
+    return module.Functions.Where(function => function.IsPublic && !members.Contains(function.Name)
+      && !function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType).Any(type => type.IsEnum || type.IsObject));
+  }
+
+  /// <summary>Whether a module has classes or enums, which the Kotlin backend does not emit yet.</summary>
+  public static bool HasClasses(IrModule module) => module.Types.Any(type => type is IrClassType or IrEnumType);
 
   /// <summary>The arguments of the functions whose loops or recursion would run too long on the general values, by function.</summary>
   private static readonly Dictionary<string, object[][]> _arguments = new(StringComparer.Ordinal) {
@@ -94,21 +111,37 @@ internal static class KotlinFixture {
   /// parameters, at most 160 tuples spread over it evenly, or on its own arguments where the general
   /// ones would loop too long.
   /// </summary>
-  public static IReadOnlyList<PrototypeCall> Cases(IrModule module) {
+  public static IReadOnlyList<PrototypeCall> Cases(IrModule module, Func<IrFunction, bool>? include = null) {
     var calls = new List<PrototypeCall>();
-    foreach (var function in module.Functions.Where(function => function.IsPublic)) {
+    foreach (var function in Callable(module).Where(function => include?.Invoke(function) ?? true)) {
       var name = NamesOf(module)[function.Name];
       if (_arguments.TryGetValue(name, out var fixedArguments) && (function.Parameters.Count == 0 || fixedArguments[0].Length == function.Parameters.Count)) {
         calls.AddRange(fixedArguments.Select(arguments => new PrototypeCall(function.Name, [.. arguments.Select((argument, index) => Typed(argument, function.Parameters[index].Type))])));
         continue;
       }
 
-      var tuples = function.Parameters.Aggregate((IEnumerable<object[]>)[[]], (product, parameter) => product.SelectMany(tuple => Values(parameter.Type).Select(value => (object[])[.. tuple, value]))).ToList();
-      var stride = Math.Max(1, (tuples.Count + 159) / 160);
-      calls.AddRange(tuples.Where((_, index) => index % stride == 0).Select(tuple => new PrototypeCall(function.Name, tuple)));
+      var values = function.Parameters.Select(parameter => Values(parameter.Type)).ToArray();
+      var count = values.Aggregate(1L, (product, choices) => product * choices.Length);
+      var stride = Math.Max(1L, (count + 159) / 160);
+      for (var index = 0L; index < count; index += stride)
+        calls.Add(new PrototypeCall(function.Name, Tuple(values, index)));
     }
 
     return calls;
+  }
+
+  /// <summary>
+  /// The tuple at an index of the product of the values, the last parameter varying fastest, without
+  /// building the product: eight parameters of Int are 12^8 tuples, of which 160 are taken.
+  /// </summary>
+  private static object[] Tuple(object[][] values, long index) {
+    var tuple = new object[values.Length];
+    for (var position = values.Length - 1; position >= 0; --position) {
+      tuple[position] = values[position][index % values[position].Length];
+      index /= values[position].Length;
+    }
+
+    return tuple;
   }
 
   /// <summary>An argument as the .NET value of the IR type of its parameter.</summary>

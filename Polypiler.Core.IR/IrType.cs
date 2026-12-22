@@ -639,7 +639,8 @@ public sealed record IrType {
 
   /// <summary>
   /// Whether the type can be the type of a local: not void, an array only of numbers, of structs, of
-  /// strings or of the dynamic type, a view, a memory or a stream only of numbers, a pointer only to a number or to <c>void</c>,
+  /// strings, of arbitrary-precision integers, of the dynamic type or of references - objects, arrays,
+  /// lists and references that may be null (#2568) -, a view, a memory or a stream only of numbers, a pointer only to a number or to <c>void</c>,
   /// and a union, whose members the verifier checks with reasons of their own (<see cref="IrUnions.Problems"/>).
   /// </summary>
   public bool IsStorable => this.IsOptional ? this.Underlying!.IsOptionalValue || this.Underlying.IsOptionalReference && this.Underlying.IsStorable
@@ -649,7 +650,10 @@ public sealed record IrType {
     : this.IsStream ? this.Element!.IsNumeric
     : this.IsAsync ? false
     : this.IsUnion ? true
-    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
+    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (this.IsArray && this.Element == Bool) || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsBigInt || this.Element.IsString || this.Element.IsFunction || (this.IsArray && (this.Element.IsVariant || this.Element.IsObject || (this.Element.IsArray || this.Element.IsCollection) && this.Element.IsStorable || this.Element.IsOptional && this.Element.Underlying!.IsOptionalReference && this.Element.IsStorable)))));
+
+  /// <summary>Whether the type is an array of references - of objects, arrays, lists or references that may be null (#2568) - which a typed array of the target cannot hold.</summary>
+  public bool IsReferenceArray => this.IsArray && this.Element is { IsObject: true } or { IsArray: true } or { IsCollection: true } or { IsOptional: true };
 
   /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>f64?{null|undefined}</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()

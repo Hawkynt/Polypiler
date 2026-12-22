@@ -290,11 +290,10 @@ public sealed class JavaScriptFrontendTests {
     => Assert.That(Import(source).Functions[0].ReturnType.ToString(), Is.EqualTo(type));
 
   /// <summary>Test design 12: a parameter whose JSDoc states a type the IR does not have is PLY1101, at the parameter.</summary>
-  [TestCase("/** @param {BigInt} a */ function f(a) { }")]
   [TestCase("/** @param {symbol} a */ function f(a) { }")]
   [TestCase("/** @param {Int32} a */ function f(a) { }")]
   [TestCase("/** @param {{x: int32}} a */ function f(a) { }")]
-  [TestCase("/** @param {boolean[]} a */ function f(a) { }")]
+  [TestCase("/** @param {symbol[]} a */ function f(a) { }")]
   [TestCase("/** @param {Uint8ClampedArray} a */ function f(a) { }")]
   public void ParameterWithAnUnsupportedType_IsRefused(string source) {
     var refusal = Refusal(source);
@@ -514,7 +513,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return this;", "this")]
   [TestCase("const p = { ...d }; return 1;", "a spread in an object literal (...)")]
   [TestCase("({ x: 1 }); return 1;", "an object literal")]
-  [TestCase("const q = [1]; return (q[0] = 2);", "an assignment inside an expression")]
+  [TestCase("const q = [1]; return (q[0] += 2);", "an assignment inside an expression")]
   [TestCase("return a?.x;", "?. on number")]
   [TestCase("const g = function () { return arguments.length; }; return g(a, a);", "arguments")]
   [TestCase("const g = function () { return this; }; return g();", "this")]
@@ -539,13 +538,12 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return d + 1;", "+ on uint8[] and number")]
   [TestCase("return a in d;", "in on number and uint8[]")]
   [TestCase("return a instanceof d;", "instanceof on number and uint8[]")]
-  [TestCase("return d === d;", "=== on uint8[] and uint8[]")]
+  [TestCase("return d < d;", "< on uint8[] and uint8[]")]
   [TestCase("return t ? d : a;", "?: on uint8[] and number")]
-  [TestCase("return f(...d);", "a spread argument")]
+  [TestCase("return f(...d);", "uint8 where boolean is expected")]
   [TestCase("return f(a);", "a call of f with 1 arguments for 5 parameters")]
   [TestCase("return g(a);", "a call of g")]
   [TestCase("return a(1);", "a call of a")]
-  [TestCase("return d.reverse();", "a call of d.reverse")]
   [TestCase("d.push(1); return a;", "a call of d.push")]
   [TestCase("return d.pop();", "a call of d.pop")]
   [TestCase("return Math.imul(a);", "Math.imul with 1 arguments")]
@@ -553,7 +551,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return Math.fround(a, a);", "Math.fround with 2 arguments")]
   [TestCase("return Math.round();", "Math.round with 0 arguments")]
   [TestCase("return Math.sign(a, a);", "Math.sign with 2 arguments")]
-  [TestCase("return Math.random();", "Math.random")]
+  [TestCase("return Math.random(a);", "Math.random with 1 arguments")]
   [TestCase("return Math.sin(a, a);", "Math.sin with 2 arguments")]
   [TestCase("return Math.PI(a);", "Math.PI")]
   [TestCase("return Math.abs(d);", "uint8[] as a number")]
@@ -561,40 +559,32 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return BigInt.asIntN(a, 1n);", "BigInt.asIntN with a width other than a literal from 1 to 64")]
   [TestCase("return BigInt.asUintN(64);", "BigInt.asUintN with 1 arguments")]
   [TestCase("return BigInt.asUintN(64, a);", "number as a bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << 64n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << -1n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n >> BigInt(a));", ">> on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n >>> 1n);", ">>> on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n ** 2n);", "** on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n + a);", "+ on bigint and number")]
   [TestCase("return BigInt.asUintN(64, a + 1n);", "+ on number and bigint")]
-  [TestCase("return BigInt.asUintN(64, 18446744073709551615n / -1n);", "/ on bigint and bigint")]
-  [TestCase("return 18446744073709551615n < -1n;", "< on bigint and bigint")]
   [TestCase("return 1n < a;", "< on bigint and number")]
-  [TestCase("return BigInt(a / 2);", "BigInt of number that is no proven integer")]
-  [TestCase("return BigInt(1n);", "BigInt of bigint that is no proven integer")]
+  [TestCase("return BigInt(t);", "BigInt of boolean")]
   [TestCase("return BigInt();", "BigInt with 0 arguments")]
   [TestCase("return BigInt.parse(a);", "BigInt.parse")]
   [TestCase("return new Uint8Array(t).length;", "an array of the length boolean")]
   [TestCase("return new Uint8Array().length;", "new Uint8Array with anything but one length or a list of elements")]
   [TestCase("return new Uint8Array(...d).length;", "new Uint8Array with anything but one length or a list of elements")]
   [TestCase("return new Uint8Array(1, 2).length;", "new Uint8Array with anything but one length or a list of elements")]
-  [TestCase("return new Uint8Array(d).length;", "an array of the length uint8[]")]
+  [TestCase("const v = t ? d : undefined; return new Uint8Array(v).length;", "new uint8 array of uint8[] or undefined")]
   [TestCase("return new Uint8Array([1, , 2]).length;", "an array literal with a hole")]
   [TestCase("return new Uint8Array([1n]).length;", "bigint as a number")]
   [TestCase("return new BigInt64Array([1]).length;", "number as an element of a int64 array")]
   [TestCase("return new Array(1, 2).length;", "new Array with anything but one length")]
-  [TestCase("return new Array(a / 2).length;", "new Array of a length that is no proven integer, which is number")]
-  [TestCase("return new Array(t).length;", "new Array of a length that is no proven integer, which is boolean")]
+  [TestCase("return new Array(t).length;", "new Array of a length that is no number, which is boolean")]
   [TestCase("return new Array(...d).length;", "new Array with anything but one length")]
   [TestCase("return new WeakMap().size;", "new WeakMap().size")]
   [TestCase("const m = new WeakMap(); return a;", "new WeakMap")]
   [TestCase("const m = new a.b(); return a;", "new a.b")]
   [TestCase("return [1, ...t].length;", "a spread of boolean")]
   [TestCase("return [1, true].length;", "boolean where float64 is expected")]
-  [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
-  [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
-  [TestCase("let x = 1; { let x = 2; } return x;", "a second declaration of x")]
+  [TestCase("const [x = 1] = d; return 1;", "a default in a destructuring")]
+  [TestCase("const [x] = t; return 1;", "a destructuring of boolean")]
+  [TestCase("var x = 1; { var x = 2; } return x;", "a second declaration of x")]
   [TestCase("let x$ = 1; return x$;", "the name x$")]
   [TestCase("const x = 1; x = 2; return x;", "an assignment to the constant x")]
   [TestCase("const x = 1; x += 2; return x;", "an assignment to the constant x")]
@@ -606,7 +596,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("const p = new Proxy(d, d); return a;", "new Proxy")]
   [TestCase("function* g() { yield 1; } return a;", "a nested generator")]
   [TestCase("try { a = 1; } catch ({ m }) { a = 2; } return a;", "a destructuring catch binding")]
-  [TestCase("[a, u] = [u, a]; return a;", "[a, u]")]
+  [TestCase("[a, ...u] = d; return a;", "a rest element in a destructuring")]
   [TestCase("a &&= 2; return a;", "&&=")]
   [TestCase("a ||= 2; return a;", "||=")]
   [TestCase("a[0] = 1; return a;", "a as an array, which is number")]
@@ -615,13 +605,11 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("d[0] = 1n; return a;", "bigint as a number")]
   [TestCase("zz++; return a;", "zz")]
   [TestCase("a.x++; return a;", "a.x++")]
-  [TestCase("return ++d[0];", "a prefix ++ or -- on an array element inside an expression")]
   [TestCase("return a.x++;", "a.x++")]
   [TestCase("a; return a;", "a as a statement")]
   [TestCase("a + 1; return a;", "a + 1 as a statement")]
   [TestCase("'use strict' + a; return a;", "'use strict' + a as a statement")]
   [TestCase("new Uint8Array(1); return a;", "new Uint8Array(1) as a statement")]
-  [TestCase("throw new RangeError('r');", "new RangeError")]
   [TestCase("try { } finally { return a; } return a;", "return in finally")]
   [TestCase("for (const x in d) { } return a;", "for-in")]
   [TestCase("for (const [x] of d) { } return a;", "a for...of that does not declare one variable")]
@@ -629,7 +617,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("class X { } return a;", "class")]
   [TestCase("function g(x = 1) { return x; } return g();", "a call of g with 0 arguments for 1 parameters")]
   [TestCase("switch (d) { } return a;", "a switch on uint8[]")]
-  [TestCase("switch (a / 2) { } return a;", "a switch on number")]
   [TestCase("switch (t) { } return a;", "a switch on boolean")]
   [TestCase("switch (a) { case u: return 1; } return a;", "the case label u")]
   [TestCase("switch (a) { case 0.5: return 1; } return a;", "the case label 0.5")]
@@ -667,9 +654,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("/** @param {int32} BigInt */ function f(BigInt) { return BigInt(1); }", "a call of BigInt", 58)]
   [TestCase("/** @param {int32} Uint8Array */ function f(Uint8Array) { const n = new Uint8Array(1); }", "new Uint8Array", 69)]
   [TestCase("/** @param {int32} Array */ function f(Array) { const n = new Array(1); }", "new Array", 59)]
-  [TestCase("/** @param {uint32} u */ function g(u) { return u; } /** @param {int32} a */ function f(a) { return g(a); }", "int32 where uint32 is expected", 103)]
-  [TestCase("/** @param {int32} i */ function g(i) { return i; } function f() { return g(0.5); }", "float64 where int32 is expected", 77)]
-  [TestCase("/** @param {uint8} c */ function g(c) { return c; } function f() { return g(256); }", "int32 where uint8 is expected", 77)]
   [TestCase("/** @param {int64} n */ function g(n) { return n; } function f() { return g(18446744073709551615n); }", "uint64 where int64 is expected", 77)]
   [TestCase("/** @param {float32} x */ function g(x) { return x; } function f() { return g(1); }", "int32 where float32 is expected", 79)]
   [TestCase("/** @param {Uint8Array} d */ function g(d) { return d.length; } function f() { return g(new Int8Array(1)); }", "int8[] where uint8[] is expected", 89)]
@@ -732,18 +716,27 @@ public sealed class JavaScriptFrontendTests {
       new IrReturn(new IrLocalRef(x))
     });
 
-    var loop = new IrBlock([
+    // The counter of a loop its test bounds by an int32 is one (#2398).
+    var counter = new IrLocal("i", IrType.I32);
+    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] {
+      new IrBlock([
+        new IrDeclare(counter, Int(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(counter), A), new IrBlock([
+          new IrStore(D, new IrLocalRef(counter), new IrConst(IrType.U8, 1)),
+          new IrAssign(counter, new IrBinary(IrBinaryOp.Add, new IrLocalRef(counter), Int(1)))
+        ]))
+      ]),
+      new IrReturn(A)
+    });
+
+    // A step against the test proves nothing: the counter is a double.
+    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], new IrBlock([
       new IrDeclare(i, Double(0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), AsDouble(A)), new IrBlock([
         new IrStore(D, new IrConvert(IrType.I32, new IrLocalRef(i), IrConversion.Trap), new IrConst(IrType.U8, 1)),
-        new IrAssign(i, new IrBinary(IrBinaryOp.Add, new IrLocalRef(i), Double(1)))
+        new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))
       ]))
-    ]);
-    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] { loop, new IrReturn(A) });
-    var decrementing = ((IrWhile)loop.Statements[1]) with {
-      Body = new IrBlock([((IrWhile)loop.Statements[1]).Body.Statements[0], new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))])
-    };
-    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], loop with { Statements = [loop.Statements[0], decrementing] });
+    ]));
   }
 
   /// <summary>Test design 6: the loops and jumps the IR has of its own.</summary>

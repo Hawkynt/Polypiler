@@ -39,7 +39,7 @@ public static class @modules {
   public static global::System.Numerics.BigInteger order(global::System.Numerics.BigInteger n) {
     var log = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     global::System.Func<global::System.Numerics.BigInteger, global::System.Numerics.BigInteger> note = null;
-    log = PyListOf1_list_bigint((global::System.Numerics.BigInteger)0L);
+    log = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { (global::System.Numerics.BigInteger)0L });
     note = v => {
       log.Add(v);
       return v;
@@ -116,7 +116,7 @@ public static class @modules {
     var values = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     var v = (global::System.Numerics.BigInteger)0L;
     var evens = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    values = PyListOf4_list_bigint((global::System.Numerics.BigInteger)3L, (global::System.Numerics.BigInteger)(-1L), n, (global::System.Numerics.BigInteger)2L);
+    values = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { (global::System.Numerics.BigInteger)3L, (global::System.Numerics.BigInteger)(-1L), n, (global::System.Numerics.BigInteger)2L });
     var total = (global::System.Numerics.BigInteger)0L;
     foreach (global::System.Numerics.BigInteger item in SinglePass(lambdas_Select(SinglePass(PyListIterator_list_bigint(values).GetEnumerator()), static x => x * (global::System.Numerics.BigInteger)2L).GetEnumerator())) {
       v = item;
@@ -133,7 +133,7 @@ public static class @modules {
     return ((total + ((global::System.Numerics.BigInteger)(long)evens.Count * (global::System.Numerics.BigInteger)1000L)) + PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(values).GetEnumerator()))) + PySum_seq_bigint__single_pass(SinglePass(lambdas_Select2(SinglePass(PyListIterator_list_bigint(values).GetEnumerator()), static x3 => x3 + (global::System.Numerics.BigInteger)1L).GetEnumerator()), (global::System.Numerics.BigInteger)0L);
   }
 
-  public static global::System.Numerics.BigInteger map_function(global::System.Numerics.BigInteger n) => PySum_seq_bigint__single_pass(SinglePass(map_function_Select(SinglePass(PyOnce_seq_bigint(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L)).GetEnumerator()), square).GetEnumerator()), (global::System.Numerics.BigInteger)0L) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, (global::System.Numerics.BigInteger)2L)).GetEnumerator()));
+  public static global::System.Numerics.BigInteger map_function(global::System.Numerics.BigInteger n) => PySum_seq_bigint__single_pass(SinglePass(map_function_Select(SinglePass(PyOnce_seq_bigint(PyRange((global::System.Numerics.BigInteger)0L, n, (global::System.Numerics.BigInteger)1L)).GetEnumerator()), square).GetEnumerator()), (global::System.Numerics.BigInteger)0L) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(SinglePass(PyListIterator_list_bigint(new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { n, -n, (global::System.Numerics.BigInteger)2L })).GetEnumerator()));
 
   public static global::System.Numerics.BigInteger module_table(global::System.Numerics.BigInteger i) => (global::System.Numerics.BigInteger)PyTableGet_i64(TABLE, checked((long)i)) + (global::System.Numerics.BigInteger)(long)TABLE.Length;
 
@@ -164,7 +164,7 @@ public static class @modules {
     var k = (global::System.Numerics.BigInteger)0L;
     var y = (global::System.Numerics.BigInteger)0L;
     total = (global::System.Numerics.BigInteger)0L;
-    values = PyListOf3_list_bigint(n, n + (global::System.Numerics.BigInteger)1L, n + (global::System.Numerics.BigInteger)2L);
+    values = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { n, n + (global::System.Numerics.BigInteger)1L, n + (global::System.Numerics.BigInteger)2L });
     if ((k = (global::System.Numerics.BigInteger)(long)values.Count) > (global::System.Numerics.BigInteger)2L) {
       total = k;
     }
@@ -191,7 +191,7 @@ public static class @modules {
         }
         yield return i;
       }
-      foreach (global::System.Numerics.BigInteger value in SinglePass(PyListIterator_list_bigint(PyListOf2_list_bigint((global::System.Numerics.BigInteger)100L, (global::System.Numerics.BigInteger)200L)).GetEnumerator())) {
+      foreach (global::System.Numerics.BigInteger value in SinglePass(PyListIterator_list_bigint(new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { (global::System.Numerics.BigInteger)100L, (global::System.Numerics.BigInteger)200L })).GetEnumerator())) {
         yield return value;
       }
     }
@@ -237,12 +237,6 @@ public static class @modules {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListOf1_list_bigint(global::System.Numerics.BigInteger v0) {
-    var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    list.Add(v0);
-    return list;
-  }
-
   internal static global::System.Numerics.BigInteger PyListGet_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, long index) {
     unchecked {
       if (index < 0L) {
@@ -253,15 +247,6 @@ public static class @modules {
       }
       return list[(int)index];
     }
-  }
-
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListOf4_list_bigint(global::System.Numerics.BigInteger v0, global::System.Numerics.BigInteger v1, global::System.Numerics.BigInteger v2, global::System.Numerics.BigInteger v3) {
-    var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    list.Add(v0);
-    list.Add(v1);
-    list.Add(v2);
-    list.Add(v3);
-    return list;
   }
 
   internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyListIterator_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
@@ -286,14 +271,6 @@ public static class @modules {
       total = total + item;
     }
     return total;
-  }
-
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListOf3_list_bigint(global::System.Numerics.BigInteger v0, global::System.Numerics.BigInteger v1, global::System.Numerics.BigInteger v2) {
-    var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    list.Add(v0);
-    list.Add(v1);
-    list.Add(v2);
-    return list;
   }
 
   internal static long PyTableGet_i64(long[] table, long index) {
@@ -359,13 +336,6 @@ public static class @modules {
       y = (x + (n / x)) >> 1;
     }
     return x;
-  }
-
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListOf2_list_bigint(global::System.Numerics.BigInteger v0, global::System.Numerics.BigInteger v1) {
-    var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    list.Add(v0);
-    list.Add(v1);
-    return list;
   }
 
   internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> lambdas_Select(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Func<global::System.Numerics.BigInteger, global::System.Numerics.BigInteger> select) {
@@ -507,7 +477,7 @@ public static class @modules {
   "outputs": [
     {
       "path": "modules.cs",
-      "sha256": "691b6039371265d99606c76ce91dee5f86083b34011e7c2c0bdc9fae78b61bca",
+      "sha256": "e3f68041642806aa4a7738a8a9d9fec83cb4202394069fba256ed6775542f963",
       "role": "source"
     }
   ],
@@ -727,15 +697,7 @@ public static class @modules {
       "fallbackRung": "native"
     },
     {
-      "name": "PyListOf1_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
       "name": "PyListGet_list_bigint",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf4_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -748,10 +710,6 @@ public static class @modules {
     },
     {
       "name": "PySum_seq_bigint__single_pass",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf3_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -776,10 +734,6 @@ public static class @modules {
     },
     {
       "name": "PyISqrt",
-      "fallbackRung": "native"
-    },
-    {
-      "name": "PyListOf2_list_bigint",
       "fallbackRung": "native"
     },
     {
@@ -813,6 +767,7 @@ public static class @modules {
   ],
   "intrinsics": [
     "INTRINSICS.Abs",
+    "INTRINSICS.ArrayOf",
     "INTRINSICS.Ceiling",
     "INTRINSICS.CopySign",
     "INTRINSICS.Floor",
@@ -940,9 +895,9 @@ public static class @modules {
   "schemaVersion": 1,
   "module": "modules",
   "summary": {
-    "places": 166,
+    "places": 148,
     "levels": {
-      "exact": 165,
+      "exact": 147,
       "nominal": 1,
       "shape": 0,
       "optional": 0,
@@ -950,7 +905,7 @@ public static class @modules {
       "variant": 0
     },
     "certainty": {
-      "proven": 166,
+      "proven": 148,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -1641,28 +1596,6 @@ public static class @modules {
       "variants": []
     },
     {
-      "name": "PyListOf1_list_bigint",
-      "counts": {
-        "places": 3,
-        "levels": {
-          "exact": 3,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -1676,28 +1609,6 @@ public static class @modules {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf4_list_bigint",
-      "counts": {
-        "places": 6,
-        "levels": {
-          "exact": 6,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 6,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -1786,28 +1697,6 @@ public static class @modules {
         },
         "certainty": {
           "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -1906,28 +1795,6 @@ public static class @modules {
     },
     {
       "name": "PyISqrt",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
       "counts": {
         "places": 4,
         "levels": {

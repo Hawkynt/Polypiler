@@ -146,7 +146,7 @@ public sealed class AdapterAuditTests {
   public void CommittedAudit_EveryRecordEqualsTheCorpusLockAtThePin_AndIsSortedAndUnique() {
     var audit = Committed();
     var lockFile = CorpusLock.Load(Path.Combine(_root, CorpusLock.RepositoryPath));
-    Assert.That((audit.Repository, audit.Commit, audit.Clearance), Is.EqualTo(("Hawkynt/MediaDroid", "7f8b6b995cbe54a6afb290a900748393bf01e272", new AuditClearance(AuditClearance.Pending, null, null))));
+    Assert.That((audit.Repository, audit.Commit, audit.Clearance), Is.EqualTo(("Hawkynt/MediaDroyd", "7f8b6b995cbe54a6afb290a900748393bf01e272", new AuditClearance(AuditClearance.Pending, null, null))));
     foreach (var record in audit.Records) {
       var locked = lockFile.Find(audit.Repository, audit.Commit, record.Path);
       Assert.That(locked, Is.Not.Null, record.Path);

@@ -196,4 +196,4 @@ with `PLY0101` and exit code 70 before anything is written.
 - JavaScript: `JavaScriptFloatApi` in the JavaScript frontend - every function of `Math` but `random`
   (refused with `PLY1102`), `Math.round` as `RoundHalfUp`, `Math.pow` and `**` as `PowEcma`,
   `Math.hypot` of more than two arguments as a left fold of `Hypot`, the predicates of `Number`, the
-  constants of `Math` and `Number`.
+  constants of `Math` and `Number`, and the global `Infinity` and `NaN`, which a variable of the same name hides.

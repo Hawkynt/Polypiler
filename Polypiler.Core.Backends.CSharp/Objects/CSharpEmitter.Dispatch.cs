@@ -52,7 +52,7 @@ public static partial class CSharpEmitter {
         members.Add(new CsProperty([], new CsType(this.TypeName(property.Type)), this.InterfaceMemberName(property.Getter ?? property.Setter!),
           [.. property.Getter is null ? [] : (CsAccessor[])[new CsAccessor("get", null, null)], .. property.Setter is null ? [] : (CsAccessor[])[new CsAccessor("set", null, null)]], null));
 
-      return new CsTypeDeclaration([Visibility(type.Visibility)], "interface", this._typeNames[type.Name], null,
+      return new CsTypeDeclaration([TypeVisibility(type.Visibility)], "interface", this._typeNames[type.Name], null,
         [.. type.BaseInterfaces.Select(inherited => new CsType(this._typeNames[inherited.Name]))], [.. members.Select(member => member with { Leading = CsTrivia.Blank })]);
     }
 

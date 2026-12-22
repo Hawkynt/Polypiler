@@ -25,7 +25,7 @@ namespace Polypiler.Tests.Acceptance.Catalog;
 [Binding, Scope(Feature = "File-level licence audit of the NCNN adapter's native inputs")]
 public sealed class AdapterAuditSteps(CommandLog log) {
 
-  private const string Repository = "Hawkynt/MediaDroid";
+  private const string Repository = "Hawkynt/MediaDroyd";
   private const string Pin = "7f8b6b995cbe54a6afb290a900748393bf01e272";
   private const string Committed = "spec/adapters/ncnn/licence-audit.yaml";
   private const string Fixtures = "tests/fixtures/catalog/adapter-audit";

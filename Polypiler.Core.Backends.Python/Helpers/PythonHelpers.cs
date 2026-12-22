@@ -75,6 +75,9 @@ internal static partial class PythonHelpers {
   /// <summary>A double without its fraction, with its sign.</summary>
   public const string Truncate = "_ply_trunc";
 
+  /// <summary>Writes a string to a stream of <c>sys</c> without a line terminator; a null string writes nothing.</summary>
+  public const string Write = "_ply_write";
+
   /// <summary>The nearest integral double, a tie to the even one.</summary>
   public const string RoundEven = "_ply_round_even";
 
@@ -286,6 +289,11 @@ internal static partial class PythonHelpers {
         if not math.isfinite(value):
             raise OverflowError("integer overflow")
         return int(value)
+
+
+    def _ply_write(stream: object, text: str) -> None:
+        if text is not None:
+            stream.write(text)
 
 
     def _ply_round_half_up(value: float) -> float:

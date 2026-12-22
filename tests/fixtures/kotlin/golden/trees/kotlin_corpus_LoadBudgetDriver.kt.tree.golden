@@ -1,0 +1,6 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Expression: KCall(Arguments: [
+    KName(At: 5:65, Name: "heapBytes")], At: 5:64, Callee: KMember(At: 5:52, Name: "targetBytes", Receiver: KName(At: 5:42, Name: "LoadBudget"))), Name: "probeTarget", Parameters: [
+    KParameter(At: 5:17, Name: "heapBytes", Type: KTypeRef(At: 5:28, Name: "Long"))], Result: KTypeRef(At: 5:35, Name: "Long"))
+  KFunction(At: 7:1, Expression: KBinary(At: 7:90, Left: KBinary(At: 7:83, Left: KBinary(At: 7:59, Left: KMember(At: 7:48, Name: "MAX_BYTES", Receiver: KName(At: 7:38, Name: "LoadBudget")), Operator: "-", Right: KMember(At: 7:71, Name: "MIN_BYTES", Receiver: KName(At: 7:61, Name: "LoadBudget"))), Operator: "/", Right: KInteger(At: 7:85, Value: 1024)), Operator: "*", Right: KName(At: 7:92, Name: "scale")), Name: "probeBounds", Parameters: [
+    KParameter(At: 7:17, Name: "scale", Type: KTypeRef(At: 7:24, Name: "Int"))], Result: KTypeRef(At: 7:30, Name: "Long"))], Package: "com.hawkynt.mediadroyd.player")

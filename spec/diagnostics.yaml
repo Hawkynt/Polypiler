@@ -1607,6 +1607,88 @@ codes:
     area: javascript
     owner: "#234"
     surfaces: "the diagnostics of NodeRunner: driver output that is no image or trap line or has the wrong line count, output written by the function under test, an input image the driver cannot read, a program without an entry module"
+  - code: PLY1200
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC syntax error
+    message: "PowerBASIC syntax error: <detail>"
+    rule: powerbasic.frontend.syntax
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for source PowerBASIC 3.5 does not compile, an unbalanced $IF and an $INCLUDE nested deeper than 16 files; stops import
+  - code: PLY1201
+    severity: error
+    exit: UnsupportedConstruct
+    title: unsupported PowerBASIC construct
+    message: "PowerBASIC construct '<construct>' is not supported"
+    rule: powerbasic.frontend.construct
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a statement or function the frontend does not import yet (devices, the graphics screen, inline assembler, REPLACE ANY, ENVIRON$ of a number, an array of strings laid over memory, FRE, ARRAY COLLATE); stops import
+  - code: PLY1202
+    severity: error
+    exit: InvalidSource
+    title: unresolved PowerBASIC symbol
+    message: "unresolved PowerBASIC symbol: <detail>"
+    rule: powerbasic.frontend.symbol
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for a name, label, type or field that is not declared, a wrong number of arguments and a type mismatch; stops import
+  - code: PLY1203
+    severity: error
+    exit: InvalidSource
+    title: PowerBASIC include file not found
+    message: "the $INCLUDE file '<file>' is not found"
+    rule: powerbasic.frontend.include
+    area: powerbasic
+    owner: "#2348"
+    surfaces: standard error of polypiler translate --from powerbasic, for an $INCLUDE file that is neither beside the source nor found without regard to case; stops import
+  - code: PLY1250
+    severity: error
+    exit: UnsupportedConstruct
+    title: type has no PowerBASIC representation
+    message: "<reason>"
+    rule: powerbasic.backend.type
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1251
+    severity: error
+    exit: UnsupportedConstruct
+    title: operation cannot be expressed in PowerBASIC
+    message: "<reason>"
+    rule: powerbasic.backend.operation
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1255
+    severity: error
+    exit: UnsupportedConstruct
+    title: control construct has no PowerBASIC form
+    message: "<reason>"
+    rule: powerbasic.backend.control
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1265
+    severity: error
+    exit: UnsupportedConstruct
+    title: PowerBASIC names collide
+    message: "<reason>"
+    rule: powerbasic.backend.names
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+  - code: PLY1267
+    severity: error
+    exit: UnsupportedConstruct
+    title: signature has no PowerBASIC procedure form
+    message: "<reason>"
+    rule: powerbasic.backend.signature
+    area: powerbasic
+    owner: "#2349"
+    surfaces: standard error of polypiler translate --to powerbasic; stops emission, no file is written
+    retired: true
   - code: PLY1291
     severity: error
     exit: TargetBuildFailure
@@ -2200,6 +2282,15 @@ codes:
     area: kotlin
     owner: "#425"
     surfaces: "standard error of polypiler translate --from kotlin; stops import"
+  - code: PLY1641
+    severity: warning
+    title: Kotlin guarantee or annotation dropped
+    message: "the lock of '@Synchronized' is dropped: the translated code does not synchronize"
+    strict: true
+    rule: kotlin.frontend.dropped
+    area: kotlin
+    owner: "#2361"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
   - code: PLY1650
     severity: error
     exit: UnsupportedConstruct

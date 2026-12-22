@@ -67,6 +67,10 @@ function F(x) {
 - In C#, each argument whose type differs from its parameter's is cast to it, which is the implicit
   conversion the call made, and the result is cast to the return type unless the body is that cast.
   The helpers compute the same in a checked and an unchecked context, so the body may stand anywhere.
+- In Rust, a body that is a `collect()`, whose result type the helper's signature decided, names that type
+  where a borrow alone takes the inlined body: `&ply_utf16(HEX)` becomes
+  `&HEX.encode_utf16().collect::<Vec<u16>>()`, since `[u16]`, all the borrow asks for, cannot be collected
+  into ([#2508](https://github.com/Hawkynt/Polypiler/issues/2508)); anywhere else the place's own type decides.
 
 ## When it must not fire
 

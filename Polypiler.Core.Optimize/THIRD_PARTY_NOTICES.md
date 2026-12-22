@@ -2,12 +2,12 @@
 
 ## PB-Compiler — LGPL-3.0-or-later
 
-Origin: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76
+Origin: https://github.com/Hawkynt/PB-Compiler/tree/8e2e306416a9cc53b55e049126cdb5bb4563e66e
 Licence: LGPL-3.0-or-later
 
 Dead function elimination (O0381), dead global elimination (O0383) and their joint reachability analysis adapt the module sweep and
 test cases of Hawkynt's PB-Compiler, commit
-`0d73acbea185a2597357d53f7ce9acb44758ba76`:
+`8e2e306416a9cc53b55e049126cdb5bb4563e66e`:
 
 - `PowerBasic.Compiler/Ir/Passes/GlobalDce.cs`
 - `PowerBasic.Compiler.Tests/Ir/GlobalDceTests.cs`
@@ -15,7 +15,7 @@ test cases of Hawkynt's PB-Compiler, commit
 - `docs/optimizations/O0201-inlined-procedure-purge.md`
 - `docs/optimizations/O0054-ir-global-dce.md`
 
-Source: https://github.com/Hawkynt/PB-Compiler/tree/0d73acbea185a2597357d53f7ce9acb44758ba76
+Source: https://github.com/Hawkynt/PB-Compiler/tree/8e2e306416a9cc53b55e049126cdb5bb4563e66e
 
 Copyright Hawkynt. Licensed under GNU Lesser General Public License version 3 or later;
 see the repository's `LICENSE`. The conversion uses the structured tree IR and marks from

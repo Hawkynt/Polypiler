@@ -1,0 +1,158 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Members: [
+    KProperty(At: 9:5, Initializer: KInteger(At: 9:17, Value: 0), Mutable: true, Name: "count")], Name: "Counter")
+  KFunction(At: 12:1, Body: KBlock(At: 12:50, Statements: [
+    KExpressionStatement(At: 13:5, Expression: KIf(At: 13:5, Condition: KBinary(At: 13:15, Left: KName(At: 13:9, Name: "index"), Operator: "<", Right: KInteger(At: 13:17, Value: 0)), Then: KExpressionStatement(At: 13:20, Expression: KThrowExpression(At: 13:20, Value: KCall(Arguments: [
+      KTemplate(At: 13:48, Parts: [
+        KString(At: 13:48, Value: "negative ")
+        KName(At: 13:48, Name: "text")])], At: 13:47, Callee: KName(At: 13:26, Name: "NumberFormatException"))))))
+    KReturn(At: 14:5, Value: KBinary(At: 14:18, Left: KName(At: 14:12, Name: "index"), Operator: "*", Right: KInteger(At: 14:20, Value: 2)))]), Modifiers: [
+    "private"], Name: "parse", Parameters: [
+    KParameter(At: 12:19, Name: "text", Type: KTypeRef(At: 12:25, Name: "String"))
+    KParameter(At: 12:33, Name: "index", Type: KTypeRef(At: 12:40, Name: "Int"))], Result: KTypeRef(At: 12:46, Name: "Int"))
+  KFunction(At: 17:1, Body: KBlock(At: 17:56, Statements: [
+    KExpressionStatement(At: 18:5, Expression: KTry(At: 18:5, Body: KBlock(At: 18:9, Statements: [
+      KReturn(At: 19:9, Value: KBinary(At: 19:20, Left: KInteger(At: 19:16, Value: 100), Operator: "/", Right: KName(At: 19:22, Name: "index")))]), Finally: KBlock(At: 20:15, Statements: [
+      KAssignment(At: 21:9, Operator: "+=", Target: KMember(At: 21:16, Name: "count", Receiver: KName(At: 21:9, Name: "counter")), Value: KInteger(At: 21:26, Value: 1))])))]), Modifiers: [
+    "private"], Name: "guarded", Parameters: [
+    KParameter(At: 17:21, Name: "counter", Type: KTypeRef(At: 17:30, Name: "Counter"))
+    KParameter(At: 17:39, Name: "index", Type: KTypeRef(At: 17:46, Name: "Int"))], Result: KTypeRef(At: 17:52, Name: "Int"))
+  KFunction(At: 25:1, Expression: KBinary(At: 25:61, Left: KBinary(At: 25:54, Left: KName(At: 25:49, Name: "left"), Operator: "*", Right: KInteger(At: 25:56, Value: 1000)), Operator: "+", Right: KName(At: 25:63, Name: "right")), Modifiers: [
+    "private"], Name: "weigh", Parameters: [
+    KParameter(At: 25:19, Name: "left", Type: KTypeRef(At: 25:25, Name: "Int"))
+    KParameter(At: 25:30, Name: "right", Type: KTypeRef(At: 25:37, Name: "Int"))], Result: KTypeRef(At: 25:43, Name: "Int"))
+  KFunction(At: 27:1, Expression: KTry(At: 27:31, Body: KBlock(At: 27:35, Statements: [
+    KExpressionStatement(At: 28:5, Expression: KBinary(At: 28:10, Left: KInteger(At: 28:5, Value: 1000), Operator: "/", Right: KName(At: 28:12, Name: "index")))]), Catches: [
+    KCatch(At: 29:3, Body: KBlock(At: 29:34, Statements: [
+      KExpressionStatement(At: 30:5, Expression: KPrefix(At: 30:5, Operand: KInteger(At: 30:6, Value: 1), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 29:13, Name: "ArithmeticException"))]), Name: "divide", Parameters: [
+    KParameter(At: 27:12, Name: "index", Type: KTypeRef(At: 27:19, Name: "Int"))], Result: KTypeRef(At: 27:25, Name: "Int"))
+  KFunction(At: 33:1, Body: KBlock(At: 33:34, Statements: [
+    KVariable(At: 34:5, Initializer: KString(At: 34:16, Value: "kotlin"), Name: "word")
+    KVariable(At: 35:5, Initializer: KTry(At: 35:18, Body: KBlock(At: 35:22, Statements: [
+      KExpressionStatement(At: 36:9, Expression: KWhen(At: 36:9, Entries: [
+        KWhenEntry(At: 37:13, Body: KExpressionStatement(At: 37:31, Expression: KMember(At: 37:52, Name: "length", Receiver: KCall(Arguments: [
+          KName(At: 37:46, Name: "index")], At: 37:45, Callee: KMember(At: 37:35, Name: "substring", Receiver: KName(At: 37:31, Name: "word"))))), Conditions: [
+          KBinary(At: 37:23, Left: KBinary(At: 37:19, Left: KName(At: 37:13, Name: "index"), Operator: "%", Right: KInteger(At: 37:21, Value: 5)), Operator: "==", Right: KInteger(At: 37:26, Value: 0))])
+        KWhenEntry(At: 38:13, Body: KExpressionStatement(At: 38:31, Expression: KCall(Arguments: [
+          KName(At: 38:37, Name: "word")
+          KPrefix(At: 38:43, Operand: KName(At: 38:44, Name: "index"), Operator: "-")], At: 38:36, Callee: KName(At: 38:31, Name: "parse"))), Conditions: [
+          KBinary(At: 38:23, Left: KBinary(At: 38:19, Left: KName(At: 38:13, Name: "index"), Operator: "%", Right: KInteger(At: 38:21, Value: 3)), Operator: "==", Right: KInteger(At: 38:26, Value: 0))])
+        KWhenEntry(At: 39:13, Body: KExpressionStatement(At: 39:31, Expression: KCall(Arguments: [
+          KTemplate(At: 39:37, Parts: [
+            KString(At: 39:37, Value: "even ")
+            KName(At: 39:37, Name: "index")])], At: 39:36, Callee: KName(At: 39:31, Name: "error"))), Conditions: [
+          KBinary(At: 39:23, Left: KBinary(At: 39:19, Left: KName(At: 39:13, Name: "index"), Operator: "%", Right: KInteger(At: 39:21, Value: 2)), Operator: "==", Right: KInteger(At: 39:26, Value: 0))])
+        KWhenEntry(At: 40:13, Body: KExpressionStatement(At: 40:26, Expression: KThrowExpression(At: 40:26, Value: KCall(Arguments: [
+          KString(At: 40:62, Value: "below")], At: 40:61, Callee: KName(At: 40:32, Name: "UnsupportedOperationException")))), Conditions: [
+          KBinary(At: 40:19, Left: KName(At: 40:13, Name: "index"), Operator: "<", Right: KInteger(At: 40:21, Value: 0))])
+        KWhenEntry(At: 41:13, Body: KExpressionStatement(At: 41:21, Expression: KBinary(At: 41:24, Left: KInteger(At: 41:21, Value: 10), Operator: "/", Right: KBinary(At: 41:33, Left: KName(At: 41:27, Name: "index"), Operator: "-", Right: KInteger(At: 41:35, Value: 1)))))]))]), Catches: [
+      KCatch(At: 43:7, Body: KBlock(At: 43:43, Statements: [
+        KExpressionStatement(At: 44:9, Expression: KPrefix(At: 44:9, Operand: KMember(At: 44:27, Name: "length", Receiver: KBinary(At: 44:21, Left: KMember(At: 44:12, Name: "message", Receiver: KName(At: 44:11, Name: "e")), Operator: "?:", Right: KString(At: 44:24, Value: ""))), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 43:17, Name: "IllegalArgumentException"))
+      KCatch(At: 45:7, Body: KBlock(At: 45:44, Statements: [
+        KExpressionStatement(At: 46:9, Expression: KPrefix(At: 46:9, Operand: KInteger(At: 46:10, Value: 1000), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 45:17, Name: "IndexOutOfBoundsException"))
+      KCatch(At: 47:7, Body: KBlock(At: 47:40, Statements: [
+        KExpressionStatement(At: 48:9, Expression: KBinary(At: 48:35, Left: KPrefix(At: 48:9, Operand: KBinary(At: 48:29, Left: KMember(At: 48:20, Name: "length", Receiver: KMember(At: 48:12, Name: "message", Receiver: KName(At: 48:11, Name: "e")), Safe: true), Operator: "?:", Right: KInteger(At: 48:32, Value: 0)), Operator: "-"), Operator: "*", Right: KInteger(At: 48:37, Value: 10)))]), Name: "e", Type: KTypeRef(At: 47:17, Name: "IllegalStateException"))
+      KCatch(At: 49:7, Body: KBlock(At: 49:28, Statements: [
+        KExpressionStatement(At: 50:9, Expression: KPrefix(At: 50:9, Operand: KInteger(At: 50:10, Value: 2000), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 49:17, Name: "Exception"))]), Name: "result")
+    KReturn(At: 52:5, Value: KTemplate(At: 52:12, Parts: [
+      KName(At: 52:12, Name: "index")
+      KString(At: 52:12, Value: " -> ")
+      KName(At: 52:12, Name: "result")]))]), Name: "classify", Parameters: [
+    KParameter(At: 33:14, Name: "index", Type: KTypeRef(At: 33:21, Name: "Int"))], Result: KTypeRef(At: 33:27, Name: "String"))
+  KFunction(At: 55:1, Body: KBlock(At: 55:33, Statements: [
+    KVariable(At: 56:5, Initializer: KCall(At: 56:26, Callee: KName(At: 56:19, Name: "Counter")), Name: "counter")
+    KVariable(At: 57:5, Initializer: KString(At: 57:15, Value: ""), Mutable: true, Name: "log")
+    KFor(At: 58:5, Body: KBlock(At: 58:29, Statements: [
+      KExpressionStatement(At: 59:9, Expression: KTry(At: 59:9, Body: KBlock(At: 59:13, Statements: [
+        KExpressionStatement(At: 60:13, Expression: KIf(At: 60:13, Condition: KBinary(At: 60:22, Left: KName(At: 60:17, Name: "step"), Operator: "==", Right: KName(At: 60:25, Name: "index")), Then: KBreak(At: 60:32)))
+        KAssignment(At: 61:13, Operator: "+=", Target: KName(At: 61:13, Name: "log"), Value: KTemplate(At: 61:20, Parts: [
+          KString(At: 61:20, Value: "s")
+          KName(At: 61:20, Name: "step")]))]), Finally: KBlock(At: 62:19, Statements: [
+        KAssignment(At: 63:13, Operator: "+=", Target: KMember(At: 63:20, Name: "count", Receiver: KName(At: 63:13, Name: "counter")), Value: KInteger(At: 63:30, Value: 10))])))]), Range: KBinary(At: 58:20, Left: KInteger(At: 58:18, Value: 0), Operator: "until", Right: KInteger(At: 58:26, Value: 4)), Variable: "step")
+    KVariable(At: 66:5, Initializer: KTry(At: 66:17, Body: KBlock(At: 66:21, Statements: [
+      KExpressionStatement(At: 67:9, Expression: KCall(Arguments: [
+        KName(At: 67:17, Name: "counter")
+        KName(At: 67:26, Name: "index")], At: 67:16, Callee: KName(At: 67:9, Name: "guarded")))]), Catches: [
+      KCatch(At: 68:7, Body: KBlock(At: 68:38, Statements: [
+        KExpressionStatement(At: 69:9, Expression: KBinary(At: 69:23, Left: KMember(At: 69:16, Name: "count", Receiver: KName(At: 69:9, Name: "counter")), Operator: "*", Right: KPrefix(At: 69:25, Operand: KInteger(At: 69:26, Value: 1), Operator: "-")))]), Name: "e", Type: KTypeRef(At: 68:17, Name: "ArithmeticException"))], Finally: KBlock(At: 70:15, Statements: [
+      KAssignment(At: 71:9, Operator: "+=", Target: KName(At: 71:9, Name: "log"), Value: KString(At: 71:16, Value: "!"))])), Name: "total")
+    KReturn(At: 73:5, Value: KTemplate(At: 73:12, Parts: [
+      KName(At: 73:12, Name: "log")
+      KString(At: 73:12, Value: " ")
+      KName(At: 73:12, Name: "total")
+      KString(At: 73:12, Value: " ")
+      KMember(At: 1:8, Name: "count", Receiver: KName(At: 1:1, Name: "counter"))]))]), Name: "cleanUp", Parameters: [
+    KParameter(At: 55:13, Name: "index", Type: KTypeRef(At: 55:20, Name: "Int"))], Result: KTypeRef(At: 55:26, Name: "String"))
+  KFunction(At: 76:1, Body: KBlock(At: 76:31, Statements: [
+    KVariable(At: 77:5, Initializer: KInteger(At: 77:17, Value: 0), Mutable: true, Name: "trace")
+    KVariable(At: 78:5, Initializer: KTry(At: 78:17, Body: KBlock(At: 78:21, Statements: [
+      KExpressionStatement(At: 79:9, Expression: KTry(At: 79:9, Body: KBlock(At: 79:13, Statements: [
+        KExpressionStatement(At: 80:13, Expression: KIf(At: 80:13, Condition: KBinary(At: 80:23, Left: KName(At: 80:17, Name: "index"), Operator: ">", Right: KInteger(At: 80:25, Value: 3)), Else: KExpressionStatement(At: 80:68, Expression: KBinary(At: 80:70, Left: KInteger(At: 80:68, Value: 7), Operator: "/", Right: KBinary(At: 80:79, Left: KName(At: 80:73, Name: "index"), Operator: "-", Right: KInteger(At: 80:81, Value: 2)))), Then: KExpressionStatement(At: 80:28, Expression: KThrowExpression(At: 80:28, Value: KCall(Arguments: [
+          KString(At: 80:56, Value: "big")], At: 80:55, Callee: KName(At: 80:34, Name: "IllegalStateException"))))))]), Catches: [
+        KCatch(At: 81:11, Body: KBlock(At: 81:42, Statements: [
+          KAssignment(At: 82:13, Operator: "+=", Target: KName(At: 82:13, Name: "trace"), Value: KInteger(At: 82:22, Value: 1))
+          KExpressionStatement(At: 83:13, Expression: KThrowExpression(At: 83:13, Value: KCall(Arguments: [
+            KString(At: 83:44, Value: "wrapped")], At: 83:43, Callee: KName(At: 83:19, Name: "IllegalArgumentException"))))]), Name: "e", Type: KTypeRef(At: 81:21, Name: "ArithmeticException"))], Finally: KBlock(At: 84:19, Statements: [
+        KAssignment(At: 85:13, Operator: "+=", Target: KName(At: 85:13, Name: "trace"), Value: KInteger(At: 85:22, Value: 10))])))]), Catches: [
+      KCatch(At: 87:7, Body: KBlock(At: 87:43, Statements: [
+        KAssignment(At: 88:9, Operator: "+=", Target: KName(At: 88:9, Name: "trace"), Value: KInteger(At: 88:18, Value: 100))
+        KExpressionStatement(At: 89:9, Expression: KPrefix(At: 89:9, Operand: KInteger(At: 89:10, Value: 3), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 87:17, Name: "IllegalArgumentException"))
+      KCatch(At: 90:7, Body: KBlock(At: 90:40, Statements: [
+        KAssignment(At: 91:9, Operator: "+=", Target: KName(At: 91:9, Name: "trace"), Value: KInteger(At: 91:18, Value: 1000))
+        KExpressionStatement(At: 92:9, Expression: KPrefix(At: 92:9, Operand: KInteger(At: 92:10, Value: 4), Operator: "-"))]), Name: "e", Type: KTypeRef(At: 90:17, Name: "IllegalStateException"))]), Name: "value")
+    KReturn(At: 94:5, Value: KCall(Arguments: [
+      KName(At: 94:18, Name: "value")
+      KName(At: 94:25, Name: "trace")], At: 94:17, Callee: KName(At: 94:12, Name: "weigh")))]), Name: "rethrown", Parameters: [
+    KParameter(At: 76:14, Name: "index", Type: KTypeRef(At: 76:21, Name: "Int"))], Result: KTypeRef(At: 76:27, Name: "Int"))
+  KFunction(At: 97:1, Expression: KCall(Arguments: [
+    KTry(At: 98:5, Body: KBlock(At: 98:9, Statements: [
+      KExpressionStatement(At: 98:11, Expression: KBinary(At: 98:14, Left: KInteger(At: 98:11, Value: 50), Operator: "/", Right: KName(At: 98:16, Name: "index")))]), Catches: [
+      KCatch(At: 98:24, Body: KBlock(At: 98:55, Statements: [
+        KExpressionStatement(At: 98:57, Expression: KInteger(At: 98:57, Value: 9))]), Name: "e", Type: KTypeRef(At: 98:34, Name: "ArithmeticException"))])
+    KCall(At: 99:39, Callee: KMember(At: 99:32, Name: "sumOf", Receiver: KCall(Arguments: [
+      KName(At: 99:12, Name: "index")
+      KBinary(At: 99:25, Left: KName(At: 99:19, Name: "index"), Operator: "-", Right: KInteger(At: 99:27, Value: 1))
+      KInteger(At: 99:30, Value: 0)], At: 99:11, Callee: KName(At: 99:5, Name: "listOf"))), Trailing: KLambda(At: 99:39, Body: [
+      KExpressionStatement(At: 99:52, Expression: KTry(At: 99:52, Body: KBlock(At: 99:56, Statements: [
+        KExpressionStatement(At: 99:58, Expression: KBinary(At: 99:61, Left: KInteger(At: 99:58, Value: 12), Operator: "/", Right: KName(At: 99:63, Name: "divisor")))]), Catches: [
+        KCatch(At: 99:73, Body: KBlock(At: 99:104, Statements: [
+          KExpressionStatement(At: 99:106, Expression: KInteger(At: 99:106, Value: 1))]), Name: "e", Type: KTypeRef(At: 99:83, Name: "ArithmeticException"))]))], Parameters: [
+      KParameter(At: 99:41, Name: "divisor")]))], At: 97:41, Callee: KName(At: 97:36, Name: "weigh")), Name: "inArguments", Parameters: [
+    KParameter(At: 97:17, Name: "index", Type: KTypeRef(At: 97:24, Name: "Int"))], Result: KTypeRef(At: 97:30, Name: "Int"))
+  KFunction(At: 102:1, Body: KBlock(At: 102:32, Statements: [
+    KVariable(At: 103:5, Initializer: KCall(At: 103:59, Callee: KMember(At: 103:49, Name: "getOrNull", Receiver: KCall(At: 103:28, Callee: KName(At: 103:16, Name: "runCatching"), Trailing: KLambda(At: 103:28, Body: [
+      KExpressionStatement(At: 103:30, Expression: KBinary(At: 103:34, Left: KInteger(At: 103:30, Value: 100), Operator: "/", Right: KBinary(At: 103:43, Left: KName(At: 103:37, Name: "index"), Operator: "%", Right: KInteger(At: 103:45, Value: 4))))])))), Name: "half")
+    KVariable(At: 104:5, Initializer: KCall(Arguments: [
+      KPrefix(At: 104:67, Operand: KInteger(At: 104:68, Value: 1), Operator: "-")], At: 104:66, Callee: KMember(At: 104:53, Name: "getOrDefault", Receiver: KCall(At: 104:32, Callee: KName(At: 104:20, Name: "runCatching"), Trailing: KLambda(At: 104:32, Body: [
+      KExpressionStatement(At: 104:34, Expression: KBinary(At: 104:38, Left: KInteger(At: 104:34, Value: 100), Operator: "/", Right: KBinary(At: 104:47, Left: KName(At: 104:41, Name: "index"), Operator: "%", Right: KInteger(At: 104:49, Value: 3))))])))), Name: "fallback")
+    KVariable(At: 105:5, Initializer: KCall(At: 105:89, Callee: KMember(At: 105:78, Name: "getOrElse", Receiver: KCall(At: 105:30, Callee: KName(At: 105:18, Name: "runCatching"), Trailing: KLambda(At: 105:30, Body: [
+      KExpressionStatement(At: 105:32, Expression: KIf(At: 105:32, Condition: KBinary(At: 105:42, Left: KName(At: 105:36, Name: "index"), Operator: "<", Right: KInteger(At: 105:44, Value: 0)), Else: KExpressionStatement(At: 105:67, Expression: KTemplate(At: 105:67, Parts: [
+        KString(At: 105:67, Value: "i")
+        KName(At: 105:67, Name: "index")])), Then: KExpressionStatement(At: 105:47, Expression: KCall(Arguments: [
+        KString(At: 105:53, Value: "minus")], At: 105:52, Callee: KName(At: 105:47, Name: "error")))))]))), Trailing: KLambda(At: 105:89, Body: [
+      KExpressionStatement(At: 105:91, Expression: KBinary(At: 105:102, Left: KMember(At: 105:93, Name: "message", Receiver: KName(At: 105:91, Name: "it")), Operator: "?:", Right: KString(At: 105:105, Value: "?")))])), Name: "reason")
+    KVariable(At: 106:5, Initializer: KCall(At: 106:82, Callee: KMember(At: 106:71, Name: "getOrElse", Receiver: KCall(At: 106:31, Callee: KName(At: 106:19, Name: "runCatching"), Trailing: KLambda(At: 106:31, Body: [
+      KExpressionStatement(At: 106:33, Expression: KCall(Arguments: [
+        KBinary(At: 106:45, Left: KName(At: 106:39, Name: "index"), Operator: "!=", Right: KInteger(At: 106:48, Value: 7))], At: 106:38, Callee: KName(At: 106:33, Name: "check"), Trailing: KLambda(At: 106:51, Body: [
+        KExpressionStatement(At: 106:53, Expression: KString(At: 106:53, Value: "seven"))])))
+      KExpressionStatement(At: 106:64, Expression: KName(At: 106:64, Name: "index"))]))), Trailing: KLambda(At: 106:82, Body: [
+      KExpressionStatement(At: 106:89, Expression: KMember(At: 106:106, Name: "length", Receiver: KBinary(At: 106:100, Left: KMember(At: 106:91, Name: "message", Receiver: KName(At: 106:90, Name: "e")), Operator: "?:", Right: KString(At: 106:103, Value: ""))))], Parameters: [
+      KParameter(At: 106:84, Name: "e")])), Name: "counted")
+    KVariable(At: 107:5, Initializer: KMember(At: 107:40, Name: "isSuccess", Receiver: KCall(At: 107:26, Callee: KName(At: 107:14, Name: "runCatching"), Trailing: KLambda(At: 107:26, Body: [
+      KExpressionStatement(At: 107:28, Expression: KBinary(At: 107:31, Left: KInteger(At: 107:28, Value: 10), Operator: "/", Right: KName(At: 107:33, Name: "index")))]))), Name: "ok")
+    KVariable(At: 108:5, Initializer: KInteger(At: 108:18, Value: 1), Mutable: true, Name: "effect")
+    KExpressionStatement(At: 109:5, Expression: KCall(At: 109:17, Callee: KName(At: 109:5, Name: "runCatching"), Trailing: KLambda(At: 109:17, Body: [
+      KAssignment(At: 109:19, Operator: "=", Target: KName(At: 109:19, Name: "effect"), Value: KBinary(At: 109:31, Left: KInteger(At: 109:28, Value: 64), Operator: "/", Right: KName(At: 109:33, Name: "index")))])))
+    KReturn(At: 110:5, Value: KTemplate(At: 110:12, Parts: [
+      KName(At: 110:12, Name: "half")
+      KString(At: 110:12, Value: " ")
+      KName(At: 110:12, Name: "fallback")
+      KString(At: 110:12, Value: " ")
+      KName(At: 110:12, Name: "reason")
+      KString(At: 110:12, Value: " ")
+      KName(At: 110:12, Name: "counted")
+      KString(At: 110:12, Value: " ")
+      KName(At: 110:12, Name: "ok")
+      KString(At: 110:12, Value: " ")
+      KName(At: 110:12, Name: "effect")]))]), Name: "caught", Parameters: [
+    KParameter(At: 102:12, Name: "index", Type: KTypeRef(At: 102:19, Name: "Int"))], Result: KTypeRef(At: 102:25, Name: "String"))], Package: "exceptions")

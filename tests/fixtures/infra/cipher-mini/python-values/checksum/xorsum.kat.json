@@ -1,0 +1,438 @@
+{
+ "schema": 1,
+ "file": "algorithms/checksum/xorsum.js",
+ "algorithms": [
+  {
+   "name": "XorSum-0",
+   "vectors": [
+    {
+     "text": "numbers of every kind",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeNumbers",
+       "args": [
+        {
+         "t": "number",
+         "v": 3
+        },
+        {
+         "t": "number",
+         "v": 1.5
+        },
+        {
+         "t": "bool",
+         "v": true
+        },
+        {
+         "t": "string",
+         "v": "abc"
+        },
+        {
+         "t": "bigint",
+         "v": "258"
+        },
+        {
+         "t": "undefined"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "01"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "sequences of every kind",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeSequences",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "05"
+        },
+        {
+         "t": "bytes",
+         "v": "06"
+        },
+        {
+         "t": "typed",
+         "v": [
+          7,
+          8
+         ]
+        },
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "bytes",
+           "v": "09"
+          }
+         ]
+        },
+        {
+         "t": "typed",
+         "v": [
+          2,
+          0.5
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "0f"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "properties and attributes",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "mask",
+       "value": {
+        "t": "bytes",
+        "v": "10"
+       }
+      },
+      {
+       "set": "turns",
+       "value": {
+        "t": "number",
+        "v": 2
+       }
+      },
+      {
+       "set": "width",
+       "value": {
+        "t": "number",
+        "v": 4
+       }
+      },
+      {
+       "set": "flag",
+       "value": {
+        "t": "bool",
+        "v": true
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "17"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a null through a setter",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "mask",
+       "value": {
+        "t": "null"
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "parameters without a type",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeAnything",
+       "args": [
+        {
+         "t": "number",
+         "v": 6
+        },
+        {
+         "t": "number",
+         "v": 1
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "07"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "an accessor numbered after a field of the base",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "offset",
+       "value": {
+        "t": "number",
+        "v": 5
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "05"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a property without a setter",
+     "inverse": false,
+     "steps": [
+      {
+       "set": "size",
+       "value": {
+        "t": "number",
+        "v": 1
+       }
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a fraction where an integer is taken",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "number",
+         "v": 1.5
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a kind no translation takes",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "setKey",
+       "args": [
+        {
+         "t": "symbol",
+         "v": "s"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher made by its steps",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "XorSum-0",
+         "inverse": false,
+         "steps": [
+          {
+           "call": "setKey",
+           "args": [
+            {
+             "t": "number",
+             "v": 3
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "03"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher the translation does not register",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "Nope",
+         "inverse": false,
+         "steps": []
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a block cipher without steps",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "takeCipher",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "XorSum-0",
+         "inverse": false,
+         "steps": []
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "00"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "XorSum-7",
+   "vectors": [
+    {
+     "text": "the inverse",
+     "inverse": true,
+     "steps": [],
+     "input": {
+      "t": "bytes",
+      "v": "0102"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "04"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}

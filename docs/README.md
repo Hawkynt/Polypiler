@@ -62,6 +62,7 @@ Original chapter numbers and section links are retained. The pages here are a re
 - [C# backend](architecture/CSHARP-BACKEND.md) — nine framework profiles, capability rows, target syntax, runtime contracts and verification.
 - [JavaScript frontend](architecture/JAVASCRIPT-FRONTEND.md) — Acornima parsing, value-flow typing, module selection and the import caveats.
 - [JavaScript backend](architecture/JAVASCRIPT-BACKEND.md) — ECMAScript levels and packaging, exact-width numbers, older-profile fallbacks and verification.
+- [PowerBASIC frontend](architecture/POWERBASIC-FRONTEND.md) — PowerBASIC 3.5 DOS programs parsed by a parser generated from `powerbasic.pgram`: types and wrapping, records as fields, scopes, the state machine of jumps, arrays, DATA and PRINT as PB-Compiler's runtime prints
 - [Python frontend](architecture/PYTHON-FRONTEND.md) — Python 3 parsed by CPython's `ast` module: the subset imported, how a value gets its static type, `int` exact within 64 bits, and the diagnostics.
 - [Python backend](architecture/PYTHON-BACKEND.md) — profile-specific syntax, fixed-width numeric contracts, helpers and verification under CPython.
 - [Rust frontend](architecture/RUST-FRONTEND.md) — parsing, typing, borrowing, overflow modes and the supported crate subset.

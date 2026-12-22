@@ -1,0 +1,54 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Expression: KCall(Arguments: [
+    KName(At: 6:18, Name: "delay")
+    KIndex(At: 6:50, Index: KBinary(At: 6:56, Left: KName(At: 6:51, Name: "size"), Operator: "and", Right: KInteger(At: 6:60, Value: 3)), Receiver: KMember(At: 6:42, Name: "entries", Receiver: KMember(At: 6:37, Name: "Size", Receiver: KName(At: 6:25, Name: "SubtitleLook"))))
+    KName(At: 6:64, Name: "raised")
+    KBinary(At: 6:77, Left: KName(At: 6:72, Name: "size"), Operator: "<", Right: KInteger(At: 6:79, Value: 0))], At: 6:17, Callee: KName(At: 6:5, Name: "SubtitleLook")), Modifiers: [
+    "private"], Name: "look", Parameters: [
+    KParameter(At: 5:18, Name: "delay", Type: KTypeRef(At: 5:25, Name: "Int"))
+    KParameter(At: 5:30, Name: "size", Type: KTypeRef(At: 5:36, Name: "Int"))
+    KParameter(At: 5:41, Name: "raised", Type: KTypeRef(At: 5:49, Name: "Boolean"))], Result: KTypeRef(At: 5:59, Name: "SubtitleLook"))
+  KFunction(At: 8:1, Expression: KMember(At: 8:86, Name: "delayMs", Receiver: KCall(Arguments: [
+    KName(At: 8:80, Name: "steps")], At: 8:79, Callee: KMember(At: 8:68, Name: "nudgeDelay", Receiver: KCall(Arguments: [
+    KName(At: 8:52, Name: "delay")
+    KInteger(At: 8:59, Value: 1)
+    KBoolean(At: 8:62)], At: 8:51, Callee: KName(At: 8:47, Name: "look"))))), Name: "probeNudge", Parameters: [
+    KParameter(At: 8:16, Name: "delay", Type: KTypeRef(At: 8:23, Name: "Int"))
+    KParameter(At: 8:28, Name: "steps", Type: KTypeRef(At: 8:35, Name: "Int"))], Result: KTypeRef(At: 8:41, Name: "Int"))
+  KFunction(At: 10:1, Expression: KBinary(At: 10:91, Left: KMember(At: 10:73, Name: "textSizeFraction", Receiver: KCall(Arguments: [
+    KInteger(At: 10:57, Value: 0)
+    KName(At: 10:60, Name: "size")
+    KName(At: 10:66, Name: "raised")], At: 10:56, Callee: KName(At: 10:52, Name: "look"))), Operator: "+", Right: KMember(At: 10:114, Name: "bottomPaddingFraction", Receiver: KCall(Arguments: [
+    KInteger(At: 10:98, Value: 0)
+    KName(At: 10:101, Name: "size")
+    KName(At: 10:107, Name: "raised")], At: 10:97, Callee: KName(At: 10:93, Name: "look")))), Name: "probeText", Parameters: [
+    KParameter(At: 10:15, Name: "size", Type: KTypeRef(At: 10:21, Name: "Int"))
+    KParameter(At: 10:26, Name: "raised", Type: KTypeRef(At: 10:34, Name: "Boolean"))], Result: KTypeRef(At: 10:44, Name: "Float"))
+  KFunction(At: 12:1, Expression: KBinary(At: 12:75, Left: KBinary(At: 12:69, Left: KMember(At: 12:62, Name: "label", Receiver: KMember(At: 12:57, Name: "size", Receiver: KCall(Arguments: [
+    KInteger(At: 12:42, Value: 0)
+    KName(At: 12:45, Name: "size")
+    KBoolean(At: 12:51)], At: 12:41, Callee: KName(At: 12:37, Name: "look")))), Operator: "+", Right: KString(At: 12:71, Value: "/")), Operator: "+", Right: KMember(At: 12:102, Name: "name", Receiver: KMember(At: 12:97, Name: "size", Receiver: KCall(Arguments: [
+    KInteger(At: 12:82, Value: 0)
+    KName(At: 12:85, Name: "size")
+    KBoolean(At: 12:91)], At: 12:81, Callee: KName(At: 12:77, Name: "look"))))), Name: "probeLabel", Parameters: [
+    KParameter(At: 12:16, Name: "size", Type: KTypeRef(At: 12:22, Name: "Int"))], Result: KTypeRef(At: 12:28, Name: "String"))
+  KFunction(At: 14:1, Body: KBlock(At: 14:57, Statements: [
+    KVariable(At: 15:5, Initializer: KCall(Arguments: [
+      KName(At: 15:20, Name: "delay")
+      KName(At: 15:27, Name: "size")
+      KBoolean(At: 15:33, Value: true)], At: 15:19, Callee: KName(At: 15:15, Name: "look")), Name: "one")
+    KVariable(At: 16:5, Initializer: KInteger(At: 16:18, Value: 0), Mutable: true, Name: "result")
+    KExpressionStatement(At: 17:5, Expression: KIf(At: 17:5, Condition: KBinary(At: 17:13, Left: KName(At: 17:9, Name: "one"), Operator: "==", Right: KCall(Arguments: [
+      KName(At: 17:21, Name: "delay")
+      KName(At: 17:28, Name: "size")
+      KBoolean(At: 17:34, Value: true)], At: 17:20, Callee: KName(At: 17:16, Name: "look"))), Then: KAssignment(At: 17:41, Operator: "+=", Target: KName(At: 17:41, Name: "result"), Value: KInteger(At: 17:51, Value: 1))))
+    KExpressionStatement(At: 18:5, Expression: KIf(At: 18:5, Condition: KBinary(At: 18:13, Left: KName(At: 18:9, Name: "one"), Operator: "==", Right: KCall(Arguments: [
+      KName(At: 18:31, Name: "steps")], At: 18:30, Callee: KMember(At: 18:19, Name: "nudgeDelay", Receiver: KName(At: 18:16, Name: "one")))), Then: KAssignment(At: 18:39, Operator: "+=", Target: KName(At: 18:39, Name: "result"), Value: KInteger(At: 18:49, Value: 2))))
+    KExpressionStatement(At: 19:5, Expression: KIf(At: 19:5, Condition: KBinary(At: 19:34, Left: KCall(Arguments: [
+      KNamedArgument(At: 19:18, Name: "box", Value: KPrefix(At: 19:24, Operand: KMember(At: 19:28, Name: "box", Receiver: KName(At: 19:25, Name: "one")), Operator: "!"))], At: 19:17, Callee: KMember(At: 19:12, Name: "copy", Receiver: KName(At: 19:9, Name: "one"))), Operator: "!=", Right: KName(At: 19:37, Name: "one")), Then: KAssignment(At: 19:42, Operator: "+=", Target: KName(At: 19:42, Name: "result"), Value: KInteger(At: 19:52, Value: 4))))
+    KExpressionStatement(At: 20:5, Expression: KIf(At: 20:5, Condition: KBinary(At: 20:24, Left: KCall(At: 20:21, Callee: KName(At: 20:9, Name: "SubtitleLook")), Operator: "==", Right: KCall(Arguments: [
+      KNamedArgument(At: 20:40, Name: "size", Value: KMember(At: 20:64, Name: "NORMAL", Receiver: KMember(At: 20:59, Name: "Size", Receiver: KName(At: 20:47, Name: "SubtitleLook"))))], At: 20:39, Callee: KName(At: 20:27, Name: "SubtitleLook"))), Then: KAssignment(At: 20:74, Operator: "+=", Target: KName(At: 20:74, Name: "result"), Value: KInteger(At: 20:84, Value: 8))))
+    KReturn(At: 21:5, Value: KName(At: 21:12, Name: "result"))]), Name: "probeEquals", Parameters: [
+    KParameter(At: 14:17, Name: "delay", Type: KTypeRef(At: 14:24, Name: "Int"))
+    KParameter(At: 14:29, Name: "size", Type: KTypeRef(At: 14:35, Name: "Int"))
+    KParameter(At: 14:40, Name: "steps", Type: KTypeRef(At: 14:47, Name: "Int"))], Result: KTypeRef(At: 14:53, Name: "Int"))], Package: "com.hawkynt.mediadroyd.player")

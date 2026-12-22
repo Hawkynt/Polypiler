@@ -19,7 +19,7 @@ internal sealed partial class KotlinLowerer {
     ["Exception"] = IrExceptionClass.Exception, ["RuntimeException"] = IrExceptionClass.Exception, ["Throwable"] = IrExceptionClass.Exception,
     ["ArithmeticException"] = IrExceptionClass.ArithmeticException,
     ["IllegalArgumentException"] = IrExceptionClass.ArgumentException, ["IllegalStateException"] = IrExceptionClass.InvalidOperationException,
-    ["UnsupportedOperationException"] = IrExceptionClass.InvalidOperationException,
+    ["UnsupportedOperationException"] = IrExceptionClass.NotSupportedException,
     ["IndexOutOfBoundsException"] = IrExceptionClass.IndexOutOfRangeException, ["ArrayIndexOutOfBoundsException"] = IrExceptionClass.IndexOutOfRangeException,
     ["NullPointerException"] = IrExceptionClass.NullReferenceException, ["ClassCastException"] = IrExceptionClass.InvalidCastException,
     ["NoSuchElementException"] = IrExceptionClass.KeyNotFoundException, ["NumberFormatException"] = IrExceptionClass.FormatException
@@ -31,30 +31,110 @@ internal sealed partial class KotlinLowerer {
     ["round"] = IrIntrinsicOp.RoundEven
   };
 
-  private IrExpr Call(KCall call, IrType? expected) {
-    if (call.Trailing is not null && !(call.Callee is KName { Name: var array } && array.EndsWith("Array", StringComparison.Ordinal)))
-      throw Refuse(KotlinFrontend.Function, call, "a call with a lambda is outside the imported subset");
+  /// <summary>
+  /// The functions of <c>kotlin.math</c> with a tolerance, with the IR operation of each: <c>java.lang.Math</c>'s on a
+  /// <c>Double</c>, which the function of a <c>Float</c> calls on the widened value and narrows the result of.
+  /// </summary>
+  private static readonly Dictionary<string, IrIntrinsicOp> _transcendental = new(StringComparer.Ordinal) {
+    ["exp"] = IrIntrinsicOp.Exp, ["expm1"] = IrIntrinsicOp.ExpM1, ["ln"] = IrIntrinsicOp.Log, ["ln1p"] = IrIntrinsicOp.Log1P, ["log10"] = IrIntrinsicOp.Log10,
+    ["sin"] = IrIntrinsicOp.Sin, ["cos"] = IrIntrinsicOp.Cos, ["tan"] = IrIntrinsicOp.Tan, ["asin"] = IrIntrinsicOp.Asin, ["acos"] = IrIntrinsicOp.Acos,
+    ["atan"] = IrIntrinsicOp.Atan, ["sinh"] = IrIntrinsicOp.Sinh, ["cosh"] = IrIntrinsicOp.Cosh, ["tanh"] = IrIntrinsicOp.Tanh, ["cbrt"] = IrIntrinsicOp.Cbrt
+  };
 
+  /// <summary>The functions of two arguments of <c>kotlin.math</c> with a tolerance.</summary>
+  private static readonly Dictionary<string, IrIntrinsicOp> _transcendental2 = new(StringComparer.Ordinal) {
+    ["hypot"] = IrIntrinsicOp.Hypot, ["atan2"] = IrIntrinsicOp.Atan2
+  };
+
+  /// <summary><c>ln(2.0)</c> as <c>java.lang.Math.log</c> gives it, which Kotlin's <c>log2</c> divides by.</summary>
+  private const double Ln2 = 0.6931471805599453;
+
+  /// <summary>An operation of <c>java.lang.Math</c> on a <c>Double</c>, for a <c>Float</c> on the widened values and narrowed back, as <c>kotlin.math</c> computes it.</summary>
+  private static IrExpr InDouble(IrType type, Func<IReadOnlyList<IrExpr>, IrExpr> operation, params IrExpr[] values) {
+    var result = operation([.. values.Select(value => Widen(value, IrType.F64))]);
+    return type == IrType.F32 ? new IrConvert(IrType.F32, result) : result;
+  }
+
+  /// <summary>A function of <c>kotlin.math</c> with a tolerance or of two arguments; <see langword="null"/> for any other name.</summary>
+  private IrExpr? MathFunction(string name, KCall call) {
+    var arguments = call.Arguments;
+    if (_transcendental.TryGetValue(name, out var op) && arguments.Count == 1) {
+      var value = this.FloatArgument(name, arguments[0], null);
+      return InDouble(value.Type, values => new IrIntrinsic(op, IrType.F64, values), value);
+    }
+
+    if (name == "log2" && arguments.Count == 1) {
+      var value = this.FloatArgument(name, arguments[0], null);
+      return InDouble(value.Type, values => new IrBinary(IrBinaryOp.Divide, new IrIntrinsic(IrIntrinsicOp.Log, IrType.F64, values), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, Ln2))), value);
+    }
+
+    if ((_transcendental2.TryGetValue(name, out op) || name is "min" or "max") && arguments.Count == 2) {
+      var first = this.Value(this.Expression(arguments[0], null));
+      var second = this.Expression(arguments[1], first.Type);
+      if (arguments[0] is KInteger)
+        first = this.Coerce(first, second.Type, arguments[0]);
+
+      second = this.Coerce(second, first.Type, arguments[1]);
+      if (name is "min" or "max")
+        return first.Type.IsNumeric && first.Type != IrType.I8 && first.Type != IrType.I16 && first.Type != IrType.U8 && first.Type != IrType.U16
+          ? Extreme(name == "min" ? IrIntrinsicOp.Min : IrIntrinsicOp.Max, first, second)
+          : throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {first.Type}: kotlin.math takes Int, Long, UInt, ULong, Float and Double");
+
+      if (!first.Type.IsFloat)
+        throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {first.Type}: kotlin.math takes Float and Double");
+
+      return InDouble(first.Type, values => new IrIntrinsic(op, IrType.F64, values), first, second);
+    }
+
+    return null;
+  }
+
+  private IrExpr FloatArgument(string name, KExpression argument, IrType? expected) {
+    var value = this.Value(this.Expression(argument, expected));
+    return value.Type.IsFloat ? value : throw Refuse(KotlinFrontend.Scalar, argument, $"{name} of a {value.Type}: kotlin.math takes Float and Double");
+  }
+
+  private IrExpr Call(KCall call, IrType? expected) {
     switch (call.Callee) {
+      case KName name when this.Scope.Find(name.Name) is { Local.Type: var type } variable && SignatureOf(type) is not null:
+        return this.Invoke(new IrLocalRef(variable.Local), call);
+      case KName name when this.Scope.Find(name.Name) is { Local.Type.IsObject: true } variable:
+        return this.OperatorInvoke(new IrLocalRef(variable.Local), call)
+          ?? throw Refuse(KotlinFrontend.Function, call, $"the call of '{name.Name}', a {variable.Local.Type} whose class has no operator function invoke of {call.Arguments.Count + (call.Trailing is null ? 0 : 1)} parameters");
+      case KName name when this.Scope.FindFunction(name.Name) is { } local:
+        return this.LocalCall(local, call);
       case KName name:
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
+      case KMember member when this.JavaStatic(member, call) is { } java:
+        return java;
       case KMember member:
-        return this.Method(member, call);
+        return this.Method(member, call, expected);
       default:
-        throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function or a member is outside the imported subset");
+        var callee = this.Value(this.Expression(call.Callee, null));
+        return SignatureOf(callee.Type) is not null
+          ? this.Invoke(callee, call)
+          : this.OperatorInvoke(callee, call) ?? throw Refuse(KotlinFrontend.Function, call, "the call of anything but a function, a member or a function value is outside the imported subset");
     }
   }
 
   /// <summary>A call of a function by its name: one of the file, an array factory, or a function of the standard library the subset has.</summary>
   private IrExpr Function(string name, KCall call, IrType? expected, bool mathOnly = false) {
     var arguments = call.Arguments;
-    if (!mathOnly && this._functions.TryGetValue(name, out var overloads))
-      return this.UserCall(name, overloads, call);
+    var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    if (!mathOnly && this.ContainerCall(name, folded) is { } called)
+      return called;
+
+    // A property of a function type, called: Counter(val step: (Int) -> Int) { … step(value) … }.
+    if (!mathOnly && call.Callee is KName callee && this.PropertyName(callee) is { } property && SignatureOf(property.Type) is not null)
+      return this.Invoke(property, call);
+
+    if (!mathOnly && this.LibraryCall(name, call, expected) is { } library)
+      return library;
 
     if (_math.TryGetValue(name, out var op) && arguments.Count == 1) {
-      var value = this.Expression(arguments[0], null);
+      var value = this.Value(this.Expression(arguments[0], null));
       if (!value.Type.IsFloat)
         throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {value.Type}: kotlin.math takes Float and Double");
 
@@ -62,7 +142,13 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (name == "abs" && arguments.Count == 1)
-      return Absolute(this.Expression(arguments[0], null), call);
+      return Absolute(this.Value(this.Expression(arguments[0], null)), call);
+
+    if (this.MathFunction(name, call) is { } math)
+      return math;
+
+    if (mathOnly && name is "floorDiv" or "floorMod" && arguments.Count == 2)
+      return this.Floored(name == "floorDiv", this.Value(this.Expression(arguments[0], null)), this.Value(this.Expression(arguments[1], null)), call);
 
     if (mathOnly)
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
@@ -93,6 +179,9 @@ internal sealed partial class KotlinLowerer {
         ? new IrNew(IrType.Object(exception), IrExceptionClass.Constructor(exception, 0), [])
         : this.NewException(exception, this.Text(this.Expression(arguments[0], IrType.String), arguments[0]));
 
+    if (this.ArrayCall(name, call, expected) is { } array)
+      return array;
+
     if (_arrayFactories.TryGetValue(name, out var element)) {
       var values = arguments.Select(argument => this.Coerce(this.Expression(argument, element), element, argument)).ToList();
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values);
@@ -104,77 +193,200 @@ internal sealed partial class KotlinLowerer {
       return call.Trailing is { } initializer ? this.Filled(arrayType, length, initializer) : new IrNewArray(arrayType, length);
     }
 
+    if (this.Implicit(name, call) is { } through)
+      return this.Method(through, call with { Callee = through }, expected);
+
     throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' is not declared");
-  }
-
-  /// <summary>
-  /// <c>IntArray(n) { i -&gt; value }</c>: a new array, then a loop that stores every element's value
-  /// in index order, before the statement the array is used in; the array is a temporary.
-  /// </summary>
-  private IrExpr Filled(IrType arrayType, IrExpr length, KLambda initializer) {
-    if (initializer.Parameters.Count > 1)
-      throw Refuse(KotlinFrontend.Function, initializer, "the initializer of an array takes one parameter, the index");
-
-    var array = this.NewLocal("array", arrayType);
-    this._pending.Add(new IrDeclare(array, new IrNewArray(arrayType, length)));
-    var index = this.NewLocal("index", IrType.I32);
-    this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
-    var statements = this.Scoped(() => {
-      var parameter = this.NewLocal(initializer.Parameters.Count == 1 ? initializer.Parameters[0].Name : "it", IrType.I32);
-      this.Scope.Add(parameter.Name == "it" ? "it" : initializer.Parameters[0].Name, new Variable(parameter, false));
-      var body = new List<IrStmt> { new IrDeclare(parameter, new IrLocalRef(index)) };
-      var saved = this._pending.ToList();
-      this._pending.Clear();
-      foreach (var statement in initializer.Body.Take(initializer.Body.Count - 1))
-        this.Statement(statement, body);
-
-      if (initializer.Body.LastOrDefault() is not KExpressionStatement { Expression: var last })
-        throw Refuse(KotlinFrontend.Function, initializer, "the initializer of an array ends with the element's value");
-
-      var value = this.Coerce(this.Expression(last, arrayType.Element), arrayType.Element!, last);
-      this.Flush(body);
-      body.Add(new IrStore(new IrLocalRef(array), new IrLocalRef(index), value));
-      this._pending.AddRange(saved);
-      return body;
-    });
-    this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(new IrLocalRef(array))), new IrBlock(statements),
-      new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
-    return new IrLocalRef(array);
   }
 
   /// <summary>
   /// A call of a function of the file: the overload whose parameters take the arguments, the missing
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
-  private IrExpr UserCall(string name, List<Signature> overloads, KCall call) {
-    var candidates = overloads.Where(candidate => candidate.Parameters.Count >= call.Arguments.Count).ToList();
+  private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
+    var candidates = overloads.Where(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
-    if (candidates is [var only] && this.Arguments(only, call, strict: true) is { } fitting)
-      return new IrCall(only.IrName, only.Result, fitting);
+    if (candidates is [var only] && this.Arguments(only, call, receiver, strict: true) is { } fitting)
+      return this.Invoke(only, fitting.Receiver, fitting.Values, call);
 
     foreach (var signature in candidates)
-      if (this.Probe(() => this.Arguments(signature, call)) is not null)
-        return new IrCall(signature.IrName, signature.Result, this.Arguments(signature, call)!);
+      if (this.Probe(() => this.Arguments(signature, call, receiver)) is not null) {
+        var arguments = this.Arguments(signature, call, receiver)!.Value;
+        return this.Invoke(signature, arguments.Receiver, arguments.Values, call);
+      }
 
     throw Refuse(KotlinFrontend.Function, call, $"no function '{name}' takes these {call.Arguments.Count} arguments");
   }
 
-  /// <summary>The arguments of a call of a signature, or <see langword="null"/> where they do not fit it.</summary>
-  private List<IrExpr>? Arguments(Signature signature, KCall call, bool strict = false) {
-    var arguments = new List<IrExpr>();
-    for (var index = 0; index < signature.Parameters.Count; ++index) {
-      var argument = index < call.Arguments.Count ? call.Arguments[index] : signature.Defaults[index];
-      if (argument is null)
+  /// <summary>
+  /// The arguments of a call of a signature in the order of its parameters, and the receiver to call
+  /// it on; <see langword="null"/> where they do not fit it. The arguments are evaluated in the order
+  /// they stand in, as Kotlin does: where named ones stand out of the order of the parameters, or a
+  /// default reads another parameter, each into a temporary first. A default is lowered where its
+  /// function is declared, its parameters and receiver bound to the call's.
+  /// </summary>
+  private (List<IrExpr> Values, IrExpr? Receiver)? Arguments(Signature signature, KCall call, IrExpr? receiver, bool strict = false) {
+    var parameters = signature.Declaration.Parameters;
+    call = Packed(parameters, call);
+    var given = new KExpression?[signature.Parameters.Count];
+    var order = new List<int>();
+    for (var position = 0; position < call.Arguments.Count; ++position) {
+      var argument = call.Arguments[position];
+      var index = position;
+      if (argument is KNamedArgument named) {
+        index = Enumerable.Range(0, parameters.Count).FirstOrDefault(candidate => parameters[candidate].Name == named.Name, -1);
+        if (index < 0)
+          return strict ? throw Refuse(KotlinFrontend.Function, named, $"'{signature.Name}' has no parameter '{named.Name}'") : null;
+
+        if (given[index] is not null)
+          throw Refuse(KotlinFrontend.Function, named, $"the argument '{named.Name}' is given twice");
+
+        argument = named.Value;
+      } else if (order.Where((target, at) => target != at).Any()) {
+        throw Refuse(KotlinFrontend.Function, argument, "a positional argument after a named one out of its place");
+      }
+
+      given[index] = argument;
+      order.Add(index);
+    }
+
+    for (var index = 0; index < given.Length; ++index)
+      if (given[index] is null && signature.Defaults[index] is null)
         return null;
 
-      try {
-        arguments.Add(this.Coerce(this.Expression(argument, signature.Parameters[index]), signature.Parameters[index], argument));
-      } catch (KotlinRefusal) when (!strict) {
-        return null;
+    var defaults = Enumerable.Range(0, given.Length).Where(index => given[index] is null).ToList();
+    var readers = defaults.Any(index => KotlinAstWalker.Descendants(signature.Defaults[index]!).Any(pair => pair.Node is KName or KCall) || signature.Defaults[index] is KName or KCall);
+    var temporaries = readers || order.Where((target, at) => target != at).Any();
+    try {
+      if (temporaries && receiver is not null)
+        receiver = this.Once(receiver, "receiver");
+
+      var values = new IrExpr?[given.Length];
+      foreach (var index in order) {
+        var value = this.Coerce(this.Expression(given[index]!, signature.Parameters[index]), signature.Parameters[index], given[index]!);
+        values[index] = temporaries ? this.Once(value, parameters[index].Name) : value;
+      }
+
+      foreach (var index in defaults)
+        values[index] = this.Default(signature, index, values, receiver);
+
+      return ([.. values.Select(value => value!)], receiver);
+    } catch (KotlinRefusal) when (!strict) {
+      return null;
+    }
+  }
+
+  /// <summary>
+  /// A call of a function with a <c>vararg</c> parameter, its arguments for it gathered into one: the
+  /// positional ones from its place on, or the one named after it; none is an empty array, never the
+  /// default. The parameters after it take named arguments only, as in Kotlin.
+  /// </summary>
+  private static KCall Packed(IReadOnlyList<KParameter> parameters, KCall call) {
+    var at = Enumerable.Range(0, parameters.Count).FirstOrDefault(index => parameters[index].Vararg, -1);
+    if (at < 0)
+      return call;
+
+    var name = parameters[at].Name;
+    if (call.Arguments.OfType<KNamedArgument>().FirstOrDefault(argument => argument.Name == name) is { } named)
+      return call with { Arguments = [.. call.Arguments.Select(argument => ReferenceEquals(argument, named) ? new KNamedArgument(name, new KVarargs([named.Value]) { At = named.At }) { At = named.At } : argument)] };
+
+    // Named, the gathered arguments stand where the first of them stood, so they are evaluated there.
+    var positional = call.Arguments.TakeWhile(argument => argument is not KNamedArgument).ToList();
+    var gathered = new KNamedArgument(name, new KVarargs([.. positional.Skip(at)]) { At = call.At }) { At = call.At };
+    return call with { Arguments = [.. positional.Take(at), gathered, .. call.Arguments.Skip(positional.Count)] };
+  }
+
+  /// <summary>The type of a parameter of a function: a <c>vararg</c> one the array of its elements, which the IR has of scalars and strings.</summary>
+  private IrType ParameterType(KParameter parameter) {
+    var type = this.TypeOf(parameter.Type!);
+    return parameter.Vararg && type.Element is not ({ IsNumeric: true } or { Kind: IrTypeKind.Bool } or { IsString: true })
+      ? throw Refuse(KotlinFrontend.Type, parameter, $"a vararg parameter of {type.Element} elements is outside the imported subset")
+      : type;
+  }
+
+  /// <summary>
+  /// The array of a <c>vararg</c> parameter: its single values, and the elements of each spread
+  /// array, in the order they stand; every part is evaluated, in order, before the array is filled.
+  /// A spread copies, so the callee never writes the caller's array.
+  /// </summary>
+  private IrExpr Varargs(KVarargs varargs, IrType? expected) {
+    if (expected is not { IsArray: true } type)
+      throw Refuse(KotlinFrontend.Function, varargs, "the arguments of a vararg parameter whose type is not known");
+
+    var element = type.Element!;
+    if (varargs.Parts.All(part => part is not KSpread))
+      return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, [.. varargs.Parts.Select(part => this.Coerce(this.Expression(part, element), element, part))]);
+
+    // The array is made at its length and filled, which the IR has of elements with a zero only.
+    if (element.IsString)
+      throw Refuse(KotlinFrontend.Type, varargs.Parts.First(part => part is KSpread), "a spread into a vararg of strings is outside the imported subset");
+
+    var parts = new List<(IrExpr Value, bool Spread)>();
+    foreach (var part in varargs.Parts) {
+      if (part is KSpread spread) {
+        var array = this.Value(this.Expression(spread.Value, type));
+        if (array.Type != type)
+          throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
+
+        parts.Add((this.Copy(array, "spread"), true));
+      } else {
+        parts.Add((this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
       }
     }
 
-    return arguments;
+    IrExpr length = new IrConst(IrType.I32, parts.Count(part => !part.Spread));
+    foreach (var (value, _) in parts.Where(part => part.Spread))
+      length = new IrBinary(IrBinaryOp.Add, length, new IrArrayLength(value));
+
+    var result = this.NewLocal("varargs", type);
+    var at = this.NewLocal("position", IrType.I32);
+    this._pending.Add(new IrDeclare(result, new IrNewArray(type, length)));
+    this._pending.Add(new IrDeclare(at, new IrConst(IrType.I32, 0)));
+    IrStmt Step() => new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), new IrConst(IrType.I32, 1)));
+    foreach (var (value, spread) in parts) {
+      if (!spread) {
+        this._pending.Add(new IrStore(new IrLocalRef(result), new IrLocalRef(at), value));
+        this._pending.Add(Step());
+        continue;
+      }
+
+      var index = this.NewLocal("index", IrType.I32);
+      this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
+      this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(value)),
+        new IrBlock([new IrStore(new IrLocalRef(result), new IrLocalRef(at), new IrArrayLoad(value, new IrLocalRef(index))), Step()]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
+    }
+
+    return new IrLocalRef(result);
+  }
+
+  /// <summary>A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values, <c>this</c> its receiver.</summary>
+  private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver) {
+    var (container, self, scope) = (this._container, this._this, this._scope);
+    this._container = signature.Owner;
+    this._this = receiver is IrLocalRef { Local: var local } ? local : null;
+    this._scope = new Names(null);
+    try {
+      var initial = signature.Defaults[index]!;
+      var read = KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
+      for (var earlier = 0; earlier < index; ++earlier)
+        if (read.Contains(signature.Declaration.Parameters[earlier].Name))
+          this.Scope.Add(signature.Declaration.Parameters[earlier].Name, new Variable(this.Bound(values[earlier]!, signature.Declaration.Parameters[earlier].Name), false));
+
+      return this.Coerce(this.Expression(initial, signature.Parameters[index]), signature.Parameters[index], initial);
+    } finally {
+      (this._container, this._this, this._scope) = (container, self, scope);
+    }
+  }
+
+  /// <summary>The local a value is: a variable as it is, any other value in a temporary.</summary>
+  private IrLocal Bound(IrExpr value, string name) {
+    if (value is IrLocalRef { Local: var local })
+      return local;
+
+    var temporary = this.NewLocal(name, value.Type);
+    this._pending.Add(new IrDeclare(temporary, value));
+    return temporary;
   }
 
   /// <summary>
@@ -206,9 +418,12 @@ internal sealed partial class KotlinLowerer {
   };
 
   /// <summary>A call of a member: a conversion, a bit function, a function of a string or an array.</summary>
-  private IrExpr Method(KMember member, KCall call) {
+  private IrExpr Method(KMember member, KCall call, IrType? expected) {
+    if (this.HigherOrder(member, call, expected) is { } inlined)
+      return inlined;
+
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Type, member, "a safe call is outside the imported subset: it has no nullable types");
+      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
     var arguments = call.Arguments;
     if (member.Receiver is KName { Name: "Double" or "Float" } owner && this.Scope.Find(owner.Name) is null && member.Name == "fromBits" && arguments.Count == 1) {
@@ -217,7 +432,30 @@ internal sealed partial class KotlinLowerer {
       return new IrIntrinsic(IrIntrinsicOp.BitsFloat, floating, [this.Coerce(this.Expression(arguments[0], integer), integer, arguments[0])]);
     }
 
-    var receiver = this.Expression(member.Receiver, null);
+    if (member.Receiver is KSuper super)
+      return this.SuperCall(super, member, call);
+
+    if (this.StaticMemberCall(member, call) is { } staticCall)
+      return staticCall;
+
+    var raw = this.Expression(member.Receiver, null);
+    // An extension of a nullable type takes the value as it is: fun String?.orBlank().
+    if (raw.Type.IsOptional && this.ExtensionCall(raw, member, call) is { } nullableCall)
+      return nullableCall;
+
+    if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmpty(raw);
+
+    var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
+    if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
+      return this.Invoke(receiver, call);
+
+    if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
+      return methodCall;
+
+    if (this.ExtensionCall(receiver, member, call) is { } extensionCall)
+      return extensionCall;
+
     var type = receiver.Type;
     if (_conversions.TryGetValue(member.Name, out var target) && arguments.Count == 0)
       return this.Conversion(receiver, target, member, member.Name == "toChar");
@@ -231,19 +469,54 @@ internal sealed partial class KotlinLowerer {
         "isInfinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsInfinity, IrType.Bool, [receiver]),
         "isFinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [receiver]),
         "toRawBits" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.FloatBits, type == IrType.F64 ? IrType.I64 : IrType.I32, [receiver]),
-        _ => throw Refuse(KotlinFrontend.Scalar, call, $"the member '{member.Name}' of a {type} is outside the imported subset")
+        _ => this.FloatMethod(member.Name, receiver, arguments, call)
       };
 
     if (type.IsString)
       return this.StringMethod(member.Name, receiver, arguments, call);
 
     if (type.IsArray)
-      return member.Name switch {
-        "fill" when arguments.Count == 1 => new IrIntrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, [receiver, this.Coerce(this.Expression(arguments[0], type.Element), type.Element!, arguments[0])]),
-        _ => throw Refuse(KotlinFrontend.Memory, call, $"the member '{member.Name}' of a {type} is outside the imported subset")
-      };
+      return this.ArrayMethod(member.Name, receiver, call);
+
+    if (type.IsCollection)
+      return this.CollectionMethod(member.Name, receiver, arguments, call);
 
     throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of a {type} is outside the imported subset");
+  }
+
+  /// <summary>
+  /// The quotient rounded towards negative infinity (<c>Math.floorDiv</c>, <c>floorDiv</c>) or the
+  /// remainder with the sign of the divisor (<c>Math.floorMod</c>, <c>mod</c>) of two signed integers,
+  /// through a function of the module: the smallest value divided by -1 wraps, a zero divisor throws
+  /// <c>ArithmeticException</c>. The quotient has the type of the operands' arithmetic, the remainder
+  /// the divisor's, as Kotlin's <c>Long.mod(Int)</c> is an <c>Int</c>.
+  /// </summary>
+  private IrExpr Floored(bool divide, IrExpr dividend, IrExpr divisor, KNode at) {
+    var type = Arithmetic(dividend.Type, divisor.Type) is { IsSigned: true, IsInteger: true } arithmetic && !this.IsChar(dividend) && !this.IsChar(divisor) ? arithmetic
+      : throw Refuse(KotlinFrontend.Scalar, at, $"{(divide ? "floorDiv" : "mod")} of a {dividend.Type} by a {divisor.Type}: Kotlin floors Int and Long");
+    var name = $"kotlin_floor{(divide ? "Div" : "Mod")}_{type}";
+    if (!this._helpers.ContainsKey(name)) {
+      var (a, b) = (new IrLocal("a", type), new IrLocal("b", type));
+      var result = new IrLocal(divide ? "quotient" : "remainder", type);
+      IrExpr zero = new IrConst(type, 0);
+      IrExpr SignsDiffer(IrExpr value) => new IrBinary(IrBinaryOp.Less, new IrBinary(IrBinaryOp.Xor, value, new IrLocalRef(b)), zero);
+      var body = new List<IrStmt> {
+        new IrIf(new IrBinary(IrBinaryOp.Equal, new IrLocalRef(b), new IrConst(type, -1)),
+          new IrBlock([new IrReturn(divide ? new IrUnary(IrUnaryOp.Negate, new IrLocalRef(a)) : zero)]), null),
+        new IrDeclare(result, new IrBinary(divide ? IrBinaryOp.Divide : IrBinaryOp.Remainder, new IrLocalRef(a), new IrLocalRef(b))),
+        divide
+          ? new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.NotEqual, new IrBinary(IrBinaryOp.Remainder, new IrLocalRef(a), new IrLocalRef(b)), zero), SignsDiffer(new IrLocalRef(a))),
+            new IrBlock([new IrAssign(result, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(result), new IrConst(type, 1)))]), null)
+          : new IrIf(new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(result), zero), SignsDiffer(new IrLocalRef(result))),
+            new IrBlock([new IrAssign(result, new IrBinary(IrBinaryOp.Add, new IrLocalRef(result), new IrLocalRef(b)))]), null),
+        new IrReturn(new IrLocalRef(result))
+      };
+      this._irNames.Add(name);
+      this._helpers[name] = new IrFunction(name, false, type, [a, b], [result], new IrBlock(body));
+    }
+
+    IrExpr value = new IrCall(name, type, [Widen(dividend, type), Widen(divisor, type)]);
+    return !divide && divisor.Type != type ? new IrConvert(divisor.Type, value) : value;
   }
 
   /// <summary>
@@ -291,10 +564,13 @@ internal sealed partial class KotlinLowerer {
       case "shl" or "shr" or "ushr" or "and" or "or" or "xor" when arguments.Count == 1:
         return this.Operator(receiver, name, this.Expression(arguments[0], name.StartsWith("sh", StringComparison.Ordinal) || name == "ushr" ? IrType.I32 : type), call);
       case "coerceIn" when arguments.Count == 2: {
-        var low = Argument(type);
-        var high = this.Coerce(this.Expression(arguments[1], type), type, arguments[1]);
-        return Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, receiver, high), low);
+        var value = this.Once(receiver, "value");
+        var low = this.Once(Argument(type), "low");
+        var high = this.Once(this.Coerce(this.Expression(arguments[1], type), type, arguments[1]), "high");
+        return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low));
       }
+      case "floorDiv" or "mod" when arguments.Count == 1 && type.IsSigned:
+        return this.Floored(name == "floorDiv", receiver, this.Value(this.Expression(arguments[0], null)), call);
       case "coerceAtLeast" when arguments.Count == 1:
         return Extreme(IrIntrinsicOp.Max, receiver, Argument(type));
       case "coerceAtMost" when arguments.Count == 1:
@@ -302,6 +578,59 @@ internal sealed partial class KotlinLowerer {
       default:
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
+  }
+
+  /// <summary>
+  /// The functions of a <c>Float</c> and a <c>Double</c> besides the tests and the bits: <c>pow</c> computed in
+  /// <c>Double</c>, the rounding to <c>Int</c> and <c>Long</c> and the coercion into bounds, with the exceptions
+  /// Kotlin throws.
+  /// </summary>
+  private IrExpr FloatMethod(string name, IrExpr receiver, IReadOnlyList<KExpression> arguments, KCall call) {
+    var type = receiver.Type;
+    IrExpr Argument(int index) => this.Coerce(this.Expression(arguments[index], type), type, arguments[index]);
+    switch (name) {
+      case "pow" when arguments.Count == 1: {
+        var exponent = this.Expression(arguments[0], type);
+        if (exponent.Type != IrType.I32)
+          exponent = this.Coerce(exponent, type, arguments[0]);
+
+        return InDouble(type, values => new IrIntrinsic(IrIntrinsicOp.Pow, IrType.F64, values), receiver, exponent);
+      }
+      case "roundToInt" or "roundToLong" when arguments.Count == 0: {
+        // kotlin.math: NaN throws; any other value is Math.round, which ties towards positive infinity and saturates.
+        var value = this.Once(receiver, "value");
+        var target = name == "roundToInt" ? IrType.I32 : IrType.I64;
+        var rounded = new IrConvert(target, new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, type, [value]), IrConversion.Saturate);
+        return new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+          new IrThrowExpression(target, this.NewException(IrExceptionClass.ArgumentException, "Cannot round NaN value.")), rounded);
+      }
+      case "coerceIn" when arguments.Count == 2: {
+        var value = this.Once(receiver, "value");
+        var low = this.Once(Argument(0), "low");
+        var high = this.Once(Argument(1), "high");
+        return this.EmptyRangeCheck(low, high, new IrConditional(new IrBinary(IrBinaryOp.Less, value, low), low,
+          new IrConditional(new IrBinary(IrBinaryOp.Greater, value, high), high, value)));
+      }
+      case "coerceAtLeast" or "coerceAtMost" when arguments.Count == 1: {
+        var value = this.Once(receiver, "value");
+        var bound = this.Once(Argument(0), "bound");
+        return new IrConditional(new IrBinary(name == "coerceAtLeast" ? IrBinaryOp.Less : IrBinaryOp.Greater, value, bound), bound, value);
+      }
+      default:
+        throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
+    }
+  }
+
+  /// <summary>
+  /// The coercion of a value into bounds as Kotlin's <c>coerceIn</c> has it: a lower bound above the upper one throws
+  /// an <c>IllegalArgumentException</c>; bounds that are constants in order need no test.
+  /// </summary>
+  private IrExpr EmptyRangeCheck(IrExpr low, IrExpr high, IrExpr coerced) {
+    if (low is IrConst { Type.IsFloat: false } first && high is IrConst second && IrOperators.Number(first.Type, first.Value) <= IrOperators.Number(second.Type, second.Value))
+      return coerced;
+
+    return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
+      new IrThrowExpression(coerced.Type, this.NewException(IrExceptionClass.ArgumentException, "Cannot coerce value to an empty range.")), coerced);
   }
 
   /// <summary>The functions of a string the subset has.</summary>
@@ -324,16 +653,31 @@ internal sealed partial class KotlinLowerer {
         return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [text, start, new IrBinary(IrBinaryOp.Subtract, end, start)]);
       }
       default:
-        throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
+        return this.StringMember(name, receiver, arguments, call)
+          ?? throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
     }
   }
 
   /// <summary><c>array[index]</c>, or the <c>Char</c> of a string at an index.</summary>
-  private IrExpr Index(KIndex index) {
-    var receiver = this.Expression(index.Receiver, null);
+  private IrExpr Index(KIndex index) => this.Index(index, this.Value(this.Expression(index.Receiver, null)));
+
+  /// <summary>An index of a receiver already lowered: an <c>operator fun get</c> of its class, an element of an array, a list, a map or a string.</summary>
+  private IrExpr Index(KIndex index, IrExpr receiver) {
+    if (this.OperatorIndex(index, receiver) is { } got)
+      return got;
+
+    if (index.Rest.Count > 0)
+      throw Refuse(KotlinFrontend.Memory, index, $"{index.Rest.Count + 1} indices of a {receiver.Type}, which takes one");
+
+    if (receiver.Type.IsMap())
+      return this.MapValue(receiver, this.Expression(index.Index, receiver.Type.Key), index.Index);
+
     var position = this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index);
     if (receiver.Type.IsString)
       return this.Char(new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [receiver, position]));
+
+    if (receiver.Type.IsList)
+      return this.ListElement(receiver, position);
 
     if (!receiver.Type.IsArray)
       throw Refuse(KotlinFrontend.Memory, index, $"the index of a {receiver.Type}");

@@ -20,7 +20,7 @@ namespace Polypiler.Tests.Tooling.Sbom;
 [TestFixture]
 public sealed class SbomTests {
 
-  private const string PbCommit = "0d73acbea185a2597357d53f7ce9acb44758ba76";
+  private const string PbCommit = "8e2e306416a9cc53b55e049126cdb5bb4563e66e";
   private const string ArithSha = "d704c9abf317c777d1da383b8bf80a0075ffd905f0dfceb70b0a47c2242dc359";
 
   private static readonly string _fixtures = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "infra", "sbom");

@@ -1,0 +1,47 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:38, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(Arguments: [
+      KTemplate(At: 6:46, Parts: [
+        KString(At: 6:46, Value: "s")
+        KName(At: 6:46, Name: "index")
+        KString(At: 6:46, Value: ".srt")])
+      KIf(At: 6:61, Condition: KBinary(At: 6:71, Left: KName(At: 6:65, Name: "index"), Operator: ">", Right: KInteger(At: 6:73, Value: 0)), Else: KExpressionStatement(At: 6:92, Expression: KNull(At: 6:92)), Then: KExpressionStatement(At: 6:76, Expression: KString(At: 6:76, Value: "text/srt")))
+      KNull(At: 6:98)
+      KString(At: 6:104, Value: "L")
+      KBinary(At: 6:119, Left: KBinary(At: 6:115, Left: KName(At: 6:109, Name: "index"), Operator: "%", Right: KInteger(At: 6:117, Value: 2)), Operator: "==", Right: KInteger(At: 6:122, Value: 0))], At: 6:45, Callee: KMember(At: 6:32, Name: "SubtitleFile", Receiver: KName(At: 6:20, Name: "MediaRequest"))), Name: "subtitle")
+    KVariable(At: 7:5, Initializer: KCall(Arguments: [
+      KTemplate(At: 7:32, Parts: [
+        KString(At: 7:32, Value: "p")
+        KName(At: 7:32, Name: "index")])
+      KCall(Arguments: [
+        KName(At: 7:50, Name: "subtitle")], At: 7:49, Callee: KName(At: 7:43, Name: "listOf"))
+      KCall(Arguments: [
+        KString(At: 7:68, Value: "a")
+        KTemplate(At: 7:73, Parts: [
+          KString(At: 7:73, Value: "b")
+          KName(At: 7:73, Name: "index")])], At: 7:67, Callee: KName(At: 7:61, Name: "listOf"))
+      KCall(At: 7:97, Callee: KMember(At: 7:90, Name: "toLong", Receiver: KName(At: 7:85, Name: "index")))
+      KString(At: 7:101, Value: "de")], At: 7:31, Callee: KName(At: 7:19, Name: "MediaRequest")), Name: "request")
+    KVariable(At: 8:5, Initializer: KCall(Arguments: [
+      KTemplate(At: 8:30, Parts: [
+        KString(At: 8:30, Value: "p")
+        KName(At: 8:30, Name: "index")])], At: 8:29, Callee: KName(At: 8:17, Name: "MediaRequest")), Name: "plain")
+    KVariable(At: 9:5, Initializer: KBinary(At: 9:72, Left: KBinary(At: 9:24, Left: KName(At: 9:16, Name: "request"), Operator: "==", Right: KCall(Arguments: [
+      KNamedArgument(At: 9:40, Name: "audio", Value: KCall(Arguments: [
+        KString(At: 9:55, Value: "a")
+        KTemplate(At: 9:60, Parts: [
+          KString(At: 9:60, Value: "b")
+          KName(At: 9:60, Name: "index")])], At: 9:54, Callee: KName(At: 9:48, Name: "listOf")))], At: 9:39, Callee: KMember(At: 9:34, Name: "copy", Receiver: KName(At: 9:27, Name: "request")))), Operator: "&&", Right: KBinary(At: 9:83, Left: KName(At: 9:75, Name: "request"), Operator: "!=", Right: KName(At: 9:86, Name: "plain"))), Name: "same")
+    KReturn(At: 10:5, Value: KTemplate(At: 10:12, Parts: [
+      KMember(At: 1:18, Name: "size", Receiver: KMember(At: 1:8, Name: "subtitles", Receiver: KName(At: 1:1, Name: "request")))
+      KString(At: 10:12, Value: "/")
+      KMember(At: 1:8, Name: "audio", Receiver: KName(At: 1:1, Name: "request"))
+      KString(At: 10:12, Value: "/")
+      KCall(At: 1:24, Callee: KMember(At: 1:16, Name: "isEmpty", Receiver: KMember(At: 1:6, Name: "subtitles", Receiver: KName(At: 1:1, Name: "plain"))))
+      KString(At: 10:12, Value: "/")
+      KMember(At: 1:6, Name: "startMs", Receiver: KName(At: 1:1, Name: "plain"))
+      KString(At: 10:12, Value: "/")
+      KName(At: 10:12, Name: "same")
+      KString(At: 10:12, Value: "/")
+      KMember(At: 1:21, Name: "mimeType", Receiver: KIndex(At: 1:18, Index: KInteger(At: 1:19, Value: 0), Receiver: KMember(At: 1:8, Name: "subtitles", Receiver: KName(At: 1:1, Name: "request"))))]))]), Name: "probeRequest", Parameters: [
+    KParameter(At: 5:18, Name: "index", Type: KTypeRef(At: 5:25, Name: "Int"))], Result: KTypeRef(At: 5:31, Name: "String"))], Package: "com.hawkynt.mediadroyd.engine")

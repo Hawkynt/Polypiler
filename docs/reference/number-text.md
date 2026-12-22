@@ -73,13 +73,16 @@ an alignment.
 `JavaScriptNumberTextApi` is the table. A number, a `BigInt` or a truth value joined to a string by
 `+`, in a template hole, in `concat`, in `String(x)` and by `x.toString()` is `FormatEcma` or
 `FormatBoolEcma`; a proven integer keeps its integer type. `n.toString(r)` with a literal radix of a
-proven integer or a `BigInt` is `FormatRadix` with a sign. `n.toFixed(d)` with a literal `d` is
+proven integer or a `BigInt` is `FormatRadix` with a sign; of a number that may have a fraction it is
+the module's function `$radix`, which writes the digits V8 writes (`DoubleToRadixCString`): the fraction
+as far as the precision of the double reaches, rounded to even with its carry, the integer digits past
+2^53 zeros (#2450). `n.toFixed(d)` with a literal `d` is
 `FixedEcma`. `Number(s)`, `+s`, `parseFloat(s)` and `parseInt(s[, r])` with a literal radix are the
 parsers; a parameter without JSDoc that `Number`, `parseFloat` or `parseInt` parses is a string.
 `parseInt` of a short text the program proves of digits only is a NaN or an integer of a known range,
 which an array of stated integers holds ([sequence operations](sequence-operations.md#javascript-frontend), #1413).
 
-Refused (`PLY1102`), by name: `toString(r)` of a number with a fraction and with a computed radix,
+Refused (`PLY1102`), by name: `toString(r)` with a computed radix,
 `toFixed` with computed digits, `parseInt` with a computed radix, `toPrecision`, `toExponential`,
 `toLocaleString`, and a number given to a method of a string, which JavaScript would convert to text
 first.

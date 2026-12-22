@@ -1,0 +1,54 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:70, Statements: [
+    KVariable(At: 6:5, Initializer: KBinary(At: 6:36, Left: KBinary(At: 6:25, Left: KName(At: 6:18, Name: "window"), Operator: "and", Right: KInteger(At: 6:29, Value: 4095)), Operator: "+", Right: KInteger(At: 6:38, Value: 1)), Name: "width")
+    KVariable(At: 7:5, Initializer: KBinary(At: 7:47, Left: KBinary(At: 7:36, Left: KBinary(At: 7:27, Left: KName(At: 7:20, Name: "window"), Operator: "ushr", Right: KInteger(At: 7:32, Value: 12)), Operator: "and", Right: KInteger(At: 7:40, Value: 4095)), Operator: "+", Right: KInteger(At: 7:49, Value: 1)), Name: "height")
+    KVariable(At: 8:5, Initializer: KCall(Arguments: [
+      KName(At: 8:36, Name: "width")
+      KName(At: 8:43, Name: "height")
+      KBinary(At: 8:57, Left: KName(At: 8:51, Name: "shown"), Operator: "and", Right: KInteger(At: 8:61, Value: 2047))
+      KBinary(At: 8:84, Left: KBinary(At: 8:75, Left: KName(At: 8:69, Name: "shown"), Operator: "ushr", Right: KInteger(At: 8:80, Value: 11)), Operator: "and", Right: KInteger(At: 8:88, Value: 2047))
+      KBinary(At: 8:113, Left: KBinary(At: 8:102, Left: KName(At: 8:96, Name: "image"), Operator: "and", Right: KInteger(At: 8:106, Value: 4095)), Operator: "+", Right: KInteger(At: 8:115, Value: 1))
+      KBinary(At: 8:146, Left: KBinary(At: 8:135, Left: KBinary(At: 8:126, Left: KName(At: 8:120, Name: "image"), Operator: "ushr", Right: KInteger(At: 8:131, Value: 12)), Operator: "and", Right: KInteger(At: 8:139, Value: 4095)), Operator: "+", Right: KInteger(At: 8:148, Value: 1))
+      KBinary(At: 8:157, Left: KName(At: 8:151, Name: "drift"), Operator: "%", Right: KInteger(At: 8:159, Value: 17))
+      KBinary(At: 8:169, Left: KName(At: 8:163, Name: "drift"), Operator: "%", Right: KInteger(At: 8:171, Value: 13))], At: 8:35, Callee: KMember(At: 8:29, Name: "shown", Receiver: KName(At: 8:13, Name: "PicturePlacement"))), Name: "r")
+    KReturn(At: 9:5, Value: KBinary(At: 9:50, Left: KBinary(At: 9:45, Left: KBinary(At: 9:37, Left: KBinary(At: 9:32, Left: KBinary(At: 9:24, Left: KBinary(At: 9:19, Left: KIndex(At: 9:15, Index: KInteger(At: 9:16, Value: 0), Receiver: KName(At: 9:14, Name: "r")), Operator: "*", Right: KInteger(At: 9:21, Value: 31)), Operator: "+", Right: KIndex(At: 9:27, Index: KInteger(At: 9:28, Value: 1), Receiver: KName(At: 9:26, Name: "r"))), Operator: "*", Right: KInteger(At: 9:34, Value: 31)), Operator: "+", Right: KIndex(At: 9:40, Index: KInteger(At: 9:41, Value: 2), Receiver: KName(At: 9:39, Name: "r"))), Operator: "*", Right: KInteger(At: 9:47, Value: 31)), Operator: "+", Right: KIndex(At: 9:53, Index: KInteger(At: 9:54, Value: 3), Receiver: KName(At: 9:52, Name: "r"))))]), Name: "probeShown", Parameters: [
+    KParameter(At: 5:16, Name: "window", Type: KTypeRef(At: 5:24, Name: "Int"))
+    KParameter(At: 5:29, Name: "shown", Type: KTypeRef(At: 5:36, Name: "Int"))
+    KParameter(At: 5:41, Name: "image", Type: KTypeRef(At: 5:48, Name: "Int"))
+    KParameter(At: 5:53, Name: "drift", Type: KTypeRef(At: 5:60, Name: "Int"))], Result: KTypeRef(At: 5:66, Name: "Int"))
+  KFunction(At: 12:1, Body: KBlock(At: 12:70, Statements: [
+    KVariable(At: 13:5, Initializer: KCall(Arguments: [
+      KName(At: 13:44, Name: "x")
+      KBinary(At: 13:49, Left: KName(At: 13:47, Name: "x"), Operator: "/", Right: KInteger(At: 13:51, Value: 3))
+      KBinary(At: 13:59, Left: KName(At: 13:54, Name: "size"), Operator: "and", Right: KInteger(At: 13:63, Value: 65535))
+      KBinary(At: 13:76, Left: KName(At: 13:71, Name: "size"), Operator: "ushr", Right: KInteger(At: 13:81, Value: 16))
+      KBinary(At: 13:92, Left: KName(At: 13:85, Name: "insets"), Operator: "and", Right: KInteger(At: 13:96, Value: 255))
+      KBinary(At: 13:118, Left: KBinary(At: 13:110, Left: KName(At: 13:103, Name: "insets"), Operator: "ushr", Right: KInteger(At: 13:115, Value: 8)), Operator: "and", Right: KInteger(At: 13:122, Value: 255))
+      KBinary(At: 13:145, Left: KBinary(At: 13:136, Left: KName(At: 13:129, Name: "insets"), Operator: "ushr", Right: KInteger(At: 13:141, Value: 16)), Operator: "and", Right: KInteger(At: 13:149, Value: 255))
+      KBinary(At: 13:162, Left: KName(At: 13:155, Name: "insets"), Operator: "ushr", Right: KInteger(At: 13:167, Value: 24))
+      KName(At: 13:171, Name: "scale")], At: 13:43, Callee: KMember(At: 13:35, Name: "overlay", Receiver: KName(At: 13:19, Name: "PicturePlacement"))), Name: "overlay")
+    KVariable(At: 14:5, Initializer: KCall(Arguments: [
+      KName(At: 14:41, Name: "x")
+      KBinary(At: 14:46, Left: KName(At: 14:44, Name: "x"), Operator: "/", Right: KInteger(At: 14:48, Value: 3))
+      KBinary(At: 14:56, Left: KName(At: 14:51, Name: "size"), Operator: "and", Right: KInteger(At: 14:60, Value: 65535))
+      KBinary(At: 14:73, Left: KName(At: 14:68, Name: "size"), Operator: "ushr", Right: KInteger(At: 14:78, Value: 16))
+      KBinary(At: 14:89, Left: KName(At: 14:82, Name: "insets"), Operator: "and", Right: KInteger(At: 14:93, Value: 255))
+      KBinary(At: 14:115, Left: KBinary(At: 14:107, Left: KName(At: 14:100, Name: "insets"), Operator: "ushr", Right: KInteger(At: 14:112, Value: 8)), Operator: "and", Right: KInteger(At: 14:119, Value: 255))
+      KBinary(At: 14:142, Left: KBinary(At: 14:133, Left: KName(At: 14:126, Name: "insets"), Operator: "ushr", Right: KInteger(At: 14:138, Value: 16)), Operator: "and", Right: KInteger(At: 14:146, Value: 255))
+      KBinary(At: 14:159, Left: KName(At: 14:152, Name: "insets"), Operator: "ushr", Right: KInteger(At: 14:164, Value: 24))
+      KName(At: 14:168, Name: "scale")], At: 14:40, Callee: KMember(At: 14:32, Name: "overlay", Receiver: KName(At: 14:16, Name: "PicturePlacement"))), Name: "same")
+    KDestructuring(At: 15:5, Initializer: KName(At: 15:38, Name: "overlay"), Names: [
+      "left"
+      "top"
+      "width"
+      "height"])
+    KVariable(At: 16:5, Initializer: KBinary(At: 16:85, Left: KBinary(At: 16:60, Left: KBinary(At: 16:51, Left: KBinary(At: 16:39, Left: KBinary(At: 16:35, Left: KBinary(At: 16:28, Left: KBinary(At: 16:24, Left: KName(At: 16:19, Name: "left"), Operator: "*", Right: KInteger(At: 16:26, Value: 7)), Operator: "+", Right: KName(At: 16:30, Name: "top")), Operator: "*", Right: KInteger(At: 16:37, Value: 7)), Operator: "+", Right: KBinary(At: 16:47, Left: KName(At: 16:41, Name: "width"), Operator: "*", Right: KInteger(At: 16:49, Value: 3))), Operator: "+", Right: KName(At: 16:53, Name: "height")), Operator: "+", Right: KBinary(At: 16:81, Left: KMember(At: 16:69, Name: "pixelWidth", Receiver: KName(At: 16:62, Name: "overlay")), Operator: "*", Right: KInteger(At: 16:83, Value: 5))), Operator: "+", Right: KMember(At: 16:94, Name: "pixelHeight", Receiver: KName(At: 16:87, Name: "overlay"))), Mutable: true, Name: "result")
+    KExpressionStatement(At: 17:5, Expression: KIf(At: 17:5, Condition: KMember(At: 17:16, Name: "isEmpty", Receiver: KName(At: 17:9, Name: "overlay")), Then: KAssignment(At: 17:26, Operator: "+=", Target: KName(At: 17:26, Name: "result"), Value: KInteger(At: 17:36, Value: 1000))))
+    KExpressionStatement(At: 18:5, Expression: KIf(At: 18:5, Condition: KBinary(At: 18:17, Left: KName(At: 18:9, Name: "overlay"), Operator: "==", Right: KName(At: 18:20, Name: "same")), Then: KAssignment(At: 18:26, Operator: "+=", Target: KName(At: 18:26, Name: "result"), Value: KInteger(At: 18:36, Value: 2000))))
+    KExpressionStatement(At: 19:5, Expression: KIf(At: 19:5, Condition: KBinary(At: 19:17, Left: KName(At: 19:9, Name: "overlay"), Operator: "!=", Right: KCall(Arguments: [
+      KNamedArgument(At: 19:30, Name: "pixelWidth", Value: KBinary(At: 19:62, Left: KMember(At: 19:50, Name: "pixelWidth", Receiver: KName(At: 19:43, Name: "overlay")), Operator: "+", Right: KInteger(At: 19:64, Value: 1)))], At: 19:29, Callee: KMember(At: 19:24, Name: "copy", Receiver: KName(At: 19:20, Name: "same")))), Then: KAssignment(At: 19:68, Operator: "+=", Target: KName(At: 19:68, Name: "result"), Value: KInteger(At: 19:78, Value: 4000))))
+    KReturn(At: 20:5, Value: KName(At: 20:12, Name: "result"))]), Name: "probeOverlay", Parameters: [
+    KParameter(At: 12:18, Name: "x", Type: KTypeRef(At: 12:21, Name: "Int"))
+    KParameter(At: 12:26, Name: "size", Type: KTypeRef(At: 12:32, Name: "Int"))
+    KParameter(At: 12:37, Name: "insets", Type: KTypeRef(At: 12:45, Name: "Int"))
+    KParameter(At: 12:50, Name: "scale", Type: KTypeRef(At: 12:57, Name: "Double"))], Result: KTypeRef(At: 12:66, Name: "Int"))], Package: "com.hawkynt.mediadroyd.player")

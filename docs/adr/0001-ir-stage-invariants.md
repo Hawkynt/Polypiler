@@ -159,7 +159,7 @@ What the stage rules cannot express here: whether decimal mode really is clear. 
 
 ### How PB-Compiler stages its IR
 
-Read at `Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76` (LGPL-3.0-or-later), files under `PowerBasic.Compiler/Ir/` and `PowerBasic.Compiler/Hir/`.
+Read at `Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e` (LGPL-3.0-or-later), files under `PowerBasic.Compiler/Ir/` and `PowerBasic.Compiler/Hir/`.
 
 - `IrRepresentationStage` has six values: `Mir`, `Ssa`, `OptimizedSsa`, `LowIr`, `MachineSsa`, `MachineIr`. The tag sits on the module. The high-level IR has its own operation model and its own `HirVerifier`; `Mir` and the later forms share one module container.
 - `IrRepresentationTransitions.TryAdvance` moves forward only and only to the adjacent stage, and only if the destination contract holds.

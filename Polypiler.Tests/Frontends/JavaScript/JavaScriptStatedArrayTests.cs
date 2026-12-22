@@ -97,11 +97,14 @@ public sealed class JavaScriptStatedArrayTests {
     Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(2));
   }
 
-  /// <summary>Test design 4: calls passing an Array and a typed array to one stated parameter are refused; an explicit Uint8Array stays a typed array.</summary>
+  /// <summary>
+  /// Test design 4: calls passing an Array and a typed array to one stated parameter make it a parameter of both
+  /// (#2344), of which Array.isArray is refused; an explicit Uint8Array stays a typed array.
+  /// </summary>
   [Test]
   public void CallersOfBothKinds_AreRefused() {
-    var result = JavaScriptFrontend.Import("m.mjs", "/** @param {uint8[]} d */ function f(d) { return d.length; } export function g() { return f([1]) + f(new Uint8Array(1)); }");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Some.EqualTo(JavaScriptFrontend.MixedKinds), string.Join("; ", result.Diagnostics));
+    var result = JavaScriptFrontend.Import("m.mjs", "/** @param {uint8[]} d */ function f(d) { return Array.isArray(d) ? 1 : 0; } export function g() { return f([1]) + f(new Uint8Array(1)); }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("Array.isArray of a value that is an Array or a typed array"), string.Join("; ", result.Diagnostics));
     var typed = Import("/** @param {Uint8Array} d */ export function f(d) { return Array.isArray(d) ? 1 : 0; }");
     Assert.That(IrInterpreter.Call(typed, "f", [new byte[] { 1 }]), Is.EqualTo(0));
     var undecided = JavaScriptFrontend.Import("m.mjs", "/** @param {uint8[]} d */ export function f(d) { const e = d; return Array.isArray(e) ? 1 : 0; }");

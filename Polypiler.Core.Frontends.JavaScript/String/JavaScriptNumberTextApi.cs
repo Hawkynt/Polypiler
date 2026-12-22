@@ -19,7 +19,7 @@ public static class JavaScriptNumberTextApi {
     new("Number(s), +s", "ParseNumberEcma"),
     new("parseFloat(s)", "ParseFloatEcma"),
     new("parseInt(s[, radix]), radix a literal", "ParseIntEcma"),
-    new("n.toString(radix) of a number with a fraction", "", "toString with a radix of a number with a fraction"),
+    new("n.toString(radix) of a number that may have a fraction, radix a literal from 2 to 36", "the module's $radix: Floor, Remainder, StrConcat"),
     new("n.toString(radix) with a computed radix", "", "a radix that is no integer literal from 2 to 36"),
     new("n.toFixed(d) with computed digits", "", "digits that are no integer literal from 0 to 100"),
     new("parseInt(s, radix) with a computed radix", "", "a radix that is no integer literal"),

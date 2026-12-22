@@ -133,15 +133,15 @@ code is therefore rung 1 like the rest of that repository.
 
 | Repository | Pin | Local checkout for browsing |
 | --- | --- | --- |
-| `Hawkynt/PB-Compiler` | `0d73acbea185a2597357d53f7ce9acb44758ba76` | `../PB-Compiler.Hawkynt` |
+| `Hawkynt/PB-Compiler` | `8e2e306416a9cc53b55e049126cdb5bb4563e66e` | `../PB-Compiler.Hawkynt` |
 | `Hawkynt/Hawkynt.github.io` (Cipher, BitPerm, BitBench) | `b3a8a8e92cbca83475986391c3cac56f0b185d29` | `../Hawkynt.github.io` |
-| `Hawkynt/MediaDroid` (MediaDroyd) | `7f8b6b995cbe54a6afb290a900748393bf01e272` | `../MediaDroyd.Hawkynt` |
+| `Hawkynt/MediaDroyd` | `7f8b6b995cbe54a6afb290a900748393bf01e272` | `../MediaDroyd.Hawkynt` |
 | `Hawkynt/CompressionWorkbench` | `21e609396e8fceb80e49185cc34cab7bce7f6483` | `../CompressionWorkbench.Hawkynt` |
 | `Hawkynt/PNGCrushCS` | `9d8117695e12457bf0c1158d1fc6ebccc53acc45` | `../PNGCrushCS.Hawkynt` (`git show <pin>:<path>`) |
 | `Hawkynt/Randomizer` | `656a1560350f1551de65c1e4bab179e3b048e282` | — |
 | `Hawkynt/C--FrameworkExtensions` | `be3e13cbbe28dd54cc973c64b84cd71e1147f95f` | — |
 
-A fixture is written `Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:path/to/file`, and
+A fixture is written `Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e:path/to/file`, and
 the path must exist at that pin. Fixtures an issue creates itself are written
 `tests/fixtures/<area>/<file>` and marked "created by this issue".
 

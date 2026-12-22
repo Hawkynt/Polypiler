@@ -362,7 +362,7 @@ toolchains:
     licence: MIT
     source: https://nodejs.org/dist/
   pb-compiler:
-    version: "0d73acbea185a2597357d53f7ce9acb44758ba76"
+    version: "8e2e306416a9cc53b55e049126cdb5bb4563e66e"
     probe: [pbc, --version]
     versionPattern: '(?<version>[0-9a-f]{40})'
     platforms: [linux, windows, macos]
