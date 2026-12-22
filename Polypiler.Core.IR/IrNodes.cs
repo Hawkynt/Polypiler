@@ -83,6 +83,17 @@ public sealed record IrModuleConst(string Name, IrType Type, IReadOnlyList<long>
   /// <summary>The value or the elements of a constant of strings, otherwise empty.</summary>
   public IReadOnlyList<string> Strings { get; init; } = [];
 
+  /// <summary>Whether code outside the module may read the constant, as the source declares it public (#2601); a target keeps any other to the module.</summary>
+  public bool IsPublic { get; init; }
+
+  /// <summary>
+  /// Whether the source declares a value that is not a constant of the language, which a caller reads
+  /// where it runs rather than copies where it is compiled (#2601, a Kotlin <c>val</c> that is no
+  /// <c>const val</c>): a target with such constants writes it as a variable that nothing writes, as
+  /// C#'s <c>static readonly</c>. A table is always one.
+  /// </summary>
+  public bool IsValue { get; init; }
+
 }
 
 /// <summary>
@@ -1467,11 +1478,20 @@ public sealed record IrFunction(
   public string? SpecialisedFrom { get; init; }
 
   /// <summary>
-  /// How many of the last parameters, each of an optional type, a caller in another language may leave
-  /// out, as C#'s optional parameters allow (#2599); a parameter left out holds none. Every call inside
-  /// the module passes them all, so the count changes nothing the IR computes. Zero for none.
+  /// The values of the last parameters that a caller in another language may leave out, in the order
+  /// of those parameters (#2599, #2601): each a constant of the parameter's type - a number, a truth
+  /// value, a string, or none or null - which a parameter left out holds. Every call inside the module
+  /// passes them all, so they change nothing the IR computes. A target with optional parameters (C# 4)
+  /// writes them as such, any other as overloads that pass the values. Empty for none.
   /// </summary>
-  public int OptionalParameters { get; init; }
+  public IReadOnlyList<IrExpr> Defaults { get; init; } = [];
+
+  /// <summary>
+  /// The function of the module whose name a target with overloads gives this one (#2601): an overload
+  /// that takes fewer parameters, which the source gave defaults that are no constants, and computes
+  /// them where it is called. <see langword="null"/> for a function of its own name.
+  /// </summary>
+  public string? OverloadOf { get; init; }
 
   /// <summary>Whether the function is async: its result is an <see cref="IrTypeKind.Async"/>, which its body may <see cref="IrAwait"/> in (#1330).</summary>
   public bool IsAsync => this.ReturnType.IsAsync;

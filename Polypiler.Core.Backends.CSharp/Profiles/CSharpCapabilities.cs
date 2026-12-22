@@ -106,8 +106,11 @@ public enum CSharpFeature {
   /// <summary>A using declaration <c>using var r = e;</c> (C# 8; CS8370 at C# 7.3); below, a using statement around the rest of the block.</summary>
   UsingDeclaration,
 
-  /// <summary>An optional parameter, <c>int? x = null</c>, which a call may leave out (C# 4; CS0241 at C# 3); below, every call passes it.</summary>
+  /// <summary>An optional parameter, <c>int x = 0</c>, which a call may leave out (C# 4; CS0241 at C# 3); below, an overload without it passes its value (#2601).</summary>
   OptionalParameter,
+
+  /// <summary>A type declared inside an interface, <c>interface I { class C : I { } }</c> (C# 8; CS8652 before); below, the type stands beside the interface (#2601).</summary>
+  NestedTypeInInterface,
 
   /// <summary>An anonymous method, <c>delegate (int x) { … }</c> (C# 2).</summary>
   AnonymousMethod,
@@ -453,6 +456,7 @@ public sealed class CSharpCapabilities {
     CSharpCapability.OfLanguage("throw expression", CSharpFeature.ThrowExpression, new Version(7, 0), CSharpEmitter.ThrowHelper),
     CSharpCapability.OfLanguage("using declaration", CSharpFeature.UsingDeclaration, new Version(8, 0)),
     CSharpCapability.OfLanguage("optional parameter", CSharpFeature.OptionalParameter, new Version(4, 0)),
+    CSharpCapability.OfLanguage("nested type in an interface", CSharpFeature.NestedTypeInInterface, new Version(8, 0)),
 
     // The equality members of a struct written out where the language has no record struct.
     CSharpCapability.OfApi("IEquatable<T>", CSharpProfile.Net20),

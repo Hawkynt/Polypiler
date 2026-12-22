@@ -54,6 +54,7 @@ public sealed class CSharpCapabilitiesTests {
     ("throw expression", "C# 7"),
     ("using declaration", "C# 8"),
     ("optional parameter", "C# 4"),
+    ("nested type in an interface", "C# 8"),
     ("IEquatable<T>", "net2.0"),
     ("EqualityComparer<T>.Default", "net2.0"),
     ("HashCode.Combine", "netstandard2.1"),

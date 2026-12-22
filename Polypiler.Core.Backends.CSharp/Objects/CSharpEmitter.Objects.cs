@@ -70,7 +70,7 @@ public static partial class CSharpEmitter {
       if (this._classMembers.TryGetValue(type, out var names))
         return names;
 
-      var owner = this._typeNames[type.Name].TrimStart('@');
+      var owner = this.DeclaredName(type).TrimStart('@');
       var fields = type.Fields.Select(field => ((object)field, type.PropertyOf(field) is { } property ? (this.AutoProperties ? property.Name : "_" + property.Name) : field.Name)).ToList();
       var others = new List<(object Member, string Name)>();
       others.AddRange(type.Properties.Where(property => property.BackingField is null || !this.AutoProperties).Select(property => ((object)property, property.Name)));
@@ -192,7 +192,7 @@ public static partial class CSharpEmitter {
         members.Add(this.InstanceField(type, instance, functions));
 
       foreach (var global in type.StaticFields)
-        members.Add(this.Global(global) with { Modifiers = ["public", "static"], Name = names[global] });
+        members.Add(this.Global(global) with { Modifiers = [this.StaticFieldVisibility(type, global), .. Storage(global)], Name = names[global] });
 
       // A static field the initializer of the module assigns has its value once the module's class is initialized,
       // which a use of this class alone does not cause: its static constructor causes it (#2579).
@@ -212,8 +212,11 @@ public static partial class CSharpEmitter {
       }
 
       if (positional is null)
-        foreach (var constructor in type.Constructors)
-          members.Add(this.Constructor(type, constructor, functions[constructor.Function]));
+        foreach (var constructor in type.Constructors) {
+          var written = this.Constructor(type, constructor, functions[constructor.Function]);
+          members.Add(written);
+          members.AddRange(this.DefaultConstructors(functions[constructor.Function], written));
+        }
 
       // A class below that skips its base classes' constructors reaches this one through a constructor that runs no code (#1388).
       if (this._module.Types.OfType<IrClassType>().Any(other => other != type && other.DerivesFrom(type) && other.Constructors.Any(constructor => constructor.SkipsBase)))
@@ -229,7 +232,9 @@ public static partial class CSharpEmitter {
         if (method.Dispatch == IrDispatch.Abstract)
           (body, expression) = (null, null);
 
-        members.Add(new CsMethod(Unsafe(this.MethodModifiers(method, !type.IsAbstract && !this.Derived(type)), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression));
+        var written = new CsMethod(Unsafe(this.MethodModifiers(method, !type.IsAbstract && !this.Derived(type)), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression);
+        members.Add(written);
+        members.AddRange(this.DefaultOverloads(function, written, !method.IsStatic).Where(overload => !SameSignature(members, overload)));
       }
 
       IReadOnlyList<string> declared = [TypeVisibility(type.Visibility), .. type.IsAbstract ? ["abstract"] : this.Derived(type) ? (string[])[] : ["sealed"]];

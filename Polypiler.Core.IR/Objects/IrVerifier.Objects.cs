@@ -80,8 +80,7 @@ public static partial class IrVerifier {
   /// Checks the values of the classes (<see cref="IrClassType.Equality"/>, <see cref="IrClassType.Text"/>):
   /// the equality is a function of the module and no member, <c>(T, T) → bool</c>, of no record; its fields
   /// are the class's own, and there are none without it; the text is a function of the module and no member,
-  /// <c>T → str</c>. And the optional parameters of every function (<see cref="IrFunction.OptionalParameters"/>):
-  /// no more than it has after the receiver, each of an optional type.
+  /// <c>T → str</c>. And what the module shows a caller in another language (<see cref="Surface"/>).
   /// </summary>
   private static void Values(IrModule module, TypeTable types, Dictionary<string, IrFunction> functions, Dictionary<string, Member> members, List<Diagnostic> diagnostics) {
     foreach (var type in types.Classes.Where(type => type.HasValue)) {
@@ -104,11 +103,7 @@ public static partial class IrVerifier {
         Require(Takes(text, 1) && functions[text].ReturnType.Representation == IrType.String, $"the text '{text}' is no function of the module that writes an object of the class");
     }
 
-    foreach (var function in module.Functions.Where(function => function.OptionalParameters != 0)) {
-      var after = members.TryGetValue(function.Name, out var member) && !member.IsStatic ? function.Parameters.Count - 1 : function.Parameters.Count;
-      if (function.OptionalParameters < 0 || function.OptionalParameters > after || function.Parameters.TakeLast(function.OptionalParameters).Any(parameter => !parameter.Type.IsOptional))
-        diagnostics.Add(Error(function.Name, $"{function.OptionalParameters} optional parameters, which are not that many of its last ones of an optional type"));
-    }
+    Surface(module, functions, members, diagnostics);
   }
 
   /// <summary>

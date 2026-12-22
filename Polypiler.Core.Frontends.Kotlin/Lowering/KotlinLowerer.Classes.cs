@@ -214,6 +214,8 @@ internal sealed partial class KotlinLowerer {
 
             this.CheckObject(companion);
             owner.Statics.AddRange(companion.Members.Where(member => member is not (KClass or KObject)));
+            if (companion.Modifiers.Contains("private"))
+              this._privateStatics.UnionWith(companion.Members.OfType<KProperty>());
             this.DeclareTypes([.. companion.Members.Where(member => member is KClass or KObject)], owner);
           });
           break;
@@ -224,6 +226,7 @@ internal sealed partial class KotlinLowerer {
             container.IsPrivate = named.Modifiers.Contains("private");
             if (!(ReferenceEquals(owner, this._file) && named.Name == this._moduleName)) {
               container.Type = new IrClassType(this.TypeName(container)) { IsSealed = true, Visibility = this.VisibilityOf(container) };
+              this.NestIn(container.Type, owner, named.Name!);
               this.Register(container);
             }
 
@@ -243,16 +246,21 @@ internal sealed partial class KotlinLowerer {
             container.IsOpen = container.IsAbstract || type.Modifiers.Contains("open");
             if (type.Modifiers.Contains("enum")) {
               container.Enum = new IrEnumType(this.TypeName(container), IrType.I32, [.. type.Entries.Select((entry, ordinal) => new IrEnumMember(entry.Name, ordinal))]) { IsPublic = !container.IsPrivate };
+              this.NestIn(container.Enum, owner, type.Name);
               this._types.Add(container.Enum);
               this._byEnum[container.Enum] = container;
             } else if (type.IsInterface) {
               container.Interface = new IrInterfaceType(this.TypeName(container)) { Visibility = this.VisibilityOf(container) };
+              this.NestIn(container.Interface, owner, type.Name);
               this._types.Add(container.Interface);
               this._byInterface[container.Interface] = container;
             } else {
               container.Type = new IrClassType(this.TypeName(container)) {
                 IsSealed = !container.IsOpen, IsAbstract = container.IsAbstract, Visibility = this.VisibilityOf(container)
               };
+              if (!this._objectTypes.Contains(type))
+                this.NestIn(container.Type, owner, type.Name);
+
               this.Register(container);
             }
 
@@ -266,6 +274,25 @@ internal sealed partial class KotlinLowerer {
       }
     }
   }
+
+  /// <summary>
+  /// Places a declaration where Kotlin declares it (#2601): inside the class, the object or the
+  /// interface around it, or inside the class of the module where that is the object the module is
+  /// named after; one of the file or of an enum class stands on its own.
+  /// </summary>
+  private void NestIn(IrTypeDeclaration declaration, Container owner, string name) {
+    if (ReferenceEquals(owner, this._file) || owner.Enum is not null)
+      return;
+
+    var module = ReferenceEquals(owner.Outer, this._file) && owner.Class is null && owner.Type is null && owner.Interface is null;
+    if (((IrTypeDeclaration?)owner.Type ?? owner.Interface) is { } outer)
+      declaration.Nest(new IrNesting(name, outer));
+    else if (module)
+      declaration.Nest(new IrNesting(name, null));
+  }
+
+  /// <summary>The properties of private companion objects, which are private to the class in a target that has its statics in it (#2601).</summary>
+  private readonly HashSet<KProperty> _privateStatics = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Who may name a class: a private one of the file is the file's, which is the module's in a target without files of their own.</summary>
   private IrVisibility VisibilityOf(Container container)
@@ -753,7 +780,7 @@ internal sealed partial class KotlinLowerer {
   /// property of the primary constructor, and <c>copy(…)</c>, a new instance whose every parameter
   /// defaults to the receiver's property. Where no property is nullable, a parameter of <c>copy</c> is
   /// the nullable type and <c>null</c> keeps the property, so a caller in another language may leave it
-  /// out (#2599, <see cref="IrFunction.OptionalParameters"/>); Kotlin's calls pass <c>null</c> for an
+  /// out (#2599, <see cref="IrFunction.Defaults"/>); Kotlin's calls pass <c>null</c> for an
   /// argument they leave out. A nullable property may be copied as <c>null</c>, so there every
   /// parameter is the property's type and Kotlin's calls pass the receiver's property.
   /// </summary>
@@ -771,15 +798,8 @@ internal sealed partial class KotlinLowerer {
       ? new KBinary(new KName(parameter.Name) { At = type.At }, "?:", Own(parameter)) { At = type.At }
       : new KName(parameter.Name) { At = type.At };
     var made = new KCall(new KName(type.Name) { At = type.At }, [.. parameters.Select(Argument)], null) { At = type.At };
-    var copy = new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
-    if (keeps)
-      this._omittable.Add(copy);
-
-    yield return copy;
+    yield return new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
   }
-
-  /// <summary>The functions whose parameters a caller in another language may leave out, every one of them: the <c>copy</c> of a data class without nullable properties.</summary>
-  private readonly HashSet<KFunction> _omittable = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The data class a type names, or null for any other type.</summary>
   private Container? DataClassOf(IrType type)

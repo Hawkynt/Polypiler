@@ -20,7 +20,8 @@ public static partial class CSharpEmitter {
     /// </summary>
     private CsField Global(IrGlobal global) {
       var name = this._members[global.Name];
-      IReadOnlyList<string> modifiers = global.Type.IsArray ? ["private", "static", "readonly"] : ["private", "static"];
+      // A global nothing writes after its initializer is read-only, or a constant (#2601).
+      IReadOnlyList<string> modifiers = ["private", .. Storage(global)];
       var initializer = global.Initializer ?? (global.Type.IsFunction || global.Type.IsObject ? new IrNull(global.Type) : new IrConst(global.Type, 0));
       var value = this.Stored(initializer);
       // As in an expression-bodied method, whatever wraps around stands in an unchecked context of its own.

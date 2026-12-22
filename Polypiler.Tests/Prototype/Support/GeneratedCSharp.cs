@@ -157,10 +157,19 @@ internal sealed class GeneratedCSharp {
       ?? throw new MissingMethodException(this._class.Name, name);
 
   /// <summary>
+  /// The method of the class that takes so many parameters, public or private: a function with
+  /// defaults has overloads of the name that take fewer.
+  /// </summary>
+  public MethodInfo Method(string name, int parameters)
+    => this._class.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+      .SingleOrDefault(method => method.Name == name && method.GetParameters().Length == parameters)
+      ?? throw new MissingMethodException(this._class.Name, name);
+
+  /// <summary>
   /// What the compiled method does for a call, in the notation of <see cref="PrototypeFixture.Outcome"/>.
   /// A <c>char</c> of the call is handed over as itself: the generated method declares <c>char</c>
   /// where the source does (ADR 0011).
   /// </summary>
-  public string Outcome(PrototypeCall call) => PrototypeFixture.InvokedOutcome(this.Method(call.Method), call);
+  public string Outcome(PrototypeCall call) => PrototypeFixture.InvokedOutcome(this.Method(call.Method, call.Arguments.Length), call);
 
 }

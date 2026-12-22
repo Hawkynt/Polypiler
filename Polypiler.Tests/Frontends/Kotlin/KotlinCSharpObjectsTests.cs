@@ -36,14 +36,14 @@ public sealed class KotlinCSharpObjectsTests {
   public void ADataObjectOfASealedInterface_HasAPrivateConstructorAndAReadOnlyInstance() {
     var text = CSharp(Sealed);
     var compiled = GeneratedCSharp.Compile(text, false);
-    var type = compiled.Type("P_N");
+    var type = compiled.Type("P+N");
     var (instance, constructors) = Shape(type);
     Assert.Multiple(() => {
       Assert.That(type.IsSealed, Is.True);
       Assert.That(constructors.Select(constructor => constructor.IsPrivate), Is.EqualTo(new[] { true }));
       Assert.That(instance, Is.Not.Null);
       Assert.That(instance!.IsPublic && instance.IsInitOnly && instance.FieldType == type, Is.True);
-      Assert.That(text, Does.Contain("public static readonly P_N Instance = new P_N();"));
+      Assert.That(text, Does.Contain("public static readonly P.N Instance = new P.N();"));
       Assert.That(text, Does.Not.Contain("P_N_INSTANCE"));
       // The instance a caller reads is the one the branches match.
       Assert.That(compiled.Method("named").Invoke(null, [instance.GetValue(null)]), Is.EqualTo(1));
@@ -53,7 +53,7 @@ public sealed class KotlinCSharpObjectsTests {
 
   // An object extending an abstract class, one nested in a class, a private one: the instance as visible as the object.
   [TestCase("abstract class S(val sides: Int) {\n  abstract fun area(): Int\n}\nobject U : S(4) {\n  override fun area(): Int = 2 * sides\n}\nfun f(): Int = U.area()", "U", true, 8)]
-  [TestCase("interface K {\n  fun v(): Int\n}\nclass Outer {\n  object Inner : K {\n    override fun v(): Int = 7\n  }\n}\nfun f(): Int = Outer.Inner.v()", "Outer_Inner", true, 7)]
+  [TestCase("interface K {\n  fun v(): Int\n}\nclass Outer {\n  object Inner : K {\n    override fun v(): Int = 7\n  }\n}\nfun f(): Int = Outer.Inner.v()", "Outer+Inner", true, 7)]
   [TestCase("interface K {\n  fun v(): Int\n}\nprivate object Hidden : K {\n  override fun v(): Int = 5\n}\nfun f(): Int = Hidden.v()", "Hidden", false, 5)]
   public void EveryObjectWithSupertypes_IsOneInstanceAsVisibleAsTheObject(string source, string name, bool visible, int expected) {
     var compiled = GeneratedCSharp.Compile(CSharp(source), false);
@@ -94,7 +94,7 @@ public sealed class KotlinCSharpObjectsTests {
   // C# code that calls new on the class of an object does not compile.
   [Test]
   public void NewOfTheClassOfAnObject_DoesNotCompile() {
-    var text = CSharp(Sealed) + "\npublic static class Caller {\n  public static P Make() => new P_N();\n}\n";
+    var text = CSharp(Sealed) + "\npublic static class Caller {\n  public static P Make() => new P.N();\n}\n";
     Assert.That(() => GeneratedCSharp.Compile(text, false), Throws.InvalidOperationException.With.Message.Contains("CS0122"));
   }
 

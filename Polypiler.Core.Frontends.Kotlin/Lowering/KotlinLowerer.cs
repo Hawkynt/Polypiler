@@ -141,6 +141,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
         this.LowerStatics(container);
     }
 
+    this.PlanDefaults();
     this.DefineMembers(this._file);
     var signatures = this.AllContainers(this._file).SelectMany(container => container.Functions.Values.Concat(container.Methods.Values).SelectMany(overloads => overloads)
       .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies)
@@ -149,6 +150,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       .ToList();
     foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
+
+    foreach (var overload in this._overloads)
+      this.Guard(overload.Of.Declaration, () => this._lowered.Add(this.LowerOverload(overload)));
 
     this.DefineValues();
     var initializer = this.ModuleInitializer();
@@ -217,13 +221,22 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
       : this._reserved.GetValueOrDefault(property) ?? this.TakeName(property.Name);
     var initialized = this.NeedsInitializer(value);
+    var isConst = property.Modifiers.Contains("const");
     if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value) is { } constant) {
+      // A const val is a constant of the language, any other val a value its callers read where they run (#2601).
+      constant = constant with { IsPublic = !isPrivate && !container.IsPrivate, IsValue = !isConst };
       this._constants.Add(constant);
       container.Properties[property.Name] = new Property(type, constant, null, false) { IsPrivate = isPrivate };
       return;
     }
 
-    var global = initialized ? this.InitializedGlobal(irName, type, value, property) : new IrGlobal(irName, type, value);
+    // A static field of a class or an object: as visible as the property, private in a private companion object; a val that
+    // nothing assigns later read-only, a const val of a number, a truth value or a string a constant (#2601).
+    var mutability = property.Mutable || initialized ? IrGlobalMutability.Mutable
+      : isConst && value is IrConst { Type.IsNumeric: true } or IrConst { Type.Kind: IrTypeKind.Bool } or IrStrConst ? IrGlobalMutability.Constant
+      : IrGlobalMutability.ReadOnly;
+    var visibility = isPrivate || this._privateStatics.Contains(property) ? IrVisibility.Private : IrVisibility.Public;
+    var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility };
     this._globals.Add(global);
     container.StaticFields.Add(global);
     container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
@@ -313,7 +326,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
     var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
     return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body)) {
-      OptionalParameters = this._omittable.Contains(signature.Declaration) ? signature.Declaration.Parameters.Count : 0
+      Defaults = isPublic ? this._constantDefaults.GetValueOrDefault(signature) ?? [] : []
     };
   }
 

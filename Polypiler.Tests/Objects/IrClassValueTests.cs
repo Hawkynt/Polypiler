@@ -11,8 +11,8 @@ namespace Polypiler.Tests.Objects;
 /// <summary>
 /// The value of a class in its source language (#2599): <see cref="IrClassType.Equality"/>, the function
 /// that says whether two objects are equal, with the fields it compares, and <see cref="IrClassType.Text"/>,
-/// the function that writes an object as text; and <see cref="IrFunction.OptionalParameters"/>, the last
-/// parameters a caller of another language may leave out. What the verifier refuses, and that the module
+/// the function that writes an object as text; and <see cref="IrFunction.Defaults"/>, the values of the last
+/// parameters a caller of another language may leave out (#2601). What the verifier refuses, and that the module
 /// format and the sweep of unused functions keep them.
 /// </summary>
 [TestFixture]
@@ -45,7 +45,7 @@ public sealed class IrClassValueTests {
         new IrFunction("eq", false, equalityResult ?? IrType.Bool, [a, b], [], new IrBlock([new IrReturn(equalityResult is null
           ? new IrBinary(IrBinaryOp.Equal, new IrFieldLoad(new IrLocalRef(a), this.X), new IrFieldLoad(new IrLocalRef(b), this.X)) : new IrConst(equalityResult, 0))])),
         new IrFunction("text", false, IrType.String, [shown], [], new IrBlock([new IrReturn(new IrStrConst("V"))])),
-        new IrFunction("with", true, IrType.I32, [new IrLocal("first", IrType.I32), kept], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 1))])) { OptionalParameters = 1 }
+        new IrFunction("with", true, IrType.I32, [new IrLocal("first", IrType.I32), kept], [], new IrBlock([new IrReturn(new IrConst(IrType.I32, 1))])) { Defaults = [new IrNone(kept.Type)] }
       ]);
     }
 
@@ -71,7 +71,7 @@ public sealed class IrClassValueTests {
       Assert.That(IrGraph.Difference(module, read), Is.Null);
       Assert.That((type.Equality, type.Text), Is.EqualTo(("eq", "text")));
       Assert.That(type.EqualityFields, Is.EqualTo(new[] { type.Fields[0] }));
-      Assert.That(read.Functions.Single(function => function.Name == "with").OptionalParameters, Is.EqualTo(1));
+      Assert.That(read.Functions.Single(function => function.Name == "with").Defaults, Is.EqualTo(new[] { new IrNone(IrType.Optional(IrType.I32)) }));
     });
   }
 
@@ -112,15 +112,11 @@ public sealed class IrClassValueTests {
     yield return Case("AFieldOfAnotherClass", built => built.Module(fields: [built.Other]), "a field 'other' that is not the class's");
     yield return Case("FieldsWithoutAnEquality", built => built.Module(equality: null), "a field 'x' that is not the class's");
     yield return Case("AMemberAsTheEquality", built => built.Module(equality: "V.ctor"), "the equality 'V.ctor'");
-    yield return Case("AnOptionalParameterOfAPlainType", _ => new Built(optional: IrType.I32).Module(), "optional parameters");
-    yield return Case("MoreOptionalParametersThanParameters", built => {
-      built.Functions[^1] = built.Functions[^1] with { OptionalParameters = 3 };
+    yield return Case("ANoneDefaultOfAPlainType", _ => new Built(optional: IrType.I32).Module(), "defaults");
+    yield return Case("MoreDefaultsThanParameters", built => {
+      built.Functions[^1] = built.Functions[^1] with { Defaults = [new IrConst(IrType.I32, 1), new IrConst(IrType.I32, 1), new IrConst(IrType.I32, 1)] };
       return built.Module();
-    }, "optional parameters");
-    yield return Case("ANegativeCountOfOptionalParameters", built => {
-      built.Functions[^1] = built.Functions[^1] with { OptionalParameters = -1 };
-      return built.Module();
-    }, "optional parameters");
+    }, "defaults");
   }
 
   [TestCaseSource(nameof(Broken))]

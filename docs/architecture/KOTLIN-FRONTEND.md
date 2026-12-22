@@ -183,6 +183,27 @@ A `catch` selects the IR classes of the Kotlin class and of every class derived 
 `IllegalStateException` also catches a concurrent modification, and a `catch` of
 `ArithmeticException` an array of a negative length.
 
+### The API in C#
+
+A file's API in C# reads like its Kotlin API (#2601), so that a caller ports with the names, defaults
+and visibility it knows. Kotlin's own calls still pass every argument, so none of it changes what the
+module computes; `KotlinCSharpApiTests` compiles each case and calls it from C#.
+
+| Kotlin | IR | C# |
+| --- | --- | --- |
+| `fun f(a: Int, b: Int = 2)`, the last defaults constants | `IrFunction.Defaults`, from the last parameter back while each lowers to a constant (a number, `Long.MIN_VALUE`, a string, `true`, `null` …) | `int b = 2` from C# 4; before, an overload `f(int a) { return f(a, 2); }` per default, a constructor `: this(x, 4)` |
+| `fun g(a: Int, b: Int = a + 1)`, a default before them computed | an overload of the function's own name without the parameter and those after it (`IrFunction.OverloadOf`), which computes their defaults in order, with the parameters before them and `this`, and calls the function | `g(int a)`, which computes `b` at every call |
+| `const val K = 3` of the file or an object | a constant of the module, or a static field that is a constant (`IrGlobal.Mutability`) | `public const int K = 3;` |
+| `val V = 4` of a constant | a constant that is a value (`IrModuleConst.IsValue`), or a read-only static field | `public static readonly int V = 4;` |
+| `private` member of a class, an object or a private companion | a private method, function, constant or static field | `private`, `internal` only where code outside its class reaches it, as a helper of the static class that a class beside it calls |
+| `object Cdef { data class Params(…) }`, `class S { sealed interface Probe { data class Frame(…) : Probe } }` | `IrTypeDeclaration.Nesting`: inside the class of the module for the object the module is named after, else inside the class or interface | `Cdef.Params`, `S.Probe.Frame` (a type in an interface from C# 8, before it beside the interface) |
+
+The defaults apply to the public functions, methods, extensions and constructors outside private
+classes; a method of an interface and a constructor get the constant ones only, a vararg ends them, and
+an overload a caller could not tell from another function of the name is left out. Pairs and triples
+stay classes of the module (`Pair_i32_i32`), as the IR has no generic data class; a top-level `val`
+or `var` of the file that is no constant stays private to the module's class.
+
 ## Refusals
 
 | Code | Family |

@@ -101,6 +101,8 @@ internal static class IrGraph {
         ],
         _ => [("Fields", declaration.IsDefined ? declaration.Fields : null, other.IsDefined ? other.Fields : null)]
       };
+      // Where the declaration stands in the source (#2601).
+      parts = parts.Append(("Nesting", declaration.Nesting, other.Nesting));
       return parts.Select(part => this.Compare(part.Left, part.Right, $"{path}.{part.Name}")).FirstOrDefault(difference => difference is not null);
     }
 
