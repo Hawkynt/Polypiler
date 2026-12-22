@@ -282,8 +282,16 @@ public static partial class CSharpEmitter {
           || AllStatements(function.Body).Any(statement => statement is IrGlobalAssign assignment && assignment.Global == global))
         || this._module.Globals.Where(other => other.Initializer is not null && !this.Within(this.OwnerOf(other), type))
           .Any(other => IrTree.Nodes(other.Initializer!).Any(node => node is IrGlobalRef reference && reference.Global == global));
-      return reached ? "internal" : "private";
+      return reached || this.Unread(global) ? "internal" : "private";
     }
+
+    /// <summary>
+    /// Whether nothing reads a mutable global, as when the statements that read it are never run: C#
+    /// warns of a private field that is assigned and never read (CS0414), not of an internal one.
+    /// </summary>
+    private bool Unread(IrGlobal global) => global.Mutability == IrGlobalMutability.Mutable
+      && !this._module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => node is IrGlobalRef reference && reference.Global == global))
+      && !this._module.Globals.Any(other => other.Initializer is not null && IrTree.Nodes(other.Initializer).Any(node => node is IrGlobalRef reference && reference.Global == global));
 
     #endregion
 

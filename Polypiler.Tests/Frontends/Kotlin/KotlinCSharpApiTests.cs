@@ -164,6 +164,21 @@ public sealed class KotlinCSharpApiTests {
     });
   }
 
+  // A private variable that nothing reads is internal, as C# warns of a private field only assigned (CS0414);
+  // one that is read stays private. Compile fails on any warning, so compiling is half of the check.
+  [Test]
+  public void APrivateVariableNothingReads_IsInternal() {
+    const string source = "private var last = 0\nprivate var kept = 0\nobject Counter {\n  private var hits = 0\n  fun hit() { hits = 1 }\n}\nfun note(x: Int): Int { last = x; kept = x; return kept }\n";
+    var compiled = GeneratedCSharp.Compile(CSharp(source), false);
+    const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
+    Assert.Multiple(() => {
+      Assert.That(compiled.Type("Counter").GetField("hits", hidden)!.IsAssembly, Is.True);
+      Assert.That(compiled.Method("note").DeclaringType!.GetField("last", hidden)!.IsAssembly, Is.True);
+      Assert.That(compiled.Method("note").DeclaringType!.GetField("kept", hidden)!.IsPrivate, Is.True);
+      Assert.That(compiled.Method("note").Invoke(null, [4]), Is.EqualTo(4));
+    });
+  }
+
   // A type nested in the module's object, in a class and in an interface stays nested, under its Kotlin name.
   [Test]
   public void NestedTypes_StayNested() {
