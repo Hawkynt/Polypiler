@@ -888,16 +888,13 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   private static void RunPerl(string moduleSource, string packageName, string driverBody) {
-    if (!File.Exists("/usr/bin/perl"))
-      return;
-
     var dir = Path.Combine(Path.GetTempPath(), "polypiler-perl-ecma-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dir);
     try {
       File.WriteAllText(Path.Combine(dir, packageName + ".pm"), moduleSource);
       var script = Path.Combine(dir, "run.pl");
       File.WriteAllText(script, $"use strict;\nuse warnings;\nuse lib '.';\nuse {packageName};\n{driverBody}\nprint \"ok\\n\";\n");
-      var psi = new ProcessStartInfo("/usr/bin/perl") {
+      var psi = new ProcessStartInfo(PerlTool.Executable) {
         WorkingDirectory = dir,
         RedirectStandardOutput = true,
         RedirectStandardError = true,
