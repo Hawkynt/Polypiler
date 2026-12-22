@@ -80,7 +80,8 @@ function and in its initializer.
 | `let x;` read by a function before that function can have assigned it | — | `PLY1106`, as for a local |
 | `export let`, `export var`, `export { x }`, `export default x` | — | `PLY1102` ("the exported variable x") |
 | a statement other than a declaration at the top level of a module whose functions use its variables - a call, an assignment, an `if`, a loop, a `const` of an object | the initializer of the module, a function `initialize` (`initialize1`, … where the name is taken) whose locals those `const`s are | supported (#1365); a module without such variables ignores its top level, as before. An immediately invoked function that is no wrapper of the file, a TypeScript-style enum among them, stays `PLY1102` |
-| initializer that reads a later variable (temporal dead zone) or calls a function that reads or writes one | — | `PLY1102` |
+| `const T = buildTTables()`: an initializer that calls a function of the file reading or writing variables of the module declared before it, directly or through the functions it calls by name (#2652) | a global the module's initializer assigns in source order, as above | supported; an array of fixed length computed so stays `PLY1102`, as an array global is never replaced |
+| initializer that reads a later variable (temporal dead zone) or calls a function that reads or writes one, or the variable itself | — | `PLY1102` |
 | a variable holding an object literal; a string variable declared without an initializer | — | `PLY1102` |
 
 A function an initializer calls is imported with the module.
