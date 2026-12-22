@@ -161,6 +161,23 @@ internal sealed partial class TypeInference {
         && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } nested } holder)
       return this.Widen(model, source, holder.IsGrowable ? JsType.ListOf(nested.Grown) : JsType.ArrayOf(nested.Grown, true));
 
+    // An Array no element has reached yet is the array of the place it is stored into: the elements stored through
+    // the place - this.rk[i] = … after this.rk = roundKeys - are its own (#2632).
+    if (source is Identifier unfilled && model.Bindings.GetValueOrDefault(unfilled) is Variable { IsParameter: false, Type: { Kind: JsKind.Array, IsPlain: true, IsView: false } stored } empty
+        && (stored.Element!.Kind == JsKind.Unknown || empty.IsFilledThrough)
+        && place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: not JsKind.Unknown and not JsKind.Conflict }) {
+      empty.IsFilledThrough = true;
+      return this.Reach(empty, place, source);
+    }
+
+    // So is the one a function of the file returns, newCvStack() of a helper that makes the empty stack.
+    if (source is CallExpression making && this.Names.Callee(making.Callee) is { } maker && this.ModelOf(maker) is { Result: { Kind: JsKind.Array, IsPlain: true, IsView: false } made } makes
+        && (made.Element!.Kind == JsKind.Unknown || makes.IsFilledThrough)
+        && place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: not JsKind.Unknown and not JsKind.Conflict }) {
+      makes.IsFilledThrough = true;
+      return this.Widened(makes, place);
+    }
+
     if (!place.IsGrowable)
       return false;
 

@@ -81,6 +81,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public bool HoldsWider { get; set; }
 
+  /// <summary>
+  /// Whether an Array no element had reached was stored into a place, through which its elements are stored (#2632): it is
+  /// the array of the place, whatever the place grows to.
+  /// </summary>
+  public bool IsFilledThrough { get; set; }
+
   /// <summary>The type of every value that reaches the variable.</summary>
   public JsType Type { get; set; } = JsType.Unknown;
 
@@ -359,6 +365,12 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The type of every value the function returns; undefined when it returns none.</summary>
   public JsType Result { get; set; } = JsType.Unknown;
+
+  /// <summary>
+  /// Whether the function returns an Array no element had reached, which a caller stored into a place its elements are stored
+  /// through (#2632): it returns the array of the place, whatever the place grows to.
+  /// </summary>
+  public bool IsFilledThrough { get; set; }
 
   /// <summary>The <c>return</c> that decided the type of the result.</summary>
   public Node? ResultEvidence { get; set; }
