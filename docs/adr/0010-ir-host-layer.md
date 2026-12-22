@@ -92,6 +92,20 @@ the host reach each language's own exceptions?
        ordinal order.
      - `HostSize(path)`: the length of a file in bytes, an `f64`, exact up to 2^53. A directory is
        `IsADirectory`.
+   - The status of a path (#2720), for Java's `java.io.File`:
+     - `HostIsDirectory(path)`: a `bool`, whether a directory is there; false for a file and for nothing.
+     - `HostModified(path)`: the time of the last write of a file or a directory, an `i64` count of
+       nanoseconds since 1970-01-01T00:00Z as `HostWallClock` counts; nothing there is `NotFound`.
+     - `HostRename(from, to)`: moves a file or a directory as POSIX's `rename` does: a file replaces a
+       file, a directory replaces an empty directory; a directory onto a file is `NotADirectory`, onto a
+       directory with entries `DirectoryNotEmpty`, a file onto a directory `IsADirectory`.
+     - `HostWorkingDirectory`: the process's working directory, a string, against which a relative path
+       is made absolute. The fixed host's is `/fixed`, and its paths under it are its relative ones.
+
+     In C# they are `Directory.Exists`, `File.GetLastWriteTimeUtc` or `Directory.GetLastWriteTimeUtc`,
+     `File.Move` or `Directory.Move` and `Directory.GetCurrentDirectory`, on every profile with the row
+     `host files`. JavaScript refuses each once: "host operation '<name>' is not written by the
+     JavaScript backend: the status of a path (#2720)".
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an

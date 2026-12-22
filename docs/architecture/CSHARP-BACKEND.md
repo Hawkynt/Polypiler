@@ -150,7 +150,11 @@ and `\n` is written as `Environment.NewLine` for universal newlines. Every failu
 its kind and path: a directory and a file in the place of a directory are found before the file is
 opened, and `FileNotFoundException`, `DirectoryNotFoundException` and `UnauthorizedAccessException`
 are mapped by their type, never by their message. A read or write of a closed file throws
-`InvalidOperationException`, one the mode does not allow `NotSupportedException`.
+`InvalidOperationException`, one the mode does not allow `NotSupportedException`. The status of a path
+(#2720) is in `HostFile` too: `IsDirectory` is `Directory.Exists`, `Modified` the time of the last write
+in nanoseconds since 1970 (`NotFound` where nothing is there), `Rename` `File.Move` or `Directory.Move`
+after the checks POSIX's `rename` makes, removing a file or an empty directory it replaces, and
+`WorkingDirectory()` `Directory.GetCurrentDirectory()`.
 The clock (#2067, #2068) is the row `host clock`, which every profile has. The class nests
 `HostClock` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0:
 - The wall clock is `DateTime.UtcNow` in nanoseconds since 1970.

@@ -1251,6 +1251,9 @@ internal sealed partial class KotlinLowerer {
       return this.EnumMember(container, receiver, member.Name) ?? this.ExtensionRead(receiver, member)
         ?? throw Refuse(KotlinFrontend.Function, member, $"the enum class '{container.Name}' has no property '{member.Name}'");
 
+    if (this.IsJavaFile(receiver.Type))
+      return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
+
     return MemberOf(container, member.Name) is { } found
       ? this.Read(found, receiver, member)
       : this.ExtensionRead(receiver, member) ?? ExceptionMember(receiver, member) ?? throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
@@ -1348,6 +1351,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsRegex(receiver.Type))
       return this.RegexCall(receiver, member, call);
+
+    if (this.IsJavaFile(receiver.Type))
+      return this.JavaFileCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaFileMemberRefused(call, member.Name);
 
     if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
       return this.Construct(inner, call, receiver);

@@ -22,7 +22,8 @@ internal sealed partial class KotlinLowerer {
     ["UnsupportedOperationException"] = IrExceptionClass.NotSupportedException,
     ["IndexOutOfBoundsException"] = IrExceptionClass.IndexOutOfRangeException, ["ArrayIndexOutOfBoundsException"] = IrExceptionClass.IndexOutOfRangeException,
     ["NullPointerException"] = IrExceptionClass.NullReferenceException, ["ClassCastException"] = IrExceptionClass.InvalidCastException,
-    ["NoSuchElementException"] = IrExceptionClass.KeyNotFoundException, ["NumberFormatException"] = IrExceptionClass.FormatException
+    ["NoSuchElementException"] = IrExceptionClass.KeyNotFoundException, ["NumberFormatException"] = IrExceptionClass.FormatException,
+    ["IOException"] = IrExceptionClass.IoError
   };
 
   /// <summary>The functions of <c>kotlin.math</c> the subset has, with the IR operation of each; every one is correctly rounded or exact.</summary>
@@ -109,6 +110,8 @@ internal sealed partial class KotlinLowerer {
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
       case KMember member when this.JavaStatic(member, call) is { } java:
         return java;
+      case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
+        return io;
       case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
         return invoked;
       case KMember member:
@@ -175,6 +178,8 @@ internal sealed partial class KotlinLowerer {
     switch (name) {
       case "String" when arguments.Count is 1 or 3 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
+      case "File" when this.IsJavaFileConstructor(name):
+        return this.NewJavaFile(call);
       case "Regex" when arguments.Count is 1 or 2 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)):
         return this.NewRegex(this.Expression(arguments[0], IrType.String), arguments.Count == 2 ? arguments[1] : null, call);
       case "minOf" or "maxOf" when arguments.Count > 2 && arguments.All(argument => argument is not (KNamedArgument or KSpread or KLambda)):
@@ -199,6 +204,9 @@ internal sealed partial class KotlinLowerer {
       case "error" when arguments.Count == 1:
         return new IrThrowExpression(expected ?? IrType.Void, this.NewException(IrExceptionClass.InvalidOperationException, this.Text(this.Expression(arguments[0], null), arguments[0])));
     }
+
+    if (this.JavaIoException(name, call) is { } io)
+      return io;
 
     if (_exceptions.TryGetValue(name, out var exception) && arguments.Count <= 1)
       return arguments.Count == 0

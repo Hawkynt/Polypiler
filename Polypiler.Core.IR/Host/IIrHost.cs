@@ -114,6 +114,26 @@ public interface IIrHost {
   /// <exception cref="IrIoException">The file is missing or a directory.</exception>
   long Size(string path);
 
+  /// <summary>Whether a path names a directory (#2720).</summary>
+  /// <param name="path">The path.</param>
+  /// <returns><see langword="true"/> when it does; <see langword="false"/> for a file and for nothing.</returns>
+  bool IsDirectory(string path);
+
+  /// <summary>When a file or a directory last changed (#2720), in nanoseconds since 1970-01-01T00:00Z.</summary>
+  /// <param name="path">The path.</param>
+  /// <returns>The time.</returns>
+  /// <exception cref="IrIoException">The path names nothing.</exception>
+  long Modified(string path);
+
+  /// <summary>Renames a file or a directory, replacing a file at the target (#2720).</summary>
+  /// <param name="from">The path it has.</param>
+  /// <param name="to">The path it is given.</param>
+  /// <exception cref="IrIoException">The source is missing, or a directory of the target is missing or a file.</exception>
+  void Rename(string from, string to);
+
+  /// <summary>The working directory of the process, an absolute path (#2720).</summary>
+  string WorkingDirectory { get; }
+
 }
 
 /// <summary>A transition of a zone (#2077): from an instant on, the type in force, as a zone file's type record gives it.</summary>
@@ -153,7 +173,8 @@ public interface IIrHostFile {
 /// run a module against. A line <see cref="IrWriteLine"/> writes goes to standard output with <c>\n</c>.
 /// Its files are an in-memory directory: the current directory <c>.</c> holds the files and directories
 /// added to it, a path's parts are separated by <c>/</c>, and a path may be denied, as a file without
-/// the permission is.
+/// the permission is. A path under the <see cref="WorkingDirectory"/> or starting with <c>./</c> names
+/// the entry of its relative path (#2720).
 /// </summary>
 /// <param name="arguments">The command-line arguments.</param>
 /// <param name="environment">The environment variables that are set.</param>
@@ -269,14 +290,15 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <summary>Adds a directory, whose parent must exist.</summary>
   /// <param name="path">The path.</param>
-  public void AddDirectory(string path) => this._directories.Add(path);
+  public void AddDirectory(string path) => this._directories.Add(this.Relative(path));
 
   /// <summary>Denies a path, which can no longer be opened or removed.</summary>
   /// <param name="path">The path.</param>
-  public void Deny(string path) => this._denied.Add(path);
+  public void Deny(string path) => this._denied.Add(this.Relative(path));
 
   /// <inheritdoc />
   public IIrHostFile Open(string path, IrHostMode mode) {
+    path = this.Relative(path);
     this.Check(path);
     if (mode == IrHostMode.Read && !this._files.ContainsKey(path))
       throw Failure(IrIoErrorKind.NotFound, path);
@@ -291,10 +313,14 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   }
 
   /// <inheritdoc />
-  public bool Exists(string path) => this._files.ContainsKey(path) || this._directories.Contains(path);
+  public bool Exists(string path) {
+    path = this.Relative(path);
+    return this._files.ContainsKey(path) || this._directories.Contains(path);
+  }
 
   /// <inheritdoc />
   public void Remove(string path) {
+    path = this.Relative(path);
     this.Check(path);
     if (!this._files.Remove(path))
       throw Failure(IrIoErrorKind.NotFound, path);
@@ -302,6 +328,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <inheritdoc />
   public void MakeDirectory(string path) {
+    path = this.Relative(path);
     this.CheckParents(path);
     if (this.Exists(path))
       throw Failure(IrIoErrorKind.AlreadyExists, path);
@@ -314,6 +341,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <inheritdoc />
   public void RemoveDirectory(string path) {
+    path = this.Relative(path);
     this.Directory(path);
     if (this.Entries(path).Any())
       throw Failure(IrIoErrorKind.DirectoryNotEmpty, path);
@@ -326,14 +354,88 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <inheritdoc />
   public IReadOnlyList<string> List(string path) {
+    path = this.Relative(path);
     this.Directory(path);
     return [.. this.Entries(path).Select(entry => path == "." ? entry : entry[(path.Length + 1)..]).Order(StringComparer.Ordinal)];
   }
 
   /// <inheritdoc />
   public long Size(string path) {
+    path = this.Relative(path);
     this.Check(path);
     return this._files.TryGetValue(path, out var content) ? content.Count : throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  private readonly Dictionary<string, long> _modified = new(StringComparer.Ordinal);
+
+  /// <inheritdoc />
+  public bool IsDirectory(string path) => this._directories.Contains(this.Relative(path));
+
+  /// <summary>Sets when a file or a directory last changed, which is the wall clock at its creation unless a test sets it.</summary>
+  /// <param name="path">The path.</param>
+  /// <param name="nanoseconds">The time, in nanoseconds since 1970-01-01T00:00Z.</param>
+  public void Touch(string path, long nanoseconds) => this._modified[this.Relative(path)] = nanoseconds;
+
+  /// <inheritdoc />
+  public long Modified(string path) {
+    path = this.Relative(path);
+    return this.Exists(path) ? this._modified.GetValueOrDefault(path, this._wallClock) : throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  /// <inheritdoc />
+  public void Rename(string from, string to) {
+    (from, to) = (this.Relative(from), this.Relative(to));
+    this.CheckParents(from);
+    this.CheckParents(to);
+    if (!this.Exists(from))
+      throw Failure(IrIoErrorKind.NotFound, from);
+
+    if (this._denied.Contains(from) || this._denied.Contains(to))
+      throw Failure(IrIoErrorKind.PermissionDenied, from);
+
+    if (this._files.Remove(from, out var content)) {
+      if (this._directories.Contains(to))
+        throw Failure(IrIoErrorKind.IsADirectory, to);
+
+      this._files[to] = content;
+      return;
+    }
+
+    if (this._files.ContainsKey(to))
+      throw Failure(IrIoErrorKind.NotADirectory, to);
+
+    if (this._directories.Contains(to) && this.Entries(to).Any())
+      throw Failure(IrIoErrorKind.DirectoryNotEmpty, to);
+
+    // A directory moves with everything below it.
+    var prefix = from + "/";
+    foreach (var file in this._files.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToList()) {
+      this._files.Remove(file, out var moved);
+      this._files[to + file[from.Length..]] = moved!;
+    }
+
+    foreach (var directory in this._directories.Where(key => key == from || key.StartsWith(prefix, StringComparison.Ordinal)).ToList()) {
+      this._directories.Remove(directory);
+      this._directories.Add(to + directory[from.Length..]);
+    }
+  }
+
+  /// <summary>The working directory; <c>/fixed</c> unless a test gives another. The in-memory directory's paths are relative to it.</summary>
+  public string WorkingDirectory { get; init; } = "/fixed";
+
+  /// <summary>The path of the in-memory directory a path names: one under the working directory, or starting with <c>./</c>, relative.</summary>
+  private string Relative(string path) {
+    if (path == this.WorkingDirectory)
+      return ".";
+
+    var given = path;
+    if (path.StartsWith(this.WorkingDirectory + "/", StringComparison.Ordinal))
+      path = path[(this.WorkingDirectory.Length + 1)..];
+
+    while (path.StartsWith("./", StringComparison.Ordinal))
+      path = path[2..];
+
+    return path.Length == 0 && given.Length > 0 ? "." : path;
   }
 
   /// <summary>Fails for a path that names no directory: a file, or nothing.</summary>

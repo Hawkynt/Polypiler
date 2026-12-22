@@ -715,6 +715,66 @@ public static class CSharpHostFiles {
         return new global::System.IO.FileInfo(path).Length;
       }
 
+      public static bool IsDirectory(string path) {
+        return global::System.IO.Directory.Exists(path);
+      }
+
+      public static long Modified(string path) {
+        global::System.DateTime changed;
+        if (global::System.IO.File.Exists(path))
+          changed = global::System.IO.File.GetLastWriteTimeUtc(path);
+        else if (global::System.IO.Directory.Exists(path))
+          changed = global::System.IO.Directory.GetLastWriteTimeUtc(path);
+        else
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, path, "No such file or directory");
+
+        return (changed.Ticks - 621355968000000000L) * 100L;
+      }
+
+      public static void Rename(string from, string to) {
+        Parents(from);
+        Parents(to);
+        if (!Exists(from))
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, from, "No such file or directory");
+
+        try {
+          if (global::System.IO.Directory.Exists(from)) {
+            if (global::System.IO.File.Exists(to))
+              throw new IoError({{(int)IrIoErrorKind.NotADirectory}}, to, "Not a directory");
+
+            if (global::System.IO.Directory.Exists(to)) {
+              if (global::System.IO.Directory.GetFileSystemEntries(to).Length > 0)
+                throw new IoError({{(int)IrIoErrorKind.DirectoryNotEmpty}}, to, "Directory not empty");
+
+              global::System.IO.Directory.Delete(to);
+            }
+
+            global::System.IO.Directory.Move(from, to);
+            return;
+          }
+
+          if (global::System.IO.Directory.Exists(to))
+            throw new IoError({{(int)IrIoErrorKind.IsADirectory}}, to, "Is a directory");
+
+          if (global::System.IO.File.Exists(to))
+            global::System.IO.File.Delete(to);
+
+          global::System.IO.File.Move(from, to);
+        } catch (global::System.IO.DirectoryNotFoundException exception) {
+          throw new IoError({{(int)IrIoErrorKind.NotFound}}, to, exception.Message);
+        } catch (global::System.UnauthorizedAccessException exception) {
+          throw new IoError({{(int)IrIoErrorKind.PermissionDenied}}, from, exception.Message);
+        } catch (IoError) {
+          throw;
+        } catch (global::System.IO.IOException exception) {
+          throw new IoError({{(int)IrIoErrorKind.Other}}, from, exception.Message);
+        }
+      }
+
+      public static string WorkingDirectory() {
+        return global::System.IO.Directory.GetCurrentDirectory();
+      }
+
       private static void Directory(string path) {
         Parents(path);
         if (global::System.IO.File.Exists(path))

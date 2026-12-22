@@ -203,6 +203,9 @@ internal sealed partial class KotlinLowerer {
     if (this.RegexTypeNamed(type, type) is { } regex)
       return regex;
 
+    if (this.JavaIoTypeNamed(type) is { } io)
+      return io;
+
     if (this.LibraryType(type) is { } library)
       return library;
 
