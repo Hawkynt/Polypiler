@@ -208,6 +208,49 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(refusal.Message, Does.Contain("require"));
   }
 
+  /// <summary>
+  /// A wrapper that requires a file into the global object inside a probing <c>if</c> and registers what it makes, exporting nothing
+  /// (#2610), as <c>hash/subterranean-hash.js</c> loads OpCodes: the file is linked under the name of the property, read by that name,
+  /// through <c>global.X</c> under its own name or another, destructured, or put on <c>window</c>.
+  /// </summary>
+  [TestCase("global.Ops = require('./ops');", "", "Ops.Add(x, 1)")]
+  [TestCase("global.Ops = require('./ops');", "const Ops = global.Ops;", "Ops.Add(x, 1)")]
+  [TestCase("{ window.Ops = require('./ops'); }", "", "Ops.Add(x, 1)")]
+  [TestCase("global.Lib = require('./lib');", "const L = global.Lib;", "(L.square(x) - 1639) | 0")]
+  [TestCase("global.Lib = require('./lib');", "const { square } = global.Lib;", "(square(x) - 1639) | 0")]
+  public void FileRequiredIntoTheGlobalObject_IsLinkedUnderItsName(string load, string take, string use) {
+    var module = Imported("main.js",
+      ("main.js", $$"""
+        (function(global) {
+          'use strict';
+          if (!global.Ops && !global.Lib && typeof require !== 'undefined')
+            {{load}}
+          {{take}}
+          /** @param {int32} x @returns {int32} */
+          function f(x) { return {{use}}; }
+          Register(f);
+        })(typeof window !== 'undefined' ? window : this);
+        """),
+      ("ops.js", Helpers),
+      ("lib.js", Factory("", "", Library)));
+    Assert.That(IrInterpreter.Call(module, "f", [41]), Is.EqualTo(42));
+  }
+
+  /// <summary>Error path: an export of a file required into the global object destructured under another name stays refused.</summary>
+  [Test]
+  public void ExportOfTheGlobalObjectUnderAnotherName_IsRefused()
+    => Assert.That(Refusal("main.js",
+      ("main.js", """
+        (function(global) {
+          if (!global.Ops && typeof require !== 'undefined') global.Ops = require('./ops');
+          const { Add: plus } = global.Ops;
+          /** @param {int32} x @returns {int32} */
+          function f(x) { return plus(x, 1); }
+          Register(f);
+        })(this);
+        """),
+      ("ops.js", Helpers)).Message, Does.Contain("a destructured export under another name"));
+
   [Test]
   public void CommonJs_IsImportedWithWhatItRequires() {
     var module = Imported("main.js",
