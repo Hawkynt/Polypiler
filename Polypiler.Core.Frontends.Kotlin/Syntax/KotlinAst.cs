@@ -228,7 +228,12 @@ public abstract record KStatement : KNode;
 public sealed record KBlock(IReadOnlyList<KStatement> Statements) : KStatement;
 
 /// <summary><c>val name: T = value</c> or <c>var …</c>.</summary>
-public sealed record KVariable(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KStatement;
+public sealed record KVariable(bool Mutable, string Name, KTypeRef? Type, KExpression? Initializer) : KStatement {
+
+  /// <summary>The expression after <c>by</c> of a local delegated property, <c>val x by lazy { … }</c>; <see langword="null"/> for any other variable.</summary>
+  public KExpression? Delegate { get; init; }
+
+}
 
 /// <summary>A destructuring declaration, <c>val (a, b) = value</c>: each name the value's <c>componentN()</c>, <c>_</c> none.</summary>
 /// <param name="Mutable">Whether the variables are <c>var</c>.</param>

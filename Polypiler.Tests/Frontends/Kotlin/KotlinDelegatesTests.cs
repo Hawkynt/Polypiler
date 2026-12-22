@@ -57,7 +57,7 @@ public sealed class KotlinDelegatesTests {
   [TestCase("val x: Int by lazy { return@lazy 1 }", "PLY1640")]
   [TestCase("val x: Int by lazy { val y = 1 }", "PLY1640")]
   [TestCase("class C {\n  val x: Int by lazy(1) { 1 }\n}", "PLY1640")]
-  [TestCase("fun f(a: Int): Int {\n  val x: Int by lazy { a }\n  return x\n}", "PLY1600")]
+  [TestCase("fun f(a: Int): Int {\n  val x: Int by lazy { a }\n  return x\n}", "PLY1630")]
   [TestCase("val x get() {\n  return 1\n}", "PLY1630")]
   [TestCase("object O {\n  private val x: Int get() = 1\n}\nfun f(a: Int): Int = O.x", "PLY1630")]
   [TestCase("object O {\n  var x: Int = 0\n    set(v) { }\n}", "PLY1640")]

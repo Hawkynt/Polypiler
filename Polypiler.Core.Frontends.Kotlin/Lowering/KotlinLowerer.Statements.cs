@@ -35,6 +35,8 @@ internal sealed partial class KotlinLowerer {
       case KBlock block:
         this.Block(block, into);
         break;
+      case KVariable { Delegate: not null } delegated:
+        throw Refuse(KotlinFrontend.Function, delegated, $"the local delegated property '{delegated.Name}' is outside the imported subset");
       case KVariable variable:
         this.Declare(variable, into);
         break;
