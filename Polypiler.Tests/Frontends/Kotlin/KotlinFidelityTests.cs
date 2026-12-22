@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
@@ -8,7 +9,8 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 
 /// <summary>
 /// The differences the driver checks of MediaDroyd found against <c>kotlinc</c>: the message of
-/// <c>coerceIn</c> (#2721), the class of a negative array size (#2722). The fixture <c>Fidelity.kt</c> holds the behavior against <c>kotlinc</c>
+/// <c>coerceIn</c> (#2721), the class of a negative array size (#2722), the
+/// properties of a public enum class (#2723). The fixture <c>Fidelity.kt</c> holds the behavior against <c>kotlinc</c>
 /// and the compiled C#.
 /// </summary>
 [TestFixture]
@@ -60,5 +62,31 @@ public sealed class KotlinFidelityTests {
   [Test]
   public void ANegativeSize_IsNoArithmeticException()
     => Assert.That(Run("fun f(a: Int): String = try { \"\" + IntArray(a).size } catch (e: ArithmeticException) { \"arith\" } catch (e: RuntimeException) { \"runtime\" }", -3), Is.EqualTo("runtime"));
+
+  private const string Patterns = "enum class Pattern(val label: String, val hint: Int, val dark: Boolean) {\n  LEVELS(\"Black and white\", 1, true),\n  GREYS(\"Grey steps\", 2, false)\n}\n";
+
+  // The properties of a public enum class are its API, read by the file or not (#2723).
+  [TestCase("label", "str")]
+  [TestCase("hint", "i32")]
+  [TestCase("dark", "bool")]
+  public void APropertyNeverRead_IsAPublicFunction(string property, string type) {
+    var getter = Import(Patterns).Functions.Single(function => function.Name == "Pattern." + property);
+    Assert.That((getter.IsPublic, getter.ReturnType.ToString(), getter.Parameters.Single().Type.IsEnum), Is.EqualTo((true, type, true)));
+  }
+
+  [Test]
+  public void APropertyRead_IsTheSamePublicFunction() {
+    var module = Import(Patterns + "fun f(a: Int): String = Pattern.entries[a and 1].label");
+    Assert.That(module.Functions.Count(function => function.Name == "Pattern.label"), Is.EqualTo(1));
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [1])), Is.EqualTo("Grey steps"));
+  }
+
+  [Test]
+  public void AnEnumWithOneEntryAndNoProperties_HasNoFunction()
+    => Assert.That(Import("enum class One { ONLY }\nfun f(a: Int): Int = One.ONLY.ordinal + a").Functions.Select(function => function.Name), Is.EqualTo(new[] { "f" }));
+
+  [Test]
+  public void APrivateEnumClass_KeepsItsPropertiesToItself()
+    => Assert.That(Import("private " + Patterns + "fun f(a: Int): Int = a").Functions.Select(function => function.Name), Is.EqualTo(new[] { "f" }));
 
 }

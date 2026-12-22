@@ -157,6 +157,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.Guard(overload.Of.Declaration, () => this._lowered.Add(this.LowerOverload(overload)));
 
     this.DefineValues();
+    this.PublishEnumProperties();
     var initializer = this.ModuleInitializer();
     var (casing, tables) = this.CaseMappingPart();
     return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. casing, .. this._tupleConstructors, .. initializer is null ? [] : (IrFunction[])[initializer]], [.. this._constants, .. tables]) {

@@ -1409,7 +1409,7 @@ internal sealed partial class KotlinLowerer {
       return property.Values[constant.Value];
 
     var type = IrType.Enum(container.Enum!);
-    return new IrCall(this.EnumHelper(container.Enum!, name, property.Type, type, self => {
+    return new IrCall(this.EnumHelper(container.Enum!, name, property.Type, type, !container.IsPrivate, self => {
       // The value of the entry: one return per entry but the last, whose value is the one that is left.
       var body = new List<IrStmt>();
       for (var index = 0; index < property.Values.Length - 1; ++index)
@@ -1422,9 +1422,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// A function of the module for an enum - the getter of a property of its entries, <c>valueOf</c> -
-  /// made once: a call of it evaluates its argument where it stands, as Kotlin does.
+  /// made once: a call of it evaluates its argument where it stands, as Kotlin does. The getter of a
+  /// property of an enum class that is not private is public, the property's own API (#2723).
   /// </summary>
-  private string EnumHelper(IrEnumType enumeration, string member, IrType result, IrType parameter, Func<IrExpr, List<IrStmt>> body) {
+  private string EnumHelper(IrEnumType enumeration, string member, IrType result, IrType parameter, bool isPublic, Func<IrExpr, List<IrStmt>> body) {
     // Named once; made again where a probe, whose helpers go when it ends, made it.
     var key = $"{enumeration.Name}.{member}";
     if (!this._enumHelpers.TryGetValue(key, out var name)) {
@@ -1434,8 +1435,18 @@ internal sealed partial class KotlinLowerer {
       return name;
 
     var argument = new IrLocal(parameter.IsString ? "name" : "entry", parameter);
-    this._helpers[name] = new IrFunction(name, false, result, [argument], [], new IrBlock(body(new IrLocalRef(argument))));
+    this._helpers[name] = new IrFunction(name, isPublic, result, [argument], [], new IrBlock(body(new IrLocalRef(argument))));
     return name;
+  }
+
+  /// <summary>
+  /// The getters of the properties of every enum class that is not private, made whether the file
+  /// reads them or not: they are the enum's public API, which the callers of the translation use (#2723).
+  /// </summary>
+  private void PublishEnumProperties() {
+    foreach (var container in this.AllContainers(this._file).Where(container => container is { Enum: not null, IsPrivate: false }))
+      foreach (var name in container.EnumProperties.Keys)
+        this.Guard(container.Class!, () => this.EnumMember(container, new IrLocalRef(new IrLocal("entry", IrType.Enum(container.Enum!))), name));
   }
 
   private readonly Dictionary<string, string> _enumHelpers = new(StringComparer.Ordinal);
@@ -1450,7 +1461,7 @@ internal sealed partial class KotlinLowerer {
 
     var type = IrType.Enum(enumeration);
     var text = this.Coerce(this.Expression(argument, IrType.String), IrType.String, argument);
-    return new IrCall(this.EnumHelper(enumeration, "valueOf", type, IrType.String, given => {
+    return new IrCall(this.EnumHelper(enumeration, "valueOf", type, IrType.String, false, given => {
       var body = new List<IrStmt>();
       foreach (var member in enumeration.Members)
         body.Add(new IrIf(new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [given, new IrStrConst(member.Name)]), new IrBlock([new IrReturn(new IrConst(type, member.Value))]), null));

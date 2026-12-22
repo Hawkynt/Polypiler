@@ -1,6 +1,6 @@
 // The messages, the exception classes and the bits the driver checks of MediaDroyd found to differ
-// from kotlinc: coerceIn with bounds out of order (#2721), a negative array size (#2722). Written for
-// this repository.
+// from kotlinc: coerceIn with bounds out of order (#2721), a negative array size (#2722), enum properties
+// the file never reads (#2723). Written for this repository.
 package fidelity
 
 class Bounds(val low: Int, val high: Int) {
@@ -59,3 +59,10 @@ fun sizedOrDivided(a: Int, b: Int): String =
     } catch (e: RuntimeException) {
         "runtime"
     }
+
+enum class Pattern(val label: String, val hint: Int) {
+    LEVELS("Black and white", -1837082387),
+    GREYS("Grey steps", 83013095),
+}
+
+fun pattern(a: Int): String = Pattern.entries[a and 1].name + " " + Pattern.entries[a and 1].ordinal
