@@ -118,6 +118,10 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, super, "super is no value: it reaches a member of a supertype");
       case KNamedArgument named:
         throw Refuse(KotlinFrontend.Function, named, $"the named argument '{named.Name}' of a function of the library is outside the imported subset");
+      case KVarargs varargs:
+        return this.Varargs(varargs, expected);
+      case KSpread spread:
+        throw Refuse(KotlinFrontend.Function, spread, "a spread argument of a parameter that is no vararg");
       default:
         throw Refuse(KotlinFrontend.Scalar, expression, $"the expression '{expression.GetType().Name[1..]}' is outside the imported subset");
     }
@@ -157,6 +161,9 @@ internal sealed partial class KotlinLowerer {
     if (name.Name is "PI" or "E" && this._imports.Any(import => import == "kotlin.math." + name.Name || import == "kotlin.math.*"))
       return new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, name.Name == "PI" ? Math.PI : Math.E));
 
+    if (this.SingletonValue(name) is { } instance)
+      return instance;
+
     if (this.StaticContainer(name) is { } owner)
       throw Refuse(KotlinFrontend.Type, name, $"the {(owner.Class is null ? "object" : "class")} '{owner.Name}' used as a value is outside the imported subset");
 
@@ -184,6 +191,9 @@ internal sealed partial class KotlinLowerer {
 
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
+
+    if (this.SingletonValue(member) is { } instance)
+      return instance;
 
     if (this.StaticMemberRead(member) is { } staticRead)
       return staticRead;
@@ -219,6 +229,11 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of a {receiver.Type} is outside the imported subset");
     }
   }
+
+  /// <summary>Of two types of classes or interfaces, the one the other derives from; <see langword="null"/> where neither does.</summary>
+  private IrType? Wider(IrType left, IrType right)
+    => this.ContainerOf(left) is not { } one || this.ContainerOf(right) is not { } other ? null
+      : one.Supers.Contains(other) ? right : other.Supers.Contains(one) ? left : null;
 
   /// <summary><c>Int.MAX_VALUE</c> and its siblings, <c>SIZE_BITS</c>, <c>SIZE_BYTES</c>, and the special values of the floating-point types.</summary>
   private IrExpr TypeConstant(IrType type, KMember member) {
@@ -348,7 +363,7 @@ internal sealed partial class KotlinLowerer {
         return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
       }
       case ".." or "..<" or "until" or "downTo" or "step":
-        throw Refuse(KotlinFrontend.Control, binary, $"a range '{binary.Operator}' outside a for loop or an in test is outside the imported subset");
+        return this.ProgressionValue(binary);
       case "?:":
         return this.Elvis(binary, expected);
       case "to":
@@ -425,11 +440,17 @@ internal sealed partial class KotlinLowerer {
     }
 
     if (left.Type.IsObject && right.Type.IsObject && op is "==" or "!=" or "===" or "!==") {
+      // A value of a supertype and one of a class below it, neither a data class, are equal where they are the same object: P.Restart == p.
+      if (left.Type != right.Type && this.DataClassOf(left.Type) is null && this.DataClassOf(right.Type) is null && this.Wider(left.Type, right.Type) is { } wider) {
+        IrExpr identical = new IrReferenceEquals(this.Coerce(left, wider, at), this.Coerce(right, wider, at));
+        return op is "==" or "===" ? identical : new IrUnary(IrUnaryOp.LogicalNot, identical);
+      }
+
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
 
-      IrExpr same = op is "==" or "!=" && this.DataClassOf(left.Type) is { } container
-        ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
+      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at), IrType.Bool, [left, right])
+        : op is "==" or "!=" && this.DataClassOf(left.Type) is { } container ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
         : new IrReferenceEquals(left, right);
       return op is "==" or "===" ? same : new IrUnary(IrUnaryOp.LogicalNot, same);
     }
@@ -673,19 +694,33 @@ internal sealed partial class KotlinLowerer {
     if (choice.Entries.Any(entry => IsStatements(entry.Body)))
       throw Refuse(KotlinFrontend.Control, choice, "a when whose branches hold statements has a value only as an initializer, an assignment or a return");
 
-    var otherwise = choice.Entries.FirstOrDefault(entry => entry.Conditions.Count == 0)
-      ?? throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
-    var subject = choice.Subject is { } expression ? this.Once(this.Expression(expression, null), "subject") : null;
-    var fallback = this.Expression(Last(otherwise.Body)!, expected);
-    var type = fallback.Type;
-    var result = fallback;
-    foreach (var entry in choice.Entries.Where(entry => entry.Conditions.Count > 0).Reverse()) {
-      var value = this.Coerce(this.Expression(Last(entry.Body)!, type), type, entry);
-      var condition = entry.Conditions.Select(test => this.Test(test, subject)).Aggregate((x, y) => new IrBinary(IrBinaryOp.LogicalOr, x, y));
-      result = new IrConditional(condition, value, result);
-    }
+    // The variable a subject declares is the when's own.
+    var outerSubject = this._whenSubject;
+    this._whenSubject = choice.Subject switch {
+      KName { Name: var subjectName } => subjectName,
+      KWhenVariable { Name: var variableName } => variableName,
+      _ => null
+    };
+    try {
+      return this.Scoped(() => {
+        var subject = choice.Subject is { } expression ? this.Subject(expression) : null;
+        choice = this.Exhaustive(choice, subject);
+        var otherwise = choice.Entries.FirstOrDefault(entry => entry.Conditions.Count == 0)
+          ?? throw Refuse(KotlinFrontend.Control, choice, "a when whose value is used needs an else branch in the imported subset");
+        var fallback = this.Narrowed(this.Proven(otherwise, subject is not null), () => this.Expression(Last(otherwise.Body)!, expected));
+        var type = fallback.Type;
+        var result = fallback;
+        foreach (var entry in choice.Entries.Where(entry => entry.Conditions.Count > 0).Reverse()) {
+          var value = this.Narrowed(this.Proven(entry, subject is not null), () => this.Coerce(this.Expression(Last(entry.Body)!, type), type, entry));
+          var condition = entry.Conditions.Select(test => this.Test(test, subject)).Aggregate((x, y) => new IrBinary(IrBinaryOp.LogicalOr, x, y));
+          result = new IrConditional(condition, value, result);
+        }
 
-    return result;
+        return result;
+      });
+    } finally {
+      this._whenSubject = outerSubject;
+    }
   }
 
   #endregion

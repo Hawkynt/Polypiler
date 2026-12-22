@@ -418,8 +418,8 @@ public static partial class CSharpEmitter {
 
   private static void Known(IrType type, List<string> unknown) {
     var scalar = type.Underlying ?? type;
-    while (scalar.Element is not null)
-      scalar = scalar.Element;
+    while ((scalar.Element ?? scalar.Underlying) is { } inner)
+      scalar = inner;
 
     if (scalar.Signature is { } signature) {
       foreach (var part in signature.Parameters.Append(signature.Result))

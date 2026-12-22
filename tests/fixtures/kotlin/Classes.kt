@@ -2,7 +2,8 @@
 // properties with initializers, a private setter and getters without a field, init blocks run in
 // declaration order with the initializers, member functions with overloads, this, private members, a
 // companion object with constants, state and functions, a class nested in another, a class without a
-// body, and identity as the equality of a class. Written for this repository.
+// body, identity as the equality of a class, and properties an init block assigns (#2555). Written
+// for this repository.
 package classes
 
 class Counter(val start: Int, var step: Int = 1, label: Int = 0) {
@@ -147,3 +148,23 @@ fun identity(a: Int): Int {
     if (Counter(a).same(Counter(a))) result += 16
     return result
 }
+
+class Raster(width: Int, height: Int, maxPixels: Int) {
+    private val step: Int
+    val outWidth: Int
+    val outHeight: Int
+
+    init {
+        var s = 1
+        while ((width / s).toLong() * (height / s) > maxPixels) s++
+        step = s
+        outWidth = width / s
+        this.outHeight = height / s
+    }
+
+    val pixels = outWidth * outHeight
+
+    fun describe(): String = "${outWidth}x$outHeight by $step of $pixels"
+}
+
+fun raster(size: Int): String = Raster(size and 4095, (size shr 3) and 2047, 1000).describe()

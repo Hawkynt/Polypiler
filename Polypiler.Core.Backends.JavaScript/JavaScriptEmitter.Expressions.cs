@@ -93,7 +93,7 @@ public static partial class JavaScriptEmitter {
           if (element.StructType is { } elements)
             return (Invoke(this.StructHelper("newArray", elements), count), true);
 
-          if (element.IsFunction)
+          if (element.IsFunction || element.IsOptional)
             return (this.Helper("$new", [count, new JsNull()]), true);
           // An element of the dynamic type is a pair, which no typed array holds; a new one is Empty.
           if (element.IsVariant)
@@ -150,7 +150,7 @@ public static partial class JavaScriptEmitter {
 
       var arguments = intrinsic.Arguments;
       switch (intrinsic.Op) {
-        case IrIntrinsicOp.ArrayOf when intrinsic.Type.Element!.IsStruct || intrinsic.Type.Element.IsString || intrinsic.Type.Element.IsFunction || intrinsic.Type.Element.IsVariant:
+        case IrIntrinsicOp.ArrayOf when intrinsic.Type.Element!.IsStruct || intrinsic.Type.Element.IsString || intrinsic.Type.Element.IsFunction || intrinsic.Type.Element.IsVariant || Referenced(intrinsic.Type.Element):
           // Typed arrays hold numbers: an array of structs or of strings is an Array of objects.
           return (new JsArray([.. arguments.Select(this.Value)]), true);
         case IrIntrinsicOp.ArrayOf:

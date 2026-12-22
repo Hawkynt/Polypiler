@@ -22,6 +22,23 @@ internal sealed partial class KotlinLowerer {
 
     public Variable? Find(string name) => this._variables.TryGetValue(name, out var variable) ? variable : this.Outer?.Find(name);
 
+    private readonly Dictionary<string, LocalFunction> _functions = new(StringComparer.Ordinal);
+
+    public void AddFunction(string name, LocalFunction function) => this._functions[name] = function;
+
+    public LocalFunction? FindFunction(string name) => this._functions.TryGetValue(name, out var function) ? function : this.Outer?.FindFunction(name);
+
+  }
+
+  /// <summary>
+  /// A local function in scope: the function of the module it is, and for each value of the enclosing
+  /// function it reads the name of its parameter and the name the caller passes it by.
+  /// </summary>
+  private sealed record LocalFunction(Signature Signature, IReadOnlyList<(string Parameter, string Argument)> Captures) {
+
+    /// <summary>The local functions declared before it that it calls, which it passes the values they read.</summary>
+    public IReadOnlyList<LocalFunction> Calls { get; init; } = [];
+
   }
 
   /// <summary>A loop the statements are inside of: its Kotlin label, and the flags a labelled jump from an inner loop sets.</summary>
@@ -68,6 +85,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A local with a name no other local of the function has, so that a Kotlin variable that shadows another is a variable of its own.</summary>
   private IrLocal NewLocal(string wanted, IrType type, bool declare = true) {
+    wanted = wanted.TrimStart(HiddenMark);
     var name = wanted;
     for (var suffix = 2; !this._localNames.Add(name); ++suffix)
       name = $"{wanted}_{suffix}";
@@ -82,9 +100,11 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Runs a step for what it finds out alone: every local, statement and helper it made is forgotten.</summary>
   private T Probe<T>(Func<T> step) {
     var (locals, names, pending, helpers, flags) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count);
+    ++this._probing;
     try {
       return step();
     } finally {
+      --this._probing;
       this._locals.RemoveRange(locals, this._locals.Count - locals);
       this._flags.RemoveRange(flags, this._flags.Count - flags);
       this._localNames.Clear();
@@ -94,6 +114,9 @@ internal sealed partial class KotlinLowerer {
         this._helpers.Remove(helper);
     }
   }
+
+  /// <summary>How many probes are running: what one makes is forgotten when it ends.</summary>
+  private int _probing;
 
   /// <summary>Runs a step inside a scope of its own.</summary>
   private T Scoped<T>(Func<T> step) {
@@ -137,6 +160,9 @@ internal sealed partial class KotlinLowerer {
     if (type.Nullable)
       return Nullable(this.TypeOf(type with { Nullable = false }), type);
 
+    if (type is { Arguments.Count: 0, IsFunction: false } && this._typeArguments.TryGetValue(type.Name, out var standing))
+      return standing;
+
     if (type.IsFunction)
       return this.FunctionType(type);
 
@@ -156,7 +182,7 @@ internal sealed partial class KotlinLowerer {
         : IrType.Array(element);
 
     if (name == "Array" && type.Arguments is [{ } argument])
-      return IrType.Array(this.TypeOf(argument));
+      return this.Arrayed(this.TypeOf(argument), type);
 
     if (this.TypeNamed(type.Name) is { } container) {
       if (container.Class is null)
@@ -167,6 +193,9 @@ internal sealed partial class KotlinLowerer {
 
       return container.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(container);
     }
+
+    if (IsProgressionName(type.Name) && type.Arguments.Count == 0)
+      return this.ProgressionType(type);
 
     if (this.LibraryType(type) is { } library)
       return library;

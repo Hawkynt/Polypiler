@@ -73,6 +73,6 @@ public sealed class KotlinProbeTests {
   /// <summary>The corpus holds every probe the migration added: 57, none empty, the pairs complete.</summary>
   [Test]
   public void TheCorpus_IsComplete()
-    => Assert.That(Probes().ToList(), Has.Count.EqualTo(57).And.All.Property("Outcome").Not.Empty);
+    => Assert.That(Probes().ToList(), Has.Count.EqualTo(59).And.All.Property("Outcome").Not.Empty);
 
 }

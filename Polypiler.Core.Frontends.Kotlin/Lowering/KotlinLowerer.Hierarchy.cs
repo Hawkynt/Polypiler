@@ -177,10 +177,10 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>The default body of a member of an interface: a function of the module whose first parameter is the receiver.</summary>
-  private void DefaultBody(Container container, IrMethod method, KFunction declaration, IReadOnlyList<IrType> parameters, IrType result) {
+  private void DefaultBody(Container container, IrMethod method, KFunction declaration, IReadOnlyList<IrType> parameters, IrType? result) {
     var irName = this.TakeName(method.Function + "_default");
-    var signature = new Signature(declaration.Name, irName, parameters, [.. declaration.Parameters.Select(parameter => parameter.Default)], result, true, declaration) {
-      Owner = container, Kind = Callable.DefaultMethod
+    var signature = new Signature(declaration.Name, irName, parameters, [.. declaration.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, true, declaration) {
+      Owner = container, Kind = Callable.DefaultMethod, Infer = result is null ? this.Inferred : null
     };
     this._defaults[method] = signature;
     this._bodies.Add(signature);
