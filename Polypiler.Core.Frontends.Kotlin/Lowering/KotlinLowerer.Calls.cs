@@ -178,8 +178,9 @@ internal sealed partial class KotlinLowerer {
       case "minOf" or "maxOf" when arguments.Count > 2 && arguments.All(argument => argument is not (KNamedArgument or KSpread or KLambda)):
         return this.Extremes(name, arguments, call, expected);
       case "minOf" or "maxOf" when arguments.Count == 2: {
-        var left = this.Expression(arguments[0], expected);
-        var right = this.Expression(arguments[1], left.Type);
+        // A nullable operand is the value it holds, which kotlinc proved by a smart cast: minOf takes no null (#2701).
+        var left = this.Value(this.Expression(arguments[0], expected is { IsOptional: true } ? expected.Underlying : expected));
+        var right = this.Value(this.Expression(arguments[1], left.Type));
         if (arguments[0] is KInteger)
           left = this.Coerce(left, right.Type, arguments[0]);
 

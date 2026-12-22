@@ -32,6 +32,20 @@ public sealed class KotlinExtremesTests {
     => Assert.That(Run(source), Is.EqualTo(expected));
 
   /// <summary>Every argument is evaluated once, in its order.</summary>
+  // Two values of which one is nullable where a smart cast proved it holds one (#2701): a local, a
+  // destructured pair from branches of an if as ReplayGain has them, the other operand a literal.
+  [TestCase(0, "-1 -1 -1090519040")]
+  [TestCase(1, "3 -1 1077936128")]
+  [TestCase(2, "3 2 -1090519040")]
+  [TestCase(3, "3 3 1069547520")]
+  [TestCase(4, "4 4 -1090519040")]
+  public void ASmartCastOperand_IsItsValue(int i, string expected) {
+    const string source = "class G(val a: Float?, val b: Float?, val c: Float?) {\n  fun gain(): Float {\n    val (g, p) = if (a != null) a to b else (c ?: 0f) to b\n    return if (p != null && p > 0f) minOf(g, -2f * p) else g\n  }\n}\n"
+      + "fun f(i: Int): String {\n  val x: Int? = if (i > 0) i else null\n  val y: Long? = if (i > 1) i.toLong() else null\n  val g = G(if (i > 2) 1.5f else null, if (i % 2 == 0) 0.25f else null, 3f)\n"
+      + "  return \"\" + (if (x != null) maxOf(x, 3) else -1) + \" \" + (if (y != null) minOf(5L, y) else -1L) + \" \" + g.gain().toRawBits()\n}";
+    Assert.That(Run(source, i), Is.EqualTo(expected));
+  }
+
   [Test]
   public void Arguments_AreEvaluatedOnceInOrder()
     => Assert.That(Run("fun f(a: Int): String {\n  val log = mutableListOf<Int>()\n  fun seen(x: Int): Int {\n    log.add(x)\n    return x\n  }\n  return \"\" + maxOf(seen(a), seen(a + 1), seen(a - 1)) + log\n}", 5), Is.EqualTo("6[5, 6, 4]"));
