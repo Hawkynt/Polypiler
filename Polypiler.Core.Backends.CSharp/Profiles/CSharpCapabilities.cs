@@ -473,8 +473,9 @@ public sealed class CSharpCapabilities {
     // plain one costs on a runtime without the defect, so every profile gets it (docs/reference/known-runtime-defects.md).
     CSharpCapability.OfRuntimeDefect("RyuJIT rotation of (x << y) ^ (x >> (w - y)), also at y = 0", CSharpRuntimeDefect.ShiftXorRotation, CSharpProfile.Net20),
 
-    // Arrays.
-    Call("Array.Copy(Array, int, Array, int, int)", CSharpProfile.Net20, IrIntrinsicOp.ArrayCopy, _any, "Array.Copy"),
+    // Arrays. Array.Copy throws an ArgumentException for a range outside its array, where the IR traps with an
+    // index out of range: the helper checks first in every profile (#2600).
+    CSharpCapability.OfOperation("Array.Copy(Array, int, Array, int, int) after the range check of the IR", null, IrIntrinsicOp.ArrayCopy, _any, null, new CSharpForm(null), CSharpHelpers.ArrayCopy),
     Call("Array.Fill<T>(T[], T)", CSharpProfile.NetStandard21, IrIntrinsicOp.ArrayFill, _any, "Array.Fill", CSharpHelpers.Fill),
     Call("Array.Clear(Array)", CSharpProfile.Net80, IrIntrinsicOp.ArrayClear, _any, "Array.Clear", CSharpHelpers.Clear),
     CSharpCapability.OfApi("Array.Empty<T>()", CSharpProfile.Net46),

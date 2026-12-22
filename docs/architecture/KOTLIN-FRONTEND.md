@@ -141,6 +141,48 @@ properties and the bodies - with Kotlin's meaning:
 | annotations | `@JvmStatic`, `@JvmField`, `@JvmOverloads`, `@JvmName`, `@JvmSynthetic`, `@Suppress`, `@Deprecated`, `@Volatile`, `@OptIn`, `@Throws`, `@PublishedApi`, `@Strictfp`, `@SinceKotlin` and the lint annotations of AndroidX (`@Keep`, `@VisibleForTesting`, `@RequiresApi`, `@MainThread` …) pass, as they change nothing a program computes in the single-threaded IR; `@Synchronized` passes with the warning [PLY1641](../errors/PLY1641.md) that its lock is dropped (#2361; the IR monitor of #2362 will carry it); any other annotation (`@Serializable`, `@Inject`, one of the program) passes with the same warning that what it means is dropped, so a member it would generate is missing and a call of one refused (#2581); `@file:` annotations belong to the file, any other annotation to the declaration after it |
 | string templates, `+` with a string, `println` | concatenation of the text of each value: integers in decimal, truth values `true`/`false`, characters their code unit; a floating-point number's text is the JVM's, which the IR has no operation of, and is refused, but as a property of a data class, which writes it as the JVM does (#2599) |
 
+### Exceptions as .NET types
+
+Every Kotlin exception the subset throws, by `throw` or by a failing operation, is one fixed class
+of the IR's library, which the C# backend throws as one fixed .NET type (#2600), so that a C# caller
+sees the type the table names and a `catch` of the source catches in C# what it catches on the JVM.
+The first column is the class `kotlinc` 2.4.21 throws; `KotlinExceptionTypesTests` holds the
+interpreter and the compiled C# to the last one.
+
+| Kotlin throws | from | IR class | .NET type |
+| --- | --- | --- | --- |
+| `IndexOutOfBoundsException` | `throw`; `l[i]`, `l[i] = v`, `removeAt` of a list | `IndexOutOfRangeException` | `System.IndexOutOfRangeException` |
+| `ArrayIndexOutOfBoundsException` | `throw`; `a[i]`; `System.arraycopy` and `copyInto` with a range outside either array | `IndexOutOfRangeException` | `System.IndexOutOfRangeException` |
+| `StringIndexOutOfBoundsException` | `s[i]`, `substring` outside the string | `IndexOutOfRangeException` | `System.IndexOutOfRangeException` |
+| `IllegalArgumentException` | `throw`, `require`, a negative count, `coerceIn` with bounds out of order, a step that is not positive, `valueOf` of an unknown name | `ArgumentException` | `System.ArgumentException` |
+| `NumberFormatException` | `throw` | `FormatException` | `System.FormatException` |
+| `IllegalStateException` | `throw`, `check`, `error` | `InvalidOperationException` | `System.InvalidOperationException` |
+| `ConcurrentModificationException` | a change of a collection inside a `for` over it | `InvalidOperationException` (`CollectionModified`) | `System.InvalidOperationException` |
+| `ArithmeticException` | `throw` | `ArithmeticException` | `System.ArithmeticException` |
+| `ArithmeticException` | `/` and `%` by zero | `DivideByZeroException` | `System.DivideByZeroException` |
+| `NegativeArraySizeException` | an array of a negative length | `OverflowException` (`IntegerOverflow`) | `System.OverflowException` |
+| `NullPointerException` | `throw`, `x!!` of `null` | `NullReferenceException` | `System.NullReferenceException` |
+| `ClassCastException` | `throw`, `as` of another class | `InvalidCastException` | `System.InvalidCastException` |
+| `UnsupportedOperationException` | `throw` | `NotSupportedException` | `System.NotSupportedException` |
+| `NoSuchElementException` | `throw`, `first()` and `last()` of nothing, `getValue` of an absent key | `KeyNotFoundException` | `System.Collections.Generic.KeyNotFoundException` |
+| `RuntimeException`, `Exception`, `Throwable` | `throw` | `Exception` | `System.Exception` |
+
+`NoSuchElementException` is `KeyNotFoundException`, not .NET's `InvalidOperationException` of an
+empty sequence: that one is `IllegalStateException` already, and a `catch` of one of the two would
+catch the other. The C# backend checks the ranges of `ArrayCopy` and `StrSubstring` itself, where
+.NET's `Array.Copy` and `Substring` throw an `ArgumentException` or an `ArgumentOutOfRangeException`
+([exceptions](../reference/exceptions.md#traps)).
+
+A `catch` selects the IR classes of the Kotlin class and of every class derived from it
+(`try`/`catch` above): `IndexOutOfBoundsException` `IndexOutOfRangeException` and
+`ArgumentOutOfRangeException`, `IllegalArgumentException` `ArgumentException` and `FormatException`,
+`RuntimeException`, `Exception` and `Throwable` every class. Where two Kotlin classes share an IR class the narrower one cannot be told apart, and its
+`catch` is refused (PLY1640) rather than catching the other's cases: `ArrayIndexOutOfBoundsException`
+(an index of a list or a string is no array index), `StringIndexOutOfBoundsException` and
+`ConcurrentModificationException`. Two cases are caught where the JVM would not: a `catch` of
+`IllegalStateException` also catches a concurrent modification, and a `catch` of
+`ArithmeticException` an array of a negative length.
+
 ## Refusals
 
 | Code | Family |

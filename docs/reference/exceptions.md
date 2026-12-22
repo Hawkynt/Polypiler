@@ -84,6 +84,12 @@ tests: a trap without a row fails them, so a trap a later change introduces adds
 | `InvalidOperationException` (`FileClosed`) | `System.InvalidOperationException` | Cannot access a closed file. | `InvalidOperationError` | `Error` | file closed |
 | `NotSupportedException` (`UnsupportedOperation`) | `System.NotSupportedException` | Stream does not support reading. | `NotSupportedError` | `Error` | unsupported operation |
 
+- **C#.** Where .NET reports the IR's `IndexOutOfRange` as an `ArgumentException`, the backend checks
+  first and throws `System.IndexOutOfRangeException` itself (#2600): `ArrayCopy` is the helper
+  `ArrayCopy` (both ranges inside their arrays, else the throw, then `Array.Copy`) and `StrSubstring`
+  the helpers `CheckedSubstring` and `CheckedSubstringFrom` (the range inside the string, then `String.Substring`),
+  in every profile, where `Array.Copy` would throw an `ArgumentException` or an
+  `ArgumentOutOfRangeException` and `Substring` an `ArgumentOutOfRangeException`.
 - **JavaScript.** A generated class is declared in a module only where it is used, with the classes
   of its chain. A class keeps `RangeError` in its chain where the code generated before these classes
   threw a `RangeError`, so a caller testing `instanceof RangeError` still catches it; for that reason
@@ -490,7 +496,9 @@ deepest first, so the first clause whose JVM class matches runs:
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
 
-A class no clause selects is rethrown; a `catch` of a class of the module, of a nullable or a generic
+The .NET type each Kotlin exception arrives as in C#, from `throw` and from the operations that fail,
+is the table "Exceptions as .NET types" of [the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)
+(#2600). A class no clause selects is rethrown; a `catch` of a class of the module, of a nullable or a generic
 type is refused (PLY1640), as is a jump out of a `finally` (PLY1610). `runCatching { … }` followed by
 `getOrNull`, `getOrDefault`, `getOrElse`, `isSuccess` or `isFailure` is the `try` it stands for.
 `e.message` is the IR exception's message: for a trap of the IR that is .NET's text, where the JVM has

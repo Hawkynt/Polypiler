@@ -275,7 +275,7 @@ public sealed class CSharpEmitterWideTests {
   public void ArrayOperations_AreTheCallsOfArray() {
     var body = Body("public static int[] F(int[] a, byte[] b) { System.Array.Copy(a, 1, a, 0, 2); System.Array.Fill(b, (byte)7); System.Array.Clear(a); return new[] { a[0], 2 }; }");
     Assert.That(body, Is.EqualTo(new[] {
-      "global::System.Array.Copy(a, 1, a, 0, 2);",
+      "ArrayCopy(a, 1, a, 0, 2);",
       "global::System.Array.Fill(b, (byte)7);",
       "global::System.Array.Clear(a);",
       "return new int[] { a[0], 2 };"
@@ -981,7 +981,7 @@ public sealed class CSharpEmitterWideTests {
       .And.Contain("\n  private static readonly long[] One = { -9223372036854775808 };\n")
       .And.Contain("\n  private const int @class = 7;\n")
       .And.Contain("\n  private const int Tables_ = 8;\n")
-      .And.Contain("global::System.Array.Copy(Many, i, t, 1u, 3u);")
+      .And.Contain("ArrayCopy(Many, i, t, 1u, 3u);")
       .And.Contain("var t = new byte[] { 1, 2, 3 };")
       .And.Contain("global::System.Array.Fill(t, (byte)250);")
       .And.Contain("return (new float[] { }).Length;")

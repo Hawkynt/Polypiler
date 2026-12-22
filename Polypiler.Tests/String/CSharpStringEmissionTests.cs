@@ -78,7 +78,7 @@ internal sealed class CSharpStringEmissionTests {
   [TestCase("net10.0", "StringTrimEcma(a, false, true)")]
   [TestCase("net10.0", "private const string Greeting = \"h\\u00E9llo \\\"\\\\\\u0001\\uD800\";")]
   [TestCase("net10.0", "a.Replace(b, \"$&$$\")")]
-  [TestCase("net10.0", "string.Concat(a, b, a.Substring(0, 0), \"!\")")]
+  [TestCase("net10.0", "string.Concat(a, b, CheckedSubstring(a, 0, 0), \"!\")")]
   public void Operation_HasTheFormOfTheProfile(string profile, string form)
     => Assert.That(Emitted(CSharpProfile.Parse(profile)), Does.Contain(form));
 
