@@ -162,9 +162,10 @@ internal sealed partial class TypeInference {
       return this.Widen(model, source, holder.IsGrowable ? JsType.ListOf(nested.Grown) : JsType.ArrayOf(nested.Grown, true));
 
     // An Array no element has reached yet is the array of the place it is stored into: the elements stored through
-    // the place - this.rk[i] = … after this.rk = roundKeys - are its own (#2632).
+    // the place - this.rk[i] = … after this.rk = roundKeys - are its own (#2632). So is one only null has reached, as
+    // block/bassomatic.js clears its tables before it fills them through the field (#2654).
     if (source is Identifier unfilled && model.Bindings.GetValueOrDefault(unfilled) is Variable { IsParameter: false, Type: { Kind: JsKind.Array, IsPlain: true, IsView: false } stored } empty
-        && (stored.Element!.Kind == JsKind.Unknown || empty.IsFilledThrough)
+        && (stored.Element!.Kind is JsKind.Unknown or JsKind.Null || empty.IsFilledThrough)
         && place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: not JsKind.Unknown and not JsKind.Conflict }) {
       empty.IsFilledThrough = true;
       return this.Reach(empty, place, source);

@@ -301,7 +301,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         BooleanLiteral => JsType.Boolean,
         _ => JsType.Null
       };
-      parameter.Type = parameter.Entry = parameter.Declared is { } stated ? stated : external ? (literal.Kind == JsKind.Number ? JsType.F64 : literal) : literal;
+      // A stated one whose default is null may be null, as a caller that leaves it out makes it (#2654).
+      parameter.Type = parameter.Entry = parameter.Declared is { } stated ? (given is NullLiteral ? JsType.Join(stated, JsType.Null) : stated)
+        : external ? (literal.Kind == JsKind.Number ? JsType.F64 : literal) : literal;
       parameter.Evidence = parameter.EntryEvidence = given;
       return;
     }
