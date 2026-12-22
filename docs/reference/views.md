@@ -116,7 +116,7 @@ compiler refuses (`PLY1000`).
 | --- | --- |
 | `typed.subarray(begin[, end])` | `Slice` or `ViewOf` at positions clamped as ECMA-262 §23.2.3.29 clamps them |
 | `typed.slice(begin[, end])` | `ViewToArray` of that slice: a copy |
-| `target.set(source[, offset])` | `ViewCopy` into the slice from `offset`, the `RangeError` of a source that does not fit |
+| `target.set(source[, offset])` | `ViewCopy` into the slice from `offset`, the `RangeError` of a source that does not fit; a source Array of the element type is copied through its view, a list through a copy of it (#2653) |
 | `typed.fill(value[, start[, end]])` | `ViewFill` of the clamped part |
 | `.length`, element access of a view | `ViewLength`, element load and store |
 | `new DataView(v.buffer, v.byteOffset, v.byteLength)` of a view | the endian loads and stores on the view |
