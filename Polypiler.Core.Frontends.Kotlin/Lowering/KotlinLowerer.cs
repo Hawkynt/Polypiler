@@ -24,7 +24,7 @@ internal sealed class KotlinRefusal(DiagnosticDescriptor descriptor, KPosition a
 /// remainder go through a function of the module that gives the smallest value divided by -1 (and 0
 /// as its remainder) where the IR's division would trap.
 /// </summary>
-internal sealed partial class KotlinLowerer(string file, string moduleName) {
+internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string moduleName) {
 
   private readonly List<Diagnostic> _diagnostics = [];
 
@@ -66,6 +66,9 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
     /// <summary>The constructor of a class it is the body of.</summary>
     public IrConstructor? Creator { get; init; }
 
+    /// <summary>The type of the receiver of an extension.</summary>
+    public IrType? Receiver { get; init; }
+
   }
 
   /// <summary>A static property: of the file and the module object a constant of the module or a global, of another object or a companion a static field.</summary>
@@ -77,14 +80,16 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   }
 
   private void Report(DiagnosticDescriptor descriptor, KPosition at, string message)
-    => this._diagnostics.Add(Diagnostic.Create(descriptor, new SourceRange(file, at.Line, at.Column, at.Line, at.Column), message));
+    => this._diagnostics.Add(Diagnostic.Create(descriptor, new SourceRange(files[at.Source], at.Line, at.Column, at.Line, at.Column), message));
 
   private static KotlinRefusal Refuse(DiagnosticDescriptor descriptor, KNode node, string message) => new(descriptor, node.At, message);
 
-  /// <summary>Lowers the file.</summary>
-  /// <param name="kotlin">The parsed file.</param>
+  /// <summary>Lowers files together: their declarations are those of one file, in the order of the files.</summary>
+  /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
-  public IrModule Lower(KFile kotlin) {
+  public IrModule Lower(IReadOnlyList<KFile> parsed) {
+    var kotlin = parsed.Count == 1 ? parsed[0]
+      : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
     this._imports = kotlin.Imports;
     if (kotlin.Declarations.Any(declaration => declaration is KClass { Name: var name } && name == this._moduleName
@@ -92,10 +97,11 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
       this._moduleName += "Kt";
 
     this.TakeName(this._moduleName);
-    foreach (var property in kotlin.Declarations.OfType<KProperty>())
+    foreach (var property in kotlin.Declarations.OfType<KProperty>().Where(property => property.Receiver is null))
       this._reserved.TryAdd(property, this.TakeName(property.Name));
 
     this.DeclareTypes(kotlin.Declarations, this._file);
+    this.Inherit(this._file);
     foreach (var declaration in kotlin.Declarations.Where(declaration => declaration is not (KClass or KObject)))
       this.Guard(declaration, () => this.Declare(declaration));
 
@@ -103,9 +109,11 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
     foreach (var container in this._file.Nested.Values)
       this.DeclareFunctions(container);
 
+    this.Implement(this._file);
+
     this.FindWritten(kotlin);
     foreach (var declaration in kotlin.Declarations) {
-      if (declaration is KProperty property)
+      if (declaration is KProperty { Receiver: null } property)
         this.Guard(declaration, () => this.LowerProperty(property, this._file));
       else if (declaration is KClass or KObject && this._file.Nested.GetValueOrDefault(declaration is KClass type ? type.Name : ((KObject)declaration).Name ?? "") is { } container)
         this.LowerStatics(container);
@@ -113,11 +121,14 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
 
     this.DefineMembers(this._file);
     var signatures = this.AllContainers(this._file).SelectMany(container => container.Functions.Values.Concat(container.Methods.Values).SelectMany(overloads => overloads)
-      .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies);
+      .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies)
+      .Concat(this._extensions.Values.SelectMany(overloads => overloads)).Concat(this._extensionProperties.Values.SelectMany(overloads => overloads))
+      // An object expression declares its class while a function is lowered, and lowers its members then.
+      .ToList();
     foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
 
-    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values], this._constants) { Globals = this._globals, Types = this._types };
+    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors], this._constants) { Globals = this._globals, Types = this._types };
   }
 
   /// <summary>Runs a step of the lowering, a refusal reported where it stands.</summary>
@@ -144,6 +155,9 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
         throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset");
       case KFunction function:
         this.DeclareFunction(function, this._file, instance: false);
+        break;
+      case KProperty { Receiver: not null } property:
+        this.DeclareExtensionProperty(property, this._file);
         break;
     }
   }
@@ -203,7 +217,7 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   /// </summary>
   private void FindWritten(KFile kotlin) {
     var properties = kotlin.Declarations.OfType<KProperty>().Concat(this.AllContainers(this._file).Where(container => container.Type is null).SelectMany(container => container.Statics.OfType<KProperty>()))
-      .Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+      .Where(property => property.Receiver is null).Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
     foreach (var (node, parent) in KotlinAstWalker.Descendants(kotlin)) {
       switch (node) {
         case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node)
@@ -233,12 +247,17 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
     this.BeginFunction(signature);
     this._container = signature.Owner;
     var parameters = new List<IrLocal>();
-    if (signature.Kind is Callable.Constructor or Callable.Getter || signature.Method is { IsStatic: false }) {
-      this._this = this.NewLocal("this", IrType.Object(signature.Owner.Type!), declare: false);
+    if (signature.Kind is Callable.Constructor or Callable.Getter or Callable.DefaultMethod || signature.Method is { IsStatic: false }) {
+      this._this = this.NewLocal("this", ReferenceOf(signature.Owner), declare: false);
       parameters.Add(this._this);
     } else if (signature.Kind == Callable.EnumMethod) {
       this._this = this.NewLocal("this", IrType.Enum(signature.Owner.Enum!), declare: false);
       parameters.Add(this._this);
+    } else if (signature.Kind == Callable.Extension) {
+      this._this = this.NewLocal("this", signature.Receiver!, declare: false);
+      parameters.Add(this._this);
+      this._extending = true;
+      this._extended = this.ContainerOf(signature.Receiver!);
     }
 
     var own = new List<IrLocal>();
@@ -251,7 +270,9 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
 
     parameters.AddRange(own);
     var body = new List<IrStmt>();
-    if (signature.Kind == Callable.Constructor) {
+    if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
+      // The signature of an abstract member, which nothing calls: its body is empty.
+    } else if (signature.Kind == Callable.Constructor) {
       this.ConstructorBody(signature.Owner, this._this!, own, body);
     } else if (function.Expression is { } expression) {
       if (signature.Result == IrType.Void) {
@@ -275,8 +296,9 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   /// without a break, or an <c>if</c> whose both branches never complete.
   /// </summary>
   private static bool Terminates(IReadOnlyList<IrStmt> statements) => statements.Count > 0 && statements[^1] switch {
-    IrReturn or IrThrow => true,
+    IrReturn or IrThrow or IrRethrow => true,
     IrIf { Else: { } otherwise } conditional => Terminates(conditional.Then.Statements) && Terminates(otherwise.Statements),
+    IrTry attempt => Terminates(attempt.Body.Statements) && attempt.Catches.All(clause => Terminates(clause.Body.Statements)),
     IrWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrDoWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrSwitch choice => choice.Sections.Any(section => section.IsDefault) && choice.Sections.All(section => Terminates(section.Body.Statements)),

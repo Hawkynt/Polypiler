@@ -15,9 +15,10 @@ public static class KotlinAstWalker {
     return node switch {
       KTemplate template => template.Parts,
       KMember member => [member.Receiver],
+      KReference reference => Optional(reference.Receiver),
       KNamedArgument named => [named.Value],
       KCall call => [call.Callee, .. call.Arguments, .. Optional(call.Trailing)],
-      KIndex index => [index.Receiver, index.Index],
+      KIndex index => [index.Receiver, index.Index, .. index.Rest],
       KPrefix prefix => [prefix.Operand],
       KPostfix postfix => [postfix.Operand],
       KBinary binary => [binary.Left, binary.Right],
@@ -28,6 +29,9 @@ public static class KotlinAstWalker {
       KWhenRange range => [range.Range],
       KWhen choice => [.. Optional(choice.Subject), .. choice.Entries],
       KLambda lambda => lambda.Body,
+      KObjectExpression value => [.. value.Supertypes.SelectMany(super => super.Arguments ?? []), .. value.Members],
+      KTry attempt => [attempt.Body, .. attempt.Catches, .. Optional(attempt.Finally)],
+      KCatch clause => [clause.Body],
       KThrowExpression raise => [raise.Value],
       KJumpExpression jump => [jump.Jump],
       KBlock block => block.Statements,
@@ -41,7 +45,9 @@ public static class KotlinAstWalker {
       KReturn result => Optional(result.Value),
       KLocalFunction local => [local.Function],
       KFunction function => [.. function.Parameters.Select(parameter => parameter.Default).OfType<KNode>(), .. Optional(function.Body), .. Optional(function.Expression)],
-      KProperty property => Optional(property.Initializer),
+      KProperty property => [.. Optional(property.Initializer), .. Optional(property.Getter), .. Optional(property.Setter)],
+      KAccessor accessor => [.. Optional(accessor.Body), .. Optional(accessor.Expression)],
+      KInit init => [init.Body],
       KFile file => file.Declarations,
       _ => []
     };

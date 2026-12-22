@@ -17,7 +17,7 @@ namespace Polypiler.Kotlin.Testing;
 internal static class KotlinFixture {
 
   /// <summary>The fixtures, by the name of their file without the extension.</summary>
-  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes", "Calls", "Enums", "DataClasses"];
+  public static readonly string[] Names = ["Scalars", "Control", "Arrays", "Kernels", "Functions", "Objects", "Classes", "Calls", "Enums", "DataClasses", "Nullable", "Collections", "Lambdas", "References", "Inheritance", "Exceptions", "Extensions", "ObjectExpressions", "Operators"];
 
   /// <summary>The folder of the fixtures.</summary>
   public static string Directory { get; } = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "kotlin");
@@ -111,9 +111,9 @@ internal static class KotlinFixture {
   /// parameters, at most 160 tuples spread over it evenly, or on its own arguments where the general
   /// ones would loop too long.
   /// </summary>
-  public static IReadOnlyList<PrototypeCall> Cases(IrModule module) {
+  public static IReadOnlyList<PrototypeCall> Cases(IrModule module, Func<IrFunction, bool>? include = null) {
     var calls = new List<PrototypeCall>();
-    foreach (var function in Callable(module)) {
+    foreach (var function in Callable(module).Where(function => include?.Invoke(function) ?? true)) {
       var name = NamesOf(module)[function.Name];
       if (_arguments.TryGetValue(name, out var fixedArguments) && (function.Parameters.Count == 0 || fixedArguments[0].Length == function.Parameters.Count)) {
         calls.AddRange(fixedArguments.Select(arguments => new PrototypeCall(function.Name, [.. arguments.Select((argument, index) => Typed(argument, function.Parameters[index].Type))])));

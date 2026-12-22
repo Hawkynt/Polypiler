@@ -53,13 +53,19 @@ internal sealed partial class KotlinLowerer {
       KBreak broke => (broke.Label, true),
       _ => (((KContinue)jump).Label, false)
     };
-    if (this._loops.Count == 0)
+    if (this._loops.All(loop => loop.Hidden))
       throw Refuse(KotlinFrontend.Control, jump, $"'{(isBreak ? "break" : "continue")}' outside every loop");
 
-    var index = label is null ? this._loops.Count - 1 : this._loops.FindLastIndex(loop => loop.Label == label);
+    var index = this._loops.FindLastIndex(loop => !loop.Hidden && (label is null || loop.Label == label));
     if (index < 0)
       throw Refuse(KotlinFrontend.Control, jump, $"there is no loop labelled '{label}'");
 
+    this.JumpTo(index, isBreak, into);
+  }
+
+  /// <summary>A break or a continue of the loop at an index of the loops the statements are inside of: through the flags of the loops between where it is not the innermost.</summary>
+  private void JumpTo(int index, bool isBreak, List<IrStmt> into) {
+    var label = this._loops[index].Label;
     if (index == this._loops.Count - 1) {
       into.Add(isBreak ? new IrBreak() : new IrContinue());
       return;
@@ -114,6 +120,9 @@ internal sealed partial class KotlinLowerer {
       this.Counted(loop, range, into);
       return;
     }
+
+    if (this.ForEach(loop, into))
+      return;
 
     var sequence = this.Expression(loop.Range, null);
     if (!sequence.Type.IsArray && !sequence.Type.IsString)
@@ -229,6 +238,16 @@ internal sealed partial class KotlinLowerer {
   /// A condition that needs statements is evaluated only once the conditions before it failed.
   /// </summary>
   private void When(KWhen choice, List<IrStmt> into, Action<KNode, List<IrStmt>> branch, bool value) {
+    var outerSubject = this._whenSubject;
+    this._whenSubject = choice.Subject is KName { Name: var subjectName } ? subjectName : null;
+    try {
+      this.WhenOf(choice, into, branch, value);
+    } finally {
+      this._whenSubject = outerSubject;
+    }
+  }
+
+  private void WhenOf(KWhen choice, List<IrStmt> into, Action<KNode, List<IrStmt>> branch, bool value) {
     IrExpr? subject = null;
     if (choice.Subject is { } expression) {
       subject = this.Once(this.Expression(expression, null), "subject");
@@ -239,6 +258,16 @@ internal sealed partial class KotlinLowerer {
     if (value && defaults.Count == 0 && subject?.Type.EnumType is { } enumeration && this.Covers(choice, subject, enumeration)) {
       // A when over every entry of an enum needs no else: its last branch is the one that is left.
       choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), choice.Entries[^1] with { Conditions = [] }] };
+      defaults = [choice.Entries[^1]];
+    }
+
+    if (value && defaults.Count == 0 && subject is { Type.IsObject: true } && this.ContainerOf(subject.Type) is { IsSealedHierarchy: true }
+        && choice.Entries.All(entry => entry.Conditions.All(condition => condition is KWhenIs { Negated: false }))) {
+      // A when over a sealed hierarchy kotlinc accepted without an else names every subtype: its last
+      // branch is the one that is left, where the subject is still of the type it names.
+      var last = choice.Entries[^1] with { Conditions = [] };
+      this._leftOver[last] = (KWhenIs)choice.Entries[^1].Conditions[0];
+      choice = choice with { Entries = [.. choice.Entries.Take(choice.Entries.Count - 1), last] };
       defaults = [choice.Entries[^1]];
     }
 
@@ -257,7 +286,7 @@ internal sealed partial class KotlinLowerer {
   private bool Covers(KWhen choice, IrExpr subject, IrEnumType enumeration) {
     var named = new HashSet<long>();
     foreach (var condition in choice.Entries.SelectMany(entry => entry.Conditions))
-      if (condition is not KWhenRange && this.Probe(() => this.Expression(condition, subject.Type)) is IrConst constant && constant.Type == subject.Type)
+      if (condition is not (KWhenRange or KWhenIs) && this.Probe(() => this.Expression(condition, subject.Type)) is IrConst constant && constant.Type == subject.Type)
         named.Add(constant.Value);
 
     return named.Count == enumeration.Members.Count;
@@ -271,6 +300,7 @@ internal sealed partial class KotlinLowerer {
     KExpressionStatement statement => Jumps(statement.Expression),
     KIf conditional => Jumps(conditional.Then) || conditional.Else is { } otherwise && Jumps(otherwise),
     KWhen choice => choice.Entries.Any(entry => Jumps(entry.Body)),
+    KTry attempt => Jumps(attempt.Body) || attempt.Catches.Any(clause => Jumps(clause.Body)) || attempt.Finally is { } last && Jumps(last),
     KWhile or KDoWhile or KFor => false,
     _ => false
   };
@@ -282,7 +312,7 @@ internal sealed partial class KotlinLowerer {
     foreach (var entry in choice.Entries) {
       var values = new List<long>();
       foreach (var condition in entry.Conditions) {
-        if (condition is KWhenRange || this.Probe(() => this.Expression(condition, subject.Type)) is not IrConst constant || !seen.Add(this.Coerce(constant, subject.Type, condition) is IrConst typed ? typed.Value : long.MinValue))
+        if (condition is KWhenRange or KWhenIs || this.Probe(() => this.Expression(condition, subject.Type)) is not IrConst constant || !seen.Add(this.Coerce(constant, subject.Type, condition) is IrConst typed ? typed.Value : long.MinValue))
           return null;
 
         values.Add(((IrConst)this.Coerce(constant, subject.Type, condition)).Value);
@@ -310,7 +340,7 @@ internal sealed partial class KotlinLowerer {
     var entry = entries[from];
     var body = new List<IrStmt>();
     if (entry.Conditions.Count == 0) {
-      branch(entry.Body, body);
+      this.Narrowed(this.Proven(entry, subject is not null), () => branch(entry.Body, body));
       return body;
     }
 
@@ -321,7 +351,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     this.Flush(statements);
-    branch(entry.Body, body);
+    this.Narrowed(this.Proven(entry, subject is not null), () => branch(entry.Body, body));
     var rest = this.Chain(entries, from + 1, subject, branch);
     statements.Add(new IrIf(condition!, new IrBlock(body), rest.Count == 0 ? null : new IrBlock(rest)));
     return statements;
@@ -337,13 +367,20 @@ internal sealed partial class KotlinLowerer {
       return range.Negated ? new IrUnary(IrUnaryOp.LogicalNot, inside) : inside;
     }
 
+    if (condition is KWhenIs typed)
+      return this.TypeTest(subject, typed.Type, typed.Negated, typed);
+
     return this.Operator(subject, "==", this.Expression(condition, subject.Type), condition);
   }
 
   /// <summary><c>value in range</c>: <c>first &lt;= value &amp;&amp; value &lt;= last</c> of a range, the end exclusive for <c>until</c> and <c>..&lt;</c>.</summary>
   private IrExpr Contains(KExpression range, IrExpr value, KNode at) {
-    if (this.RangeOf(range) is not { Step: null } bounds)
-      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range is outside the imported subset");
+    if (this.RangeOf(range) is not { Step: null } bounds) {
+      if (this.RangeOf(range) is null && this.Value(this.Expression(range, null)) is { Type.IsCollection: true } collection)
+        return this.CollectionContains(collection, value, at);
+
+      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range or a collection is outside the imported subset");
+    }
 
     var (low, high) = bounds.Down ? (bounds.End, bounds.First) : (bounds.First, bounds.End);
     var lower = this.Operator(this.Expression(low, value.Type), "<=", value, at);

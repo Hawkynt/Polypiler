@@ -1,0 +1,6 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:36, Statements: [
+    KVariable(At: 6:5, Initializer: KIndex(At: 6:38, Index: KBinary(At: 6:45, Left: KName(At: 6:39, Name: "index"), Operator: "and", Right: KInteger(At: 6:49, Value: 3)), Receiver: KMember(At: 6:30, Name: "entries", Receiver: KName(At: 6:17, Name: "PlaybackState"))), Name: "state")
+    KReturn(At: 7:5, Value: KBinary(At: 7:75, Left: KBinary(At: 7:39, Left: KBinary(At: 7:23, Left: KMember(At: 7:17, Name: "name", Receiver: KName(At: 7:12, Name: "state")), Operator: "+", Right: KMember(At: 7:30, Name: "ordinal", Receiver: KName(At: 7:25, Name: "state"))), Operator: "+", Right: KBinary(At: 7:48, Left: KName(At: 7:42, Name: "state"), Operator: ">", Right: KMember(At: 7:63, Name: "BUFFERING", Receiver: KName(At: 7:50, Name: "PlaybackState")))), Operator: "+", Right: KMember(At: 7:110, Name: "ordinal", Receiver: KCall(Arguments: [
+      KMember(At: 7:104, Name: "name", Receiver: KName(At: 7:99, Name: "state"))], At: 7:98, Callee: KMember(At: 7:90, Name: "valueOf", Receiver: KName(At: 7:77, Name: "PlaybackState"))))))]), Name: "probeState", Parameters: [
+    KParameter(At: 5:16, Name: "index", Type: KTypeRef(At: 5:23, Name: "Int"))], Result: KTypeRef(At: 5:29, Name: "String"))], Package: "com.hawkynt.mediadroyd.engine")
