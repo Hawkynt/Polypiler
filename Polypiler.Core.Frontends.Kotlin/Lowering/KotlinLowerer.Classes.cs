@@ -308,20 +308,23 @@ internal sealed partial class KotlinLowerer {
       : ReferenceEquals(container.Outer, this._file) || container.Class is { } declared && this._objectTypes.Contains(declared) ? IrVisibility.Internal : IrVisibility.Private;
 
   /// <summary>
-  /// Who may use a private member of a class or an object: the class alone, or the module where an
-  /// object expression inside it, which is a class of its own, may read it as Kotlin lets it.
+  /// Who may use a private member of a class or an object: the class alone, or the module where code
+  /// inside it that the lowering puts in a class of its own may use it as Kotlin lets it - an object
+  /// expression, a local class, or a local function, which is a function of the module (#2717).
   /// </summary>
   private IrVisibility Hidden(Container container) {
     if (!this._opened.TryGetValue(container, out var opened)) {
-      opened = (container.Class is { } declared ? [declared] : container.Statics.Cast<KNode>())
-        .Any(node => KotlinAstWalker.Descendants(node).Any(pair => pair.Node is KObjectExpression));
+      // A nested class stays nested in the class around it (#2601) and reads its private members as
+      // they are. The walker does not enter a class: its members are walked one by one.
+      opened = (container.Class is { } declared ? declared.Members.Cast<KNode>() : container.Statics.Cast<KNode>())
+        .Any(node => KotlinAstWalker.Descendants(node).Any(pair => pair.Node is KObjectExpression or KLocalFunction or KLocalClass));
       this._opened[container] = opened;
     }
 
     return opened ? IrVisibility.Internal : IrVisibility.Private;
   }
 
-  /// <summary>Whether a class or an object holds an object expression, by the container.</summary>
+  /// <summary>Whether a class or an object holds code the lowering puts in another class, by the container.</summary>
   private readonly Dictionary<Container, bool> _opened = [];
 
   private Container Nest(Container owner, string name, KDeclaration declaration) {
