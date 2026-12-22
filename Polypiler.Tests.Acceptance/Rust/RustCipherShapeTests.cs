@@ -10,7 +10,8 @@ namespace Polypiler.Tests.Acceptance.Rust;
 /// <summary>
 /// Shapes of the Cipher corpus built by <c>rustc</c> (#2563): a row of a field's list written while a method reads rows of the list
 /// (stream/tsc-4.js), the length and a slice of a string constant whose helper is inlined (block/frog.js), and a field's array handed
-/// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js). They give what the interpreter gives, which is node's.
+/// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js), and a catch of every exception around code that
+/// may panic (ecc/cortex-code.js). They give what the interpreter gives, which is node's.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd")]
 [Layer("rust")]
@@ -84,6 +85,49 @@ public sealed class RustCipherShapeTests {
     PrototypeCall[] calls = [new("f", [5.0]), new("f", [9.0])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected, Is.EqualTo(new[] { "52", "92" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  private const string Detect = """
+    class C {
+      /** @param {uint8[]} d @returns {uint8[]} */
+      decode(d) { if (d[0] > 9) throw new Error("bad"); return d.slice(0, 2); }
+      /** @param {uint8[]} d @returns {boolean} */
+      detect(d) {
+        try {
+          const x = this.decode(d);
+          for (let i = 0; i < x.length; ++i) { if (x[i] !== d[i]) return true; }
+          return false;
+        } catch (e) {
+          return true;
+        }
+      }
+      /** @param {uint8[]} d @returns {number} */
+      count(d) {
+        let r = 0;
+        try {
+          if (d.length === 1) return 7;
+          const x = this.decode(d);
+          r = x[1] + 1;
+        } catch (e) {
+          r = -1;
+        }
+        return r;
+      }
+    }
+    /** @param {number} n @returns {number} */
+    export function f(n) { const c = new C(); return (c.detect(new Uint8Array([n, 1, 2])) ? 1 : 0) + (c.detect(new Uint8Array([3, 4])) ? 10 : 0); }
+    /** @param {number} n @returns {number} */
+    export function g(n) { const c = new C(); return c.count(new Uint8Array([n, 4])) * 100 + c.count(new Uint8Array([n])); }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task ACatchOfEveryExceptionAroundCodeThatPanics_RunsAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("detect.mjs", Detect).Module!;
+    PrototypeCall[] calls = [new("f", [5.0]), new("f", [12.0]), new("g", [3.0]), new("g", [12.0])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "0", "1", "507", "-93" }));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 

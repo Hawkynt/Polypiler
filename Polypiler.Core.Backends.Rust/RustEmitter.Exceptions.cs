@@ -419,6 +419,10 @@ public static partial class RustEmitter {
       }
 
       var trapped = Enum.GetValues<IrTrap>().Select(IrExceptionClass.Of).Distinct().ToList();
+      // A clause that takes every exception, around code that may trap or panic: the body unwound to it (#2563).
+      if (!this.Results && attempt.Catches is [{ Filter: null, Class: var every }] && every == IrExceptionClass.Exception && !this.TrapFree(attempt.Body) && this.Unwound(attempt, into))
+        return;
+
       var selecting = attempt.Catches.Any(clause => clause.Filter is not null) && IrClosures.Within(attempt.Body).Any(statement => statement is IrTry { Finally: not null });
       foreach (var clause in attempt.Catches) {
         if (!this.Results && trapped.Any(type => type == clause.Class || type.DerivesFrom(clause.Class)) && !this.TrapFree(attempt.Body))
@@ -469,6 +473,88 @@ public static partial class RustEmitter {
       into.Add(new RsLet(result, false, Fallible(null, payload), outcome));
       into.Add(new RsExpressionStatement(new RsIf(new RsLetCondition($"Err({pattern})", new RsPath(result)), dispatch, null)));
     }
+
+    /// <summary>
+    /// A <c>try</c> whose one clause takes every exception, around a body that may trap, under the trap policy <c>panic</c> (#2563,
+    /// the error detection of ecc/cortex-code.js): a trap is a panic there, and so is an exception that does not propagate as a value,
+    /// so the body runs in <c>std::panic::catch_unwind</c> and the clause where it panics. Only where the body is left by nothing but its
+    /// end, a panic or a <c>return</c> - handed out of the closure as <c>Some</c> of the value, returned after it - and the clause names
+    /// no exception, which a panic does not carry: no <c>try</c> around, no <c>break</c> or <c>continue</c> out of the body, no
+    /// exception that propagates as a value thrown there, no call of a function that hands one back, no closure made there, and no
+    /// variable declared outside with no value given one there.
+    /// </summary>
+    private bool Unwound(IrTry attempt, List<RsStatement> into) {
+      var clause = attempt.Catches[0];
+      var nodes = IrTree.Nodes(attempt.Body).ToList();
+      var statements = IrClosures.Within(attempt.Body).ToList();
+      if (this._tries.Count > 0 || Escapes(attempt.Body.Statements, false)
+          || clause.Local is { } named && IrTree.Nodes(clause.Body).Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, named))
+          || nodes.Any(node => node is IrLambda or IrInvoke || node is IrThrowExpression thrown && this.Propagates(thrown.Exception)
+            || node is IrCall call && this._throwing.Contains(call.Function)
+            || node is IrMethodCall method && Implementations(method, this._classes).Any(this._throwing.Contains)
+            || node is IrNew creation && creation.Type.ClassType is { IsLibrary: false } && this._throwing.Contains(creation.Constructor.Function))
+          || statements.Any(statement => statement is IrThrow thrown && this.Propagates(thrown.Exception) || statement is IrRethrow or IrYield or IrYieldBreak or IrYieldFrom or IrUsing))
+        return false;
+
+      // A variable declared with no value outside the body cannot be given one in a closure (E0381).
+      var inside = IrClosures.Within(attempt.Body).OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance);
+      var unset = this._function is { } function
+        ? IrClosures.Within(function.Body).OfType<IrDeclare>().Where(declare => declare.Initializer is null && !inside.Contains(declare.Local)).Select(declare => declare.Local).ToHashSet(ReferenceEqualityComparer.Instance)
+        : [];
+      if (nodes.Any(node => node is IrBind bind && unset.Contains(bind.Local)) || statements.Any(statement => statement is IrAssign assign && unset.Contains(assign.Local)))
+        return false;
+
+      var body = new List<RsStatement>();
+      this.Statements(attempt.Body.Statements, body);
+      var block = new RsBlock(body, null);
+      if (RustSyntaxRewriter.DescendantsAndSelf(block).Any(node => node is RsTry or RsClosure))
+        return false;
+
+      // A body every path of which returns gives the closure the function's value itself; one that may also end gives Some of it, None at its end.
+      var returns = RustSyntaxRewriter.DescendantsAndSelf(block).Any(node => node is RsReturn);
+      var completes = CanComplete(attempt.Body);
+      var unwound = block;
+      if (returns && completes)
+        unwound = Tidy.Function((RsBlock)RustSyntaxRewriter.Rewrite(block, node => node is RsReturn returned
+          ? new RsReturn(new RsCall(new RsPath("Some"), [returned.Value ?? new RsTuple([])]))
+          : node) with { Tail = new RsPath("None") }, false);
+      else if (returns)
+        unwound = Tidy.Function(block, false);
+
+      var run = new RsCall(new RsPath("std::panic::catch_unwind"), [new RsCall(new RsPath("std::panic::AssertUnwindSafe"), [new RsClosure(false, [], new RsBlockExpression(unwound))])]);
+      var handler = this.Block(clause.Body.Statements);
+      if (!returns) {
+        into.Add(new RsExpressionStatement(new RsIf(new RsMethodCall(run, "is_err", []) { Type = IrType.Bool }, handler, null)));
+        return true;
+      }
+
+      // A clause that only gives a value gives it in place of the panic (clippy's manual_unwrap_or).
+      if (!completes && handler is { Tail: null, Statements: [RsExpressionStatement { Expression: RsReturn { Value: { } fallback } }] }) {
+        into.Add(new RsExpressionStatement(new RsReturn(fallback is RsLiteral or RsPath
+          ? new RsMethodCall(run, "unwrap_or", [fallback])
+          : new RsMethodCall(run, "unwrap_or_else", [new RsClosure(false, [new RsParameter("_", "")], fallback)]))));
+        return true;
+      }
+
+      var value = this.Temporary("returned");
+      into.Add(new RsExpressionStatement(new RsMatch(run, completes
+        ? [new RsMatchArm([$"Ok(Some({value}))"], new RsReturn(new RsPath(value))),
+          new RsMatchArm(["Ok(None)"], new RsBlockExpression(new RsBlock([], null))),
+          new RsMatchArm(["Err(_)"], new RsBlockExpression(handler))]
+        : [new RsMatchArm([$"Ok({value})"], new RsBlockExpression(new RsBlock([new RsExpressionStatement(new RsReturn(new RsPath(value)))], null))),
+          new RsMatchArm(["Err(_)"], new RsBlockExpression(handler))])));
+      return true;
+    }
+
+    /// <summary>Whether statements hold a <c>break</c> or <c>continue</c> that leaves them: one outside every loop of theirs, a <c>continue</c> outside every loop when a <c>switch</c> takes the breaks.</summary>
+    private static bool Escapes(IReadOnlyList<IrStmt> statements, bool breaksTaken) => statements.Any(statement => statement switch {
+      IrBreak => !breaksTaken,
+      IrContinue => true,
+      IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => false,
+      IrSwitch choice => choice.Sections.Any(section => Escapes(section.Body.Statements, true)),
+      IrBlock nested => Escapes(nested.Statements, breaksTaken),
+      _ => IrTree.Blocks(statement).Any(inner => Escapes(inner.Statements, breaksTaken))
+    });
 
     /// <summary>
     /// The catch clauses over an exception bound to a name: an <c>if</c> chain, the exception going on
