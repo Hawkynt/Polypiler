@@ -412,6 +412,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY2000](PLY2000.md) | error | 4 (InvalidSource) | `Java syntax error: <javac's reason>, at javac's line and column` | #1683 |
+| [PLY2001](PLY2001.md) | error | 3 (UnsupportedConstruct) | `Java construct not supported: <the construct named>` | #1683 |
 | [PLY2091](PLY2091.md) | error | 6 (TargetBuildFailure) | `javac rejected the input: <every error as file:line:column: javac key: text>` | #713 |
 | [PLY2092](PLY2092.md) | error | 7 (OracleFailure) | `the Java driver died with exit code <code>: <standard error>` | #713 |
 | [PLY2094](PLY2094.md) | error | 7 (OracleFailure) | `call <call>: expected <expected>, actual <actual>` | #713 |

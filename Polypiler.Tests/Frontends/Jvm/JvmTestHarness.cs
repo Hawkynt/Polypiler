@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Frontends.Jvm;
 
 internal static class JvmTestHarness {
 
-  private static string FindJdkTool(string tool) {
+  internal static string FindJdkTool(string tool) {
     var exe = OperatingSystem.IsWindows() ? tool + ".exe" : tool;
     foreach (var envVar in new[] { "JAVA_HOME_21_X64", "JAVA_HOME_21_ARM64", "JAVA_HOME_25_X64", "JAVA_HOME" }) {
       var home = Environment.GetEnvironmentVariable(envVar);

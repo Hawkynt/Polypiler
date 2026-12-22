@@ -56,6 +56,7 @@ public sealed class ModulesSteps {
     "Polypiler.Core.Frontends.Cpp",
     "Polypiler.Core.Frontends.Elf",
     "Polypiler.Core.Frontends.Go",
+    "Polypiler.Core.Frontends.Java",
     "Polypiler.Core.Frontends.Jvm",
     "Polypiler.Core.Frontends.Kotlin",
     "Polypiler.Core.Frontends.Msil",

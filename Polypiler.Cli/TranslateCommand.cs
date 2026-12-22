@@ -28,6 +28,7 @@ using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.Frontends.Msil;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Go;
+using Polypiler.Core.Frontends.Java;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.Frontends.PowerBasic;
 using Polypiler.Core.Frontends.Python;
@@ -140,6 +141,9 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <summary>The version of Python 3 a Python source is parsed for, such as <c>3.10</c>.</summary>
   private const string PythonVersionOption = "--python-version";
 
+  /// <summary>The Java SE release a Java source is parsed as, <c>17</c> or <c>21</c>.</summary>
+  private const string JavaReleaseOption = "--java-release";
+
   /// <summary>The caveat that records the overflow mode of a Rust import and where it came from.</summary>
   public const string RustOverflowCaveat = "rs-overflow-checks";
 
@@ -193,7 +197,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     [VbIntegerChecksOption] = "Visual Basic .NET target (vbnet/...): a project with integer checks on, its wrapping arithmetic written out, instead of RemoveIntegerChecks",
     [VbRemoveIntegerChecksOption] = "Visual Basic .NET source (.vb): integer arithmetic wraps instead of throwing an OverflowException, as /removeintchecks compiles it",
     [KotlinWithOption] = "Kotlin source: another file of the package compiled with the file, whose declarations it uses and which is translated with it, repeatable",
-    [PythonVersionOption] = "Python source: the version of Python 3 the source is written for, 3.8 to 3.14 (the default); later constructs are syntax errors"
+    [PythonVersionOption] = "Python source: the version of Python 3 the source is written for, 3.8 to 3.14 (the default); later constructs are syntax errors",
+    [JavaReleaseOption] = "Java source: the Java SE release the source is parsed as, 17 or 21 (the default); what javac's parser refuses at that release is a syntax error"
   };
 
   private readonly Backend[] _backendsOfThis;
@@ -229,7 +234,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
     new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
-    new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin)
+    new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
+    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -819,6 +825,28 @@ public sealed partial class TranslateCommand : ICliCommand {
       && minor is >= PythonFrontend.MinimumVersion and <= PythonFrontend.LatestVersion
       ? minor
       : null;
+
+  /// <summary>The release <c>--java-release</c> names, the newest without it; <see langword="null"/> for one the grammar does not read.</summary>
+  private static int? JavaReleaseOf(IReadOnlyDictionary<string, string> options)
+    => !options.TryGetValue(JavaReleaseOption, out var text) ? JavaFrontend.DefaultRelease
+      : JavaFrontend.Releases.FirstOrDefault(release => release.ToString(CultureInfo.InvariantCulture) == text) is var release and > 0 ? release : null;
+
+  private static string? JavaReleaseMisuse(IReadOnlyDictionary<string, string> options)
+    => JavaReleaseOf(options) is null ? $"unknown Java release '{options[JavaReleaseOption]}'; the releases are {string.Join(" and ", JavaFrontend.Releases)}" : null;
+
+  /// <summary>
+  /// Imports Java, parsed by the frontend's own grammar of the release <c>--java-release</c> names, without
+  /// any JDK installed: a syntax error is an invalid source, and what parses is refused naming the lowering,
+  /// which comes with the frontend's lowering issues.
+  /// </summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportJava(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = JavaFrontend.Import(file, source, JavaReleaseOf(options)!.Value);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == JavaFrontend.SyntaxError) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
 
   private static string? PythonVersionMisuse(IReadOnlyDictionary<string, string> options)
     => options.TryGetValue(PythonVersionOption, out var version) && PythonVersionOf(options) is null

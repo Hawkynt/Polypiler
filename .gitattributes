@@ -85,3 +85,7 @@ catalog/index.json text eol=lf
 tests/fixtures/catalog/store/** text eol=lf
 # The standard input of the PowerBASIC fixtures is read byte by byte (INPUT$, INKEY$); a carriage return would be a key.
 tests/fixtures/powerbasic/**/*.IN text eol=lf
+# The Java syntax fixtures (#1683) are javac's input byte for byte: their CRs, tabs and control characters are the cases.
+tests/fixtures/java/syntax/** -text
+# The syntax trees of the Java fixtures are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/java/golden/trees/* text eol=lf
