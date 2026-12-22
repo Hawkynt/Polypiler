@@ -7,8 +7,9 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Rust.Emit;
 
 /// <summary>
-/// Calls that pass one array variable, or one field of one object, to two parameters, as an operation in place does
-/// (<c>Multiply(p, p, z)</c>): safe Rust cannot borrow one buffer twice where one borrow writes it.
+/// Calls that pass one array to two parameters, as an operation in place does (<c>Multiply(p, p, z)</c>),
+/// the array a variable or a field of one (<c>Mix(this.state, this.state)</c>, #2630): safe Rust cannot
+/// borrow one buffer twice where one borrow writes it.
 /// The call goes to a copy of the callee whose second parameter is the first one, every use of it
 /// named by the first: the same array under one name, which is what the call meant. A callee that
 /// assigns either parameter keeps both; the call is then left to the aliasing refusal. A callee no
@@ -73,11 +74,11 @@ internal static class AliasSpecialization {
     var dropped = new HashSet<int>();
     for (var later = 1; later < call.Arguments.Count; ++later) {
       var second = call.Arguments[later];
-      if (!second.Type.IsArray || second is not (IrLocalRef or IrFieldLoad { Target: IrLocalRef }))
+      if (!second.Type.IsArray || !IsPlace(second))
         continue;
 
       for (var earlier = 0; earlier < later; ++earlier) {
-        if (dropped.Contains(earlier) || !Same(call.Arguments[earlier], second)
+        if (dropped.Contains(earlier) || !SamePlace(call.Arguments[earlier], second)
           || !facts.MutableParameters.Contains(earlier) && !facts.MutableParameters.Contains(later))
           continue;
 
@@ -96,10 +97,17 @@ internal static class AliasSpecialization {
     return pairs;
   }
 
-  /// <summary>Whether two arguments name one array: one variable, or one field of one variable's object (<c>this.state</c> twice, mac/pelican.js).</summary>
-  private static bool Same(IrExpr first, IrExpr second) => (first, second) switch {
+  /// <summary>Whether an expression names a place without evaluating anything: a variable, or a field of such a place.</summary>
+  private static bool IsPlace(IrExpr expression) => expression switch {
+    IrLocalRef => true,
+    IrFieldLoad load => IsPlace(load.Target),
+    _ => false
+  };
+
+  /// <summary>Whether two places are one: the same variable, or the same field of one place.</summary>
+  private static bool SamePlace(IrExpr first, IrExpr second) => (first, second) switch {
     (IrLocalRef one, IrLocalRef other) => one.Local == other.Local,
-    (IrFieldLoad { Target: IrLocalRef one } load, IrFieldLoad { Target: IrLocalRef other } again) => one.Local == other.Local && load.Field == again.Field,
+    (IrFieldLoad one, IrFieldLoad other) => one.Field == other.Field && SamePlace(one.Target, other.Target),
     _ => false
   };
 
