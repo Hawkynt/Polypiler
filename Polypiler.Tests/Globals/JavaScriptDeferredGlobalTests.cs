@@ -131,10 +131,13 @@ public sealed class JavaScriptDeferredGlobalTests {
     Assert.That(Run(module, i), Is.EqualTo(node));
   }
 
-  /// <summary>Error path: an Array the module computes otherwise than by listing its elements is refused by name: an array global is never replaced.</summary>
+  /// <summary>
+  /// Error path: an Array the module computes otherwise than by listing its elements, of a length that may depend on what the module
+  /// ran before, is refused by name: an array global is never replaced (#2660).
+  /// </summary>
   [Test]
   public void AnArrayComputedWhenTheModuleLoads_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("deferred.mjs", "const T = [1, 2, 3];\nconst S = T.slice(0, 2);\n/** @param {number} i @returns {number} */\nexport function f(i) { return S[i]; }\n", null)
+    => Assert.That(JavaScriptFrontend.Import("deferred.mjs", "const T = [1, 2, 3];\nlet n = 2;\nconst S = T.slice(0, n);\n/** @param {number} i @returns {number} */\nexport function f(i) { return S[i]; }\n", null)
       .Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("an array in the variable S of the module that is computed when the module loads"));
 
   /// <summary>Error path: an initializer given its value so that calls a function that reads a variable of the module declared after it stays refused (#2652).</summary>
