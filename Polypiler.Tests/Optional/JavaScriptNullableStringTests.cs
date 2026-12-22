@@ -92,7 +92,7 @@ public sealed class JavaScriptNullableStringTests {
       """);
     Assert.That(both.Diagnostics, Is.Empty);
     Assert.That(new[] { 0, 1, 2 }.Select(n => IrInterpreter.Call(both.Module!, "f", [n])), Is.EqualTo(new[] { 0, 1, 0 }));
-    var undefinedOnly = JavaScriptFrontend.Import("m.mjs", "export function f() { const a = ['x']; a.push('y'); const s = a.pop(); return s.length; }");
+    var undefinedOnly = JavaScriptFrontend.Import("m.mjs", "export function f() { const a = ['x', null]; a.push('y'); const s = a.pop(); return s.length; }");
     Assert.That(undefinedOnly.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("the value of pop of a list of string"));
   }
 

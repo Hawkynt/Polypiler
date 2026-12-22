@@ -95,10 +95,10 @@ public sealed class JavaScriptUndefinedStringTests {
   public void StatedNumberParameter_KeepsItsType()
     => Assert.That(_imported.Module!.Functions.Single(function => function.Name == "twice").Parameters[0].Type, Is.EqualTo(IrType.I32));
 
-  /// <summary>Error path: pop of a list of strings, which the IR has no undefined for, stays refused by name.</summary>
+  /// <summary>Error path: pop of a list of strings that may be null, whose undefined the IR could not tell from null, stays refused by name (#2633).</summary>
   [Test]
   public void PopOfAListOfStrings_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", "export function f() { const a = ['x']; a.push('y'); return a.pop(); }").Diagnostics.Select(diagnostic => diagnostic.Message),
+    => Assert.That(JavaScriptFrontend.Import("m.mjs", "export function f() { const a = ['x', null]; a.push('y'); return a.pop(); }").Diagnostics.Select(diagnostic => diagnostic.Message),
       Has.Some.Contains("the value of pop of a list of string"));
 
   private static object? Normal(object? value) => value is string ? value : value is null ? null : (object)System.Convert.ToDouble(value);
