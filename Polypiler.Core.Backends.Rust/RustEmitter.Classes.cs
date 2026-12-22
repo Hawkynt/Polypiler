@@ -474,6 +474,7 @@ public static partial class RustEmitter {
         return;
       }
 
+      this.RefuseDivergingKeptArray(store);
       var value = store.Field.Type.IsObject ? this.ObjectValue(store.Value, true, store.Field.Type)
         : store.Field.Type.IsArray && this._arrayNulls.MayBeNull(store.Field) ? this.NullableArray(store.Value, false)
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)

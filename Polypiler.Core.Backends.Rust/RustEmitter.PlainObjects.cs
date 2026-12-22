@@ -74,6 +74,7 @@ public static partial class RustEmitter {
 
     /// <summary>A field of a plain struct written, <c>o.f = v;</c>; of a field the struct leaves out only what the value does.</summary>
     private void PlainFieldStore(IrFieldStore store, List<RsStatement> into) {
+      this.RefuseDivergingKeptArray(store);
       var value = store.Field.Type.IsArray ? this.Vector(store.Value, false) : this.Expression(store.Value);
       if (!this.PlainFields(store.Target.Type.ClassType!).Contains(store.Field)) {
         // A value that may trap or do something is still evaluated; a variable or a constant is not.
