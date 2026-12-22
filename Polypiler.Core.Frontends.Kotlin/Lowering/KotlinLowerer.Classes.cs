@@ -81,6 +81,9 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The class it derives from, or <see langword="null"/>.</summary>
     public Container? Base { get; set; }
 
+    /// <summary>The exception class of the IR's library it derives from in the place of a class of the module (#2699), or <see langword="null"/>.</summary>
+    public IrClassType? LibraryBase { get; set; }
+
     /// <summary>The interfaces it names as implemented or, for an interface, extended.</summary>
     public List<Container> Interfaces { get; } = [];
 
@@ -938,6 +941,17 @@ internal sealed partial class KotlinLowerer {
       var arguments = this.Arguments(constructor, call, null, strict: true)!.Value.Values;
       this.Flush(body);
       body.Add(new IrExprStmt(new IrCall(constructor.Creator!.Function, IrType.Void, [new IrLocalRef(self), .. arguments])));
+    } else if (container.LibraryBase is { } library) {
+      // The constructor of the exception class of the library, with no message or with one (#2699).
+      var supertype = container.Supertypes.First(supertype => supertype.Arguments is not null);
+      IrExpr[] arguments = supertype.Arguments switch {
+        [] => [],
+        [var message] when message is not (KNamedArgument or KSpread or KLambda) => [this.Expression(message, IrType.String) is { Type.IsString: true } text
+          ? text : throw Refuse(KotlinFrontend.Type, message, $"the message of '{supertype.Type.Name}' is a String that is not null here")],
+        _ => throw Refuse(KotlinFrontend.Type, supertype, $"the constructor of '{supertype.Type.Name}' with a cause or named arguments is outside the imported subset")
+      };
+      this.Flush(body);
+      body.Add(new IrExprStmt(new IrCall(IrExceptionClass.Constructor(library, arguments.Length).Function, IrType.Void, [new IrLocalRef(self), .. arguments])));
     }
 
     for (var index = 0; index < parameters.Count; ++index)
@@ -1167,7 +1181,7 @@ internal sealed partial class KotlinLowerer {
 
     return MemberOf(container, member.Name) is { } found
       ? this.Read(found, receiver, member)
-      : this.ExtensionRead(receiver, member) ?? throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
+      : this.ExtensionRead(receiver, member) ?? ExceptionMember(receiver, member) ?? throw Refuse(KotlinFrontend.Function, member, $"the class '{container.Name}' has no property '{member.Name}'");
   }
 
   /// <summary>The place <c>receiver.name</c> is - its type, the store into it and the read of it - or <see langword="null"/> where the receiver is no object, class or instance.</summary>

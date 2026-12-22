@@ -60,13 +60,18 @@ internal sealed partial class KotlinLowerer {
       this._container = this._file;
     }
 
-    container.Type?.Inherit(container.Base?.Type, [.. container.Interfaces.Select(contract => contract.Interface!)]);
+    container.Type?.Inherit(container.Base?.Type ?? container.LibraryBase, [.. container.Interfaces.Select(contract => contract.Interface!)]);
   }
 
   private void Supertype(Container container, KSupertype supertype) {
     var name = supertype.Type.Name;
     if (supertype.Delegated)
       throw Refuse(KotlinFrontend.Type, supertype, $"the delegation of '{name}' with by is outside the imported subset");
+
+    if (this.TypeNamed(name) is null && supertype.Type.Arguments.Count == 0 && _exceptions.TryGetValue(ExceptionName(name), out var library)) {
+      this.LibrarySupertype(container, supertype, library);
+      return;
+    }
 
     if (this.TypeNamed(name) is not { Class: not null, Enum: null } super || supertype.Type.Arguments.Count > 0)
       throw Refuse(KotlinFrontend.Type, supertype, $"the supertype '{name}' is outside the imported subset");
@@ -95,6 +100,27 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, supertype, $"the class '{container.Name}' derives from itself");
 
     container.Base = super;
+  }
+
+  /// <summary>The name of an exception class of Kotlin or <c>java.lang</c> without its package: <c>kotlin.IllegalStateException</c>, <c>java.lang.RuntimeException</c>.</summary>
+  private static string ExceptionName(string name) => name.StartsWith("kotlin.", StringComparison.Ordinal) || name.StartsWith("java.lang.", StringComparison.Ordinal) ? name[(name.LastIndexOf('.') + 1)..] : name;
+
+  /// <summary>
+  /// An exception class of Kotlin or <c>java.lang</c> as the supertype of a class (#2699): the class
+  /// derives from the IR's library class that stands for it, whose constructor its own calls first.
+  /// </summary>
+  private void LibrarySupertype(Container container, KSupertype supertype, IrClassType library) {
+    var name = supertype.Type.Name;
+    if (container.Interface is not null)
+      throw Refuse(KotlinFrontend.Type, supertype, $"the interface '{container.Name}' extends the class '{name}', where an interface extends interfaces only");
+
+    if (container.Base is not null || container.LibraryBase is not null)
+      throw Refuse(KotlinFrontend.Type, supertype, $"the class '{container.Name}' derives from a second class, '{name}'");
+
+    if (supertype.Arguments is null)
+      throw Refuse(KotlinFrontend.Type, supertype, $"the class '{container.Name}' does not call the constructor of '{name}'");
+
+    container.LibraryBase = library;
   }
 
   #endregion
