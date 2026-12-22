@@ -205,6 +205,10 @@ internal sealed class ModuleGraph {
       return;
     }
 
+    // const M = require('…') inside a function is blanked: the file is linked under its name (#2615).
+    if (node is VariableDeclarator { Id: Identifier { Name: var declared }, Init: CallExpression { Callee: Identifier { Name: "require" }, Arguments: [StringLiteral] } } && module.Imports.ContainsKey(declared))
+      return;
+
     if (node is Identifier { Name: var used } identifier && module.Imports.TryGetValue(used, out var bound) && bound.Object != used
         && !(parent is MemberExpression { Computed: false } owner && owner.Property == identifier)
         && !(parent is Property { Computed: false } property && property.Key == identifier && !property.Shorthand)) {
@@ -474,6 +478,19 @@ internal sealed class ModuleGraph {
             this.Blank(effect.Start, effect.End);
         }
 
+        // const M = require('../hash/sha1.js') inside a function of the factory is that file, linked before the module as one the factory is
+        // given is, and M.X the name X has in it (#2615). A name the module declares as anything else as well is refused.
+        foreach (var (declaration, name, value, specifier) in ValueRequires(inner)) {
+          if (this.Requests.FirstOrDefault(request => request.Binding == name).Request is { } other && other.Specifier != specifier)
+            this.Problem = this.Refuse(declaration, $"'{name}', which binds two required files");
+          else if (Declares(body, name))
+            this.Problem = this.Refuse(declaration, $"'{name}', which binds a required file and is declared as another value");
+          else
+            this.Requests.Add((name, new Request(value, specifier)));
+          if (!blanked)
+            this.Blank(declaration.Start, declaration.End);
+        }
+
         // require('../hash/' + name + '.js') and require(path) load the file the specifier names when the call runs: the link
         // takes, before the module, every file of the module's own strings it may name - the strings themselves, and lower-case
         // without dashes, as a name of an algorithm becomes the name of its file (#2573).
@@ -493,6 +510,26 @@ internal sealed class ModuleGraph {
         }
       }
     }
+
+    /// <summary>The declarations anywhere in a node whose every name is bound to a file, <c>const M = require('…');</c>, one per name.</summary>
+    private static IEnumerable<(VariableDeclaration Declaration, string Name, CallExpression Value, string Specifier)> ValueRequires(Node node) {
+      if (node is VariableDeclaration declaration && declaration.Declarations.All(declarator => declarator.Id is Identifier && Requires(declarator.Init) is not null)) {
+        foreach (var declarator in declaration.Declarations)
+          yield return (declaration, ((Identifier)declarator.Id).Name, (CallExpression)declarator.Init!, Requires(declarator.Init)!);
+        yield break;
+      }
+
+      foreach (var child in node.ChildNodes)
+        foreach (var found in ValueRequires(child))
+          yield return found;
+    }
+
+    /// <summary>Whether a node declares a name as anything but a required file: a variable of another value, or a parameter.</summary>
+    private static bool Declares(Node node, string name) => node switch {
+      VariableDeclarator { Id: Identifier { Name: var declared }, Init: var value } when declared == name && Requires(value) is null => true,
+      IFunction function when function.Params.Any(parameter => parameter is Identifier { Name: var declared } && declared == name) => true,
+      _ => node.ChildNodes.Any(child => Declares(child, name))
+    };
 
     /// <summary>The calls <c>require(…);</c> of a specifier that is no string literal, standing as statements anywhere in a node.</summary>
     private static IEnumerable<CallExpression> ComputedEffects(Node node) {
