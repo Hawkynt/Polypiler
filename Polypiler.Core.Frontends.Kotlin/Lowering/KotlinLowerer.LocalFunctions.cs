@@ -13,11 +13,16 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The local functions lowered so far, by their declaration: a body lowered twice, in a probe and for real, declares one function.</summary>
   private readonly Dictionary<KFunction, LocalFunction> _localFunctions = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The parameters a local function takes by reference, by its signature: the names of the values of its function it assigns.</summary>
+  private readonly Dictionary<Signature, IReadOnlySet<string>> _referenceParameters = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>
   /// <c>fun inner(…) { … }</c> in a function: a function of the module named after both, taking the
   /// values of the enclosing function it reads as parameters after its own. A call passes them as
-  /// they are when it is made, which is what the local function reads; a local function that assigns
-  /// one is refused, as the assignment would not reach the enclosing function.
+  /// they are when it is made, which is what the local function reads. A value it assigns - itself
+  /// or through a local function it calls - it takes by reference (#2695): the call passes the
+  /// variable, the function works on a copy of it and writes the copy back on every way out, a
+  /// return or a throw, so the function around it sees each assignment once the call is over.
   /// </summary>
   private void DeclareLocalFunction(KFunction function) {
     if (function.Receiver is not null)
@@ -31,12 +36,13 @@ internal sealed partial class KotlinLowerer {
 
     var own = function.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
     var captured = new List<(string Name, Variable Variable)>();
+    var written = new HashSet<string>(StringComparer.Ordinal);
     foreach (var (node, parent) in KotlinAstWalker.Descendants(function)) {
       if (node is not KName { Name: var name } || own.Contains(name) || captured.Any(capture => capture.Name == name) || this.Scope.Find(name) is not { } variable)
         continue;
 
       if (Assigned(function, name))
-        throw Refuse(KotlinFrontend.Function, node, $"the local function '{function.Name}' assigns '{name}' of the function around it, which is outside the imported subset");
+        written.Add(name);
 
       captured.Add((name, variable));
     }
@@ -45,9 +51,14 @@ internal sealed partial class KotlinLowerer {
     var calls = KotlinAstWalker.Descendants(function).Select(pair => pair.Node).OfType<KCall>()
       .Select(call => call.Callee is KName { Name: var name } && name != function.Name && !own.Contains(name) ? this.Scope.FindFunction(name) : null)
       .OfType<LocalFunction>().Distinct().ToList();
-    foreach (var (parameter, argument) in calls.SelectMany(called => called.Captures))
-      if (!captured.Any(capture => capture.Name == parameter))
-        captured.Add((parameter, this.Scope.Find(argument)!));
+    foreach (var called in calls)
+      foreach (var (parameter, argument) in called.Captures) {
+        if (!captured.Any(capture => capture.Name == parameter))
+          captured.Add((parameter, this.Scope.Find(argument)!));
+
+        if (called.ByReference.Contains(parameter))
+          written.Add(parameter);
+      }
 
     if (!this._localFunctions.TryGetValue(function, out var local)) {
       var declaration = function with { Parameters = [.. function.Parameters, .. captured.Select(capture => new KParameter(capture.Name, null, null) { At = function.At })] };
@@ -58,7 +69,9 @@ internal sealed partial class KotlinLowerer {
         [.. function.Parameters.Select(parameter => parameter.Default), .. captured.Select(_ => (KExpression?)null)], result ?? IrType.Void, false, declaration) {
         Owner = this._container, Kind = Callable.Function, Infer = result is null ? this.Inferred : null
       };
-      local = new LocalFunction(signature, [.. captured.Select(capture => (capture.Name, capture.Name))]) { Calls = calls };
+      local = new LocalFunction(signature, [.. captured.Select(capture => (capture.Name, capture.Name))]) { Calls = calls, ByReference = written };
+      if (written.Count > 0)
+        this._referenceParameters[signature] = written;
       this._localFunctions[declaration] = local;
       if (this._localScopes.TryGetValue(function, out var scope))
         this._localScopes[declaration] = scope;
@@ -90,7 +103,18 @@ internal sealed partial class KotlinLowerer {
   private IrExpr LocalCall(LocalFunction local, KCall call) {
     var captures = local.Captures.Select(capture => (KExpression)new KNamedArgument(capture.Parameter, new KName(capture.Argument) { At = call.At }) { At = call.At });
     var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
-    return this.UserCall(local.Signature.Name, [local.Signature], folded with { Arguments = [.. folded.Arguments, .. captures] }, null);
+    var lowered = this.UserCall(local.Signature.Name, [local.Signature], folded with { Arguments = [.. folded.Arguments, .. captures] }, null);
+    if (local.ByReference.Count == 0)
+      return lowered;
+
+    // The values it assigns go by reference: the variables of the caller, which are the last arguments.
+    var named = local.Signature.Declaration.Parameters;
+    var invoked = (IrCall)lowered;
+    return invoked with {
+      Arguments = [.. invoked.Arguments.Select((argument, index) => !local.ByReference.Contains(named[index].Name) ? argument
+        : argument is IrLocalRef { Local.IsReference: false } ? new IrRef(argument)
+        : throw Refuse(KotlinFrontend.Function, call, $"the local function '{local.Signature.Name}' assigns '{named[index].Name}', which this call does not pass as a variable"))]
+    };
   }
 
   #endregion

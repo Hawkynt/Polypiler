@@ -39,6 +39,9 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The local functions declared before it that it calls, which it passes the values they read.</summary>
     public IReadOnlyList<LocalFunction> Calls { get; init; } = [];
 
+    /// <summary>The values of its function it assigns, itself or through a local function it calls, which it takes by reference (#2695).</summary>
+    public IReadOnlySet<string> ByReference { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
   }
 
   /// <summary>A loop the statements are inside of: its Kotlin label, and the flags a labelled jump from an inner loop sets.</summary>

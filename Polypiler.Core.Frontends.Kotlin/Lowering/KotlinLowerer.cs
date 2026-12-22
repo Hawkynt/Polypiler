@@ -308,6 +308,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   private IrFunction LowerFunction(Signature signature) {
     var function = signature.Declaration;
     var (parameters, own) = this.BindFunction(signature);
+    var copied = this._copies.ToList();
     var body = new List<IrStmt>();
     if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
       // The signature of an abstract member, which nothing calls: its body is empty.
@@ -325,12 +326,21 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
         throw Refuse(KotlinFrontend.Control, function, $"the function '{function.Name}' can reach its end without a return");
     }
 
+    if (copied.Count > 0) {
+      // The copies of the values taken by reference, written back on every way out of the body.
+      var attempt = new IrTry(new IrBlock([.. body]), [], new IrBlock([.. copied.Select(pair => (IrStmt)new IrRefStore(pair.Reference, new IrLocalRef(pair.Copy)))]));
+      body = [.. copied.Select(pair => (IrStmt)new IrDeclare(pair.Copy, new IrRefLoad(pair.Reference))), attempt];
+    }
+
     body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
     var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
     return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body)) {
       Defaults = isPublic ? this._constantDefaults.GetValueOrDefault(signature) ?? [] : []
     };
   }
+
+  /// <summary>The parameters of the function being lowered taken by reference, each with the local the body works on (#2695).</summary>
+  private readonly List<(IrLocal Reference, IrLocal Copy)> _copies = [];
 
   /// <summary>The functions whose result is being inferred, outermost first: one met again is a recursion.</summary>
   private readonly List<Signature> _inferring = [];
@@ -378,8 +388,20 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     }
 
     var own = new List<IrLocal>();
+    this._copies.Clear();
+    var byReference = this._referenceParameters.GetValueOrDefault(signature);
     for (var index = 0; index < function.Parameters.Count; ++index) {
       var parameter = function.Parameters[index];
+      if (byReference?.Contains(parameter.Name) == true) {
+        // A value of the function around that a local function assigns: the variable by reference, the body on a copy.
+        var reference = this.NewLocal(parameter.Name + "Ref", signature.Parameters[index], declare: false) with { Mode = IrLocalMode.Ref };
+        var copy = this.NewLocal(parameter.Name, signature.Parameters[index]);
+        this._copies.Add((reference, copy));
+        this.Scope.Add(parameter.Name, new Variable(copy, true));
+        own.Add(reference);
+        continue;
+      }
+
       var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
       this.Scope.Add(parameter.Name, new Variable(local, false));
       own.Add(local);
