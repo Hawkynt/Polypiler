@@ -47,7 +47,11 @@ public sealed class ArraySlotsEmitTests {
       const a = new Int32Array(4);
       a[1] = k;
       sort(a, 4);
-      return a[0] + a[1];
+      /** @type {int32[]} */
+      const b = new Int32Array(2);
+      b[0] = k;
+      sort(b, 2);
+      return a[0] + a[1] + b[0];
     }
     """;
 
