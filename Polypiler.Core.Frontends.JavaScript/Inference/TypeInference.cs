@@ -234,6 +234,16 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           pending.Enqueue(member);
     }
 
+    // A parameter of an override that JSDoc states nothing for takes what it states for the method it overrides, or for one that
+    // overrides it, as a result does (#1413): a call through the base class passes what the base states (#2757).
+    foreach (var slot in this._slots ??= Inheritance.Slots(this.Classes.Values)) {
+      var overrides = slot.Select(this.ModelOf).ToList();
+      for (var index = 0; index < overrides.Min(model => model.Parameters.Count); ++index)
+        if (overrides.Select(model => model.Parameters[index].Declared).FirstOrDefault(declared => declared is not null) is { } stated)
+          foreach (var parameter in overrides.Select(model => model.Parameters[index]).Where(parameter => parameter.Declared is null && !parameter.StatesFunction))
+            parameter.Declared = stated;
+    }
+
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
     // A function no call of the file can pass anything: not called, no method, no function value, no nested function.
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
@@ -734,13 +744,41 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>Whether its function only reads the elements and the length of a parameter (#2453), see <see cref="OnlyRead"/>.</summary>
   public bool OnlyReads(Variable parameter) {
-    if (!this._readOnly.TryGetValue(parameter, out var reads))
-      this._readOnly[parameter] = reads = parameter.IsParameter
-        && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter);
+    if (this._readOnly.TryGetValue(parameter, out var known))
+      return known;
+
+    // A parameter handed on to the function that asks is read there while the question is open: a cycle of hand-overs writes nothing
+    // the functions on it do not write themselves. Only an answer that rests on no open question is kept, and a no always.
+    if (!this._reading.Add(parameter))
+      return true;
+
+    var reads = parameter.IsParameter
+      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter);
+    this._reading.Remove(parameter);
+    if (!reads || this._reading.Count == 0)
+      this._readOnly[parameter] = reads;
+
     return reads;
   }
 
   private readonly Dictionary<Variable, bool> _readOnly = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<Variable> _reading = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The parameter a call of a function or a method of the file hands an argument to (#2756), or <see langword="null"/> for a call of
+  /// anything else, a spread argument, or a method of a receiver of no class of the file.
+  /// </summary>
+  private Variable? HandedTo(FunctionModel scope, CallExpression call, Node argument) {
+    var index = call.Arguments.ToList<Node>().IndexOf(argument);
+    if (index < 0 || call.Arguments.Take(index + 1).Any(item => item is SpreadElement))
+      return null;
+
+    if (this.Names.Callee(call.Callee) is { } callee)
+      return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
+
+    return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
+      && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+  }
 
   /// <summary>
   /// Whether the function only reads the elements and the length of a parameter (#2431): every use of it takes an element
@@ -756,6 +794,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         if (parent is MemberExpression { Computed: false } named && named.Property == node || parent is Property { Computed: false, Shorthand: false } key && key.Key == node
             || scope.Bindings.GetValueOrDefault(node) is Variable other && other != parameter)
           return true;
+
+        // Handed on to a function or a method of the file that only reads it there, it is read (#2756).
+        if (parent is CallExpression handing && handing.Callee != node && this.HandedTo(scope, handing, node) is { } handed)
+          return this.OnlyReads(handed);
 
         // A test of the reference, !a or a == null, and a typed array or an Array made of its elements read it as well (#2611).
         if (parent is UnaryExpression { Operator: Acornima.Operator.LogicalNot }
