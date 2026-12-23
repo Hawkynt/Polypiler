@@ -187,6 +187,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>Whether the function compares the variable with <c>undefined</c>: a parameter is then one undefined may reach.</summary>
   public bool ComparedWithUndefined { get; set; }
 
+  /// <summary>
+  /// Whether the function compares the variable with <c>null</c> or <c>undefined</c> by <c>===</c>, <c>!==</c>, <c>==</c> or
+  /// <c>!=</c> (#2818): a parameter JSDoc states is then one a caller may pass either as, since a JSDoc type is a hint.
+  /// </summary>
+  public bool ComparedWithAbsent { get; set; }
+
   /// <summary>The variable in the IR, once the function is lowered.</summary>
   public IrLocal? Local { get; set; }
 

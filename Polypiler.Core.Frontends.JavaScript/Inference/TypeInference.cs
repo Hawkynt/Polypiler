@@ -349,6 +349,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           parameter.Type = parameter.Entry = stated.IsSigned ? JsType.I32 : JsType.U32;
       }
 
+      // One the function compares with null or undefined is one a caller may pass as either (#2818). A string, an array or an
+      // object holds that as its null already; any other type takes the null of its type, unless the function assigns the
+      // parameter - value = value !== undefined ? value : 0 replaces the absent value, which the variable then never holds.
+      if (parameter.ComparedWithAbsent && !parameter.Type.IsAbsent && parameter.Type.Ir is { IsNullable: false }
+          && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step))
+        parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.Null);
+
       return;
     }
 
