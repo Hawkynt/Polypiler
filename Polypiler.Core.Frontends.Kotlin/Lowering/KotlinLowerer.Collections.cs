@@ -702,6 +702,29 @@ internal sealed partial class KotlinLowerer {
       this._readViews.Add(view);
   }
 
+  /// <summary>
+  /// <c>m + (k to v)</c> (#2799): a new map in the order of insertion of the map's entries in its order and
+  /// then the pair, whose key keeps its place where the map has it, as the library's <c>LinkedHashMap</c> does.
+  /// </summary>
+  private IrExpr MapPlus(IrExpr map, IrExpr pair, Container tuple, KNode at) {
+    var type = map.Type;
+    var result = IrType.Map(type.Key!, type.Element!, MapOrder.Insertion);
+    var name = this.Helper($"plus {type} {pair.Type}", result, [new IrLocal("map", type), new IrLocal("pair", pair.Type)], parameters => {
+      var copy = new IrLocal("copy", result);
+      var key = new IrLocal("key", type.Key!);
+      var value = new IrLocal("value", type.Element!);
+      IrExpr Part(int index, IrType wanted) => this.Coerce(new IrFieldLoad(Local(parameters[1]), tuple.Fields[index]), wanted, at);
+      return [
+        new IrDeclare(copy, new IrCollection(IrCollectionOp.MapNew, result, [])),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, key, value,
+          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(copy), Local(key), Local(value)]))])),
+        new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(copy), Part(0, type.Key!), Part(1, type.Element!)])),
+        new IrReturn(Local(copy))
+      ];
+    });
+    return new IrCall(name, result, [map, pair]);
+  }
+
   /// <summary>The keys or the values of a map as a new list, in the map's order.</summary>
   private IrExpr MapPart(string part, IrExpr map) {
     var type = map.Type;
