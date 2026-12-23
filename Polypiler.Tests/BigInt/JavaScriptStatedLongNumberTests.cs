@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
@@ -194,14 +195,33 @@ public sealed class JavaScriptStatedLongNumberTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("string where int64 is expected"), string.Join("; ", result.Diagnostics));
   }
 
-  /// <summary>Exception: <c>&gt;&gt;&gt;</c> of a stated int64 nothing decides is a BigInt, refused as before (node throws a TypeError).</summary>
-  [Test]
-  public void UnsignedShiftOfUndecidedInt64_IsRefused() {
+  /// <summary>
+  /// <c>&gt;&gt;&gt;</c> of a stated int64 nothing decides is a Number (#2755): a BigInt there would throw node's TypeError whatever it
+  /// is, and a caller that passes a Number gets its ToUint32. Boundaries: 0, -1 and 2^32 + 5.
+  /// </summary>
+  [TestCase(5.0, 5.0)]
+  [TestCase(0.0, 0.0)]
+  [TestCase(-1.0, 4294967295.0)]
+  [TestCase(4294967301.0, 5.0)]
+  public void UnsignedShiftOfUndecidedInt64_IsOfANumber(double value, double expected) {
     var result = JavaScriptFrontend.Import("m.mjs", """
       /** @param {int64} v */
       export function f(v) { return v >>> 0; }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(">>>"), string.Join("; ", result.Diagnostics));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [value])), Is.EqualTo(expected));
+  }
+
+  /// <summary>Error path: a BigInt a call of the file passes there throws node's TypeError, which the caller catches.</summary>
+  [Test]
+  public void UnsignedShiftOfAPassedBigInt_ThrowsATypeError() {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      /** @param {int64} v */
+      function g(v) { return v >>> 0; }
+      export function h() { try { return g(5n); } catch (e) { return -1; } }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "h", [])), Is.EqualTo(-1.0));
   }
 
 }
