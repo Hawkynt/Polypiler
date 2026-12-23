@@ -1209,6 +1209,22 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null) {
     var type = stated ?? parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
+    // A view passed for an array of the same elements that the function only reads is a copy of the view: nobody writes the copy,
+    // so nobody sees it is one (#2839).
+    if (type is { IsArray: true, Element: { } stored } && types.Of(argument) is { IsView: true } && types.OnlyReads(parameter)
+        && this.Expression(argument) is { Type.IsView: true, Type.Element: var viewed } view && viewed == stored)
+      return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
+
+    // So is each view of an array literal passed for arrays of those elements that the function only reads, and their arrays (#2839).
+    if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true, Element: { } parts } inner && argument is ArrayExpression ofViews
+        && ofViews.Elements.All(item => item is not null and not SpreadElement) && ofViews.Elements.Any(item => types.Of(item!).IsView)
+        && types.OnlyReadsElements(parameter)) {
+      var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => types.Of(item!).IsView
+        && this.Expression(item!) is { Type.IsView: true, Type.Element: var part } partView && part == parts
+        ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, inner, [partView]) : this.Value(item!, inner)).ToList());
+      return type.IsList ? ListOp(IrCollectionOp.ListFromArray, type, made) : made;
+    }
+
     if (parameter.IsCoercedOnly && type.IsWord && types.Of(argument) is { IsWord: true, Enum: null } given && !given.Within(type))
       // A value that may be null is ToInt32's 0 there, as the type says once a test has ruled null out (#2642).
       return new IrConvert(type, this.Present(this.Evaluate(argument), argument).Expr, IrConversion.Wrap);

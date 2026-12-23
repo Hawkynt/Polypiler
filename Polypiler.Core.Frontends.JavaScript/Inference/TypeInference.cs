@@ -40,7 +40,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
 
   /// <summary>The copy of a function each call that the import gave one calls instead of the function, by the callee of the call.</summary>
-  public IReadOnlyDictionary<Node, Candidate> Redirects { get; init; } = new Dictionary<Node, Candidate>();
+  public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
 
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
@@ -556,10 +556,16 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
+          // A view passed for a typed array JSDoc states is the view the parameter is, as for a stated T[], and a typed array passed beside
+          // it the typed array, which the copies tell apart (#2839).
+          | (called is { Declared: { IsStated: false, Kind: JsKind.Array, IsGrowable: false, IsView: false, IsPlain: false } } typed && !flow.Missing
+            && this.Of(flow.Node) is { Kind: JsKind.Array, IsGrowable: false, IsPlain: false } typedArgument && this.Shape(typed, typedArgument, flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
           | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
-          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && this.Alias(model, flow.Node, called.Type))
+          // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
+          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && !(this.Of(flow.Node).IsView && !called.Type.IsView)
+            && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
@@ -741,6 +747,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (parameter.Declared!.ShapedAs(argument) is not { } shaped)
       return false;
 
+    // A function called from outside keeps the array it states: the calls that pass a view call a copy of it for views (#2839).
+    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true })
+      return false;
+
     // An Array or a list of wider numbers than JSDoc states is that array, which holds what it holds: the stated elements are a hint (ADR 0300, #2428).
     shaped = Fitted(shaped, argument);
 
@@ -836,13 +846,56 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (this.Names.Callee(call.Callee) is { } callee)
       return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
 
-    return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
+    // The receiver is a name of the scope of the call, which the function asking need not be (#2839).
+    return call.Callee is MemberExpression { Computed: false } member
+      && ((scope.Bindings.GetValueOrDefault(member.Object) as Variable)?.Type.Class ?? this.Of(member.Object).Class) is { } type && Binder.KeyOf(member) is { } name
       && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
   }
 
   /// <summary>
+  /// Whether its function only reads a parameter that holds arrays and only reads the arrays it holds as well (#2839): every
+  /// element it takes goes into a variable it only reads, and the parameter is only read besides.
+  /// </summary>
+  public bool OnlyReadsElements(Variable parameter) {
+    if (this._elementsReadOnly.TryGetValue(parameter, out var reads))
+      return reads;
+
+    // A parameter handed on in a cycle of calls reads nothing for certain there.
+    this._elementsReadOnly[parameter] = false;
+    return this._elementsReadOnly[parameter] = this.OnlyReads(parameter)
+      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.ElementsRead(owner, parameter);
+  }
+
+  private readonly Dictionary<Variable, bool> _elementsReadOnly = new(ReferenceEqualityComparer.Instance);
+
+  private bool ElementsRead(FunctionModel model, Variable parameter) {
+    bool Reads(Node node, Node? parent, Node? above, FunctionModel scope) {
+      if (node is IFunction nested && node != model.Candidate.Function && this._binders.Keys.FirstOrDefault(inner => inner.Candidate.Function == nested) is { } inner)
+        scope = inner;
+
+      if (node is Identifier { Name: var name } && name == parameter.Name && scope.Bindings.GetValueOrDefault(node) is var bound && (bound is not Variable || bound == parameter))
+        return parent switch {
+          MemberExpression { Computed: false } named when named.Property == node => true,
+          MemberExpression { Computed: false, Property: Identifier { Name: "length" } } counted when counted.Object == node => true,
+          MemberExpression { Computed: true } element when element.Object == node => above is VariableDeclarator { Id: Identifier held } declared && declared.Init == parent
+            && scope.Bindings.GetValueOrDefault(held) is Variable local && this.OnlyRead(scope, local)
+            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next),
+          // Handed on whole, the function it is handed to has to read only the arrays as well; whatever else it does with the
+          // parameter, OnlyReads tells it is a read.
+          CallExpression handing => this.HandedTo(scope, handing, node) is { } next && this.OnlyReadsElements(next),
+          _ => true
+        };
+
+      return node.ChildNodes.All(child => Reads(child, node, parent, scope));
+    }
+
+    return Reads(model.Candidate.Function.Body, null, null, model);
+  }
+
+  /// <summary>
   /// Whether the function only reads the elements and the length of a parameter (#2431): every use of it takes an element
-  /// that nothing writes, or its length. Handing it on, calling a method of it, or writing an element of it is no read.
+  /// that nothing writes, or its length, or hands it on to a parameter of a function or a method of the file that only reads it (#2839). Calling a method of it,
+  /// or writing an element of it, is no read.
   /// </summary>
   private bool OnlyRead(FunctionModel model, Variable parameter) {
     // A nested function reads its own names: one it declares itself is another variable.
@@ -858,6 +911,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         // Handed on to a function or a method of the file that only reads it there, it is read (#2756).
         if (parent is CallExpression handing && handing.Callee != node && this.HandedTo(scope, handing, node) is { } handed)
           return this.OnlyReads(handed);
+        // A variable of the function's own is declared there; what it starts as is no use of it (#2839).
+        if (parent is VariableDeclarator { Id: var declared } && declared == node && !parameter.IsParameter)
+          return true;
+
 
         // A test of the reference, !a or a == null, and a typed array or an Array made of its elements read it as well (#2611).
         if (parent is UnaryExpression { Operator: Acornima.Operator.LogicalNot }

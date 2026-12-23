@@ -365,6 +365,15 @@ internal sealed class MemoryTests {
     Assert.That(refused, Does.Contain("PLY1105").And.Contain(named));
   }
 
+  /// <summary>A field that a view and the typed array it views reach is the memory of a view, the whole array a view of all of it (#2839).</summary>
+  [Test]
+  public void FieldOfAViewAndItsArray_IsMemory() {
+    var module = JavaScriptFrontend.Import("h.mjs", "export class H { /** @param {uint8[]} d */ constructor(d) { let v = d.subarray(1); v = d; this.v = v; } }").Module;
+    Assert.That(module, Is.Not.Null);
+    Assert.That(Verified(module!), Is.Empty);
+    Assert.That(module!.Types.OfType<IrClassType>().Single().Fields.Select(field => field.Type), Is.All.EqualTo(_memory));
+  }
+
   /// <summary>A for…of over a Float32Array yields its elements as the doubles JavaScript reads.</summary>
   [Test]
   public void ForOfOverFloats_YieldsDoubles() {

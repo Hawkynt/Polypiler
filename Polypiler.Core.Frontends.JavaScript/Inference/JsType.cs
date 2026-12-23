@@ -186,7 +186,8 @@ internal sealed record JsType {
 
   /// <summary>The stated elements of an array of arrays as the kind of array the argument's elements are: a list where they grow (#2431).</summary>
   private JsType InnerShapedAs(JsType argument)
-    => this.Element is { Kind: JsKind.Array } inner && argument.Element is { Kind: JsKind.Array } given && inner.ShapedAs(given) is { } shaped ? shaped : this.Element!;
+    // Views of the stated elements stay the stated arrays: a function that only reads them takes copies, any other is refused (#2839).
+    => this.Element is { Kind: JsKind.Array } inner && argument.Element is { Kind: JsKind.Array } given && inner.ShapedAs(given) is { IsView: false } shaped ? shaped : this.Element!;
 
   /// <summary>The keys and value types of a record.</summary>
   public RecordShape? Shape { get; private init; }
