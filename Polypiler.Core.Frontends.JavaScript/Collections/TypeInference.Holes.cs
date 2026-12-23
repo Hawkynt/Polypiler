@@ -53,7 +53,7 @@ internal sealed partial class TypeInference {
   /// <summary>Joins <c>undefined</c> into the elements of a list a store may leave holes in, and records the store; says whether the type changed.</summary>
   private bool Leaves(FunctionModel model, Variable array, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray) {
     if (array.Type is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: true, Element: { } element }
-        || !MayLeaveHoles(model, store, made, stores, grown, isArray, this.Of(store.Right)))
+        || !MayLeaveHoles(model, store, made, stores, grown, isArray, expression => this.Of(expression)))
       return false;
 
     this._holes.Add(store);
@@ -67,9 +67,9 @@ internal sealed partial class TypeInference {
   /// <param name="stores">Every store into the Array, in every function of the file.</param>
   /// <param name="grown">Whether anything but a store changes the length of the Array.</param>
   /// <param name="isArray">Whether an expression reads the Array.</param>
-  /// <param name="stored">The type of the stored value.</param>
-  private static bool MayLeaveHoles(FunctionModel model, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray, JsType stored) {
-    if (grown || made.Count == 0 || store.Operator != Operator.Assignment || stored is not { Kind: JsKind.Number, IsAbsent: false } || store.Left is not MemberExpression { Computed: true, Property: var index })
+  /// <param name="of">The type of an expression.</param>
+  private static bool MayLeaveHoles(FunctionModel model, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray, Func<Expression, JsType> of) {
+    if (grown || made.Count == 0 || store.Operator != Operator.Assignment || of(store.Right) is not { Kind: JsKind.Number, IsAbsent: false } || store.Left is not MemberExpression { Computed: true, Property: var index })
       return false;
 
     if (!made.TrueForAll(node => (node is ArrayExpression { Elements: var elements } && elements.All(element => element is not (null or SpreadElement)))
@@ -77,6 +77,13 @@ internal sealed partial class TypeInference {
       return false;
 
     if ((index is MemberExpression { Computed: false, Object: var measured, Property: Identifier { Name: "length" } } && isArray(measured)) || Bounds.Inside(model, made, store, isArray))
+      return false;
+
+    // An integer index whose range lies inside the shortest literal the Array is made as, which nothing shortens: P[i] of a table of
+    // the positions of a literal of four elements. An index no value has reached yet decides nothing until one does.
+    var shortest = made.Min(node => node is ArrayExpression { Elements.Count: var count } ? count : 0);
+    var range = of(index);
+    if (range.Kind == JsKind.Unknown || (range is { IsInteger: true, IsUnbounded: false } && range.Low >= 0 && range.High < shortest))
       return false;
 
     var empty = made.TrueForAll(node => node is ArrayExpression { Elements.Count: 0 } or NewExpression { Arguments: [] or [NumericLiteral { Value: 0 }] });
