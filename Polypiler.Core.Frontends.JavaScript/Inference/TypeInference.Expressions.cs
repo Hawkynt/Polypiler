@@ -233,8 +233,8 @@ internal sealed partial class TypeInference {
         if (!member.Computed)
           return member.Property is Identifier { Name: "length" } ? JsType.I32 : JsType.Unknown;
 
-        // A binary32 element is read as the double it is.
-        return array.Element!.Float == 32 ? JsType.F64 : array.Element;
+        // A binary32 element is read as the double it is, one of a list only absent values reach as the optional double it holds.
+        return array.Element!.Float == 32 ? JsType.F64 : array is { IsGrowable: true, Element.Kind: JsKind.Null } ? JsType.Join(JsType.F64, array.Element) : array.Element;
       case CallExpression call:
         return this.Call(call);
       case AwaitExpression awaited:

@@ -423,7 +423,10 @@ internal sealed record JsType {
       JsKind.BigInt => IrType.BigInt,
       JsKind.String => IrType.String,
       JsKind.Array when this.IsView => this.IsMemory ? IrType.Memory(this.ViewedElement) : IrType.Span(this.ViewedElement),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
+      // A list only absent values reach holds the widest optional number, which any number stored later fits.
+      JsKind.Array when this.IsGrowable && this.Element!.Kind == JsKind.Null
+        => IrType.List(IrType.Optional(IrType.F64, this.Element.MayBeNull && this.Element.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null)),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsOptional && listed.Underlying!.IsNumeric) ? listed : IrType.F64),
       JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
