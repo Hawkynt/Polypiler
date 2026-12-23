@@ -28,6 +28,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private readonly Dictionary<FunctionModel, Binder> _binders = [];
   private readonly Dictionary<(FunctionModel?, Node, Coercion), JsType> _known = [];
   private readonly List<(Variable Place, JsType Stated, bool IsParameter)> _statedLongs = [];
+  private readonly List<Variable> _storedByCall = [];
 
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
@@ -236,12 +237,17 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
     // A function no call of the file can pass anything: not called, no method, no function value, no nested function.
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
+    // The keys of the methods a call of the file passes an argument at a place, whatever class the types later say the object is.
+    var passedToMethods = this.Flowing(models).SelectMany(model => model.Flows)
+      .Where(flow => flow is { Kind: FlowKind.MethodArgument, Missing: false, Source: CallExpression { Callee: MemberExpression invoked } } && Binder.KeyOf((MemberExpression)((CallExpression)flow.Source!).Callee) is not null)
+      .Select(flow => (Binder.KeyOf((MemberExpression)((CallExpression)flow.Source!).Callee)!, flow.Index)).ToHashSet();
     // A nested function is called through its values only: its parameters take what those calls pass.
     foreach (var model in models)
       foreach (var parameter in model.Parameters) {
         var external = !model.Candidate.IsNested && (model.IsPublic || !called.Contains(model.Candidate));
         this.Seed(model, parameter, external,
-          model.Candidate.IsNested || model.Candidate.Class is not null || called.Contains(model.Candidate) || values.Contains(model.Candidate));
+          model.Candidate.IsNested || model.Candidate.Class is not null || called.Contains(model.Candidate) || values.Contains(model.Candidate),
+          called.Contains(model.Candidate) || model.Candidate is { Member: MemberKind.Method, IsStatic: false } && passedToMethods.Contains((model.Candidate.Key, model.Parameters.IndexOf(parameter))));
         // A caller from outside may leave out a parameter with a computed default (#2422).
         if (external && parameter.Computed is not null)
           this.Omitted(parameter);
@@ -296,7 +302,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// starts with nothing as well: a Number where the calls pass Numbers, a <c>BigInt</c> where they pass
   /// BigInts or nothing (#1401); one no call of the file can pass is the <c>BigInt</c> it states.
   /// </summary>
-  private void Seed(FunctionModel model, Variable parameter, bool external, bool passed) {
+  private void Seed(FunctionModel model, Variable parameter, bool external, bool passed, bool byCall) {
     // A parameter with a default holds that literal too; without JSDoc an exported one is of its kind (a number a double).
     if (parameter.Default is { } given) {
       var literal = given switch {
@@ -364,6 +370,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (!external || parameter.IsArrayByCall || (passed && model.Candidate.Class is not null && !model.IsPublic && parameter.CalledAsObject is not null))
       return;
 
+    // A parameter of a method a call of the file passes that the method only stores into fields takes what those calls pass, and
+    // the other uses of the fields decide the rest (ADR 0300): nothing makes it a double.
+    if (byCall && model.Candidate.Class is not null && StoredOnly(model, parameter)) {
+      parameter.IsStoredByCall = true;
+      this._storedByCall.Add(parameter);
+      return;
+    }
+
     var coerced = parameter.Prologue ?? (parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use.Coercion is not (Coercion.None or Coercion.Modulo32 or Coercion.ModuloU32))
       ? (parameter.Uses.TrueForAll(use => use.Coercion == Coercion.Uint32) ? Coercion.Uint32 : Coercion.Int32, parameter.Uses[0].Use)
       : null);
@@ -383,6 +397,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (parameter.ComparedWithUndefined)
       parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
   }
+
+  /// <summary>Whether the function reads a parameter only as the value an assignment stores into a field, <c>this.d = k</c>, or as an argument it passes on to a function of the file, <c>super(k)</c>.</summary>
+  private static bool StoredOnly(FunctionModel model, Variable parameter)
+    => parameter.Uses.Count > 0 && parameter.Uses.TrueForAll(use => use is { Coercion: Coercion.None, Use: Identifier read }
+      && model.Flows.Exists(flow => flow is { Kind: FlowKind.FieldStore, Node: AssignmentExpression { Right: var stored } } && ReferenceEquals(stored, read)
+        || flow.Kind == FlowKind.Argument && ReferenceEquals(flow.Node, read)));
 
   /// <summary>
   /// Whether a flow may run: one behind an <c>Array.isArray</c> whose variable's type decides the test against its branch does not
@@ -808,6 +828,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         place.Entry = JsType.Join(place.Entry, stated.Decided);
 
       place.Type = JsType.Join(place.Type, stated.Decided);
+      promoted = true;
+    }
+
+    // A parameter a method only stores that the calls of the file pass a number or nothing is the double a caller from outside
+    // may pass as well: only an object, an array or another kind the calls pass decides it otherwise.
+    foreach (var place in this._storedByCall.Where(place => place.Entry.Present is { Kind: JsKind.Unknown or JsKind.Null } or { Kind: JsKind.Number, Float: not 64 })) {
+      place.Entry = JsType.Join(place.Entry, JsType.F64);
+      place.Type = JsType.Join(place.Type, JsType.F64);
       promoted = true;
     }
 
