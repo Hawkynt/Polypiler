@@ -448,6 +448,18 @@ public sealed class RustCipherShapeTests {
     export function inPlaceShared(k) { const p = new P(); const q = p; for (let i = 0; i < k; i++) (i % 2 === 0 ? p : q).init(); return p.state[0] * 1000 + p.state[3]; }
     /** @param {int32} k @returns {uint32} */
     export function turnedShared(k) { const o = new K(); const w = o; for (let i = 0; i < k; i++) (i % 2 === 0 ? o : w).turn(); return o.b[0] * 100 + o.b[1]; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task TheCellsACallsArgumentsRead_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("cells.mjs", Cells).Module!;
+    PrototypeCall[] calls = [new("added", [0]), new("added", [5]), new("peeked", [0]), new("peeked", [5]), new("cut", [0]), new("cut", [3]), new("inPlace", [0]), new("inPlace", [1]), new("inPlace", [2]), new("turned", [0]), new("turned", [1]), new("turned", [3]), new("cutShared", [3]), new("inPlaceShared", [2]), new("turnedShared", [3])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "10", "27", "0", "23", "5", "61", "1004", "5006", "7008", "304", "505", "808", "61", "7008", "808" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
   /// <summary>A list variable given the list another one holds, or one of two, where nothing changes either (#2669, block/kalyna.js, modes/ffx.js).</summary>
   private const string Copies = """
     /** @param {BigInt[]} l @returns {BigInt} */
@@ -479,11 +491,6 @@ public sealed class RustCipherShapeTests {
 
   [TestCase(OverflowChecks.Panic)]
   [TestCase(OverflowChecks.Wrap)]
-  public async Task TheCellsACallsArgumentsRead_RunAsTheInterpreterDoes(OverflowChecks checks) {
-    var module = JavaScriptFrontend.Import("cells.mjs", Cells).Module!;
-    PrototypeCall[] calls = [new("added", [0]), new("added", [5]), new("peeked", [0]), new("peeked", [5]), new("cut", [0]), new("cut", [3]), new("inPlace", [0]), new("inPlace", [1]), new("inPlace", [2]), new("turned", [0]), new("turned", [1]), new("turned", [3]), new("cutShared", [3]), new("inPlaceShared", [2]), new("turnedShared", [3])];
-    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
-    Assert.That(expected, Is.EqualTo(new[] { "10", "27", "0", "23", "5", "61", "1004", "5006", "7008", "304", "505", "808", "61", "7008", "808" }));
   public async Task AListTwoVariablesHold_RunsAsTheInterpreterDoes(OverflowChecks checks) {
     var module = JavaScriptFrontend.Import("copies.mjs", Copies).Module!;
     PrototypeCall[] calls = [new("chosen", [0]), new("chosen", [5]), new("either", [0]), new("either", [5])];
