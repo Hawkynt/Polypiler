@@ -859,6 +859,9 @@ public sealed class CipherKatRustTests {
 
     public ProcessResult Test { get; set; } = new(0, "", "", false);
 
+    /// <summary>A file of module state the translation also writes, where it is set.</summary>
+    public string? State { get; set; }
+
     public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan timeout) {
       this.Calls.Add(argv);
       if (!argv.Contains("translate"))
@@ -868,6 +871,8 @@ public sealed class CipherKatRustTests {
       if (writeCrate)
         foreach (var file in Directory.EnumerateFiles(Path.Combine(_mini, "rust"), "*", SearchOption.AllDirectories))
           Scratch.Write(output, Path.GetRelativePath(Path.Combine(_mini, "rust"), file), File.ReadAllBytes(file));
+      if (this.State is { } state)
+        Scratch.Write(output, Path.Combine("src", "state.rs"), System.Text.Encoding.UTF8.GetBytes(state));
       return new(0, "", "", false);
     }
 
@@ -876,13 +881,27 @@ public sealed class CipherKatRustTests {
   private KatTargetResult Check(FakeCargo runner)
     => new KatHarness(runner, ["polypiler"], _mini, Path.Combine(_mini, "goldens"), Path.Combine(this._root, "work")).Check("checksum/xorsum.js", [KatTarget.Rust]).Targets[0];
 
+  /// <summary>
+  /// A translation with module state every thread shares - a static behind a Mutex, an atomic, a LazyLock - runs its vectors
+  /// one after the other, as node does (#2811); a table of constants shares nothing a vector writes.
+  /// </summary>
+  [TestCase("static A2_BUF: Mutex<[u32; 256]> = Mutex::new([0; 256]);\n", true)]
+  [TestCase("pub static MASK64: AtomicU64 = AtomicU64::new(1);\n", true)]
+  [TestCase("static T: LazyLock<Mutex<Vec<i16>>> = LazyLock::new(|| Mutex::new(Vec::new()));\n", true)]
+  [TestCase("static KECCAK_RC: [u64; 2] = [1, 2];\nthread_local! {\n    static S: RefCell<i32> = const { RefCell::new(0) };\n}\n", false)]
+  public void Harness_RunsTheVectorsOfSharedStateOneAfterTheOther(string state, bool serial) {
+    var runner = new FakeCargo { Test = new(0, "test kat_1 ... ok\ntest kat_2 ... ok\n", "", false), State = state };
+    this.Check(runner);
+    Assert.That(runner.Calls[1].Contains("--test-threads=1"), Is.EqualTo(serial));
+  }
+
   [Test]
   public void Harness_TranslatesIntoTheCrateFolder_RunsCargoOffline_AndCountsEveryVector() {
     var runner = new FakeCargo { Test = new(101, "test kat_1 ... ok\ntest kat_2 ... FAILED\n", "", false) };
     var result = this.Check(runner);
     var folder = Path.Combine(this._root, "work", "checksum", "xorsum", "rust");
     Assert.That(runner.Calls[0].Skip(5), Is.EqualTo(new[] { "--to", "rust", "--output", Path.Combine(folder, "crate") }));
-    Assert.That(runner.Calls[1], Is.EqualTo(new[] { "cargo", "test", "--offline", "--no-fail-fast", "--manifest-path", Path.Combine(folder, "Cargo.toml"), "--test", "kat", "--", "--test-threads=1" }));
+    Assert.That(runner.Calls[1], Is.EqualTo(new[] { "cargo", "test", "--offline", "--no-fail-fast", "--manifest-path", Path.Combine(folder, "Cargo.toml"), "--test", "kat" }));
     Assert.That((result.Stage, result.Reason, result.Passed, result.AllPassed), Is.EqualTo((KatStage.Ran, (string?)null, 1, false)));
     Assert.That(result.Failures, Is.EqualTo(new[] { "XorSum-0 #2: failed without a message", "XorSum-7 #1: did not run" }));
     Assert.That(File.Exists(Path.Combine(folder, "tests", "kat.rs")), Is.True);
