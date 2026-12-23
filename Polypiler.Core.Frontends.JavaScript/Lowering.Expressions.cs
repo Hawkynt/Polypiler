@@ -1441,8 +1441,8 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Whether a typed array a local holds is handed over where a list is expected (#2688): the local is one declaration started with a new
-  /// array, which no function inside names; up to the hand-over the function writes its elements and hands it only to functions that only
-  /// read it, after it the function only reads it. The list made of it is then the one place its elements change.
+  /// array, which no function inside names; up to the hand-over the function reads and writes its elements and hands it only to functions
+  /// that only read it, after it the function reads no more than its length. The list made of it is then the one place its elements live.
   /// </summary>
   private bool IsMoved(Node node) {
     if (node is not Identifier { Name: var name } handed || this._model.Bindings.GetValueOrDefault(node) is not Variable { IsParameter: false } local)
