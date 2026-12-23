@@ -123,7 +123,7 @@ internal sealed partial class PbLowerer {
         return this.CallHelper(full == "CSRLIN" ? "PlyCsrlin" : "PlyInstat");
       case "FRE":
         // FRE(-11) is the expanded memory VIRTUAL arrays leave; every other spelling an advisory 32767, as
-        // PB-Compiler answers it (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+        // PB-Compiler answers it (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
         // Ir/IrLowering.PagedArrays.cs, LowerFre; LGPL-3.0-or-later), the argument still evaluated
         Arity(1);
         if (arguments[0] is PbInteger { Value: -11 } or PbUnary { Operator: "-", Operand: PbInteger { Value: 11 } })

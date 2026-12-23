@@ -554,7 +554,7 @@ internal sealed partial class PbLowerer {
       result = new IrBinary(IrBinaryOp.ShiftLeft, Widen(value, IsNarrow(type) ? IrType.I32 : IrType.I64), count);
     } else if (!shift.Rotate) {
       // SHIFT RIGHT is logical whatever the variable's sign, as PowerBASIC's SHR is
-      // (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Ir/IrLowering.cs, LowerShift; LGPL-3.0-or-later)
+      // (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Ir/IrLowering.cs, LowerShift; LGPL-3.0-or-later)
       result = new IrBinary(IrBinaryOp.ShiftRightLogical, pattern, count);
     } else {
       var amount = new IrBinary(IrBinaryOp.Remainder, count, Int32(bits));

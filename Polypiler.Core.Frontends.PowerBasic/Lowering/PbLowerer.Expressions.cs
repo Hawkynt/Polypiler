@@ -304,7 +304,7 @@ internal sealed partial class PbLowerer {
       return Comparison(new IrBinary(compared, AsFloat(left).Expr, AsFloat(right).Expr));
     // A DWORD has no signed type of its width, so a comparison with one runs unsigned on 32 bits and
     // reads the other side as unsigned - 4000000000 > -1 is false - unless a QUAD widens it, as
-    // PB-Compiler compares (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+    // PB-Compiler compares (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
     // Ir/IrLowering.cs, the comparison type; LGPL-3.0-or-later). Every other pair of integers compares
     // signed at a width that holds both, which keeps a WORD or a BYTE positive.
     if ((left.Type.Kind == PbKind.Dword || right.Type.Kind == PbKind.Dword) && left.Type.Kind != PbKind.Quad && right.Type.Kind != PbKind.Quad)

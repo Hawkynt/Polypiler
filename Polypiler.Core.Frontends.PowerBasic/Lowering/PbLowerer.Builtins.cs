@@ -136,7 +136,7 @@ internal sealed partial class PbLowerer {
       case "HEX$" or "OCT$" or "BIN$": {
         Arity(1, 2);
         // The low 32 bits of the number, and a value from -32768 to -1 at sixteen bits, as PB-Compiler's
-        // runtime renders it (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+        // runtime renders it (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
         // Runtime/Portable/PortableRuntime.Numbers.cs, Radix; LGPL-3.0-or-later): HEX$(-1&) is FFFF.
         var low = this._scope.Temporary(IrType.I32);
         this._pending.Add(new IrAssign(low, new IrConvert(IrType.I32, Widen(AsInteger(Number(0)), IrType.I64), IrConversion.Wrap)));

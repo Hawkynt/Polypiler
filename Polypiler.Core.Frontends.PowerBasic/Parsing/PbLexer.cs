@@ -407,7 +407,7 @@ internal sealed class PbLexer {
     // Without a leading zero the value's bit length picks the type and the value is read signed at it
     // (&HFFFF and &O177777 are the INTEGER -1); a leading zero reads it unsigned, widened to the
     // narrowest type it fits (&H0FFFF is the LONG 65535), as PB-Compiler's lexer reads it
-    // (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Syntax/Lexer.cs; LGPL-3.0-or-later)
+    // (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Syntax/Lexer.cs; LGPL-3.0-or-later)
     var bits = line[start] == '0'
       ? value <= 0x7FFF ? 15 : value <= 0x7FFFFFFF ? 31 : 64
       : 64 - System.Numerics.BitOperations.LeadingZeroCount(value);
