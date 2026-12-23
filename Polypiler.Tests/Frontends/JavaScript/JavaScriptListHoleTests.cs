@@ -117,8 +117,34 @@ public sealed class JavaScriptListHoleTests {
   [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 0; i < s.length; i++) a[i] = s[i]; return a; }", false)]
   [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; let p = 0; for (let i = 0; i < s.length; i++) a[p++] = s[i]; return a; }", false)]
   [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 1; i < s.length; i++) a[i] = s[i]; return a; }", true)]
+  [TestCase("export function f() { const a = []; for (var i = 0; i < 4; ++i) { a[i] = i; } for (var i = 0; i < 2; ++i) { a[4 + i] = 9; } for (var i = 4 + 2; i < 8; ++i) { a[i] = 1; } return a; }", false)]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; } a[n] = 128; for (let i = n + 1; i < 6; ++i) { a[i] = 0; } return a; }", false)]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; } a[n + 1] = 5; return a; }", true)]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; if (i === 1) break; } a[n] = 1; return a; }", true)]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i <= n; ++i) { a[i] = 2; } a[n] = 1; a[n + 2] = 1; return a; }", true)]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; n--; } a[n] = 1; return a; }", true)]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", false)]
+  [TestCase("const T = [4, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
   public void TheProof_DecidesWhetherTheElementsAreOptional(string source, bool optional)
     => Assert.That(ElementOf(source)?.IsOptional, Is.EqualTo(optional));
+
+  /// <summary>
+  /// Statements that fill an Array in sequence against node: loops from the length the one before reached, a store at the bound of
+  /// the loop before, on and past the bound of the loop after it, and a store one past what the loop filled, which leaves a hole.
+  /// </summary>
+  [TestCase("seq", 3.0, 891.0)]
+  [TestCase("padded", 2.0, 6128.0)]
+  [TestCase("padded", 5.0, 6256.0)]
+  [TestCase("padded", 0.0, 6128.0)]
+  [TestCase("gap", 2.0, 47.0)]
+  public void StatementsThatFillInSequence_StoreWhatNodeStores(string function, double argument, double expected) {
+    var module = JavaScriptFrontend.Import("fills.mjs", """
+      export function seq(n) { const t = []; for (var i = 0; i < 4; ++i) { t[i] = i + n; } for (var i = 0; i < 2; ++i) { t[4 + i] = 9; } for (var i = 4 + 2; i < 8; ++i) { t[i] = 1; } return t.length * 100 + t[5] * 10 + t[7]; }
+      export function padded(n) { const b = []; for (let i = 0; i < n; ++i) { b[i] = 2; } b[n] = 128; for (let i = n + 1; i < 6; ++i) { b[i] = 0; } return b.length * 1000 + b[n] + b[5]; }
+      export function gap(n) { const b = []; for (let i = 0; i < n; ++i) { b[i] = 2; } b[n + 1] = 5; return b.length * 10 + (b[n] === undefined ? 7 : 0); }
+      """).Module!;
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, function, [argument])), Is.EqualTo(expected));
+  }
 
   /// <summary>
   /// Boundary of the range proof against node: indices of a table whose largest is the last position of the literal keep its elements
