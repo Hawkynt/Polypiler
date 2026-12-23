@@ -227,9 +227,14 @@ public sealed record PbRestore : PbStatement;
 /// <param name="Target">The variable or element.</param>
 public sealed record PbRead(PbExpression Target) : PbStatement;
 
-/// <summary><c>PRINT value</c>: a line of standard output.</summary>
+/// <summary><c>PRINT value</c>: a line of standard output; <c>PRINT value;</c>, the value without the line's end, where <see cref="Continues"/>.</summary>
 /// <param name="Value">The value.</param>
-public sealed record PbPrint(PbExpression Value) : PbStatement;
+public sealed record PbPrint(PbExpression Value) : PbStatement {
+
+  /// <summary>Whether the line goes on after the value: a semicolon behind it.</summary>
+  public bool Continues { get; init; }
+
+}
 
 #endregion
 
