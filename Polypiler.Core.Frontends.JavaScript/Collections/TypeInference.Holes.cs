@@ -101,7 +101,52 @@ internal sealed partial class TypeInference {
 
     // A counter from 0 that steps by one past every store never runs ahead of the length, whatever the literal starts it at; nor
     // does a store right after statements that fill the Array up to its index.
-    return !(this.Filled(model, store, index, isArray) || Appended(model, index, stores));
+    return !(this.Filled(model, store, index, isArray) || this.ReadFirst(model, store, index, isArray) || Appended(model, index, stores));
+  }
+
+  /// <summary>
+  /// Whether the element the store writes is read first: in its value, as <c>a[i] = a[i] ^ k</c>, or in a statement before it in its
+  /// block with no write of the index between, as a swap reads both. A read past the length traps in the translation, and a store at
+  /// the index before leaves the length past it, so the store runs only at a position inside the length.
+  /// </summary>
+  private bool ReadFirst(FunctionModel model, AssignmentExpression store, Expression index, Func<Expression, bool> isArray) {
+    var position = this.Position(index);
+    bool Reads(Node node) => Unconditional(node).OfType<MemberExpression>().Any(read => read.Computed && read != store.Left && isArray(read.Object)
+      && read.Property is Expression at && this.Position(at) == position);
+
+    if (index is UpdateExpression || !this.Steady(model, store.Right, index))
+      return false;
+
+    if (Reads(store.Right))
+      return true;
+
+    if (Nodes(model.Candidate.Function.Body).OfType<ExpressionStatement>().FirstOrDefault(statement => statement.Expression == store) is not { } stored)
+      return false;
+
+    for (var before = Previous(model, stored); before is not null; before = Previous(model, before)) {
+      if (before is VariableDeclaration or ExpressionStatement && Reads(before))
+        return true;
+
+      if (!this.Steady(model, before, index))
+        return false;
+    }
+
+    return false;
+  }
+
+  /// <summary>The nodes of a statement or expression that run whenever it does: none inside a function, a branch or a short circuit.</summary>
+  private static IEnumerable<Node> Unconditional(Node node) {
+    var pending = new Stack<Node>([node]);
+    while (pending.Count > 0) {
+      var next = pending.Pop();
+      yield return next;
+      if (next is IFunction or ConditionalExpression or LogicalExpression or IfStatement or SwitchStatement or ForStatement or WhileStatement
+          or DoWhileStatement or ForInStatement or ForOfStatement or TryStatement)
+        continue;
+
+      foreach (var child in next.ChildNodes)
+        pending.Push(child);
+    }
   }
 
   /// <summary>
@@ -226,19 +271,17 @@ internal sealed partial class TypeInference {
   /// <summary>The text of an expression without spaces, which compares two positions as written.</summary>
   private string Compact(Node node) => this.Text(node).Replace(" ", "", StringComparison.Ordinal);
 
-  /// <summary>Whether every store into the Array is at <c>p++</c> of one counter from 0 that nothing else writes.</summary>
+  /// <summary>Whether the store is at <c>p++</c> of a counter from 0 that steps only at such stores into the Array and nothing else writes.</summary>
   private static bool Appended(FunctionModel model, Expression index, List<AssignmentExpression> stores) {
     if (index is not UpdateExpression { Operator: Operator.Increment, Prefix: false, Argument: Identifier counted } || model.Bindings.GetValueOrDefault(counted) is not Variable counter)
       return false;
 
+    // Other stores into the Array only lengthen it, so the counter stays at or below the length as long as it steps only here.
     var steps = new HashSet<Node>(ReferenceEqualityComparer.Instance);
-    foreach (var each in stores) {
-      if (each.Left is not MemberExpression { Property: UpdateExpression { Operator: Operator.Increment, Prefix: false, Argument: Identifier other } step }
-          || model.Bindings.GetValueOrDefault(other) != counter)
-        return false;
-
-      steps.Add(step);
-    }
+    foreach (var each in stores)
+      if (each.Left is MemberExpression { Property: UpdateExpression { Operator: Operator.Increment, Prefix: false, Argument: Identifier other } step }
+          && model.Bindings.GetValueOrDefault(other) == counter)
+        steps.Add(step);
 
     var writes = model.Flows.Where(flow => flow.Target == counter).ToList();
     return writes.Count(flow => flow.Kind == FlowKind.Assign) == 1 && writes.TrueForAll(flow => flow.Kind switch {
