@@ -1381,6 +1381,13 @@ internal sealed partial class Lowering {
         && type.Element is { IsObject: true } based && derived != based && derived.IsAssignableTo(based) && value.Expr is not IrNull && this.IsFresh(node))
       return this.Upcast(value.Expr, type);
 
+    // A value of a class where JSDoc states a class derived from it - the framework's Algorithm where a parameter states the file's
+    // own - is the object itself, checked to be of that class (#2753): the cast traps where it is not.
+    if (type.IsObject && from.IsObject && type.IsAssignableTo(from)) {
+      this.Downcasts = true;
+      return new IrCast(type, value.Expr);
+    }
+
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);

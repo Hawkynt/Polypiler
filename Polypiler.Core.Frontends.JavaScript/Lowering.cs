@@ -49,6 +49,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Whether an Array another place may hold is copied into a list where a list is expected (#2571).</summary>
   public bool CopiesArray { get; private set; }
 
+  /// <summary>Whether a value of a class reaches a place JSDoc states as a class derived from it, which a checked cast converts (#2753).</summary>
+  public bool Downcasts { get; private set; }
+
   /// <summary>Whether a lowered function throws a string out to its caller, which receives an Error of that message instead (#1365).</summary>
   public bool ThrowsText { get; private set; }
 

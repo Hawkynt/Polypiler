@@ -206,6 +206,17 @@ public static partial class JavaScriptFrontend {
     + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
     + "other, where JavaScript has the one Array");
 
+  /// <summary>
+  /// The caveat of a value of a class that reaches a parameter JSDoc states as a class below it (#2753): the translation casts it, which
+  /// throws where the object is of no class below the stated one, where JavaScript goes on until it reads a member the object lacks.
+  /// </summary>
+  public const string Downcast = "js-downcast";
+
+  private static readonly ImportCaveat _downcast = new(
+    Downcast,
+    "a value of a class reaches a parameter JSDoc states as a class derived from it: the imported code casts it "
+    + "and throws an invalid cast where the object is of no such class, where JavaScript goes on until it reads a member the object lacks");
+
   private static readonly ImportCaveat _frozen = new(
     Frozen,
     "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
@@ -502,6 +513,9 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.CopiesArray)
       caveats.Add(_arrayCopy);
+
+    if (lowering.Downcasts)
+      caveats.Add(_downcast);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);
