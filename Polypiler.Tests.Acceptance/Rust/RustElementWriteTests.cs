@@ -34,19 +34,13 @@ public sealed class RustElementWriteTests {
   [TestCase(OverflowChecks.Panic)]
   [TestCase(OverflowChecks.Wrap)]
   public async Task WritesThroughTheElementsOfAList_RunAsTheInterpreterDoes(OverflowChecks checks) {
-    var module = JavaScriptFrontend.Import("rows.mjs", Source).Module!;
-    PrototypeCall[] calls = [new("byIndex", [5.0]), new("byLoop", [5.0]), new("stored", [5.0]), new("empty", [5.0])];
+    var imported = JavaScriptFrontend.Import("rows.mjs", Source);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    var module = imported.Module!;
+    PrototypeCall[] calls = [new("byIndex", [5.0]), new("byLoop", [5.0]), new("stored", [5.0]), new("empty", [5.0]), new("holed", [5.0])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
-    Assert.That(expected, Is.EqualTo(new[] { "0", "0", "78", "5" }));
+    Assert.That(expected, Is.EqualTo(new[] { "0", "0", "78", "5", "trap: null reference" }), "a write through a null element traps, where node throws a TypeError");
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
-  }
-
-  /// <summary>Error path: the loop writes through a null element, which traps with <c>NullReference</c> as in node, where it is a TypeError.</summary>
-  [Test]
-  public async Task AWriteThroughANullElement_TrapsWithNullReference() {
-    var module = JavaScriptFrontend.Import("rows.mjs", Source).Module!;
-    var outcomes = await RustRun.OutcomesAsync(module, [new("holed", [5.0])], OverflowChecks.Panic);
-    Assert.That(outcomes, Is.EqualTo(new[] { "trap: null reference" }));
   }
 
 }
