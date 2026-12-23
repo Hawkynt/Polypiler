@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\spec\catalog\reserved-words.yaml" LogicalName="Polypiler.Catalog.Naming.reserved-words.yaml" Link="Naming\reserved-words.yaml" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Verification\Polypiler.Core.Verification.csproj" />
   </ItemGroup>

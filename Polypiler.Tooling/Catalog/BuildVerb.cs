@@ -75,7 +75,7 @@ public sealed class BuildVerb(string currentDirectory) {
     var indexFile = Path.Combine(catalogDirectory, CatalogLoader.IndexFile);
     LicencePolicy policy;
     try {
-      policy = LicencePolicy.Load(this.PolicyFile(catalogDirectory));
+      policy = LicencePolicy.Load(CatalogPolicy.FileFor(catalogDirectory, currentDirectory));
     } catch (CorpusException exception) {
       foreach (var diagnostic in exception.Diagnostics)
         error.WriteLine(DiagnosticRenderer.ToText(diagnostic));
@@ -125,14 +125,6 @@ public sealed class BuildVerb(string currentDirectory) {
     return (int)ExitCode.EnvironmentError;
   }
 
-  /// <summary>The policy file of the nearest directory, from the catalogue upwards, that has one; the repository path under the current directory when none does.</summary>
-  private string PolicyFile(string catalogue) {
-    var relative = LicencePolicy.RepositoryPath.Replace('/', Path.DirectorySeparatorChar);
-    for (var directory = new DirectoryInfo(catalogue); directory is not null; directory = directory.Parent)
-      if (File.Exists(Path.Combine(directory.FullName, relative)))
-        return Path.Combine(directory.FullName, relative);
-    return Path.Combine(currentDirectory, relative);
-  }
 
   private static int Fail(TextWriter error, string code, string message) {
     error.WriteLine($"{Program.Name}: error {code}: {message}");
