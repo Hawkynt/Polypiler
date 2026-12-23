@@ -17,7 +17,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 
 /// <summary>
 /// A list that holds numbers or <c>null</c> (#2676): the LT decoders of the Cipher corpus fill a list with <c>null</c> and store a
-/// byte into every element later. The list is one of optional numbers in the IR; a read under ToNumber makes 0 of <c>null</c> as
+/// byte into every element later. The list is one of optional integers in the IR; a read under ToNumber makes 0 of <c>null</c> as
 /// JavaScript does, and <c>=== null</c> tests the element. A list only <c>null</c> reaches holds optional doubles. The expected values
 /// are node's.
 /// </summary>
@@ -80,6 +80,15 @@ public sealed class JavaScriptOptionalListTests {
   [TestCase("counted", "list<f64?>")]
   public void TheList_IsOfOptionalNumbers(string function, string type)
     => Assert.That(IrTree.Nodes(Imported().Functions.Single(candidate => candidate.Name == function).Body).OfType<IrLocalRef>().Select(local => local.Local.Type.ToString()), Has.Some.EqualTo(type));
+
+  /// <summary>
+  /// Boundary: a list of doubles that null reaches stays a list of doubles, as it was before, so a null stored into it is refused; an
+  /// absent value that only flows into it, such as the result of <c>pop</c>, keeps working as it did.
+  /// </summary>
+  [Test]
+  public void AListOfDoublesThatNullReaches_StaysRefused()
+    => Assert.That(JavaScriptFrontend.Import("halves.mjs", "export function halves() { const s = []; s.push(null); s.push(0.5); return s.length; }").Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.EqualTo("'null' is not supported yet"));
 
   /// <summary>Python and Perl write the module.</summary>
   [Test]
