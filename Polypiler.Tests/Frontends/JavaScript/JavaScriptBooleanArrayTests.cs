@@ -69,9 +69,9 @@ public sealed class JavaScriptBooleanArrayTests {
     Assert.That(grown.Locals.Any(local => local.Type == IrType.List(IrType.Bool)), Is.True);
   }
 
-  /// <summary>Error path: a read past the end of an array of booleans, which is undefined in JavaScript, traps as a read of any other array.</summary>
+  /// <summary>Boundary: a read past the end of an array of booleans is undefined in JavaScript, which a condition counts as false (#2803).</summary>
   [Test]
-  public void ReadPastTheEnd_Traps()
-    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "table", [3.0]), Throws.InstanceOf<IrTrapException>());
+  public void ReadPastTheEnd_CountsAsFalse()
+    => Assert.That(IrInterpreter.Call(_imported.Module!, "table", [3.0]), Is.EqualTo(2.0));
 
 }
