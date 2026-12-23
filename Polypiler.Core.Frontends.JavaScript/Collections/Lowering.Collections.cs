@@ -117,6 +117,35 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// <c>a.length = n</c> of a list (ECMA-262 §10.4.2.4, ArraySetLength): the list, then the length, a valid array length or a
+  /// trap where JavaScript throws its RangeError; elements past it go from the end, and a longer length adds, where JavaScript
+  /// has holes, the value a new array of the IR holds: zero, false, the empty string or the null reference (caveat js-oob-read).
+  /// </summary>
+  private void Resize(AssignmentExpression assignment, Expression receiver, IrType list, List<IrStmt> into) {
+    var element = list.Element!;
+    IrExpr? hole = element switch {
+      { IsFloat: true } => new IrConst(element, IrOperators.Bits(element, 0.0)),
+      { IsInteger: true } => new IrConst(element, 0),
+      { IsBigInt: true } => new IrBigConst(0),
+      _ when element == IrType.Bool => new IrConst(IrType.Bool, 0),
+      { IsString: true } => new IrStrConst(""),
+      { IsNullable: true } => new IrNull(element),
+      _ => null
+    };
+    if (hole is null)
+      throw this.Unsupported(assignment, $"{types.Text(assignment)} of a list of {JsType.Spell(element)}");
+
+    var target = this.Once(this.Expression(receiver), into);
+    var wanted = this.ArrayLength(assignment.Right);
+    var length = this.Once(wanted.Type == IrType.I32 ? wanted : new IrConvert(IrType.I32, wanted, IrConversion.Trap), into);
+    IrExpr Count() => ListOp(IrCollectionOp.ListCount, list, target);
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Greater, Count(), length), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, target, new IrBinary(IrBinaryOp.Subtract, Count(), I32(1))))
+    ])));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, Count(), length), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, hole))])));
+  }
+
+  /// <summary>
   /// A literal with spread elements of a list of what no array holds (ECMA-262 §13.2.4.1, ArrayAccumulation): a new list, to which
   /// each value and each element of a list or array spread is added, left to right; a spread of the list's own elements reads
   /// them before the literal adds any, as it is a new list. A spread of elements of another type is refused.
@@ -218,10 +247,15 @@ internal sealed partial class Lowering {
         return true;
       case AssignmentExpression { Left: MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length } assignment when this.ListOf(length.Object) is { } list:
         this.Unwrapped(length.Object, assignment, null);
-        if (assignment.Operator != Operator.Assignment || assignment.Right is not NumericLiteral { Value: 0 })
+        if (assignment.Operator != Operator.Assignment)
           throw this.Unsupported(assignment, $"{types.Text(assignment)}, a length other than 0");
 
-        into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListClear, list, this.Expression(length.Object))));
+        if (assignment.Right is NumericLiteral { Value: 0 }) {
+          into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListClear, list, this.Expression(length.Object))));
+          return true;
+        }
+
+        this.Resize(assignment, length.Object, list, into);
         return true;
       case AssignmentExpression { Left: MemberExpression { Computed: true } element } assignment when this.ListOf(element.Object) is { } list:
         this.ListStore(assignment, element, list, into);

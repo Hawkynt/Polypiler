@@ -89,6 +89,7 @@ in one place are `PLY1105`.
 | --- | --- | --- |
 | `a[i]`, `a[i] = v`, `a[i] op= v`, `a[i]++`, `a.length` | `Get`, `Set`, `Count`; a read or write outside traps (caveat `js-oob-read`) | supported |
 | `push`, `pop`, `splice(i, 1)`, `splice(i, 0, x)`, `a.length = 0`, `a[a.length] = x` | `Add`, `RemoveLast`, `RemoveAt`, `Insert`, `Clear`, `Add` | supported |
+| `a.length = n`, `this.q.length = k + 1` (#2738) | the list, then the length, which traps where it is no valid array length (ECMA-262 §10.4.2.4); `RemoveAt` of the last element while the list is longer, then the `Add` of the elements `new Array(n)` of the list holds - the value a new array holds, the null reference for objects - where JavaScript has holes | supported; `a.length += 1` is refused |
 | `push(...a)`, `push(x, ...a, ...b)`, `a.push.apply(a, b)` (#2342) | the arguments into one array, left to right, as an array literal spreads them; then `Add` of each element | supported |
 | `a.splice(s, d, ...b, x)` of a list (#2737) | the receiver, the start, the count and the values into one array, left to right; then the start clamped as ECMA-262 §23.1.3.31 clamps it, at most `d` elements from there removed and the values inserted there in order | supported; a spread start or count is refused |
 | `[...rows, x, ...more]` of a list of arrays, objects or collections (#2737) | a new list, each value and each element of a list or array of the same element type added left to right | supported; a spread of elements of another type is refused |
