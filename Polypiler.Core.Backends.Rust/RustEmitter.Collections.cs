@@ -454,7 +454,7 @@ public static partial class RustEmitter {
           // JavaScript's indexOf compares with ==, Rust's == of a float: a NaN is not found, -0 is 0.
           var found = new RsMethodCall(new RsMethodCall(place, "iter", []), "position", [element.IsFloat && operation.Op == IrCollectionOp.ListIndexOfEquals ? this.SameValue(element, arguments[1])
             : element.IsObject && !this.IsPlain(element) ? this.SameObjectAs(element, collection.Type, arguments[1])
-            : new RsClosure(false, [new RsParameter("element", "")], this.Binary(new RsPath("element"), "==", this.Key(arguments[1]), IrType.Bool))]);
+            : this.Searched(each => this.Binary(each, "==", this.Key(arguments[1]), IrType.Bool))]);
           return new RsMethodCall(found, "map_or", [Literal(new IrConst(IrType.I32, -1)), new RsClosure(false, [new RsParameter("at", "")], new RsCast(new RsPath("at"), "i32"))]) { Type = IrType.I32 };
         }
         case IrCollectionOp.ListCopyToArray:
@@ -493,17 +493,25 @@ public static partial class RustEmitter {
       this._uses.Add("std::rc::Rc");
       var nullable = this._nullness.ElementsMayBeNull(collection);
       var sought = nullable ? new RsReference(false, this.Operand(this.ObjectValue(value, true, element), 15)) { Type = element } : this.ObjectBorrow(value);
-      RsExpression test = element.ClassType is { IsRecord: true } ? this.Binary(new RsPath("element"), "==", sought, IrType.Bool)
-        : nullable ? this.Binary(new RsMethodCall(new RsMethodCall(new RsPath("element"), "as_ref", []), "map", [new RsPath("Rc::as_ptr")]), "==",
+      return this.Searched(each => element.ClassType is { IsRecord: true } ? this.Binary(each, "==", sought, IrType.Bool)
+        : nullable ? this.Binary(new RsMethodCall(new RsMethodCall(each, "as_ref", []), "map", [new RsPath("Rc::as_ptr")]), "==",
             new RsMethodCall(new RsMethodCall(sought, "as_ref", []), "map", [new RsPath("Rc::as_ptr")]), IrType.Bool)
-        : new RsCall(new RsPath("Rc::ptr_eq"), [new RsPath("element"), sought]) { Type = IrType.Bool };
-      return new RsClosure(false, [new RsParameter("element", "")], test);
+        : new RsCall(new RsPath("Rc::ptr_eq"), [each, sought]) { Type = IrType.Bool });
+    }
+
+    /// <summary>
+    /// <c>|element| test</c>, the closure a list's search calls on each element: its parameter a name no variable of the function has, as
+    /// the value sought may be one named <c>element</c>, the element of a loop of ecc/online-code.js (#2814).
+    /// </summary>
+    private RsClosure Searched(System.Func<RsExpression, RsExpression> test) {
+      var name = this.Fresh("element");
+      return new RsClosure(false, [new RsParameter(name, "")], test(new RsPath(name)));
     }
 
     /// <summary><c>|element| ply_same_value_f64(*element, v)</c>: the equality of floating-point numbers a list's search has, under which a NaN is found.</summary>
     private RsClosure SameValue(IrType element, IrExpr value)
-      => new(false, [new RsParameter("element", "")], new RsCall(new RsPath(this.StringHelper(element.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")),
-        [new RsUnary("*", new RsPath("element")), this.Expression(value)]) { Type = IrType.Bool });
+      => this.Searched(each => new RsCall(new RsPath(this.StringHelper(element.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")),
+        [new RsUnary("*", each), this.Expression(value)]) { Type = IrType.Bool });
 
     /// <summary>
     /// <c>list[i] = v</c>: the index checked first, as the IR evaluates it, then the value; the element written.
