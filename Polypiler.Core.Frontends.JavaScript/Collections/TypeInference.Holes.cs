@@ -24,8 +24,17 @@ internal sealed partial class TypeInference {
   /// <summary>The stores that may leave holes, which the lowering grows the list with up to the index.</summary>
   private readonly HashSet<AssignmentExpression> _holes = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The stores no proof keeps inside an Array made with elements, which the lowering checks: past the length they throw.</summary>
+  private readonly HashSet<AssignmentExpression> _pastEnd = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>Whether a store into an element of a list may leave holes before the element it writes (#2732).</summary>
   public bool Holes(AssignmentExpression store) => this._holes.Contains(store);
+
+  /// <summary>
+  /// Whether a store into an element of a list is not proven inside its length, where the Array is made with elements: the store
+  /// appends at the length, sets below it and throws past it, and the elements stay what they are (#2732).
+  /// </summary>
+  public bool PastEnd(AssignmentExpression store) => this._pastEnd.Contains(store);
 
   /// <summary>Lets a store into the Array a variable holds leave holes where it may; says whether the type of the variable changed.</summary>
   private bool Holes(FunctionModel model, Variable array, AssignmentExpression store) {
@@ -60,8 +69,15 @@ internal sealed partial class TypeInference {
   /// <summary>Joins <c>undefined</c> into the elements of a list a store may leave holes in, and records the store; says whether the type changed.</summary>
   private bool Leaves(FunctionModel model, Variable array, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray) {
     if (array.Type is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: true, Element: { } element }
-        || !MayLeaveHoles(model, store, made, stores, grown, isArray, expression => this.Of(expression)))
+        || !this.MayLeaveHoles(model, store, made, stores, grown, isArray, expression => this.Of(expression)))
       return false;
+
+    // Holes a program can see are those of an Array it builds from nothing by index, as a table filled through a permutation. An
+    // Array made with elements keeps them: a store no proof keeps inside is checked instead, and throws where it would leave a hole.
+    if (!made.TrueForAll(node => node is ArrayExpression { Elements.Count: 0 } or NewExpression { Arguments: [] or [NumericLiteral { Value: 0 }] })) {
+      this._pastEnd.Add(store);
+      return false;
+    }
 
     this._holes.Add(store);
     return !element.IsHole && this.Reach(array, JsType.ListOf(JsType.Holed(element)), store);
