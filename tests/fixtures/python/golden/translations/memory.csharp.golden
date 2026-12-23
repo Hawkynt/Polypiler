@@ -457,7 +457,7 @@ public static class @memory {
       int width = 0;
       for (; at < held.Length; at = at + width) {
         width = (char.IsSurrogatePair(held, at) ? 2 : 1);
-        c = held.Substring(at, width);
+        c = CheckedSubstring(held, at, width);
         total = (total * (global::System.Numerics.BigInteger)2L) + (global::System.Numerics.BigInteger)(string.Equals(c, "\uD83D\uDE00") ? 1 : 0);
       }
       return total;
@@ -483,7 +483,7 @@ public static class @memory {
     return (PyMax_f64_seq_f64__single_pass(SinglePass(PyListIterator_list_f64(a).GetEnumerator())) - PyMin_f64_seq_f64__single_pass(SinglePass(PyListIterator_list_f64(a).GetEnumerator()))) + PyListGet_list_f64(a, 0);
   }
 
-  internal static global::System.Numerics.BigInteger PyListGet_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, long index_) {
+  private static global::System.Numerics.BigInteger PyListGet_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, long index_) {
     unchecked {
       if (index_ < 0L) {
         index_ = index_ + (long)list.Count;
@@ -495,7 +495,7 @@ public static class @memory {
     }
   }
 
-  internal static void PyListSet_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, long index_, global::System.Numerics.BigInteger value) {
+  private static void PyListSet_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, long index_, global::System.Numerics.BigInteger value) {
     unchecked {
       if (index_ < 0L) {
         index_ = index_ + (long)list.Count;
@@ -507,7 +507,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySlice_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySlice_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
     unchecked {
       if (!hasStep) {
         step = 1;
@@ -561,7 +561,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyRepeat_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence, long times) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyRepeat_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence, long times) {
     unchecked {
       if (times <= 0L) {
         times = 0;
@@ -585,7 +585,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyRepeat_list_bigint_CountFirst(long times, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyRepeat_list_bigint_CountFirst(long times, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence) {
     unchecked {
       if (times <= 0L) {
         times = 0;
@@ -609,13 +609,13 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> PyListOf1_list_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> v0) {
+  private static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> PyListOf1_list_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> v0) {
     var list = new global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>>();
     list.Add(v0);
     return list;
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> PyRepeat_list_list_bigint(global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> sequence, long times) {
+  private static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> PyRepeat_list_list_bigint(global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> sequence, long times) {
     unchecked {
       if (times <= 0L) {
         times = 0;
@@ -639,7 +639,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyRange(global::System.Numerics.BigInteger start, global::System.Numerics.BigInteger stop, global::System.Numerics.BigInteger step) {
+  private static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyRange(global::System.Numerics.BigInteger start, global::System.Numerics.BigInteger stop, global::System.Numerics.BigInteger step) {
     var k = start;
     var more = (step > (global::System.Numerics.BigInteger)0L) ? (k < stop) : (k > stop);
     while (more) {
@@ -649,13 +649,13 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyOnce_seq_bigint(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
+  private static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyOnce_seq_bigint(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
     foreach (global::System.Numerics.BigInteger item in sequence) {
       yield return item;
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListGet_list_list_bigint(global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> list, long index_) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListGet_list_list_bigint(global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> list, long index_) {
     unchecked {
       if (index_ < 0L) {
         index_ = index_ + (long)list.Count;
@@ -667,7 +667,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Numerics.BigInteger PyPop_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
+  private static global::System.Numerics.BigInteger PyPop_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
     unchecked {
       if (list.Count == 0) {
         throw new global::System.IndexOutOfRangeException("pop from empty list");
@@ -678,7 +678,7 @@ public static class @memory {
     }
   }
 
-  internal static void PyExtend_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> other) {
+  private static void PyExtend_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> other) {
     unchecked {
       var n = other.Count;
       int i = 0;
@@ -691,7 +691,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListConcat_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> a, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> b) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListConcat_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> a, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> b) {
     unchecked {
       var result = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
       var na = a.Count;
@@ -713,7 +713,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListCopy_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListCopy_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
     unchecked {
       var result = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
       int i = 0;
@@ -727,7 +727,7 @@ public static class @memory {
     }
   }
 
-  internal static bool PyContains_list_bigint(global::System.Numerics.BigInteger value, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence) {
+  private static bool PyContains_list_bigint(global::System.Numerics.BigInteger value, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> sequence) {
     unchecked {
       int i = 0;
       {
@@ -742,7 +742,7 @@ public static class @memory {
     }
   }
 
-  internal static bool PyListEqual_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> a, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> b) {
+  private static bool PyListEqual_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> a, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> b) {
     unchecked {
       if (a.Count != b.Count) {
         return false;
@@ -757,14 +757,14 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> PyListOf2_list_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> v0, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> v1) {
+  private static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> PyListOf2_list_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> v0, global::System.Collections.Generic.List<global::System.Numerics.BigInteger> v1) {
     var list = new global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>>();
     list.Add(v0);
     list.Add(v1);
     return list;
   }
 
-  internal static bool PyListEqual_list_list_bigint(global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> a, global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> b) {
+  private static bool PyListEqual_list_list_bigint(global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> a, global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> b) {
     unchecked {
       if (a.Count != b.Count) {
         return false;
@@ -779,7 +779,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyListIterator_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
+  private static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyListIterator_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
     unchecked {
       int i = 0;
       while (i < list.Count) {
@@ -789,7 +789,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, bool reverse) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, bool reverse) {
     unchecked {
       var items = PySorted_bigint_seq_bigint__single_pass_ToList(sequence);
       var n = items.Count;
@@ -852,14 +852,14 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Numerics.BigInteger PySum_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, global::System.Numerics.BigInteger total) {
+  private static global::System.Numerics.BigInteger PySum_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, global::System.Numerics.BigInteger total) {
     foreach (global::System.Numerics.BigInteger item in sequence) {
       total = total + item;
     }
     return total;
   }
 
-  internal static global::System.Numerics.BigInteger PyMax_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
+  private static global::System.Numerics.BigInteger PyMax_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
     bool found = false;
     var best = (global::System.Numerics.BigInteger)0L;
     var bestKey = (global::System.Numerics.BigInteger)0L;
@@ -877,7 +877,7 @@ public static class @memory {
     return best;
   }
 
-  internal static global::System.Numerics.BigInteger PyMin_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
+  private static global::System.Numerics.BigInteger PyMin_bigint_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence) {
     bool found = false;
     var best = (global::System.Numerics.BigInteger)0L;
     var bestKey = (global::System.Numerics.BigInteger)0L;
@@ -895,7 +895,7 @@ public static class @memory {
     return best;
   }
 
-  internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyReversedIterator_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
+  private static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> PyReversedIterator_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list) {
     unchecked {
       var i = list.Count - 1;
       while ((i >= 0) && (i < list.Count)) {
@@ -905,7 +905,7 @@ public static class @memory {
     }
   }
 
-  internal static long PyBytesGet(byte[] bytes, long index_) {
+  private static long PyBytesGet(byte[] bytes, long index_) {
     unchecked {
       if (index_ < 0L) {
         index_ = index_ + (long)bytes.Length;
@@ -917,7 +917,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PySlice_u8(byte[] sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
+  private static byte[] PySlice_u8(byte[] sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
     unchecked {
       if (!hasStep) {
         step = 1;
@@ -971,7 +971,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyZeroBytes(long count) {
+  private static byte[] PyZeroBytes(long count) {
     unchecked {
       if (count < 0L) {
         throw new global::System.ArgumentException("negative count");
@@ -983,7 +983,7 @@ public static class @memory {
     }
   }
 
-  internal static void PyByteArraySet(byte[] bytes, long index_, long value) {
+  private static void PyByteArraySet(byte[] bytes, long index_, long value) {
     unchecked {
       if ((value < 0L) || (value > 255L)) {
         throw new global::System.ArgumentException("byte must be in range(0, 256)");
@@ -998,7 +998,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyBytesOf_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> values) {
+  private static byte[] PyBytesOf_seq_bigint__single_pass(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> values) {
     unchecked {
       var list = new global::System.Collections.Generic.List<long>();
       foreach (global::System.Numerics.BigInteger item in values) {
@@ -1019,7 +1019,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyBytesConcat(byte[] a, byte[] b) {
+  private static byte[] PyBytesConcat(byte[] a, byte[] b) {
     unchecked {
       var result = new byte[a.Length + b.Length];
       int i = 0;
@@ -1039,7 +1039,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyBytesCopy(byte[] bytes) {
+  private static byte[] PyBytesCopy(byte[] bytes) {
     unchecked {
       var result = new byte[bytes.Length];
       int i = 0;
@@ -1053,7 +1053,7 @@ public static class @memory {
     }
   }
 
-  internal static bool PyBytesEqual(byte[] a, byte[] b) {
+  private static bool PyBytesEqual(byte[] a, byte[] b) {
     unchecked {
       if (a.Length != b.Length) {
         return false;
@@ -1071,7 +1071,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyRepeat_u8(byte[] sequence, long times) {
+  private static byte[] PyRepeat_u8(byte[] sequence, long times) {
     unchecked {
       if (times <= 0L) {
         times = 0;
@@ -1095,7 +1095,7 @@ public static class @memory {
     }
   }
 
-  internal static long PyFromBytesLittle(byte[] bytes) {
+  private static long PyFromBytesLittle(byte[] bytes) {
     unchecked {
       var n = bytes.Length;
       bool negative = false;
@@ -1123,7 +1123,7 @@ public static class @memory {
     }
   }
 
-  internal static long PyFromBytesBig(byte[] bytes) {
+  private static long PyFromBytesBig(byte[] bytes) {
     unchecked {
       var n = bytes.Length;
       bool negative = false;
@@ -1151,7 +1151,7 @@ public static class @memory {
     }
   }
 
-  internal static long PyFromBytesBigSigned(byte[] bytes) {
+  private static long PyFromBytesBigSigned(byte[] bytes) {
     unchecked {
       var n = bytes.Length;
       var negative = (n > 0) && (bytes[0] >= 128);
@@ -1179,7 +1179,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyToBytesLittleSigned(long value, long length) {
+  private static byte[] PyToBytesLittleSigned(long value, long length) {
     unchecked {
       if (length < 0L) {
         throw new global::System.ArgumentException("length argument must be non-negative");
@@ -1212,7 +1212,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyToBytesBig(long value, long length) {
+  private static byte[] PyToBytesBig(long value, long length) {
     unchecked {
       if (length < 0L) {
         throw new global::System.ArgumentException("length argument must be non-negative");
@@ -1246,7 +1246,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyPack_LittleHSBI(long v0, long v1, long v2) {
+  private static byte[] PyPack_LittleHSBI(long v0, long v1, long v2) {
     unchecked {
       if ((v0 < 0L) || (v0 > 65535L)) {
         throw new StructError("'H' format requires 0 <= number <= 65535");
@@ -1265,7 +1265,7 @@ public static class @memory {
     }
   }
 
-  internal static Tuple1 PyUnpack_LittleHSBI(byte[] buffer) {
+  private static Tuple1 PyUnpack_LittleHSBI(byte[] buffer) {
     unchecked {
       var length = (long)buffer.Length;
       long offset = 0;
@@ -1276,7 +1276,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyPack_BigSHQ(long v0, long v1) {
+  private static byte[] PyPack_BigSHQ(long v0, long v1) {
     unchecked {
       if ((v0 < -32768L) || (v0 > 32767L)) {
         throw new StructError("'h' format requires -32768 <= number <= 32767");
@@ -1291,7 +1291,7 @@ public static class @memory {
     }
   }
 
-  internal static Tuple2 PyUnpack_BigSHQ(byte[] buffer) {
+  private static Tuple2 PyUnpack_BigSHQ(byte[] buffer) {
     unchecked {
       var length = (long)buffer.Length;
       long offset = 0;
@@ -1306,7 +1306,7 @@ public static class @memory {
     }
   }
 
-  internal static Tuple3 PyUnpackFrom_BigQ(byte[] buffer, long offset) {
+  private static Tuple3 PyUnpackFrom_BigQ(byte[] buffer, long offset) {
     unchecked {
       var length = (long)buffer.Length;
       if (offset < 0L) {
@@ -1326,7 +1326,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Numerics.BigInteger PyFloorDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+  private static global::System.Numerics.BigInteger PyFloorDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
     if (b == (global::System.Numerics.BigInteger)0L) {
       throw new global::System.DivideByZeroException("division by zero");
     }
@@ -1337,7 +1337,7 @@ public static class @memory {
     return a / b;
   }
 
-  internal static Tuple3 PyUnpackFrom_LittleH(byte[] buffer, long offset) {
+  private static Tuple3 PyUnpackFrom_LittleH(byte[] buffer, long offset) {
     unchecked {
       var length = (long)buffer.Length;
       if (offset < 0L) {
@@ -1353,7 +1353,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyPack_LittleSFSDT(double v0, double v1, bool v2) {
+  private static byte[] PyPack_LittleSFSDT(double v0, double v1, bool v2) {
     unchecked {
       if (global::System.Double.IsFinite(v0) && !global::System.Single.IsFinite((float)v0)) {
         throw new global::System.OverflowException("float too large to pack with f format");
@@ -1366,7 +1366,7 @@ public static class @memory {
     }
   }
 
-  internal static Tuple4 PyUnpack_LittleSFSDT(byte[] buffer) {
+  private static Tuple4 PyUnpack_LittleSFSDT(byte[] buffer) {
     unchecked {
       var length = (long)buffer.Length;
       long offset = 0;
@@ -1377,7 +1377,7 @@ public static class @memory {
     }
   }
 
-  internal static Tuple3 PyUnpack_LittleI(byte[] buffer) {
+  private static Tuple3 PyUnpack_LittleI(byte[] buffer) {
     unchecked {
       var length = (long)buffer.Length;
       long offset = 0;
@@ -1388,7 +1388,7 @@ public static class @memory {
     }
   }
 
-  internal static byte[] PyPack_LittleB(long v0) {
+  private static byte[] PyPack_LittleB(long v0) {
     unchecked {
       if ((v0 < 0L) || (v0 > 255L)) {
         throw new StructError("'B' format requires 0 <= number <= 255");
@@ -1399,7 +1399,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Numerics.BigInteger PyModuloInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+  private static global::System.Numerics.BigInteger PyModuloInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
     if (b == (global::System.Numerics.BigInteger)0L) {
       throw new global::System.DivideByZeroException("division by zero");
     }
@@ -1410,9 +1410,9 @@ public static class @memory {
     return remainder;
   }
 
-  internal static bool PyTupleEqual_Tuple2(Tuple2 a, Tuple2 b) => (true && (a.Item0 == b.Item0)) && (a.Item1 == b.Item1);
+  private static bool PyTupleEqual_Tuple2(Tuple2 a, Tuple2 b) => (true && (a.Item0 == b.Item0)) && (a.Item1 == b.Item1);
 
-  internal static string PyRepeat_str(string sequence, long times) {
+  private static string PyRepeat_str(string sequence, long times) {
     unchecked {
       if (times <= 0L) {
         times = 0;
@@ -1425,7 +1425,7 @@ public static class @memory {
     }
   }
 
-  internal static long PyStrLength(string text) {
+  private static long PyStrLength(string text) {
     unchecked {
       int at = 0;
       long count = 0;
@@ -1437,7 +1437,7 @@ public static class @memory {
     }
   }
 
-  internal static string PySlice_str(string sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
+  private static string PySlice_str(string sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
     unchecked {
       if (!hasStep) {
         step = 1;
@@ -1490,7 +1490,7 @@ public static class @memory {
       at = start;
       var result = "";
       while (k < count) {
-        result = string.Concat(result, sequence.Substring(offsets[(int)at], (offsets[(int)at + 1] - offsets[(int)at])));
+        result = string.Concat(result, CheckedSubstring(sequence, offsets[(int)at], offsets[(int)at + 1] - offsets[(int)at]));
         k = k + 1L;
         at = at + step;
       }
@@ -1498,7 +1498,7 @@ public static class @memory {
     }
   }
 
-  internal static string PyStrGet(string text, long index_) {
+  private static string PyStrGet(string text, long index_) {
     unchecked {
       if (index_ < 0L) {
         index_ = index_ + (long)(int)PyStrLength(text);
@@ -1512,18 +1512,18 @@ public static class @memory {
         at = at + (char.IsSurrogatePair(text, at) ? 2 : 1);
         k = k + 1L;
       }
-      return text.Substring(at, (char.IsSurrogatePair(text, at) ? 2 : 1));
+      return CheckedSubstring(text, at, (char.IsSurrogatePair(text, at) ? 2 : 1));
     }
   }
 
-  internal static long PyOrd(string text) {
+  private static long PyOrd(string text) {
     if (PyStrLength(text) != 1L) {
       throw new global::System.InvalidCastException("ord() expected a character");
     }
     return (long)StringCodePointAt(text, 0);
   }
 
-  internal static byte[] PyEncodeUtf8(string text) {
+  private static byte[] PyEncodeUtf8(string text) {
     unchecked {
       int at = 0;
       int point = 0;
@@ -1592,7 +1592,7 @@ public static class @memory {
     }
   }
 
-  internal static string PyChr(long point) {
+  private static string PyChr(long point) {
     unchecked {
       if ((point < 0L) || (point > 1114111L)) {
         throw new global::System.ArgumentException("chr() arg not in range(0x110000)");
@@ -1605,9 +1605,9 @@ public static class @memory {
     }
   }
 
-  internal static bool PyStrContains(string needle, string haystack) => haystack.Contains(needle);
+  private static bool PyStrContains(string needle, string haystack) => haystack.Contains(needle);
 
-  internal static double PyListGet_list_f64(global::System.Collections.Generic.List<double> list, long index_) {
+  private static double PyListGet_list_f64(global::System.Collections.Generic.List<double> list, long index_) {
     unchecked {
       if (index_ < 0L) {
         index_ = index_ + (long)list.Count;
@@ -1619,7 +1619,7 @@ public static class @memory {
     }
   }
 
-  internal static void PyListSet_list_f64(global::System.Collections.Generic.List<double> list, long index_, double value) {
+  private static void PyListSet_list_f64(global::System.Collections.Generic.List<double> list, long index_, double value) {
     unchecked {
       if (index_ < 0L) {
         index_ = index_ + (long)list.Count;
@@ -1631,7 +1631,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.IEnumerable<double> PyListIterator_list_f64(global::System.Collections.Generic.List<double> list) {
+  private static global::System.Collections.Generic.IEnumerable<double> PyListIterator_list_f64(global::System.Collections.Generic.List<double> list) {
     unchecked {
       int i = 0;
       while (i < list.Count) {
@@ -1641,7 +1641,7 @@ public static class @memory {
     }
   }
 
-  internal static double PyMax_f64_seq_f64__single_pass(global::System.Collections.Generic.IEnumerable<double> sequence) {
+  private static double PyMax_f64_seq_f64__single_pass(global::System.Collections.Generic.IEnumerable<double> sequence) {
     bool found = false;
     double best = 0.0;
     double bestKey = 0.0;
@@ -1659,7 +1659,7 @@ public static class @memory {
     return best;
   }
 
-  internal static double PyMin_f64_seq_f64__single_pass(global::System.Collections.Generic.IEnumerable<double> sequence) {
+  private static double PyMin_f64_seq_f64__single_pass(global::System.Collections.Generic.IEnumerable<double> sequence) {
     bool found = false;
     double best = 0.0;
     double bestKey = 0.0;
@@ -1677,14 +1677,14 @@ public static class @memory {
     return best;
   }
 
-  internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sum_start_Select(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Func<global::System.Numerics.BigInteger, global::System.Numerics.BigInteger> select) {
+  private static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sum_start_Select(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Func<global::System.Numerics.BigInteger, global::System.Numerics.BigInteger> select) {
     foreach (global::System.Numerics.BigInteger x in source) {
       var y = select(x);
       yield return y;
     }
   }
 
-  internal static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> nested_comprehension_Select(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Func<global::System.Numerics.BigInteger, bool> where, global::System.Func<global::System.Numerics.BigInteger, global::System.Numerics.BigInteger> select) {
+  private static global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> nested_comprehension_Select(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Func<global::System.Numerics.BigInteger, bool> where, global::System.Func<global::System.Numerics.BigInteger, global::System.Numerics.BigInteger> select) {
     foreach (global::System.Numerics.BigInteger x in source) {
       if (where(x)) {
         var y = select(x);
@@ -1693,7 +1693,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> nested_comprehension_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Func<global::System.Numerics.BigInteger, global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger>> selectmany) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> nested_comprehension_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Func<global::System.Numerics.BigInteger, global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger>> selectmany) {
     var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     foreach (global::System.Numerics.BigInteger x in source) {
       foreach (global::System.Numerics.BigInteger z in selectmany(x)) {
@@ -1703,7 +1703,7 @@ public static class @memory {
     return list;
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list_of_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list_of_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     foreach (global::System.Numerics.BigInteger x in source) {
       list.Add(x);
@@ -1711,7 +1711,7 @@ public static class @memory {
     return list;
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list_of_ToList2(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list_of_ToList2(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     foreach (global::System.Numerics.BigInteger x in source) {
       list.Add(x);
@@ -1719,7 +1719,7 @@ public static class @memory {
     return list;
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_seq_bigint__single_pass_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_seq_bigint__single_pass_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     foreach (global::System.Numerics.BigInteger x in source) {
       list.Add(x);
@@ -1727,7 +1727,7 @@ public static class @memory {
     return list;
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_By_bigint_seq_bigint__single_pass_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_By_bigint_seq_bigint__single_pass_ToList(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
     foreach (global::System.Numerics.BigInteger x in source) {
       list.Add(x);
@@ -1735,7 +1735,7 @@ public static class @memory {
     return list;
   }
 
-  internal static void Store32(byte[] array, int index_, uint value, int size, bool little) {
+  private static void Store32(byte[] array, int index_, uint value, int size, bool little) {
     unchecked {
       if ((index_ < 0) || (index_ > (array.Length - size))) {
         throw new global::System.IndexOutOfRangeException("index out of range");
@@ -1750,7 +1750,7 @@ public static class @memory {
     }
   }
 
-  internal static void Store64(byte[] array, int index_, ulong value, bool little) {
+  private static void Store64(byte[] array, int index_, ulong value, bool little) {
     unchecked {
       if ((index_ < 0) || (index_ > (array.Length - 8))) {
         throw new global::System.IndexOutOfRangeException("index out of range");
@@ -1766,7 +1766,7 @@ public static class @memory {
     }
   }
 
-  internal static string StringRepeat(string text, int count) {
+  private static string StringRepeat(string text, int count) {
     if (count < 0) {
       throw new global::System.OverflowException();
     }
@@ -1784,7 +1784,7 @@ public static class @memory {
     return result;
   }
 
-  internal static int StringCodePointAt(string text, int index_) {
+  private static int StringCodePointAt(string text, int index_) {
     unchecked {
       int high = text[index_];
       if (((high < 55296) || (high > 56319)) || ((index_ + 1) >= text.Length)) {
@@ -1795,7 +1795,7 @@ public static class @memory {
     }
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> aliased_rows_ToList_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>> aliased_rows_ToList_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     var list = new global::System.Collections.Generic.List<global::System.Collections.Generic.List<global::System.Numerics.BigInteger>>();
     foreach (global::System.Numerics.BigInteger x in source) {
       var aliased_rows_Lambda = PyRepeat_list_bigint(new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { (global::System.Numerics.BigInteger)0L }), 2);
@@ -1804,7 +1804,7 @@ public static class @memory {
     return list;
   }
 
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_By_bigint_seq_bigint__single_pass_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, bool reverse) {
+  private static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PySorted_bigint_By_bigint_seq_bigint__single_pass_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> sequence, bool reverse) {
     unchecked {
       var items = PySorted_bigint_By_bigint_seq_bigint__single_pass_ToList(sequence);
       var n = items.Count;
@@ -1861,7 +1861,7 @@ public static class @memory {
     }
   }
 
-  internal static bool folds_AnyWhere_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static bool folds_AnyWhere_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     foreach (global::System.Numerics.BigInteger x in source) {
       if (x != (global::System.Numerics.BigInteger)0L) {
         return true;
@@ -1870,7 +1870,7 @@ public static class @memory {
     return false;
   }
 
-  internal static bool folds_All_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static bool folds_All_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     foreach (global::System.Numerics.BigInteger x in source) {
       if (!(x != (global::System.Numerics.BigInteger)0L)) {
         return false;
@@ -1879,7 +1879,7 @@ public static class @memory {
     return true;
   }
 
-  internal static bool generator_any_AnyWhere_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Numerics.BigInteger n) {
+  private static bool generator_any_AnyWhere_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source, global::System.Numerics.BigInteger n) {
     foreach (global::System.Numerics.BigInteger x in source) {
       if (x > n) {
         return true;
@@ -1888,13 +1888,20 @@ public static class @memory {
     return false;
   }
 
-  internal static bool generator_any_All_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
+  private static bool generator_any_All_Bound(global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> source) {
     foreach (global::System.Numerics.BigInteger x in source) {
       if (!(x < (global::System.Numerics.BigInteger)20L)) {
         return false;
       }
     }
     return true;
+  }
+
+  internal static string CheckedSubstring(string text, int start, int length) {
+    if (start < 0 || length < 0 || start > text.Length - length) {
+      throw new global::System.IndexOutOfRangeException();
+    }
+    return text.Substring(start, length);
   }
 
   internal static global::System.Collections.Generic.IEnumerable<T> SinglePass<T>(global::System.Collections.Generic.IEnumerator<T> cursor) {
@@ -1914,7 +1921,7 @@ public static class @memory {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 14
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -1946,7 +1953,7 @@ public static class @memory {
   "outputs": [
     {
       "path": "memory.cs",
-      "sha256": "ad9d8dfa1ca02a013e0aac547804201fd19b440d769ab3e96c8bf783c70aeef4",
+      "sha256": "8aadbd1dbff4f7682e1d5a6b7b2b3a4be628946485d9a1f59dc10f0711d5f5f9",
       "role": "source"
     }
   ],
@@ -2716,6 +2723,14 @@ public static class @memory {
   },
   "helpers": [
     {
+      "symbol": "CheckedSubstring(string text, int start, int length)",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
+      "callSites": 3,
+      "size": 246,
+      "dependsOn": []
+    },
+    {
       "symbol": "SinglePass<T>(global::System.Collections.Generic.IEnumerator<T> cursor)",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.CSharp/Helpers",
@@ -2728,7 +2743,7 @@ public static class @memory {
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
       "callSites": 4,
-      "size": 457,
+      "size": 456,
       "dependsOn": []
     },
     {
@@ -2736,7 +2751,7 @@ public static class @memory {
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
       "callSites": 2,
-      "size": 716,
+      "size": 715,
       "dependsOn": []
     },
     {
@@ -2744,7 +2759,7 @@ public static class @memory {
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
       "callSites": 3,
-      "size": 357,
+      "size": 356,
       "dependsOn": []
     },
     {
@@ -2752,7 +2767,7 @@ public static class @memory {
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
       "callSites": 1,
-      "size": 392,
+      "size": 391,
       "dependsOn": []
     }
   ],
