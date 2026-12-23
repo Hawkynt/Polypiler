@@ -146,7 +146,7 @@ public static partial class RustEmitter {
               var value when declare.Local.Type.IsView => this.ViewSource(value, this.WritesView(declare.Local)),
               var value when declare.Local.Type.IsFunction => this.FunctionValue(value),
               var value when declare.Local.Type.IsCollection && this.IsBorrowedCollection(declare.Local) => this.BorrowedCollection(declare.Local, value),
-              var value when declare.Local.Type.IsCollection => this.CollectionValue(value),
+              var value when declare.Local.Type.IsCollection => this.CollectionValue(value, declare.Local),
               var value => this.Expression(value)
             }));
           return false;
@@ -345,7 +345,7 @@ public static partial class RustEmitter {
       if (local.Type.IsFunction)
         return new RsAssign(place, "=", this.FunctionValue(value));
       if (local.Type.IsCollection)
-        return new RsAssign(place, "=", this.CollectionValue(value));
+        return new RsAssign(place, "=", this.CollectionValue(value, local));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
         return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
       if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
