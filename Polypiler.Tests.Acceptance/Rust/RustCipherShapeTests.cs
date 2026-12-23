@@ -448,6 +448,19 @@ public sealed class RustCipherShapeTests {
     export function inPlaceShared(k) { const p = new P(); const q = p; for (let i = 0; i < k; i++) (i % 2 === 0 ? p : q).init(); return p.state[0] * 1000 + p.state[3]; }
     /** @param {int32} k @returns {uint32} */
     export function turnedShared(k) { const o = new K(); const w = o; for (let i = 0; i < k; i++) (i % 2 === 0 ? o : w).turn(); return o.b[0] * 100 + o.b[1]; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task TheCellsACallsArgumentsRead_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("cells.mjs", Cells).Module!;
+    PrototypeCall[] calls = [new("added", [0]), new("added", [5]), new("peeked", [0]), new("peeked", [5]), new("cut", [0]), new("cut", [3]), new("inPlace", [0]), new("inPlace", [1]), new("inPlace", [2]), new("turned", [0]), new("turned", [1]), new("turned", [3]), new("cutShared", [3]), new("inPlaceShared", [2]), new("turnedShared", [3])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "10", "27", "0", "23", "5", "61", "1004", "5006", "7008", "304", "505", "808", "61", "7008", "808" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  /// <summary>
   /// Global arrays used as a whole (#2668): slices of a table a module's start takes and a function spreads (block/darkcrypt-cobra128576.js),
   /// a slice a function takes (block/darkcrypt-dfc.js) and a variable given one table or another (hash/fugue.js).
   /// </summary>
@@ -493,11 +506,6 @@ public sealed class RustCipherShapeTests {
 
   [TestCase(OverflowChecks.Panic)]
   [TestCase(OverflowChecks.Wrap)]
-  public async Task TheCellsACallsArgumentsRead_RunAsTheInterpreterDoes(OverflowChecks checks) {
-    var module = JavaScriptFrontend.Import("cells.mjs", Cells).Module!;
-    PrototypeCall[] calls = [new("added", [0]), new("added", [5]), new("peeked", [0]), new("peeked", [5]), new("cut", [0]), new("cut", [3]), new("inPlace", [0]), new("inPlace", [1]), new("inPlace", [2]), new("turned", [0]), new("turned", [1]), new("turned", [3]), new("cutShared", [3]), new("inPlaceShared", [2]), new("turnedShared", [3])];
-    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
-    Assert.That(expected, Is.EqualTo(new[] { "10", "27", "0", "23", "5", "61", "1004", "5006", "7008", "304", "505", "808", "61", "7008", "808" }));
   public async Task TheGlobalArraysUsedAsAWhole_RunAsTheInterpreterDoes(OverflowChecks checks) {
     var module = JavaScriptFrontend.Import("whole.mjs", Whole).Module!;
     PrototypeCall[] calls = [new("spread", [1]), new("spread", [9]), new("head", [1]), new("head", [9]), new("sliced", [1]), new("sliced", [9]), new("chosen", [1]), new("chosen", [9]), new("defaulted", [1]), new("defaulted", [9])];
