@@ -114,6 +114,9 @@ public sealed class JavaScriptListHoleTests {
   [TestCase("export function f() { const T = [2, 1, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 3; ++i) a[T[i]] = i; return a; }", false)]
   [TestCase("export function f() { const T = [4, 1, 2, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
   [TestCase("export function f() { const T = [3, 1, 2, 0]; const a = [0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 0; i < s.length; i++) a[i] = s[i]; return a; }", false)]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; let p = 0; for (let i = 0; i < s.length; i++) a[p++] = s[i]; return a; }", false)]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 1; i < s.length; i++) a[i] = s[i]; return a; }", true)]
   public void TheProof_DecidesWhetherTheElementsAreOptional(string source, bool optional)
     => Assert.That(ElementOf(source)?.IsOptional, Is.EqualTo(optional));
 
