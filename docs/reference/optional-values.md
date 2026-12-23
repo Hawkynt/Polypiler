@@ -21,7 +21,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
   and `===` are. An optional value may be a field of a class that is no record (#1386); it is no field
   of a struct or a record and no element of an array, a map or a set yet, and a new object holds none
   in it before its constructor runs. A [list](collections.md) holds optional numbers (`list<u8?>`,
-  #2676): the JavaScript frontend makes one of an Array that `null` and numbers reach, and of doubles
+  #2676): the JavaScript frontend makes one of an Array that `null` and integers reach, and of doubles
   (`list<f64?>`) where only `null` reaches; C#, Python and Perl write it, Rust refuses it by name.
 - **Missing values (#2029).** An optional type holds a set of missing values, `IrType.Missing`:
   `Null`, JavaScript's `Undefined`, Visual Basic's `Empty`. `IrType.Optional(T)` is the set of `Null`
