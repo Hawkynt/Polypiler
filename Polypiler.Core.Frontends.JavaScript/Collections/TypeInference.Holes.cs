@@ -13,7 +13,8 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 /// <c>undefined</c> as well where a store into it is not proven at or inside its length; the lowering grows it with holes there.
 /// Proven at or inside are a store inside the length the Array is made with (<see cref="Bounds"/>), one at <c>a.length</c>, the
 /// only store into an Array made empty at the counter of a loop from 0 that its body runs before anything may leave the pass, and
-/// stores at <c>p++</c> of a counter from 0 that steps nowhere else, as every store into an Array made empty is.
+/// stores at <c>p++</c> of a counter from 0 that steps nowhere else, as every store into an Array made empty is. An Array
+/// <c>new Array(n)</c> makes, whose own holes read as the zeros of its elements, keeps the write that traps past its length.
 /// </summary>
 internal sealed partial class TypeInference {
 
@@ -72,7 +73,7 @@ internal sealed partial class TypeInference {
       return false;
 
     if (!made.TrueForAll(node => (node is ArrayExpression { Elements: var elements } && elements.All(element => element is not (null or SpreadElement)))
-        || node is NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral] }))
+        || node is NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] }))
       return false;
 
     if ((index is MemberExpression { Computed: false, Object: var measured, Property: Identifier { Name: "length" } } && isArray(measured)) || Bounds.Inside(model, made, store, isArray))

@@ -54,7 +54,7 @@ public sealed class JavaScriptArrayGrowthTests {
   /// <summary>
   /// Happy path, boundaries and equivalence classes: <c>[]</c> filled by index from none to three elements, an Array of six
   /// written up to index 7 as feal.js writes its subkeys, a write at the length that appends and one inside, and Arrays
-  /// whose writes are proven inside. A write past the length and one more leaves a hole, which reads undefined (#2732).
+  /// whose writes are proven inside.
   /// </summary>
   [TestCase("empty", 0.0, 0.0)]
   [TestCase("empty", 1.0, 100.0)]
@@ -64,19 +64,16 @@ public sealed class JavaScriptArrayGrowthTests {
   [TestCase("atLength", 0.0, 27.0)]
   [TestCase("atLength", 1.0, 27.0)]
   [TestCase("atLength", 2.0, 37.0)]
-  [TestCase("atLength", 3.0, 47.0)]
   [TestCase("proven", 0.0, 503.0)]
   [TestCase("proven", 3.0, 533.0)]
   [TestCase("nested", 0.0, 253.0)]
   [TestCase("nested", 2.0, 353.0)]
-  [TestCase("nested", 3.0, 453.0)]
   [TestCase("pushed", 0.0, 82.0)]
   [TestCase("pushed", 2.0, 282.0)]
   [TestCase("stated", 0.0, 9.0)]
   [TestCase("stated", 2.0, 29.0)]
   [TestCase("copiedIn", 0.0, 50.0)]
   [TestCase("copiedIn", 2.0, 70.0)]
-  [TestCase("copiedIn", 3.0, 80.0)]
   [TestCase("bigs", 0.0, 7.0)]
   [TestCase("bigs", 2.0, 8.0)]
   public void ArrayWrittenPastItsLength_Grows(string function, double argument, double expected) {
@@ -91,6 +88,14 @@ public sealed class JavaScriptArrayGrowthTests {
   [TestCase("scoped")]
   public void ArrayWrittenInside_StaysFixed(string function)
     => Assert.That(_imported.Module!.Functions.Single(candidate => candidate.Name == function).ReturnType.IsArray, Is.True);
+
+  /// <summary>
+  /// Error path: a write past the length and one more of an Array new Array(n) makes, which leaves a hole in JavaScript, still traps:
+  /// the holes of new Array(n) read as zeros, and only an Array made empty or of its elements grows with holes (#2732).
+  /// </summary>
+  [Test]
+  public void WriteLeavingAHoleInANewArray_Traps()
+    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "atLength", [3.0]), Throws.InstanceOf<IrTrapException>());
 
   /// <summary>
   /// Equivalence classes of arrays of arrays: an Array that grows makes the literal it is listed in, the list it is pushed into
