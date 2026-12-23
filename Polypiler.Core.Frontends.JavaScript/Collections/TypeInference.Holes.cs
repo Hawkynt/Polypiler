@@ -45,7 +45,11 @@ internal sealed partial class TypeInference {
     var flows = this._models.Values.SelectMany(each => each.Flows).Where(flow => flow.Kind is FlowKind.FieldElement or FlowKind.FieldGrow
       && flow.Source is MemberExpression member && Binder.KeyOf(member) == field.Key && ReferenceEquals(this.Of(member.Object).Class?.Field(field.Key), field)).ToList();
     var stores = flows.Where(flow => flow.Kind == FlowKind.FieldElement).Select(flow => (AssignmentExpression)flow.Node).ToList();
-    return this.Leaves(model, field.Variable, store, [.. this.Made(field)], stores, flows.Exists(flow => flow.Kind == FlowKind.FieldGrow),
+    // A growth of a field of the name through any object counts: which class an object is of is known only as the inference goes on,
+    // and a field of one class may be reached through another, so only no growth of the name at all lets holes be fixed.
+    var grown = this._models.Values.SelectMany(each => each.Flows).Any(flow => flow.Kind == FlowKind.FieldGrow
+      && flow.Source is MemberExpression member && Binder.KeyOf(member) == field.Key);
+    return this.Leaves(model, field.Variable, store, [.. this.Made(field)], stores, grown,
       measured => measured is MemberExpression { Computed: false } read && Binder.KeyOf(read) == field.Key && (read.Object, held.Object) switch {
         (ThisExpression, ThisExpression) => true,
         (Identifier reader, Identifier holder) => model.Bindings.GetValueOrDefault(reader) is Variable variable && model.Bindings.GetValueOrDefault(holder) == variable,
