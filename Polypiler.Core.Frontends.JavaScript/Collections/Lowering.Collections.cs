@@ -203,8 +203,8 @@ internal sealed partial class Lowering {
     if (literal.Elements.Count == 0)
       return ListOp(IrCollectionOp.ListNew, list);
 
-    // Objects, arrays and collections, which no array holds, are the elements of a list of their own (#1365).
-    if (element.IsCollection || element.IsObject || element.IsArray) {
+    // Objects, arrays, collections and optional numbers, which no array holds, are the elements of a list of their own (#1365, #2732).
+    if (element.IsCollection || element.IsObject || element.IsArray || element.IsOptional) {
       if (literal.Elements.Any(item => item is null))
         throw this.Unsupported(literal, "an array literal with a hole");
 
@@ -488,6 +488,11 @@ internal sealed partial class Lowering {
       into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored)));
       return;
     }
+
+    // A store past the length leaves holes before it, which read undefined (#2732).
+    if (types.Holes(assignment) && type.IsOptional)
+      into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
+        new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, None(type, true)))])));
 
     into.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, index, ListOp(IrCollectionOp.ListCount, list, target)),
       new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, stored))]),
