@@ -31,7 +31,7 @@ internal sealed partial class KotlinLowerer {
   private IrType? JavaIoTypeNamed(KTypeRef type) => type.Arguments.Count > 0 ? null : type.Name switch {
     "java.io.File" => this.JavaFileType(type),
     "File" when this.ImportsJavaIo("File") => this.JavaFileType(type),
-    _ => null
+    _ => this.JavaStreamTypeNamed(type)
   };
 
   /// <summary>The class of the files: the normalised path.</summary>
@@ -207,6 +207,8 @@ internal sealed partial class KotlinLowerer {
 
         return new IrCall(this.FileWriteBytes(), IrType.Void, [Path(), bytes]);
       }
+      case ("inputStream" or "outputStream", 0):
+        return this.FileStreamCall(Path(), member.Name, call);
       case ("toString", 0):
         return Path();
       case ("hashCode", 0):
@@ -245,7 +247,7 @@ internal sealed partial class KotlinLowerer {
       "IOException" when call.Trailing is null && call.Arguments.Count <= 1 => call.Arguments is [var message]
         ? this.NewException(IrExceptionClass.IoError, this.Text(this.Expression(message, IrType.String), message))
         : new IrNew(IrType.Object(IrExceptionClass.IoError), IrExceptionClass.Constructor(IrExceptionClass.IoError, 0), []),
-      _ => this.JavaIoException(member.Name, call)
+      _ => this.NewJavaStream(member.Name, call) ?? this.JavaIoException(member.Name, call)
     };
   }
 
