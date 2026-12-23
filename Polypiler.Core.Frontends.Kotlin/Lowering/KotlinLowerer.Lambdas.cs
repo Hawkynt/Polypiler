@@ -430,7 +430,8 @@ internal sealed partial class KotlinLowerer {
         return this.MapValues(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
-        or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending":
+        or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
+        or "flatMap":
         return this.Looping(member, call, lambda, others, expected);
       default:
         return null;
@@ -441,7 +442,7 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
-    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues"
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap"
   };
 
   /// <summary>
@@ -543,6 +544,25 @@ internal sealed partial class KotlinLowerer {
               new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrUnwrap(new IrLocalRef(target)) { IsTested = true }]))]), null));
           else
             body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(target)])));
+          Step(body);
+        });
+        result = new IrLocalRef(list);
+        break;
+      }
+      // flatMap { … } (#2842): a new list of the elements of each collection the lambda gives, in order.
+      case "flatMap": {
+        var produced = Result([element]);
+        if (!produced.IsList && produced.Kind != IrTypeKind.Set)
+          throw Refuse(KotlinFrontend.Function, lambda, $"flatMap of a lambda that gives a {Spelled(produced)}, not a list or a set, is outside the imported subset");
+
+        var type = this.Checked(IrType.List(produced.Element!), call);
+        var list = this.NewLocal("flattened", type);
+        statements.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var part = this.Inline(lambda, name, Arguments(this.Held(value, isChar)), produced, body)!;
+          var item = this.NewLocal("item", produced.Element!);
+          body.Add(new IrForEachCollection(new IrLocalRef(part), EnumerationMode.Checked, item, null,
+            new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(item)]))])));
           Step(body);
         });
         result = new IrLocalRef(list);
