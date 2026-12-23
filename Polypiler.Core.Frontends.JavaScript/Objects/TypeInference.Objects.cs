@@ -136,7 +136,7 @@ internal sealed partial class TypeInference {
         var callee = (MemberExpression)call.Callee;
         // The parameters a call of a method leaves out take undefined, as those of a function do (#2495, #2521).
         if (flow.Missing)
-          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called) is { } omitting
+          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called, call) is { } omitting
             && this.ModelOf(omitting).Parameters.Skip(flow.Index).Where(parameter => parameter.Default is null || !IsLiteral(parameter.Default))
               .Aggregate(false, (changed, parameter) => changed | (parameter.Declared is null ? this.Pass(parameter, JsType.UndefinedValue, flow.Node)
                 : !this.ModelOf(omitting).IsPublic && this.Absent(parameter)));
@@ -144,7 +144,7 @@ internal sealed partial class TypeInference {
         if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 
-        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name) is { } method
+        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name, call) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
@@ -196,6 +196,27 @@ internal sealed partial class TypeInference {
   /// <summary>The method a call of an object of a class calls: its own or an inherited one, else that of the class below it that declares it (#2619).</summary>
   public Candidate? MethodOf(ClassModel owner, string key)
     => owner.Member(MemberKind.Method, key) ?? this.DeclaringMethod(owner, key)?.Member(MemberKind.Method, key);
+
+  /// <summary>The method a call of an object of a class calls, the specialisation of the kind of its argument (#2744) where it is one.</summary>
+  public Candidate? MethodOf(ClassModel owner, string key, CallExpression call) => this.MethodOf(owner, key) is { } method ? this.Specialised(method, call) : null;
+
+  /// <summary>
+  /// Of the specialisations of one method of the source (#2744), the one a call calls: whose alternative is of the kind of the value
+  /// the call passes for the parameter; the method itself where it is no specialisation or no alternative is of that kind.
+  /// </summary>
+  public Candidate Specialised(Candidate method, CallExpression call) {
+    if (method.Alternatives is not { } alternatives)
+      return method;
+
+    var position = method.Function.Params.ToList().FindIndex(declared => declared is Identifier { Name: var name } && alternatives.ContainsKey(name));
+    if (call.Arguments.ElementAtOrDefault(position) is not Expression argument)
+      return method;
+
+    var given = this.Of(argument);
+    var kind = given.Kind != JsKind.Null && given.IsAbsent ? given.Present.Kind : given.Kind;
+    return method.Class!.Members.FirstOrDefault(other => other.Key == method.Key && other.Member == method.Member && other.IsStatic == method.IsStatic && other.Alternatives is not null
+      && this.ModelOf(other).Parameters.ElementAtOrDefault(position)?.Declared?.Kind == kind) ?? method;
+  }
 
   /// <summary>
   /// The class below a class that declares a property the class itself lacks (#2437): the nearest one, from which every other class
