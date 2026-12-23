@@ -177,6 +177,8 @@ public static partial class RustEmitter {
           return new RsMethodCall(this.Receiver(this.NonNullArray(array, false)), "to_vec", []) { Type = array.Type };
         case IrNewArray creation:
           return new RsMacro("vec", [new RsArray([this.Zero(creation.Type.Element!)]) { Count = this.Length(creation.Length) }]) { Bracketed = true, Type = array.Type };
+        case IrHost { Op: IrHostOp.SecureRandomBytes }:
+          return this.Expression(array);
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Arguments.Count: 0 }:
           return new RsCall(new RsPath("Vec::new"), []) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
@@ -329,6 +331,20 @@ public static partial class RustEmitter {
       : TypeName(element) is null ? this.Refuse($"an array of {element}") : Literal(new IrConst(element, 0)) with { Type = null };
 
     /// <summary>A length as a <c>usize</c>: a constant as it is, the length of an array as <c>len()</c>, a negative one trapping with an overflow, as a new array's does.</summary>
+    /// <summary>
+    /// Secure random bytes (#2687): a vector of as many zeros as the count says, which a read of the system's
+    /// <c>/dev/urandom</c> fills, with no crate the module would have to depend on; a negative count traps as an array's length does.
+    /// </summary>
+    private RsExpression SecureBytes(IrHost secure) {
+      const string bytes = "ply_secure";
+      var source = new RsMethodCall(new RsCall(new RsPath("std::fs::File::open"), [new RsString("/dev/urandom")]), "expect", [new RsString("secure random source")]);
+      var read = new RsMethodCall(new RsCall(new RsPath("std::io::Read::read_exact"), [new RsReference(true, source), new RsReference(true, new RsPath(bytes))]), "expect", [new RsString("secure random source")]);
+      return new RsBlockExpression(new RsBlock([
+        new RsLet(bytes, true, null, new RsMacro("vec", [new RsArray([new RsLiteral("0u8")]) { Count = this.Length(secure.Arguments[0]) }]) { Bracketed = true }),
+        new RsExpressionStatement(read)
+      ], new RsPath(bytes))) { Type = secure.Type };
+    }
+
     private RsExpression Length(IrExpr length) {
       switch (length) {
         case IrConst { Value: >= 0 } constant:

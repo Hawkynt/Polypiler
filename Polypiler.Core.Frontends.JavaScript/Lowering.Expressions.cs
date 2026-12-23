@@ -589,6 +589,9 @@ internal sealed partial class Lowering {
       case "Math.random":
         Takes(0);
         return IrHost.Of(IrHostOp.Random);
+      case "crypto.getRandomValues":
+        Takes(1);
+        return this.RandomValues(call);
       case "performance.now":
         Takes(0);
         return new IrBinary(IrBinaryOp.Divide, new IrConvert(IrType.F64, IrHost.Of(IrHostOp.MonotonicClock)), Constant(1e6));

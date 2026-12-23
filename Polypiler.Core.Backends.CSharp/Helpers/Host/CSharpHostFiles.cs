@@ -49,6 +49,25 @@ public static class CSharpHostFiles {
     }
     """;
 
+  /// <summary>The name of <see cref="HostSecureRandom"/>.</summary>
+  public const string HostSecureRandomName = "HostSecureRandom";
+
+  /// <summary>
+  /// The secure random bytes of the host (#2687): a new array filled by <c>RandomNumberGenerator</c>, whose <c>Create</c> and
+  /// <c>GetBytes</c> every profile has; a negative count throws the <c>OverflowException</c> of the array. C# 2 against .NET Framework 2.0.
+  /// </summary>
+  public const string HostSecureRandom = """
+    public static class HostSecureRandom {
+
+      public static byte[] Bytes(int count) {
+        byte[] bytes = new byte[count];
+        global::System.Security.Cryptography.RandomNumberGenerator.Create().GetBytes(bytes);
+        return bytes;
+      }
+
+    }
+    """;
+
   /// <summary>
   /// The clock of the host (#2067, #2068) in nanoseconds: the wall clock from <c>DateTime.UtcNow</c>
   /// in ticks of 100 ns since 0001-01-01, less the ticks of 1970-01-01; the offset of the local zone at

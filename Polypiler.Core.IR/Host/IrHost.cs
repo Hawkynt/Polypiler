@@ -125,7 +125,14 @@ public enum IrHostOp {
   /// A random number (#2574): an <c>f64</c> drawn from [0, 1) with an approximately uniform distribution, without operands,
   /// as ECMA-262's <c>Math.random</c> gives it. It moves the state of the host's source, so it is never merged, hoisted or folded.
   /// </summary>
-  Random
+  Random,
+
+  /// <summary>
+  /// Bytes of the host's cryptographically secure source (#2687): a new <c>u8[]</c> of as many bytes as its one <c>i32</c>
+  /// operand says, as Web Crypto's <c>getRandomValues</c> fills a view; a negative count traps with an integer overflow, as
+  /// an array of that length does. Like <see cref="Random"/> it moves the state of the source, so it is never merged or folded.
+  /// </summary>
+  SecureRandomBytes
 
 }
 
@@ -173,6 +180,7 @@ public static class IrHostOperations {
     IrHostOp.Size or IrHostOp.Random => IrType.F64,
     IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.LocalAbbreviation => IrType.String,
     IrHostOp.Exists or IrHostOp.LocalIsDst => IrType.Bool,
+    IrHostOp.SecureRandomBytes => IrType.Array(IrType.U8),
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
     IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
     _ => IrType.Void
@@ -207,7 +215,7 @@ public static class IrHostOperations {
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
     IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.Program or IrHostOp.WallClock or IrHostOp.MonotonicClock or IrHostOp.Random => [],
     IrHostOp.LocalOffset or IrHostOp.Sleep or IrHostOp.LocalIsDst or IrHostOp.LocalAbbreviation => [IrType.I64],
-    IrHostOp.Exit => [IrType.I32],
+    IrHostOp.Exit or IrHostOp.SecureRandomBytes => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
     IrHostOp.WriteFile => [IrHostFiles.TextFileType, IrType.String],
     _ => [IrType.String]

@@ -270,7 +270,9 @@ internal sealed partial class TypeInference {
       case Operator.TypeOf:
         return JsType.String;
       case Operator.BitwiseNot:
-        return this.IsBig(unary.Argument, coercion) ? Wide(coercion) ?? JsType.UnboundedBigInt : JsType.I32;
+        // ~ of what may still be a BigInt waits for it, as a binary operator does (#2677).
+        return this.IsBig(unary.Argument, coercion) ? Wide(coercion) ?? JsType.UnboundedBigInt
+          : this.Waits(unary.Argument, this.Of(unary.Argument)) ? JsType.Unknown : JsType.I32;
       case Operator.UnaryNegation when unary.Argument is NumericLiteral literal:
         return JsType.Literal(-literal.Value);
       case Operator.UnaryNegation when unary.Argument is BigIntLiteral literal:
@@ -308,6 +310,9 @@ internal sealed partial class TypeInference {
       // A random number and the milliseconds of performance.now are doubles; those of Date.now whole ones, never a NaN (#2574).
       case "Math.random" or "performance.now":
         return JsType.F64;
+      // getRandomValues gives back the array it fills (#2687).
+      case "crypto.getRandomValues" when call.Arguments.Count == 1:
+        return this.Of(call.Arguments[0]);
       case "Date.now":
         return JsType.Whole(0, (System.Int128)1 << 53, false);
       case "Array.isArray" or "ArrayBuffer.isView":
@@ -422,6 +427,14 @@ internal sealed partial class TypeInference {
   /// value. An operand that is a variant, and two values of kinds no typed operator takes, such as
   /// <c>true + 1</c>, are computed by JavaScript's semantics table (#1593).
   /// </summary>
+  /// <summary>
+  /// Whether an operand no value has reached yet may still be a BigInt (#2677): a parameter JSDoc states as a BigInt of any magnitude, or a
+  /// call of a function of the file, whose result its own operands decide.
+  /// </summary>
+  private bool Waits(Node operand, JsType type)
+    => type.Kind == JsKind.Unknown && (operand is CallExpression call && this.Names.Callee(call.Callee) is not null
+      || operand is Identifier && this._scope?.Bindings.GetValueOrDefault(operand) is Variable { IsParameter: true } parameter && JavaScriptFrontend.IsStatedBigInt(parameter));
+
   public Operation Decide(Operator op, Node left, Node right, Coercion coercion) {
     var (a, b) = (this.Of(left), this.Of(right));
     // Text joined to anything is text, a variant as well.
@@ -430,6 +443,15 @@ internal sealed partial class TypeInference {
 
     if ((a.IsDynamic || b.IsDynamic) && DecideDynamic(op, a, b) is { } variant)
       return variant;
+
+    // A parameter JSDoc states as a BigInt that no call has reached yet may still be one, as a helper's parameter is before its calls
+    // are seen, and so may the result of a call whose function has not decided it yet: an operator BigInts have as well waits for them,
+    // rather than make the result a Number for good (#2677). Any other operand no value has reached is a Number, as a field the operator
+    // itself computes is - this.count = (this.count | 0) + 1.
+    if ((this.Waits(left, a) || this.Waits(right, b)) && op is Operator.Addition or Operator.Subtraction or Operator.Multiplication
+        or Operator.Division or Operator.Remainder or Operator.Exponentiation or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd
+        or Operator.LeftShift or Operator.RightShift)
+      return new(Plan.Invalid, JsType.Unknown);
 
     var typed = this.DecideTyped(op, left, right, coercion);
     return typed.Plan == Plan.Invalid && DecideDynamic(op, a, b) is { } dynamic ? dynamic : typed;

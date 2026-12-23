@@ -273,7 +273,8 @@ public static partial class JavaScriptFrontend {
     if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
 
-    var program = ArrayCalls.Rewrite(parsed);
+    // The probes of the host are decided as node decides them (#2687).
+    var program = HostProbes.Rewrite(ArrayCalls.Rewrite(parsed));
 
     if (exports is { Count: 0 })
       exports = null;

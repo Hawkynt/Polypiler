@@ -1014,7 +1014,16 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     { Computed: false, Object: Identifier { Name: "ArrayBuffer" } buffer, Property: Identifier { Name: "isView" } } when !model.Bindings.ContainsKey(buffer) => "ArrayBuffer.isView",
     // The clocks of the host (#2574): node's and the browser's performance.now, and Date.now.
     { Computed: false, Object: Identifier { Name: "performance" or "Date" } clock, Property: Identifier { Name: "now" } } when !model.Bindings.ContainsKey(clock) => $"{clock.Name}.now",
+    // The secure random source of Web Crypto (#2687): crypto.getRandomValues, of the global object or as node's global crypto.
+    { Computed: false, Object: var source, Property: Identifier { Name: "getRandomValues" } } when this.IsCrypto(source) => "crypto.getRandomValues",
     _ => null
+  };
+
+  /// <summary>Whether a node is the Web Crypto object of the host: <c>crypto</c>, or <c>globalThis.crypto</c> or <c>global.crypto</c>, where the file binds none of these names.</summary>
+  private bool IsCrypto(Node node) => node switch {
+    Identifier { Name: "crypto" } crypto => !model.Bindings.ContainsKey(crypto),
+    MemberExpression { Computed: false, Optional: false, Object: Identifier { Name: "globalThis" or "global" } root, Property: Identifier { Name: "crypto" } } => !model.Bindings.ContainsKey(root),
+    _ => false
   };
 
   /// <summary>

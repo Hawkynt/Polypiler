@@ -210,6 +210,8 @@ public static partial class PythonEmitter {
           return this.Intrinsic(intrinsic);
         case IrBlockValue block when IrBlockValues.IsAssignments(block):
           return this.BlockValue(block);
+        case IrHost { Op: IrHostOp.SecureRandomBytes } host:
+          return this.Helper(PythonHelpers.SecureBytes, this.Expression(host.Arguments[0]));
         case IrHost { Op: IrHostOp.WriteOutput or IrHostOp.WriteError } host:
           // console.log and console.warn of JavaScript: the text as it is, flushed with the stream.
           return this.Helper(PythonHelpers.Write, new PyAttribute(Name("sys"), host.Op == IrHostOp.WriteOutput ? "stdout" : "stderr"), this.Expression(host.Arguments[0]));

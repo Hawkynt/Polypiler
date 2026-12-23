@@ -73,7 +73,7 @@ ClearArray	OpCodes.js(2489,26): error PLY1101: parameter 'arr' of 'ClearArray' i
 CopyBytes	imported
 CompareArrays	imported
 SecureCompare	imported
-SecureRandomBytes	OpCodes.js(2553,20): error PLY1102: 'typeof of globalThis, whose kind is not known' is not supported yet
+SecureRandomBytes	imported
 AddMod	imported
 SubMod	imported
 MulMod	imported

@@ -59,7 +59,8 @@ public static class IrHostEffects {
     [IrHostOp.List] = _ => _filesRead with { Allocates = true, MayTrap = true },
     [IrHostOp.Size] = _ => _filesRead with { MayTrap = true },
     // A random number reads and moves the state of the source (#2574): two draws neither merge nor swap with another.
-    [IrHostOp.Random] = _ => new() { Reads = Set(_random), Writes = Set(_random) }
+    [IrHostOp.Random] = _ => new() { Reads = Set(_random), Writes = Set(_random) },
+    [IrHostOp.SecureRandomBytes] = _ => new() { Reads = Set(_random), Writes = Set(_random) }
   };
 
   /// <summary>Whether an operation has its row.</summary>
