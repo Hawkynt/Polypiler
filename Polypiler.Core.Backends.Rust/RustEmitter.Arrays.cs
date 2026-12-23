@@ -520,7 +520,10 @@ public static partial class RustEmitter {
           operands.Add(new RsLet(name, false, null, value));
           return new RsPath(name) { Type = value.Type };
         }
-        var from = Bound("source", this.Borrow(source, false));
+        // A source that is a table under a lock of its own is copied out of it first (#2713).
+        var from = source is IrGlobalRef { Global: var table } && table.Type.IsArray && IsLocked(table)
+          ? new RsReference(false, Bound("source", this.LockedCopy(table))) { Type = table.Type }
+          : (RsExpression)Bound("source", this.Borrow(source, false));
         var (at, to, length) = (Bound("from", this.Expression(sourceIndex)), Bound("to", this.Expression(targetIndex)), Bound("length", this.Expression(count)));
         var copied = this.WithLocked(global, held => this.Spelled(new RsCall(new RsPath(this.CopyHelper(false)), [from, at, held, to, length])));
         return new RsBlockExpression(new RsBlock(operands, copied)) { Type = IrType.Void };
