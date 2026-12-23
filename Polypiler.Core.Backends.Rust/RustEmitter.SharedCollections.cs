@@ -202,13 +202,23 @@ public static partial class RustEmitter {
       // A global that only ever is read - never given a variable, a field or a function that keeps or writes it -
       // is written where it is named or nowhere; any other may be written through any array of its type that is
       // not made where it is written: a variable, a field, a row of a list, an element of an array of arrays (#2609).
-      var read = this.OnlyRead(Itself, this._module.Functions, []);
+      // The module's start may fill the table it makes, KD = [E[64], E[65]] of block/darkcrypt-dfc.js (#2668), where it names the
+      // table only to store into it or to give it its array: nothing can hold the table before its start has run.
+      var start = this._module.Functions.FirstOrDefault(function => function.Name == this._module.Initializer);
+      bool Fills(IrStmt statement) => statement is IrStore store && Itself(store.Array) || statement is IrGlobalAssign assign && assign.Global == global;
+      // No call runs before the last of the fills, which could keep the table half made.
+      var statements = start is null ? [] : IrClosures.Within(start.Body).ToList();
+      var last = statements.FindLastIndex(Fills);
+      var filled = start is not null && statements.All(statement => Fills(statement) || !IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(Itself))
+        && !statements.Take(last + 1).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).Any(node => node is IrCall or IrMethodCall or IrInvoke);
+      IReadOnlyList<IrFunction> functions = filled ? [.. this._module.Functions.Where(function => !ReferenceEquals(function, start))] : this._module.Functions;
+      var read = this.OnlyRead(Itself, functions, []);
       bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is not (IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf });
       // A writable view only copied into a new array, the slice of the table a function takes, writes nothing.
       var copied = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray)
         .Select(node => node.Arguments[0]).ToHashSet(ReferenceEqualityComparer.Instance);
-      return !this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
-        && !this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
+      return !functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
+        && !functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => Shares(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => Shares(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => Shares(fill.Arguments[0]),
