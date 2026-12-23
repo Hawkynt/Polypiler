@@ -114,6 +114,30 @@ public sealed class PowerBasicMemoryTests {
   public void ElementOfAnArrayLaidOverMemory_PassedByReference_IsWrittenBackAfterTheCall()
     => Assert.That(Run("DIM a%(3) AT &HB800\na%(1) = 4\nS a%(1)\nDEF SEG = &HB800\nPRINT a%(1); PEEK(2)\nSUB S (b%)\nb% = b% + 1\nEND SUB\n"), Is.EqualTo(" 5  5"));
 
+  [TestCase("PRINT FRE(-11)\n", " 33554432")]
+  [TestCase("e& = FRE(-11)\nDIM VIRTUAL v(1 TO 50000) AS LONG\nPRINT e& - FRE(-11)\n", " 212992")]
+  [TestCase("e& = FRE(-11)\nDIM VIRTUAL v(1 TO 4096) AS LONG\nPRINT e& - FRE(-11)\n", " 16384")]
+  [TestCase("e& = FRE(-11)\nDIM VIRTUAL v(1 TO 4097) AS LONG\nPRINT e& - FRE(-11)\n", " 32768")]
+  [TestCase("e& = FRE(-11)\nDIM VIRTUAL v(1 TO 50000) AS LONG\nERASE v\nPRINT e& - FRE(-11)\n", " 0")]
+  [TestCase("e& = FRE(-11)\nDIM VIRTUAL v(1 TO 50000) AS LONG\nREDIM v(1 TO 10)\nPRINT e& - FRE(-11)\n", " 16384")]
+  [TestCase("e& = FRE(-11)\nDIM VIRTUAL v$(1 TO 10000)\nPRINT e& - FRE(-11)\n", " 32768")]
+  [TestCase("TYPE T\na AS LONG\nb AS STRING * 12\nEND TYPE\ne& = FRE(-11)\nDIM VIRTUAL v(1 TO 1024) AS T\nPRINT e& - FRE(-11)\n", " 16384")]
+  [TestCase("DIM VIRTUAL a(1 TO 8192) AS STRING * 4096\nPRINT FRE(-11)\n", " 0")]
+  [TestCase("e& = FRE(-11)\nDIM HUGE v(1 TO 50000) AS LONG\nPRINT e& - FRE(-11)\n", " 0")]
+  [TestCase("DIM VIRTUAL v(1 TO 3) AS INTEGER\nv(3) = 7\nPRINT v(3); UBOUND(v)\n", " 7  3")]
+  [TestCase("PRINT FRE(0); FRE(-1); FRE(\"\"); FRE(-(11))\n", " 32767  32767  32767  32767")]
+  [TestCase("PRINT FRE(F%)\nFUNCTION F%\nPRINT \"f\";\nEND FUNCTION\n", "f 32767")]
+  public void Fre_AndVirtualArrays_CountExpandedMemory(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [Test]
+  public void VirtualArrays_PastExpandedMemory_AreError7() {
+    var module = PowerBasicRun.Module("T.BAS", "ON ERROR GOTO H\nDIM VIRTUAL a(1 TO 8193) AS STRING * 4096\nPRINT \"no\"\nEND\nH:\nPRINT ERR; FRE(-11)\n");
+    var host = new FixedHost([], new Dictionary<string, string>());
+    IrInterpreter.InstantiateHosted(module, host).Call("Main", []);
+    Assert.That(PowerBasicRun.Normalized(host.Output), Is.EqualTo(" 7  33554432"));
+  }
+
   [TestCase("DIM a$(3) AT &HB800\n", "PLY1201", "an array of STRING laid over memory with DIM AT")]
   [TestCase("DIM a##(3) AT &HB800\n", "PLY1201", "an array of EXT laid over memory with DIM AT")]
   [TestCase("DIM a%(3) AT &HB800\nREDIM a%(5)\n", "PLY1201", "REDIM of an array laid over memory with DIM AT")]
@@ -124,6 +148,7 @@ public sealed class PowerBasicMemoryTests {
   [TestCase("POKE 1\n", "PLY1202", "POKE takes 2 argument(s), not 1")]
   [TestCase("POKE$ 1, 2\n", "PLY1202", "type mismatch: POKE$ takes a string, not a INTEGER")]
   [TestCase("POKEI 1, 2\n", "PLY1201", "POKEI")]
+  [TestCase("PRINT FRE()\n", "PLY1202", "FRE takes 1 argument(s), not 0")]
   public void Unsupported_OrWrong_IsRefused(string program, string code, string message)
     => Refused(program, code, message);
 

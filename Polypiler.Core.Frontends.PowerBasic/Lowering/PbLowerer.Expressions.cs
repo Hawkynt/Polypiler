@@ -225,8 +225,25 @@ internal sealed partial class PbLowerer {
   private PbValue Binary(PbBinary binary) {
     if (binary.Operator is "=" or "<>" && this.RecordPlace(binary.Left) is { } left)
       return this.RecordComparison(binary, left);
-    return this.Operate(binary.Operator, this.Expression(binary.Left), this.Expression(binary.Right), binary.At);
+    var (a, b) = (this.Expression(binary.Left), this.Expression(binary.Right));
+    // The result of arithmetic is a value of the x87, which compares with a DWORD as a real does, signed
+    if (Relation(binary.Operator) is not null) {
+      if (b.Type.Kind == PbKind.Dword && Computed(binary.Left) && a.Type.IsInteger)
+        a = AsFloat(a);
+      if (a.Type.Kind == PbKind.Dword && Computed(binary.Right) && b.Type.IsInteger)
+        b = AsFloat(b);
+    }
+
+    return this.Operate(binary.Operator, a, b, binary.At);
   }
+
+  /// <summary>Whether an expression is arithmetic: a negation, or <c>+</c>, <c>-</c>, <c>*</c>, <c>\</c>, <c>MOD</c> and the like.</summary>
+  private static bool Computed(PbExpr expression) => expression switch {
+    PbParenthesized parenthesized => Computed(parenthesized.Inner),
+    PbUnary { Operator: "-" } => true,
+    PbBinary { Operator: var op } => op is "+" or "-" or "*" or "/" or "\\" or "^" || op.Equals("MOD", StringComparison.OrdinalIgnoreCase),
+    _ => false
+  };
 
   /// <summary>A binary operator applied to two values.</summary>
   private PbValue Operate(string written, PbValue left, PbValue right, PbAt at) {
@@ -285,9 +302,23 @@ internal sealed partial class PbLowerer {
     var compared = Relation(op)!.Value;
     if (left.Type.IsFloat || right.Type.IsFloat)
       return Comparison(new IrBinary(compared, AsFloat(left).Expr, AsFloat(right).Expr));
+    // A DWORD has no signed type of its width, so a comparison with one runs unsigned on 32 bits and
+    // reads the other side as unsigned - 4000000000 > -1 is false - unless a QUAD widens it, as
+    // PB-Compiler compares (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
+    // Ir/IrLowering.cs, the comparison type; LGPL-3.0-or-later). Every other pair of integers compares
+    // signed at a width that holds both, which keeps a WORD or a BYTE positive.
+    if ((left.Type.Kind == PbKind.Dword || right.Type.Kind == PbKind.Dword) && left.Type.Kind != PbKind.Quad && right.Type.Kind != PbKind.Quad)
+      return Comparison(new IrBinary(compared, Unsigned(left), Unsigned(right)));
     var common = WideOf(left, right);
     return Comparison(new IrBinary(compared, Widen(left, common.Ir), Widen(right, common.Ir)));
   }
+
+  /// <summary>An integer of 32 bits or fewer as the <c>u32</c> of its low 32 bits.</summary>
+  private static IrExpr Unsigned(PbValue value) => value.Expr switch {
+    { Type.Kind: IrTypeKind.U32 } same => same,
+    IrConst constant => new IrConst(IrType.U32, IrOperators.Wrap(IrType.U32, constant.Value)),
+    var other => new IrConvert(IrType.U32, other, IrConversion.Wrap)
+  };
 
   private static IrBinaryOp? Relation(string op) => op switch {
     "=" => IrBinaryOp.Equal,

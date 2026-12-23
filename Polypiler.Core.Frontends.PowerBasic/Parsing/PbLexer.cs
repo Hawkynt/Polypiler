@@ -118,6 +118,9 @@ internal sealed class PbLexer {
       return;
     }
 
+    if (tokens[0] is { Kind: PbTokenKind.Meta, Text: "LINK" } link && this.Link(file, number, link.Rest, depth))
+      return;
+
     if (tokens is [{ Kind: PbTokenKind.Equate } equate, { Kind: PbTokenKind.Symbol, Text: "=" }, .. var value] && new PbConstantReader(value, this._equates).TryRead(out var folded))
       this._equates[equate.Text] = folded;
 
@@ -160,10 +163,32 @@ internal sealed class PbLexer {
     }
   }
 
-  private void Include(string file, int number, string rest, int depth) {
+  /// <summary>The file name of <c>$INCLUDE</c> or <c>$LINK</c>, without its quotes.</summary>
+  private static string FileName(string rest) {
     var name = rest.Trim();
-    if (name.Length >= 2 && name[0] == '"')
-      name = name[1..(name.IndexOf('"', 1) is var close and > 0 ? close : name.Length)];
+    return name.Length >= 2 && name[0] == '"' ? name[1..(name.IndexOf('"', 1) is var close and > 0 ? close : name.Length)] : name;
+  }
+
+  /// <summary>
+  /// <c>$LINK "unit.PBU"</c>: the unit is compiled from <c>unit.BAS</c> with <c>$COMPILE UNIT</c>, so where that
+  /// source stands beside it, it is read in place of the line, its procedures the program's own;
+  /// <see langword="false"/> for an object file or a unit without its source, which the lowering refuses.
+  /// </summary>
+  private bool Link(string file, int number, string rest, int depth) {
+    var name = FileName(rest);
+    if (!name.EndsWith(".PBU", StringComparison.OrdinalIgnoreCase))
+      return false;
+    var source = name[..^4] + ".BAS";
+    if (this._include(source) is not { } text)
+      return false;
+    if (depth >= MaxIncludeDepth)
+      throw new PbSyntaxException(file, number, $"$LINK \"{name}\" nests deeper than {MaxIncludeDepth} files");
+    this.Source(source, text, depth + 1);
+    return true;
+  }
+
+  private void Include(string file, int number, string rest, int depth) {
+    var name = FileName(rest);
     if (depth >= MaxIncludeDepth)
       throw new PbSyntaxException(file, number, $"$INCLUDE \"{name}\" nests deeper than {MaxIncludeDepth} files");
 
@@ -353,7 +378,7 @@ internal sealed class PbLexer {
     }
   }
 
-  /// <summary>A radix literal at a position: <c>&amp;H</c> hexadecimal, <c>&amp;O</c> or <c>&amp;</c> octal, <c>&amp;B</c> binary; its length, value and the bits its digits span.</summary>
+  /// <summary>A radix literal at a position: <c>&amp;H</c> hexadecimal, <c>&amp;O</c> or <c>&amp;</c> octal, <c>&amp;B</c> binary; its length, value and the bits that pick its type.</summary>
   private static (int Length, long Value, int Bits)? Radix(string line, int at) {
     if (at + 1 >= line.Length)
       return null;
@@ -379,7 +404,13 @@ internal sealed class PbLexer {
     ulong value = 0;
     foreach (var digit in line[start..end])
       value = unchecked(value * (ulong)radix + (ulong)DigitValue(digit));
-    var bits = (end - start) * radix switch { 16 => 4, 8 => 3, _ => 1 };
+    // Without a leading zero the value's bit length picks the type and the value is read signed at it
+    // (&HFFFF and &O177777 are the INTEGER -1); a leading zero reads it unsigned, widened to the
+    // narrowest type it fits (&H0FFFF is the LONG 65535), as PB-Compiler's lexer reads it
+    // (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Syntax/Lexer.cs; LGPL-3.0-or-later)
+    var bits = line[start] == '0'
+      ? value <= 0x7FFF ? 15 : value <= 0x7FFFFFFF ? 31 : 64
+      : 64 - System.Numerics.BitOperations.LeadingZeroCount(value);
     return (end - at, (long)value, bits);
   }
 

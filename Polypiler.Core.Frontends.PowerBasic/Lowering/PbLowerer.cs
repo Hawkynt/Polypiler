@@ -171,8 +171,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The keys of the main program's variables (<c>KEY</c>) and arrays (<c>()KEY</c>) that are globals: those a procedure shares or a <c>DEF FN</c> names.</summary>
   private readonly HashSet<string> _globalKeys = new(StringComparer.Ordinal);
 
-  /// <summary>The lower bound of a dimension that gives none, which <c>OPTION BASE</c> sets.</summary>
-  private int _optionBase;
+  /// <summary>The lower bound a dimension that gives none takes in each <c>DIM</c>, <c>REDIM</c> and <c>TYPE</c>: the last <c>OPTION BASE</c> before it in the source, else 0.</summary>
+  private readonly Dictionary<PbStatement, int> _bases = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The lower bound of a dimension of a statement that gives none.</summary>
+  private int BaseOf(PbStatement statement) => this._bases.GetValueOrDefault(statement);
 
   /// <summary>The key of each variable the main program declares with <c>AS</c>, by its name.</summary>
   private readonly Dictionary<string, string> _mainDeclared = new(StringComparer.OrdinalIgnoreCase);
@@ -197,14 +200,17 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       this._equates[equate.Name] = value;
     }
 
-    var bases = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbOptionBase>()
-      .Select(option => (option.At, Base: this.ConstantInteger(option.Base, option.At))).ToList();
-    if (bases.Count > 0) {
-      if (bases.Any(option => option.Base != bases[0].Base))
-        throw this.Unsupported(bases[0].At, "OPTION BASE of different values in one program");
-      if (bases[0].Base is not (0 or 1))
-        throw this.Unresolved(bases[0].At, "OPTION BASE takes 0 or 1");
-      this._optionBase = (int)bases[0].Base;
+    // OPTION BASE holds from where it stands in the source to the next one, as the compiler reads it
+    var current = 0;
+    foreach (var statement in statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement]))) {
+      if (statement is PbOptionBase option) {
+        var value = this.ConstantInteger(option.Base, option.At);
+        if (value is not (0 or 1))
+          throw this.Unresolved(option.At, "OPTION BASE takes 0 or 1");
+        current = (int)value;
+      } else if (statement is PbDim or PbTypeDeclaration) {
+        this._bases[statement] = current;
+      }
     }
 
     // a TYPE's array fields take their lower bounds from OPTION BASE, and its bounds may be equates
@@ -291,7 +297,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       // an array field: one field per element, the first subscript fastest, as PowerBASIC lays them out
       if (variable.Bounds.Count == 0)
         throw this.Unresolved(variable.At, $"the array field '{variable.Name}' of the TYPE '{declaration.Name}' has no bounds");
-      var bounds = variable.Bounds.Select(bound => (Lower: bound.Lower is { } lower ? this.ConstantInteger(lower, variable.At) : this._optionBase, Upper: this.ConstantInteger(bound.Upper, variable.At))).ToList();
+      var bounds = variable.Bounds.Select(bound => (Lower: bound.Lower is { } lower ? this.ConstantInteger(lower, variable.At) : this.BaseOf(declaration), Upper: this.ConstantInteger(bound.Upper, variable.At))).ToList();
       var count = bounds.Aggregate(1L, (product, bound) => product * Math.Max(bound.Upper - bound.Lower + 1, 0));
       if (count is < 1 or > MaxArrayField)
         throw this.Unsupported(variable.At, $"an array field of {count} elements (a TYPE holds 1 to {MaxArrayField} here)");

@@ -47,6 +47,9 @@ internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IRe
   /// <summary>The segment of memory <c>DIM ... AT</c> lays the array over, <see langword="null"/> for an array of its own.</summary>
   public PbExpr? Segment { get; init; }
 
+  /// <summary>Whether <c>DIM VIRTUAL</c> puts the arrays in expanded memory.</summary>
+  public bool Virtual { get; init; }
+
 }
 
 /// <summary><c>DEF SEG [= segment]</c>: the segment <c>PEEK</c> and <c>POKE</c> reach, 0 without one.</summary>
@@ -290,7 +293,7 @@ internal sealed record PbDefType(string Type, IReadOnlyList<(char From, char To)
 
 internal abstract record PbExpr(PbAt At) : PbNode(At);
 
-/// <summary>An integer literal with its suffix, and whether it was written with a radix (<c>&amp;H</c>, <c>&amp;O</c>, <c>&amp;B</c>) with how many bits its digits span.</summary>
+/// <summary>An integer literal with its suffix, and whether it was written with a radix (<c>&amp;H</c>, <c>&amp;O</c>, <c>&amp;B</c>) with the bits that pick its type.</summary>
 internal sealed record PbInteger(long Value, string Suffix, bool Radix, int Bits, PbAt At) : PbExpr(At);
 
 /// <summary>A floating-point literal with its suffix and the significant digits written.</summary>

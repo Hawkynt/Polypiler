@@ -71,12 +71,14 @@ EndStatement[object]: ':' | EOL | &EOF
 Statement[PbStatement]:
     # DIM ... AT lays an array over memory at a segment
     | k='DIM' &((?more !'AT' ANY)* 'AT') ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(Variable) &&'AT' e=&&(Expression) { DimAt(k, s is not null, v, e) }
-    # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see
-    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
+    # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see; VIRTUAL puts it in EMS, which FRE(-11) sees
+    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE')? m='VIRTUAL'? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v, m is not null) }
     | k='REDIM' p='PRESERVE'? v=&&(VariableList) { Dim(k, PbDeclareKind.ReDim, false, p is not null, v) }
     | k='STATIC' v=&&(VariableList) { Dim(k, PbDeclareKind.Static, false, false, v) }
     | k='LOCAL' v=&&(VariableList) { Dim(k, PbDeclareKind.Local, false, false, v) }
     | k='SHARED' v=&&(VariableList) { Dim(k, PbDeclareKind.Shared, true, false, v) }
+    # COMMON keeps variables for a program CHAIN runs, which a translated program has none of: it declares them as DIM does
+    | k='COMMON' s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
     | e=EQUATE &&'=' v=&&(Expression) { new PbEquate(e.Text, v, At(e)) }
     | k='IF' c=&&(Expression) r=&&(IfForm) { this.If(k, c, r) }
     | k='SELECT' &&'CASE' v=&&(Expression) &&(EndStatement) Blanks? r=&&(SelectArms) { this.Select(k, v, r) }
@@ -149,8 +151,10 @@ Statement[PbStatement]:
     | k='REPLACE' a='ANY'? f=&&(Expression) &&'WITH' w=&&(Expression) &&'IN' t=&&(Target) { new PbReplace(a is not null, f, w, t, At(k)) }
     | k=('LSET' | 'RSET') t=&&(Target) &&'=' v=&&(Expression) { new PbJustify(k.Is("RSET"), t, v, At(k)) }
     | k=('MKDIR' | 'RMDIR' | 'CHDIR') p=&&(Expression) { new PbDirectory(k.Text.ToUpperInvariant(), p, At(k)) }
+    | k='REG' r=&&(Expression) &&',' v=&&(Expression) { new PbRuntimeStatement("REG", [r, v], At(k)) }
+    | k='CALL' 'INTERRUPT' n=&&(Expression) { new PbRuntimeStatement("INTERRUPT", [n], At(k)) }
     | k=UNIMPORTED (?more ANY)* { new PbUnsupported(k.Text.ToUpperInvariant(), At(k)) }
-    | k='CALL' n=('INTERRUPT' | 'ABSOLUTE') (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
+    | k='CALL' n='ABSOLUTE' (?more ANY)* { new PbUnsupported("CALL " + n.Text.ToUpperInvariant(), At(k)) }
     | k='CALL' n=&&(IDENT) a=CallArguments? { new PbCallStatement(n.Text, n.Suffix, a ?? [], At(k)) }
     | &&(Subject) t=&&(CallTail) { this.Finish(t) }
 

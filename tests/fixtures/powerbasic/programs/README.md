@@ -11,5 +11,8 @@ the program built by the pinned PB-Compiler for Linux (`pbc --platform x64`) pri
 
 `INPUTS` reads `INPUTS.IN` as its standard input.
 
+`LINKDEMO` links the unit `MATHUNIT.PBU`, which is read from `MATHUNIT.BAS` beside it. `MATHUNIT` is
+the unit itself, a program that prints nothing; PB-Compiler has no expected output for it.
+
 The programs of PB-Compiler's `tests` folder that are not here use what the frontend does not import
-yet: `REG` (`INTREG`), a `$LINK` unit (`LINKDEMO`) and inline assembler (`LOWLEVEL`); `MATHUNIT` has no expected output.
+yet: `REG` (`INTREG`) and inline assembler (`LOWLEVEL`).
