@@ -89,7 +89,11 @@ internal sealed partial class Lowering {
   /// count between 0 and the elements after the start - all of them where it is missing; the elements removed, in order, are a new
   /// list, which is the value.
   /// </summary>
-  private IrCall Spliced(CallExpression call, IrType list, IrExpr source) {
+  private IrCall Spliced(CallExpression call, IrType list, IrExpr source)
+    => new(this.SpliceName(list), list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue)]);
+
+  /// <summary>The module function that removes <c>count</c> elements of a list of the type from a clamped start and returns them.</summary>
+  private string SpliceName(IrType list) {
     if (!this._splices.TryGetValue(list, out var name)) {
       name = this._splices[list] = $"$splice{this._splices.Count}";
       var (items, start, wanted) = (new IrLocal("l", list), new IrLocal("s", IrType.I32), new IrLocal("c", IrType.I32));
@@ -113,41 +117,6 @@ internal sealed partial class Lowering {
       ])));
     }
 
-    return new IrCall(name, list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue)]);
-  }
-
-  private readonly Dictionary<IrType, string> _splicesIn = [];
-
-  /// <summary>
-  /// The function of the module per list type that a <c>splice</c> with values to insert calls (ECMA-262 §23.1.3.31): the start
-  /// clamped as <see cref="Spliced"/> clamps it, at most the count of the elements from there removed, and the values of the array
-  /// inserted there in order.
-  /// </summary>
-  private string SplicedIn(IrType list) {
-    if (this._splicesIn.TryGetValue(list, out var name))
-      return name;
-
-    name = this._splicesIn[list] = $"$spliceIn{this._splicesIn.Count}";
-    var (items, start, wanted, values) = (new IrLocal("l", list), new IrLocal("s", IrType.I32), new IrLocal("c", IrType.I32), new IrLocal("v", IrType.Array(list.Element!)));
-    var (count, at, taken, next) = (new IrLocal("n", IrType.I32), new IrLocal("i", IrType.I32), new IrLocal("k", IrType.I32), new IrLocal("j", IrType.I32));
-    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
-    var clamped = new IrConditional(new IrBinary(IrBinaryOp.Less, Ref(start), I32(0)),
-      new IrConvert(IrType.I32, Str(IrIntrinsicOp.Max, IrType.I64, new IrBinary(IrBinaryOp.Add, new IrConvert(IrType.I64, Ref(count), IrConversion.Wrap), new IrConvert(IrType.I64, Ref(start), IrConversion.Wrap)), new IrConst(IrType.I64, 0)), IrConversion.Wrap),
-      Min(Ref(start), Ref(count)));
-    this.Callbacks.Add(new IrFunction(name, false, IrType.Void, [items, start, wanted, values], [count, at, taken, next], new IrBlock([
-      new IrDeclare(count, ListOp(IrCollectionOp.ListCount, list, Ref(items))),
-      new IrDeclare(at, clamped),
-      new IrDeclare(taken, Min(Max(Ref(wanted), I32(0)), new IrBinary(IrBinaryOp.Subtract, Ref(count), Ref(at)))),
-      new IrWhile(new IrBinary(IrBinaryOp.Greater, Ref(taken), I32(0)), new IrBlock([
-        new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, Ref(items), Ref(at))),
-        new IrAssign(taken, new IrBinary(IrBinaryOp.Subtract, Ref(taken), I32(1)))
-      ])),
-      new IrDeclare(next, I32(0)),
-      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(next), new IrArrayLength(Ref(values))), new IrBlock([
-        new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, Ref(items), new IrBinary(IrBinaryOp.Add, Ref(at), Ref(next)), new IrArrayLoad(Ref(values), Ref(next)))),
-        new IrAssign(next, new IrBinary(IrBinaryOp.Add, Ref(next), I32(1)))
-      ]))
-    ])));
     return name;
   }
 
