@@ -12,8 +12,8 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 
 /// <summary>
 /// A typed array nothing else holds where a list is expected (#2688): a place that both a list and a typed array of numbers reach is the
-/// list of the elements of both, into which the typed array is copied where it enters - a new one, or one a local hands over and only
-/// reads after. A store into the list must store what the typed array keeps unchanged, and its length stays fixed. The shape is the
+/// list of the elements of both, into which the typed array is copied where it enters - a new one, or one a local hands over and uses
+/// no more after, but for its length. A store into the list must store what the typed array keeps unchanged, and its length stays fixed. The shape is the
 /// Cipher framework's <c>key</c> property, which <c>block/rijndael.js</c> fills with a <c>Uint8Array</c> and every other cipher with an
 /// Array. The expected values are node's.
 /// </summary>
