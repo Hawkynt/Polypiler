@@ -214,13 +214,31 @@ public static partial class RustEmitter {
         : this.CollectionPassed(argument, this._changedCollections.GetValueOrDefault(function)?.Contains(index) == true);
 
     /// <summary>A collection where a variable or a result takes it: a new one, the result of a call of a function or a method, a choice of two new ones, or a variable moved for good.</summary>
-    private RsExpression CollectionValue(IrExpr value) => value switch {
+    private RsExpression CollectionValue(IrExpr value, IrLocal? into = null) => value switch {
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
       IrCollection or IrCall or IrMethodCall => this.Expression(value),
       IrConditional conditional when IsNewCollection(conditional) => this.Expression(value),
       IrLocalRef { Local: var local } reference when !this.IsBorrowedParameter(local) && this.IsLastUse(reference) => new RsPath(this._locals[local]) { Type = value.Type },
+      IrLocalRef { Local: var local } when into is not null && this.IsReadOnlyCopy(local, into) => new RsMethodCall(this.CollectionPlace(value), "clone", []) { Type = value.Type },
+      IrConditional { WhenTrue: IrLocalRef { Local: var first }, WhenFalse: IrLocalRef { Local: var second } } choice when into is not null && this.IsReadOnlyCopy(first, into) && this.IsReadOnlyCopy(second, into)
+        => new RsIf(this.Expression(choice.Condition), new RsBlock([], this.CollectionValue(choice.WhenTrue, into)), new RsBlockExpression(new RsBlock([], this.CollectionValue(choice.WhenFalse, into)))) { Type = value.Type },
       _ => this.Refuse("a collection held by two variables")
     };
+
+    /// <summary>
+    /// Whether a variable may take a copy of a collection another one holds (<c>let kmaterial = k;</c>, block/kalyna.js, or one of
+    /// two, <c>const source = inverse ? a : b;</c>, modes/ffx.js): the function
+    /// changes neither of the two, itself or through what it calls, and the elements are values, so the copy and the original stay
+    /// alike, as the one list .NET has would (#2669).
+    /// </summary>
+    private bool IsReadOnlyCopy(IrLocal held, IrLocal into)
+      => held.Type.Kind == IrTypeKind.List && held.Type == into.Type && held.Type.Element is { } element && (IsValue(element) || element.IsBigInt || element.IsString)
+        && !this.ChangesCollection(this._function.Body, held) && !this.ChangesCollection(this._function.Body, into) && !this.GivesAway(held) && !this.GivesAway(into);
+
+    /// <summary>Whether the function hands a collection variable to a callee that takes it, which may change it before it gives it back, or captures it in a closure.</summary>
+    private bool GivesAway(IrLocal local)
+      => IrTree.Nodes(this._function.Body).Any(node => node is IrLambda lambda && lambda.Captures.Contains(local)
+        || node is IrCall call && this._movedCollections.TryGetValue(call.Function, out var moved) && moved.Any(position => position < call.Arguments.Count && call.Arguments[position] is IrLocalRef reference && reference.Local == local));
 
     /// <summary>Whether a collection is one no variable holds yet: made, returned by a call, or chosen among such.</summary>
     private static bool IsNewCollection(IrExpr value)

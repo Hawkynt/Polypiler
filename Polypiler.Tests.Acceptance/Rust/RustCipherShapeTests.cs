@@ -460,4 +460,43 @@ public sealed class RustCipherShapeTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
+  /// <summary>A list variable given the list another one holds, or one of two, where nothing changes either (#2669, block/kalyna.js, modes/ffx.js).</summary>
+  private const string Copies = """
+    /** @param {BigInt[]} l @returns {BigInt} */
+    function sum(l) { let s = 0n; for (let i = 0; i < l.length; i++) s += l[i]; return s; }
+    /** @param {int32} k @returns {number} */
+    export function chosen(k) {
+      const a = [BigInt(k), 2n];
+      const b = [3n, BigInt(k) * 2n];
+      let total = 0n;
+      for (let r = 0; r < 3; r++) {
+        let c = a;
+        if (r % 2 !== 0) c = b;
+        total += sum(c) + sum(a) + BigInt(a.length);
+      }
+      return Number(total);
+    }
+    /** @param {int32} k @returns {number} */
+    export function either(k) {
+      const a = [BigInt(k), 2n];
+      const b = [3n, BigInt(k) * 2n];
+      let total = 0n;
+      for (let r = 0; r < 3; r++) {
+        const c = r % 2 !== 0 ? a : b;
+        total += sum(c) + sum(a) + BigInt(a.length);
+      }
+      return Number(total);
+    }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task AListTwoVariablesHold_RunsAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("copies.mjs", Copies).Module!;
+    PrototypeCall[] calls = [new("chosen", [0]), new("chosen", [5]), new("either", [0]), new("either", [5])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "19", "54", "20", "60" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
 }
