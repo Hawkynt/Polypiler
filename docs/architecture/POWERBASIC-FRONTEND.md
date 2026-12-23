@@ -383,9 +383,28 @@ section in the state machine of its body, and `GOTO DWORD` and `GOSUB DWORD` go 
 whose number they are given, a `GOSUB` returning after it; any other number is error 5. `CODEPTR` of a
 procedure, or of a label of another procedure, is refused with PLY1201.
 
+## Inline assembler
+
+A line `! instruction` is read as PB-Compiler's text assembler reads it
+(Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Asm/TextAssembler.cs): a mnemonic, operands
+split by commas, registers by name, `BYTE PTR` and `WORD PTR`, `ES:` or `DS:` before a place, a place in
+brackets of `BX`, `BP`, `SI`, `DI` and a displacement, numbers in PowerBASIC's radixes or with an `h`, a `;`
+comment, and every other name a variable or a label of the program. The registers are the ones of `REG`:
+the flags, AX to DI, BP, DS, ES, and SP. The helpers compute every instruction as the Intel 64 and IA-32
+Architectures Software Developer's Manual, vol. 2, gives it: `MOV`, `XCHG`, `ADD`, `ADC`, `SUB`, `SBB`, `CMP`,
+`AND`, `OR`, `XOR`, `TEST`, `INC`, `DEC`, `NEG`, `NOT`, the shifts and rotations, `MUL`, `IMUL`, `DIV`, `IDIV`,
+`CBW`, `CWD`, `PUSH`, `POP`, `CLC`, `STC`, `CMC` and `NOP`. They set CF, PF, ZF, SF and OF. A variable may be
+a `BYTE`, an `INTEGER` or a `WORD`. A place in memory is the memory `PEEK` and `POKE` see, and a place
+through `BP`, like the stack of `PUSH` and `POP`, lies in segment &H9000. A jump, `LOOP` and `JCXZ`
+become an `IF` with a `GOTO`, so their targets are the labels of the program. `INT` asks the services
+`CALL INTERRUPT` answers. A division by zero, or one whose quotient does not fit, is error 11. Ports,
+`CLI`, `STI`, `HLT`, `PUSHF` and `POPF`, the coprocessor, the vector units, far jumps, `INT` of another
+vector and any other instruction are refused with PLY1201 naming the instruction. A malformed line, or
+one whose width is unknown, is PLY1202.
+
 ## Not imported yet
 
-Devices, event traps, the graphics screen (`SCREEN`), `CHAIN` to another program or in a procedure, inline assembler, `CALL ABSOLUTE`, a
+Devices, event traps, the graphics screen (`SCREEN`), `CHAIN` to another program or in a procedure, the instructions of the machine in inline assembler, `CALL ABSOLUTE`, a
 `CALL INTERRUPT` of the machine, `$LINK` of object files, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 

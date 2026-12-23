@@ -1,0 +1,163 @@
+using System.Collections.Generic;
+using Polypiler.Core.Frontends.PowerBasic.Parsing;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
+
+/// <summary>
+/// The inline assembler (#2776): each instruction computed on the registers of <c>REG</c> by the helpers of
+/// <see cref="PbAsmHelpers"/>, a variable it names read and written as the program's own, a place in
+/// memory as <c>PEEK</c> and <c>POKE</c> see it, and an <c>INT</c> answered as <c>CALL INTERRUPT</c>
+/// answers it. The parser has made the jumps <c>IF</c>s with a <c>GOTO</c> already.
+/// </summary>
+internal sealed partial class PbLowerer {
+
+  /// <summary>The number of an instruction of two operands, or of one, in the helpers' <c>PlyAsmOp&amp;</c>.</summary>
+  private static readonly Dictionary<string, int> _asmOperations = new() {
+    ["ADD"] = 0, ["ADC"] = 1, ["SUB"] = 2, ["CMP"] = 2, ["SBB"] = 3, ["AND"] = 4, ["TEST"] = 4, ["OR"] = 5, ["XOR"] = 6,
+    ["INC"] = 7, ["DEC"] = 8, ["NEG"] = 9, ["SHL"] = 10, ["SAL"] = 10, ["SHR"] = 11, ["SAR"] = 12, ["ROL"] = 13, ["ROR"] = 14
+  };
+
+  private static int AsmArity(string mnemonic) => mnemonic switch {
+    "CBW" or "CWD" or "NOP" or "CLC" or "STC" or "CMC" => 0,
+    "INC" or "DEC" or "NEG" or "NOT" or "MUL" or "IMUL" or "DIV" or "IDIV" or "PUSH" or "POP" or "INT" => 1,
+    _ => 2
+  };
+
+  private void Asm(PbAsm asm, List<IrStmt> into) {
+    var (mnemonic, operands, at) = (asm.Mnemonic, asm.Operands, asm.At);
+    if (asm.Error is { } error)
+      throw this.Unresolved(at, error);
+    if (operands.Count != AsmArity(mnemonic))
+      throw this.Unresolved(at, $"{mnemonic} takes {AsmArity(mnemonic)} operand(s), not {operands.Count}");
+    PbValue Long(IrExpr value) => new(value, PbType.Long);
+    switch (mnemonic) {
+      case "NOP":
+        return;
+      case "CBW" or "CWD":
+        this.Helper(into, mnemonic == "CBW" ? "PlyAsmCbw" : "PlyAsmCwd");
+        return;
+      case "CLC" or "STC" or "CMC":
+        this.Helper(into, "PlyAsmCarry", Long(Int32(mnemonic == "CLC" ? 0 : mnemonic == "STC" ? 1 : 2)));
+        return;
+      case "INT": {
+        if (operands[0] is not { Kind: PbAsmOperandKind.Immediate, Value: var vector } || !_interrupts.Contains(vector & 0xFF))
+          throw this.Unsupported(at, "INT of a vector the run time does not answer");
+        this.Helper(into, "PlyInterrupt", Long(Int32((int)vector)));
+        return;
+      }
+      case "PUSH":
+        this.Helper(into, "PlyAsmPush", Long(this.AsmRead(operands[0], 16, at, into)));
+        return;
+      case "POP":
+        this.AsmWrite(operands[0], this.CallHelper("PlyAsmPop").Expr, 16, at, into);
+        return;
+    }
+
+    var bits = this.AsmBits(_asmOperations.TryGetValue(mnemonic, out var shift) && shift >= 10 ? [operands[0]] : operands, at);
+    switch (mnemonic) {
+      case "MOV":
+        this.AsmWrite(operands[0], this.AsmRead(operands[1], bits, at, into), bits, at, into);
+        return;
+      case "XCHG": {
+        var first = this._scope.Temporary(IrType.I32);
+        into.Add(new IrAssign(first, this.AsmRead(operands[0], bits, at, into)));
+        this.AsmWrite(operands[0], this.AsmRead(operands[1], bits, at, into), bits, at, into);
+        this.AsmWrite(operands[1], new IrLocalRef(first), bits, at, into);
+        return;
+      }
+      case "NOT":
+        this.AsmWrite(operands[0], new IrBinary(IrBinaryOp.Xor, this.AsmRead(operands[0], bits, at, into), Int32(bits == 8 ? 0xFF : 0xFFFF)), bits, at, into);
+        return;
+      case "MUL" or "IMUL" or "DIV" or "IDIV":
+        this.Helper(into, mnemonic.EndsWith("MUL") ? "PlyAsmMul" : "PlyAsmDiv", Long(Int32(mnemonic[0] == 'I' ? -1 : 0)), Long(this.AsmRead(operands[0], bits, at, into)), Long(Int32(bits)));
+        return;
+    }
+
+    var operation = _asmOperations[mnemonic];
+    var source = operands.Count == 2 ? this.AsmRead(operands[1], operation >= 10 ? 8 : bits, at, into) : Int32(0);
+    var result = this.CallHelper("PlyAsmOp", Long(Int32(operation)), Long(this.AsmRead(operands[0], bits, at, into)), Long(source), Long(Int32(bits)));
+    if (mnemonic is "CMP" or "TEST")
+      into.Add(new IrExprStmt(result.Expr));
+    else
+      this.AsmWrite(operands[0], result.Expr, bits, at, into);
+  }
+
+  /// <summary>The width of an instruction's operands: a register's, else <c>BYTE PTR</c>'s or <c>WORD PTR</c>'s, else a variable's.</summary>
+  private int AsmBits(IReadOnlyList<PbAsmOperand> operands, PbAt at) {
+    foreach (var operand in operands)
+      if (operand is { Kind: PbAsmOperandKind.Register } || operand.Bits != 0)
+        return operand.Bits;
+    foreach (var operand in operands)
+      if (operand is { Kind: PbAsmOperandKind.Variable, Variable: { } variable })
+        return this.AsmVariableBits(variable, at);
+    throw this.Unresolved(at, "the width of the operands is not known: name a register, or write BYTE PTR or WORD PTR");
+  }
+
+  /// <summary>The width of a variable an instruction names: a <c>BYTE</c> is 8 bits, an <c>INTEGER</c> or a <c>WORD</c> 16; any other is refused.</summary>
+  private int AsmVariableBits(PbExpr variable, PbAt at) {
+    var type = this.Target(variable).Type;
+    return type.Kind switch {
+      PbKind.Byte => 8,
+      PbKind.Integer or PbKind.Word => 16,
+      _ => throw this.Unsupported(at, $"inline assembler on a {type} variable")
+    };
+  }
+
+  /// <summary>The offset of a place in memory: its displacement and the base registers, in 16 bits.</summary>
+  private IrExpr AsmOffset(PbAsmOperand operand) {
+    IrExpr offset = Int32((int)operand.Value);
+    foreach (var register in operand.Bases)
+      offset = new IrBinary(IrBinaryOp.Add, offset, this.CallHelper("PlyAsmGet", new PbValue(Int32(register), PbType.Long), new PbValue(Int32(0), PbType.Long)).Expr);
+    return offset;
+  }
+
+  private IrExpr AsmSegment(PbAsmOperand operand)
+    => operand.Segment == PbAsm.StackSegment ? Int32(-1) : this.CallHelper("PlyAsmGet", new PbValue(Int32(operand.Segment), PbType.Long), new PbValue(Int32(0), PbType.Long)).Expr;
+
+  /// <summary>The value of an operand, unsigned, in an <c>i32</c>.</summary>
+  private IrExpr AsmRead(PbAsmOperand operand, int bits, PbAt at, List<IrStmt> into) {
+    PbValue Long(IrExpr value) => new(value, PbType.Long);
+    switch (operand.Kind) {
+      case PbAsmOperandKind.Register:
+        return this.CallHelper("PlyAsmGet", Long(Int32(operand.Register)), Long(Int32(operand.Part))).Expr;
+      case PbAsmOperandKind.Immediate:
+        return Int32((int)(operand.Value & (bits == 8 ? 0xFF : 0xFFFF)));
+      case PbAsmOperandKind.Memory:
+        return this.CallHelper("PlyAsmPeek", Long(this.AsmSegment(operand)), Long(this.AsmOffset(operand)), Long(Int32(bits))).Expr;
+      default: {
+        var width = this.AsmVariableBits(operand.Variable!, at);
+        var value = this.Converted(this.Expression(operand.Variable!), PbType.Long, at);
+        into.AddRange(this.TakePending());
+        return new IrBinary(IrBinaryOp.And, value, Int32(width == 8 ? 0xFF : 0xFFFF));
+      }
+    }
+  }
+
+  /// <summary>Writes a value of an instruction to its first operand.</summary>
+  private void AsmWrite(PbAsmOperand operand, IrExpr value, int bits, PbAt at, List<IrStmt> into) {
+    PbValue Long(IrExpr expression) => new(expression, PbType.Long);
+    switch (operand.Kind) {
+      case PbAsmOperandKind.Register:
+        this.Helper(into, "PlyAsmSet", Long(Int32(operand.Register)), Long(Int32(operand.Part)), Long(value));
+        return;
+      case PbAsmOperandKind.Immediate:
+        throw this.Unresolved(at, "a number is no place an instruction can write");
+      case PbAsmOperandKind.Memory:
+        this.Helper(into, "PlyAsmPoke", Long(this.AsmSegment(operand)), Long(this.AsmOffset(operand)), Long(value), Long(Int32(bits)));
+        return;
+      default: {
+        var place = this.Target(operand.Variable!);
+        var width = this.AsmVariableBits(operand.Variable!, at);
+        // the bits of the register, as the variable's type reads them
+        var stored = place.Type.Kind == PbKind.Integer ? this.CallHelper("PlyAsmSigned", Long(value), Long(Int32(width))) : Long(new IrBinary(IrBinaryOp.And, value, Int32(width == 8 ? 0xFF : 0xFFFF)));
+        this.Store(place, stored, at, into);
+        return;
+      }
+    }
+  }
+
+  /// <summary>The condition of a jump of the inline assembler.</summary>
+  private PbValue AsmCondition(PbAsmCondition condition)
+    => this.CallHelper(condition.Loop ? "PlyAsmLoop" : "PlyAsmCond", new PbValue(Int32(condition.Condition), PbType.Long));
+}

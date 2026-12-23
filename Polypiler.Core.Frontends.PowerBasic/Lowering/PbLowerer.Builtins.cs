@@ -343,7 +343,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbMemoryHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbMemoryHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source + PbAsmHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }

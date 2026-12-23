@@ -121,7 +121,7 @@ Statement[PbStatement]:
     | k='RESTORE' l=LabelRef? { new PbRestore(l?.Text, At(k)) }
     | k='ERASE' f=&&(IDENT) r=(',' n=&&(IDENT) { n })* { new PbErase(Names(f, r), At(k)) }
     | m=META { new PbMeta(m.Text, m.Rest, At(m)) }
-    | a=ASM { new PbUnsupported("inline assembler", At(a)) }
+    | a=ASM { Asm(a) }
     | k='SUB' n=&&(IDENT) p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
     | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
