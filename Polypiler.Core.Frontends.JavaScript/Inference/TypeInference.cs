@@ -19,6 +19,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The shapes of the object literals of the file, which become its structs.</summary>
   public Shapes Shapes { get; } = new();
 
+  /// <summary>The fields of both Arrays and typed arrays that Array.isArray tells apart, which carry the kind of their value (#2792).</summary>
+  public KindTags Kinds { get; } = new();
+
   /// <summary>The enum objects of the file by name, which every function sees wherever no local, constant or variable of the module hides them.</summary>
   public IReadOnlyDictionary<string, EnumObject> Enums { get; init; } = new Dictionary<string, EnumObject>();
 
