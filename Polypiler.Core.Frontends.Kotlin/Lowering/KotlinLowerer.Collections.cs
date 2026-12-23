@@ -574,6 +574,8 @@ internal sealed partial class KotlinLowerer {
         var type = this.Checked(IrType.List(element ?? throw this.Unknown(call, "list")), call);
         return ListOf(type, values);
       }
+      case "listOfNotNull" when call.Trailing is null:
+        return this.ListOfNotNull(call, expected);
       case "setOf" or "mutableSetOf" or "linkedSetOf" or "emptySet" when name != "emptySet" || arguments.Count == 0:
         return this.SetLiteral(call, expected, _ => MapOrder.Insertion);
       case "mapOf" or "mutableMapOf" or "linkedMapOf" or "emptyMap" when name != "emptyMap" || arguments.Count == 0:
@@ -613,6 +615,48 @@ internal sealed partial class KotlinLowerer {
       default:
         return null;
     }
+  }
+
+  /// <summary>
+  /// <c>listOfNotNull(a, b, …)</c> (#2833): a new list of the arguments that are not null, in order. Each
+  /// argument is evaluated once, in order, before the list is made; a <c>null</c> literal adds nothing.
+  /// </summary>
+  private IrExpr ListOfNotNull(KCall call, IrType? expected) {
+    var wanted = this.ElementWanted(call, expected, IrTypeKind.List);
+    var values = new List<(IrExpr Value, KExpression Argument)>();
+    foreach (var argument in call.Arguments) {
+      if (argument is KNamedArgument or KSpread)
+        throw Refuse(KotlinFrontend.Function, argument, "a named or spread argument of listOfNotNull is outside the imported subset");
+
+      if (argument is KNull)
+        continue;
+
+      var value = this.Expression(argument, wanted is null ? null : IrType.Optional(wanted));
+      if (this.IsChar(value))
+        throw Refuse(KotlinFrontend.Type, argument, "a collection of Char is outside the imported subset: its elements would be numbers");
+
+      if (value is not (IrConst or IrStrConst)) {
+        var held = this.NewLocal("element", value.Type);
+        this._pending.Add(new IrDeclare(held, value));
+        value = new IrLocalRef(held);
+      }
+
+      values.Add((value, argument));
+    }
+
+    var element = wanted ?? (values.Count == 0 ? null : this.CommonType([.. values.Select(pair => pair.Value.Type.IsOptional ? pair.Value.Type.Underlying! : pair.Value.Type)]));
+    var known = element ?? throw this.Unknown(call, "list");
+    var type = this.Checked(IrType.List(known), call);
+    var list = this.NewLocal("present", type);
+    this._pending.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+    foreach (var (value, argument) in values) {
+      IrStmt Add(IrExpr item) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), this.Coerce(item, known, argument)]));
+      this._pending.Add(value.Type.IsOptional
+        ? new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(value)), new IrBlock([Add(new IrUnwrap(value) { IsTested = true })]), null)
+        : Add(value));
+    }
+
+    return new IrLocalRef(list);
   }
 
   /// <summary>
