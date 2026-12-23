@@ -148,15 +148,6 @@ public sealed class PowerBasicObjectTests {
   }
 
   [Test]
-  public void AnArrayField_IsRefused() {
-    var problems = Problems("""
-      public sealed class Bag { private int[] _items = new int[3]; public int First() => this._items[0]; }
-      public static class Demo { public static int Run() => new Bag().First(); }
-      """);
-    Assert.That(problems, Has.Some.Contains("PLY1250").And.Some.Contains("the field '_items'"));
-  }
-
-  [Test]
   public void AnInterfaceOfTwoHierarchies_IsRefused() {
     var problems = Problems("""
       public interface INamed { int Id(); }
@@ -223,10 +214,6 @@ public sealed class PowerBasicObjectTests {
   [Test]
   public void ACastUpToAnInterface_IsTheReference()
     => Assert.That(Emitted(Calls), Does.Match(@"i = t\n"));
-
-  [Test]
-  public void AMethodThatReturnsAnArray_IsRefused()
-    => Assert.That(Problems(Calls.Replace("public int Sum(", "public int[] Make() => new int[2];\n      public int Sum(").Replace("public static int Use()", "public static int Arr() => new Rec().Make()[0];\n      public static int Use()")), Has.Some.Contains("a method 'Make' that returns an array"));
 
   [Test]
   public void ACallOnAnExceptionClass_IsRefused()

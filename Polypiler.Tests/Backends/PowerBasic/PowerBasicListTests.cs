@@ -145,10 +145,6 @@ public sealed class PowerBasicListTests {
   }
 
   [Test]
-  public void AListOfArrays_IsNoList()
-    => Assert.That(Problems("public static class Demo { public static int Run() { var l = new List<int[]>(); return l.Count; } }"), Has.Some.Contains("list<i32[]>"));
-
-  [Test]
   public void AJavaScriptLoop_WalksOnWithoutTheVersion() {
     var type = IrType.List(IrType.I32);
     var list = new IrLocal("l", type);

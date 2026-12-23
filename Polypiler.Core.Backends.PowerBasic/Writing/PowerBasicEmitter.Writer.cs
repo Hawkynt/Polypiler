@@ -75,6 +75,7 @@ public static partial class PowerBasicEmitter {
       foreach (var foreign in module.ForeignFunctions)
         this.Refuse(InexpressibleDescriptor, $"the foreign function '{foreign.Name}' cannot be called from PowerBASIC profile '{profile.Name}'");
       this.ExceptionClasses(module);
+      this.ShareArrays(module);
       this.NameFunctions(module);
       foreach (var constant in module.Constants.Where(constant => constant.Type.IsArray))
         this._constants[constant.Name] = this.Take(PowerBasicNaming.Valid(constant.Name, "Table"));
@@ -151,8 +152,12 @@ public static partial class PowerBasicEmitter {
     /// <summary>The PowerBASIC name of every function, with the suffix of its result type, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
       this.Reserve();
+      this.ShareArrays(module);
       this.NameFunctions(module);
-      return this._functions;
+      var names = new Dictionary<string, string>(this._functions, StringComparer.Ordinal);
+      foreach (var (function, name) in this._boundaries)
+        names[function] = name;
+      return names;
     }
 
     /// <summary>
@@ -177,19 +182,25 @@ public static partial class PowerBasicEmitter {
 
         var name = this._moduleNames.Contains(group.Key) ? this.Take(group.Key) : group.Key;
         this._moduleNames.Add(name);
-        foreach (var function in group)
-          this._functions[function.Name] = name + Suffix(function.ReturnType);
+        foreach (var function in group) {
+          this._functions[function.Name] = name + this.Suffix(function.ReturnType);
+          if (function.Parameters.Any(this.IsPooled) || this.ReturnsPooled(function.Name)) {
+            // Its callers in the module pass handles to the procedure that does the work; the public one copies.
+            this._boundaries[function.Name] = this._functions[function.Name];
+            this._functions[function.Name] = this.Take(name + "Pool") + this.ResultSuffix(function);
+          }
+        }
       }
 
       foreach (var function in module.Functions.Where(function => owners.ContainsKey(function.Name))) {
         var member = PowerBasicNaming.Valid(function.Name, "Method");
-        this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(owners[function.Name].Name, "Object") + char.ToUpperInvariant(member[0]) + member[1..]) + Suffix(function.ReturnType);
+        this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(owners[function.Name].Name, "Object") + char.ToUpperInvariant(member[0]) + member[1..]) + this.ResultSuffix(function);
       }
 
       foreach (var function in procedures.Where(function => !function.IsPublic))
-        this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function")) + Suffix(function.ReturnType);
+        this._functions[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function")) + this.ResultSuffix(function);
       foreach (var function in module.Functions.Where(function => !this._members.Contains(function.Name) && Flattened(function.Body).OfType<IrTry>().Any()))
-        this._bodies[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function") + "Body") + Suffix(function.ReturnType);
+        this._bodies[function.Name] = this.Take(PowerBasicNaming.Valid(function.Name, "Function") + "Body") + this.ResultSuffix(function);
     }
 
     /// <summary>The type suffix of a function's result: none for <c>void</c>.</summary>

@@ -150,6 +150,37 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, string.Join("\n", translated.Files!.Select(generated => generated.Content)));
   }
 
+  /// <summary>
+  /// The shared arrays of the classes fixture (#2546): an array field, an array assigned from an array,
+  /// a null array and its test, arrays returned from functions and an array of the caller aliased
+  /// inside and a list of arrays - pooled handles inside the module, native arrays at its boundary - each call with the
+  /// outcome the C# compiler's build and the interpreter give it.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void SharedArrayFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {
+    var module = ClassFixtures.Imported("SharedArrays");
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    PrototypeCall Call(string method, params object[] arguments) => new(method, arguments) { Returns = ClassFixtures.Compiled("SharedArraysDemo", method).ReturnType };
+    List<PrototypeCall> calls = [
+      Call("Field", 0), Call("Field", 3), Call("Field", 4), Call("Aliased", 2), Call("Aliased", 3), Call("NullTest", true), Call("NullTest", false),
+      Call("NullRead"), Call("Returned", 1), Call("Returned", 5), Call("Rows", 1), Call("Rows", 3), Call("Rows", 0), Call("Sum", [new[] { 3, 4, 5 }]), Call("Sum", [new int[0]])
+    ];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var oracle = PrototypeFixture.InvokedOutcome(ClassFixtures.Compiled("SharedArraysDemo", calls[index].Method), calls[index]);
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != oracle || reference != oracle)
+        mismatches.Add($"{calls[index]}: oracle {oracle}, powerbasic {outcomes[index]}, interpreter {reference}");
+    }
+
+    Assert.That(mismatches, Is.Empty, string.Join("\n", translated.Files!.Select(generated => generated.Content)));
+  }
+
   /// <summary>The methods of the collections fixture that use lists alone, which the backend writes (#2546).</summary>
   private static readonly string[] ListMethods = ["ListOps", "Grow", "Element", "Write", "InsertAt", "RemoveLastOfEmpty", "Copies", "Words", "Boxes", "ModifyWhileEnumerating", "Passes", "Widened"];
 

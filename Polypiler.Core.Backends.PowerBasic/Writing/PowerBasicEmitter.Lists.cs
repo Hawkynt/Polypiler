@@ -41,8 +41,11 @@ public static partial class PowerBasicEmitter {
     /// <summary>The procedures of the table of sequences that the module calls.</summary>
     private readonly HashSet<string> _sequenceUsed = new(StringComparer.Ordinal);
 
-    /// <summary>Whether a type is a list whose elements a store of PowerBASIC can hold: a number, a truth value, a string or a reference.</summary>
-    private bool IsListType(IrType type) => type is { IsList: true, Element: { IsArray: false, IsCollection: false } element } && this.StorageOf(element) is not null;
+    /// <summary>Whether a type is a list whose elements a store of PowerBASIC can hold: a number, a truth value, a string, a reference or the handle of an array.</summary>
+    private bool IsListType(IrType type) => type is { IsList: true, Element: { IsCollection: false } element } && this.ElementStorage(element) is not null;
+
+    /// <summary>The PowerBASIC type an element of a list is kept in: a <c>LONG</c> for an array, whose handle it holds.</summary>
+    private string? ElementStorage(IrType element) => element is { IsArray: true, Element: { } inner } ? this.StorageOf(inner) is null ? null : "LONG" : this.StorageOf(element);
 
     /// <summary>Whether a value of a type is a handle in a <c>LONG</c>: a reference to an object or a list.</summary>
     private bool IsHandleType(IrType type) => this.IsObjectType(type) || this.IsListType(type);
@@ -75,7 +78,7 @@ public static partial class PowerBasicEmitter {
 
     /// <summary>The store of the elements of a list type, made the first time the module needs it.</summary>
     private ListStore StoreOf(IrType list) {
-      var storage = this.StorageOf(list.Element!)!;
+      var storage = this.ElementStorage(list.Element!)!;
       if (this._stores.TryGetValue(storage, out var known))
         return known;
 
@@ -205,7 +208,11 @@ public static partial class PowerBasicEmitter {
         _ => null
       };
       if (procedure is not null) {
-        this._out.Add(new PbCallStatement(procedure, this.Sequence(operation.Arguments)));
+        var arguments = this.Sequence(operation.Arguments);
+        // An array the list takes is its handle, a new one in a sequence of its own.
+        if (operation.Arguments.Count > 1 && operation.Arguments[^1].Type.IsArray)
+          arguments[^1] = this.Pooled(operation.Arguments[^1], arguments[^1]);
+        this._out.Add(new PbCallStatement(procedure, arguments));
         return;
       }
 

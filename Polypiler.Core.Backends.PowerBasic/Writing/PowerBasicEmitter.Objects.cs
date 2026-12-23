@@ -139,8 +139,9 @@ public static partial class PowerBasicEmitter {
       pool.Members.Add(new(TagMember, new("INTEGER")));
       pool.Size = 2;
       foreach (var field in pool.Classes.SelectMany(type => type.Fields)) {
-        var storage = this.StorageOf(field.Type);
-        if (storage is null || field.Type.IsArray) {
+        // An array field holds a handle of its array, which the IR shares.
+        var storage = field.Type.IsArray ? "LONG" : this.StorageOf(field.Type);
+        if (storage is null) {
           this.Refuse(TypeUnsupportedDescriptor, $"the field '{field.Name}' of the type '{field.Type}' of the class '{pool.Root.Name}' has no PowerBASIC representation in profile '{profile.Name}'");
           continue;
         }
@@ -199,9 +200,9 @@ public static partial class PowerBasicEmitter {
       var target = operands[0];
       if (!this.IsHeld(target) && !(store.Target is IrLocalRef { Local: var local } && this._selves.Contains(local)))
         target = this.Kept(store.Target.Type, target);
-      var value = operands[1];
+      var value = store.Field.Type.IsArray ? this.Pooled(store.Value, operands[1]) : operands[1];
       if (!Pure(store.Value) && !this.IsHeld(value))
-        value = this.Kept(store.Value.Type, value);
+        value = this.Kept(store.Field.Type.IsArray ? IrType.I32 : store.Value.Type, value);
       this._out.Add(new PbAssign(this.FieldPlace(pool, store.Field, this.Checked(store.Target, target)), value));
     }
 
@@ -209,7 +210,7 @@ public static partial class PowerBasicEmitter {
     private PbExpression New(IrNew created, Pool pool) {
       var arguments = this.Sequence(created.Arguments);
       var handle = this.Kept(created.Type, new PbCall(new PbName(pool.Allocator), [new PbInteger(this._tags[created.Type.ClassType!].First)]));
-      this._out.Add(new PbCallStatement(this.FunctionName(created.Constructor.Function), [handle, .. this.Passed(created.Constructor.Function, arguments, 1)]));
+      this._out.Add(new PbCallStatement(this.FunctionName(created.Constructor.Function), [handle, .. this.Passing(created.Constructor.Function, created.Arguments, arguments, 1)]));
       return handle;
     }
 
@@ -220,7 +221,7 @@ public static partial class PowerBasicEmitter {
     /// </summary>
     private (string Procedure, List<PbExpression> Arguments)? MethodCall(IrMethodCall call) {
       if (call.Target is null)
-        return (this.FunctionName(call.Method.Function), this.Passed(call.Method.Function, this.Sequence(call.Arguments), 0));
+        return (this.FunctionName(call.Method.Function), this.Passing(call.Method.Function, call.Arguments, this.Sequence(call.Arguments), 0));
 
       if (this.PoolOf(call.Target.Type) is not { } pool) {
         this.Inexpressible($"a call of '{call.Method.Name}' on a {call.Target.Type}");
@@ -233,17 +234,11 @@ public static partial class PowerBasicEmitter {
         receiver = this.Kept(call.Target.Type, checkedReceiver);
       var arguments = this.Sequence(call.Arguments);
       if (call.Kind is IrMethodCallKind.Direct or IrMethodCallKind.Base || !call.Method.IsVirtual && call.Kind != IrMethodCallKind.Interface)
-        return (this.FunctionName(call.Method.Function), [receiver, .. this.Passed(call.Method.Function, arguments, 1)]);
+        return (this.FunctionName(call.Method.Function), [receiver, .. this.Passing(call.Method.Function, call.Arguments, arguments, 1)]);
 
       var through = call.Target.Type.Declaration!;
       var dispatcher = this.Dispatcher(call.Method, through, pool);
-      return (dispatcher.Name, [receiver, .. this.Passed(call.Method.Function, arguments, 1)]);
-    }
-
-    /// <summary>The arguments of a call of the function of a member, which a verified module holds, an array passed as the array.</summary>
-    private List<PbExpression> Passed(string function, List<PbExpression> arguments, int skip) {
-      var called = this._functionsByName[function];
-      return [.. arguments.Select((argument, index) => called.Parameters[index + skip].Type.IsArray && argument is PbName name ? new PbArrayArgument(name.Name) : argument)];
+      return (dispatcher.Name, [receiver, .. this.Passing(call.Method.Function, call.Arguments, arguments, 1)]);
     }
 
     /// <summary>
@@ -269,14 +264,14 @@ public static partial class PowerBasicEmitter {
       var signature = this._functionsByName[method.Function];
 
       var stem = PowerBasicNaming.Valid(method.Name, "Method");
-      var name = this.Take("PlyV" + stem) + this.Suffix(signature.ReturnType);
+      var name = this.Take("PlyV" + stem) + this.ResultSuffix(signature);
       var self = "self";
       var parameters = new List<PbParameter> { new(true, self, new("LONG")) };
       var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { self };
       foreach (var parameter in signature.Parameters.Skip(1)) {
         var parameterName = PowerBasicNaming.Free(PowerBasicNaming.Valid(parameter.Name, "value"), candidate => names.Contains(candidate) || this._moduleNames.Contains(candidate));
         names.Add(parameterName);
-        parameters.Add(parameter.Type.IsArray ? new(false, parameterName, this.TypeName(parameter.Type)) { IsArray = true } : new(true, parameterName, this.TypeName(parameter.Type)));
+        parameters.Add(this.IsPooled(parameter) ? new(true, parameterName, new("LONG")) : parameter.Type.IsArray ? new(false, parameterName, this.TypeName(parameter.Type)) { IsArray = true } : new(true, parameterName, this.TypeName(parameter.Type)));
       }
 
       var isFunction = signature.ReturnType.Representation != IrType.Void;
@@ -288,7 +283,7 @@ public static partial class PowerBasicEmitter {
       var select = new PbSelect(new PbCall(new PbName(pool.TagOf), [new PbName(self)]),
         [.. cases.GroupBy(entry => entry.Function).Select(group => new PbCase([.. group.Select(entry => new PbCaseClause(new PbInteger(entry.Tag)))], [Body(group.Key)]))],
         [new PbError(new PbInteger(NullReferenceError))]);
-      var procedure = new PbProcedure(name, parameters, isFunction ? this.TypeName(signature.ReturnType) : null, [select]);
+      var procedure = new PbProcedure(name, parameters, !isFunction ? null : this.ReturnsPooled(signature.Name) ? new("LONG") : this.TypeName(signature.ReturnType), [select]);
       return this._dispatchers[(method, through)] = procedure;
     }
 
@@ -322,8 +317,6 @@ public static partial class PowerBasicEmitter {
           return this.New(created, pool);
         case IrFieldLoad load when this.PoolOf(load.Target.Type) is { } pool:
           return this.FieldLoad(load, pool);
-        case IrMethodCall call when call.Type.IsArray:
-          return this.Inexpressible($"a method '{call.Method.Name}' that returns an array");
         case IrMethodCall call:
           if (this.MethodCall(call) is not var (procedure, arguments))
             return new PbInteger(0);
@@ -361,7 +354,7 @@ public static partial class PowerBasicEmitter {
         case IrFieldStore store when this.PoolOf(store.Target.Type) is { } pool:
           this.FieldStore(store, pool);
           return true;
-        case IrExprStmt { Expression: IrMethodCall call } when !call.Type.IsArray:
+        case IrExprStmt { Expression: IrMethodCall call }:
           if (this.MethodCall(call) is not var (procedure, arguments))
             return true;
           if (call.Type.Representation == IrType.Void)

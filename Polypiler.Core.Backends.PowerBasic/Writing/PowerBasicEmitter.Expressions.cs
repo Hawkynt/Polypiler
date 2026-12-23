@@ -89,14 +89,7 @@ public static partial class PowerBasicEmitter {
     /// holds it. Every array is a variable: the IR has no arrays of arrays, and the array a function
     /// returns is written into a temporary.
     /// </summary>
-    private List<PbExpression> Arguments(IrCall call) {
-      var written = this.Sequence(call.Arguments);
-      for (var index = 0; index < written.Count; ++index)
-        if (call.Arguments[index].Type.IsArray && written[index] is PbName name)
-          written[index] = new PbArrayArgument(name.Name);
-
-      return written;
-    }
+    private List<PbExpression> Arguments(IrCall call) => this.Passing(call.Function, call.Arguments, this.Sequence(call.Arguments), 0);
 
     /// <summary>
     /// A 64-bit value of one type where the other is wanted - a conversion between them, a <c>ulong</c>
@@ -113,6 +106,8 @@ public static partial class PowerBasicEmitter {
     }
 
     private PbExpression Expression(IrExpr expression) {
+      if (this.ArrayExpression(expression) is { } arrayValue)
+        return arrayValue;
       if (this.ObjectExpression(expression) is { } objectValue)
         return objectValue;
       if (this.ListExpression(expression) is { } listValue)
