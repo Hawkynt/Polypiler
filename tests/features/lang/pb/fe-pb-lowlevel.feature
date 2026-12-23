@@ -64,10 +64,15 @@ Feature: PowerBASIC low-level constructs
     When it is translated with --from powerbasic --to csharp and the C# program runs
     Then its standard output equals LINKDEMO.expected after removing trailing blanks
 
-  Scenario: COMMON declares its variables, and CHAIN is refused by name
-    Given the PowerBASIC line "COMMON a%, b$ : a% = 3 : b$ = \"x\" : CHAIN \"B.EXE\""
+  Scenario: CHAIN to another program is error 53
+    Given the PowerBASIC line "COMMON a% : ON ERROR RESUME NEXT : CHAIN \"B.EXE\" : PRINT ERR"
+    When it is imported and run
+    Then it prints " 53"
+
+  Scenario: CHAIN in a procedure is refused by name
+    Given the PowerBASIC line "SUB S : CHAIN \"B.EXE\" : END SUB"
     When it is imported
-    Then the import fails with PLY1201 naming "CHAIN"
+    Then the import fails with PLY1201 naming "CHAIN in a SUB or FUNCTION"
 
   Scenario: CALL INTERRUPT answers a DOS service in the registers REG reads
     Given the PowerBASIC line "REG 1, &H3000 : CALL INTERRUPT &H21 : PRINT REG(1) AND &HFF"

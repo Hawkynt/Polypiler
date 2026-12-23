@@ -96,6 +96,21 @@ public sealed class PowerBasicTranslateTests {
   public void SyntaxError_IsExitCode4()
     => Assert.That(this.Translate("PRINT 1 +\n").Status, Is.EqualTo(4));
 
+  /// <summary>The C# program chains to itself by the name it runs under, <c>files.dll</c>, and keeps its <c>COMMON</c> variables.</summary>
+  [Test, Category("EndToEnd")]
+  public void CSharp_ChainsToItself_ByItsOwnName() {
+    const string chain = "COMMON stage%, msg$\nIF stage% = 0 THEN\n  stage% = 1 : msg$ = \"hello chain\"\n  PRINT \"first pass\"\n  CHAIN \"FILES.EXE\"\nEND IF\nPRINT \"second pass\"; stage%\nPRINT msg$\n";
+    var source = LegalizedCSharp.Emit(PowerBasicRun.Module("T.BAS", chain)).Single().Content;
+    var program = HostFilesEndToEndTests.BuildProgram(source, this._workspace.FullName);
+    var start = new ProcessStartInfo("dotnet", [program]) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = this._workspace.FullName };
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
+    Assert.That(PowerBasicRun.Normalized(output), Is.EqualTo("first pass\nsecond pass 1\nhello chain"));
+  }
+
   private static IEnumerable<TestCaseData> Programs()
     => new[] { "programs", "frontend", "files", "errors", "arrays", "input", "runtime", "strings", "gaps", "lowlevel", "numeric" }.SelectMany(folder => Directory.GetFiles(Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", "powerbasic", folder), "*.BAS").Order(StringComparer.Ordinal)
       .Select(file => new TestCaseData(file).SetName($"CSharp_PrintsWhatPowerBasicPrints({folder}/{Path.GetFileName(file)})")));

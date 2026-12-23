@@ -72,7 +72,7 @@ internal sealed partial class PbParser {
     "OPEN", "CLOSE", "KILL", "INPUT", "LINE", "WRITE", "GET", "PUT", "GET$", "PUT$", "SEEK", "LOCK", "UNLOCK", "FIELD", "LSET", "RSET", "RESET",
     "NAME", "CHDIR", "MKDIR", "RMDIR", "CHDRIVE", "FILES", "LOCATE", "COLOR", "CLS", "BEEP", "SOUND", "PLAY", "SCREEN", "PSET",
     "PRESET", "CIRCLE", "PAINT", "DRAW", "VIEW", "WINDOW", "PALETTE", "PCOPY", "WIDTH", "KEY", "LPRINT", "POKEI", "POKEL",
-    "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "CHAIN", "RUN",
+    "OUT", "WAIT", "BLOAD", "BSAVE", "RANDOMIZE", "SLEEP", "DELAY", "SHELL", "RUN",
     "ENVIRON", "TIMER", "COM", "PEN", "STRIG", "MTIMER", "MEMSET", "ARRAY", "PUBLIC", "EXTERNAL",
     "CLEAR", "TRON", "TROFF", "MOUSE"
   };
@@ -234,7 +234,7 @@ internal sealed partial class PbParser {
 
   private static PbProgram Program(List<List<PbStatement>> lines) => new(Flatten(lines));
 
-  private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables, bool @virtual = false) => new(kind, shared, preserve, variables, At(keyword)) { Virtual = @virtual };
+  private static PbDim Dim(PbToken keyword, PbDeclareKind kind, bool shared, bool preserve, List<PbVariable> variables, bool @virtual = false, bool common = false) => new(kind, shared, preserve, variables, At(keyword)) { Virtual = @virtual, Common = common };
 
   private static PbDim DimAt(PbToken keyword, bool shared, PbVariable variable, PbExpr segment) => new(PbDeclareKind.Dim, shared, false, [variable], At(keyword)) { Segment = segment };
 
