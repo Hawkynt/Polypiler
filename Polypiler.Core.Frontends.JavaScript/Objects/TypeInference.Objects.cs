@@ -209,6 +209,23 @@ internal sealed partial class TypeInference {
     return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
   }
 
+  /// <summary>
+  /// Whether an object of a class has a method of a key, as <c>if (cipherInstance.Dispose)</c> asks (#2823): true where the class
+  /// has the method, own or inherited, and neither it nor a class below has a field or an accessor of the key, which could make
+  /// the property something else; false where no class from it down has anything of the key; <see langword="null"/> where only
+  /// the class of the object could tell.
+  /// </summary>
+  public bool? HasMethod(ClassModel owner, string key) {
+    bool Other(ClassModel type) => type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null || type.Member(MemberKind.Setter, key) is not null;
+    var below = this.Classes.Values.Where(type => type.Lineage.Contains(owner)).Append(owner).ToList();
+    if (below.Exists(Other))
+      return null;
+    if (owner.Member(MemberKind.Method, key) is not null)
+      return true;
+
+    return below.Exists(type => type.Member(MemberKind.Method, key) is not null) ? null : false;
+  }
+
   /// <summary>The type of a property read of an object: a field, or the result of a getter; nothing for anything else.</summary>
   private JsType MemberType(ClassModel owner, MemberExpression member) {
     if (Binder.KeyOf(member) is not { } key)
