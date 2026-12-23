@@ -70789,7 +70789,7 @@ public static class GenericsShowcase {
     }
   }
 
-  internal static T Clamp<T>(T value, T min, T max) where T : global::System.IComparable<T> {
+  private static T Clamp<T>(T value, T min, T max) where T : global::System.IComparable<T> {
     if (value.CompareTo(min) < 0) {
       return min;
     }
@@ -70841,7 +70841,7 @@ public static class GenericsShowcase {
     }
   }
 
-  internal static T Clamp<T>(T value, T min, T max) where T : global::System.IComparable<T> {
+  private static T Clamp<T>(T value, T min, T max) where T : global::System.IComparable<T> {
     if (value.CompareTo(min) < 0) {
       return min;
     }
