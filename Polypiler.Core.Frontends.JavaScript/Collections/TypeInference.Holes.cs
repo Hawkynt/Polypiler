@@ -86,7 +86,13 @@ internal sealed partial class TypeInference {
     // the positions of a literal of four elements. An index no value has reached yet decides nothing until one does.
     var shortest = made.Min(node => node is ArrayExpression { Elements.Count: var count } ? count : 0);
     var range = of(index);
-    if (range.Kind == JsKind.Unknown || (range is { IsInteger: true, IsUnbounded: false } && range.Low >= 0 && range.High < shortest))
+    if (range.Kind == JsKind.Unknown || (range is { Kind: JsKind.Number, IsAbsent: false, IsUnbounded: false } && (range.IsInteger || range.IsWhole) && range.Low >= 0 && range.High < shortest))
+      return false;
+
+    // The remainder of an integer never negative by a number is below the number: (a + 1) % 4 into a literal of four.
+    if (index is BinaryExpression { Operator: Operator.Remainder, Left: var dividend, Right: NumericLiteral { Value: var divisor } }
+        && of(dividend) is { Kind: JsKind.Number, IsAbsent: false, IsUnbounded: false } part && (part.IsInteger || part.IsWhole) && part.Low >= 0
+        && divisor >= 1 && divisor == Math.Floor(divisor) && Int128.Min(part.High, (Int128)divisor - 1) < shortest)
       return false;
 
     // A counter from 0 that steps by one past every store never runs ahead of the length, whatever the literal starts it at; nor
@@ -104,12 +110,12 @@ internal sealed partial class TypeInference {
         return true;
 
     return Nodes(model.Candidate.Function.Body).OfType<ExpressionStatement>().FirstOrDefault(statement => statement.Expression == store) is { } stored
-      && Previous(model, stored) is { } before && this.Reaches(model, before, isArray) == this.Compact(index);
+      && Previous(model, stored) is { } before && this.Reaches(model, before, isArray) == this.Position(index);
   }
 
   /// <summary>Whether the length of the Array has reached the first position a loop fills when the loop starts.</summary>
   private bool Started(FunctionModel model, ForStatement loop, string start, Func<Expression, bool> isArray)
-    => start == "0" || (Previous(model, loop) is { } before && this.Reaches(model, before, isArray) == start);
+    => start is "0" or "-0" || (Previous(model, loop) is { } before && this.Reaches(model, before, isArray) == start);
 
   /// <summary>
   /// The length the Array has at least once a statement has run, as the text of an expression without spaces: <c>y+1</c> after a
@@ -119,7 +125,7 @@ internal sealed partial class TypeInference {
   private string? Reaches(FunctionModel model, Statement statement, Func<Expression, bool> isArray) {
     if (statement is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: true, Object: var target, Property: var at } } assignment }
         && isArray(target) && this.Steady(model, assignment.Right, at))
-      return $"{this.Compact(at)}+1";
+      return Number(at) is { } fixedAt ? Format(fixedAt + 1) : $"{this.Position(at)}+1";
 
     return statement is ForStatement loop && this.Fill(model, loop, isArray) is { End: { } end } fill
       && !Nodes(loop.Body).Any(node => node is BreakStatement) && this.Started(model, loop, fill.Start, isArray) ? end : null;
@@ -149,11 +155,9 @@ internal sealed partial class TypeInference {
     IEnumerable<Statement> body = loop.Body is BlockStatement block ? block.Body : [loop.Body];
     foreach (var part in body) {
       if (part is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: true, Object: var target, Property: var at } } store }
-          && isArray(target) && Offset(model, at, variable) is var (indexed, offset) && indexed && (offset is null || this.Steady(model, loop.Body, offset))) {
-        var shift = offset is null ? null : this.Compact(offset);
-        var start = first is NumericLiteral { Value: 0 } ? shift ?? "0" : shift is null ? this.Compact(first) : $"{shift}+{this.Compact(first)}";
-        var end = test.Operator == Operator.LessThanOrEqual || !this.Steady(model, loop.Body, bound) ? null
-          : shift is null ? this.Compact(bound) : $"{shift}+{this.Compact(bound)}";
+          && isArray(target) && Offset(model, at, variable) is var (indexed, offset, minus) && indexed && (offset is null || this.Steady(model, loop.Body, offset))) {
+        var start = this.Combine(offset, minus, first);
+        var end = test.Operator == Operator.LessThanOrEqual || !this.Steady(model, loop.Body, bound) ? null : this.Combine(offset, minus, bound);
         return (start, end, store);
       }
 
@@ -164,16 +168,41 @@ internal sealed partial class TypeInference {
     return null;
   }
 
-  /// <summary>Whether an index is the counter, or the counter plus another expression, which it gives.</summary>
-  private static (bool Indexed, Expression? Offset) Offset(FunctionModel model, Expression index, Variable counter) {
+  /// <summary>Whether an index is the counter, or the counter plus or minus a number or a variable, which it gives.</summary>
+  private static (bool Indexed, Expression? Offset, bool Minus) Offset(FunctionModel model, Expression index, Variable counter) {
     bool Counter(Expression expression) => expression is Identifier name && model.Bindings.GetValueOrDefault(name) == counter;
     return index switch {
-      _ when Counter(index) => (true, null),
-      BinaryExpression { Operator: Operator.Addition, Left: var left, Right: var right } when Counter(right) && left is NumericLiteral or Identifier => (true, left),
-      BinaryExpression { Operator: Operator.Addition, Left: var left, Right: var right } when Counter(left) && right is NumericLiteral or Identifier => (true, right),
-      _ => (false, null)
+      _ when Counter(index) => (true, null, false),
+      BinaryExpression { Operator: Operator.Addition, Left: var left, Right: var right } when Counter(right) && left is NumericLiteral or Identifier => (true, left, false),
+      BinaryExpression { Operator: Operator.Addition, Left: var left, Right: var right } when Counter(left) && right is NumericLiteral or Identifier => (true, right, false),
+      BinaryExpression { Operator: Operator.Subtraction, Left: var left, Right: var right } when Counter(left) && right is NumericLiteral or Identifier => (true, right, true),
+      _ => (false, null, false)
     };
   }
+
+  /// <summary>The position a counter at a value gives with an offset: a number where both are numbers, else the texts joined.</summary>
+  private string Combine(Expression? offset, bool minus, Expression value) {
+    if (offset is null)
+      return this.Position(value);
+
+    if (Number(offset) is { } shift && Number(value) is { } at)
+      return Format(minus ? at - shift : at + shift);
+
+    return minus ? $"{this.Position(value)}-{this.Position(offset)}" : Number(value) == 0 ? this.Position(offset) : $"{this.Position(offset)}+{this.Position(value)}";
+  }
+
+  /// <summary>A position as it compares: the number a sum or difference of numbers is, or the text of the expression without spaces.</summary>
+  private string Position(Expression expression) => Number(expression) is { } value ? Format(value) : this.Compact(expression);
+
+  /// <summary>The value of a number, or of a sum or difference of numbers; <see langword="null"/> for anything else.</summary>
+  private static double? Number(Expression expression) => expression switch {
+    NumericLiteral literal => literal.Value,
+    BinaryExpression { Operator: Operator.Addition, Left: var left, Right: var right } => Number(left) + Number(right),
+    BinaryExpression { Operator: Operator.Subtraction, Left: var left, Right: var right } => Number(left) - Number(right),
+    _ => null
+  };
+
+  private static string Format(double value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
   /// <summary>Whether a statement writes none of the variables an expression reads.</summary>
   private bool Steady(FunctionModel model, Node statement, Expression expression)
