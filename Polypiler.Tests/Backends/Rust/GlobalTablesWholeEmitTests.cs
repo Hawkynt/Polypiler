@@ -144,18 +144,59 @@ public sealed class GlobalTablesWholeEmitTests {
   }
 
   /// <summary>
-  /// A table the module's start fills, <c>KD = [E[64], E[65]]</c> of block/darkcrypt-dfc.js (#2668), handed to a function that reads it:
-  /// a table nobody writes after. A start that calls a function before the fill, or names the table otherwise, may hold it half made.
+  /// A table the module's start fills, <c>KD[0] = E[64]</c> of block/darkcrypt-dfc.js (#2668), handed to a function that reads it:
+  /// a table nobody writes after. A start that calls a function that may reach the table before the fill - one that names it, or
+  /// calls one that does - or names the table otherwise, may hold it half made; a call that reaches no table, the values of
+  /// hash/echo.js's tables, may run before the fill.
   /// </summary>
   [TestCase("", "", false, TestName = "ATableTheStartFills_IsATableNobodyWrites")]
-  [TestCase("const N = twice(3);\n", "", true, TestName = "ATableAStartFillsAfterACall_IsRefused")]
+  [TestCase("const N = twice(3);\n", "", false, TestName = "ATableAStartFillsAfterACallThatReachesNoTable_IsATableNobodyWrites")]
+  [TestCase("const N = probe(0);\n", "", true, TestName = "ATableAStartFillsAfterACallThatNamesIt_IsRefused")]
+  [TestCase("const N = relay(0);\n", "", true, TestName = "ATableAStartFillsAfterACallThatReachesIt_IsRefused")]
   [TestCase("", "const H = KD[0] + 1;\n", true, TestName = "ATableAStartNamesOtherwise_IsRefused")]
   public void ATableTheModulesStartFills(string before, string after, bool refused) {
-    var source = "const E = [5, 6, 7, 8];\n/** @param {int32} v @returns {int32} */\nfunction twice(v) { return v * 2; }\n" + before
-      + "/** @type {uint32[]} */\nconst KD = [E[2], E[3]];\n" + after
+    var source = "const E = [5, 6, 7, 8];\n/** @param {int32} v @returns {int32} */\nfunction twice(v) { return v * 2; }\n"
+      + "/** @param {int32} i @returns {number} */\nfunction probe(i) { return i > 0 ? KD[0] : i; }\n"
+      + "/** @param {int32} i @returns {number} */\nfunction relay(i) { return probe(i); }\n"
+      + "/** @type {uint32[]} */\nconst KD = [0, 0];\n" + before + "KD[0] = E[2];\nKD[1] = E[3];\n" + after
       + "/** @param {uint32[]} x @param {uint32[]} y @returns {number} */\nfunction add(x, y) { return x[0] + y[1]; }\n"
       + "/** @param {int32} k @returns {number} */\nexport function run(k) { /** @type {uint32[]} */ const x = [k, 1]; return add(x, KD); }";
     Assert.That(Problems(source), refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
+  /// <summary>
+  /// A table the module's start fills in a loop, <c>AES_T0[i] = swapped</c> of hash/echo.js (#2811), whose stores the frontend guards
+  /// by the table's length: the length is the one it is made with. A loop that reads an element of the table it fills is refused.
+  /// </summary>
+  [TestCase("rot(BASE[i])", false, TestName = "ATableTheStartFillsInALoop_IsATableNobodyWrites")]
+  [TestCase("i > 0 ? ROT[i - 1] : 1", true, TestName = "ATableTheStartFillsFromItself_IsRefused")]
+  public void ATableTheStartFillsInALoop(string value, bool refused) {
+    var source = "const BASE = [3, 5, 7, 9];\n/** @type {uint32[]} */\nconst ROT = new Uint32Array(4);\n"
+      + $"for (let i = 0; i < 4; ++i) ROT[i] = {value};\n"
+      + "/** @param {number} v @returns {number} */\nfunction rot(v) { return ((v << 1) | (v >>> 31)) >>> 0; }\n"
+      + "/** @param {uint32[]} t @returns {number} */\nfunction mix(t) { return t[1] + t[3]; }\n"
+      + "/** @param {int32} k @returns {number} */\nexport function tables(k) { return mix(ROT) + k; }";
+    Assert.That(Problems(source), refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
+  /// <summary>
+  /// A table the module's start fills whole, <c>PAD.fill(0)</c> of block/darkcrypt-ideanxt.js (#2668): a table nobody writes; and a
+  /// global array a function fills whole, the scratch buffer kdf/argon2.js clears, filled under its lock, a value that reads it
+  /// evaluated first.
+  /// </summary>
+  [Test]
+  public void AGlobalFilledWhole() {
+    const string table = "/** @type {uint8[]} */\nconst PAD = new Array(4);\nPAD.fill(0);\n"
+      + "/** @param {uint8[]} x @returns {number} */\nfunction first(x) { return x[0] + x.length; }\n"
+      + "/** @param {int32} k @returns {number} */\nexport function run(k) { return first(PAD) + k; }";
+    Assert.That(Problems(table), Has.None.Contain(Refusal), "the start's fill is a fill");
+    const string buffer = "/** @type {uint32[]} */\nconst BUF = new Uint32Array(4);\n"
+      + "/** @param {int32} k @returns {number} */\nexport function run(k) { BUF[1] = k; const s = BUF[1]; BUF.fill(0); return s + BUF[1]; }\n"
+      + "/** @param {int32} k @returns {number} */\nexport function put(k) { BUF.fill(BUF[0] + (k >>> 0)); return BUF[3]; }";
+    var text = Emitted(buffer);
+    Assert.That(text, Does.Contain("buf.fill(0)"));
+    Assert.That(text, Does.Contain("let value = "));
+    Assert.That(text, Does.Contain("buf.fill(value)"));
   }
 
 }
