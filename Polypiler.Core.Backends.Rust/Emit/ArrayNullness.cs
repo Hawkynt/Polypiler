@@ -64,7 +64,7 @@ internal sealed class ArrayNullness {
       changed = false;
       foreach (var function in module.Functions) {
         bool Add(IrLocal local) => facts._variables.Add((function.Name, local));
-        foreach (var statement in ArrayOwnership.Statements(function.Body)) {
+        foreach (var statement in Statements(function.Body)) {
           switch (statement) {
             case IrDeclare { Local.Type.IsArray: true, Initializer: { } value } declare when facts.MayBeNull(function.Name, value):
               changed |= Add(declare.Local);
@@ -77,6 +77,10 @@ internal sealed class ArrayNullness {
               break;
             case IrFieldStore { Field.Type.IsArray: true, Target.Type.IsObject: true } store when facts.MayBeNull(function.Name, store.Value):
               changed |= facts._fields.Add(store.Field);
+              break;
+            case IrForEachCollection { Element: { Type.IsArray: true } element, Collection.Type: var iterated } when facts.ElementsMayBeNull(iterated):
+              // Each element of a list that may hold null is what the loop's variable holds (#2779).
+              changed |= Add(element);
               break;
           }
 
@@ -124,6 +128,16 @@ internal sealed class ArrayNullness {
     }
 
     return facts;
+  }
+
+  /// <summary>Every statement of a block, those of its blocks and of the bodies of its lambdas among them (#2779).</summary>
+  private static IEnumerable<IrStmt> Statements(IrBlock body) {
+    foreach (var statement in ArrayOwnership.Statements(body)) {
+      yield return statement;
+      foreach (var lambda in IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrLambda>())
+        foreach (var inner in Statements(lambda.Body))
+          yield return inner;
+    }
   }
 
   /// <summary>The values an operation on a list puts into it.</summary>
