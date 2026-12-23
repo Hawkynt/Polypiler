@@ -503,6 +503,9 @@ internal sealed partial class KotlinLowerer {
     if (left.Type.Kind == IrTypeKind.Map && op == "+" && this.ContainerOf(right.Type) is { } pair && this.IsTuple(pair) && !this._entries.Contains(pair) && pair.Fields.Count == 2)
       return this.MapPlus(left, right, pair, at);
 
+    if (op == "+" && (left.Type.IsList || left.Type.Kind == IrTypeKind.Set))
+      return this.CollectionPlus(left, right, at);
+
     if (left.Type.IsCollection && op is "==" or "!=" or "===" or "!==") {
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {Spelled(left.Type)} and a {Spelled(right.Type)}, which are never equal");

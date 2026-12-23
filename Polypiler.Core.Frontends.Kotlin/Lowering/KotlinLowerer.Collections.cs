@@ -776,6 +776,35 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, result, [map, pair]);
   }
 
+  /// <summary>
+  /// <c>xs + x</c> and <c>xs + ys</c> of a list or a set (#2841): a new list, or a new set in the order of
+  /// insertion as the library's <c>LinkedHashSet</c> keeps it, of the receiver's elements in its order and
+  /// then the element or the elements of the collection on the right. A list or a set on the right is
+  /// its elements, as Kotlin's overloads choose, so one of another element type is refused.
+  /// </summary>
+  private IrExpr CollectionPlus(IrExpr left, IrExpr right, KNode at) {
+    var (type, element) = (left.Type, left.Type.Element!);
+    var result = type.IsList ? IrType.List(element) : IrType.Set(element, MapOrder.Insertion);
+    var many = right.Type.IsList || right.Type.Kind == IrTypeKind.Set;
+    // Kotlin takes the elements of any list or set on the right, of the element type or not; those of another type would make a List<Any>.
+    if (many && right.Type.Element != element)
+      throw Refuse(KotlinFrontend.Type, at, $"the operator '+' of a {Spelled(type)} and a {Spelled(right.Type)}, which Kotlin makes a collection of their common supertype, is outside the imported subset");
+
+    var operand = many ? right : this.Coerce(right, element, at);
+    var add = type.IsList ? IrCollectionOp.ListAdd : IrCollectionOp.SetAdd;
+    var name = this.Helper($"plus {type} {operand.Type}", result, [new IrLocal("left", type), new IrLocal("right", operand.Type)], parameters => {
+      var copy = new IrLocal("copy", result);
+      var item = new IrLocal("item", element);
+      IrStmt Add(IrExpr value) => new IrExprStmt(new IrCollection(add, type.IsList ? IrType.Void : IrType.Bool, [Local(copy), value]));
+      return [
+        new IrDeclare(copy, this.Copy(Local(parameters[0]), result)),
+        many ? new IrForEachCollection(Local(parameters[1]), EnumerationMode.Checked, item, null, new IrBlock([Add(Local(item))])) : Add(Local(parameters[1])),
+        new IrReturn(Local(copy))
+      ];
+    });
+    return new IrCall(name, result, [left, operand]);
+  }
+
   /// <summary>The keys or the values of a map as a new list, in the map's order.</summary>
   private IrExpr MapPart(string part, IrExpr map) {
     var type = map.Type;
