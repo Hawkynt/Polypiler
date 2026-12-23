@@ -60,11 +60,10 @@ public sealed class JavaScriptListSwapTests {
     Assert.That(RustEmitter.Check(Imported(string.Join("\n", Source.Split('\n').Where(line => line.Contains("arrays()") || line.Contains("declared()")))), RustProfile.Default), Is.Empty);
   }
 
-  /// <summary>Error path: Rust, whose moves keep one owner per list, refuses the swap of two lists by name, never by an ill-typed module.</summary>
+  /// <summary>Rust writes the swap of two lists as well: main now holds lists that two variables share as shared cells.</summary>
   [Test]
-  public void Rust_RefusesTheSwapOfListsByName()
-    => Assert.That(RustEmitter.Check(Imported(Source.Split('\n')[0]), RustProfile.Default).Select(problem => problem.Message),
-      Has.Some.Contains("a collection held by two variables"));
+  public void Rust_WritesTheSwapOfLists()
+    => Assert.That(RustEmitter.Check(Imported(Source.Split('\n')[0]), RustProfile.Default), Is.Empty);
 
   /// <summary>Error path: a literal of lists of two kinds has no type of the IR and stays refused by name.</summary>
   [Test]
