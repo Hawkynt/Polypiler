@@ -3,6 +3,7 @@ using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Rust;
 
@@ -119,6 +120,27 @@ public sealed class GlobalTablesWholeEmitTests {
       """);
     Assert.That(text, Does.Contain("Some(ply_with(&T, |t| t.to_vec()))"), text);
     Assert.That(text, Does.Contain("pub fn new(s: &[u8]) -> Rc<Self> {").And.Contain("this.init(Some(s));"), text);
+  }
+
+  /// <summary>Slices of a table nobody writes and a variable given one table or another (#2668, block/darkcrypt-dfc.js, block/darkcrypt-cobra128576.js, hash/fugue.js).</summary>
+  [TestCase("const S = [1, 2, 3, 4];\n/** @param {int32} k @returns {number} */\nexport function run(k) { const a = S.slice(0, 3); return a[1] + k; }", TestName = "ASliceAFunctionTakesOfATableNobodyWrites_IsACopy")]
+  [TestCase("const S = [1, 2, 3, 4];\nconst H = S.slice(0, 2);\n/** @param {int32} k @returns {number} */\nexport function run(k) { const a = [...H]; a[0] = k; return a[0] + a[1]; }", TestName = "ASliceTheModulesStartTakes_IsACopy")]
+  [TestCase("const A = new Uint32Array([1, 2]);\nconst B = new Uint32Array([3, 4]);\n/** @param {int32} k @returns {number} */\nexport function run(k) { /** @type {uint32[]} */ let iv = B; if (k === 1) iv = A; return iv[1]; }", TestName = "AVariableGivenOneTableOrAnother_ReadsACopy")]
+  public void ATableNobodyWrites_UsedAsAWhole_IsNotRefused(string source)
+    => Assert.That(Problems(source), Has.None.Contain(Refusal));
+
+  /// <summary>A slice of a table the function writes through a view of it, filled or stored into, stays refused.</summary>
+  [TestCase("S.subarray(1, 3).fill(9);", TestName = "ASliceOfATableAViewOfWhichIsFilled_IsRefused")]
+  [TestCase("const v = S.subarray(1, 3); v[0] = 9;", TestName = "ASliceOfATableAViewOfWhichIsStoredInto_IsRefused")]
+  public void ASliceOfATableWrittenThroughAView_IsRefused(string write)
+    => Assert.That(Problems("const S = new Uint32Array([1, 2, 3, 4]);\n/** @param {int32} k @returns {number} */\nexport function run(k) { " + write + " const a = S.slice(0, 3); return a[1] + k; }"), Has.Some.Contain(Refusal));
+
+  /// <summary>A copy of a global array into itself runs under its one lock (#2668).</summary>
+  [Test]
+  public void ACopyOfAGlobalIntoItself_RunsUnderItsLock() {
+    var module = PrototypeFixture.Import("Within.cs", PrototypeFixture.Wrap("private static int[] t = { 1, 2, 3, 4 }; public static int F(int k) { System.Array.Copy(t, 2, t, 0, 2); return t[0] + t[1] + k; }"));
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"ply_with\(&\w+, \|\w+\| ply_copy_within\("));
   }
 
 }

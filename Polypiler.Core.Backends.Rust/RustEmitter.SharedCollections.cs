@@ -204,29 +204,37 @@ public static partial class RustEmitter {
       // not made where it is written: a variable, a field, a row of a list, an element of an array of arrays (#2609).
       var read = this.OnlyRead(Itself, this._module.Functions, []);
       bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is not (IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf });
+      // A writable view only copied into a new array, the slice of the table a function takes, writes nothing.
+      var copied = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray)
+        .Select(node => node.Arguments[0]).ToHashSet(ReferenceEqualityComparer.Instance);
       return !this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).Any(statement => statement is IrStore store && Shares(store.Array))
         && !this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => Shares(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => Shares(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => Shares(fill.Arguments[0]),
           // A writable view of it, which a fill, a copy or a store may write through.
-          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => Shares(view.Arguments[0]),
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => !copied.Contains(view) && Shares(view.Arguments[0]),
           _ => false
         });
     }
 
     /// <summary>
-    /// Whether every use of an array the functions name is a read: an element, its length, a test for null, the source of a copy,
+    /// Whether every use of an array the functions name is a read: an element, its length, a test for null, the source of a copy, a view that cannot write,
     /// the argument of a function of the module that neither writes the parameter nor gives it back and reads it
     /// the same way, the value of a field or of a variable only ever read so - a parameter or a field already being asked about
     /// counts as read.
     /// </summary>
     private bool OnlyRead(Func<IrExpr, bool> names, IEnumerable<IrFunction> functions, HashSet<(string Function, int Index)> asked, HashSet<IrField>? fields = null) {
       fields ??= new HashSet<IrField>(ReferenceEqualityComparer.Instance);
+      var copied = functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray)
+        .Select(node => node.Arguments[0]).ToHashSet(ReferenceEqualityComparer.Instance);
       bool Reads(IrExpr parent, IrExpr operand) => parent switch {
         IrArrayLoad load => ReferenceEquals(load.Array, operand),
         IrArrayLength or IrIsNull => true,
         IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => ReferenceEquals(copy.Arguments[0], operand),
+        // A view that cannot write, or one only copied into a new array, the slice of a table a module's start copies,
+        // STREAM.slice(0, 36) of block/darkcrypt-cobra128576.js (#2668).
+        IrIntrinsic { Op: IrIntrinsicOp.ViewOf } view => ReferenceEquals(view.Arguments[0], operand) && (!view.Type.IsWritableSequence || copied.Contains(view)),
         IrCall call when this._arrays.TryGetValue(call.Function, out var facts) && this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is { } callee
           => call.Arguments.ToList().FindIndex(argument => ReferenceEquals(argument, operand)) is var index && index >= 0 && index < callee.Parameters.Count
             && !facts.MutableParameters.Contains(index) && !facts.ResultParameters.Contains(index)
@@ -245,6 +253,8 @@ public static partial class RustEmitter {
           when rows.Any(names) => rows.All(row => names(row) || !IrTree.Nodes(row).Any(names))
           && this.RowsOnlyRead(declare.Local, functions, asked, fields),
         IrDeclare { Initializer: { } value } declare => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == declare.Local, functions, asked, fields),
+        // A variable given it on one path, iv = IV224 of hash/fugue.js (#2668), every value of which is only read.
+        IrAssign { Value: var value } assign => Gives(value) && this.OnlyRead(other => other is IrLocalRef reference && reference.Local == assign.Local, functions, asked, fields),
         _ => false
       };
       // An element stepped is written, though it is the element of an array load (#2609).
