@@ -125,6 +125,12 @@ public sealed class JavaScriptListHoleTests {
   [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; n--; } a[n] = 1; return a; }", true)]
   [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", false)]
   [TestCase("const T = [4, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0]; for (let i = 4; i < s.length; ++i) { a[i - 4] = s[i]; } return a; }", false)]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = []; for (let i = 4; i < s.length; ++i) { a[i - 3] = s[i]; } return a; }", true)]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[(T[i] + 1) % 4] = i; return a; }", false)]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[(T[i] + 1) % 5] = i; return a; }", true)]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i] % 9] = i; return a; }", false)]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) { const b = (T[i] + 1) % 4; a[b] = i; } return a; }", false)]
   public void TheProof_DecidesWhetherTheElementsAreOptional(string source, bool optional)
     => Assert.That(ElementOf(source)?.IsOptional, Is.EqualTo(optional));
 
