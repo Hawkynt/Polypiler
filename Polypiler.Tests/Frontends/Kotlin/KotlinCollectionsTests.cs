@@ -112,10 +112,16 @@ public sealed class KotlinCollectionsTests {
   public void Pairs_AreDataClasses(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
+  /// <summary>A list of optional numbers is one of the IR (#2676): a null element falls back, a number is read as it is.</summary>
+  [TestCase("fun f(a: Int): Int { val l: List<Int?> = listOf(null, a); return (l[0] ?: 5) + (l[1] ?: 0) + l.size }", 3, "10")]
+  [TestCase("fun f(a: Int): Boolean { val l: List<Int?> = listOf(a, null); return l[1] == null }", 3, "true")]
+  public void ListsOfOptionalNumbers_AreLists(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
   [TestCase("fun f(): Int { val l = listOf<Char>(); return 0 }", "PLY1640")]
   [TestCase("fun f(a: List<Char>): Int = 0", "PLY1640")]
   [TestCase("fun f(): Int = listOf('a').size", "PLY1640")]
-  [TestCase("fun f(a: List<Int?>): Int = 0", "PLY1640")]
+  [TestCase("fun f(a: List<Boolean?>): Int = 0", "PLY1640")]
   [TestCase("fun f(a: Set<Double>): Int = 0", "PLY1640")]
   [TestCase("data class P(val x: Int)\nfun f(a: Set<P>): Int = 0", "PLY1640")]
   [TestCase("fun f(a: HashMap<Int, Int>): Int = 0", "PLY1640")]
