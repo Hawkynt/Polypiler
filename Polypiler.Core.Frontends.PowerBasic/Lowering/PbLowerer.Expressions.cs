@@ -222,12 +222,6 @@ internal sealed partial class PbLowerer {
 
   private static PbType WideOf(PbValue left, PbValue right) => IsNarrow(left.Type) && IsNarrow(right.Type) ? PbType.Long : PbType.Quad;
 
-  /// <summary>The precision of a real computed from two numbers: <c>DOUBLE</c> when either is a <c>DOUBLE</c>, an <c>EXT</c> or a wide integer.</summary>
-  private static PbType RealOf(PbValue left, PbValue right)
-    => IsDoubleLike(left.Type) || IsDoubleLike(right.Type) ? PbType.Double : PbType.WideSingle;
-
-  private static bool IsDoubleLike(PbType type) => type.Kind is PbKind.Double or PbKind.Ext or PbKind.Bcd || (type.IsInteger && !IsNarrow(type));
-
   private PbValue Unary(PbUnary unary) {
     var operand = this.Expression(unary.Operand);
     if (!operand.Type.IsNumeric)
@@ -333,7 +327,7 @@ internal sealed partial class PbLowerer {
       case "/":
         return new(new IrBinary(IrBinaryOp.Divide, AsFloat(left).Expr, AsFloat(right).Expr), QuotientOf(left.Type, right.Type));
       case "^":
-        return new(Intrinsic(IrIntrinsicOp.Pow, IrType.F64, AsFloat(left).Expr, AsFloat(right).Expr), RealOf(left, right));
+        return new(Intrinsic(IrIntrinsicOp.Pow, IrType.F64, AsFloat(left).Expr, AsFloat(right).Expr), PbType.Ext);
       case "\\" or "MOD": {
         var (a, b) = (AsInteger(left), AsInteger(right));
         var wide = WideOf(a, b);
