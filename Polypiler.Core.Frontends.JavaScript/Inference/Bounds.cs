@@ -29,6 +29,8 @@ internal static class Bounds {
     if (store.Left is not MemberExpression { Computed: true, Property: var index })
       return true;
 
+    // null or undefined makes no Array: a store into one throws, and only the Arrays the place holds bound the write (#2634).
+    made = [.. made.Where(node => !Absent(model, node))];
     if (made.Count == 0 || !made.TrueForAll(node => node is ArrayExpression or NewExpression { Callee: Identifier { Name: "Array" } } || Copied(node) is not null))
       return true;
 
@@ -68,6 +70,14 @@ internal static class Bounds {
 
     return false;
   }
+
+  /// <summary>Whether a value is <c>null</c>, <c>void</c> of a literal or the global <c>undefined</c>.</summary>
+  private static bool Absent(FunctionModel model, Node node) => node switch {
+    NullLiteral => true,
+    UnaryExpression { Operator: Operator.Void, Argument: Literal } => true,
+    Identifier { Name: "undefined" } name => !model.Bindings.ContainsKey(name),
+    _ => false
+  };
 
   /// <summary>What a copy copies - <c>a.slice()</c>, <c>a.slice(0)</c>, <c>Array.from(a)</c> - or <see langword="null"/> for anything else.</summary>
   private static Expression? Copied(Node node) => node switch {
