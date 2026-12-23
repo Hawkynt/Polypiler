@@ -291,6 +291,10 @@ public static partial class PowerBasicEmitter {
         case IrExprStmt { Expression: IrIntrinsic { Type.Kind: IrTypeKind.Void } intrinsic }:
           this.VoidIntrinsic(intrinsic);
           break;
+        case IrExprStmt { Expression: IrHost { Op: IrHostOp.WriteOutput, Arguments: [var written] } }:
+          // Standard output without the line's end: the text carries its own.
+          this._out.Add(new PbPrint(this.Expression(written)) { Continues = true });
+          break;
         case IrExprStmt { Expression: var expression }:
           var value = this.Expression(expression);
           if (!Pure(expression))
