@@ -91,6 +91,32 @@ public sealed class KeptArrayEmitTests {
       }
       """), Has.None.Contain(Refusal));
 
+  /// <summary>A table of the module handed to a constructor (hash/cubehash.js, ecc/bacon-shor-code.js): kept where nobody writes the table or the field.</summary>
+  [TestCase("", "", false, TestName = "ATableNobodyWrites_IsCopied")]
+  [TestCase("", "TABLE[0] = k;", true, TestName = "ATableTheModuleWrites_IsRefused")]
+  [TestCase("/** @param {int32} v */ poke(v) { this.data[0] = v; }", "h.poke(k);", true, TestName = "ATableTheFieldWrites_IsRefused")]
+  public void ATableOfTheModuleKeptInAField(string poke, string write, bool refused) {
+    var problems = Problems($$"""
+
+      /** @type {int32[]} */
+      const TABLE = [1, 2, 3, 4];
+      class Keeper {
+        /** @param {int32[]} data */
+        constructor(data) { /** @type {int32[]} */ this.data = data; }
+        /** @param {int32} i @returns {int32} */
+        at(i) { return this.data[i & 3]; }
+        {{poke}}
+      }
+      /** @param {int32} k @returns {int32} */
+      export function run(k) {
+        const h = new Keeper(TABLE);
+        {{write}}
+        return h.at(1) + TABLE[0];
+      }
+      """);
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
   /// <summary>A step, a fill or a copy into the array after the call writes it as a store does (the C# forms of them).</summary>
   [TestCase("data[1]++;", TestName = "TheCallerStepsAnElementAfter_IsRefused")]
   [TestCase("System.Array.Fill(data, k);", TestName = "TheCallerFillsTheArrayWithArrayFillAfter_IsRefused")]

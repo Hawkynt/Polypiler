@@ -61,6 +61,9 @@ public static partial class RustEmitter {
           return this.WrittenAfter(caller, call, Names) || this.FieldWritten(field);
         case IrFieldLoad load:
           return this.FieldWritten(load.Field) || this.FieldWritten(field);
+        case IrGlobalRef { Global: var global }:
+          // A table of the module nobody writes, kept by objects that never write it either (ecc/bacon-shor-code.js, hash/cubehash.js).
+          return !this.IsUnwrittenTable(global) || this.FieldWritten(field);
         default:
           return true;
       }
