@@ -1,0 +1,1 @@
+class LexIllegalEscape { String s = "a\qb"; }

@@ -1,0 +1,96 @@
+(CompilationUnit 2:1
+  (Class 4:7 "Annotations17"
+    (Modifiers 2:1
+      (Annotation 2:1 "Deprecated")
+      (Annotation 3:1 "SuppressWarnings"
+        (ElementValuePair 3:19 "value"
+          (ElementValueArray 3:27
+            (Literal 3:28 "\"a\"")
+            (Literal 3:33 "\"b\"")
+          )
+        )
+      )
+      (Modifier 4:1 "final")
+    )
+    (TypeParameters 4:26
+      (TypeParameter 4:39 "T"
+        (Annotation 4:27 "Deprecated")
+      )
+    )
+    (Body 4:42
+      (Field 5:58
+        (Modifiers 5:3
+          (Annotation 5:3 "java.lang.Deprecated"
+            (ElementValuePair 5:25 "since"
+              (Literal 5:33 "\"1\"")
+            )
+            (ElementValuePair 5:38 "forRemoval"
+              (Literal 5:51 "false")
+            )
+          )
+        )
+        (PrimitiveType 5:58 "int")
+        (Variable 5:62 "field")
+      )
+      (Field 6:3
+        (Modifiers 6:3)
+        (ClassType 6:3 "java.util.List"
+          (Annotation 6:13 "Deprecated")
+          (TypeArguments 6:29 "List"
+            (ClassType 6:42 "String"
+              (Annotation 6:30 "Deprecated")
+            )
+          )
+        )
+        (Variable 6:50 "typed")
+      )
+      (Field 7:24
+        (Modifiers 7:3)
+        (ArrayType 7:24
+          (ArrayType 7:9
+            (ClassType 7:3 "String")
+          )
+        )
+        (Variable 7:27 "dims")
+      )
+      (Method 8:8 "f"
+        (Modifiers 8:3)
+        (PrimitiveType 8:3 "void")
+        (Parameters 8:9
+          (Parameter 8:32 "a"
+            (Modifiers 8:10
+              (Annotation 8:10 "Deprecated")
+              (Modifier 8:22 "final")
+            )
+            (PrimitiveType 8:28 "int")
+          )
+        )
+        (Throws 8:35
+          (ClassType 8:54 "Exception"
+            (Annotation 8:42 "Deprecated")
+          )
+        )
+        (Block 8:64
+          (LocalVariable 9:5
+            (Modifiers 9:5
+              (Annotation 9:5 "Deprecated")
+            )
+            (PrimitiveType 9:17 "int")
+            (Variable 9:21 "local"
+              (Literal 9:29 "0")
+            )
+          )
+          (Class 10:39 "Local"
+            (Modifiers 10:5
+              (Annotation 10:5 "SuppressWarnings"
+                (Literal 10:23 "\"unused\"")
+              )
+              (Modifier 10:33 "final")
+            )
+            (Body 10:51)
+          )
+        )
+      )
+    )
+  )
+)

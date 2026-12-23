@@ -1,0 +1,1 @@
+class LexUnicodeShort { int x = 1; } \u00G

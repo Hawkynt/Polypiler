@@ -1,0 +1,597 @@
+(CompilationUnit 2:1
+  (Import 2:1 "java.io.*")
+  (Import 3:1 "java.util.*")
+  (Class 5:1 "Statements"
+    (Modifiers 5:1)
+    (Body 5:18
+      (Method 6:7 "run"
+        (Modifiers 6:3)
+        (PrimitiveType 6:3 "int")
+        (Parameters 6:10
+          (Parameter 6:15 "n"
+            (Modifiers 6:11)
+            (PrimitiveType 6:11 "int")
+          )
+          (Parameter 6:31 "items"
+            (Modifiers 6:18)
+            (ClassType 6:18 "List"
+              (TypeArguments 6:22
+                (ClassType 6:23 "String")
+              )
+            )
+          )
+        )
+        (Throws 6:38
+          (ClassType 6:45 "Exception")
+        )
+        (Block 6:55
+          (LocalVariable 7:5
+            (Modifiers 7:5)
+            (PrimitiveType 7:5 "int")
+            (Variable 7:9 "total"
+              (Literal 7:17 "0")
+            )
+          )
+          (LocalVariable 8:5
+            (Modifiers 8:5)
+            (ClassType 8:5 "var")
+            (Variable 8:9 "local"
+              (Literal 8:17 "1")
+            )
+          )
+          (LocalVariable 9:5
+            (Modifiers 9:5
+              (Modifier 9:5 "final")
+            )
+            (PrimitiveType 9:11 "int")
+            (Variable 9:15 "fixed"
+              (Literal 9:23 "2")
+            )
+          )
+          (LocalVariable 10:5
+            (Modifiers 10:5)
+            (PrimitiveType 10:5 "int")
+            (Variable 10:9 "i")
+            (Variable 10:12 "j"
+              (Literal 10:16 "0")
+            )
+            (Variable 10:19 "k[]"
+              (ArrayInitializer 10:25
+                (Literal 10:26 "1")
+              )
+            )
+          )
+          (Empty 11:5)
+          (If 12:5
+            (Binary 12:11 ">"
+              (Name 12:9 "n")
+              (Literal 12:13 "0")
+            )
+            (ExpressionStatement 12:21
+              (Postfix 12:21 "++"
+                (Name 12:16 "total")
+              )
+            )
+          )
+          (If 13:5
+            (Binary 13:11 ">"
+              (Name 13:9 "n")
+              (Literal 13:13 "1")
+            )
+            (Block 13:16
+              (ExpressionStatement 13:24
+                (Assignment 13:24 "+="
+                  (Name 13:18 "total")
+                  (Literal 13:27 "2")
+                )
+              )
+            )
+            (If 13:37
+              (Binary 13:43 "<"
+                (Name 13:41 "n")
+                (Literal 13:45 "-1")
+              )
+              (ExpressionStatement 13:54
+                (Postfix 13:54 "--"
+                  (Name 13:49 "total")
+                )
+              )
+              (Block 13:63)
+            )
+          )
+          (While 14:5
+            (Binary 14:16 ">"
+              (Postfix 14:13 "--"
+                (Name 14:12 "n")
+              )
+              (Literal 14:18 "0")
+            )
+            (ExpressionStatement 14:26
+              (Postfix 14:26 "++"
+                (Name 14:21 "total")
+              )
+            )
+          )
+          (DoWhile 15:5
+            (Block 15:8
+              (ExpressionStatement 15:15
+                (Postfix 15:15 "--"
+                  (Name 15:10 "total")
+                )
+              )
+            )
+            (Binary 15:34 ">"
+              (Name 15:28 "total")
+              (Literal 15:36 "100")
+            )
+          )
+          (For 16:5
+            (ForPart 16:12
+              (Assignment 16:12 "="
+                (Name 16:10 "i")
+                (Literal 16:14 "0")
+              )
+              (Assignment 16:19 "="
+                (Name 16:17 "j")
+                (Literal 16:21 "1")
+              )
+            )
+            (Binary 16:26 "<"
+              (Name 16:24 "i")
+              (Name 16:28 "n")
+            )
+            (ForPart 16:32
+              (Postfix 16:32 "++"
+                (Name 16:31 "i")
+              )
+              (Postfix 16:37 "--"
+                (Name 16:36 "j")
+              )
+            )
+            (Continue 16:41)
+          )
+          (For 17:5
+            (LocalVariable 17:10
+              (Modifiers 17:10)
+              (PrimitiveType 17:10 "int")
+              (Variable 17:14 "p"
+                (Literal 17:18 "0")
+              )
+              (Variable 17:21 "q"
+                (Literal 17:25 "0")
+              )
+            )
+            (Binary 17:30 "<"
+              (Name 17:28 "p")
+              (Name 17:32 "q")
+            )
+            (Break 17:37)
+          )
+          (For 18:5
+            (Break 18:14)
+          )
+          (ForEach 19:5
+            (LocalVariable 19:10
+              (Modifiers 19:10)
+              (ClassType 19:10 "String")
+              (Variable 19:17 "item")
+            )
+            (Name 19:24 "items")
+            (ExpressionStatement 19:37
+              (Assignment 19:37 "+="
+                (Name 19:31 "total")
+                (MethodCall 19:45 "length"
+                  (Name 19:40 "item")
+                  (Arguments 19:51)
+                )
+              )
+            )
+          )
+          (ForEach 20:5
+            (LocalVariable 20:10
+              (Modifiers 20:10
+                (Modifier 20:10 "final")
+              )
+              (ClassType 20:16 "var")
+              (Variable 20:20 "item")
+            )
+            (Name 20:27 "items")
+            (Block 20:34)
+          )
+          (Labeled 21:5 "outer"
+            (For 22:5
+              (LocalVariable 22:10
+                (Modifiers 22:10)
+                (PrimitiveType 22:10 "int")
+                (Variable 22:14 "p"
+                  (Literal 22:18 "0")
+                )
+              )
+              (Binary 22:23 "<"
+                (Name 22:21 "p")
+                (Literal 22:25 "3")
+              )
+              (ForPart 22:29
+                (Postfix 22:29 "++"
+                  (Name 22:28 "p")
+                )
+              )
+              (Block 22:33
+                (Labeled 23:7 "inner"
+                  (While 24:7
+                    (Literal 24:14 "true")
+                    (Block 24:20
+                      (If 25:9
+                        (Binary 25:15 "=="
+                          (Name 25:13 "p")
+                          (Literal 25:18 "1")
+                        )
+                        (Continue 25:21 "outer")
+                      )
+                      (Break 26:9 "inner")
+                    )
+                  )
+                )
+              )
+            )
+          )
+          (Labeled 29:5 "labelled"
+            (Block 29:15
+              (Break 29:17 "labelled")
+            )
+          )
+          (Switch 30:5
+            (Name 30:13 "n")
+            (Case 31:7 ":"
+              (Labels 31:7
+                (Literal 31:12 "0")
+              )
+              (ExpressionStatement 32:15
+                (Assignment 32:15 "="
+                  (Name 32:9 "total")
+                  (Literal 32:17 "0")
+                )
+              )
+              (Break 33:9)
+            )
+            (Case 34:7 ":"
+              (Labels 34:7
+                (Literal 34:12 "1")
+              )
+            )
+            (Case 35:7 ":"
+              (Labels 35:7
+                (Literal 35:12 "2")
+              )
+              (Block 35:15
+                (ExpressionStatement 36:15
+                  (Assignment 36:15 "="
+                    (Name 36:9 "total")
+                    (Literal 36:17 "1")
+                  )
+                )
+              )
+            )
+            (Case 38:7 ":"
+              (Default 38:7)
+              (ExpressionStatement 39:15
+                (Assignment 39:15 "="
+                  (Name 39:9 "total")
+                  (Literal 39:17 "2")
+                )
+              )
+            )
+          )
+          (Switch 41:5
+            (Name 41:13 "n")
+            (Case 42:7 "->"
+              (Labels 42:7
+                (Literal 42:12 "0")
+              )
+              (ExpressionStatement 42:23
+                (Assignment 42:23 "="
+                  (Name 42:17 "total")
+                  (Literal 42:25 "0")
+                )
+              )
+            )
+            (Case 43:7 "->"
+              (Labels 43:7
+                (Literal 43:12 "1")
+                (Literal 43:15 "2")
+              )
+              (Block 43:20
+                (ExpressionStatement 43:28
+                  (Assignment 43:28 "="
+                    (Name 43:22 "total")
+                    (Literal 43:30 "1")
+                  )
+                )
+              )
+            )
+            (Case 44:7 "->"
+              (Default 44:7)
+              (Throw 44:18
+                (NewClass 44:24
+                  (ClassType 44:28 "IllegalArgumentException")
+                  (Arguments 44:52)
+                )
+              )
+            )
+          )
+          (Switch 46:5
+            (Name 46:13 "n")
+          )
+          (Try 47:5
+            (Block 47:9
+              (ExpressionStatement 48:13
+                (Assignment 48:13 "/="
+                  (Name 48:7 "total")
+                  (Name 48:16 "n")
+                )
+              )
+            )
+            (Catch 49:7 "e"
+              (Modifiers 49:14)
+              (ClassType 49:14 "ArithmeticException")
+              (ClassType 49:36 "IllegalStateException")
+              (Block 49:61
+                (ExpressionStatement 50:13
+                  (Assignment 50:13 "="
+                    (Name 50:7 "total")
+                    (Literal 50:15 "-1")
+                  )
+                )
+              )
+            )
+            (Catch 51:7 "e"
+              (Modifiers 51:14
+                (Modifier 51:14 "final")
+              )
+              (ClassType 51:20 "RuntimeException")
+              (Block 51:40
+                (Throw 52:7
+                  (Name 52:13 "e")
+                )
+              )
+            )
+            (Finally 53:7
+              (Block 53:15
+                (ExpressionStatement 54:12
+                  (Postfix 54:12 "++"
+                    (Name 54:7 "total")
+                  )
+                )
+              )
+            )
+          )
+          (Try 56:5
+            (Resources 56:9
+              (LocalVariable 56:10
+                (Modifiers 56:10)
+                (ClassType 56:10 "InputStream")
+                (Variable 56:22 "in"
+                  (NewClass 56:27
+                    (ClassType 56:31 "ByteArrayInputStream")
+                    (Arguments 56:51
+                      (NewArray 56:52
+                        (PrimitiveType 56:56 "byte")
+                        (Literal 56:61 "0")
+                      )
+                    )
+                  )
+                )
+              )
+              (LocalVariable 56:66
+                (Modifiers 56:66)
+                (ClassType 56:66 "var")
+                (Variable 56:70 "out"
+                  (NewClass 56:76
+                    (ClassType 56:80 "ByteArrayOutputStream")
+                    (Arguments 56:101)
+                  )
+                )
+              )
+            )
+            (Block 56:105
+              (ExpressionStatement 57:10
+                (MethodCall 57:10 "read"
+                  (Name 57:7 "in")
+                  (Arguments 57:14)
+                )
+              )
+            )
+          )
+          (LocalVariable 59:5
+            (Modifiers 59:5)
+            (ClassType 59:5 "InputStream")
+            (Variable 59:17 "shared"
+              (NewClass 59:26
+                (ClassType 59:30 "ByteArrayInputStream")
+                (Arguments 59:50
+                  (NewArray 59:51
+                    (PrimitiveType 59:55 "byte")
+                    (Literal 59:60 "0")
+                  )
+                )
+              )
+            )
+          )
+          (Try 60:5
+            (Resources 60:9
+              (Name 60:10 "shared")
+              (FieldAccess 60:34 "resource"
+                (This 60:29
+                  (Name 60:18 "Statements")
+                )
+              )
+            )
+            (Block 60:44)
+          )
+          (Try 61:5
+            (Block 61:9)
+            (Finally 61:13
+              (Block 61:21)
+            )
+          )
+          (Synchronized 62:5
+            (This 62:19)
+            (Block 62:25
+              (ExpressionStatement 62:32
+                (Postfix 62:32 "++"
+                  (Name 62:27 "total")
+                )
+              )
+            )
+          )
+          (Assert 63:5
+            (Binary 63:18 ">"
+              (Name 63:12 "total")
+              (Literal 63:20 "0")
+            )
+          )
+          (Assert 64:5
+            (Binary 64:18 ">"
+              (Name 64:12 "total")
+              (Literal 64:20 "0")
+            )
+            (Binary 64:36 "+"
+              (Literal 64:24 "\"positive \"")
+              (Name 64:38 "total")
+            )
+          )
+          (Class 65:5 "Local"
+            (Modifiers 65:5)
+            (Body 65:17
+              (Field 65:19
+                (Modifiers 65:19)
+                (PrimitiveType 65:19 "int")
+                (Variable 65:23 "v")
+              )
+            )
+          )
+          (Record 66:5 "Pair"
+            (Modifiers 66:5)
+            (Parameters 66:16
+              (RecordComponent 66:21 "a"
+                (Modifiers 66:17)
+                (PrimitiveType 66:17 "int")
+              )
+              (RecordComponent 66:28 "b"
+                (Modifiers 66:24)
+                (PrimitiveType 66:24 "int")
+              )
+            )
+            (Body 66:31)
+          )
+          (Enum 67:5 "Color"
+            (Modifiers 67:5)
+            (Body 67:16
+              (EnumConstant 67:18 "RED")
+              (EnumConstant 67:23 "GREEN")
+            )
+          )
+          (Interface 68:5 "Visitor"
+            (Modifiers 68:5)
+            (Body 68:23
+              (Method 68:30 "visit"
+                (Modifiers 68:25)
+                (PrimitiveType 68:25 "void")
+                (Parameters 68:35)
+                (Empty 68:37)
+              )
+            )
+          )
+          (Class 69:14 "Base"
+            (Modifiers 69:5
+              (Modifier 69:5 "abstract")
+            )
+            (Body 69:25)
+          )
+          (Class 70:11 "Leaf"
+            (Modifiers 70:5
+              (Modifier 70:5 "final")
+            )
+            (Extends 70:22
+              (ClassType 70:30 "Base")
+            )
+            (Body 70:35)
+          )
+          (ExpressionStatement 71:19
+            (Assignment 71:19 "="
+              (FieldAccess 71:17 "v"
+                (NewClass 71:5
+                  (ClassType 71:9 "Local")
+                  (Arguments 71:14)
+                )
+              )
+              (Literal 71:21 "3")
+            )
+          )
+          (LocalVariable 72:5
+            (Modifiers 72:5)
+            (PrimitiveType 72:5 "int")
+            (Variable 72:9 "yield"
+              (Literal 72:17 "5")
+            )
+          )
+          (ExpressionStatement 73:10
+            (Postfix 73:10 "++"
+              (Name 73:5 "yield")
+            )
+          )
+          (LocalVariable 74:5
+            (Modifiers 74:5)
+            (PrimitiveType 74:5 "int")
+            (Variable 74:9 "record"
+              (Literal 74:18 "1")
+            )
+            (Variable 74:21 "var"
+              (Literal 74:27 "2")
+            )
+            (Variable 74:30 "sealed"
+              (Literal 74:39 "3")
+            )
+            (Variable 74:42 "permits"
+              (Literal 74:52 "4")
+            )
+          )
+          (If 75:5
+            (Binary 75:11 "=="
+              (Name 75:9 "n")
+              (Literal 75:14 "0")
+            )
+            (Return 75:17
+              (Name 75:24 "yield")
+            )
+          )
+          (Throw 76:5
+            (NewClass 76:11
+              (ClassType 76:15 "Exception")
+              (Arguments 76:24
+                (Binary 76:56 "+"
+                  (Binary 76:47 "+"
+                    (Binary 76:41 "+"
+                      (Binary 76:32 "+"
+                        (Literal 76:25 "\"end \"")
+                        (Name 76:34 "record")
+                      )
+                      (Name 76:43 "var")
+                    )
+                    (Name 76:49 "sealed")
+                  )
+                  (Name 76:58 "permits")
+                )
+              )
+            )
+          )
+        )
+      )
+      (Field 79:3
+        (Modifiers 79:3)
+        (ClassType 79:3 "InputStream")
+        (Variable 79:15 "resource")
+      )
+    )
+  )
+)

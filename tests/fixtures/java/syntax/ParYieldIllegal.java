@@ -1,0 +1,1 @@
+class ParYieldIllegal { void f() { yield #

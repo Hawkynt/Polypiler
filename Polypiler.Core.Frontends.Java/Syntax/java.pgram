@@ -1,0 +1,415 @@
+# The syntax of Java SE 17 and 21 - the productions of the Java Language Specification, chapter 19
+# ("Syntax"), with the operators of §15 at their levels - over the frontend's lexer (JavaLexer.cs:
+# Unicode escapes translated, a '>' always a token of its own). The actions build the uniform tree of
+# JavaTree.cs through the helpers of JavaGrammarParser.cs, the hand-written half. javac decides what
+# a source is: tests/fixtures/java/javac-verdicts.txt holds its syntax-phase verdicts per release.
+#
+# How the grammar reads:
+#   - It decides on the first token or two of an alternative and forces (&&) what follows, as javac's
+#     recursive descent does, so that the first error is javac's error at javac's place: "'x' expected"
+#     and "<identifier> expected" at the end of the token before, "illegal start of expression" and
+#     "illegal start of type" at the token that cannot start one (JavaGrammarParser.ForcedResultMissing).
+#   - Where javac reads speculatively - a cast against a parenthesized expression, a lambda, a local
+#     variable declaration against an expression statement, a pattern against a constant - a predicate
+#     scans the tokens ahead (?cast_ahead, ?lambda_ahead, ?local_variable_ahead, ?pattern_ahead) and
+#     only then the rules consume them; the scans read types as leniently as javac's parser does.
+#   - The checks javac's parser makes are the actions': a repeated modifier, an expression that is no
+#     statement, an integer or floating-point literal out of its range, 'var' and '_' where they are
+#     not allowed, a lambda that mixes its kinds of parameters, a try without catch, finally or resources.
+#   - The release decides what javac 17 refuses and 21 takes: patterns in switch and record patterns;
+#     what neither takes without preview - string templates, unnamed variables and classes - is refused
+#     with javac's preview message.
+#   - '>>' and '>>>' are the hand-read SHIFT_RIGHT of '>' tokens that touch.
+#   - A module declaration is valid Java outside what the grammar reads: it is refused by name.
+# Regenerate JavaGrammarParser.g.cs with: polypiler-tooling grammar generate <this file>
+
+@class JavaGrammarParser
+@namespace "Polypiler.Core.Frontends.Java.Syntax"
+@token_type JavaToken
+@token_kind JavaTokenKind
+@literals_by_text
+@start "CompilationUnit Expression"
+@tokens """
+INTEGER Integer
+FLOAT Float
+CHARACTER Character
+STRING String
+TEXT_BLOCK TextBlock
+TEMPLATE Template
+END End
+NAME - Name JavaToken
+SHIFT_RIGHT - ShiftRight JavaToken
+HERE ~ Here JavaToken
+"""
+
+# ---------------------------------------------------------------- Compilation units (§7.3 to §7.6)
+
+CompilationUnit[JavaNode]:
+    | ?module_ahead h=&&(HERE) { throw this.Outside(h, "a module declaration") }
+    | h=&&(HERE) p=[PackageDeclaration] im=ImportDeclaration* ts=TopLevelItem* e=&&(UnitEnd) { this.Make(JavaKind.CompilationUnit, h, null, [p, .. im, .. ts]) }
+UnitEnd[JavaToken]: e=END { e }
+
+PackageDeclaration[JavaNode]: an=Annotation* t='package' n=&&(QualifiedName) &&';' { this.Make(JavaKind.Package, t, n, an) }
+ImportDeclaration[JavaNode]: t='import' s=['static'] n=&&(Identifier) ns=('.' !'*' x=&&(Identifier) { x })* w=['.' '*'] &&';' { this.Import(t, s, n, ns, w) }
+
+TopLevelItem[JavaNode]:
+    | t=';' { this.Make(JavaKind.Empty, t, null) }
+    | ?type_declaration_ahead d=TypeDeclaration { d }
+TypeDeclaration[JavaNode]: ms=Modifiers d=&&(TypeDeclarationRest) { Declared(d, ms) }
+TypeDeclarationRest[JavaNode]: ClassDeclaration | InterfaceDeclaration | EnumDeclaration | RecordDeclaration | AnnotationTypeDeclaration
+
+# ---------------------------------------------------------------- Names and modifiers (§6.2, §8.1.1, §9.7)
+
+QualifiedName[string]: n=Identifier ns=('.' x=&&(Identifier) { x })* { Dotted(n, ns) }
+Identifier[JavaToken]: n=NAME { this.Identifier(n) }
+TypeIdentifier[JavaToken]: n=NAME { this.TypeIdentifier(n) }
+
+Modifiers[JavaNode]: h=&&(HERE) ms=Modifier* { this.Modifiers(h, ms) }
+Modifier[JavaNode]:
+    | a=Annotation { a }
+    | t=('public' | 'protected' | 'private' | 'static' | 'abstract' | 'final' | 'native' | 'synchronized' | 'transient' | 'volatile' | 'strictfp' | 'default') { this.Make(JavaKind.Modifier, t, t.Text) }
+    | ?sealed_ahead t=NAME { this.Make(JavaKind.Modifier, t, "sealed") }
+    | ?non_sealed_ahead t=NAME '-' NAME { this.Make(JavaKind.Modifier, t, "non-sealed") }
+VariableModifiers[JavaNode]: h=&&(HERE) ms=VariableModifier* { this.Modifiers(h, ms) }
+VariableModifier[JavaNode]:
+    | a=Annotation { a }
+    | t='final' { this.Make(JavaKind.Modifier, t, t.Text) }
+
+Annotation[JavaNode]: t='@' !'interface' n=&&(QualifiedName) a=[AnnotationArguments] { this.Make(JavaKind.Annotation, t, n, a ?? []) }
+AnnotationArguments[List<JavaNode>]: '(' r=AnnotationArgumentsRest { r }
+AnnotationArgumentsRest[List<JavaNode>]:
+    | ')' { [] }
+    | ?element_pair_ahead p=ElementValuePair ps=(',' x=&&(ElementValuePair) { x })* &&')' { Gathered(p, ps) }
+    | v=&&(ElementValue) &&')' { [v] }
+ElementValuePair[JavaNode]: n=Identifier &&'=' v=&&(ElementValue) { this.Make(JavaKind.ElementValuePair, n, n.Text, v) }
+ElementValue[JavaNode]:
+    | a=Annotation { a }
+    | t='{' vs=[ElementValueList] tc=[','] &&'}' { this.Make(JavaKind.ElementValueArray, t, null, vs ?? []) }
+    | e=Conditional { e }
+ElementValueList[List<JavaNode>]: v=ElementValue vs=(',' !'}' x=&&(ElementValue) { x })* { Gathered(v, vs) }
+
+# ---------------------------------------------------------------- Classes, interfaces, enums, records (§8, §9)
+
+# The name of a type declaration enters it: the constructors of its body are checked against it; the action of the declaration leaves it.
+ClassDeclaration[JavaNode]: t='class' n=&&(TypeName) tp=[TypeParameters] e=[Extends] i=[Implements] p=[Permits] b=&&(ClassBody) { this.Leave(this.Make(JavaKind.Class, t, n.Text, [tp, e, i, p, b])) }
+InterfaceDeclaration[JavaNode]: t='interface' n=&&(TypeName) tp=[TypeParameters] e=[InterfaceExtends] p=[Permits] b=&&(ClassBody) { this.Leave(this.Make(JavaKind.Interface, t, n.Text, [tp, e, p, b])) }
+AnnotationTypeDeclaration[JavaNode]: t='@' 'interface' n=&&(TypeName) b=&&(ClassBody) { this.Leave(this.Make(JavaKind.AnnotationType, t, n.Text, b)) }
+EnumDeclaration[JavaNode]: t='enum' n=&&(TypeName) i=[Implements] b=&&(EnumBody) { this.Leave(this.Make(JavaKind.Enum, t, n.Text, [i, b])) }
+RecordDeclaration[JavaNode]: ?record_ahead t=NAME n=&&(TypeName) tp=[TypeParameters] h=&&(RecordHeader) i=[Implements] b=&&(ClassBody) { this.Leave(this.Make(JavaKind.Record, t, n.Text, [tp, h, i, b])) }
+TypeName[JavaToken]: n=TypeIdentifier { this.Enter(n) }
+# The body of an anonymous class or an enum constant enters a type without a name.
+AnonymousBody[JavaNode]: ?anonymous_body_ahead b=&&(ClassBody) { this.Leave(b) }
+
+Extends[JavaNode]: t='extends' x=&&(Type) { this.Make(JavaKind.Extends, t, null, x) }
+InterfaceExtends[JavaNode]: t='extends' xs=&&(TypeList) { this.Make(JavaKind.Extends, t, null, xs) }
+Implements[JavaNode]: t='implements' xs=&&(TypeList) { this.Make(JavaKind.Implements, t, null, xs) }
+Permits[JavaNode]: t="permits" x=&&(PermittedType) xs=(',' y=&&(PermittedType) { y })* { this.Permits(t, Gathered(x, xs)) }
+PermittedType[JavaNode]: t=ClassType { t }
+TypeList[List<JavaNode>]: x=Type xs=(',' y=&&(Type) { y })* { Gathered(x, xs) }
+
+ClassBody[JavaNode]: t='{' ms=ClassBodyItem* &&'}' { this.Make(JavaKind.Body, t, null, ms) }
+ClassBodyItem[JavaNode]:
+    | t=';' { this.Make(JavaKind.Empty, t, null) }
+    | ?static_initializer_ahead t='static' b=Block { this.Make(JavaKind.Initializer, t, "static", b) }
+    | b=Block { this.Initializer(b) }
+    | !'}' !END ms=Modifiers m=&&(Member) { this.BodyMember(m, ms) }
+
+Member[JavaNode]:
+    | ?type_keyword_ahead d=TypeDeclarationRest { d }
+    | tp=TypeParameters m=&&(GenericMember) { WithTypeParameters(m, tp) }
+    | ?constructor_ahead c=Constructor { c }
+    | ?compact_constructor_ahead n=NAME b=Block { this.Make(JavaKind.CompactConstructor, this.ConstructorName(n), n.Text, b) }
+    | t='void' n=&&(Identifier) r=&&(MethodRest) { this.Method(this.Make(JavaKind.PrimitiveType, t, "void"), n, r) }
+    | ty=Type n=&&(Identifier) r=&&(FieldOrMethodRest) { this.Member(ty, n, r) }
+GenericMember[JavaNode]:
+    | ?constructor_ahead c=Constructor { c }
+    | t='void' n=&&(Identifier) r=&&(MethodRest) { this.Method(this.Make(JavaKind.PrimitiveType, t, "void"), n, r) }
+    | ty=Type n=&&(Identifier) r=&&(MethodRest) { this.Method(ty, n, r) }
+Constructor[JavaNode]: n=NAME ps=FormalParameters th=[Throws] b=&&(MethodBody) { this.Make(JavaKind.Constructor, this.ConstructorName(n), n.Text, [ps, th, b]) }
+
+FieldOrMethodRest[object]:
+    | r=MethodRest { r }
+    | ds=Dim* i=['=' v=&&(VariableInitializer) { v }] vs=(',' x=&&(VariableDeclarator) { x })* &&';' { new FieldTail(ds, i, vs) }
+MethodRest[MethodTail]: ps=FormalParameters ds=Dim* th=[Throws] d=[DefaultValue] b=&&(MethodBody) { new MethodTail(ps, ds, th, d, b) }
+MethodBody[JavaNode]:
+    | b=Block { b }
+    | t=';' { this.Make(JavaKind.Empty, t, null) }
+DefaultValue[JavaNode]: t='default' v=&&(ElementValue) { this.Make(JavaKind.DefaultValue, t, null, v) }
+Throws[JavaNode]: t='throws' xs=&&(TypeList) { this.Make(JavaKind.Throws, t, null, xs) }
+
+VariableDeclarator[JavaNode]: n=Identifier ds=Dim* i=['=' v=&&(VariableInitializer) { v }] { Variable(n, ds, i) }
+VariableInitializer[JavaNode]: a=ArrayInitializer { a } | e=Expression { e }
+ArrayInitializer[JavaNode]: t='{' vs=[InitializerList] tc=[','] &&'}' { this.Make(JavaKind.ArrayInitializer, t, null, vs ?? []) }
+InitializerList[List<JavaNode>]: v=VariableInitializer vs=(',' !'}' x=&&(VariableInitializer) { x })* { Gathered(v, vs) }
+
+FormalParameters[JavaNode]: t='(' ps=ParameterList { this.Make(JavaKind.Parameters, t, null, ps) }
+ParameterList[List<JavaNode>]:
+    | ')' { [] }
+    | p=&&(FormalParameter) ps=(',' x=&&(FormalParameter) { x })* &&')' { Gathered(p, ps) }
+FormalParameter[JavaNode]: ms=VariableModifiers t=&&(Type) va=[Ellipsis] n=&&(ParameterName) ds=Dim* { Parameter(ms, t, va, n, ds) }
+Ellipsis[JavaToken]: an=Annotation* t='...' { t }
+ParameterName[JavaToken]:
+    | t='this' { t }
+    | Identifier '.' t='this' { t }
+    | n=Identifier { n }
+
+EnumBody[JavaNode]: t='{' cs=[EnumConstants] tc=[','] ms=[';' x=ClassBodyItem* { x }] &&'}' { this.Make(JavaKind.Body, t, null, [.. cs ?? [], .. ms ?? []]) }
+EnumConstants[List<JavaNode>]: c=EnumConstant cs=(',' !(';' | '}') x=&&(EnumConstant) { x })* { Gathered(c, cs) }
+EnumConstant[JavaNode]: an=Annotation* n=Identifier a=[Arguments] b=[AnonymousBody] { this.Make(JavaKind.EnumConstant, n, n.Text, [.. an, a, b]) }
+
+RecordHeader[JavaNode]: t='(' cs=RecordComponents { this.Make(JavaKind.Parameters, t, null, cs) }
+RecordComponents[List<JavaNode>]:
+    | ')' { [] }
+    | c=&&(RecordComponent) cs=(',' x=&&(RecordComponent) { x })* &&')' { Gathered(c, cs) }
+RecordComponent[JavaNode]: ms=VariableModifiers t=&&(Type) va=[Ellipsis] n=&&(Identifier) { Component(ms, t, va, n) }
+
+TypeParameters[JavaNode]: t='<' p=&&(TypeParameter) ps=(',' x=&&(TypeParameter) { x })* &&'>' { this.Make(JavaKind.TypeParameters, t, null, Gathered(p, ps)) }
+TypeParameter[JavaNode]: an=Annotation* n=&&(TypeIdentifier) b=[TypeBound] { this.Make(JavaKind.TypeParameter, n, n.Text, [.. an, .. b ?? []]) }
+TypeBound[List<JavaNode>]: 'extends' x=&&(Type) xs=('&' y=&&(Type) { y })* { Gathered(x, xs) }
+
+# ---------------------------------------------------------------- Types (§4, §8.3)
+
+Type[JavaNode]: t=NonArrayType ds=Dim* { ArrayOf(t, ds) }
+NonArrayType[JavaNode]: PrimitiveType | ClassType
+PrimitiveType[JavaNode]: an=Annotation* t=('byte' | 'short' | 'char' | 'int' | 'long' | 'float' | 'double' | 'boolean') { this.Make(JavaKind.PrimitiveType, t, t.Text, an) }
+ClassType[JavaNode]: an=Annotation* n=Identifier a=[TypeArguments] ss=ClassTypeSegment* { ClassTypeOf(an, n, a, ss) }
+ClassTypeSegment[Segment]: '.' an=Annotation* n=Identifier a=[TypeArguments] { new Segment(an, n, a) }
+Dim[JavaToken]: an=Annotation* t='[' ']' { t }
+
+TypeArguments[JavaNode]: t='<' a=&&(TypeArgument) an=(',' x=&&(TypeArgument) { x })* c=&&(TypeArgumentsClose) { this.Make(JavaKind.TypeArguments, t, null, Gathered(a, an)) }
+TypeArgumentsClose[JavaToken]: t='>' { t }
+TypeArgumentsOrDiamond[JavaNode]:
+    | t='<' '>' { this.Make(JavaKind.TypeArguments, t, null) }
+    | a=TypeArguments { a }
+TypeArgument[JavaNode]:
+    | an=Annotation* t='?' b=[WildcardBound] { Wildcard(t, an, b) }
+    | t=Type { t }
+WildcardBound[JavaNode]: k=('extends' | 'super') t=&&(Type) { this.Make(JavaKind.Wildcard, k, "? " + k.Text, t) }
+
+# ---------------------------------------------------------------- Blocks and statements (§14)
+
+Block[JavaNode]: t='{' ss=BlockStatement* &&'}' { this.Make(JavaKind.Block, t, null, ss) }
+BlockStatement[JavaNode]: !'}' !END s=BlockStatementBody { s }
+BlockStatementBody[JavaNode]:
+    | ?local_class_ahead ms=Modifiers d=&&(TypeDeclarationRest) { this.LocalClass(d, ms) }
+    | ?local_variable_ahead d=LocalVariableDeclaration &&';' { d }
+    | ?generic_declaration_ahead d=LocalVariableDeclaration &&';' { d }
+    | s=Statement { s }
+
+LocalVariableDeclaration[JavaNode]: ms=VariableModifiers t=Type d=&&(VariableDeclarator) ds=(',' x=&&(VariableDeclarator) { x })* { this.LocalVariable(ms, t, d, ds) }
+
+# A statement as the body of another: no declaration (javac: "variable declaration not allowed here").
+StatementBody[JavaNode]:
+    | ?local_class_ahead h=&&(HERE) { throw this.ClassNotAllowed(h) }
+    | ?local_variable_ahead d=LocalVariableDeclaration { throw this.VariableNotAllowed(d) }
+    | s=Statement { s }
+
+Statement[JavaNode]:
+    | b=Block { b }
+    | t=';' { this.Make(JavaKind.Empty, t, null) }
+    | t='if' c=&&(ParExpression) s=&&(StatementBody) e=['else' x=&&(StatementBody) { x }] { this.Make(JavaKind.If, t, null, [c, s, e]) }
+    | t='while' c=&&(ParExpression) s=&&(StatementBody) { this.Make(JavaKind.While, t, null, [c, s]) }
+    | t='do' s=&&(StatementBody) &&'while' c=&&(ParExpression) &&';' { this.Make(JavaKind.DoWhile, t, null, [s, c]) }
+    | t='for' &&'(' r=&&(ForRest) { r with { At = t.At } }
+    | t='try' r=[Resources] b=&&(Block) cs=Catch* f=[Finally] { this.Try(t, r, b, cs, f) }
+    | t='switch' c=&&(ParExpression) b=&&(SwitchStatementBlock) { this.Make(JavaKind.Switch, t, null, [c, .. b]) }
+    | t='synchronized' c=&&(ParExpression) b=&&(Block) { this.Make(JavaKind.Synchronized, t, null, [c, b]) }
+    | t='return' e=[Expression] &&';' { this.Make(JavaKind.Return, t, null, e) }
+    | t='throw' e=&&(Expression) &&';' { this.Make(JavaKind.Throw, t, null, e) }
+    | t='break' n=[Identifier] &&';' { this.Make(JavaKind.Break, t, n?.Text) }
+    | t='continue' n=[Identifier] &&';' { this.Make(JavaKind.Continue, t, n?.Text) }
+    | t='assert' c=&&(Expression) m=[':' x=&&(Expression) { x }] &&';' { this.Make(JavaKind.Assert, t, null, [c, m]) }
+    | ?yield_ahead t=NAME e=&&(Expression) &&';' { this.Make(JavaKind.Yield, t, null, e) }
+    | ?label_ahead n=NAME ':' s=&&(StatementBody) { this.Make(JavaKind.Labeled, n, n.Text, s) }
+    | t='else' { throw this.Error(t.At, "'else' without 'if'") }
+    | t=('case' | 'default') { throw this.Error(t.At, "orphaned " + t.Text) }
+    | t=('catch' | 'finally') { throw this.Error(t.At, "'" + t.Text + "' without 'try'") }
+    | t='<' ta=&&(TypeArgumentsRest) k=&&(ConstructorKeyword) a=&&(Arguments) &&';' { this.Make(JavaKind.ExpressionStatement, t, null, this.Make(JavaKind.MethodCall, k, k.Text, [this.Make(JavaKind.TypeArguments, t, null, ta), a])) }
+    | ?generic_statement_ahead h=&&(HERE) { throw this.NotAStatementAtAngle() }
+    | ?primitive_statement_ahead h=&&(HERE) { throw this.PrimitiveNotAStatement() }
+    | s=&&(ExpressionStatement) { s }
+ConstructorKeyword[JavaToken]: t=('this' | 'super') { t }
+TypeArgumentsRest[List<JavaNode>]: a=&&(TypeArgument) an=(',' x=&&(TypeArgument) { x })* c=&&(TypeArgumentsClose) { Gathered(a, an) }
+
+ExpressionStatement[JavaNode]: e=StatementExpression &&';' { this.Make(JavaKind.ExpressionStatement, e.At, null, e) }
+StatementExpression[JavaNode]: h=&&(HERE) e=&&(Expression) { this.StatementExpression(e, h) }
+# An expression of a for statement's update, which javac reports at its own place.
+UpdateExpression[JavaNode]: e=&&(Expression) { this.StatementExpression(e, null) }
+ParExpression[JavaNode]: '(' e=&&(Expression) &&')' { e }
+
+ForRest[JavaNode]:
+    | ?enhanced_for_ahead h=&&(HERE) ms=VariableModifiers t=Type n=&&(Identifier) ':' e=&&(Expression) &&')' s=&&(StatementBody) { this.Make(JavaKind.ForEach, h, null, [this.Make(JavaKind.LocalVariable, h, null, [ms, t, Variable(n, [], null)]), e, s]) }
+    | h=&&(HERE) i=[ForInit] &&';' c=[Expression] &&';' u=[ForUpdate] &&')' s=&&(StatementBody) { this.Make(JavaKind.For, h, null, [i, c, u, s]) }
+ForInit[JavaNode]:
+    | ?local_variable_ahead d=LocalVariableDeclaration { d }
+    | u=ForUpdate { u }
+ForUpdate[JavaNode]: !')' !';' e=UpdateExpression es=(',' x=&&(UpdateExpression) { x })* { this.Make(JavaKind.ForPart, e.At, null, Gathered(e, es)) }
+
+Resources[JavaNode]: t='(' r=&&(Resource) rs=(';' !')' x=&&(Resource) { x })* sc=[';'] &&')' { this.Make(JavaKind.Resources, t, null, Gathered(r, rs)) }
+Resource[JavaNode]:
+    | ?local_variable_ahead ms=VariableModifiers t=Type n=&&(Identifier) &&'=' e=&&(Expression) { this.Make(JavaKind.LocalVariable, ms.At, null, [ms, t, Variable(n, [], e)]) }
+    | e=Expression { e }
+Catch[JavaNode]: t='catch' &&'(' ms=VariableModifiers x=&&(CatchType) xs=('|' y=&&(CatchType) { y })* n=&&(Identifier) &&')' b=&&(Block) { this.Make(JavaKind.Catch, t, n.Text, [ms, .. Gathered(x, xs), b]) }
+CatchType[JavaNode]: t=ClassType { t }
+Finally[JavaNode]: t='finally' b=&&(Block) { this.Make(JavaKind.Finally, t, null, b) }
+
+# ---------------------------------------------------------------- Switch (§14.11, §15.28)
+
+SwitchStatementBlock[List<JavaNode>]: '{' cs=StatementCase* &&'}' { cs }
+StatementCase[JavaNode]: !'}' !END l=&&(SwitchLabel) r=&&(StatementCaseRest) { CaseOf(l, r) }
+StatementCaseRest[CaseTail]:
+    | t='->' b=&&(StatementRuleBody) { new CaseTail(t, [b]) }
+    | t=':' ss=GroupStatement* { new CaseTail(t, ss) }
+StatementRuleBody[JavaNode]:
+    | b=Block { b }
+    | t='throw' e=&&(Expression) &&';' { this.Make(JavaKind.Throw, t, null, e) }
+    | s=&&(ExpressionStatement) { s }
+
+SwitchExpressionBlock[List<JavaNode>]: '{' cs=ExpressionCase* &&'}' { cs }
+ExpressionCase[JavaNode]: !'}' !END l=&&(SwitchLabel) r=&&(ExpressionCaseRest) { CaseOf(l, r) }
+ExpressionCaseRest[CaseTail]:
+    | t='->' b=&&(ExpressionRuleBody) { new CaseTail(t, [b]) }
+    | t=':' ss=GroupStatement* { new CaseTail(t, ss) }
+ExpressionRuleBody[JavaNode]:
+    | b=Block { b }
+    | t='throw' e=&&(Expression) &&';' { this.Make(JavaKind.Throw, t, null, e) }
+    | e=&&(Expression) &&';' { this.Make(JavaKind.ExpressionStatement, e.At, null, e) }
+
+GroupStatement[JavaNode]: !'case' !'default' !'}' !END s=BlockStatementBody { s }
+
+SwitchLabel[JavaNode]:
+    | t='case' l=&&(CaseLabel) ls=(',' x=&&(CaseLabel) { x })* g=[Guard] { this.Labels(t, l, ls, g) }
+    | t='default' { this.Make(JavaKind.Default, t, null) }
+CaseLabel[JavaNode]:
+    | t='null' &(',' | '->' | ':') { this.Make(JavaKind.Literal, t, t.Text) }
+    | t='default' { this.PatternFeature(t.At, this.Make(JavaKind.Default, t, null)) }
+    | ?pattern_ahead p=Pattern { this.PatternFeature(p.At, p) }
+    | e=Conditional { e }
+Guard[JavaNode]: t="when" e=&&(Expression) { this.Make(JavaKind.Guard, t, null, e) }
+
+# ---------------------------------------------------------------- Patterns (§14.30)
+
+Pattern[JavaNode]:
+    | ?record_pattern_ahead r=RecordPattern { r }
+    | ms=VariableModifiers t=Type n=&&(PatternName) { this.Make(JavaKind.TypePattern, t.At, n.Text, [ms, t]) }
+RecordPattern[JavaNode]: t=ClassType '(' ps=[ComponentPatterns] &&')' { this.RecordPattern(t, ps ?? []) }
+ComponentPatterns[List<JavaNode>]: p=&&(ComponentPattern) ps=(',' x=&&(ComponentPattern) { x })* { Gathered(p, ps) }
+ComponentPattern[JavaNode]:
+    | ?unnamed_pattern_ahead NAME { throw this.Unnamed() }
+    | p=Pattern { p }
+PatternName[JavaToken]: n=NAME { this.PatternName(n) }
+
+# ---------------------------------------------------------------- Expressions (§15), lowest level first
+
+Expression[JavaNode]:
+    | ?lambda_ahead l=Lambda { l }
+    | c=Conditional a=[AssignmentTail] { a is null ? c : this.Make(JavaKind.Assignment, a.Operator, a.Operator.Text, [c, a.Operand]) }
+AssignmentTail[Tail]: o=('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=' | '>>>=') v=&&(Expression) { new Tail(o, v) }
+
+Conditional[JavaNode]: c=ConditionalOr t=[ConditionalTail] { t is null ? c : this.Make(JavaKind.Conditional, t.Question, null, [c, t.Then, t.Else]) }
+ConditionalTail[ConditionalParts]: q='?' a=&&(Expression) &&':' b=&&(ConditionalOrLambda) { new ConditionalParts(q, a, b) }
+ConditionalOrLambda[JavaNode]:
+    | ?lambda_ahead l=Lambda { l }
+    | c=Conditional { c }
+
+ConditionalOr[JavaNode]: l=ConditionalAnd r=(o='||' e=&&(ConditionalAnd) { new Tail(o, e) })* { this.Left(l, r) }
+ConditionalAnd[JavaNode]: l=InclusiveOr r=(o='&&' e=&&(InclusiveOr) { new Tail(o, e) })* { this.Left(l, r) }
+InclusiveOr[JavaNode]: l=ExclusiveOr r=(o='|' e=&&(ExclusiveOr) { new Tail(o, e) })* { this.Left(l, r) }
+ExclusiveOr[JavaNode]: l=And r=(o='^' e=&&(And) { new Tail(o, e) })* { this.Left(l, r) }
+And[JavaNode]: l=Equality r=(o='&' e=&&(Equality) { new Tail(o, e) })* { this.Left(l, r) }
+Equality[JavaNode]: l=Relational r=(o=('==' | '!=') e=&&(Relational) { new Tail(o, e) })* { this.Left(l, r) }
+Relational[JavaNode]: l=Shift r=RelationalTail* { this.Left(l, r) }
+RelationalTail[Tail]:
+    | o=('<' | '>' | '<=' | '>=') e=&&(Shift) { new Tail(o, e) }
+    | o='instanceof' e=&&(InstanceofTarget) { new Tail(o, e) }
+InstanceofTarget[JavaNode]:
+    | ?pattern_ahead p=Pattern { p }
+    | t=Type { t }
+Shift[JavaNode]: l=Additive r=(o=('<<' | SHIFT_RIGHT) e=&&(Additive) { new Tail(o, e) })* { this.Left(l, r) }
+Additive[JavaNode]: l=Multiplicative r=(o=('+' | '-') e=&&(Multiplicative) { new Tail(o, e) })* { this.Left(l, r) }
+Multiplicative[JavaNode]: l=Unary r=(o=('*' | '/' | '%') e=&&(Unary) { new Tail(o, e) })* { this.Left(l, r) }
+
+Unary[JavaNode]:
+    | t=('++' | '--') e=&&(Unary) { this.Make(JavaKind.Unary, t, t.Text, e) }
+    | t='-' l=INTEGER ss=Selector* ps=('++' | '--')* { this.Postfix(this.IntegerLiteral(l, t), ss, ps) }
+    | t=('+' | '-' | '~' | '!') e=&&(Unary) { this.Make(JavaKind.Unary, t, t.Text, e) }
+    | ?cast_ahead c=Cast { c }
+    | p=Postfix { p }
+Cast[JavaNode]:
+    | t='(' ty=PrimitiveCastType ')' e=&&(Unary) { this.Make(JavaKind.Cast, t, null, [ty, e]) }
+    | t='(' ty=Type bs=('&' x=&&(Type) { x })* ')' e=&&(CastOperand) { this.Make(JavaKind.Cast, t, null, [Intersection(ty, bs), e]) }
+PrimitiveCastType[JavaNode]: t=PrimitiveType &')' { t }
+CastOperand[JavaNode]:
+    | ?lambda_ahead l=Lambda { l }
+    | u=Unary { u }
+
+Postfix[JavaNode]: p=Primary ss=Selector* ps=('++' | '--')* { this.Postfix(p, ss, ps) }
+Selector[Suffix]:
+    | t='.' ta=TypeArguments n=&&(Identifier) a=&&(Arguments) { new Suffix(JavaKind.MethodCall, n.At, n.Text, [ta, a]) }
+    | t='.' n=Identifier a=[Arguments] { new Suffix(a is null ? JavaKind.FieldAccess : JavaKind.MethodCall, n.At, n.Text, [a]) }
+    | t='.' k='this' { new Suffix(JavaKind.This, k.At, null, []) }
+    | t='.' k='super' s=&&(SuperRest) { new Suffix(s.Kind, s.At, s.Text, [this.Make(JavaKind.Super, k, null), .. s.Children]) }
+    | t='.' k='new' ta=[TypeArguments] c=&&(CreatedType) a=&&(Arguments) b=[AnonymousBody] { new Suffix(JavaKind.NewClass, k.At, null, [ta, c, a, b]) }
+    | t='.' k='class' { new Suffix(JavaKind.ClassLiteral, k.At, null, []) }
+    | t='.' s=TEMPLATE { throw this.Template(s) }
+    | t='.' h=&&(HERE) { throw this.ExpectedAfterPrevious("<identifier>") }
+    | t='[' e=&&(Expression) &&']' { new Suffix(JavaKind.ArrayAccess, t.At, null, [e]) }
+    | t='::' ta=[TypeArguments] n=&&(ReferenceName) { new Suffix(JavaKind.MethodReference, n.At, n.Text, [ta]) }
+ReferenceName[JavaToken]: t='new' { t } | n=Identifier { n }
+
+# What follows 'super': a method reference, a member, or the arguments of a constructor's call.
+SuperRest[JavaNode]:
+    | '::' ta=[TypeArguments] n=&&(ReferenceName) { this.Make(JavaKind.MethodReference, n, n.Text, [ta]) }
+    | '.' ta=TypeArguments n=&&(Identifier) a=&&(Arguments) { this.Make(JavaKind.MethodCall, n, n.Text, [ta, a]) }
+    | '.' n=&&(Identifier) a=[Arguments] { this.Make(a is null ? JavaKind.FieldAccess : JavaKind.MethodCall, n, n.Text, a) }
+    | a=Arguments { this.Make(JavaKind.MethodCall, a.At, "super", [a]) }
+
+Primary[JavaNode]:
+    | t=INTEGER { this.IntegerLiteral(t, null) }
+    | t=FLOAT { this.FloatLiteral(t) }
+    | t=(CHARACTER | STRING | TEXT_BLOCK) { this.Make(JavaKind.Literal, t, t.Text) }
+    | t=TEMPLATE { throw this.Template(t) }
+    | t=('true' | 'false' | 'null') { this.Make(JavaKind.Literal, t, t.Text) }
+    | t='this' a=[Arguments] { a is null ? this.Make(JavaKind.This, t, null) : this.Make(JavaKind.MethodCall, t, "this", a) }
+    | t='super' s=&&(SuperRest) { s with { Children = [this.Make(JavaKind.Super, t, null), .. s.Children] } }
+    | t='(' e=&&(Expression) &&')' { this.Make(JavaKind.Parenthesized, t, null, e) }
+    | t='new' c=&&(Creator) { c with { At = t.At } }
+    | t='switch' c=&&(ParExpression) b=&&(SwitchExpressionBlock) { this.Make(JavaKind.SwitchExpression, t, null, [c, .. b]) }
+    | ?class_literal_ahead ty=TypeOrVoid '.' t='class' { this.Make(JavaKind.ClassLiteral, t, null, ty) }
+    | ?type_reference_ahead ty=Type '::' ta=[TypeArguments] n=&&(ReferenceName) { this.Make(JavaKind.MethodReference, ReferenceAt(ty), n.Text, [ty, ta]) }
+    | n=Identifier a=[Arguments] { a is null ? this.Make(JavaKind.Name, n, n.Text) : this.Make(JavaKind.MethodCall, n, n.Text, a) }
+    | t=PrimitiveType ds=Dim* h=&&(HERE) { throw this.Error(h.At, "'.class' expected") }
+TypeOrVoid[JavaNode]:
+    | t='void' { this.Make(JavaKind.PrimitiveType, t, "void") }
+    | t=Type { t }
+
+Arguments[JavaNode]: t='(' r=ArgumentList { this.Make(JavaKind.Arguments, t, null, r) }
+ArgumentList[List<JavaNode>]:
+    | ')' { [] }
+    | e=&&(Expression) es=(',' x=&&(Expression) { x })* &&')' { Gathered(e, es) }
+
+# new: a class instance (§15.9) or an array (§15.10.1); the position is that of 'new'.
+Creator[JavaNode]:
+    | ta=[TypeArguments] t=CreatedType a=Arguments b=[AnonymousBody] { this.Make(JavaKind.NewClass, t.At, null, [ta, t, a, b]) }
+    | t=NonArrayType r=&&(ArrayCreatorRest) { this.Make(JavaKind.NewArray, t.At, null, [t, .. r]) }
+CreatedType[JavaNode]: an=Annotation* n=Identifier a=[TypeArgumentsOrDiamond] ss=CreatedSegment* { ClassTypeOf(an, n, a, ss) }
+CreatedSegment[Segment]: '.' an=Annotation* n=Identifier a=[TypeArgumentsOrDiamond] { new Segment(an, n, a) }
+ArrayCreatorRest[List<JavaNode>]:
+    | t='[' ']' ds=('[' x=&&']' { x })* i=&&(ArrayInitializerAfterDims) { this.EmptyDimensions(t, ds, i) }
+    | t='[' e=&&(Expression) &&']' es=DimExpression* ds=Dim* { this.Dimensions(e, es, ds) }
+DimExpression[JavaNode]: '[' e=Expression &&']' { e }
+ArrayInitializerAfterDims[JavaNode]: a=ArrayInitializer { a }
+
+# ---------------------------------------------------------------- Lambdas (§15.27)
+
+Lambda[JavaNode]: ps=LambdaParameters t='->' b=&&(LambdaBody) { this.Make(JavaKind.Lambda, ps.At, null, [ps, b]) }
+LambdaParameters[JavaNode]:
+    | n=Identifier { this.Make(JavaKind.Parameters, n, null, this.Make(JavaKind.Parameter, n, n.Text)) }
+    | t='(' ')' { this.Make(JavaKind.Parameters, t, null) }
+    | t='(' p=&&(LambdaParameter) ps=(',' x=&&(LambdaParameter) { x })* &&')' { this.LambdaParameters(t, Gathered(p, ps)) }
+LambdaParameter[JavaNode]:
+    | ?implicit_parameter_ahead n=Identifier { this.Make(JavaKind.Parameter, n, n.Text) }
+    | p=FormalParameter { p }
+LambdaBody[JavaNode]:
+    | b=Block { b }
+    | e=Expression { e }

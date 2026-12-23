@@ -2948,6 +2948,24 @@ codes:
     area: typescript
     owner: "#747"
     surfaces: 'the diagnostics of TypeScriptRunner.Compile, Derive and RunTests for a package.json with dependencies or devDependencies or without "type": "module", or a CommonJS module; nothing is built or installed'
+  - code: PLY2000
+    severity: error
+    exit: InvalidSource
+    title: Java syntax error
+    message: "Java syntax error: <javac's reason>, at javac's line and column"
+    rule: java.syntax
+    area: java
+    owner: "#1683"
+    surfaces: "JavaFrontend.Parse and Import, and translate --from java, where javac's parser refuses the source at the release --java-release names (17 or 21)"
+  - code: PLY2001
+    severity: error
+    exit: UnsupportedConstruct
+    title: Java construct not supported
+    message: "Java construct not supported: <the construct named>"
+    rule: java.subset
+    area: java
+    owner: "#1683"
+    surfaces: "JavaFrontend.Parse for valid Java the grammar does not read (a module declaration, nesting deeper than the parser's limit), and JavaFrontend.Import and translate --from java for every source that parses, naming the lowering that comes with the FE-JAVA issues"
   - code: PLY2091
     severity: error
     exit: TargetBuildFailure

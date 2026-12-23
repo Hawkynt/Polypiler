@@ -1,0 +1,34 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParLocalEnum"
+    (Modifiers 1:1)
+    (Body 1:20
+      (Method 2:8 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "void")
+        (Parameters 2:9)
+        (Block 2:12
+          (Enum 3:5 "E"
+            (Modifiers 3:5)
+            (Body 3:12
+              (EnumConstant 3:14 "X")
+            )
+          )
+          (Record 4:5 "R"
+            (Modifiers 4:5)
+            (Parameters 4:13
+              (RecordComponent 4:18 "a"
+                (Modifiers 4:14)
+                (PrimitiveType 4:14 "int")
+              )
+            )
+            (Body 4:21)
+          )
+          (Interface 5:5 "I"
+            (Modifiers 5:5)
+            (Body 5:17)
+          )
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,438 @@
+# The syntax-phase verdicts of javac 21.0.13.1 (JavacTask.parse(), oracle/JavacSyntax.java) on tests/fixtures/java/syntax, per release:
+# <release> <file> accepted | refused <line>:<column> <javac's key>; the first error by position.
+17 AngleCall.java refused 3:6 compiler.err.not.stmt
+17 AnnotatedVarargs.java accepted
+17 Annotations17.java accepted
+17 AnonymousConstructor.java refused 3:5 compiler.err.invalid.meth.decl.ret.type.req
+17 ArrayDimensionAfterEmpty.java refused 2:25 compiler.err.expected
+17 BadOctal.java refused 2:12 compiler.err.expected
+17 BadParameterList.java refused 2:10 compiler.err.illegal.start.of.type
+17 BadUnicodeEscape.java refused 2:12 compiler.err.illegal.unicode.esc
+17 CaseOutsideSwitch.java refused 3:5 compiler.err.orphaned
+17 CastAmbiguity.java accepted
+17 CatchFinally.java refused 3:5 compiler.err.catch.without.try
+17 CommentsOnly.java accepted
+17 ConstKeyword.java refused 2:3 compiler.err.illegal.start.of.type
+17 DeclarationAsBody.java refused 3:16 compiler.err.variable.not.allowed
+17 Declarations.java accepted
+17 DefaultWithoutBody.java accepted
+17 ElseWithoutIf.java refused 3:5 compiler.err.else.without.if
+17 EmptyChar.java refused 2:12 compiler.err.empty.char.lit
+17 Empty.java accepted
+17 EnumBadConstant.java refused 2:6 compiler.err.enum.constant.expected
+17 ErrArrayCreator.java refused 2:30 compiler.err.expected
+17 ErrArrayDimension.java refused 2:32 compiler.err.array.dimension.missing
+17 ErrBinaryLiteral.java refused 2:12 compiler.err.int.number.too.large
+17 ErrCaseNullDefault.java refused 2:52 compiler.err.feature.not.supported.in.source.plural
+17 ErrCaseNull.java accepted
+17 ErrCaseRest.java refused 2:38 compiler.err.expected2
+17 ErrCatchType.java refused 2:29 compiler.err.illegal.start.of.type
+17 ErrClassAsBody.java refused 2:30 compiler.err.class.not.allowed
+17 ErrComponentPatternName.java refused 3:46 compiler.err.feature.not.supported.in.source.plural
+17 ErrConstructorBody.java accepted
+17 ErrCreatorName.java refused 2:26 compiler.err.expected
+17 ErrCreatorRest.java refused 2:33 compiler.err.expected2
+17 ErrElementValuePair.java refused 2:11 compiler.err.illegal.start.of.expr
+17 ErrEnumBody.java refused 1:17 compiler.err.expected
+17 ErrExplicitArguments.java refused 3:28 compiler.err.expected
+17 ErrExpressionCaseRest.java refused 2:44 compiler.err.expected2
+17 ErrGenericMember.java refused 2:7 compiler.err.illegal.start.of.type
+17 ErrGuard.java refused 2:49 compiler.err.guard.not.allowed
+17 ErrHexFloatTooLarge.java refused 2:13 compiler.err.fp.number.too.large
+17 ErrHexFloatTooSmall.java refused 2:14 compiler.err.fp.number.too.small
+17 ErrInnerCreator.java refused 3:31 compiler.err.expected
+17 ErrInstanceofTarget.java refused 2:45 compiler.err.illegal.start.of.type
+17 ErrMethodBody.java refused 2:11 compiler.err.expected
+17 ErrNestedTypeArgumentsShift.java refused 2:41 compiler.err.not.stmt
+17 ErrOpenTopLevel.java refused 2:8 compiler.err.expected4
+17 ErrPackageName.java refused 1:8 compiler.err.expected
+17 ErrParameterName.java refused 2:13 compiler.err.expected
+17 ErrParExpression.java refused 2:25 compiler.err.expected
+17 ErrPrimitiveStatement.java refused 2:17 compiler.err.not.stmt
+17 ErrReferenceName.java refused 2:34 compiler.err.expected
+17 ErrRestrictedRecord.java refused 1:11 compiler.err.restricted.type.not.allowed
+17 ErrRestrictedYield.java refused 1:7 compiler.err.restricted.type.not.allowed
+17 ErrSuperRest.java refused 2:19 compiler.err.expected
+17 ErrSwitchBlock.java refused 2:29 compiler.err.expected
+17 ErrSwitchExpressionBlock.java refused 2:35 compiler.err.expected
+17 ErrSwitchLabel.java refused 2:32 compiler.err.expected3
+17 ErrTemplatePrimary.java refused 2:28 compiler.err.preview.feature.disabled.plural
+17 ErrTemplateTextBlock.java refused 3:16 compiler.err.preview.feature.disabled.plural
+17 ErrTypeArgument.java refused 2:18 compiler.err.illegal.start.of.type
+17 ErrTypeParameter.java refused 1:24 compiler.err.expected
+17 ErrUnclosedAnnotation.java refused 1:24 compiler.err.expected
+17 ErrUnderscorePattern.java refused 2:52 compiler.err.preview.feature.disabled.plural
+17 ErrVarArrayType.java refused 2:14 compiler.err.restricted.type.not.allowed.array
+17 ErrVarCompound.java refused 2:14 compiler.err.restricted.type.not.allowed.compound
+17 ErrVariableDeclarator.java refused 2:9 compiler.err.expected
+17 ErrVarLambdaMixed.java refused 2:64 compiler.err.invalid.lambda.parameter.declaration
+17 Expressions.java accepted
+17 ExtraClose.java refused 3:1 compiler.err.expected4
+17 FloatTooLarge.java refused 2:14 compiler.err.fp.number.too.large
+17 FloatTooSmall.java refused 2:13 compiler.err.fp.number.too.small
+17 GenericAngleExpression.java refused 3:17 compiler.err.dot.class.expected
+17 GenericCallStatement.java refused 3:6 compiler.err.not.stmt
+17 GenericCallWithoutReceiver.java refused 4:13 compiler.err.illegal.start.of.expr
+17 GenericConstructorCall.java accepted
+17 GenericDeclarationError.java refused 3:27 compiler.err.expected2
+17 GenericNestedError.java refused 3:43 compiler.err.expected2
+17 GenericReadings.java accepted
+17 GenericShiftStatement.java refused 3:7 compiler.err.not.stmt
+17 Generics.java accepted
+17 GotoKeyword.java refused 3:5 compiler.err.not.stmt
+17 HexFloats.java accepted
+17 HexTooLarge.java refused 2:11 compiler.err.int.number.too.large
+17 HexWithoutDigits.java refused 2:11 compiler.err.invalid.hex.number
+17 IllegalCharacter.java refused 2:13 compiler.err.illegal.char
+17 IllegalEscape.java refused 2:16 compiler.err.illegal.esc.char
+17 InstanceofPrimitive.java accepted
+17 IntTooLarge.java refused 2:11 compiler.err.int.number.too.large
+17 LambdaBodyMissing.java refused 2:22 compiler.err.illegal.start.of.expr
+17 LexBackslashAtEnd.java refused 1:29 compiler.err.illegal.char
+17 LexBadIdChar.java refused 1:32 compiler.err.illegal.char
+17 LexBinaryDigit2.java refused 1:36 compiler.err.expected
+17 LexBinaryEmpty.java refused 1:32 compiler.err.invalid.binary.number
+17 LexBlockComment.java accepted
+17 LexCharAtEnd.java refused 1:31 compiler.err.unclosed.char.lit
+17 LexCharLineEnd.java refused 1:33 compiler.err.illegal.line.end.in.char.lit
+17 LexCharUnclosed.java refused 1:34 compiler.err.unclosed.char.lit
+17 LexCommentUnclosed.java refused 1:30 compiler.err.unclosed.comment
+17 LexCrLf.java refused 3:1 compiler.err.illegal.start.of.expr
+17 LexCrOnly.java refused 3:1 compiler.err.illegal.start.of.expr
+17 LexDoubleTooLarge.java refused 1:38 compiler.err.fp.number.too.large
+17 LexDoubleTooSmall.java refused 1:38 compiler.err.fp.number.too.small
+17 LexEmptyChar.java refused 1:31 compiler.err.empty.char.lit
+17 LexEscapedBackslash.java accepted
+17 LexEscapes.java accepted
+17 LexExponentEmpty.java refused 1:37 compiler.err.malformed.fp.lit
+17 LexExponentUnderscore.java refused 1:44 compiler.err.illegal.underscore
+17 LexFloats.java accepted
+17 LexFloatTooLarge.java refused 1:36 compiler.err.fp.number.too.large
+17 LexFloatTooSmall.java refused 1:36 compiler.err.fp.number.too.small
+17 LexHexEmpty.java refused 1:29 compiler.err.invalid.hex.number
+17 LexHexFloatNoP.java refused 1:35 compiler.err.malformed.fp.lit
+17 LexHexUnderscoreStart.java refused 1:41 compiler.err.illegal.underscore
+17 LexIgnorableInId.java accepted
+17 LexIllegalEscape.java refused 1:40 compiler.err.illegal.esc.char
+17 LexIntTooLargeHex.java refused 1:35 compiler.err.int.number.too.large
+17 LexIntTooLarge.java refused 1:32 compiler.err.int.number.too.large
+17 LexLineCommentAtEnd.java accepted
+17 LexLongBounds.java accepted
+17 LexLongTooLarge.java refused 1:34 compiler.err.int.number.too.large
+17 LexNegIntTooLarge.java refused 1:36 compiler.err.int.number.too.large
+17 LexOctalNine.java refused 1:31 compiler.err.expected
+17 LexOctalRescan.java accepted
+17 LexOctalRescanUnderscore.java refused 1:43 compiler.err.illegal.underscore
+17 LexOctalTrailingUnderscore.java refused 1:46 compiler.err.illegal.underscore
+17 LexOperators.java accepted
+17 LexRawCharacters.java accepted
+17 LexStringAtEnd.java refused 1:35 compiler.err.unclosed.str.lit
+17 LexStringUnclosed.java refused 1:38 compiler.err.unclosed.str.lit
+17 LexSubAtEnd.java accepted
+17 LexTabs.java refused 3:1 compiler.err.illegal.start.of.expr
+17 LexTemplateNested.java refused 1:38 compiler.err.preview.feature.disabled.plural
+17 LexTemplateUnclosed.java refused 1:40 compiler.err.preview.feature.disabled.plural
+17 LexTextBlockAtEnd.java refused 1:41 compiler.err.illegal.text.block.open
+17 LexTextBlockEscapes.java accepted
+17 LexTextBlockIllegalEscape.java refused 2:5 compiler.err.illegal.esc.char
+17 LexTextBlockOctal.java accepted
+17 LexTextBlockOpen.java refused 1:40 compiler.err.illegal.text.block.open
+17 LexTextBlockTemplate.java refused 1:41 compiler.err.preview.feature.disabled.plural
+17 LexTextBlockTemplateUnclosed.java refused 1:49 compiler.err.preview.feature.disabled.plural
+17 LexTextBlockTrailingSpace.java accepted
+17 LexTextBlockUnclosed.java refused 1:41 compiler.err.unclosed.text.block
+17 LexTrailingUnderscore.java refused 1:40 compiler.err.illegal.underscore
+17 LexUnicodeAtEnd.java refused 1:31 compiler.err.illegal.unicode.esc
+17 LexUnicodeEscape.java accepted
+17 LexUnicodeIds.java accepted
+17 LexUnicodeShort.java refused 1:42 compiler.err.illegal.unicode.esc
+17 Literals.java accepted
+17 LongTooLarge.java refused 2:12 compiler.err.int.number.too.large
+17 MalformedExponent.java refused 2:14 compiler.err.malformed.fp.lit
+17 MethodReferenceStatement.java refused 3:19 compiler.err.not.stmt
+17 MissingBrace.java refused 5:2 compiler.err.premature.eof
+17 MissingReturnType.java refused 2:3 compiler.err.invalid.meth.decl.ret.type.req
+17 MissingSemicolon.java refused 2:12 compiler.err.expected
+17 MixedCaseKinds.java accepted
+17 MixedLambda.java refused 2:64 compiler.err.invalid.lambda.parameter.declaration
+17 NegatedParenTooLarge.java refused 2:13 compiler.err.int.number.too.large
+17 NestedExpression.java accepted
+17 NotAStatement.java refused 3:7 compiler.err.not.stmt
+17 NotAStatementName.java refused 3:5 compiler.err.not.stmt
+17 ParAngleConditional.java refused 3:7 compiler.err.not.stmt
+17 ParAngleEquality.java refused 3:9 compiler.err.not.stmt
+17 ParAngleIntersection.java refused 3:7 compiler.err.not.stmt
+17 ParAnnotationNoParens.java accepted
+17 ParArrayTypeReference.java refused 3:5 compiler.err.not.stmt
+17 ParCastIntersectionError.java refused 3:26 compiler.err.expected
+17 ParCastIntersections.java accepted
+17 ParCreatorAnnotated.java refused 2:29 compiler.err.expected
+17 ParCreatorTypeArguments.java refused 2:45 compiler.err.expected2
+17 ParForUpdateAngle.java refused 3:23 compiler.err.not.stmt
+17 ParGenericLiteral.java refused 3:7 compiler.err.not.stmt
+17 ParGenericScans.java accepted
+17 ParLocalAnnotationType.java accepted
+17 ParLocalEnum.java accepted
+17 ParLocalModifiers.java refused 5:5 compiler.err.illegal.start.of.expr
+17 ParLocalNonSealed.java refused 4:5 compiler.err.sealed.or.non.sealed.local.classes.not.allowed
+17 ParLocalSealed.java accepted
+17 ParModuleOpen.java accepted
+17 ParPrimitiveClass.java accepted
+17 ParPrimitiveReference.java refused 3:5 compiler.err.not.stmt
+17 ParQualifiedReference.java refused 3:5 compiler.err.not.stmt
+17 ParSealedForms.java accepted
+17 ParUnnamedComponent.java refused 3:46 compiler.err.feature.not.supported.in.source.plural
+17 ParUnnamedComponentLast.java refused 3:46 compiler.err.feature.not.supported.in.source.plural
+17 ParYieldAtEnd.java refused 1:34 compiler.err.not.stmt
+17 ParYieldBareOperator.java refused 3:11 compiler.err.not.stmt
+17 ParYieldIllegal.java refused 1:36 compiler.err.not.stmt
+17 ParYieldIncrementWithout.java accepted
+17 ParYields.java accepted
+17 ParYieldStatements.java accepted
+17 Patterns.java refused 11:12 compiler.err.feature.not.supported.in.source.plural
+17 PermitsNotSealed.java refused 1:24 compiler.err.invalid.permits.clause
+17 PermitsWithoutType.java refused 1:40 compiler.err.expected
+17 RecordInitializer.java refused 2:3 compiler.err.instance.initializer.not.allowed.in.records
+17 RecordInstanceField.java refused 2:7 compiler.err.record.cannot.declare.instance.fields
+17 RecordNoHeader.java refused 1:22 compiler.err.expected
+17 RepeatedModifier.java refused 2:10 compiler.err.repeated.modifier
+17 Sealed.java accepted
+17 SealedWithoutBody.java refused 1:48 compiler.err.expected
+17 Semantic.java accepted
+17 Statements.java accepted
+17 StringTemplate.java refused 3:16 compiler.err.preview.feature.disabled.plural
+17 TextBlockOpen.java refused 2:18 compiler.err.illegal.text.block.open
+17 TopAt.java refused 1:2 compiler.err.premature.eof
+17 TopField.java refused 1:1 compiler.err.expected4
+17 TopName.java refused 1:1 compiler.err.premature.eof
+17 TopNumber.java refused 1:1 compiler.err.expected4
+17 TrailingUnderscore.java refused 2:12 compiler.err.illegal.underscore
+17 TryAlone.java refused 3:5 compiler.err.try.without.catch.finally.or.resource.decls
+17 UnclosedChar.java refused 2:12 compiler.err.unclosed.char.lit
+17 UnclosedComment.java refused 2:3 compiler.err.unclosed.comment
+17 UnclosedString.java refused 2:14 compiler.err.unclosed.str.lit
+17 UnclosedTextBlock.java refused 2:14 compiler.err.unclosed.text.block
+17 UnderscoreName.java refused 2:7 compiler.err.underscore.as.identifier
+17 UnnamedClass.java refused 1:1 compiler.err.expected4
+17 UnnamedPattern.java refused 4:26 compiler.err.feature.not.supported.in.source.plural
+17 VarArray.java refused 3:5 compiler.err.restricted.type.not.allowed.array
+17 VarClass.java refused 1:7 compiler.err.restricted.type.not.allowed
+17 module-info.java accepted
+21 AngleCall.java refused 3:6 compiler.err.not.stmt
+21 AnnotatedVarargs.java accepted
+21 Annotations17.java accepted
+21 AnonymousConstructor.java refused 3:5 compiler.err.invalid.meth.decl.ret.type.req
+21 ArrayDimensionAfterEmpty.java refused 2:25 compiler.err.expected
+21 BadOctal.java refused 2:12 compiler.err.expected
+21 BadParameterList.java refused 2:10 compiler.err.illegal.start.of.type
+21 BadUnicodeEscape.java refused 2:12 compiler.err.illegal.unicode.esc
+21 CaseOutsideSwitch.java refused 3:5 compiler.err.orphaned
+21 CastAmbiguity.java accepted
+21 CatchFinally.java refused 3:5 compiler.err.catch.without.try
+21 CommentsOnly.java accepted
+21 ConstKeyword.java refused 2:3 compiler.err.illegal.start.of.type
+21 DeclarationAsBody.java refused 3:16 compiler.err.variable.not.allowed
+21 Declarations.java accepted
+21 DefaultWithoutBody.java accepted
+21 ElseWithoutIf.java refused 3:5 compiler.err.else.without.if
+21 EmptyChar.java refused 2:12 compiler.err.empty.char.lit
+21 Empty.java accepted
+21 EnumBadConstant.java refused 2:6 compiler.err.enum.constant.expected
+21 ErrArrayCreator.java refused 2:30 compiler.err.expected
+21 ErrArrayDimension.java refused 2:32 compiler.err.array.dimension.missing
+21 ErrBinaryLiteral.java refused 2:12 compiler.err.int.number.too.large
+21 ErrCaseNullDefault.java accepted
+21 ErrCaseNull.java accepted
+21 ErrCaseRest.java refused 2:38 compiler.err.expected2
+21 ErrCatchType.java refused 2:29 compiler.err.illegal.start.of.type
+21 ErrClassAsBody.java refused 2:30 compiler.err.class.not.allowed
+21 ErrComponentPatternName.java refused 3:50 compiler.err.expected
+21 ErrConstructorBody.java accepted
+21 ErrCreatorName.java refused 2:26 compiler.err.expected
+21 ErrCreatorRest.java refused 2:33 compiler.err.expected2
+21 ErrElementValuePair.java refused 2:11 compiler.err.illegal.start.of.expr
+21 ErrEnumBody.java refused 1:17 compiler.err.expected
+21 ErrExplicitArguments.java refused 3:28 compiler.err.expected
+21 ErrExpressionCaseRest.java refused 2:44 compiler.err.expected2
+21 ErrGenericMember.java refused 2:7 compiler.err.illegal.start.of.type
+21 ErrGuard.java refused 2:49 compiler.err.guard.not.allowed
+21 ErrHexFloatTooLarge.java refused 2:13 compiler.err.fp.number.too.large
+21 ErrHexFloatTooSmall.java refused 2:14 compiler.err.fp.number.too.small
+21 ErrInnerCreator.java refused 3:31 compiler.err.expected
+21 ErrInstanceofTarget.java refused 2:45 compiler.err.illegal.start.of.type
+21 ErrMethodBody.java refused 2:11 compiler.err.expected
+21 ErrNestedTypeArgumentsShift.java refused 2:41 compiler.err.not.stmt
+21 ErrOpenTopLevel.java refused 2:8 compiler.err.preview.feature.disabled.plural
+21 ErrPackageName.java refused 1:8 compiler.err.expected
+21 ErrParameterName.java refused 2:13 compiler.err.expected
+21 ErrParExpression.java refused 2:25 compiler.err.expected
+21 ErrPrimitiveStatement.java refused 2:17 compiler.err.not.stmt
+21 ErrReferenceName.java refused 2:34 compiler.err.expected
+21 ErrRestrictedRecord.java refused 1:11 compiler.err.restricted.type.not.allowed
+21 ErrRestrictedYield.java refused 1:7 compiler.err.restricted.type.not.allowed
+21 ErrSuperRest.java refused 2:19 compiler.err.expected
+21 ErrSwitchBlock.java refused 2:29 compiler.err.expected
+21 ErrSwitchExpressionBlock.java refused 2:35 compiler.err.expected
+21 ErrSwitchLabel.java refused 2:32 compiler.err.expected3
+21 ErrTemplatePrimary.java refused 2:28 compiler.err.preview.feature.disabled.plural
+21 ErrTemplateTextBlock.java refused 3:16 compiler.err.preview.feature.disabled.plural
+21 ErrTypeArgument.java refused 2:18 compiler.err.illegal.start.of.type
+21 ErrTypeParameter.java refused 1:24 compiler.err.expected
+21 ErrUnclosedAnnotation.java refused 1:24 compiler.err.expected
+21 ErrUnderscorePattern.java refused 2:52 compiler.err.preview.feature.disabled.plural
+21 ErrVarArrayType.java refused 2:14 compiler.err.restricted.type.not.allowed.array
+21 ErrVarCompound.java refused 2:14 compiler.err.restricted.type.not.allowed.compound
+21 ErrVariableDeclarator.java refused 2:9 compiler.err.expected
+21 ErrVarLambdaMixed.java refused 2:64 compiler.err.invalid.lambda.parameter.declaration
+21 Expressions.java accepted
+21 ExtraClose.java refused 3:1 compiler.err.expected4
+21 FloatTooLarge.java refused 2:14 compiler.err.fp.number.too.large
+21 FloatTooSmall.java refused 2:13 compiler.err.fp.number.too.small
+21 GenericAngleExpression.java refused 3:17 compiler.err.dot.class.expected
+21 GenericCallStatement.java refused 3:6 compiler.err.not.stmt
+21 GenericCallWithoutReceiver.java refused 4:13 compiler.err.illegal.start.of.expr
+21 GenericConstructorCall.java accepted
+21 GenericDeclarationError.java refused 3:27 compiler.err.expected2
+21 GenericNestedError.java refused 3:43 compiler.err.expected2
+21 GenericReadings.java accepted
+21 GenericShiftStatement.java refused 3:7 compiler.err.not.stmt
+21 Generics.java accepted
+21 GotoKeyword.java refused 3:5 compiler.err.not.stmt
+21 HexFloats.java accepted
+21 HexTooLarge.java refused 2:11 compiler.err.int.number.too.large
+21 HexWithoutDigits.java refused 2:11 compiler.err.invalid.hex.number
+21 IllegalCharacter.java refused 2:13 compiler.err.illegal.char
+21 IllegalEscape.java refused 2:16 compiler.err.illegal.esc.char
+21 InstanceofPrimitive.java accepted
+21 IntTooLarge.java refused 2:11 compiler.err.int.number.too.large
+21 LambdaBodyMissing.java refused 2:22 compiler.err.illegal.start.of.expr
+21 LexBackslashAtEnd.java refused 1:29 compiler.err.illegal.char
+21 LexBadIdChar.java refused 1:32 compiler.err.illegal.char
+21 LexBinaryDigit2.java refused 1:36 compiler.err.expected
+21 LexBinaryEmpty.java refused 1:32 compiler.err.invalid.binary.number
+21 LexBlockComment.java accepted
+21 LexCharAtEnd.java refused 1:31 compiler.err.unclosed.char.lit
+21 LexCharLineEnd.java refused 1:33 compiler.err.illegal.line.end.in.char.lit
+21 LexCharUnclosed.java refused 1:34 compiler.err.unclosed.char.lit
+21 LexCommentUnclosed.java refused 1:30 compiler.err.unclosed.comment
+21 LexCrLf.java refused 3:1 compiler.err.illegal.start.of.expr
+21 LexCrOnly.java refused 3:1 compiler.err.illegal.start.of.expr
+21 LexDoubleTooLarge.java refused 1:38 compiler.err.fp.number.too.large
+21 LexDoubleTooSmall.java refused 1:38 compiler.err.fp.number.too.small
+21 LexEmptyChar.java refused 1:31 compiler.err.empty.char.lit
+21 LexEscapedBackslash.java accepted
+21 LexEscapes.java accepted
+21 LexExponentEmpty.java refused 1:37 compiler.err.malformed.fp.lit
+21 LexExponentUnderscore.java refused 1:44 compiler.err.illegal.underscore
+21 LexFloats.java accepted
+21 LexFloatTooLarge.java refused 1:36 compiler.err.fp.number.too.large
+21 LexFloatTooSmall.java refused 1:36 compiler.err.fp.number.too.small
+21 LexHexEmpty.java refused 1:29 compiler.err.invalid.hex.number
+21 LexHexFloatNoP.java refused 1:35 compiler.err.malformed.fp.lit
+21 LexHexUnderscoreStart.java refused 1:41 compiler.err.illegal.underscore
+21 LexIgnorableInId.java accepted
+21 LexIllegalEscape.java refused 1:40 compiler.err.illegal.esc.char
+21 LexIntTooLargeHex.java refused 1:35 compiler.err.int.number.too.large
+21 LexIntTooLarge.java refused 1:32 compiler.err.int.number.too.large
+21 LexLineCommentAtEnd.java accepted
+21 LexLongBounds.java accepted
+21 LexLongTooLarge.java refused 1:34 compiler.err.int.number.too.large
+21 LexNegIntTooLarge.java refused 1:36 compiler.err.int.number.too.large
+21 LexOctalNine.java refused 1:31 compiler.err.expected
+21 LexOctalRescan.java accepted
+21 LexOctalRescanUnderscore.java refused 1:43 compiler.err.illegal.underscore
+21 LexOctalTrailingUnderscore.java refused 1:46 compiler.err.illegal.underscore
+21 LexOperators.java accepted
+21 LexRawCharacters.java accepted
+21 LexStringAtEnd.java refused 1:35 compiler.err.unclosed.str.lit
+21 LexStringUnclosed.java refused 1:38 compiler.err.unclosed.str.lit
+21 LexSubAtEnd.java accepted
+21 LexTabs.java refused 3:1 compiler.err.illegal.start.of.expr
+21 LexTemplateNested.java refused 1:38 compiler.err.preview.feature.disabled.plural
+21 LexTemplateUnclosed.java refused 1:40 compiler.err.preview.feature.disabled.plural
+21 LexTextBlockAtEnd.java refused 1:41 compiler.err.illegal.text.block.open
+21 LexTextBlockEscapes.java accepted
+21 LexTextBlockIllegalEscape.java refused 2:5 compiler.err.illegal.esc.char
+21 LexTextBlockOctal.java accepted
+21 LexTextBlockOpen.java refused 1:40 compiler.err.illegal.text.block.open
+21 LexTextBlockTemplate.java refused 1:41 compiler.err.preview.feature.disabled.plural
+21 LexTextBlockTemplateUnclosed.java refused 1:49 compiler.err.preview.feature.disabled.plural
+21 LexTextBlockTrailingSpace.java accepted
+21 LexTextBlockUnclosed.java refused 1:41 compiler.err.unclosed.text.block
+21 LexTrailingUnderscore.java refused 1:40 compiler.err.illegal.underscore
+21 LexUnicodeAtEnd.java refused 1:31 compiler.err.illegal.unicode.esc
+21 LexUnicodeEscape.java accepted
+21 LexUnicodeIds.java accepted
+21 LexUnicodeShort.java refused 1:42 compiler.err.illegal.unicode.esc
+21 Literals.java accepted
+21 LongTooLarge.java refused 2:12 compiler.err.int.number.too.large
+21 MalformedExponent.java refused 2:14 compiler.err.malformed.fp.lit
+21 MethodReferenceStatement.java refused 3:19 compiler.err.not.stmt
+21 MissingBrace.java refused 5:2 compiler.err.premature.eof
+21 MissingReturnType.java refused 2:3 compiler.err.invalid.meth.decl.ret.type.req
+21 MissingSemicolon.java refused 2:12 compiler.err.expected
+21 MixedCaseKinds.java accepted
+21 MixedLambda.java refused 2:64 compiler.err.invalid.lambda.parameter.declaration
+21 NegatedParenTooLarge.java refused 2:13 compiler.err.int.number.too.large
+21 NestedExpression.java accepted
+21 NotAStatement.java refused 3:7 compiler.err.not.stmt
+21 NotAStatementName.java refused 3:5 compiler.err.not.stmt
+21 ParAngleConditional.java refused 3:7 compiler.err.not.stmt
+21 ParAngleEquality.java refused 3:9 compiler.err.not.stmt
+21 ParAngleIntersection.java refused 3:7 compiler.err.not.stmt
+21 ParAnnotationNoParens.java accepted
+21 ParArrayTypeReference.java refused 3:5 compiler.err.not.stmt
+21 ParCastIntersectionError.java refused 3:26 compiler.err.expected
+21 ParCastIntersections.java accepted
+21 ParCreatorAnnotated.java refused 2:29 compiler.err.expected
+21 ParCreatorTypeArguments.java refused 2:45 compiler.err.expected2
+21 ParForUpdateAngle.java refused 3:23 compiler.err.not.stmt
+21 ParGenericLiteral.java refused 3:7 compiler.err.not.stmt
+21 ParGenericScans.java accepted
+21 ParLocalAnnotationType.java accepted
+21 ParLocalEnum.java accepted
+21 ParLocalModifiers.java refused 5:5 compiler.err.illegal.start.of.expr
+21 ParLocalNonSealed.java refused 4:5 compiler.err.sealed.or.non.sealed.local.classes.not.allowed
+21 ParLocalSealed.java accepted
+21 ParModuleOpen.java accepted
+21 ParPrimitiveClass.java accepted
+21 ParPrimitiveReference.java refused 3:5 compiler.err.not.stmt
+21 ParQualifiedReference.java refused 3:5 compiler.err.not.stmt
+21 ParSealedForms.java accepted
+21 ParUnnamedComponent.java refused 3:48 compiler.err.preview.feature.disabled.plural
+21 ParUnnamedComponentLast.java refused 3:55 compiler.err.preview.feature.disabled.plural
+21 ParYieldAtEnd.java refused 1:34 compiler.err.not.stmt
+21 ParYieldBareOperator.java refused 3:11 compiler.err.not.stmt
+21 ParYieldIllegal.java refused 1:36 compiler.err.not.stmt
+21 ParYieldIncrementWithout.java accepted
+21 ParYields.java accepted
+21 ParYieldStatements.java accepted
+21 Patterns.java accepted
+21 PermitsNotSealed.java refused 1:24 compiler.err.invalid.permits.clause
+21 PermitsWithoutType.java refused 1:40 compiler.err.expected
+21 RecordInitializer.java refused 2:3 compiler.err.instance.initializer.not.allowed.in.records
+21 RecordInstanceField.java refused 2:7 compiler.err.record.cannot.declare.instance.fields
+21 RecordNoHeader.java refused 1:22 compiler.err.expected
+21 RepeatedModifier.java refused 2:10 compiler.err.repeated.modifier
+21 Sealed.java accepted
+21 SealedWithoutBody.java refused 1:48 compiler.err.expected
+21 Semantic.java accepted
+21 Statements.java accepted
+21 StringTemplate.java refused 3:16 compiler.err.preview.feature.disabled.plural
+21 TextBlockOpen.java refused 2:18 compiler.err.illegal.text.block.open
+21 TopAt.java refused 1:2 compiler.err.premature.eof
+21 TopField.java refused 1:1 compiler.err.preview.feature.disabled.plural
+21 TopName.java refused 1:1 compiler.err.premature.eof
+21 TopNumber.java refused 1:1 compiler.err.expected4
+21 TrailingUnderscore.java refused 2:12 compiler.err.illegal.underscore
+21 TryAlone.java refused 3:5 compiler.err.try.without.catch.finally.or.resource.decls
+21 UnclosedChar.java refused 2:12 compiler.err.unclosed.char.lit
+21 UnclosedComment.java refused 2:3 compiler.err.unclosed.comment
+21 UnclosedString.java refused 2:14 compiler.err.unclosed.str.lit
+21 UnclosedTextBlock.java refused 2:14 compiler.err.unclosed.text.block
+21 UnderscoreName.java refused 2:7 compiler.err.underscore.as.identifier
+21 UnnamedClass.java refused 1:1 compiler.err.preview.feature.disabled.plural
+21 UnnamedPattern.java refused 4:35 compiler.err.preview.feature.disabled.plural
+21 VarArray.java refused 3:5 compiler.err.restricted.type.not.allowed.array
+21 VarClass.java refused 1:7 compiler.err.restricted.type.not.allowed
+21 module-info.java accepted

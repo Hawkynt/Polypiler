@@ -1,0 +1,18 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParLocalAnnotationType"
+    (Modifiers 1:1)
+    (Body 1:30
+      (Method 2:8 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "void")
+        (Parameters 2:9)
+        (Block 2:12
+          (AnnotationType 3:5 "A"
+            (Modifiers 3:5)
+            (Body 3:18)
+          )
+        )
+      )
+    )
+  )
+)

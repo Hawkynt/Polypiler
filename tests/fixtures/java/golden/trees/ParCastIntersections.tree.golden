@@ -1,0 +1,75 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParCastIntersections"
+    (Modifiers 1:1)
+    (Body 1:28
+      (Method 2:7 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "int")
+        (Parameters 2:8
+          (Parameter 2:17 "a"
+            (Modifiers 2:9)
+            (PrimitiveType 2:9 "boolean")
+          )
+          (Parameter 2:28 "b"
+            (Modifiers 2:20)
+            (PrimitiveType 2:20 "boolean")
+          )
+          (Parameter 2:39 "c"
+            (Modifiers 2:31)
+            (PrimitiveType 2:31 "boolean")
+          )
+          (Parameter 2:49 "o"
+            (Modifiers 2:42)
+            (ClassType 2:42 "Object")
+          )
+        )
+        (Block 2:52
+          (LocalVariable 3:5
+            (Modifiers 3:5)
+            (PrimitiveType 3:5 "boolean")
+            (Variable 3:13 "d"
+              (Parenthesized 3:17
+                (Binary 3:24 "&"
+                  (Binary 3:20 "&"
+                    (Name 3:18 "a")
+                    (Name 3:22 "b")
+                  )
+                  (Name 3:26 "c")
+                )
+              )
+            )
+          )
+          (LocalVariable 4:5
+            (Modifiers 4:5)
+            (ClassType 4:5 "Object")
+            (Variable 4:12 "e"
+              (Cast 4:16
+                (IntersectionType 4:17
+                  (ClassType 4:17 "Runnable")
+                  (ClassType 4:28 "java.io.Serializable")
+                  (ClassType 4:51 "Cloneable")
+                )
+                (Lambda 4:62
+                  (Parameters 4:62)
+                  (Block 4:68)
+                )
+              )
+            )
+          )
+          (Return 5:5
+            (Conditional 5:20
+              (Parenthesized 5:12
+                (Binary 5:15 "&"
+                  (Name 5:13 "a")
+                  (Name 5:17 "b")
+                )
+              )
+              (Literal 5:22 "1")
+              (Literal 5:26 "0")
+            )
+          )
+        )
+      )
+    )
+  )
+)

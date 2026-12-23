@@ -1,0 +1,136 @@
+(CompilationUnit 2:1
+  (Class 2:1 "CastAmbiguity"
+    (Modifiers 2:1)
+    (Body 2:21
+      (Method 3:7 "f"
+        (Modifiers 3:3)
+        (PrimitiveType 3:3 "int")
+        (Parameters 3:8
+          (Parameter 3:13 "x"
+            (Modifiers 3:9)
+            (PrimitiveType 3:9 "int")
+          )
+          (Parameter 3:20 "y"
+            (Modifiers 3:16)
+            (PrimitiveType 3:16 "int")
+          )
+          (Parameter 3:30 "o"
+            (Modifiers 3:23)
+            (ClassType 3:23 "Object")
+          )
+          (Parameter 3:41 "a"
+            (Modifiers 3:33)
+            (PrimitiveType 3:33 "boolean")
+          )
+          (Parameter 3:52 "b"
+            (Modifiers 3:44)
+            (PrimitiveType 3:44 "boolean")
+          )
+          (Parameter 3:59 "c"
+            (Modifiers 3:55)
+            (PrimitiveType 3:55 "int")
+          )
+        )
+        (Block 3:62
+          (LocalVariable 4:5
+            (Modifiers 4:5)
+            (PrimitiveType 4:5 "int")
+            (Variable 4:9 "p"
+              (Binary 4:17 "*"
+                (Parenthesized 4:13
+                  (Name 4:14 "x")
+                )
+                (Name 4:19 "y")
+              )
+            )
+          )
+          (LocalVariable 5:5
+            (Modifiers 5:5)
+            (PrimitiveType 5:5 "int")
+            (Variable 5:9 "q"
+              (Cast 5:13
+                (PrimitiveType 5:14 "int")
+                (Parenthesized 5:19
+                  (MethodCall 5:22 "hashCode"
+                    (Name 5:20 "o")
+                    (Arguments 5:30)
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 6:5
+            (Modifiers 6:5)
+            (PrimitiveType 6:5 "int")
+            (Variable 6:9 "r"
+              (Binary 6:17 "-"
+                (Parenthesized 6:13
+                  (Name 6:14 "x")
+                )
+                (Name 6:19 "y")
+              )
+            )
+          )
+          (LocalVariable 7:5
+            (Modifiers 7:5)
+            (PrimitiveType 7:5 "int")
+            (Variable 7:9 "s"
+              (Binary 7:21 "*"
+                (Cast 7:13
+                  (PrimitiveType 7:14 "int")
+                  (Name 7:19 "x")
+                )
+                (Name 7:23 "y")
+              )
+            )
+          )
+          (LocalVariable 8:5
+            (Modifiers 8:5)
+            (PrimitiveType 8:5 "int")
+            (Variable 8:9 "t"
+              (Conditional 8:21
+                (Parenthesized 8:13
+                  (Binary 8:16 "&"
+                    (Name 8:14 "a")
+                    (Name 8:18 "b")
+                  )
+                )
+                (Literal 8:23 "1")
+                (Literal 8:27 "0")
+              )
+            )
+          )
+          (LocalVariable 9:5
+            (Modifiers 9:5)
+            (ClassType 9:5 "Object")
+            (Variable 9:12 "u"
+              (Cast 9:16
+                (IntersectionType 9:17
+                  (ClassType 9:17 "Runnable")
+                  (ClassType 9:28 "java.io.Serializable")
+                )
+                (Lambda 9:50
+                  (Parameters 9:50)
+                  (Block 9:56)
+                )
+              )
+            )
+          )
+          (Return 10:5
+            (Binary 10:16 "+"
+              (Parenthesized 10:12
+                (Name 10:13 "x")
+              )
+              (Cast 10:18
+                (PrimitiveType 10:19 "int")
+                (Unary 10:24 "+"
+                  (Name 10:25 "y")
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,1 @@
+class LexEscapes { String s = "\b\t\n\f\r\s\"\'\\\0\12\377\400"; char c = '\t'; }

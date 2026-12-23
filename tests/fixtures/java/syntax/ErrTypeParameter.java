@@ -1,0 +1,2 @@
+class ErrTypeParameter<5> {
+}
