@@ -1,0 +1,3 @@
+fn unresolved(t: i64) {
+entry: indirect_jump t -> unresolved
+}

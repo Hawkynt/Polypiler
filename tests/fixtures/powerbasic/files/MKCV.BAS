@@ -1,0 +1,5 @@
+PRINT ASC(MKI$(-2)); ASC(MID$(MKI$(-2), 2)); LEN(MKL$(1)); LEN(MKS$(1)); LEN(MKD$(1)); LEN(MKE$(1))
+PRINT CVI(MKI$(-12345)); CVL(MKL$(-123456789)); CVS(MKS$(1.25)); CVD(MKD$(-2.5#)); CVE(MKE$(3))
+s$ = MKS$(1)
+FOR i = 1 TO 4: PRINT ASC(MID$(s$, i, 1)); : NEXT
+PRINT

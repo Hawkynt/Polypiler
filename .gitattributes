@@ -1,0 +1,93 @@
+# Machine vector files promise a byte-identical round trip through MachineVectorFile.Save, which
+# writes LF; keep them LF in every checkout.
+*.mvec.json text eol=lf
+# The lock file of each golden file (#2085) is '<sha256> <bytes>' and an LF, byte for byte.
+tests/fixtures/golden.lock/** text eol=lf
+# The gcc output of the interpreter fixtures is a sealed golden file; its hash is over LF bytes.
+tests/fixtures/native/mach-interp/golden/* text eol=lf
+# The golden translations of the classic Visual Basic fixtures compare byte for byte with LF output.
+tests/fixtures/visualbasic/classic/golden/* text eol=lf
+tests/fixtures/visualbasic/classic/golden/trees/* text eol=lf
+# The syntax trees of the Rust fixtures are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/rust/golden/* text eol=lf
+tests/fixtures/rust/golden/trees/* text eol=lf
+# The golden translations of the VBScript fixtures (#1592) compare byte for byte with LF output.
+tests/fixtures/vbscript/golden/* text eol=lf
+# The syntax trees of the Perl fixtures (#1616) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/perl/golden/* text eol=lf
+tests/fixtures/perl/golden/trees/* text eol=lf
+# perl's sprintf text of the cases (#1904) is a sealed golden file; its hash is over LF bytes, and the cases are read by perl as lines.
+tests/fixtures/perl/sprintf/golden/* text eol=lf
+tests/fixtures/perl/sprintf/cases.txt text eol=lf
+# The syntax trees of the Kotlin fixtures (#1643) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/kotlin/golden/* text eol=lf
+tests/fixtures/kotlin/golden/trees/* text eol=lf
+# kotlinc's recordings of the MediaDroyd corpus files (#2337) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/kotlin/corpus/golden/* text eol=lf
+# The Batch outcomes of the fixtures and probes (#1644) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/batch/golden/* text eol=lf
+tests/fixtures/batch/golden/ir/* text eol=lf
+# The syntax trees of the C++ fixtures (#1645) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/cpp/golden/* text eol=lf
+tests/fixtures/cpp/golden/trees/* text eol=lf
+# The cc65 listings and sources of the 6502 loader fixtures (#1024); their README gives SHA-256 over LF bytes.
+tests/fixtures/retro/mos6502/*.lst text eol=lf
+tests/fixtures/retro/mos6502/*.s text eol=lf
+# CPython's outcomes of the operators of Python's semantics table (#1594) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/semantics/golden/* text eol=lf
+# The translations of the Python fixtures and CPython's outcomes of the variant fixture (#1594) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/python/golden/translations/* text eol=lf
+tests/fixtures/python/variants/golden/* text eol=lf
+# The recorded translations name the SHA-256 of the prototype Python fixtures they come from, so those check out with LF on every platform.
+tests/fixtures/prototype/python/*.py text eol=lf
+# CPython's outcomes of the parameters proven float by their uses (#1742) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/uses/golden/* text eol=lf
+# CPython's outcomes of the str methods (#1743) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/strings/golden/* text eol=lf
+# CPython's outcomes of the search, split and padding methods of str (#1824) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/strsearch/golden/* text eol=lf
+# CPython's text of the values of the text fixture (#1747) is a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/text/golden/* text eol=lf
+tests/fixtures/python/format/golden/* text eol=lf
+tests/fixtures/python/fallback/golden/* text eol=lf
+tests/fixtures/python/with/golden/* text eol=lf
+# CPython's outcomes of str.lower, upper and casefold (#1835) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/case/golden/* text eol=lf
+# CPython's outcomes of the list methods (#1831) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/listmethods/golden/* text eol=lf
+# The syntax trees and probe outcomes of the JavaScript fixtures (#1679) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/javascript/golden/* text eol=lf
+tests/fixtures/javascript/golden/trees/* text eol=lf
+# The JavaScript trees seal the raw offsets of the parse, which count every byte; the fixtures they
+# are recorded from must therefore check out with LF on every platform, Windows included.
+tests/fixtures/**/*.js text eol=lf
+# The outcomes node records of JavaScript's operators (#1639) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/javascript/semantics/golden/* text eol=lf
+# The outcomes perl records of Perl's operators (#1595) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/perl/semantics/golden/* text eol=lf
+# BitBench's ReadMe.md (#133) is pinned by its hash, which is over LF bytes.
+tests/fixtures/types/bitbench/ReadMe.md text eol=lf
+# The golden translations of the Perl fixtures (#1595) compare byte for byte with LF output.
+tests/fixtures/perl/golden/translations/* text eol=lf
+# The scenarios of the IR's host files (#1760) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/ir/host/golden/* text eol=lf
+# CPython's outcomes of the files fixture (#1761) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/files/golden/* text eol=lf
+# CPython's outcomes of the decode fixture (#1854) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/decode/golden/* text eol=lf
+tests/fixtures/python/dictupdate/golden/* text eol=lf
+# CPython's runs of the sys fixture (#1740) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/python/sys/golden/* text eol=lf
+# The NASM bytes of every DOS COM exit status (#1652) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/retro/x86-16/exit-emit/golden/* text eol=lf
+# The catalogue index is compared byte for byte with its rebuild (#602), and the store fixtures hold expected indexes and sealed vector files.
+catalog/index.json text eol=lf
+tests/fixtures/catalog/store/** text eol=lf
+# The naming fixture's catalogue is built and checked byte for byte against its committed index (#601).
+tests/fixtures/catalog/naming/** text eol=lf
+# The standard input of the PowerBASIC fixtures is read byte by byte (INPUT$, INKEY$); a carriage return would be a key.
+tests/fixtures/powerbasic/**/*.IN text eol=lf
+# The Java syntax fixtures (#1683) are javac's input byte for byte: their CRs, tabs and control characters are the cases.
+tests/fixtures/java/syntax/** -text
+# The syntax trees of the Java fixtures are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/java/golden/trees/* text eol=lf

@@ -1,8 +1,8 @@
-Origin: Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76:PowerBasic.Compiler.Tests/Exec/Vice.cs
+Origin: Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e:PowerBasic.Compiler.Tests/Exec/Vice.cs
 Licence: LGPL-3.0-or-later
 
 ViceRunner.cs is converted to this codebase from the VICE test driver of PB-Compiler,
-PowerBasic.Compiler.Tests/Exec/Vice.cs at commit 0d73acbea185a2597357d53f7ce9acb44758ba76
+PowerBasic.Compiler.Tests/Exec/Vice.cs at commit 8e2e306416a9cc53b55e049126cdb5bb4563e66e
 (https://github.com/Hawkynt/PB-Compiler), copyright Hawkynt. Taken from it: the headless start of
 x64sc under Xvfb in warp mode with a dummy sound device, the autostart of the PRG injected into RAM,
 the monitor tracepoint on the screen editor's character output at $E716 whose logged accumulator is

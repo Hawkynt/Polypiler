@@ -1,0 +1,4 @@
+record RecordInitializer(int a) {
+  {
+  }
+}

@@ -1,0 +1,14 @@
+fn f(n: i32) -> i32 {
+entry:
+  c = lt.i32 n, 1
+  branch c, a(n, 0), b(n, 0)
+a(x: i32, s: i32):
+  s1 = add.i32 s, x
+  d = le.i32 x, 0
+  branch d, exit(s1), b(x, s1)
+b(y: i32, t: i32):
+  y1 = sub.i32 y, 1
+  t1 = mul.i32 t, 2
+  jump a(y1, t1)
+exit(r: i32): return r
+}

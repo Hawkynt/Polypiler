@@ -1,0 +1,1 @@
+class Été { int 𝔸x = 1, áb = 2, c٣ = 3; }

@@ -99,9 +99,11 @@ public sealed class RecognitionTests {
         new("Hash", [BitsFixtures.Counting(37), 2654435761u])
       ];
     var expected = calls.Select(call => BitsFixtures.CompiledOutcome(library, call)).ToList();
-    var printed = this.Translate(true, source, "csharp", "javascript", "--explain-opt").Printed;
-    Assert.That(Regex.Matches(printed, " O0100 ").Count, Is.GreaterThanOrEqualTo(rotates));
-    Assert.That(Regex.Matches(printed, " O0140 ").Count, Is.GreaterThanOrEqualTo(loads));
+    // The rules ask the target for its operations (#2162), so the count is taken where the default C#
+    // profile has a native rotate and load, and only of the rules that applied.
+    var printed = this.Translate(true, source, "csharp", "csharp", "--explain-opt").Printed;
+    Assert.That(Regex.Matches(printed, " O0100 (?!not applied)").Count, Is.GreaterThanOrEqualTo(rotates));
+    Assert.That(Regex.Matches(printed, " O0140 (?!not applied)").Count, Is.GreaterThanOrEqualTo(loads));
     var outcomes = this.OneProfile(true, source, target, calls, "--opt", level);
     Assert.That(outcomes.Where(run => !run.Value.SequenceEqual(expected)).Select(run => $"{level}, {run.Key}: {string.Join("; ", run.Value)}"), Is.Empty);
   }

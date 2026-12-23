@@ -24,7 +24,9 @@ Exception
 │   └── ArgumentOutOfRangeException
 ├── KeyNotFoundException
 ├── FormatException
-└── AssertionException
+├── AssertionException
+├── NotSupportedException
+└── IoError
 ```
 
 `AssertionException` is the one class .NET has none of: a failed assertion of the source, Python's
@@ -36,6 +38,27 @@ built-in `AssertionError`.
 An exception has a `Message` (a string) and an `InnerException` (an exception or `null`), two
 read-only fields of `Exception` that its constructors write: none, the message, or the message and
 the inner exception.
+
+`IoError` is the host-neutral error of a host operation that failed ([ADR 0010](../adr/0010-ir-host-layer.md),
+#1760). Besides the message it has two read-only fields: `Kind`, the `i32` of an `IrIoErrorKind` (0
+`Other`, 1 `NotFound`, 2 `PermissionDenied`, 3 `AlreadyExists`, 4 `IsADirectory`, 5 `NotADirectory`,
+6 `InvalidData`, 7 `ValueTooLarge`, 8 `InvalidArgument`), and `Path`, the path it concerns or `null`. An `IoError` a module makes itself has
+no path and the kind `Other`, or with the constructor `IoError..ctor(str,i32)`
+(`IrExceptionClass.IoErrorOfKind`, #1851) the kind it names: a decode that fails is no operation of
+the host and fails with `InvalidData`, and a year beyond C's `int` in Python's `time` is glibc's
+`EOVERFLOW`, `ValueTooLarge`, and a sleep past the monotonic clock's limit is Linux's `EINVAL`,
+`InvalidArgument` (#2069). C# constructs it as `new IoError(message, kind)`, JavaScript
+as `new IoError(message, kind)`; every other backend refuses a module that makes one of a kind or
+reads its `Kind` or `Path`: "an IoError of a kind cannot be expressed in …: it has no file system". The IR knows no language's names for it: each language's semantics
+table maps the kind onto its own classes. C# nests `public sealed class IoError :
+System.IO.IOException` with the public fields `Kind` and `Path`; JavaScript declares the error class
+`IoError extends Error` with `kind` and `path`. The backends map their platform's errors onto it: C#
+`FileNotFoundException` and `DirectoryNotFoundException` are `NotFound` and
+`UnauthorizedAccessException` is `PermissionDenied`; node's `ENOENT`, `EACCES` or `EPERM`, `EEXIST`,
+`EISDIR` and `ENOTDIR` are the kinds of their names. A directory and a file in the place of a
+directory are found before the platform is asked, so every platform tells them apart alike.
+`NotSupportedException` is .NET's own class, `System.NotSupportedException`, the generated
+`NotSupportedError extends Error` in JavaScript.
 
 ## Traps
 
@@ -58,7 +81,15 @@ tests: a trap without a row fails them, so a trap a later change introduces adds
 | `ArgumentException` (`DuplicateKey`) | `System.ArgumentException` | An item with the same key has already been added. Key: k | `ArgumentError` | `Error` | duplicate key |
 | `ArgumentException` (`UnknownName`) | `System.ArgumentException` | Requested value 'x' was not found. | `ArgumentError` | `Error` | unknown name |
 | `FormatException` (`InvalidFormat`) | `System.FormatException` | The input string 'x' was not in a correct format. | `FormatError` | `RangeError` | invalid format |
+| `InvalidOperationException` (`FileClosed`) | `System.InvalidOperationException` | Cannot access a closed file. | `InvalidOperationError` | `Error` | file closed |
+| `NotSupportedException` (`UnsupportedOperation`) | `System.NotSupportedException` | Stream does not support reading. | `NotSupportedError` | `Error` | unsupported operation |
 
+- **C#.** Where .NET reports the IR's `IndexOutOfRange` as an `ArgumentException`, the backend checks
+  first and throws `System.IndexOutOfRangeException` itself (#2600): `ArrayCopy` is the helper
+  `ArrayCopy` (both ranges inside their arrays, else the throw, then `Array.Copy`) and `StrSubstring`
+  the helpers `CheckedSubstring` and `CheckedSubstringFrom` (the range inside the string, then `String.Substring`),
+  in every profile, where `Array.Copy` would throw an `ArgumentException` or an
+  `ArgumentOutOfRangeException` and `Substring` an `ArgumentOutOfRangeException`.
 - **JavaScript.** A generated class is declared in a module only where it is used, with the classes
   of its chain. A class keeps `RangeError` in its chain where the code generated before these classes
   threw a `RangeError`, so a caller testing `instanceof RangeError` still catches it; for that reason
@@ -144,13 +175,21 @@ them from, so that a handler matches as in Python. A class of the module derived
 | `NotImplementedError` | declared, derived from `InvalidOperationException` | |
 | `UnicodeEncodeError` | declared, derived from `ArgumentException` | |
 | `AttributeError` | declared, derived from `Exception` | |
+| `ImportError` | declared, derived from `Exception` | `ModuleNotFoundError` |
+| `ModuleNotFoundError` | declared, derived from `ImportError` (#1859) | |
 | `struct.error` | declared `error`, derived from `Exception` | |
+
+A declared class records the built-in it stands for (`IrClassType.Builtin`, #2016). The Python backend
+writes that built-in in place of a class of its own: `raise struct.error(…)` and `except struct.error`,
+`LookupError` as Python's own. `UnicodeEncodeError` records none: Python's takes five arguments and no
+message, so the module written back declares a class of that name. The other backends write the declared class, `StructError` for
+`struct.error`, a name every target accepts.
 
 The clauses of a `try` are the `except` clauses in source order, one catch clause per class a tuple
 names. `else` runs after the body under a flag the body's last statement sets, outside the
 protected block, so that the handlers do not catch what it raises; `finally` is the `finally` of a
-`try` around both. `return`, `break` and `continue` in a `finally` block, `raise … from`, `with` and
-`except*` are refused (`PLY1843`), and so is a `yield` inside a `try` with handlers, which the IR has
+`try` around both. `raise E from C` raises `E` after evaluating `C`, which is not kept. `return`,
+`break` and `continue` in a `finally` block, `with` and `except*` are refused (`PLY1843`), and so is a `yield` inside a `try` with handlers, which the IR has
 no form for.
 
 An operation that fails raises the exception CPython raises, as the class of the IR that stands for
@@ -170,6 +209,30 @@ it, with CPython's message:
 | `struct.error` | declared | `struct.unpack` of a buffer of the wrong length, `struct.pack` of an integer outside its field |
 | `OverflowError` | `OverflowException` | `int.to_bytes` of a value that does not fit, `struct.pack('f', …)` of a float a binary32 cannot hold |
 | a `complex` result | `ArithmeticException` | a negative float to a fractional power (`py-complex-power`) |
+
+### Go
+
+Go has no exception classes: a failure is a run-time panic, recovered by nothing in the generated
+code, or an `error` value. The **backend** writes every trap as a panic and leaves the ones Go raises
+itself to Go; a panic is compared by its message, without the `runtime error: ` of Go's own:
+
+| IR class (trap) | Go panics with |
+| --- | --- |
+| `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%` |
+| `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length |
+| `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
+| `ArithmeticException` (`InvalidOperation`) | `"invalid operation"`: the sign of a NaN (`plySign`) |
+| `NullReferenceException` (`NullReference`) | Go's own `invalid memory address or nil pointer dereference` |
+| `InvalidCastException` (`InvalidCast`) | Go's own `interface conversion` error of a type assertion, `"invalid cast"` of the checked accessor of a union of scalars ([unions](unions.md)) |
+| a thrown library exception | its message, `panic("…")` |
+
+Handlers (`IrTry`) are not written yet (`PLY2160`); error results are #693.
+
+The **frontend** imports `panic(s)` of a string as the throw of an `Exception` with the message `s`,
+Go's `integer divide by zero` as `DivideByZero`, an index outside a slice as `IndexOutOfRange`, the
+panic `negative shift amount` of a shift by a negative count as an `ArithmeticException` with that
+message, and `make` of a length outside 32 bits as `IntegerOverflow`. Go's `MinInt / -1`, which wraps,
+traps nowhere.
 
 ## Handling
 
@@ -199,14 +262,17 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
-  class it writes), `new Error(m)`, `new Error(m, { cause })`, `e.message`, `e.cause`, and
-  `instanceof` a class of the file, `Error` (every exception), `RangeError` (the arithmetic family: in a
-  JavaScript source only a `BigInt` division by zero and an invalid array length raise it) and
-  `TypeError` (`NullReferenceException`: in a typed import only a member access on `null` raises it).
+  class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
+  of the same arguments, each the library exception its class stands for (#2499), `e.message`,
+  `e.cause`, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
+  arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
+  array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a
+  typed import only a member access on `null` raises it). An error made without a message has the
+  empty message, as in JavaScript, not the text of the library.
   A catch catches every exception into its binding and keeps the tests of its block as type tests;
   `throw e` of a binding that is never assigned is the rethrow. `return`, `break` and `continue`
-  leaving a `finally` block, `instanceof` another native error and `new` of a native error other
-  than `Error` are refused (`PLY1102`). A thrown value that is not an `Error` is accepted only where
+  leaving a `finally` block, `instanceof` another native error and `new` of one are refused
+  (`PLY1102`). A thrown value that is not an `Error` is accepted only where
   nothing observes it - a catch without a binding or with one it never reads - and is then the throw
   of an `Error`; where a catch reads it or it can leave the function it is refused with `PLY1107`
   ("a thrown value that is not an Error reaches {place}, which observes it"). A string that leaves
@@ -217,6 +283,7 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   one table each there.
 
 - **Rust:** see [Rust](#rust), which covers both directions.
+- **Kotlin:** see [Kotlin](#kotlin), which covers both directions.
 
 ## Forms per profile
 
@@ -290,6 +357,17 @@ No JavaScript level a profile targets has Explicit Resource Management, so `try`
   (recovering `using` from it is O0257). A `using` or `await using` declaration is the parser's syntax
   error (`PLY1100`), a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method of a class `PLY1102`.
 
+## Perl
+
+**The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what
+a sub died with: perl's own `Illegal division by zero` and `Illegal modulus zero` are `divide-by-zero`;
+a message that starts with a canonical kind and a colon is that kind's class (`Overflow` `overflow`,
+`IndexOutOfRange` `bounds`, `NullReference` `null`, `ContractViolation` `invalid-argument`,
+`Unreachable` `unreachable`); an exception object is `other:` and its class (`ref($@)`); every other
+message `other:` and the message without its location and non-word characters. The native name is the
+first line of the message without the ` at <file> line <n>.` perl appends, as in
+`!divide-by-zero Illegal division by zero`.
+
 ## Rust
 
 **Frontend.** A Rust panic has no type and no handler in the imported subset; it becomes the throw of the class of
@@ -321,13 +399,16 @@ object, `Rc<PlyError>` (its class as a number, its message, its inner exception)
 | `catch (X e) when (f)` | `if ply_is(error.class, <X>) && f { … }`, the next clause in the `else`, the exception going on after the last |
 | `throw;` | the caught exception going on, `Rc::clone(&error)` |
 | `e.Message`, `e.InnerException` | `e.message.clone()`, `e.inner.clone()` |
-| `finally` around a body that always returns and throws nothing | the body a labelled block its `return` leaves, then the `finally`, then the return |
+| `throw new InvalidOperationException(…)` with a clause of its class around it in the function | an exception like the module's own, `ply_error(7, …)`; without one a trap |
+| `try { … } finally { … }`, with or without catch clauses | the body a labelled block every way out of which leaves it first - `thrown = Some(e)`, `returned = Some(v)`, `jumped = 1`, or the block's value where it is left one way only - then the `finally`, then the way out made |
+| `catch (X) when (f)` with a `finally` between it and the throw | the clause chosen at the throw, before the `finally`: `(e, selected)` leaves, the handler a chain over `selected` |
 
 Under the default trap policy `panic` a catch clause of a class a trap belongs to stands only around
 code that cannot trap, since a trap is a panic no clause sees; catching a trap (`exceptions/Traps`) is
-refused with `PLY1560`. Under both policies so are a filter with a `finally` between it and the throw
-(.NET runs the filter first, `exceptions/order`), a `try` with both catch clauses and a `finally`, any
-other `finally`, and a jump out of a `try`, each naming why. Rust's own messages (`attempt to divide by zero`,
+refused with `PLY1560`. A filter with a `finally` between it and the throw runs first, as .NET runs it
+(`exceptions/order` gives "W,F,C" under both policies). Under both policies a filter that may trap, one
+behind a handler whose own body holds a `finally`, and one around a call of a function that may run a
+`finally` while the exception leaves it are refused with `PLY1560`, each naming why. Rust's own messages (`attempt to divide by zero`,
 `index out of bounds`, `called Option::unwrap() on a None value`, …) map to the traps their class
 stands for.
 
@@ -346,10 +427,221 @@ can leave returns a `Result`; a function nothing can leave keeps its type.
 
 `Error` is `#[repr(u16)] pub enum Error` in `src/error.rs`, re-exported from `src/lib.rs`, with the codes
 `DivideByZero = 1`, `IntegerOverflow = 2`, `IndexOutOfRange = 3` and the other traps from 4, and
-`Display` printing the trap's name. A call of a helper that panics, a trap inside a closure, a step of
-locked module state and a type named `Error` are refused with `PLY1552`.
+`Display` printing the trap's name. A helper of strings and collections that traps (a list's index, an
+enum's or a number's parse, a cast, a view) gives the trap as its value there and the call checks it
+(`ply_list_index(i, n).ok_or(Error::ArgumentOutOfRange)?`). A call of a helper that panics and has no such
+form, a trap inside a closure, a step of locked module state and a type named `Error` are refused with
+`PLY1552`.
+
+## Kotlin
+
+**Backend** ([the Kotlin backend](../architecture/KOTLIN-BACKEND.md)). A trap is the throw of the JVM
+exception of its class; where the JVM has no class of the IR's meaning the file declares one, only where
+it throws it, deriving from the JVM class of the nearest meaning, so that a caller still catches an
+`ArithmeticException` or an `IllegalArgumentException`. A trap is compared by its class, as everywhere;
+the only messages the comparison reads are those of `ArithmeticException`, which the JVM throws for a
+division by zero and `Math.*Exact` for an overflow.
+
+| IR class (trap) | Kotlin throws | Message where the backend throws |
+| --- | --- | --- |
+| `DivideByZeroException` (`DivideByZero`) | the JVM's own `ArithmeticException("/ by zero")` of `/` and `%`; a throw of the class a declared `DivideByZeroException : ArithmeticException` | - |
+| `OverflowException` (`IntegerOverflow`) | `ArithmeticException("integer overflow")` of a helper, `ArithmeticException("integer overflow"/"long overflow")` of `Math.addExact` and its siblings; a throw of the class a declared `OverflowException : ArithmeticException` | integer overflow |
+| `ArithmeticException` (`InvalidOperation`) | `ArithmeticException` with .NET's message | Function does not accept floating point Not-a-Number values. |
+| `IndexOutOfRangeException` (`IndexOutOfRange`) | the JVM's `ArrayIndexOutOfBoundsException` and `StringIndexOutOfBoundsException`; `IndexOutOfBoundsException` of the copy helper and of a throw | index out of range |
+| an array created with a negative length (`IntegerOverflow`) | the JVM's `NegativeArraySizeException` | - |
+| `NullReferenceException` (`NullReference`) | `NullPointerException` | - |
+| `InvalidCastException` (`InvalidCast`) | `ClassCastException` | - |
+| `InvalidOperationException` (`MissingValue`, `CollectionModified`) | `IllegalStateException`; the JVM's `ConcurrentModificationException` | missing value, collection modified |
+| `KeyNotFoundException` (`KeyNotFound`) | `NoSuchElementException` | - |
+| `ArgumentException` (`DuplicateKey`, `UnknownName`) | `IllegalArgumentException` | duplicate key, unknown name |
+| `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) | a declared `ArgumentOutOfRangeException : IllegalArgumentException` | - |
+| `FormatException` (`InvalidFormat`) | a declared `FormatException : RuntimeException` | - |
+| `AssertionException` | a declared `AssertionException : RuntimeException` | - |
+| `Exception` | `Exception` (`java.lang.Exception`, which every exception above derives from) | - |
+
+A JVM that throws a preallocated exception from compiled code (HotSpot's `OmitStackTraceInFastThrow`)
+leaves out the message of its implicit `ArithmeticException`, which only a division by zero raises:
+an `ArithmeticException` without a message is a division by zero.
+
+**The runner** ([#426](https://github.com/Hawkynt/Polypiler/issues/426), `KotlinTrapTable`) classifies by the
+issue's table: `ArithmeticException` with the message `/ by zero` (or none) `divide-by-zero`, otherwise
+`overflow`; `ArrayIndexOutOfBoundsException`, `IndexOutOfBoundsException`, `StringIndexOutOfBoundsException`
+and `NegativeArraySizeException` `bounds`; `NullPointerException` `null`; `IllegalArgumentException`
+`invalid-argument`; `NoWhenBranchMatchedException` and `IllegalStateException` `unreachable` for the message
+`unreachable`; every other `Throwable` `other:` and its simple name.
+
+**Frontend** ([the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)). `throw` of `Exception`,
+`RuntimeException`, `ArithmeticException`, `IllegalArgumentException`, `IllegalStateException`,
+`UnsupportedOperationException`, `IndexOutOfBoundsException`, `ArrayIndexOutOfBoundsException`,
+`NullPointerException`, `ClassCastException`, `NoSuchElementException` and `NumberFormatException` is
+the throw of the library class of the same meaning (`IllegalStateException` is
+`InvalidOperationException`, `UnsupportedOperationException` `NotSupportedException`); `require` throws
+`ArgumentException` with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kotlin's
+own arithmetic needs no exception the IR's does not: the smallest value divided by -1 wraps, through a
+function of the module.
+
+`try`/`catch`/`finally` (#2368) is an `IrTry` with one catch for each library class the clauses select,
+deepest first, so the first clause whose JVM class matches runs:
+
+| Kotlin catches | IR classes selected |
+| --- | --- |
+| `Throwable`, `Exception`, `RuntimeException` | every class |
+| `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
+| `IllegalArgumentException` | `ArgumentException`, `FormatException`, not `ArgumentOutOfRangeException` |
+| `NumberFormatException` | `FormatException` |
+| `IllegalStateException` | `InvalidOperationException` |
+| `UnsupportedOperationException` | `NotSupportedException` |
+| `IndexOutOfBoundsException` | `IndexOutOfRangeException`, `ArgumentOutOfRangeException` |
+| `NullPointerException` | `NullReferenceException` |
+| `ClassCastException` | `InvalidCastException` |
+| `NoSuchElementException` | `KeyNotFoundException` |
+
+The .NET type each Kotlin exception arrives as in C#, from `throw` and from the operations that fail,
+is the table "Exceptions as .NET types" of [the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)
+(#2600). A class no clause selects is rethrown; a `catch` of a class of the module, of a nullable or a generic
+type is refused (PLY1640), as is a jump out of a `finally` (PLY1610). `runCatching { … }` followed by
+`getOrNull`, `getOrDefault`, `getOrElse`, `isSuccess` or `isFailure` is the `try` it stands for.
+`e.message` is the IR exception's message: for a trap of the IR that is .NET's text, where the JVM has
+its own (`/ by zero`) or none, and an exception thrown without a message has .NET's default text where
+Kotlin's `message` is `null`.
+
+## Java
+
+**The runner** ([#713](https://github.com/Hawkynt/Polypiler/issues/713), `JavaTraps`) runs a static method
+of a Java unit through a generated driver (`JavaRunner`, `JavaDriverGenerator`) and classifies what it
+throws by the issue's table, the first row whose class is the exception's or one of its bases:
+
+| Java throws | Trap class |
+| --- | --- |
+| `ArithmeticException` with the message `/ by zero` | `divide-by-zero` |
+| `ArithmeticException` with any other message (`integer overflow`, `long overflow`) | `overflow` |
+| `ArrayIndexOutOfBoundsException`, `StringIndexOutOfBoundsException`, `IndexOutOfBoundsException` | `bounds` |
+| `NullPointerException` | `null` |
+| `IllegalArgumentException` (and so `NumberFormatException`), `NegativeArraySizeException` | `invalid-argument` |
+| every other `Throwable` | `other:` and its simple name |
+
+The driver prints the simple name as the native name: `!divide-by-zero ArithmeticException`. It runs
+the JVM with `-XX:-OmitStackTraceInFastThrow`, so an implicit exception of compiled code keeps its
+message and the first two rows tell a division by zero from an overflow by it, unlike the Kotlin
+runner, which has to read a missing message as a division by zero. A `null` result or `inout` array
+where the signature has no `opt` is `result-type`, with the native name `null`.
+
+## TypeScript
+
+**The runner** ([#747](https://github.com/Hawkynt/Polypiler/issues/747), `TypeScriptTraps`) classifies
+what a function threw by its constructor name and message: `RangeError` with the message
+`Division by zero` (a `bigint` division) `divide-by-zero`; a `RangeError` for an invalid array, typed
+array or array buffer length `invalid-argument`; a `RangeError` that names bounds or an offset
+(`DataView` reads past the end, `set` with an offset past the end) `bounds`; every other error
+`other:` and its constructor name, so a class of the program's own stays itself; a thrown value that
+is no `Error` `other:` and its `typeof`. The driver prints the constructor name as the native name,
+as in `!invalid-argument RangeError`.
+
+## Visual Basic
+
+Classic Visual Basic (VB6 / VBA) has no exception objects: an error is a number in `Err.Number`, raised
+by an operation or by `Err.Raise`, handled by the `On Error` statement in force
+([classic backend](../architecture/VISUALBASIC-BACKEND.md), [classic frontend](../architecture/VISUALBASIC-FRONTEND.md)).
+Both directions use one table:
+
+| IR class (trap) | Visual Basic run-time error |
+| --- | --- |
+| `DivideByZeroException` (`DivideByZero`) | 11 Division by zero |
+| `OverflowException` (`IntegerOverflow`) | 6 Overflow |
+| `IndexOutOfRangeException` (`IndexOutOfRange`) | 9 Subscript out of range |
+| `InvalidCastException` (`InvalidCast`) | 13 Type mismatch |
+| `NullReferenceException` (`NullReference`) | 91 Object variable not set |
+| `ArgumentException`, `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) | 5 Invalid procedure call or argument |
+| `ArithmeticException` (`InvalidOperation`) and any other class | 5 |
+
+- **Backend.** A trap is the error Visual Basic's own operation raises, or `Err.Raise` of its number in
+  a helper; `throw new E()` of a library class is `Err.Raise`; a try is `On Error GoTo` whose handler
+  takes the number and resumes at a dispatch over the catch clauses (`ArithmeticException` selects 6 and
+  11, `Exception` every number), raising the number again where none selects it; `throw;` raises it
+  again. A catch clause that reads the exception or has a filter, a `finally`, and a class no number
+  stands for are refused with `PLY2655`/`PLY2657`.
+- **Frontend.** `On Error GoTo` with its handler at the end of the procedure is a try with one catch
+  clause per class of the table, each setting `Err.Number`; `On Error Resume Next` and a handler that
+  ends with `Resume Next` are a try around every following statement; `Err.Raise` and `Error` of 5, 6,
+  9, 11, 13 or 91 throw the class of the number; any other number is refused with `PLY2646`.
+
+### Visual Basic .NET
+
+Visual Basic .NET has the exceptions of .NET: the frontend and the backend of the `vbnet` profiles map
+`Try`/`Catch … When`/`Finally`, `Throw` and `Throw` alone to the IR one to one, the classes being
+.NET's own ([backend](../architecture/VISUALBASIC-BACKEND.md#visual-basic-net),
+[frontend](../architecture/VISUALBASIC-FRONTEND.md#visual-basic-net)). An integer overflow is an
+`OverflowException` unless integer checks are removed; `\` and `Mod` by zero a `DivideByZeroException`.
+The dialect also keeps `Err`: `ErrProbe.vb` records, on the compiler and runtime of `dotnet-sdk`, the
+table of the dialect `vbnet` ([`spec/languages/visualbasic/vbnet-errors.yaml`](../../spec/languages/visualbasic/vbnet-errors.yaml)):
+
+| Exception | `Err.Number` |
+| --- | --- |
+| `DivideByZeroException` | 11 |
+| `OverflowException` | 6 |
+| `IndexOutOfRangeException` | 9 |
+| `InvalidCastException` | 13 |
+| `NullReferenceException` | 91 |
+| any other, such as `InvalidOperationException` | 5 |
+| `Err.Raise(n)` | n |
+
+`Err` keeps its number after a later statement that succeeds and after the procedure that set it
+returns; `Err.Clear`, `Resume Next` and an executed `On Error` clear it; a `Catch` sets it to the
+number of the exception caught and clears it where it ends. Under `Resume Next` an error in the
+condition of an `If` or a `Do While` goes on inside it, one in the value of a `Select Case` after
+`End Select`; `Resume` outside a handler is error 20. The frontend lowers `On Error`, `Resume` and
+`Err.Number`/`Clear`/`Raise` to the IR's exceptions as a state machine with this table
+([frontend](../architecture/VISUALBASIC-FRONTEND.md#jumps-and-unstructured-error-handling)); the
+backend writes the IR's try and catch, not `On Error`.
+
+## C++
+
+**The runner** ([#412](https://github.com/Hawkynt/Polypiler/issues/412), `CppTrapTable`) runs every call
+on `gcc` and `clang`, each in a `sanitize` build (`-fsanitize=address,undefined,float-cast-overflow
+-fno-sanitize-recover=all`) and a `release` build (`-O2`). An uncaught exception is caught by the
+generated driver in this order, so that a derived type takes the class of its first listed base; the
+native name is the demangled dynamic type.
+
+| Exception | Trap class | Driver line (example) |
+| --- | --- | --- |
+| `std::out_of_range` or a type derived from it | `bounds` | `!bounds std::out_of_range` |
+| `std::invalid_argument`, `std::length_error` | `invalid-argument` | `!invalid-argument std::invalid_argument` |
+| `std::domain_error` | `divide-by-zero` | `!divide-by-zero std::domain_error` |
+| `std::overflow_error`, `std::underflow_error` | `overflow` | `!overflow std::overflow_error` |
+| any other type derived from `std::exception` | `other` | `!other:std::runtime_error std::runtime_error` |
+| any other type | `other` | `!other:UnknownException UnknownException` |
+
+A sanitizer report, `ply_trap <code>` or a signal ends the driver instead. The runner reads the class of
+the call that was running from standard error and the exit status, first match wins, and restarts the
+driver on the remaining calls; a death before the first call or after the last is `PLY1492`.
+
+| Evidence | Native name | Trap class |
+| --- | --- | --- |
+| `ply_trap <code>` | the kind the package's status table gives the code | `DivideByZero` `divide-by-zero`, `Overflow` `overflow`, `IndexOutOfRange` `bounds`, `NullReference` `null`, `Unreachable` `unreachable`, `ContractViolation` `invalid-argument`, any other `other` |
+| `runtime error: signed integer overflow`, `negation of`, `division of` … `cannot be represented`, … `is outside the range of representable values` | `UndefinedBehaviour` | `overflow` |
+| `runtime error: division by zero` | `UndefinedBehaviour` | `divide-by-zero` |
+| `runtime error: shift exponent` …, `left shift of` … | `UndefinedBehaviour` | `invalid-shift` |
+| `runtime error: index` … `out of bounds` | `UndefinedBehaviour` | `bounds` |
+| `runtime error:` … `null pointer` | `UndefinedBehaviour` | `null` |
+| `runtime error: execution reached` … | `UndefinedBehaviour` | `unreachable` |
+| any other `runtime error:` | `UndefinedBehaviour` | `other` |
+| `ERROR: AddressSanitizer: SEGV` on the zero page | `MemoryError` | `null` |
+| any other `ERROR: AddressSanitizer:` report | `MemoryError` | `bounds` |
+| `SIGABRT` without any of the above, such as `std::terminate` | `Abort` | `other` |
+| any other signal | `Signal` | `other` |
+
+The outcomes returned are those of `gcc`/`sanitize`; every other build must agree on every call
+(`PLY1496`) except one that build answers with `UndefinedBehaviour` or `MemoryError`, which the other
+builds may answer with anything. A runner that does not allow undefined behaviour, as a backend's does,
+fails such a call with `PLY1497`.
 
 ## Known differences
+
+- Visual Basic raises error 6 or 11 for a floating-point operation whose IEEE 754 result is an infinity
+  or a NaN; the IR gives the value. The classic frontend checks every floating-point result (error 6, 11
+  for a zero divisor, 6 for 0/0); the classic backend writes Visual Basic's own operations, so a module
+  translated to Visual Basic traps there where the IR does not. VBA clears `Err` when a procedure ends;
+  the frontend does not model that clearing.
 
 - .NET names a class in a namespace with it in the default message ("Exception of type 'N.X' was
   thrown."); the IR's class has no namespace, and neither has the generated C#.

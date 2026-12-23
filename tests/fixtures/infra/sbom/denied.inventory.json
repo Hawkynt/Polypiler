@@ -1,0 +1,26 @@
+{
+  "subject": {
+    "name": "denied-package",
+    "version": "1.0.0",
+    "kind": "source",
+    "licence": "LGPL-3.0-or-later",
+    "origin": null,
+    "sha256": null,
+    "redistributed": true
+  },
+  "components": [
+    {
+      "name": "src/server.js",
+      "version": "2222222222222222222222222222222222222222",
+      "kind": "source",
+      "licence": "AGPL-3.0-only",
+      "origin": {
+        "repository": "Example/agpl-source",
+        "commit": "2222222222222222222222222222222222222222",
+        "path": "src/server.js"
+      },
+      "sha256": null,
+      "redistributed": true
+    }
+  ]
+}

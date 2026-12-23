@@ -41,6 +41,6 @@ Feature: Emit the widened IR as C#
     Then F(10) returns 25
 
   Scenario: An IR node the emitter does not know is refused
-    Given an IR module containing a node kind unknown to the C# backend
+    Given an IR module containing an operator unknown to the C# backend
     When it is checked
     Then the result is PLY1052 and nothing is emitted

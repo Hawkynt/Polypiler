@@ -52,6 +52,29 @@ public sealed record JavaScriptProfile {
   /// </summary>
   public bool TypedArrays { get; }
 
+  /// <summary>
+  /// The host the module runs in (ADR 0010), <c>--js-host</c>: unless it is given, <see cref="JavaScriptHost.Node"/>
+  /// for an ES module and CommonJS, <see cref="JavaScriptHost.Browser"/> for a script.
+  /// </summary>
+  public JavaScriptHost Host {
+    get => this._host ?? (this.Module == JavaScriptModuleFormat.Iife ? JavaScriptHost.Browser : JavaScriptHost.Node);
+    init => this._host = value;
+  }
+
+  private readonly JavaScriptHost? _host;
+
+  /// <summary>The names <c>--js-host</c> takes.</summary>
+  public static IReadOnlyList<string> HostNames { get; } = ["node", "browser"];
+
+  /// <summary>The host a name of <c>--js-host</c> names, or <see langword="null"/> for an unknown name.</summary>
+  /// <param name="name">The name.</param>
+  /// <returns>The host.</returns>
+  public static JavaScriptHost? HostNamed(string name) => name switch {
+    "node" => JavaScriptHost.Node,
+    "browser" => JavaScriptHost.Browser,
+    _ => null
+  };
+
   /// <summary>The name of the global object of an <see cref="JavaScriptModuleFormat.Iife"/>; otherwise <see langword="null"/>.</summary>
   public string? Global { get; }
 
@@ -139,7 +162,10 @@ public sealed record JavaScriptProfile {
   /// <summary>The profile as the header of a generated file states it, for example <c>es5 with typed arrays, cjs</c>.</summary>
   public override string ToString() {
     var level = this.Level == JavaScriptLevel.Es5 && this.TypedArrays ? "es5 with typed arrays" : this.LevelName;
-    return this.Global is null ? $"{level}, {this.ModuleName}" : $"{level}, {this.ModuleName} as the global {this.Global}";
+    var stated = this.Global is null ? $"{level}, {this.ModuleName}" : $"{level}, {this.ModuleName} as the global {this.Global}";
+    // The host is stated only where it is not the one of the module format.
+    return this._host is { } host && host != (this.Module == JavaScriptModuleFormat.Iife ? JavaScriptHost.Browser : JavaScriptHost.Node)
+      ? $"{stated}, {HostNames[(int)host]} host" : stated;
   }
 
   private static string Listed(IEnumerable<string> names) => string.Join(", ", names.Select(name => $"'{name}'"));

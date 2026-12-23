@@ -1,0 +1,117 @@
+KFile(At: 0:0, Declarations: [
+  KProperty(At: 7:1, Initializer: KInteger(At: 7:24, Value: 2147483647), Modifiers: [
+    "const"], Name: "LIMIT", Type: KTypeRef(At: 7:18, Name: "Int"))
+  KProperty(At: 8:1, Initializer: KInteger(At: 8:24, Long: true, Value: 4294967295), Modifiers: [
+    "const"], Name: "MASK", Type: KTypeRef(At: 8:17, Name: "Long"))
+  KProperty(At: 9:1, Initializer: KInteger(At: 9:24, Unsigned: true, Value: 2166136261), Modifiers: [
+    "const"], Name: "SEED", Type: KTypeRef(At: 9:17, Name: "UInt"))
+  KFunction(At: 11:1, Expression: KBinary(At: 11:34, Left: KName(At: 11:32, Name: "a"), Operator: "+", Right: KName(At: 11:36, Name: "b")), Name: "add", Parameters: [
+    KParameter(At: 11:9, Name: "a", Type: KTypeRef(At: 11:12, Name: "Int"))
+    KParameter(At: 11:17, Name: "b", Type: KTypeRef(At: 11:20, Name: "Int"))], Result: KTypeRef(At: 11:26, Name: "Int"))
+  KFunction(At: 13:1, Expression: KBinary(At: 13:34, Left: KName(At: 13:32, Name: "a"), Operator: "-", Right: KName(At: 13:36, Name: "b")), Name: "sub", Parameters: [
+    KParameter(At: 13:9, Name: "a", Type: KTypeRef(At: 13:12, Name: "Int"))
+    KParameter(At: 13:17, Name: "b", Type: KTypeRef(At: 13:20, Name: "Int"))], Result: KTypeRef(At: 13:26, Name: "Int"))
+  KFunction(At: 15:1, Expression: KBinary(At: 15:34, Left: KName(At: 15:32, Name: "a"), Operator: "*", Right: KName(At: 15:36, Name: "b")), Name: "mul", Parameters: [
+    KParameter(At: 15:9, Name: "a", Type: KTypeRef(At: 15:12, Name: "Int"))
+    KParameter(At: 15:17, Name: "b", Type: KTypeRef(At: 15:20, Name: "Int"))], Result: KTypeRef(At: 15:26, Name: "Int"))
+  KFunction(At: 17:1, Expression: KBinary(At: 17:34, Left: KName(At: 17:32, Name: "a"), Operator: "/", Right: KName(At: 17:36, Name: "b")), Name: "div", Parameters: [
+    KParameter(At: 17:9, Name: "a", Type: KTypeRef(At: 17:12, Name: "Int"))
+    KParameter(At: 17:17, Name: "b", Type: KTypeRef(At: 17:20, Name: "Int"))], Result: KTypeRef(At: 17:26, Name: "Int"))
+  KFunction(At: 19:1, Expression: KBinary(At: 19:34, Left: KName(At: 19:32, Name: "a"), Operator: "%", Right: KName(At: 19:36, Name: "b")), Name: "rem", Parameters: [
+    KParameter(At: 19:9, Name: "a", Type: KTypeRef(At: 19:12, Name: "Int"))
+    KParameter(At: 19:17, Name: "b", Type: KTypeRef(At: 19:20, Name: "Int"))], Result: KTypeRef(At: 19:26, Name: "Int"))
+  KFunction(At: 21:1, Expression: KBinary(At: 21:41, Left: KName(At: 21:39, Name: "a"), Operator: "/", Right: KName(At: 21:43, Name: "b")), Name: "divLong", Parameters: [
+    KParameter(At: 21:13, Name: "a", Type: KTypeRef(At: 21:16, Name: "Long"))
+    KParameter(At: 21:22, Name: "b", Type: KTypeRef(At: 21:25, Name: "Long"))], Result: KTypeRef(At: 21:32, Name: "Long"))
+  KFunction(At: 23:1, Expression: KBinary(At: 23:41, Left: KName(At: 23:39, Name: "a"), Operator: "%", Right: KName(At: 23:43, Name: "b")), Name: "remLong", Parameters: [
+    KParameter(At: 23:13, Name: "a", Type: KTypeRef(At: 23:16, Name: "Long"))
+    KParameter(At: 23:22, Name: "b", Type: KTypeRef(At: 23:25, Name: "Long"))], Result: KTypeRef(At: 23:32, Name: "Long"))
+  KFunction(At: 25:1, Expression: KBinary(At: 25:40, Left: KBinary(At: 25:36, Left: KName(At: 25:34, Name: "a"), Operator: "/", Right: KInteger(At: 25:38, Value: 7)), Operator: "+", Right: KBinary(At: 25:44, Left: KName(At: 25:42, Name: "a"), Operator: "%", Right: KInteger(At: 25:46, Value: 7))), Name: "divByConstant", Parameters: [
+    KParameter(At: 25:19, Name: "a", Type: KTypeRef(At: 25:22, Name: "Int"))], Result: KTypeRef(At: 25:28, Name: "Int"))
+  KFunction(At: 27:1, Expression: KPrefix(At: 27:27, Operand: KName(At: 27:28, Name: "a"), Operator: "-"), Name: "negate", Parameters: [
+    KParameter(At: 27:12, Name: "a", Type: KTypeRef(At: 27:15, Name: "Int"))], Result: KTypeRef(At: 27:21, Name: "Int"))
+  KFunction(At: 29:1, Expression: KBinary(At: 29:59, Left: KBinary(At: 29:45, Left: KBinary(At: 29:38, Left: KName(At: 29:36, Name: "a"), Operator: "shl", Right: KName(At: 29:42, Name: "n")), Operator: "xor", Right: KBinary(At: 29:52, Left: KName(At: 29:50, Name: "a"), Operator: "shr", Right: KName(At: 29:56, Name: "n"))), Operator: "xor", Right: KBinary(At: 29:66, Left: KName(At: 29:64, Name: "a"), Operator: "ushr", Right: KName(At: 29:71, Name: "n"))), Name: "shifts", Parameters: [
+    KParameter(At: 29:12, Name: "a", Type: KTypeRef(At: 29:15, Name: "Int"))
+    KParameter(At: 29:20, Name: "n", Type: KTypeRef(At: 29:23, Name: "Int"))], Result: KTypeRef(At: 29:29, Name: "Int"))
+  KFunction(At: 31:1, Expression: KBinary(At: 31:63, Left: KBinary(At: 31:51, Left: KBinary(At: 31:44, Left: KName(At: 31:42, Name: "a"), Operator: "shl", Right: KName(At: 31:48, Name: "n")), Operator: "+", Right: KBinary(At: 31:56, Left: KName(At: 31:54, Name: "a"), Operator: "shr", Right: KName(At: 31:60, Name: "n"))), Operator: "-", Right: KBinary(At: 31:68, Left: KName(At: 31:66, Name: "a"), Operator: "ushr", Right: KName(At: 31:73, Name: "n"))), Name: "shiftsLong", Parameters: [
+    KParameter(At: 31:16, Name: "a", Type: KTypeRef(At: 31:19, Name: "Long"))
+    KParameter(At: 31:25, Name: "n", Type: KTypeRef(At: 31:28, Name: "Int"))], Result: KTypeRef(At: 31:34, Name: "Long"))
+  KFunction(At: 33:1, Expression: KBinary(At: 33:43, Left: KBinary(At: 33:36, Left: KName(At: 33:34, Name: "a"), Operator: "and", Right: KName(At: 33:40, Name: "b")), Operator: "or", Right: KCall(At: 33:59, Callee: KMember(At: 33:55, Name: "inv", Receiver: KBinary(At: 33:49, Left: KName(At: 33:47, Name: "a"), Operator: "xor", Right: KName(At: 33:53, Name: "b"))))), Name: "bits", Parameters: [
+    KParameter(At: 33:10, Name: "a", Type: KTypeRef(At: 33:13, Name: "Int"))
+    KParameter(At: 33:18, Name: "b", Type: KTypeRef(At: 33:21, Name: "Int"))], Result: KTypeRef(At: 33:27, Name: "Int"))
+  KFunction(At: 35:1, Expression: KBinary(At: 35:38, Left: KName(At: 35:36, Name: "a"), Operator: "+", Right: KBinary(At: 35:42, Left: KName(At: 35:40, Name: "b"), Operator: "*", Right: KInteger(At: 35:44, Value: 3))), Name: "bytes", Parameters: [
+    KParameter(At: 35:11, Name: "a", Type: KTypeRef(At: 35:14, Name: "Byte"))
+    KParameter(At: 35:20, Name: "b", Type: KTypeRef(At: 35:23, Name: "Byte"))], Result: KTypeRef(At: 35:30, Name: "Int"))
+  KFunction(At: 37:1, Expression: KBinary(At: 37:45, Left: KBinary(At: 37:41, Left: KName(At: 37:39, Name: "a"), Operator: "*", Right: KName(At: 37:43, Name: "b")), Operator: "-", Right: KBinary(At: 37:49, Left: KName(At: 37:47, Name: "a"), Operator: "/", Right: KInteger(At: 37:51, Value: 3))), Name: "shorts", Parameters: [
+    KParameter(At: 37:12, Name: "a", Type: KTypeRef(At: 37:15, Name: "Short"))
+    KParameter(At: 37:22, Name: "b", Type: KTypeRef(At: 37:25, Name: "Short"))], Result: KTypeRef(At: 37:33, Name: "Int"))
+  KFunction(At: 39:1, Expression: KCall(At: 39:36, Callee: KMember(At: 39:29, Name: "toByte", Receiver: KName(At: 39:28, Name: "a"))), Name: "narrow", Parameters: [
+    KParameter(At: 39:12, Name: "a", Type: KTypeRef(At: 39:15, Name: "Int"))], Result: KTypeRef(At: 39:21, Name: "Byte"))
+  KFunction(At: 41:1, Expression: KCall(At: 41:44, Callee: KMember(At: 41:36, Name: "toShort", Receiver: KName(At: 41:35, Name: "a"))), Name: "narrowShort", Parameters: [
+    KParameter(At: 41:17, Name: "a", Type: KTypeRef(At: 41:20, Name: "Long"))], Result: KTypeRef(At: 41:27, Name: "Short"))
+  KFunction(At: 43:1, Expression: KBinary(At: 43:39, Left: KCall(At: 43:36, Callee: KMember(At: 43:29, Name: "toLong", Receiver: KName(At: 43:28, Name: "a"))), Operator: "*", Right: KInteger(At: 43:41, Long: true, Value: 1000000007)), Name: "widen", Parameters: [
+    KParameter(At: 43:11, Name: "a", Type: KTypeRef(At: 43:14, Name: "Byte"))], Result: KTypeRef(At: 43:21, Name: "Long"))
+  KFunction(At: 45:1, Expression: KBinary(At: 45:45, Left: KName(At: 45:43, Name: "a"), Operator: "+", Right: KBinary(At: 45:49, Left: KName(At: 45:47, Name: "b"), Operator: "*", Right: KName(At: 45:51, Name: "SEED"))), Name: "unsignedAdd", Parameters: [
+    KParameter(At: 45:17, Name: "a", Type: KTypeRef(At: 45:20, Name: "UInt"))
+    KParameter(At: 45:26, Name: "b", Type: KTypeRef(At: 45:29, Name: "UInt"))], Result: KTypeRef(At: 45:36, Name: "UInt"))
+  KFunction(At: 47:1, Expression: KBinary(At: 47:49, Left: KBinary(At: 47:45, Left: KName(At: 47:43, Name: "a"), Operator: "/", Right: KName(At: 47:47, Name: "b")), Operator: "+", Right: KBinary(At: 47:53, Left: KName(At: 47:51, Name: "a"), Operator: "%", Right: KName(At: 47:55, Name: "b"))), Name: "unsignedDiv", Parameters: [
+    KParameter(At: 47:17, Name: "a", Type: KTypeRef(At: 47:20, Name: "UInt"))
+    KParameter(At: 47:26, Name: "b", Type: KTypeRef(At: 47:29, Name: "UInt"))], Result: KTypeRef(At: 47:36, Name: "UInt"))
+  KFunction(At: 49:1, Expression: KBinary(At: 49:54, Left: KBinary(At: 49:47, Left: KName(At: 49:45, Name: "a"), Operator: "shr", Right: KName(At: 49:51, Name: "n")), Operator: "or", Right: KBinary(At: 49:60, Left: KName(At: 49:58, Name: "a"), Operator: "shl", Right: KBinary(At: 49:68, Left: KInteger(At: 49:65, Value: 32), Operator: "-", Right: KName(At: 49:70, Name: "n")))), Name: "unsignedShift", Parameters: [
+    KParameter(At: 49:19, Name: "a", Type: KTypeRef(At: 49:22, Name: "UInt"))
+    KParameter(At: 49:28, Name: "n", Type: KTypeRef(At: 49:31, Name: "Int"))], Result: KTypeRef(At: 49:37, Name: "UInt"))
+  KFunction(At: 51:1, Expression: KBinary(At: 51:52, Left: KName(At: 51:50, Name: "a"), Operator: "<", Right: KName(At: 51:54, Name: "b")), Name: "unsignedCompare", Parameters: [
+    KParameter(At: 51:21, Name: "a", Type: KTypeRef(At: 51:24, Name: "UInt"))
+    KParameter(At: 51:30, Name: "b", Type: KTypeRef(At: 51:33, Name: "UInt"))], Result: KTypeRef(At: 51:40, Name: "Boolean"))
+  KFunction(At: 53:1, Expression: KBinary(At: 53:53, Left: KBinary(At: 53:49, Left: KName(At: 53:47, Name: "a"), Operator: "*", Right: KName(At: 53:51, Name: "b")), Operator: "+", Right: KBinary(At: 53:58, Left: KName(At: 53:56, Name: "a"), Operator: "xor", Right: KName(At: 53:62, Name: "b"))), Name: "unsignedLong", Parameters: [
+    KParameter(At: 53:18, Name: "a", Type: KTypeRef(At: 53:21, Name: "ULong"))
+    KParameter(At: 53:28, Name: "b", Type: KTypeRef(At: 53:31, Name: "ULong"))], Result: KTypeRef(At: 53:39, Name: "ULong"))
+  KFunction(At: 55:1, Expression: KBinary(At: 55:42, Left: KName(At: 55:40, Name: "a"), Operator: "+", Right: KName(At: 55:44, Name: "b")), Name: "ubytes", Parameters: [
+    KParameter(At: 55:12, Name: "a", Type: KTypeRef(At: 55:15, Name: "UByte"))
+    KParameter(At: 55:22, Name: "b", Type: KTypeRef(At: 55:25, Name: "UByte"))], Result: KTypeRef(At: 55:33, Name: "UInt"))
+  KFunction(At: 57:1, Expression: KCall(At: 57:49, Callee: KMember(At: 57:42, Name: "toLong", Receiver: KCall(At: 57:40, Callee: KMember(At: 57:33, Name: "toUInt", Receiver: KName(At: 57:32, Name: "a"))))), Name: "toUnsigned", Parameters: [
+    KParameter(At: 57:16, Name: "a", Type: KTypeRef(At: 57:19, Name: "Int"))], Result: KTypeRef(At: 57:25, Name: "Long"))
+  KFunction(At: 59:1, Expression: KCall(At: 59:41, Callee: KMember(At: 59:35, Name: "toInt", Receiver: KName(At: 59:34, Name: "a"))), Name: "fromUnsigned", Parameters: [
+    KParameter(At: 59:18, Name: "a", Type: KTypeRef(At: 59:21, Name: "UInt"))], Result: KTypeRef(At: 59:28, Name: "Int"))
+  KFunction(At: 61:1, Expression: KCall(At: 61:39, Callee: KMember(At: 61:33, Name: "toInt", Receiver: KName(At: 61:32, Name: "x"))), Name: "saturate", Parameters: [
+    KParameter(At: 61:14, Name: "x", Type: KTypeRef(At: 61:17, Name: "Double"))], Result: KTypeRef(At: 61:26, Name: "Int"))
+  KFunction(At: 63:1, Expression: KCall(At: 63:45, Callee: KMember(At: 63:38, Name: "toLong", Receiver: KName(At: 63:37, Name: "x"))), Name: "saturateLong", Parameters: [
+    KParameter(At: 63:18, Name: "x", Type: KTypeRef(At: 63:21, Name: "Double"))], Result: KTypeRef(At: 63:30, Name: "Long"))
+  KFunction(At: 65:1, Expression: KCall(At: 65:53, Callee: KMember(At: 65:46, Name: "toByte", Receiver: KCall(At: 65:44, Callee: KMember(At: 65:38, Name: "toInt", Receiver: KName(At: 65:37, Name: "x"))))), Name: "saturateByte", Parameters: [
+    KParameter(At: 65:18, Name: "x", Type: KTypeRef(At: 65:21, Name: "Double"))], Result: KTypeRef(At: 65:30, Name: "Byte"))
+  KFunction(At: 67:1, Expression: KBinary(At: 67:58, Left: KBinary(At: 67:50, Left: KBinary(At: 67:46, Left: KName(At: 67:44, Name: "a"), Operator: "*", Right: KName(At: 67:48, Name: "b")), Operator: "+", Right: KBinary(At: 67:54, Left: KName(At: 67:52, Name: "a"), Operator: "/", Right: KName(At: 67:56, Name: "b"))), Operator: "-", Right: KBinary(At: 67:62, Left: KName(At: 67:60, Name: "a"), Operator: "%", Right: KName(At: 67:64, Name: "b"))), Name: "floats", Parameters: [
+    KParameter(At: 67:12, Name: "a", Type: KTypeRef(At: 67:15, Name: "Double"))
+    KParameter(At: 67:23, Name: "b", Type: KTypeRef(At: 67:26, Name: "Double"))], Result: KTypeRef(At: 67:35, Name: "Double"))
+  KFunction(At: 69:1, Expression: KBinary(At: 69:48, Left: KBinary(At: 69:44, Left: KName(At: 69:42, Name: "a"), Operator: "*", Right: KName(At: 69:46, Name: "b")), Operator: "-", Right: KBinary(At: 69:52, Left: KName(At: 69:50, Name: "b"), Operator: "/", Right: KName(At: 69:54, Name: "a"))), Name: "singles", Parameters: [
+    KParameter(At: 69:13, Name: "a", Type: KTypeRef(At: 69:16, Name: "Float"))
+    KParameter(At: 69:23, Name: "b", Type: KTypeRef(At: 69:26, Name: "Float"))], Result: KTypeRef(At: 69:34, Name: "Float"))
+  KFunction(At: 71:1, Expression: KBinary(At: 71:42, Left: KName(At: 71:40, Name: "a"), Operator: "+", Right: KName(At: 71:44, Name: "b")), Name: "mixed", Parameters: [
+    KParameter(At: 71:11, Name: "a", Type: KTypeRef(At: 71:14, Name: "Int"))
+    KParameter(At: 71:19, Name: "b", Type: KTypeRef(At: 71:22, Name: "Double"))], Result: KTypeRef(At: 71:31, Name: "Double"))
+  KFunction(At: 73:1, Expression: KBinary(At: 73:47, Left: KBinary(At: 73:43, Left: KName(At: 73:41, Name: "a"), Operator: ">", Right: KName(At: 73:45, Name: "b")), Operator: "&&", Right: KBinary(At: 73:52, Left: KName(At: 73:50, Name: "b"), Operator: "!=", Right: KInteger(At: 73:55, Value: 0))), Name: "compare", Parameters: [
+    KParameter(At: 73:13, Name: "a", Type: KTypeRef(At: 73:16, Name: "Long"))
+    KParameter(At: 73:22, Name: "b", Type: KTypeRef(At: 73:25, Name: "Int"))], Result: KTypeRef(At: 73:31, Name: "Boolean"))
+  KFunction(At: 75:1, Expression: KBinary(At: 75:40, Left: KBinary(At: 75:31, Left: KName(At: 75:29, Name: "a"), Operator: "and", Right: KName(At: 75:35, Name: "MASK")), Operator: "or", Right: KCall(At: 75:55, Callee: KMember(At: 75:48, Name: "toLong", Receiver: KName(At: 75:43, Name: "LIMIT")))), Name: "masked", Parameters: [
+    KParameter(At: 75:12, Name: "a", Type: KTypeRef(At: 75:15, Name: "Long"))], Result: KTypeRef(At: 75:22, Name: "Long"))
+  KFunction(At: 77:1, Expression: KBinary(At: 77:47, Left: KBinary(At: 77:39, Left: KBinary(At: 77:31, Left: KInteger(At: 77:24, Value: 11), Operator: "+", Right: KInteger(At: 77:33, Long: true, Value: 16)), Operator: "+", Right: KInteger(At: 77:41, Value: 1000)), Operator: "+", Right: KMember(At: 77:52, Name: "code", Receiver: KChar(At: 77:49, Value: A))), Name: "literals", Result: KTypeRef(At: 77:17, Name: "Long"))
+  KFunction(At: 79:1, Expression: KBinary(At: 79:77, Left: KBinary(At: 79:50, Left: KBinary(At: 79:44, Left: KCall(At: 79:41, Callee: KMember(At: 79:28, Name: "countOneBits", Receiver: KName(At: 79:27, Name: "a"))), Operator: "*", Right: KInteger(At: 79:46, Value: 100)), Operator: "+", Right: KCall(At: 79:74, Callee: KMember(At: 79:53, Name: "countLeadingZeroBits", Receiver: KName(At: 79:52, Name: "a")))), Operator: "+", Right: KCall(At: 79:102, Callee: KMember(At: 79:80, Name: "countTrailingZeroBits", Receiver: KName(At: 79:79, Name: "a")))), Name: "counts", Parameters: [
+    KParameter(At: 79:12, Name: "a", Type: KTypeRef(At: 79:15, Name: "Int"))], Result: KTypeRef(At: 79:21, Name: "Int"))
+  KFunction(At: 81:1, Expression: KBinary(At: 81:51, Left: KCall(Arguments: [
+    KName(At: 81:48, Name: "n")], At: 81:47, Callee: KMember(At: 81:36, Name: "rotateLeft", Receiver: KName(At: 81:35, Name: "a"))), Operator: "xor", Right: KCall(Arguments: [
+    KBinary(At: 81:71, Left: KName(At: 81:69, Name: "n"), Operator: "+", Right: KInteger(At: 81:73, Value: 1))], At: 81:68, Callee: KMember(At: 81:56, Name: "rotateRight", Receiver: KName(At: 81:55, Name: "a")))), Name: "rotate", Parameters: [
+    KParameter(At: 81:12, Name: "a", Type: KTypeRef(At: 81:15, Name: "Int"))
+    KParameter(At: 81:20, Name: "n", Type: KTypeRef(At: 81:23, Name: "Int"))], Result: KTypeRef(At: 81:29, Name: "Int"))
+  KFunction(At: 83:1, Expression: KBinary(At: 83:52, Left: KCall(At: 83:49, Callee: KMember(At: 83:42, Name: "toLong", Receiver: KCall(Arguments: [
+    KName(At: 83:36, Name: "a")
+    KInteger(At: 83:39, Value: 10)], At: 83:35, Callee: KName(At: 83:30, Name: "minOf")))), Operator: "+", Right: KCall(Arguments: [
+    KCall(At: 83:68, Callee: KMember(At: 83:61, Name: "toLong", Receiver: KName(At: 83:60, Name: "a")))
+    KPrefix(At: 83:72, Operand: KInteger(At: 83:73, Long: true, Value: 5), Operator: "-")], At: 83:59, Callee: KName(At: 83:54, Name: "maxOf"))), Name: "extremes", Parameters: [
+    KParameter(At: 83:14, Name: "a", Type: KTypeRef(At: 83:17, Name: "Int"))], Result: KTypeRef(At: 83:23, Name: "Long"))
+  KFunction(At: 85:1, Expression: KCall(Arguments: [
+    KName(At: 85:46, Name: "a")], At: 85:45, Callee: KMember(At: 85:41, Name: "abs", Receiver: KMember(At: 85:36, Name: "math", Receiver: KName(At: 85:30, Name: "kotlin")))), Name: "magnitude", Parameters: [
+    KParameter(At: 85:15, Name: "a", Type: KTypeRef(At: 85:18, Name: "Int"))], Result: KTypeRef(At: 85:24, Name: "Int"))
+  KFunction(At: 87:1, Expression: KBinary(At: 87:74, Left: KBinary(At: 87:51, Left: KCall(Arguments: [
+    KName(At: 87:48, Name: "x")], At: 87:47, Callee: KMember(At: 87:42, Name: "sqrt", Receiver: KMember(At: 87:37, Name: "math", Receiver: KName(At: 87:31, Name: "kotlin")))), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 87:71, Name: "x")], At: 87:70, Callee: KMember(At: 87:64, Name: "floor", Receiver: KMember(At: 87:59, Name: "math", Receiver: KName(At: 87:53, Name: "kotlin"))))), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 87:93, Name: "x")], At: 87:92, Callee: KMember(At: 87:87, Name: "ceil", Receiver: KMember(At: 87:82, Name: "math", Receiver: KName(At: 87:76, Name: "kotlin"))))), Name: "root", Parameters: [
+    KParameter(At: 87:10, Name: "x", Type: KTypeRef(At: 87:13, Name: "Double"))], Result: KTypeRef(At: 87:22, Name: "Double"))], Package: "scalars")

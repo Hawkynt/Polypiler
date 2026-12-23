@@ -7,7 +7,7 @@ the page then describes what the code does rather than what is planned. The fami
 "Loop transformations" on are borrowed from PB-Compiler; the [catalog](pb-compiler-catalog.md)
 maps every one of its optimization documents to the page here that covers it.
 
-**29 of 294 implemented** - as prototypes in the pass pipeline of `translate` (#1307), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336), proven by exhaustive and random testing; their full target states stay open.
+**39 of 297 implemented** - in the pass pipeline of `translate` (#1307), in its DataFlow stage over DIR (#2212), among the passes over the legalized module that optimise the helpers (#1353), specialise functions for the lambdas passed to them (#1360) and evaluate, merge and remove calls by the effect summaries of their functions (#1361), in legalization (#1358) and among the target passes of the backends (#1336). Each page records its implemented scope and verification. O0102, O0103, O0105, O0106, O0108, O0110, O0120, O0121, O0122 and O0125 require SMT proofs of the actual tree-IR candidate; they count once because all ten already had prototype implementations. O0104 (de Bruijn bit scans) is new and also requires an SMT proof, its constant table included. O0126 (reciprocal division) is new and is accepted on an exact certificate rather than a solver run.
 
 ## General passes
 
@@ -40,16 +40,16 @@ maps every one of its optimization documents to the page here that covers it.
 - [ ] [O0027](O0027-parallel-reduction.md) — Split reductions across threads when the combining operation is proven associative (P5)
 - [ ] [O0028](O0028-loop-parallelization.md) — Run provably independent loop iterations on multiple threads (P5)
 - [ ] [O0029](O0029-device-placement.md) — Place proven-pure tensor kernels on GPU or NPU when available, with a CPU fallback (P5)
-- [ ] [O0030](O0030-integral-float-narrowing.md) — Narrow f64 values proven integral to integer types (P2)
+- [x] [O0030](O0030-integral-float-narrowing.md) — Narrow f64 values proven integral to integer types (P2)
 
 ## De-dynamicization
 
 - [ ] [O0060](O0060-js-numeric-specialization.md) — Specialize JavaScript Number arithmetic to typed integer and float operations (P2)
 - [ ] [O0061](O0061-js-array-specialization.md) — Specialize JavaScript arrays and typed arrays to typed sequences (P2)
 - [x] [O0062](O0062-python-int-specialization.md) — Specialize Python arbitrary-precision int to fixed-width integers or keep it exact (P3)
-- [ ] [O0063](O0063-python-protocol-specialization.md) — Resolve Python protocols, attributes, slices and iterators statically where proven (P3)
+- [x] [O0063](O0063-python-protocol-specialization.md) — Resolve Python protocols, attributes, slices and iterators statically where proven (P3)
 - [ ] [O0064](O0064-perl-context-resolution.md) — Resolve Perl scalar, list and void context explicitly (P3)
-- [ ] [O0065](O0065-perl-scalar-specialization.md) — Specialize Perl scalars: undef, numeric/string duality, references and tied variables (P3)
+- [x] [O0065](O0065-perl-scalar-specialization.md) — Specialize Perl scalars: undef, numeric/string duality, references and tied variables (P3)
 - [ ] [O0066](O0066-guarded-specialization.md) — Generate guarded specializations with a valid fallback path (P4)
 
 ## Legalization
@@ -71,7 +71,7 @@ maps every one of its optimization documents to the page here that covers it.
 - [x] [O0101](O0101-popcount-loop-recognition.md) — Recognize population count from bit-counting loops (P2)
 - [x] [O0102](O0102-popcount-swar-recognition.md) — Recognize population count from the SWAR mask-and-add sequence (P3)
 - [x] [O0103](O0103-zero-count-loop-recognition.md) — Recognize leading and trailing zero counts from bit-scanning loops (P3)
-- [ ] [O0104](O0104-zero-count-debruijn-recognition.md) — Recognize trailing zero count and floor-log2 from de Bruijn multiply-and-lookup (P3)
+- [x] [O0104](O0104-zero-count-debruijn-recognition.md) — Recognize trailing zero count and floor-log2 from de Bruijn multiply-and-lookup (P3)
 - [x] [O0105](O0105-bit-reverse-recognition.md) — Recognize bit reversal from swap cascades and shift loops (P3)
 - [x] [O0106](O0106-byte-swap-recognition.md) — Recognize byte swap from shift-and-mask expressions and byte loops (P3)
 - [ ] [O0107](O0107-pext-pdep-loop-recognition.md) — Recognize parallel bit extract and deposit from mask-driven loops (P3)
@@ -84,7 +84,7 @@ maps every one of its optimization documents to the page here that covers it.
 - [x] [O0123](O0123-clamp-recognition.md) — Recognize clamp from nested minimum/maximum and compare-select chains (P2)
 - [ ] [O0124](O0124-xor-swap-recognition.md) — Recognize an exchange of two memory cells from the three-xor sequence (P3)
 - [x] [O0125](O0125-shift-add-multiply-recognition.md) — Recognize multiplication by a constant from shift-add and shift-subtract chains (P3)
-- [ ] [O0126](O0126-reciprocal-division-recognition.md) — Recognize division and remainder by a constant from multiply-high sequences (P3)
+- [x] [O0126](O0126-reciprocal-division-recognition.md) — Recognize division and remainder by a constant from multiply-high sequences (P3)
 - [x] [O0127](O0127-divmod-fusion.md) — Fuse a division and a remainder of the same operands into DivMod (P2)
 - [ ] [O0128](O0128-saturating-arithmetic-recognition.md) — Recognize saturating addition and subtraction from overflow-test and widen-clamp idioms (P3)
 - [ ] [O0129](O0129-average-recognition.md) — Recognize overflow-free average from and-xor-shift and widen-add-shift idioms (P3)
@@ -261,13 +261,15 @@ maps every one of its optimization documents to the page here that covers it.
 - [ ] [O0374](O0374-float-classification-simplification.md) — Fold floating-point comparisons and class tests decided by sign, finiteness and NaN facts (P3)
 - [ ] [O0375](O0375-mixed-precision-narrowing.md) — Execute a binary32 operation that was widened to binary64 and rounded back directly in binary32 (P3)
 - [ ] [O0376](O0376-overflow-check-coalescing.md) — Replace the overflow checks of a straight-line chain of operations by one test of their combined flags (P3)
+- [x] [O0602](O0602-equality-saturation.md) — Saturate pure expression regions in an e-graph and extract the cheapest form under the profile's cost model (P2)
+- [x] [O0603](O0603-dead-block-parameter-removal.md) — Remove block parameters nothing needs, with the instructions that only compute their arguments (P2)
 
 ## Interprocedural
 
 - [x] [O0380](O0380-interprocedural-constant-propagation.md) — Replace a parameter that receives the same constant at every call site by that constant in the callee (P3)
-- [ ] [O0381](O0381-dead-function-elimination.md) — Remove functions that are unreachable from the module's exports, tests and taken addresses (P3)
+- [x] [O0381](O0381-dead-function-elimination.md) — Remove functions that are unreachable from the module's exports, tests and taken addresses (P3)
 - [ ] [O0382](O0382-identical-code-folding.md) — Merge functions with identical bodies and rebind the duplicates' call sites to one copy (P3)
-- [ ] [O0383](O0383-global-dead-code-elimination.md) — Remove unreferenced globals of a module and the functions only their initializers kept alive (P3)
+- [x] [O0383](O0383-global-dead-code-elimination.md) — Remove unreferenced globals of a module and the functions only their initializers kept alive (P3)
 - [ ] [O0384](O0384-dead-parameter-elimination.md) — Remove parameters no path in the callee reads from the signature and from every call site (P3)
 - [ ] [O0385](O0385-call-shape-cloning.md) — Clone a function for the literal argument shape that a strict majority of its call sites share (P3)
 - [ ] [O0386](O0386-return-value-propagation.md) — Replace the result of a call to a function that returns the same constant on every path by that constant (P3)
@@ -356,3 +358,4 @@ it ([backends](../architecture/BACKENDS.md)); their numbers share the namespace 
 
 - [x] [O0500](O0500-target-helper-inlining.md) — Inline single-expression helpers into their call sites in the target syntax tree (P2)
 - [x] [O0501](O0501-target-unused-declaration-removal.md) — Remove helpers and private constants that nothing in the target syntax tree references (P2)
+- [x] [O0502](O0502-target-mask-simplification.md) — Drop the conversions and masks a wider mask makes redundant in Python (P2)

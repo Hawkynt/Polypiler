@@ -57,7 +57,9 @@ type by the declaration it names.
 | object initializer `new T { F = v }` | in a declaration, an assignment to a variable or a `return`: `IrStructDefault` then `IrFieldStore`s on the variable or a temporary; inside an expression: one `IrStructNew` | supported |
 | field read / write on a local, a parameter, an array element, a nested field; compound assignment and `++` as a statement | `IrFieldLoad`, `IrFieldStore` | supported |
 | `==`, `!=`, `Equals(T)` of a record struct | `IrStructEquals` | supported |
-| `Equals(object)`, `GetHashCode`, `ToString`, `with`, `ref`/`in`/`out`, methods, properties, operators | — | `PLY1002` naming it |
+| User-defined static binary `+` on a struct or record struct | Private `IrFunction` and `IrCall`, with operands evaluated once in source order | supported |
+| Lifted user-defined addition, compound assignment through the overload, checked or other user-defined operators, user-defined conversions | — | `PLY1002` |
+| `Equals(object)`, `GetHashCode`, `ToString`, `with`, `ref`/`in`/`out`, methods, properties | — | `PLY1002` naming it |
 | `==` on a plain struct, `ValueType.Equals` | — | `PLY1000` from Roslyn / `PLY1002` |
 | a constructor with any other statement, field initializers, a constructor that calls another | — | `PLY1002` |
 | `ref struct`, `partial`, generic structs, interfaces, attributes such as `StructLayout`, static members | — | `PLY1002` |
@@ -81,7 +83,10 @@ differently.
 | `p.x = v`, `p.x++` after construction | — | `PLY1102`: an object literal written after it is built |
 | `p.z = v` | — | `PLY1102`: a new property of an object literal |
 | `delete p.x`, `p === q`, `p != q`, computed keys, spread, methods, getters, setters, string keys | — | `PLY1102` naming it |
-| one variable reached by two shapes | — | `PLY1105` |
+| one place reached by literals of different keys, `{ a: 1 }` and `{ a: 2, b: 3 }` (#2385) | one struct of the keys of all of them, the first literal's in its order, then those it lacks; a key a literal lacks holds `undefined` there, so `p.b === undefined` tells them apart | supported |
+| `Object.keys(p)` of such a record, whose keys differ between its values | — | `PLY1102` |
+| one variable reached by two shapes whose common key holds values of two kinds | — | `PLY1105` |
+| a literal whose shape reaches a place that objects of a class reach (#1388) | an object of a class made for the shape - see below | supported |
 
 Each distinct shape - the keys in source order and the IR type of each value - is one struct, named
 after the first variable or parameter in source order that holds it, in PascalCase (`point` becomes
@@ -89,6 +94,48 @@ after the first variable or parameter in source order that holds it, in PascalCa
 a name already taken gets a number (`P2`). Every field is read-only. A literal whose values have
 narrower types than the place it goes to (`{ x: 1 }` where `{ x: number }` is held) is converted key
 by key.
+
+### Records where objects of a class are kept (#1388)
+
+The Cipher framework keeps its test vectors as `TestCase` objects, and most algorithms write them as
+literals (`this.tests = [{ text, uri, key, input, expected }]`) that `RegisterAlgorithm` turns into
+`TestCase` objects, copying the keys the class lacks onto them. A place such literals and objects of a
+class both reach is no record: the literals of that shape are objects of a class made for it.
+
+| Construct | IR | Status |
+| --- | --- | --- |
+| a shape that meets objects of `C` at one place | a class `CLiteral` derived from the nearest class of the file every class of the place derives from; its own fields are the keys that class lacks, in the literal's order; the keys it has are its inherited fields, their types joined | supported |
+| the literal | `IrNew` of a constructor that `SkipsBase`: it runs no constructor of the lineage, as a literal runs none, and stores the values in the literal's order, then `undefined` into each field the literal lacks | supported |
+| `x instanceof C` where `x` may be such a literal | `IrTypeTest` of `C` and not of any class made for literals below it: false for a literal | supported for a variable |
+| `Object.keys(o)` of a value that may be such a literal | the keys of the class `o` is of: the literal's in its order, otherwise the fields base first; a loop over them is written once per class | supported for a variable |
+| `r[key] = o[key]` in a loop over `Object.keys(o)`, of keys `C` lacks, where `r` is a `const` of one `new C(…)` | the `new` makes an object of a class `CExtended` derived from `C`, with the keys copied as fields - one per list of keys, chosen by the class of `o`: a genuine `C` | supported where `o` is a `const` or a parameter never assigned and every key is copied on every pass |
+| literals of different keys at one place that meets objects of `C`, as vectors a few of which add `rounds` or `seed` (#2406) | each literal an object of the class made for its own keys, as it would be alone, not one class of all the keys; the place holds objects of the nearest class they derive from | supported |
+| one shape whose key holds values of two kinds | — | `PLY1105` |
+| a literal meeting a class of the library (`Error`) or of a frozen object, or whose keys met objects of an unrelated class at another place | — | `PLY1105` |
+| `instanceof` or `Object.keys` of an expression that may be such a literal and is no variable; keys copied from a variable assigned again, or only under a condition | — | `PLY1102` naming it |
+
+### JSDoc typedef records (#1409)
+
+A `@typedef {Object} Name` with `@property {T} key` tags, as the Cipher framework's
+`MerkleDamgardOptions`, is a type JSDoc can name wherever it names a class: `@param {Name} options`.
+It is a class of read-only fields, one per `@property` in source order, not a struct: an optional key,
+`[key]` or `[key=default]`, may be missing, and a struct has no field that may be absent. An optional
+key is its stated type or `undefined` (`int?` in C#, `null` in the JavaScript written back); the
+default JSDoc writes down documents what the function does, it is not stored. An integer stays one: an
+operator that reads it unchecked sees a NaN where it is undefined.
+
+| Construct | IR | Status |
+| --- | --- | --- |
+| `f({ blockSize: 64, lengthBytes: 8 })` where `@param {Name}` | `IrNew` of the typedef's class, none for each optional key left out | supported |
+| `/** @type {Name} */ const k = { … }; this._k = k;` into a field of `@type {Name\|null}` (block/3des.js `TripleDESSubKeys`) | the local an object of the typedef's class from its literal on, as the field it is stored into | supported |
+| `options \|\| {}` of an object that is never absent | `options`: an object counts as true, `{}` is never evaluated | supported |
+| `options \|\| {}` of `@param {Name\|null}` | the object, or one of every key `undefined` | supported |
+| `s.key === undefined ? d : s.key`, `!==`, `==`, `!=`, `null` | the branch reads the value present (`IrUnwrap`) | supported |
+| `s.flag === true`, `s.flag !== false` | `undefined` equals no truth value | supported |
+| a literal that leaves out a required key, or has a key the typedef lacks | — | `PLY1105` naming the key |
+| keys in another order than the `@property` tags with values that have an effect | — | `PLY1102` |
+| `s.key = v` | — | `PLY1102`: a write into the field of the typedef |
+| `@typedef {Array}`, unions, a property of no supported type or of the typedef itself | — | `PLY1101`: no supported JSDoc type |
 
 ## C# backend
 
@@ -130,3 +177,41 @@ function is called from outside: a struct parameter it writes through is copied 
 other read of a struct parameter as a value is copied, so a caller's object is never changed or
 handed back. The analysis does not follow paths: a later read keeps a variable live even where an
 assignment in between replaces it, which costs a copy and never a wrong result.
+
+## Records of structural shapes (#1588)
+
+A map of a dynamic source built with constant keys and used only through them is a record in all but
+name ([ADR 0300](../adr/0300-static-types-first.md) decision 5); the de-dynamicization makes it one
+(`Polypiler.Core.Optimize.Specialize.ShapeRecords`, run after the typing of the variants and followed
+by another typing of the fields it reads).
+
+- **What is a shape.** A local of the dynamic type - or of the map type the typing gave it - whose
+  every value is a map of the variant tag `Map` made at an allocation site, or a copy of another such
+  local. An allocation site is a new map followed at once by puts of constant string keys, as a
+  frontend lowers `{x: 1, y: 2}`, `{x => 1, y => 2}` or `{"x": 1, "y": 2}`. The locals a copy connects
+  reach one place and are one shape.
+- **Its record.** A class of the module with `IrClassType.IsShape`, sealed, a field per key in the
+  order the first site puts them, each of the payload type of the one tag every value put in it has.
+  It is a reference type, as the maps of JavaScript, Perl and Python are: a copy shares the object.
+  Two shapes of the same fields and types are one class. A record is named after its first place,
+  `<Function><Variable>Shape` (`FPShape`), the next free name where it is taken.
+- **The rewrite.** A site is the record's new object and a field store per key; a put of a known key
+  a field store; a get the field, boxed with its tag again where a variant is expected; a copy a copy
+  of the reference.
+- **Disqualifiers** (`ShapeDisqualifier`, the reason `ShapeResult.Refusals` names): a computed key; a
+  key removed or put that the sites did not build; an operation that sees the keys (a count, a
+  `containsKey`, an enumeration); an escape into a call, a result, a field, an element, a closure, a tag
+  test or any other use; two places built with different keys; a field assigned values of two tags,
+  or a missing value. A disqualified map stays the map it was. A field the program reads where two
+  kinds of a number would join to a wider one (a JavaScript `1` and `1.5`) is refused as two tags
+  until the frontends hand the framework their semantics tables.
+- **The module format** writes a shape's class as the declaration kind `Shape`, after the older ones.
+
+| Backend | A record of a shape |
+| --- | --- |
+| C# (#1596) | a `public sealed class` with a public field per key, made by `new FPShape()` |
+| JavaScript (#1598) | a plain object of every key at its default, made by a factory `function FPShape() { return { x: 0, y: 0 }; }`, at every level |
+| Python (#1599) | `@dataclass(slots=True, eq=False)` from Python 3.10, a class with `__slots__` and an `__init__` before; both compare by identity, as the dict does |
+| C++ (#1603) | a class with a public field per key at its default, held by `std::shared_ptr` and made by `std::make_shared<FPShape>()`, so that two variables share one record |
+| Go (#1601) | a struct with an exported field per key at its zero value, held through a pointer `*FPShape` and made by `&FPShape{}`, so that two variables share one record |
+| JVM (#1602) | a public final class with a public field per key at its default, made by `new FPShape()`; an object, so two variables share one record |

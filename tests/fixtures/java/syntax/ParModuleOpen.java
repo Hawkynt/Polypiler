@@ -1,0 +1,1 @@
+@Deprecated open module m { }

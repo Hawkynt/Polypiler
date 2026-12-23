@@ -1,0 +1,1364 @@
+{
+  "producedBy": "node tooling/bitperm/mul-claims.mjs --page <pinned BitPerm/index.html> --routemaps tests/fixtures/permutation/bitperm-routemaps.json",
+  "claims": [
+    {
+      "map": "test-16-shl-findroutings-correctly-identifies-routable-bits",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0x70",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, -1]
+    },
+    {
+      "map": "test-16-shl-findroutings-correctly-identifies-routable-bits",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x20",
+      "routed": "0x60",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, -1]
+    },
+    {
+      "map": "test-16-shl-findroutings-correctly-identifies-routable-bits",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 2,
+      "multiplier": "0x40",
+      "routed": "0x40",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, -1]
+    },
+    {
+      "map": "test-16-shl-findroutings-correctly-identifies-routable-bits",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0x70",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, -1]
+    },
+    {
+      "map": "test-16-shl-findroutings-correctly-identifies-routable-bits",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x20",
+      "routed": "0x70",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, -1]
+    },
+    {
+      "map": "test-16-shl-findroutings-correctly-identifies-routable-bits",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x40",
+      "routed": "0x30",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, -1]
+    },
+    {
+      "map": "test-16-shl-findroutings-correctly-identifies-routable-bits",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x80",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, -1]
+    },
+    {
+      "map": "test-17-shl-findroutings-excludes-bits-that-cannot-be-routed-by-this-shift",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x30",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 0, -1, -1]
+    },
+    {
+      "map": "test-17-shl-findroutings-excludes-bits-that-cannot-be-routed-by-this-shift",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x30",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 0, -1, -1]
+    },
+    {
+      "map": "test-17-shl-findroutings-excludes-bits-that-cannot-be-routed-by-this-shift",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x60",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 0, -1, -1]
+    },
+    {
+      "map": "test-17-shl-findroutings-excludes-bits-that-cannot-be-routed-by-this-shift",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0xC0",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 0, -1, -1]
+    },
+    {
+      "map": "test-17-shl-findroutings-excludes-bits-that-cannot-be-routed-by-this-shift",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x80",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 0, -1, -1]
+    },
+    {
+      "map": "test-18-bmi2-findroutings-rejects-duplicate-sources",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 4,
+      "multiplier": "0x1",
+      "routed": "0x2",
+      "sources": [5, 5, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-18-bmi2-findroutings-rejects-duplicate-sources",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 5,
+      "multiplier": "0x3",
+      "routed": "0x1",
+      "sources": [5, 5, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-18-bmi2-findroutings-rejects-duplicate-sources",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x1",
+      "routed": "0x2",
+      "sources": [5, 5, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-18-bmi2-findroutings-rejects-duplicate-sources",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x4",
+      "routed": "0x1",
+      "sources": [5, 5, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-19-bmi2-findroutings-accepts-unique-sources",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 5,
+      "multiplier": "0x1",
+      "routed": "0x7",
+      "sources": [5, 6, 7, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-19-bmi2-findroutings-accepts-unique-sources",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 6,
+      "multiplier": "0x2",
+      "routed": "0x6",
+      "sources": [5, 6, 7, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-19-bmi2-findroutings-accepts-unique-sources",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 7,
+      "multiplier": "0x4",
+      "routed": "0x4",
+      "sources": [5, 6, 7, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-19-bmi2-findroutings-accepts-unique-sources",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x1",
+      "routed": "0x7",
+      "sources": [5, 6, 7, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-19-bmi2-findroutings-accepts-unique-sources",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x2",
+      "routed": "0x3",
+      "sources": [5, 6, 7, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-19-bmi2-findroutings-accepts-unique-sources",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x4",
+      "routed": "0x1",
+      "sources": [5, 6, 7, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x11",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x11",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x22",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x44",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x88",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x10",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x20",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x40",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-20-mul-findroutings-avoids-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x80",
+      "routed": "0x1",
+      "sources": [0, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0xF0",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x20",
+      "routed": "0xE0",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 2,
+      "multiplier": "0x40",
+      "routed": "0xC0",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 3,
+      "multiplier": "0x80",
+      "routed": "0x80",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0xF0",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x20",
+      "routed": "0x70",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x40",
+      "routed": "0x30",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-25-generatealloperations-finds-correct-operations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x80",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 1, 2, 3]
+    },
+    {
+      "map": "test-26-verifyoperationreport-shl-reports-match-reality",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0x30",
+      "sources": [-1, -1, -1, -1, 0, 1, -1, -1]
+    },
+    {
+      "map": "test-26-verifyoperationreport-shl-reports-match-reality",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x20",
+      "routed": "0x20",
+      "sources": [-1, -1, -1, -1, 0, 1, -1, -1]
+    },
+    {
+      "map": "test-26-verifyoperationreport-shl-reports-match-reality",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0x30",
+      "sources": [-1, -1, -1, -1, 0, 1, -1, -1]
+    },
+    {
+      "map": "test-26-verifyoperationreport-shl-reports-match-reality",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x20",
+      "routed": "0x30",
+      "sources": [-1, -1, -1, -1, 0, 1, -1, -1]
+    },
+    {
+      "map": "test-26-verifyoperationreport-shl-reports-match-reality",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x40",
+      "routed": "0x30",
+      "sources": [-1, -1, -1, -1, 0, 1, -1, -1]
+    },
+    {
+      "map": "test-26-verifyoperationreport-shl-reports-match-reality",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x80",
+      "routed": "0x10",
+      "sources": [-1, -1, -1, -1, 0, 1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x1",
+      "routed": "0xF",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x2",
+      "routed": "0xE",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 2,
+      "multiplier": "0x4",
+      "routed": "0xC",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 3,
+      "multiplier": "0x8",
+      "routed": "0x8",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x1",
+      "routed": "0xF",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x2",
+      "routed": "0xF",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x4",
+      "routed": "0xF",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x8",
+      "routed": "0xF",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x10",
+      "routed": "0xF",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x20",
+      "routed": "0x7",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x40",
+      "routed": "0x3",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-28-solveexhaustive-identity-permutation-no-change",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x80",
+      "routed": "0x1",
+      "sources": [0, 1, 2, 3, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x8",
+      "routed": "0xF8",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x10",
+      "routed": "0xF0",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 2,
+      "multiplier": "0x20",
+      "routed": "0xE0",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 3,
+      "multiplier": "0x40",
+      "routed": "0xC0",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 4,
+      "multiplier": "0x80",
+      "routed": "0x80",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 5,
+      "multiplier": "0x1",
+      "routed": "0x7",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 6,
+      "multiplier": "0x2",
+      "routed": "0x6",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 7,
+      "multiplier": "0x4",
+      "routed": "0x4",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x8",
+      "routed": "0xF8",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x10",
+      "routed": "0x78",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x20",
+      "routed": "0x38",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x40",
+      "routed": "0x18",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x80",
+      "routed": "0x8",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x1",
+      "routed": "0x7",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x2",
+      "routed": "0x3",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-29-solveexhaustive-rotation-permutation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x4",
+      "routed": "0x1",
+      "sources": [5, 6, 7, 0, 1, 2, 3, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0xC",
+      "routed": "0x4",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x10",
+      "routed": "0x80",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 2,
+      "multiplier": "0x20",
+      "routed": "0x80",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 3,
+      "multiplier": "0x40",
+      "routed": "0x80",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 4,
+      "multiplier": "0x80",
+      "routed": "0x80",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0xC",
+      "routed": "0x4",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x8",
+      "routed": "0x4",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x10",
+      "routed": "0x4",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x20",
+      "routed": "0x4",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x40",
+      "routed": "0x4",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-31-solveexhaustive-two-different-shifts-needed",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x80",
+      "routed": "0x4",
+      "sources": [-1, -1, 0, -1, -1, -1, -1, 4]
+    },
+    {
+      "map": "test-32-mixed-some-bits-swap-some-stay-some-shift",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x7",
+      "routed": "0x1",
+      "sources": [0, 2, 1, -1, -1, 3, -1, -1]
+    },
+    {
+      "map": "test-32-mixed-some-bits-swap-some-stay-some-shift",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0xD",
+      "routed": "0x2",
+      "sources": [0, 2, 1, -1, -1, 3, -1, -1]
+    },
+    {
+      "map": "test-32-mixed-some-bits-swap-some-stay-some-shift",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 2,
+      "multiplier": "0x12",
+      "routed": "0x2",
+      "sources": [0, 2, 1, -1, -1, 3, -1, -1]
+    },
+    {
+      "map": "test-32-mixed-some-bits-swap-some-stay-some-shift",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 3,
+      "multiplier": "0x20",
+      "routed": "0x20",
+      "sources": [0, 2, 1, -1, -1, 3, -1, -1]
+    },
+    {
+      "map": "test-32-mixed-some-bits-swap-some-stay-some-shift",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x7",
+      "routed": "0x1",
+      "sources": [0, 2, 1, -1, -1, 3, -1, -1]
+    },
+    {
+      "map": "test-32-mixed-some-bits-swap-some-stay-some-shift",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x80",
+      "routed": "0x1",
+      "sources": [0, 2, 1, -1, -1, 3, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x15",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x15",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x2A",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x54",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0xA8",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x50",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0xA0",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x40",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-33-duplicate-same-source-to-multiple-destinations",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x80",
+      "routed": "0x1",
+      "sources": [0, -1, 0, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x2",
+      "routed": "0x2",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x1",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x2",
+      "routed": "0x2",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x5",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0xA",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x14",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x28",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x50",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0xA0",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-35-swap-adjacent-bits-hardest-case",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x40",
+      "routed": "0x1",
+      "sources": [1, 0, -1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0x10",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 4,
+      "multiplier": "0x1",
+      "routed": "0x1",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x10",
+      "routed": "0x10",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x20",
+      "routed": "0x10",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x40",
+      "routed": "0x10",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x80",
+      "routed": "0x10",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x1",
+      "routed": "0x1",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x2",
+      "routed": "0x1",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x4",
+      "routed": "0x1",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-36-swap-non-adjacent-bits-equidistant-1-rotation",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x8",
+      "routed": "0x1",
+      "sources": [4, -1, -1, -1, 0, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x8",
+      "routed": "0x8",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 3,
+      "multiplier": "0x1",
+      "routed": "0x1",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x8",
+      "routed": "0x8",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x10",
+      "routed": "0x8",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x20",
+      "routed": "0x8",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x41",
+      "routed": "0x1",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x82",
+      "routed": "0x1",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x4",
+      "routed": "0x1",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x8",
+      "routed": "0x1",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-37-swap-non-equidistant-bits-needs-2-ops",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x10",
+      "routed": "0x1",
+      "sources": [3, -1, -1, 0, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x9",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 2,
+      "multiplier": "0x24",
+      "routed": "0x10",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 3,
+      "multiplier": "0x48",
+      "routed": "0x10",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 4,
+      "multiplier": "0x90",
+      "routed": "0x10",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x9",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x12",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0x24",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x48",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x90",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x20",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0x40",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-46-mul-findroutings-handles-sparse-source-pattern",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x80",
+      "routed": "0x1",
+      "sources": [0, -1, -1, 0, 4, -1, -1, 4]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 0,
+      "multiplier": "0x3",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_r",
+      "shift": 1,
+      "multiplier": "0x4",
+      "routed": "0x4",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 0,
+      "multiplier": "0x3",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 1,
+      "multiplier": "0x6",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 2,
+      "multiplier": "0xC",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 3,
+      "multiplier": "0x18",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 4,
+      "multiplier": "0x30",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 5,
+      "multiplier": "0x60",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 6,
+      "multiplier": "0xC0",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    },
+    {
+      "map": "test-47-mul-findroutings-rejects-collision-prone-patterns",
+      "width": 8,
+      "type": "mul_l",
+      "shift": 7,
+      "multiplier": "0x80",
+      "routed": "0x1",
+      "sources": [0, 0, 1, -1, -1, -1, -1, -1]
+    }
+  ]
+}

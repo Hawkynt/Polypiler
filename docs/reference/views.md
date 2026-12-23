@@ -42,6 +42,31 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
 
+- **Volatile views.** `volatile span<T>` and `volatile readonly span<T>` (#146), like `volatile T*`
+  in C: every load and store through one is a volatile access of its elements. The optimizer never
+  removes, merges, duplicates or moves one across another access of the same elements or across another
+  volatile access, and the effect summary records it as a read and a write
+  ([ADR 0012](../adr/0012-ir-effect-model.md)). A plain view passes where a volatile one is expected;
+  `ViewOf` and `Slice` may add the qualifier, never drop it. The verifier refuses what would break single
+  accesses at the source's width: a bulk operation (`ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`,
+  `ViewToArray`) on a volatile view and a view or pointer made from one without the qualifier are
+  `PLY4024`; a `Reinterpret`, `PointerCast` or endian load or store that reads the elements at another
+  width is `PLY4023`. A pointer is volatile the same way (`volatile i32*`). C# writes each access with
+  `Volatile.Read`/`Volatile.Write` (below), C++ a span of volatile elements (`std::span<volatile T>`,
+  `PlySpan<volatile T>` on C++17). Rust calls `ply_volatile_get`/`ply_volatile_set`, which check the index
+  and then call `core::ptr::read_volatile`/`write_volatile` in the crate's only unsafe blocks, each use a line
+  of the unsafe ledger; like a mutable overlay it needs `--allow-unsafe` and is `PLY1567` without (#2048).
+  The JVM calls `getVolatile`/`setVolatile` of a static final `VarHandle` per array type from Java 9 on
+  (`PLY3151` on `jvm/8`, #2049). MSIL reaches the element by `ldelema` and reads or writes it with
+  `volatile. ldind`/`volatile. stind` (#2050). JavaScript calls `Atomics.load`/`Atomics.store` on an integer
+  typed array from ES2017 (64-bit elements from ES2020); a floating-point element and an older profile stay
+  `PLY1152` (#2051). Every one of them checks the index as a plain access does. Python, Perl, Batch and
+  VBScript have no volatile access and refuse each volatile type by name, rather than write plain accesses
+  their runtimes may merge or hoist. C++'s `p[i]++` through a volatile pointer, on its own as a statement,
+  is one volatile read and one volatile write; one whose value is used is a block value that reads once into
+  a temporary, writes the stepped value once and yields the old or the new value, the index evaluated once
+  (#2047).
+
 ## Operations
 
 | IR | Arguments | Trap |
@@ -91,7 +116,7 @@ compiler refuses (`PLY1000`).
 | --- | --- |
 | `typed.subarray(begin[, end])` | `Slice` or `ViewOf` at positions clamped as ECMA-262 §23.2.3.29 clamps them |
 | `typed.slice(begin[, end])` | `ViewToArray` of that slice: a copy |
-| `target.set(source[, offset])` | `ViewCopy` into the slice from `offset`, the `RangeError` of a source that does not fit |
+| `target.set(source[, offset])` | `ViewCopy` into the slice from `offset`, the `RangeError` of a source that does not fit; a source Array of the element type is copied through its view, a list through a copy of it (#2653) |
 | `typed.fill(value[, start[, end]])` | `ViewFill` of the clamped part |
 | `.length`, element access of a view | `ViewLength`, element load and store |
 | `new DataView(v.buffer, v.byteOffset, v.byteLength)` of a view | the endian loads and stores on the view |
@@ -126,6 +151,7 @@ or a closure is not imported yet. `for…of` over a plain `Array` is refused.
 | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` | helpers (`Array.Copy` handles the overlap, `EqualityComparer<T>.Default` compares) | `CopyTo`, `TryCopyTo`, `Fill`, `MemoryExtensions.SequenceEqual`, `ToArray` |
 | `Reinterpret` | helper `ViewCast<TFrom, TTo>`: a copy through `Buffer.BlockCopy` | `MemoryMarshal.Cast<TFrom, TTo>` |
 | endian loads and stores on a view | helpers `LoadView`, `StoreView` | `BinaryPrimitives.Read…(v.Slice(i))`; a store through helper `StoreSpan`, which evaluates the value before it checks |
+| element load and store on a volatile view | `Thread.VolatileRead(ref v.Array[ViewIndex(v, i)])` and `Thread.VolatileWrite` up to `net3.5`, `Volatile.Read` and `Volatile.Write` from `net4.6` on | `Volatile.Read(ref v[i])`, `Volatile.Write(ref v[i], x)`; a read-only span through `MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(v), v.Length)[i]` |
 
 `Span<T>`, `MemoryExtensions`, `MemoryMarshal` and `BinaryPrimitives` are part of .NET Standard 2.1
 and absent from its 2.0 (the reference assemblies, checked on 2026-11-14). Every C# profile from C# 8
@@ -143,7 +169,7 @@ non-negative: .NET 10 ends the process on `stackalloc int[-1]` instead of throwi
 | `ViewCopy`, `ViewTryCopy` | `$vcopyo`, `$vtrycopyo`: the direction chosen for an overlap | `$vcopy`, `$vtrycopy`: `target.set(source)`, which clones an overlapping source |
 | `ViewFill` | `$vfillo` | `.fill`, or `$fill` |
 | `ViewEqual` | `$vequalo`, also on `{ hi, lo }` | `$vequal`: `x === y \|\| (x !== x && y !== y)` |
-| `ViewToArray` | `$vtoarrayo` | `$vtoarray` |
+| `ViewToArray` | `$vtoarrayo` | `$vtoarray`: `slice()` of an `Array` a caller passed for a JSDoc `T[]` nothing in the file decides (#1404), `new a.constructor(a)` of a typed array |
 | `Reinterpret` | `$vcasto` between integers of up to 32 bits; anything else is `PLY1152` | `$vcast`, through a `DataView` with little-endian `get`/`set`: never `new Uint32Array(buffer, offset)` |
 | endian loads and stores on a view | the byte helpers of the arrays at the place `$vat` checked | `$vdv(v, i, size).getUint32(0, little)`, `$vstore(…, "setUint32")` |
 

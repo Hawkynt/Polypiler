@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/schemas/catalog.schema.json",
+  "title": "Polypiler spec family 'catalog'",
+  "description": "The body under 'spec' of a document in spec/catalog/ (PRD §4.1, §11): one algorithm of the catalogue in spec/catalog/<segment>/.../<name>.yaml - its identity, the pinned upstream source, the callable exports, the test vectors with their origin, the licence and what a generated package may redistribute. Rules the schema cannot state (PLY0046): layout, pin-matches-corpus, blocked-has-no-artifacts, notice-listed, vector-export-known, independent-vector, copyleft-obligation, unique-algorithm; 'source.language' and the IDs of 'requires' name existing documents (PLY0043).",
+  "type": "object",
+  "required": ["algorithm", "summary", "source", "exports", "variants", "requires", "vectors", "determinism", "exactness", "licence", "redistribution", "artifacts"],
+  "additionalProperties": false,
+  "properties": {
+    "algorithm": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}$",
+      "description": "The catalogue ID used by 'polypiler generate': 2 to 8 segments joined by '.'; the document's path below spec/catalog/ without '.yaml'."
+    },
+    "aliases": { "$ref": "#/$defs/keys", "description": "Further lookup keys of the entry (#291)." },
+    "tags": { "$ref": "#/$defs/keys", "description": "Search facets of the entry (#291)." },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "source": {
+      "type": "object",
+      "required": ["repository", "commit", "path", "language"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "$ref": "#/$defs/repository" },
+        "commit": { "$ref": "#/$defs/commit" },
+        "path": { "$ref": "#/$defs/path" },
+        "language": { "$ref": "#/$defs/language" },
+        "profile": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$", "description": "The source profile identifier of 'language'." }
+      }
+    },
+    "exports": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "signature"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "signature": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "The callable entry points."
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "parameters"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "parameters": { "type": "object" }
+        }
+      }
+    },
+    "requires": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(TYPES|INTRINSICS)\\.[A-Za-z0-9_.-]+$" },
+      "description": "The TYPES. and INTRINSICS. documents a translation needs."
+    },
+    "vectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["export", "input", "output", "origin", "reference"],
+        "additionalProperties": false,
+        "properties": {
+          "export": { "type": "string", "minLength": 1 },
+          "input": { "type": "string", "pattern": "^([0-9A-Fa-f]{2})*$", "description": "The input bytes in hex; empty for the empty input." },
+          "output": { "type": "string", "pattern": "^([0-9A-Fa-f]{2})+$", "description": "The big-endian bytes of the result in hex; at least one byte." },
+          "origin": { "$ref": "#/$defs/origin" },
+          "reference": { "type": "string", "minLength": 1, "description": "Where the vector comes from." }
+        }
+      }
+    },
+    "vectorSets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["export", "file", "origin", "reference"],
+        "additionalProperties": false,
+        "properties": {
+          "export": { "type": "string", "minLength": 1 },
+          "file": { "$ref": "#/$defs/path", "description": "A vector file in the format of spec/schemas/vectors.schema.json (#39)." },
+          "origin": { "$ref": "#/$defs/origin" },
+          "reference": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Vectors kept in separate files; 'vectors' may be empty when this is not."
+    },
+    "determinism": { "enum": ["deterministic", "seeded", "nondeterministic"] },
+    "exactness": { "enum": ["exact", "tolerance"], "description": "The two values of 'mode' in docs/adr/0005-floating-point-tolerance.md." },
+    "alternates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repository", "commit", "path", "language", "licence"],
+        "additionalProperties": false,
+        "properties": {
+          "repository": { "$ref": "#/$defs/repository" },
+          "commit": { "$ref": "#/$defs/commit" },
+          "path": { "$ref": "#/$defs/path" },
+          "language": { "$ref": "#/$defs/language" },
+          "licence": { "$ref": "#/$defs/licence" },
+          "packaged": { "type": "boolean", "description": "Whether the alternate is packaged with the entry; alternates are oracles and are not packaged unless this is true." }
+        }
+      },
+      "description": "Further implementations of the same identity, used as oracles."
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "text", "appliesTo"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "text": { "type": "string", "minLength": 1 },
+          "appliesTo": { "type": "string", "minLength": 1 }
+        }
+      },
+      "description": "Licence obligations carried into generated packages."
+    },
+    "licence": { "$ref": "#/$defs/licence" },
+    "redistribution": { "enum": ["allowed", "notice-required", "blocked"] },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["source", "vectors", "notice", "model"] },
+          "path": { "$ref": "#/$defs/path" }
+        }
+      },
+      "description": "What generated packages redistribute."
+    }
+  },
+  "anyOf": [
+    { "properties": { "vectors": { "minItems": 1 } } },
+    { "required": ["vectorSets"], "properties": { "vectorSets": { "minItems": 1 } } }
+  ],
+  "$defs": {
+    "keys": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+    },
+    "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", "description": "owner/name" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit SHA, 40 lower-case hex digits." },
+    "path": { "type": "string", "pattern": "^[^/\\\\][^\\\\]*$", "description": "A repository-relative path with forward slashes." },
+    "language": { "type": "string", "pattern": "^LANGUAGES\\.[a-z][a-z0-9-]*$" },
+    "licence": { "type": "string", "minLength": 1, "description": "An SPDX licence expression." },
+    "origin": { "enum": ["upstream", "published", "independent"] }
+  }
+}

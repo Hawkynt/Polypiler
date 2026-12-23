@@ -68,13 +68,13 @@ public static class IrViews {
       IrIntrinsicOp.ViewOf => arguments.Count is >= 1 and <= 3 && Numbers(first) && Words() && Source() && result.Element == first.Element
         && (result.Kind is IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory || first.Kind is IrTypeKind.Array or IrTypeKind.Span or IrTypeKind.Memory),
       IrIntrinsicOp.Slice => arguments.Count is 2 or 3 && (View(first) || Memory(first)) && Words() && result == first,
-      IrIntrinsicOp.ViewLength => arguments.Count == 1 && (View(first) || Memory(first)) && result == IrType.I32,
+      IrIntrinsicOp.ViewLength => arguments.Count == 1 && (View(first) || Memory(first)) && result.Representation == IrType.I32,
       IrIntrinsicOp.StackAlloc => arguments.Count == 1 && first.IsWord && Writable(result),
-      IrIntrinsicOp.ViewCopy => Pair() && Writable(arguments[1]) && result == IrType.Void,
-      IrIntrinsicOp.ViewTryCopy => Pair() && Writable(arguments[1]) && result == IrType.Bool,
-      IrIntrinsicOp.ViewFill => arguments.Count == 2 && Writable(first) && arguments[1] == first.Element && result == IrType.Void,
-      IrIntrinsicOp.ViewEqual => Pair() && View(arguments[1]) && result == IrType.Bool,
-      IrIntrinsicOp.ViewToArray => arguments.Count == 1 && (View(first) || Memory(first)) && result == IrType.Array(first.Element!),
+      IrIntrinsicOp.ViewCopy => Pair() && Writable(arguments[1]) && result.Representation == IrType.Void,
+      IrIntrinsicOp.ViewTryCopy => Pair() && Writable(arguments[1]) && result.Representation == IrType.Bool,
+      IrIntrinsicOp.ViewFill => arguments.Count == 2 && Writable(first) && arguments[1] == first.Element && result.Representation == IrType.Void,
+      IrIntrinsicOp.ViewEqual => Pair() && View(arguments[1]) && result.Representation == IrType.Bool,
+      IrIntrinsicOp.ViewToArray => arguments.Count == 1 && (View(first) || Memory(first)) && result.Representation == IrType.Array(first.Element!),
       _ => arguments.Count == 1 && View(first) && View(result) && result.Kind == first.Kind
     };
   }

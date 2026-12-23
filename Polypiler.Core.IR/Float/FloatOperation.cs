@@ -243,7 +243,7 @@ public sealed class FloatOperation {
   /// <returns><see langword="true"/> when the types fit the shape.</returns>
   public bool Accepts(IrType result, IReadOnlyList<IrType> arguments) {
     if (this.Shape == FloatShape.FromBits)
-      return arguments.Count == 1 && (arguments[0] == IrType.I64 ? result == IrType.F64 : arguments[0] == IrType.I32 && result == IrType.F32);
+      return arguments.Count == 1 && (arguments[0].Representation == IrType.I64 ? result.Representation == IrType.F64 : arguments[0].Representation == IrType.I32 && result.Representation == IrType.F32);
 
     if (arguments.Count == 0 || !arguments[0].IsFloat)
       return false;
@@ -265,9 +265,9 @@ public sealed class FloatOperation {
       FloatShape.Binary => result == format && Are(format, format),
       FloatShape.Ternary => result == format && Are(format, format, format),
       FloatShape.WithInteger => result == format && Are(format, IrType.I32),
-      FloatShape.ToInteger => result == IrType.I32 && Are(format),
-      FloatShape.Predicate => result == IrType.Bool && Are(format),
-      FloatShape.ToBits => result == (format == IrType.F64 ? IrType.I64 : IrType.I32) && Are(format),
+      FloatShape.ToInteger => result.Representation == IrType.I32 && Are(format),
+      FloatShape.Predicate => result.Representation == IrType.Bool && Are(format),
+      FloatShape.ToBits => result == (format.Representation == IrType.F64 ? IrType.I64 : IrType.I32) && Are(format),
       _ => result == format && Are(format, IrType.I32, IrType.I32)
     };
   }

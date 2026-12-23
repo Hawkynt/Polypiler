@@ -112,6 +112,84 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>
+  /// The spread (#1358): a body of at most <see cref="O0006Inlining.Small"/> is copied to every call only
+  /// while the copies together stay within <see cref="O0006Inlining.Spread"/> nodes; past that, a call
+  /// without a constant argument keeps calling it.
+  /// </summary>
+  [TestCase(5, true)]
+  [TestCase(6, false)]
+  public void Inlining_CopiesASmallBodyEverywhereOnlyWhileTheCopiesStaySmall(int calls, bool inlined) {
+    IrExpr sum = P;
+    for (var index = 0; index < 10; ++index)
+      sum = Op(IrBinaryOp.Add, sum, Int(index));
+
+    var helper = Block(new IrReturn(sum));
+    var size = IrPassSupportProbe.Size(helper);
+    Assert.That(size, Is.LessThanOrEqualTo(O0006Inlining.Small));
+    Assert.That(size * calls <= O0006Inlining.Spread, Is.EqualTo(inlined));
+    IrExpr total = CallH(X);
+    for (var index = 1; index < calls; ++index)
+      total = Op(IrBinaryOp.Add, total, CallH(Op(IrBinaryOp.Add, X, Int(index))));
+
+    var module = Module(Block(new IrReturn(total)), helper);
+    var (result, _) = Run(new O0006Inlining(), module);
+    Assert.That(Calls(result, "F", "H"), Is.EqualTo(!inlined));
+    SameOutcomes(module, result, _inputs);
+  }
+
+  /// <summary>
+  /// A constant argument pays for a copy only where it folds the copy down to
+  /// <see cref="O0006Inlining.Folded"/> nodes (#1358): a choice it decides and the arithmetic on it go,
+  /// what does not depend on it stays.
+  /// </summary>
+  [TestCase(0, true)]
+  [TestCase(1, false)]
+  public void Inlining_CopiesAtAConstantOnlyWhatTheConstantMakesSmall(int constant, bool inlined) {
+    // H(p) = p == 0 ? 1 : <a long computation of G(p)>, with G the program's own function: at 0 the
+    // choice folds away, at 1 the computation stays, as nothing knows what G returns.
+    IrExpr large = new IrCall("G", IrType.I32, [P]);
+    for (var index = 0; index < 12; ++index)
+      large = Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, large, Int(3)), Int(index));
+
+    var helper = Block(new IrIf(Op(IrBinaryOp.Equal, P, Int(0)), Block(new IrReturn(Int(1))), null), new IrReturn(large));
+    Assert.That(IrPassSupportProbe.Size(helper), Is.GreaterThan(O0006Inlining.Small).And.LessThanOrEqualTo(O0006Inlining.Budget));
+    var y = new IrLocal("y", IrType.I32);
+    var module = Module(Block(new IrReturn(Op(IrBinaryOp.Add, CallH(Int(constant)), CallH(X)))), helper);
+    module = module with { Functions = [.. module.Functions, new IrFunction("G", false, IrType.I32, [y], [], Block(new IrReturn(Op(IrBinaryOp.Add, new IrLocalRef(y), Int(7)))))] };
+    var (result, _) = Run(new O0006Inlining(), module);
+    var left = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrCall>().Count(call => call.Function == "H");
+    Assert.That(left, Is.EqualTo(inlined ? 1 : 2));
+    SameOutcomes(module, result, _inputs);
+  }
+
+  /// <summary>
+  /// A copy at a constant that keeps its check is no copy worth making (#1358): the bounds of an index
+  /// against a length nothing knows stay, throw and all, where the call was one line. A check the
+  /// constant decides goes, and the copy with it.
+  /// </summary>
+  [TestCase(false, true)]
+  [TestCase(true, false)]
+  public void Inlining_CopiesAtAConstantNoCheckItLeavesStanding(bool bounded, bool inlined) {
+    IrExpr large = P;
+    for (var index = 0; index < 12; ++index)
+      large = Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, large, Int(3)), Int(index));
+
+    IrExpr check = Op(IrBinaryOp.Less, P, Int(0));
+    if (bounded)
+      check = Op(IrBinaryOp.GreaterOrEqual, P, new IrCall("G", IrType.I32, [P]));
+    var failure = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 0), []));
+    var helper = Block(new IrIf(check, Block(failure), null), new IrReturn(large));
+    Assert.That(IrPassSupportProbe.Size(helper), Is.GreaterThan(O0006Inlining.Small).And.LessThanOrEqualTo(O0006Inlining.Budget));
+    var y = new IrLocal("y", IrType.I32);
+    var module = Module(Block(new IrReturn(Op(IrBinaryOp.Add, CallH(Int(1)), CallH(X)))), helper);
+    module = module with { Functions = [.. module.Functions, new IrFunction("G", false, IrType.I32, [y], [], Block(new IrReturn(Op(IrBinaryOp.Add, new IrLocalRef(y), Int(7)))))] };
+    var (result, _) = Run(new O0006Inlining(), module);
+    var left = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrCall>().Count(call => call.Function == "H");
+    Assert.That(left, Is.EqualTo(inlined ? 1 : 2));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Inlining_NeverInlinesARecursiveHelper() {
     var module = Module(Block(new IrReturn(CallH(X))), Block(
@@ -264,6 +342,43 @@ public sealed class IrPassTests {
     SameOutcomes(module, result, _inputs);
   }
 
+  /// <summary>A copy that only retags its source (ADR 0011) is the source read as its own logical type.</summary>
+  [Test]
+  public void Propagation_MakesARetaggedCopyTheOriginalRetagged() {
+    var currency = IrType.I64.As(IrLogicalType.Currency);
+    var amount = new IrLocal("a", currency);
+    var copy = new IrLocal("c", IrType.I64);
+    var module = Module(Block(
+      new IrDeclare(amount, new IrConvert(currency, new IrConvert(IrType.I64, X))),
+      new IrDeclare(copy, new IrConvert(IrType.I64, new IrLocalRef(amount))),
+      new IrReturn(new IrConvert(IrType.I32, Op(IrBinaryOp.Add, new IrLocalRef(copy), new IrConst(IrType.I64, 1))))), Block(new IrReturn(P)), [amount, copy]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var (result, _) = Run(new O0003ConstantPropagation(), module);
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrDeclare>().Select(declare => declare.Local), Has.No.Member(copy));
+    SameOutcomes(module, result, _inputs);
+  }
+
+  /// <summary>
+  /// A copy that only changes the signedness of an integer of its width keeps every bit: it is the
+  /// source read converted (#1358); a copy that narrows is a value of its own and stays.
+  /// </summary>
+  [Test]
+  public void Propagation_MakesACopyOfTheOtherSignednessTheOriginalConverted() {
+    var unsigned = new IrLocal("u", IrType.U64);
+    var copy = new IrLocal("c", IrType.I64);
+    var narrow = new IrLocal("n", IrType.I32);
+    var module = Module(Block(
+      new IrDeclare(unsigned, new IrConvert(IrType.U64, X)),
+      new IrDeclare(copy, new IrConvert(IrType.I64, new IrLocalRef(unsigned))),
+      new IrDeclare(narrow, new IrConvert(IrType.I32, new IrLocalRef(copy))),
+      new IrReturn(Op(IrBinaryOp.Add, new IrLocalRef(narrow), new IrConvert(IrType.I32, new IrLocalRef(copy))))), Block(new IrReturn(P)), [unsigned, copy, narrow]);
+    var (result, _) = Run(new O0003ConstantPropagation(), module);
+    var declared = result.Functions[0].Body.Statements.OfType<IrDeclare>().Select(declare => declare.Local).ToList();
+    Assert.That(declared, Has.No.Member(copy));
+    SameOutcomes(module, result, _inputs);
+  }
+
   [Test]
   public void Propagation_LeavesAVariableALambdaNames() {
     var y = new IrLocal("y", IrType.I32);
@@ -326,6 +441,27 @@ public sealed class IrPassTests {
     var masked = new IrConvert(IrType.U8, Op(IrBinaryOp.And, X, Int(0x1FF)));
     Assert.That(O0001ConstantFolding.Fold(masked), Is.EqualTo(new IrConvert(IrType.U8, X)));
     Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U8, Op(IrBinaryOp.And, X, Int(0x7F)))), Is.Null, "a mask that clears a kept bit stays");
+  }
+
+  /// <summary>
+  /// The limbs of a 64-bit integer made of two (O0075, #1358): the high limb of the joining is its high
+  /// operand, its low 32 bits are its low operand, and the other limb goes only when it has no effect.
+  /// </summary>
+  [Test]
+  public void Folding_TakesALimbOfTwoJoinedLimbs() {
+    var high = new IrLocalRef(new IrLocal("h", IrType.U32));
+    var low = new IrLocalRef(new IrLocal("l", IrType.U32));
+    var joined = new IrIntrinsic(IrIntrinsicOp.JoinWords, IrType.I64, [high, low]);
+    Assert.That(O0001ConstantFolding.Fold(new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [joined])), Is.EqualTo(high));
+    Assert.That(O0001ConstantFolding.Fold(new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [new IrConvert(IrType.U64, joined)])), Is.EqualTo(high), "through a change of signedness");
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U32, joined)), Is.EqualTo(low));
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.I32, joined)), Is.EqualTo(new IrConvert(IrType.I32, low)));
+    var call = new IrCall("H", IrType.U32, [Int(1)]);
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U32, new IrIntrinsic(IrIntrinsicOp.JoinWords, IrType.I64, [call, low]))), Is.Null, "a high limb with an effect stays");
+    Assert.That(O0001ConstantFolding.Fold(new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [new IrIntrinsic(IrIntrinsicOp.JoinWords, IrType.I64, [high, call])])), Is.Null, "a low limb with an effect stays");
+    Assert.That(O0001ConstantFolding.Fold(new IrConvert(IrType.U16, joined)), Is.Null, "a narrower conversion is no limb");
+    Assert.That(O0001ConstantFolding.Fold(Op(IrBinaryOp.And, new IrIntrinsic(IrIntrinsicOp.HighWord, IrType.U32, [new IrLocalRef(new IrLocal("w", IrType.I64))]), new IrConst(IrType.U32, 0))),
+      Is.EqualTo(new IrConst(IrType.U32, 0)), "a limb never traps, so a mask of none drops it");
   }
 
   // ---------------------------------------------------------------- O0005 dead code
@@ -458,6 +594,42 @@ public sealed class IrPassTests {
     SameOutcomes(stepped, steps, _inputs);
   }
 
+  /// <summary>A byte counter is compared and stepped through conversions to a wider integer, as a frontend widens it (#2234).</summary>
+  [Test]
+  public void Unrolling_ReadsACounterThroughConversions() {
+    var b = new IrLocal("b", IrType.U8);
+    IrExpr Wide() => new IrConvert(IrType.I32, new IrLocalRef(b), IrConversion.Wrap);
+    var step = new IrAssign(b, new IrConvert(IrType.U8, Op(IrBinaryOp.Add, Wide(), Int(1)), IrConversion.Wrap));
+    var module = Module(Block(new IrDeclare(b, new IrConst(IrType.U8, 0)),
+      new IrWhile(Op(IrBinaryOp.Less, Wide(), Int(3)), Block(new IrAssign(_x, Op(IrBinaryOp.Add, X, Wide())), step)), new IrReturn(X)),
+      Block(new IrReturn(P)), [b]);
+    var (result, _) = Run(new O0023Unrolling(), module);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrWhile>().Any(), Is.False);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrBlock>().Count(), Is.EqualTo(3));
+    SameOutcomes(module, result, _inputs);
+  }
+
+  /// <summary>
+  /// A variable the body declares and an expression binds for its later reads, as call merging binds a call it reads twice, is a
+  /// new variable in every copy, in its declaration and in the bind alike (#2518).
+  /// </summary>
+  [Test]
+  public void Unrolling_GivesEveryCopyItsOwnBoundValue() {
+    var i = new IrLocal("i", IrType.I32);
+    var b = new IrLocal("$b", IrType.I32);
+    var read = Op(IrBinaryOp.Add, new IrBind(b, Op(IrBinaryOp.Multiply, new IrLocalRef(i), X)), new IrLocalRef(b));
+    var module = Module(Block(new IrDeclare(i, Int(0)),
+      new IrWhile(Op(IrBinaryOp.Less, new IrLocalRef(i), Int(3)), Block(new IrDeclare(b, Int(0)), new IrAssign(_x, Op(IrBinaryOp.Add, X, read)), Up)), new IrReturn(X)),
+      Block(new IrReturn(P)), [i, b]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var (result, _) = Run(new O0023Unrolling(), module);
+    Assert.That(result.Functions[0].Body.Statements.OfType<IrBlock>().Count(), Is.EqualTo(3));
+    Assert.That(IrVerifier.Verify(result), Is.Empty);
+    var bound = result.Functions[0].Body.Statements.SelectMany(IrTree.Nodes).OfType<IrBind>().Select(bind => bind.Local).ToList();
+    Assert.That(bound.Distinct().Count(), Is.EqualTo(3));
+    SameOutcomes(module, result, [0, 1, -1, 7]);
+  }
+
   [Test]
   public void Unrolling_KeepsALoopThatBreaksOrHasNoConstantBound() {
     var breaks = Counted(0, IrBinaryOp.Less, 3, Up, breaks: true);
@@ -502,7 +674,11 @@ public sealed class IrPassTests {
 
   [Test]
   public void Pipeline_RunsEveryPassAndKeepsTheResult() {
-    var module = Everything();
+    var original = Everything();
+    var module = original with {
+      Functions = [.. original.Functions, new IrFunction("orphan", false, IrType.Void, [], [], Block(new IrReturn(null)))],
+      Globals = [new IrGlobal("unused", IrType.I32, Int(1))]
+    };
     var result = IrPassPipeline.Default.Run(module, new OptimizerOptions { Verify = true });
     var effects = IrPassPipeline.Default.Run(Effects(), new OptimizerOptions { Verify = true });
     Assert.That(result.Applications.Concat(effects.Applications).Select(application => application.Id).Distinct().Order(), Is.EqualTo(IrPassPipeline.Default.Ids.Order()));
@@ -569,7 +745,7 @@ public sealed class IrPassTests {
   [Test]
   public void Pipeline_StopsAtAPassThatBreaksTheTypes() {
     var pipeline = new IrPassPipeline([new Breaking()]);
-    Assert.That(() => pipeline.Run(Everything(), new OptimizerOptions { Verify = true }), Throws.InvalidOperationException.With.Message.Contains("O9999"));
+    Assert.That(() => pipeline.Run(Everything(), new OptimizerOptions { Verify = true }), Throws.TypeOf<PassVerificationException>().With.Message.Contains("O9999"));
   }
 
   /// <summary>A pass that makes <c>F</c> return a truth value.</summary>

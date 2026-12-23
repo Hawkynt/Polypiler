@@ -1,0 +1,3 @@
+decode.asm text eol=lf
+decode.bin binary
+decode.txt text eol=lf

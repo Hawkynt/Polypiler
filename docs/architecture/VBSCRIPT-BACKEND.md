@@ -1,0 +1,174 @@
+# The VBScript backend
+
+**Status:** implemented for the VBScript 5.8 subset of the README support matrix
+([#1133](https://github.com/Hawkynt/Polypiler/issues/1133)), with arrays shared by two holders
+copied only where no run can tell ([#1772](https://github.com/Hawkynt/Polypiler/issues/1772)), also through a
+collection or a field passed to an array parameter ([#1784](https://github.com/Hawkynt/Polypiler/issues/1784)),
+and arrays that are aliased and changed shared through a holder ([#1785](https://github.com/Hawkynt/Polypiler/issues/1785)), also in a list or a map ([#1799](https://github.com/Hawkynt/Polypiler/issues/1799)),
+checked by Microsoft's cscript and by Wine's. Related: [VBScript frontend](VBSCRIPT-FRONTEND.md).
+
+The backend (`Polypiler.Core.Backends.VBScript`) writes a verified IR module as a standalone VBScript
+5.8 script for Windows Script Host. The README support matrix lists what it emits. This page covers
+the parts where VBScript's semantics differ from the IR's.
+
+```mermaid
+flowchart LR
+  IR[IR module] --> L[Legalize: float and integer library helpers]
+  L --> S[Shared arrays: classes of places, aliased and changed]
+  S --> A[Array copies: the ones no run can tell from sharing]
+  A --> W[Writer: .vbs text]
+  W --> C[Check: refusals PLY2650-2652]
+  W --> O[cscript oracle]
+```
+
+## An array two holders share
+
+In the IR an array is a reference: two variables given one array hold the same array, and a change
+through one is seen through the other. VBScript copies an array when it assigns it, returns it from a
+function or stores it in a field. A plain `b = a` would therefore lose the sharing silently. Take
+`var b = a; b[0] = 7; return a[0];`: the IR computes 7 and the script returned 0 (#1772).
+
+The backend writes a VBScript array where no run can tell a copy from sharing, shares the arrays that
+are aliased and changed through a holder object (see [Shared arrays](#shared-arrays)), and refuses the
+remaining copies with `PLY2650`. The message names the array and the place it was assigned to, for
+example `the array a assigned to b, which VBScript would copy where the IR shares it`
+(`Writing/VBScriptEmitter.ArrayCopies.cs`).
+
+The copies it checks are a declaration or assignment of a local, a store into a field, a global
+initialized with another global's array, and a return. The value checked is a local, a global or a
+field that holds an array, or a conditional between such values. The IR has no arrays of arrays, a
+constant table is never a value, and a global array is never assigned. That leaves no other form.
+
+An array that an expression makes (`ply_new_arr`, `Array(...)`, a call's result) has one owner, so it
+is assigned as it is. The same holds for a copy whose source is a local of the function that is no
+parameter and that no lambda captures, if the copy is either:
+
+- **a move.** The block wrote the source earlier and reads it only between that write and the copy.
+  After the copy, nothing reaches the array through the source. In a loop, each pass copies an array
+  that the same pass has just made.
+- **a reading copy into a local that no lambda captures.** Only the later statements of the same block
+  read the target, and they only index it or take its length. They also only index or measure the
+  source until the block gives the source another array. So neither the target nor the source changes
+  the array while the copy is read.
+
+A return hands over a local of the function that no lambda captures, because nothing reaches that
+local after the return. A return of a parameter, a field, a global or a captured local is refused:
+the caller would get a copy that the other holder does not see.
+
+These rules are deliberately narrow and refuse some copies that no run could observe. They let
+through the temporaries that the frontends and the legalization make, such as the array a `ReDim
+Preserve` builds or the one a `For Each` walks. The VBScript fixtures translate as before. An array
+parameter is still `ByRef`, which shares the caller's variable.
+
+## An array in a collection, and a field passed to an array parameter
+
+VBScript makes three more copies of an array (#1784):
+
+- **A collection stores and lends copies.** A list or a map (`ply_List`, `ply_Map`) stores a copy of
+  the array it is given, and `l(0)` gives back another copy.
+- **A field passed `ByRef` is a temporary.** `F(o.items)` passes a copy, so the callee's element
+  stores are lost. Wine's cscript confirms this.
+
+An array of a collection that no run sees change is the same array to every run, and is stored and
+lent as a VBScript array: one an expression makes, a local moved in, an element only indexed and
+measured (`l(0)(1)`, `UBound(l(0))`), the element of a `For Each` that is only read, an element passed
+to a parameter the callee only reads. Every other array of a list or a map is shared (#1799, below):
+the elements of each type of list and map form one place, joined with every place an array moves to
+or from. A field passed to a parameter of a function of the module is shared the same way (#1785).
+
+What cannot share stays refused with `PLY2650`: a set, which keeps its arrays as keys; an array of a
+collection that reaches a function value or another place that keeps a form of its own; and a field
+passed to a function value, which VBScript passes as a temporary (`the array the field Items passed
+to the parameter p of W` where the callee is not known).
+
+## Shared arrays
+
+An array that two places hold and one of them changes is shared through an object (#1785,
+`Writing/VBScriptEmitter.SharedArrays.cs`). Before any function is written, the backend joins the
+places an array moves between into classes: a local, a parameter, a global, a field of a class and
+the result of a function. A declaration, an assignment, a field store, a return and an argument each
+join their two places; a call chosen at run time joins the parameters and results of every method it
+may run. The elements of each type of list and map are one more place: an array put into the collection joins it, and so does a place given an array the collection lends. A class is shared when both of these hold:
+
+- **a copy into one of its places a run could tell from sharing**, by the rules above: `var b = a`
+  where `a` is read later, a field given to a local, a parameter returned, a field passed to a
+  parameter the callee changes, an array a local keeps put into a collection, an array a collection
+  lends changed or given on;
+- **an element of one of its arrays is stored**: `b[0] = 7`, `b[i]++`, `Array.Fill`, `Array.Copy`
+  into it, or a pass to a function value or a parameter outside the class, which VBScript passes
+  `ByRef`.
+
+Every place of a shared class holds a `ply_Arr`, whose field `a` is the VBScript array, and is given
+on with `Set`. Elements go through `At` and `Put`, which check the index as `ply_chk_idx` does, the
+length through `Length`, and an array a class does not hold yet - one an expression makes - is wrapped
+by `ply_share`. A shared parameter is `ByVal`, since the holder is a reference already. Reading a
+shared array where VBScript wants an array, such as an argument of a helper, gives `holder.a`, a copy
+that lives only as long as the read; an intrinsic that changes the array writes the copy back.
+
+```vb
+Set a = ply_share(ply_new_arr(2, 0))
+Set b = a
+Call b.Put(0, 7)
+F = a.At(0)
+```
+
+Every other array stays a VBScript array: one that is aliased but never changed, since a copy no one
+changes is the same array to every run, and one that is changed but never aliased. The fixtures and
+goldens translate as before.
+
+Some places keep a form of their own and join no class: a local a lambda captures, a parameter of a
+lambda or of a function used as a value, a field of a structure, the element of a loop over a set or a
+sequence, the result of an iterator or of an async function, an element of a set. A shared array
+copied into one of them is refused with `PLY2650`, for example `the shared array b passed to a
+function value`. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
+every place of the class sees.
+
+## An optional of an array
+
+An optional of an array is the array itself, or `Null` for none (#1756), so a place of an optional
+array keeps a VBScript array of its own and joins no class: a local, a parameter, a global, a field
+of a class and a function result of that type. Wrapping an array (`Some(a)`), unwrapping it (`o!`) and
+`??` hand over a copy, which the backend checks by the rules for a plain array above (#1798):
+
+- `o = Some(a)` after the block made `a` is a move and is written, as is `b = o!` that moves `o` on.
+  A copy that is only indexed and measured afterwards, through `o!` too, is written. So is the return
+  of `Some(a)` for an owned local `a`, and a parameter that only indexes and measures what it is
+  given.
+- `o = Some(a)` where `a` is read later is refused as `the array a assigned to o`, `b = o!` as `the
+  array o assigned to b`, and `b = p ?? a` names each side. Returning `Some(p)`, `p!` or `p ?? a` for
+  a parameter `p` is refused as `the array p assigned to the result`.
+- An optional passed to a parameter that changes the array, or `o!` and `??` passed to one, is
+  refused as `the array a passed to the parameter p of W`. The optional parameter is `ByVal`, and
+  the unwrap is a temporary.
+- The optional of a shared array is refused, and so is `p ?? a` for a shared `a`: `the shared array a
+  assigned to b`.
+
+`o!(i) = v` and `o!(i)++` store into `o` itself, after the unwrap's check for `Null`, since the unwrap
+gives a copy. A store through the unwrap of anything but a local or a global is refused.
+
+Sharing an optional array through a holder, as #1785 shares a plain one, is not done: an optional
+place would have to hold a `ply_Arr` or `Nothing`.
+
+## A variant that holds an array
+
+Every VBScript array is a `Variant` already, so a variant of the IR's tag `Sequence` (#1839) is the
+array itself: `IrVariantOf(Sequence, a)` writes `a`, and its payload writes the variant. Where the
+frontend has not tested the tag, the payload is read after `If Not IsArray(...)`, which raises the
+invalid cast. The payload of a local or a global is read where it lies, since a copy into a
+temporary would take the stores into its elements.
+
+VBScript's `VarType` of an array is 8204, which the IR does not know. In a module that makes a
+`Sequence` variant, the tag is read through `ply_vtag`, which gives 257 for an array and `VarType`
+otherwise. Other modules keep `VarType`.
+
+The IR shares the array of a variant; VBScript copies it on every assignment. The frontend writes
+the copies VBScript makes as copies in the IR, so the places that still share are the ones a
+procedure is handed. A variant parameter whose array the procedure stores into, and which it never
+gives another value, is `ByRef`: the caller's variable sees the stores, as it does in the source.
+
+```vb
+Sub SetFirst(ByRef a)
+  If Not IsArray(a) Then Err.Raise vbObjectError + 1006, "InvalidCastException", "Specified cast is not valid."
+  a(0) = CInt(9)
+End Sub
+```

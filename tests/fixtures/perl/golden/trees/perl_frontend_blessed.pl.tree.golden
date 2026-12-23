@@ -1,0 +1,98 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Base", Package: "main")
+  PerlUse(Line: 2, Module: "strict", Package: "Base")
+  PerlUse(Line: 3, Module: "warnings", Package: "Base")
+  PerlSubDeclaration(Line: 4, Name: "Base::new", Package: "Base", Sub: PerlSub(Body: PerlBlock(Line: 4, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 5, Operator: "=", Target: PerlDeclaration(Line: 5, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Base::new) slot:0 Base), Line: 5, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $val Unit(Base::new) slot:1 Base), Line: 5, Name: "val", Sigil: $)]), Value: PerlVariable(Line: 5, Name: "_", Sigil: @)), Line: 5, Package: "Base")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 6, Value: PerlCall(Arguments: [
+      PerlAnonHash(Items: [
+        PerlString(Bareword: true, Line: 6, Value: "val")
+        PerlVariable(Lexical: Lexical(My $val Unit(Base::new) slot:1 Base), Line: 6, Name: "val", Sigil: $)], Line: 6)
+      PerlVariable(Lexical: Lexical(My $class Unit(Base::new) slot:0 Base), Line: 6, Name: "class", Sigil: $)], Builtin: true, Line: 6, Name: "bless")), Line: 6, Package: "Base")]), Line: 4, Unit: Unit(Base::new)))
+  PerlSubDeclaration(Line: 8, Name: "Base::score", Package: "Base", Sub: PerlSub(Body: PerlBlock(Line: 8, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 9, Operator: "=", Target: PerlDeclaration(Line: 9, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Base::score) slot:0 Base), Line: 9, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 9, Name: "_", Sigil: @)), Line: 9, Package: "Base")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 10, Value: PerlElement(Aggregate: PerlDeref(Line: 10, Reference: PerlVariable(Lexical: Lexical(My $self Unit(Base::score) slot:0 Base), Line: 10, Name: "self", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 10, Value: "val"), Line: 10)), Line: 10, Package: "Base")]), Line: 8, Unit: Unit(Base::score)))
+  PerlPackage(Line: 13, Name: "Derived", Package: "Base")
+  PerlUse(Line: 14, Module: "strict", Package: "Derived")
+  PerlUse(Line: 15, Module: "warnings", Package: "Derived")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 16, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 16, Variables: [
+    PerlVariable(Lexical: Lexical(Our @ISA Unit(main) slot:0 Derived), Line: 16, Name: "ISA", Sigil: @)]), Value: PerlList(Items: [
+    PerlString(Line: 16, Value: "Base")], Line: 16, Parenthesized: true)), Line: 16, Package: "Derived")
+  PerlSubDeclaration(Line: 17, Name: "Derived::new", Package: "Derived", Sub: PerlSub(Body: PerlBlock(Line: 17, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Derived::new) slot:0 Derived), Line: 18, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $val Unit(Derived::new) slot:1 Derived), Line: 18, Name: "val", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $bonus Unit(Derived::new) slot:2 Derived), Line: 18, Name: "bonus", Sigil: $)]), Value: PerlVariable(Line: 18, Name: "_", Sigil: @)), Line: 18, Package: "Derived")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Derived::new) slot:3 Derived), Line: 19, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlAnonHash(Items: [
+        PerlString(Bareword: true, Line: 19, Value: "val")
+        PerlVariable(Lexical: Lexical(My $val Unit(Derived::new) slot:1 Derived), Line: 19, Name: "val", Sigil: $)
+        PerlString(Bareword: true, Line: 19, Value: "bonus")
+        PerlVariable(Lexical: Lexical(My $bonus Unit(Derived::new) slot:2 Derived), Line: 19, Name: "bonus", Sigil: $)], Line: 19)
+      PerlVariable(Lexical: Lexical(My $class Unit(Derived::new) slot:0 Derived), Line: 19, Name: "class", Sigil: $)], Builtin: true, Line: 19, Name: "bless")), Line: 19, Package: "Derived")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 20, Value: PerlVariable(Lexical: Lexical(My $self Unit(Derived::new) slot:3 Derived), Line: 20, Name: "self", Sigil: $)), Line: 20, Package: "Derived")]), Line: 17, Unit: Unit(Derived::new)))
+  PerlSubDeclaration(Line: 22, Name: "Derived::score", Package: "Derived", Sub: PerlSub(Body: PerlBlock(Line: 22, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 23, Operator: "=", Target: PerlDeclaration(Line: 23, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Derived::score) slot:0 Derived), Line: 23, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 23, Name: "_", Sigil: @)), Line: 23, Package: "Derived")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 24, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Derived::score) slot:0 Derived), Line: 24, Name: "self", Sigil: $), Line: 24, Name: "SUPER::score", Parenthesized: true), Line: 24, Operator: "+", Right: PerlElement(Aggregate: PerlDeref(Line: 24, Reference: PerlVariable(Lexical: Lexical(My $self Unit(Derived::score) slot:0 Derived), Line: 24, Name: "self", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 24, Value: "bonus"), Line: 24))), Line: 24, Package: "Derived")]), Line: 22, Unit: Unit(Derived::score)))
+  PerlPackage(Line: 27, Name: "main", Package: "Derived")
+  PerlSubDeclaration(Line: 28, Name: "main::run_blessed", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 28, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 29, Operator: "=", Target: PerlDeclaration(Line: 29, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::run_blessed) slot:0 main), Line: 29, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::run_blessed) slot:1 main), Line: 29, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 29, Name: "_", Sigil: @)), Line: 29, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 30, Operator: "=", Target: PerlDeclaration(Line: 30, Variables: [
+      PerlVariable(Lexical: Lexical(My $d Unit(main::run_blessed) slot:2 main), Line: 30, Name: "d", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::run_blessed) slot:0 main), Line: 30, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::run_blessed) slot:1 main), Line: 30, Name: "b", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 30, Value: "Derived"), Line: 30, Name: "new", Parenthesized: true)), Line: 30, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "=", Target: PerlDeclaration(Line: 31, Variables: [
+      PerlVariable(Lexical: Lexical(My $is_base Unit(main::run_blessed) slot:3 main), Line: 31, Name: "is_base", Sigil: $)]), Value: PerlTernary(Condition: PerlMethodCall(Arguments: [
+      PerlString(Line: 31, Value: "Base")], Invocant: PerlVariable(Lexical: Lexical(My $d Unit(main::run_blessed) slot:2 main), Line: 31, Name: "d", Sigil: $), Line: 31, Name: "isa", Parenthesized: true), Else: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 31, Then: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 31, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 32, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $d Unit(main::run_blessed) slot:2 main), Line: 32, Name: "d", Sigil: $), Line: 32, Name: "score", Parenthesized: true), Line: 32, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $is_base Unit(main::run_blessed) slot:3 main), Line: 32, Name: "is_base", Sigil: $))), Line: 32, Package: "main")]), Line: 28, Unit: Unit(main::run_blessed)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 34, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 34, Package: "main")], Subs: [
+  PerlSubDeclaration(Line: 4, Name: "Base::new", Package: "Base", Sub: PerlSub(Body: PerlBlock(Line: 4, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 5, Operator: "=", Target: PerlDeclaration(Line: 5, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Base::new) slot:0 Base), Line: 5, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $val Unit(Base::new) slot:1 Base), Line: 5, Name: "val", Sigil: $)]), Value: PerlVariable(Line: 5, Name: "_", Sigil: @)), Line: 5, Package: "Base")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 6, Value: PerlCall(Arguments: [
+      PerlAnonHash(Items: [
+        PerlString(Bareword: true, Line: 6, Value: "val")
+        PerlVariable(Lexical: Lexical(My $val Unit(Base::new) slot:1 Base), Line: 6, Name: "val", Sigil: $)], Line: 6)
+      PerlVariable(Lexical: Lexical(My $class Unit(Base::new) slot:0 Base), Line: 6, Name: "class", Sigil: $)], Builtin: true, Line: 6, Name: "bless")), Line: 6, Package: "Base")]), Line: 4, Unit: Unit(Base::new)))
+  PerlSubDeclaration(Line: 8, Name: "Base::score", Package: "Base", Sub: PerlSub(Body: PerlBlock(Line: 8, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 9, Operator: "=", Target: PerlDeclaration(Line: 9, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Base::score) slot:0 Base), Line: 9, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 9, Name: "_", Sigil: @)), Line: 9, Package: "Base")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 10, Value: PerlElement(Aggregate: PerlDeref(Line: 10, Reference: PerlVariable(Lexical: Lexical(My $self Unit(Base::score) slot:0 Base), Line: 10, Name: "self", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 10, Value: "val"), Line: 10)), Line: 10, Package: "Base")]), Line: 8, Unit: Unit(Base::score)))
+  PerlSubDeclaration(Line: 17, Name: "Derived::new", Package: "Derived", Sub: PerlSub(Body: PerlBlock(Line: 17, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $class Unit(Derived::new) slot:0 Derived), Line: 18, Name: "class", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $val Unit(Derived::new) slot:1 Derived), Line: 18, Name: "val", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $bonus Unit(Derived::new) slot:2 Derived), Line: 18, Name: "bonus", Sigil: $)]), Value: PerlVariable(Line: 18, Name: "_", Sigil: @)), Line: 18, Package: "Derived")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Derived::new) slot:3 Derived), Line: 19, Name: "self", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlAnonHash(Items: [
+        PerlString(Bareword: true, Line: 19, Value: "val")
+        PerlVariable(Lexical: Lexical(My $val Unit(Derived::new) slot:1 Derived), Line: 19, Name: "val", Sigil: $)
+        PerlString(Bareword: true, Line: 19, Value: "bonus")
+        PerlVariable(Lexical: Lexical(My $bonus Unit(Derived::new) slot:2 Derived), Line: 19, Name: "bonus", Sigil: $)], Line: 19)
+      PerlVariable(Lexical: Lexical(My $class Unit(Derived::new) slot:0 Derived), Line: 19, Name: "class", Sigil: $)], Builtin: true, Line: 19, Name: "bless")), Line: 19, Package: "Derived")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 20, Value: PerlVariable(Lexical: Lexical(My $self Unit(Derived::new) slot:3 Derived), Line: 20, Name: "self", Sigil: $)), Line: 20, Package: "Derived")]), Line: 17, Unit: Unit(Derived::new)))
+  PerlSubDeclaration(Line: 22, Name: "Derived::score", Package: "Derived", Sub: PerlSub(Body: PerlBlock(Line: 22, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 23, Operator: "=", Target: PerlDeclaration(Line: 23, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Derived::score) slot:0 Derived), Line: 23, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 23, Name: "_", Sigil: @)), Line: 23, Package: "Derived")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 24, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Derived::score) slot:0 Derived), Line: 24, Name: "self", Sigil: $), Line: 24, Name: "SUPER::score", Parenthesized: true), Line: 24, Operator: "+", Right: PerlElement(Aggregate: PerlDeref(Line: 24, Reference: PerlVariable(Lexical: Lexical(My $self Unit(Derived::score) slot:0 Derived), Line: 24, Name: "self", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 24, Value: "bonus"), Line: 24))), Line: 24, Package: "Derived")]), Line: 22, Unit: Unit(Derived::score)))
+  PerlSubDeclaration(Line: 28, Name: "main::run_blessed", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 28, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 29, Operator: "=", Target: PerlDeclaration(Line: 29, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::run_blessed) slot:0 main), Line: 29, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::run_blessed) slot:1 main), Line: 29, Name: "b", Sigil: $)]), Value: PerlVariable(Line: 29, Name: "_", Sigil: @)), Line: 29, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 30, Operator: "=", Target: PerlDeclaration(Line: 30, Variables: [
+      PerlVariable(Lexical: Lexical(My $d Unit(main::run_blessed) slot:2 main), Line: 30, Name: "d", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $a Unit(main::run_blessed) slot:0 main), Line: 30, Name: "a", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(main::run_blessed) slot:1 main), Line: 30, Name: "b", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 30, Value: "Derived"), Line: 30, Name: "new", Parenthesized: true)), Line: 30, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "=", Target: PerlDeclaration(Line: 31, Variables: [
+      PerlVariable(Lexical: Lexical(My $is_base Unit(main::run_blessed) slot:3 main), Line: 31, Name: "is_base", Sigil: $)]), Value: PerlTernary(Condition: PerlMethodCall(Arguments: [
+      PerlString(Line: 31, Value: "Base")], Invocant: PerlVariable(Lexical: Lexical(My $d Unit(main::run_blessed) slot:2 main), Line: 31, Name: "d", Sigil: $), Line: 31, Name: "isa", Parenthesized: true), Else: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 31, Then: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 31, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 32, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $d Unit(main::run_blessed) slot:2 main), Line: 32, Name: "d", Sigil: $), Line: 32, Name: "score", Parenthesized: true), Line: 32, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $is_base Unit(main::run_blessed) slot:3 main), Line: 32, Name: "is_base", Sigil: $))), Line: 32, Package: "main")]), Line: 28, Unit: Unit(main::run_blessed)))])

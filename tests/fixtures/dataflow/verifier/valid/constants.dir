@@ -1,0 +1,12 @@
+fn constants(c: bool) -> i32 {
+entry: branch c, a(), b()
+a():
+  x = add.i32 7, 1
+  jump join(x)
+b():
+  y = mul.i32 7, 7
+  jump join(y)
+join(r: i32):
+  z = add.i32 r, 7
+  return z
+}

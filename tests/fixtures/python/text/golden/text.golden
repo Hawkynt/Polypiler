@@ -1,0 +1,288 @@
+f_conversions(-3) => str '|0.0|-3|True'
+f_conversions(-2) => str "'|-0.0|-2|True"
+f_conversions(-1) => str '"|1e-05|-1|True'
+f_conversions(0) => str '\'"|0.0001|0|False'
+f_conversions(1) => str '\t\n\r\\|1000000000000000.0|1|False'
+f_conversions(2) => str '\x00\x7f\x85\xa0|1e+16|2|False'
+f_conversions(3) => str '\u200b\ufeff\u2028|0.30000000000000004|3|False'
+f_conversions(4) => str 'a\ud800b|5e-324|4|False'
+f_conversions(5) => str '😀\U000e0001|1.7976931348623157e+308|5|False'
+f_conversions(6) => str 'é中|inf|6|False'
+f_conversions(7) => str "it's|-inf|7|False"
+f_conversions(8) => str 'plain|nan|8|False'
+f_conversions(9) => str 'plain|-2.5e-07|9|False'
+f_conversions(10) => str 'plain|123456789.125|10|False'
+f_conversions(11) => str 'plain|9999999999999998.0|11|False'
+f_conversions(12) => str 'plain|1.5|12|False'
+f_debug(-3) => str "n=-3, word(n) = '', real(n)=0.0"
+f_debug(-2) => str 'n=-2, word(n) = "\'", real(n)=-0.0'
+f_debug(-1) => str 'n=-1, word(n) = \'"\', real(n)=1e-05'
+f_debug(0) => str 'n=0, word(n) = \'\\\'"\', real(n)=0.0001'
+f_debug(1) => str "n=1, word(n) = '\\t\\n\\r\\\\', real(n)=1000000000000000.0"
+f_debug(2) => str "n=2, word(n) = '\\x00\\x7f\\x85\\xa0', real(n)=1e+16"
+f_debug(3) => str "n=3, word(n) = '\\u200b\\ufeff\\u2028', real(n)=0.30000000000000004"
+f_debug(4) => str "n=4, word(n) = 'a\\ud800b', real(n)=5e-324"
+f_debug(5) => str "n=5, word(n) = '😀\\U000e0001', real(n)=1.7976931348623157e+308"
+f_debug(6) => str "n=6, word(n) = 'é中', real(n)=inf"
+f_debug(7) => str 'n=7, word(n) = "it\'s", real(n)=-inf'
+f_debug(8) => str "n=8, word(n) = 'plain', real(n)=nan"
+f_debug(9) => str "n=9, word(n) = 'plain', real(n)=-2.5e-07"
+f_debug(10) => str "n=10, word(n) = 'plain', real(n)=123456789.125"
+f_debug(11) => str "n=11, word(n) = 'plain', real(n)=9999999999999998.0"
+f_debug(12) => str "n=12, word(n) = 'plain', real(n)=1.5"
+f_field(-3) => str '-9223372036854775808'
+f_field(-2) => str '9223372036854775807'
+f_field(-1) => str '-1'
+f_field(0) => str '0'
+f_field(1) => str '9223372036854775808'
+f_field(2) => str '-18446744073709551617'
+f_field(3) => str '10000000000000000000000000000000000000000'
+f_field(4) => str '1000000000000000000'
+f_field(5) => str '999999999999999999'
+f_field(6) => str '-8'
+f_field(7) => str '-1'
+f_field(8) => str '6'
+f_field(9) => str '13'
+f_field(10) => str '20'
+f_field(11) => str '27'
+f_field(12) => str '34'
+f_literal(-3) => str '{n} is {-3}'
+f_literal(-2) => str '{n} is {-2}'
+f_literal(-1) => str '{n} is {-1}'
+f_literal(0) => str '{n} is {0}'
+f_literal(1) => str '{n} is {1}'
+f_literal(2) => str '{n} is {2}'
+f_literal(3) => str '{n} is {3}'
+f_literal(4) => str '{n} is {4}'
+f_literal(5) => str '{n} is {5}'
+f_literal(6) => str '{n} is {6}'
+f_literal(7) => str '{n} is {7}'
+f_literal(8) => str '{n} is {8}'
+f_literal(9) => str '{n} is {9}'
+f_literal(10) => str '{n} is {10}'
+f_literal(11) => str '{n} is {11}'
+f_literal(12) => str '{n} is {12}'
+f_mixed(-3) => str "n=-9223372036854775808, x=0.0, s='', b=False, none=None"
+f_mixed(-2) => str 'n=9223372036854775807, x=-0.0, s="\'", b=False, none=None'
+f_mixed(-1) => str 'n=-1, x=1e-05, s=\'"\', b=False, none=None'
+f_mixed(0) => str 'n=0, x=0.0001, s=\'\\\'"\', b=False, none=None'
+f_mixed(1) => str "n=9223372036854775808, x=1000000000000000.0, s='\\t\\n\\r\\\\', b=False, none=None"
+f_mixed(2) => str "n=-18446744073709551617, x=1e+16, s='\\x00\\x7f\\x85\\xa0', b=False, none=None"
+f_mixed(3) => str "n=10000000000000000000000000000000000000000, x=0.30000000000000004, s='\\u200b\\ufeff\\u2028', b=False, none=None"
+f_mixed(4) => str "n=1000000000000000000, x=5e-324, s='a\\ud800b', b=True, none=None"
+f_mixed(5) => str "n=999999999999999999, x=1.7976931348623157e+308, s='😀\\U000e0001', b=True, none=None"
+f_mixed(6) => str "n=-8, x=inf, s='é中', b=True, none=None"
+f_mixed(7) => str 'n=-1, x=-inf, s="it\'s", b=True, none=None'
+f_mixed(8) => str "n=6, x=nan, s='plain', b=True, none=None"
+f_mixed(9) => str "n=13, x=-2.5e-07, s='plain', b=True, none=None"
+f_mixed(10) => str "n=20, x=123456789.125, s='plain', b=True, none=None"
+f_mixed(11) => str "n=27, x=9999999999999998.0, s='plain', b=True, none=None"
+f_mixed(12) => str "n=34, x=1.5, s='plain', b=True, none=None"
+f_nested(-3) => str "'-3'"
+f_nested(-2) => str "'-2'"
+f_nested(-1) => str "'-1'"
+f_nested(0) => str "'0'"
+f_nested(1) => str "'1'"
+f_nested(2) => str "'2'"
+f_nested(3) => str "'3'"
+f_nested(4) => str "'4'"
+f_nested(5) => str "'5'"
+f_nested(6) => str "'6'"
+f_nested(7) => str "'7'"
+f_nested(8) => str "'8'"
+f_nested(9) => str "'9'"
+f_nested(10) => str "'10'"
+f_nested(11) => str "'11'"
+f_nested(12) => str "'12'"
+f_order(-3) => str '-29--18/2'
+f_order(-2) => str '-19--8/2'
+f_order(-1) => str '-9-2/2'
+f_order(0) => str '1-12/2'
+f_order(1) => str '11-22/2'
+f_order(2) => str '21-32/2'
+f_order(3) => str '31-42/2'
+f_order(4) => str '41-52/2'
+f_order(5) => str '51-62/2'
+f_order(6) => str '61-72/2'
+f_order(7) => str '71-82/2'
+f_order(8) => str '81-92/2'
+f_order(9) => str '91-102/2'
+f_order(10) => str '101-112/2'
+f_order(11) => str '111-122/2'
+f_order(12) => str '121-132/2'
+f_text_only(-3) => str 'no fields'
+f_text_only(-2) => str 'no fields'
+f_text_only(-1) => str 'no fields'
+f_text_only(0) => str 'no fields'
+f_text_only(1) => str 'no fields'
+f_text_only(2) => str 'no fields'
+f_text_only(3) => str 'no fields'
+f_text_only(4) => str 'no fields'
+f_text_only(5) => str 'no fields'
+f_text_only(6) => str 'no fields'
+f_text_only(7) => str 'no fields'
+f_text_only(8) => str 'no fields'
+f_text_only(9) => str 'no fields'
+f_text_only(10) => str 'no fields'
+f_text_only(11) => str 'no fields'
+f_text_only(12) => str 'no fields'
+repr_bool(-3) => str 'False'
+repr_bool(-2) => str 'True'
+repr_bool(-1) => str 'False'
+repr_bool(0) => str 'True'
+repr_bool(1) => str 'False'
+repr_bool(2) => str 'True'
+repr_bool(3) => str 'False'
+repr_bool(4) => str 'True'
+repr_bool(5) => str 'False'
+repr_bool(6) => str 'True'
+repr_bool(7) => str 'False'
+repr_bool(8) => str 'True'
+repr_bool(9) => str 'False'
+repr_bool(10) => str 'True'
+repr_bool(11) => str 'False'
+repr_bool(12) => str 'True'
+repr_float(-3) => str '0.0'
+repr_float(-2) => str '-0.0'
+repr_float(-1) => str '1e-05'
+repr_float(0) => str '0.0001'
+repr_float(1) => str '1000000000000000.0'
+repr_float(2) => str '1e+16'
+repr_float(3) => str '0.30000000000000004'
+repr_float(4) => str '5e-324'
+repr_float(5) => str '1.7976931348623157e+308'
+repr_float(6) => str 'inf'
+repr_float(7) => str '-inf'
+repr_float(8) => str 'nan'
+repr_float(9) => str '-2.5e-07'
+repr_float(10) => str '123456789.125'
+repr_float(11) => str '9999999999999998.0'
+repr_float(12) => str '1.5'
+repr_int(-3) => str '-9223372036854775808'
+repr_int(-2) => str '9223372036854775807'
+repr_int(-1) => str '-1'
+repr_int(0) => str '0'
+repr_int(1) => str '9223372036854775808'
+repr_int(2) => str '-18446744073709551617'
+repr_int(3) => str '10000000000000000000000000000000000000000'
+repr_int(4) => str '1000000000000000000'
+repr_int(5) => str '999999999999999999'
+repr_int(6) => str '-8'
+repr_int(7) => str '-1'
+repr_int(8) => str '6'
+repr_int(9) => str '13'
+repr_int(10) => str '20'
+repr_int(11) => str '27'
+repr_int(12) => str '34'
+repr_str(-3) => str "''"
+repr_str(-2) => str '"\'"'
+repr_str(-1) => str '\'"\''
+repr_str(0) => str '\'\\\'"\''
+repr_str(1) => str "'\\t\\n\\r\\\\'"
+repr_str(2) => str "'\\x00\\x7f\\x85\\xa0'"
+repr_str(3) => str "'\\u200b\\ufeff\\u2028'"
+repr_str(4) => str "'a\\ud800b'"
+repr_str(5) => str "'😀\\U000e0001'"
+repr_str(6) => str "'é中'"
+repr_str(7) => str '"it\'s"'
+repr_str(8) => str "'plain'"
+repr_str(9) => str "'plain'"
+repr_str(10) => str "'plain'"
+repr_str(11) => str "'plain'"
+repr_str(12) => str "'plain'"
+str_bool(-3) => str 'False'
+str_bool(-2) => str 'False'
+str_bool(-1) => str 'False'
+str_bool(0) => str 'False'
+str_bool(1) => str 'False'
+str_bool(2) => str 'False'
+str_bool(3) => str 'False'
+str_bool(4) => str 'True'
+str_bool(5) => str 'True'
+str_bool(6) => str 'True'
+str_bool(7) => str 'True'
+str_bool(8) => str 'True'
+str_bool(9) => str 'True'
+str_bool(10) => str 'True'
+str_bool(11) => str 'True'
+str_bool(12) => str 'True'
+str_float(-3) => str '0.0'
+str_float(-2) => str '-0.0'
+str_float(-1) => str '1e-05'
+str_float(0) => str '0.0001'
+str_float(1) => str '1000000000000000.0'
+str_float(2) => str '1e+16'
+str_float(3) => str '0.30000000000000004'
+str_float(4) => str '5e-324'
+str_float(5) => str '1.7976931348623157e+308'
+str_float(6) => str 'inf'
+str_float(7) => str '-inf'
+str_float(8) => str 'nan'
+str_float(9) => str '-2.5e-07'
+str_float(10) => str '123456789.125'
+str_float(11) => str '9999999999999998.0'
+str_float(12) => str '1.5'
+str_int(-3) => str '-9223372036854775808'
+str_int(-2) => str '9223372036854775807'
+str_int(-1) => str '-1'
+str_int(0) => str '0'
+str_int(1) => str '9223372036854775808'
+str_int(2) => str '-18446744073709551617'
+str_int(3) => str '10000000000000000000000000000000000000000'
+str_int(4) => str '1000000000000000000'
+str_int(5) => str '999999999999999999'
+str_int(6) => str '-8'
+str_int(7) => str '-1'
+str_int(8) => str '6'
+str_int(9) => str '13'
+str_int(10) => str '20'
+str_int(11) => str '27'
+str_int(12) => str '34'
+str_none(-3) => str 'NoneNone'
+str_none(-2) => str 'NoneNone'
+str_none(-1) => str 'NoneNone'
+str_none(0) => str 'NoneNone'
+str_none(1) => str 'NoneNone'
+str_none(2) => str 'NoneNone'
+str_none(3) => str 'NoneNone'
+str_none(4) => str 'NoneNone'
+str_none(5) => str 'NoneNone'
+str_none(6) => str 'NoneNone'
+str_none(7) => str 'NoneNone'
+str_none(8) => str 'NoneNone'
+str_none(9) => str 'NoneNone'
+str_none(10) => str 'NoneNone'
+str_none(11) => str 'NoneNone'
+str_none(12) => str 'NoneNone'
+str_small(-3) => str '-3'
+str_small(-2) => str '-2'
+str_small(-1) => str '-1'
+str_small(0) => str '0'
+str_small(1) => str '1'
+str_small(2) => str '2'
+str_small(3) => str '3'
+str_small(4) => str '4'
+str_small(5) => str '5'
+str_small(6) => str '6'
+str_small(7) => str '7'
+str_small(8) => str '8'
+str_small(9) => str '9'
+str_small(10) => str '10'
+str_small(11) => str '11'
+str_small(12) => str '12'
+str_str(-3) => str ''
+str_str(-2) => str "'"
+str_str(-1) => str '"'
+str_str(0) => str '\'"'
+str_str(1) => str '\t\n\r\\'
+str_str(2) => str '\x00\x7f\x85\xa0'
+str_str(3) => str '\u200b\ufeff\u2028'
+str_str(4) => str 'a\ud800b'
+str_str(5) => str '😀\U000e0001'
+str_str(6) => str 'é中'
+str_str(7) => str "it's"
+str_str(8) => str 'plain'
+str_str(9) => str 'plain'
+str_str(10) => str 'plain'
+str_str(11) => str 'plain'
+str_str(12) => str 'plain'

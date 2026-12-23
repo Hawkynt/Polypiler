@@ -1,0 +1,3 @@
+register-flags.s text eol=lf
+*.hex text eol=lf
+*.mvec.json text eol=lf

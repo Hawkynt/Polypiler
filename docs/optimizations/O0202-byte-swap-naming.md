@@ -32,7 +32,7 @@ the operation is a `BitPermute` whose mapping `Describe`s as `ReverseBytes` (wid
 
 the shape test is an exact comparison of two finite lists; in addition the instance is
 proven `exhaustive-<n>bit` (≤ 24 input bits) or `smt-bitvector` against the intrinsic's registered
-decomposition. On a timeout the rewrite does not fire and the mapping stays as ground truth.
+decomposition. Out of work, the rewrite does not fire and the mapping stays as ground truth.
 
 ## When it must not fire
 

@@ -131,7 +131,7 @@ public sealed class ModuleOwnership {
   public string? UnknownCodeReachedFrom(string function) => this.Reachable(function).Unknown;
 
   private (HashSet<string> Callees, string? Unknown) Reachable(string function) {
-    var effects = IrEffects.Of(this._module);
+    var effects = IrEffectQuery.Of(this._module);
     var callees = new HashSet<string>(StringComparer.Ordinal);
     var pending = new Stack<string>([function]);
     var seen = new HashSet<string>(StringComparer.Ordinal) { function };

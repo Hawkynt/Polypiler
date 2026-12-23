@@ -64,7 +64,13 @@ public static partial class PythonEmitter {
         this._byName.TryAdd(function.Name, function);
 
       // The library's exception classes are no types of a module: Python's own exceptions stand for them.
+      // A class that stands for a built-in of Python is that built-in, which the module does not declare (#2016).
       foreach (var declaration in module.Types) {
+        if (declaration is IrClassType { Builtin: { } builtin }) {
+          this._typeNames[declaration] = builtin;
+          continue;
+        }
+
         this._declaresTypes = true;
         var wanted = TypeName(declaration.Name);
         this._typeNames[declaration] = this.Take(wanted);
@@ -83,6 +89,7 @@ public static partial class PythonEmitter {
 
       // A class is named after its base, whose names it may not take.
       var taken = new Dictionary<IrClassType, HashSet<string>>(ReferenceEqualityComparer.Instance);
+      var properties = module.Types.OfType<IrClassType>().SelectMany(type => type.Properties).Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
       foreach (var type in module.Types.OfType<IrClassType>().OrderBy(type => type.Lineage.Count())) {
         foreach (var function in type.Functions)
           this._owners[function] = type;
@@ -103,7 +110,11 @@ public static partial class PythonEmitter {
           var snake = PythonNaming.Snake(name).Trim('_');
           // An attribute may have the name of a built-in function: only a keyword takes an underscore.
           var bare = snake.Length == 0 ? "member" : PythonNaming.Usable(snake) == snake + "_" && !PythonNaming.Keywords.Contains(snake) ? snake : PythonNaming.Usable(snake);
-          var wanted = (visibility is IrVisibility.Private or IrVisibility.Protected ? "_" : "") + bare;
+          // A leading underscore marks a member as internal where the source has no visibility (JavaScript's
+          // _key beside its accessor key): it stays where a property has the name without it, so that the
+          // member does not take the accessor's name.
+          var keeps = PythonNaming.KeepsUnderscore(name) && properties.Contains(name.TrimStart('_'));
+          var wanted = (visibility is IrVisibility.Private or IrVisibility.Protected || keeps ? "_" : "") + bare;
           var chosen = PythonNaming.Free(wanted, candidate => names.Contains(candidate) || candidate.StartsWith("__", StringComparison.Ordinal));
           names.Add(chosen);
           return chosen;
@@ -211,6 +222,16 @@ public static partial class PythonEmitter {
     private string TypeNameOf(IrTypeDeclaration declaration)
       => declaration is IrClassType { IsLibrary: true } library ? this.LibraryClass(library) : this._typeNames[declaration];
 
+    /// <summary>
+    /// The expression that names a declared type: its name, or for a Python built-in of a module such as
+    /// <c>struct.error</c> the attribute of that module (#2016).
+    /// </summary>
+    private PyExpression TypeReference(IrTypeDeclaration declaration) {
+      var name = this.TypeNameOf(declaration);
+      var dot = name.IndexOf('.', StringComparison.Ordinal);
+      return dot < 0 ? Name(name) : new PyAttribute(Name(name[..dot]), name[(dot + 1)..]);
+    }
+
     /// <summary>The name of a member of a class or of a field of a struct, which <see cref="NameTypes"/> or <see cref="Struct"/> gave it.</summary>
     private string MemberName(object member) => this._memberNames[member];
 
@@ -254,7 +275,7 @@ public static partial class PythonEmitter {
         declared.Add(this.Interface(next));
       }
 
-      foreach (var type in module.Types.OfType<IrClassType>().OrderBy(type => type.Lineage.Count()))
+      foreach (var type in module.Types.OfType<IrClassType>().Where(type => type.Builtin is null).OrderBy(type => type.Lineage.Count()))
         declared.Add(this.Class(type));
 
       this._class = null;
@@ -275,15 +296,16 @@ public static partial class PythonEmitter {
         if (signature is not null)
           parameters.AddRange(signature.Parameters.Skip(1).Select(parameter => new PyParameter(this.LocalName(parameter), this.Annotation(parameter.Type))));
 
-        var returns = signature is null ? new PyNone() : this.Annotation(signature.ReturnType);
-        body.Add(new PyFunctionDef(this.MemberName(method), parameters, returns, [new PyRaise(new PyName("NotImplementedError"))]));
+        // An async method is a coroutine stub typed with the result it gives, as an async function is (#1380).
+        var returns = signature is null ? new PyNone() : this.Annotation(signature.IsAsync ? signature.ReturnType.Element! : signature.ReturnType);
+        body.Add(new PyFunctionDef(this.MemberName(method), parameters, returns, [new PyRaise(new PyName("NotImplementedError"))]) { IsAsync = signature?.IsAsync == true });
         this.BeginFunction($"the interface '{type.Name}'");
       }
 
       // A property is left out: a class implements it with an attribute as often as with an accessor,
       // and a property of the base would refuse the attribute.
 
-      var bases = type.BaseInterfaces.Select(@base => (PyExpression)new PyName(this.TypeNameOf(@base))).ToList();
+      var bases = type.BaseInterfaces.Select(@base => (PyExpression)this.TypeReference(@base)).ToList();
       return new PyClassDef(this._typeNames[type], bases, Spaced(body));
     }
 
@@ -302,7 +324,7 @@ public static partial class PythonEmitter {
         names.Add(name);
         this._memberNames[field] = name;
         var value = field.Type.StructType is { } nested
-          ? new PyCall(new PyName("field"), []) { Keywords = [new("default_factory", new PyName(this.TypeNameOf(nested)))] }
+          ? new PyCall(new PyName("field"), []) { Keywords = [new("default_factory", this.TypeReference(nested))] }
           : this.FieldDefault(field.Type);
         body.Add(new PyAssign(new PyName(name), value) { Annotation = this.Annotation(field.Type) });
       }
@@ -364,11 +386,31 @@ public static partial class PythonEmitter {
 
     /// <summary>The value a field of a new object or struct has before anything writes it.</summary>
     private PyExpression FieldDefault(IrType type)
-      => type.StructType is { } nested ? new PyCall(new PyName(this.TypeNameOf(nested)), [])
-        : type == IrType.Bool ? new PyBool(false)
+      => type.StructType is { } nested ? new PyCall(this.TypeReference(nested), [])
+        : type.Representation == IrType.Bool ? new PyBool(false)
         : type.IsNumeric ? this.Zero(type.Integral)
         : type.IsMemory ? this.EmptyView(type)
+        : type.IsVariant ? new PyTuple([Integer(0, IrType.I32)])
         : new PyNone();
+
+    /// <summary>
+    /// The record of a shape (#1588): a dataclass with slots from Python 3.10 and a class with
+    /// <c>__slots__</c> and an <c>__init__</c> before, a field per key at its default. It compares by
+    /// identity, as the dict it stands for does (<c>eq=False</c>), so it stays hashable.
+    /// </summary>
+    private PyClassDef Shape(IrClassType type, string name) {
+      this.BeginFunction($"the class '{type.Name}'");
+      if (this.Has(PythonCapabilities.SlotsDataclass)) {
+        var fields = type.Fields.Select(field => (PyStatement)new PyAssign(new PyName(this.MemberName(field)), this.FieldDefault(field.Type)) { Annotation = this.Annotation(field.Type) }).ToList();
+        var decorator = new PyCall(new PyName("dataclass"), []) { Keywords = [new("slots", new PyBool(true)), new("eq", new PyBool(false))] };
+        return new PyClassDef(name, [], fields.Count == 0 ? [new PyPass()] : fields) { Decorators = [decorator] };
+      }
+
+      var slots = new PyAssign(new PyName("__slots__"), new PyTuple([.. type.Fields.Select(field => (PyExpression)new PyString(this.MemberName(field)))]));
+      List<PyStatement> assignments = [.. type.Fields.Select(field => (PyStatement)new PyAssign(new PyAttribute(new PyName("self"), this.MemberName(field)), this.FieldDefault(field.Type)))];
+      var initializer = new PyFunctionDef("__init__", [new("self", null)], new PyNone(), assignments.Count == 0 ? [new PyPass()] : assignments);
+      return new PyClassDef(name, [], Spaced([slots, initializer]));
+    }
 
     /// <summary>
     /// A class of the module: its base and the interfaces its base does not implement yet as bases,
@@ -378,14 +420,17 @@ public static partial class PythonEmitter {
     private PyClassDef Class(IrClassType type) {
       this._class = type;
       var name = this._typeNames[type];
+      if (type.IsShape)
+        return this.Shape(type, name);
+
       var bases = new List<PyExpression>();
       if (type.Base is { } @base)
-        bases.Add(new PyName(this.TypeNameOf(@base)));
+        bases.Add(this.TypeReference(@base));
 
       var inherited = type.Base?.AllInterfaces.ToHashSet() ?? [];
       foreach (var contract in type.Interfaces.Where(contract => !inherited.Contains(contract)))
         if (!type.Interfaces.Any(other => other != contract && other.Closure.Contains(contract)))
-          bases.Add(new PyName(this.TypeNameOf(contract)));
+          bases.Add(this.TypeReference(contract));
 
       var body = new List<PyStatement>();
       body.AddRange(this.Constructors(type));
@@ -416,8 +461,9 @@ public static partial class PythonEmitter {
       if (this._compared.Contains(type))
         body.AddRange(this.ValueEquality(type, type.AllFields.Where(field => !IrExceptionClass.Exception.Fields.Contains(field)).ToList()));
 
-      // An __init__ that does nothing but what the inherited one does is left out.
-      if (body.Count > 0 && body[0] is PyFunctionDef { Name: "__init__", Parameters.Count: 1 } init
+      // An __init__ that does nothing but what the inherited one does is left out, unless it deliberately skips the base constructor.
+      var skipsBase = type.Base is not null && type.Constructors.Any(constructor => constructor.SkipsBase);
+      if (!skipsBase && body.Count > 0 && body[0] is PyFunctionDef { Name: "__init__", Parameters.Count: 1 } init
         && (init.Body.Count == 0 || init.Body is [PyExpressionStatement { Expression: PyCall { Callee: PyAttribute { Name: "__init__", Target: PyCall { Callee: PyName { Name: "super" } } }, Arguments.Count: 0 } }]))
         body.RemoveAt(0);
 
@@ -427,11 +473,14 @@ public static partial class PythonEmitter {
 
     /// <summary>
     /// The constructors of a class. One is <c>__init__</c>, which first gives every field of the class
-    /// its default; several are methods of the class, private to it, that <c>__init__</c> chooses from
-    /// by the number of its arguments, as JavaScript's one constructor does.
+    /// its default (and every inherited field when the constructor skips its base classes, #1419);
+    /// several are methods of the class, private to it, that <c>__init__</c> chooses from by the
+    /// number of its arguments, as JavaScript's one constructor does.
     /// </summary>
     private List<PyStatement> Constructors(IrClassType type) {
-      var defaults = type.Fields.Select(field => (PyStatement)new PyAssign(new PyAttribute(new PyName("self"), this.MemberName(field)), this.FieldDefault(field.Type)) {
+      var skipsBase = type.Base is not null && type.Constructors.Any(constructor => constructor.SkipsBase);
+      var fields = skipsBase ? type.AllFields : type.Fields;
+      var defaults = fields.Select(field => (PyStatement)new PyAssign(new PyAttribute(new PyName("self"), this.MemberName(field)), this.FieldDefault(field.Type)) {
         Annotation = null
       }).ToList();
       var constructors = type.Constructors.Select(constructor => this._byName.GetValueOrDefault(constructor.Function)).OfType<IrFunction>().ToList();
@@ -507,16 +556,16 @@ public static partial class PythonEmitter {
           return this.Test(library, new PyNamedExpression(tested, this.Expression(test.Value))) is PyBoolOp { Left: PyCall first, Right: var second }
             ? new PyBoolOp(first, "and", Rebound(second, tested)) : this.Inexpressible("TypeTest");
         case IrTypeTest test:
-          return new PyCall(Name("isinstance"), [this.Expression(test.Value), Name(this.TypeNameOf(test.Target.Declaration!))]);
+          return new PyCall(Name("isinstance"), [this.Expression(test.Value), this.TypeReference(test.Target.Declaration!)]);
         case IrCast cast when cast.Type.Declaration is { } target:
-          return this.Helper(PythonHelpers.Cast, this.Expression(cast.Value), Name(this.TypeNameOf(target)));
+          return this.Helper(PythonHelpers.Cast, this.Expression(cast.Value), this.TypeReference(target));
         case IrAsCast cast when cast.Type.Declaration is { } target:
           var value = this.Temporary();
-          return new PyConditional(new PyCall(Name("isinstance"), [new PyNamedExpression(value, this.Expression(cast.Value)), Name(this.TypeNameOf(target))]), Name(value), new PyNone());
+          return new PyConditional(new PyCall(Name("isinstance"), [new PyNamedExpression(value, this.Expression(cast.Value)), this.TypeReference(target)]), Name(value), new PyNone());
         case IrStructNew creation:
-          return new PyCall(Name(this.TypeNameOf(creation.Type.Declaration!)), [.. creation.Arguments.Select(this.Expression)]);
+          return new PyCall(this.TypeReference(creation.Type.Declaration!), [.. creation.Arguments.Select(this.Expression)]);
         case IrStructDefault creation:
-          return new PyCall(Name(this.TypeNameOf(creation.Type.Declaration!)), []);
+          return new PyCall(this.TypeReference(creation.Type.Declaration!), []);
         default:
           return null;
       }
@@ -539,7 +588,7 @@ public static partial class PythonEmitter {
         return arguments.Count > 1 ? this.Helper(PythonHelpers.Caused, created, arguments[1]) : created;
       }
 
-      return new PyCall(Name(this.TypeNameOf(type)), arguments);
+      return new PyCall(this.TypeReference(type), arguments);
     }
 
     /// <summary>
@@ -566,7 +615,7 @@ public static partial class PythonEmitter {
       var name = this.MethodName(call.Method);
       // A static method, of a class of the module: the frontends have no static accessors.
       if (call.Target is null)
-        return new PyCall(new PyAttribute(Name(this.TypeNameOf(this._owners[call.Method.Function])), name), [.. call.Arguments.Select(this.Expression)]);
+        return new PyCall(new PyAttribute(this.TypeReference(this._owners[call.Method.Function]), name), [.. call.Arguments.Select(this.Expression)]);
 
       // A base call is a call of the method of the base class on the receiver, which only a member of
       // the class makes, outside any closure (the frontends refuse base in a lambda): super().

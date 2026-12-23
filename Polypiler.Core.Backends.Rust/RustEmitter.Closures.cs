@@ -29,7 +29,11 @@ public static partial class RustEmitter {
     /// <summary>The result types of the closures being written, innermost last.</summary>
     private readonly List<IrType> _closureResults = [];
 
-    /// <summary>Finds the function types of a module that may hold <c>null</c>: those it writes <c>null</c> of or makes an array of, whose elements start as <c>null</c>.</summary>
+    /// <summary>
+    /// Finds the function types of a module that may hold <c>null</c>: those it writes <c>null</c> of, makes an array
+    /// of, whose elements start as <c>null</c>, or that a field of a class holds, which is <c>None</c> until its
+    /// constructor gives it one.
+    /// </summary>
     private void Signatures(IrModule module) {
       foreach (var node in module.Functions.SelectMany(function => IrTree.Nodes(function.Body))) {
         if (node is IrNull { Type.Signature: { } signature })
@@ -37,6 +41,10 @@ public static partial class RustEmitter {
         if (node is IrNewArray { Type.Element.Signature: { } element })
           this._nullableSignatures.Add(element);
       }
+
+      foreach (var field in module.Types.OfType<IrClassType>().SelectMany(type => type.Fields))
+        if (field.Type.Signature is { } held)
+          this._nullableSignatures.Add(held);
     }
 
     /// <summary>Whether a value of a function type may be <c>null</c>, which its type then says.</summary>
@@ -52,9 +60,16 @@ public static partial class RustEmitter {
       return this.IsNullable(type) ? $"Option<{shared}>" : shared;
     }
 
-    /// <summary>The type of a parameter or the result of a function value: a value that is copied, or another function value.</summary>
+    /// <summary>
+    /// The type of a parameter or the result of a function value: a value that is copied, another function value,
+    /// the shared list a collection is, or an array as a vector of its own - a copy where it is given, which
+    /// no function value writes (<see cref="MadeClosure"/>).
+    /// </summary>
     private string SignatureType(IrType type)
-      => IsValue(type) || type.IsFunction ? this.Type(type) : ((RsPath)this.Refuse($"a function value that takes or gives {type}")).Name;
+      => IsValue(type) || type.IsFunction ? this.Type(type)
+        : type.IsArray ? $"Vec<{this.ElementType(type)}>"
+        : this.IsSharedCollection(type) ? this.SharedCollectionType(type)
+        : ((RsPath)this.Refuse($"a function value that takes or gives {type}")).Name;
 
     /// <summary>
     /// Finds out how the function being written holds the variables its closures capture: a local
@@ -116,7 +131,7 @@ public static partial class RustEmitter {
         this._owned = [];
         var body = this.ClosureBody(lambda);
         this._owned = owned;
-        yield return new RsItemStatement(new RsFunction(this._locals[local], "", parameters, lambda.ReturnType == IrType.Void ? null : this.SignatureType(lambda.ReturnType), body));
+        yield return new RsItemStatement(new RsFunction(this._locals[local], "", parameters, lambda.ReturnType.Representation == IrType.Void ? null : this.SignatureType(lambda.ReturnType), body));
       }
     }
 
@@ -124,6 +139,9 @@ public static partial class RustEmitter {
     private RsBlock ClosureBody(IrLambda lambda) {
       var breakables = this._breakables.ToList();
       this._breakables.Clear();
+      // A closure is called elsewhere: the try statements around it are none of its own.
+      var tries = this._tries.ToList();
+      this._tries.Clear();
       this._closureResults.Add(lambda.ReturnType);
       var statements = new List<RsStatement>();
       // A parameter the body assigns is bound again as one it may change.
@@ -132,7 +150,8 @@ public static partial class RustEmitter {
       this.Statements(lambda.Body.Statements, statements);
       this._closureResults.RemoveAt(this._closureResults.Count - 1);
       this._breakables.AddRange(breakables);
-      return Tidy.Function(new RsBlock(statements, null), lambda.ReturnType == IrType.Void);
+      this._tries.AddRange(tries);
+      return Tidy.Function(new RsBlock(statements, null), lambda.ReturnType.Representation == IrType.Void);
     }
 
     /// <summary>The parameters of the lambdas of the function being written that their bodies assign.</summary>
@@ -147,10 +166,15 @@ public static partial class RustEmitter {
       var bindings = new List<RsStatement>();
       var owned = new HashSet<IrLocal>(this._owned);
       var captures = lambda.Captures.Where(capture => !this._nested.ContainsKey(capture)).ToList();
+      var renamed = new List<(IrLocal Local, string Name)>();
       foreach (var capture in captures) {
         var name = this._locals[capture];
         if (name == "self") {
-          this.Refuse("a closure that captures the object of a method");
+          // A method whose closure captures its object passes it on, so it has its Rc (PassesOn): the closure owns a clone, under a name of its own.
+          var own = this.Fresh("this");
+          bindings.Add(new RsLet(own, false, null, this.Cloned(new RsPath("self"))));
+          owned.Add(capture);
+          renamed.Add((capture, own));
           continue;
         }
 
@@ -178,11 +202,19 @@ public static partial class RustEmitter {
         owned.Add(capture);
       }
 
-      return this.MadeClosure(lambda, bindings, owned, captures.Count > 0);
+      foreach (var (local, own) in renamed)
+        this._locals[local] = own;
+      var made = this.MadeClosure(lambda, bindings, owned, captures.Count > 0);
+      foreach (var (local, _) in renamed)
+        this._locals[local] = "self";
+      return made;
     }
 
     /// <summary>A closure of a lambda behind an <c>Rc</c>, what it captures bound before it: a block that gives the closure.</summary>
     private RsExpression MadeClosure(IrLambda lambda, List<RsStatement> bindings, HashSet<IrLocal> owned, bool move) {
+      // The array a function value is given is a copy: one it writes would no longer be the caller's.
+      foreach (var parameter in lambda.Parameters.Where(parameter => parameter.Type.IsArray && this.WritesArray(parameter)))
+        this.Refuse("a function value that writes the array it is given");
       var parameters = lambda.Parameters.Select(parameter => new RsParameter(this._locals[parameter], this.SignatureType(parameter.Type))).ToList();
       var outer = this._owned;
       this._owned = owned;
@@ -262,7 +294,12 @@ public static partial class RustEmitter {
     };
 
     /// <summary>A value as an argument of a call or a function value: a function value shared, any other as it is.</summary>
-    private RsExpression Argument(IrExpr argument) => argument.Type.IsFunction ? this.FunctionValue(argument) : this.Expression(argument);
+    private RsExpression Argument(IrExpr argument) => argument.Type.IsFunction ? this.FunctionValue(argument) : argument.Type.IsString ? this.StringArgument(argument) : this.Expression(argument);
+
+    /// <summary>A value a function value is given: an array as a vector of its own, a shared list as its <c>Rc</c>, any other as an argument.</summary>
+    private RsExpression Given(IrExpr argument)
+      => argument.Type.IsArray ? (this.IsNullableArray(argument) ? this.Refuse("an array that may be null given to a function value") : this.Vector(argument, false))
+        : this.IsSharedCollection(argument.Type) ? this.CollectionValue(argument) : this.Argument(argument);
 
     /// <summary>
     /// A call of a function value: <c>f(a, b)</c>, a local function by its name. A value that may be
@@ -272,21 +309,21 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression Invoke(IrInvoke invoke) {
       if (invoke.Callee is IrLocalRef { Local: var local } && this._nested.ContainsKey(local))
-        return new RsCall(new RsPath(this._locals[local]), [.. invoke.Arguments.Select(this.Argument)]) { Type = invoke.Type };
+        return new RsCall(new RsPath(this._locals[local]), [.. invoke.Arguments.Select(this.Given)]) { Type = invoke.Type };
 
       var callee = this.Callee(invoke.Callee);
       if (!this.IsNullable(invoke.Callee.Type))
-        return new RsCall(this.Operand(callee, 15), [.. invoke.Arguments.Select(this.Argument)]) { Type = invoke.Type };
+        return new RsCall(this.Operand(callee, 15), [.. invoke.Arguments.Select(this.Given)]) { Type = invoke.Type };
 
       if (invoke.Arguments.All(argument => argument is IrLocalRef or IrConst))
-        return new RsCall(this.Operand(this.NonNull(callee), 15), [.. invoke.Arguments.Select(this.Argument)]) { Type = invoke.Type };
+        return new RsCall(this.Operand(this.NonNull(callee), 15), [.. invoke.Arguments.Select(this.Given)]) { Type = invoke.Type };
 
       var calleeName = this.Temporary("callee");
       var statements = new List<RsStatement> { new RsLet(calleeName, false, null, new RsReference(false, callee)) };
       var arguments = new List<RsExpression>();
       foreach (var argument in invoke.Arguments) {
         var name = this.Temporary("argument");
-        statements.Add(new RsLet(name, false, null, this.Argument(argument)));
+        statements.Add(new RsLet(name, false, null, this.Given(argument)));
         arguments.Add(new RsPath(name) { Type = argument.Type });
       }
 
@@ -305,11 +342,11 @@ public static partial class RustEmitter {
         if (member.Kind != MemberKind.Static || this._hierarchy.Contains(member.Class))
           return this.Refuse("a method of a class as a function value without its object");
 
-        name = $"{this.StructName(member.Class)}::{member.Name}";
+        name = $"{this.ClassPath(member.Class)}::{member.Name}";
       }
 
       var function = this._module.Functions.First(candidate => candidate.Name == reference.Function);
-      if (function.Parameters.Any(parameter => !IsValue(parameter.Type)) || function.ReturnType != IrType.Void && !IsValue(function.ReturnType))
+      if (function.Parameters.Any(parameter => !IsValue(parameter.Type)) || function.ReturnType.Representation != IrType.Void && !IsValue(function.ReturnType))
         return this.Refuse("a function that takes or gives more than values as a function value");
 
       return this.FunctionObject(reference.Type, new RsPath(name) { Type = reference.Type });
@@ -338,7 +375,7 @@ public static partial class RustEmitter {
         this._locals[parameter] = this.Temporary(Naming.RustNames.Snake(source.Name, this.Edition).Replace("r#", "", StringComparison.Ordinal));
 
       var call = new IrCall(method.Name, signature.Result, [new IrLocalRef(receiver), .. parameters.Select(parameter => (IrExpr)new IrLocalRef(parameter))]);
-      var lambda = new IrLambda(bound.Type, [receiver], parameters, [], new IrBlock([signature.Result == IrType.Void ? new IrExprStmt(call) : new IrReturn(call)]));
+      var lambda = new IrLambda(bound.Type, [receiver], parameters, [], new IrBlock([signature.Result.Representation == IrType.Void ? new IrExprStmt(call) : new IrReturn(call)]));
       var bindings = new List<RsStatement> { new RsLet(this._locals[receiver], false, null, this.ObjectValue(bound.Receiver, false)) };
       return this.MadeClosure(lambda, bindings, [.. this._owned, receiver], true);
     }

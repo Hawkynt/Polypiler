@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "fixture": "runner-ruby/add",
+  "provenance": {
+    "kind": "published",
+    "source": "Ruby core reference, Integer#+",
+    "detail": "the sum of two Integers, which have no width; two's-complement little-endian i32 images written by hand",
+    "generatedBy": "hand"
+  },
+  "export": "T.add",
+  "signature": {
+    "parameters": [
+      {
+        "name": "a",
+        "type": "i32"
+      },
+      {
+        "name": "b",
+        "type": "i32"
+      }
+    ],
+    "result": "i32"
+  },
+  "vectors": [
+    {
+      "name": "add(2, 3)",
+      "input": {
+        "hex": "0200000003000000"
+      },
+      "expected": {
+        "hex": "05000000"
+      }
+    },
+    {
+      "name": "add(-1, 1)",
+      "input": {
+        "hex": "ffffffff01000000"
+      },
+      "expected": {
+        "hex": "00000000"
+      }
+    }
+  ]
+}

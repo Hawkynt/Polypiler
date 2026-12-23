@@ -69,7 +69,7 @@ moved across it.
 
 ## How it is proven
 
-`exhaustive-8bit+smt-bitvector` per rule and signedness (5 s per obligation at 16/32/64 bit; a timeout removes the inline form at that width and leaves the helper form, whose body is the same identity proven at 8 bit and tested at the wider widths against `BigInteger`); `f2i-sat`: `interpreter` cross-check against .NET over the boundary set and random values.
+`exhaustive-8bit+smt-bitvector` per rule and signedness (a work budget per obligation at 16/32/64 bit; running out of work removes the inline form at that width and leaves the helper form, whose body is the same identity proven at 8 bit and tested at the wider widths against `BigInteger`); `f2i-sat`: `interpreter` cross-check against .NET over the boundary set and random values.
 
 ## When it must not fire
 

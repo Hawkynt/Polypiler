@@ -35,9 +35,6 @@ internal sealed class Variable(string name, PyNode node) {
   /// <summary>The type hint of a parameter, or <see langword="null"/>.</summary>
   public PyNode? Hint { get; init; }
 
-  /// <summary>Whether values of a narrower number type reach it and are converted when they are stored.</summary>
-  public bool Widened { get; set; }
-
   /// <summary>How a parameter takes its argument.</summary>
   public ParameterKind Kind { get; init; }
 
@@ -132,6 +129,12 @@ internal sealed class FunctionModel {
   /// <summary>The locals beside the parameters, in the order they are first bound.</summary>
   public Dictionary<string, Variable> Locals { get; } = [];
 
+  /// <summary>The variable of each <c>except … as</c> clause that binds one of its own (#1957).</summary>
+  public Dictionary<PyNode, Variable> Caught { get; } = [];
+
+  /// <summary>The variable an <c>except … as</c> clause binds: its own, else the function's of the name.</summary>
+  public Variable Handled(PyNode handler) => this.Caught.GetValueOrDefault(handler) ?? this.Find(handler.Text("name")!)!;
+
   /// <summary>The statements of the body.</summary>
   public IReadOnlyList<PyNode> Body => this.Node.Nodes("body");
 
@@ -140,9 +143,6 @@ internal sealed class FunctionModel {
 
   /// <summary>What the function returns: the join of the values its <c>return</c> statements give; for a generator the values it yields.</summary>
   public PyType Returns { get; set; } = PyType.Unknown;
-
-  /// <summary>Whether a value of a narrower number type is returned and converted.</summary>
-  public bool ReturnWidened { get; set; }
 
   /// <summary>Whether control can reach the end of the body, where the function returns <c>None</c>.</summary>
   public bool EndReachable { get; set; }

@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.Python.Printing;
 using Polypiler.Core.Backends.Python.Syntax;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
+using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Python;
@@ -31,6 +32,21 @@ public static partial class PythonEmitter {
 
   /// <summary>The code for an IR construct that cannot be written as Python in the chosen profile.</summary>
   public const string Inexpressible = "PLY1851";
+
+  /// <summary>
+  /// The forms a block value is written in where it does not run first in its statement (#1994): a body
+  /// that only declares and assigns variables and evaluates expressions as a tuple of assignment
+  /// expressions, any other as the call of a nested function declared in front of the statement, which
+  /// runs only where the source evaluates it (#2602).
+  /// </summary>
+  public const IrBlockValueForms BlockValueForms = IrBlockValueForms.Assignments | IrBlockValueForms.Lambda;
+
+  /// <summary>
+  /// O0030 as Python's legalization runs it (#264): the expressions of integral floats converted to an
+  /// integer or compared, the float variables they write and the functions of their results, computed
+  /// with Python's integers (<see cref="IrIntegralFloats"/>).
+  /// </summary>
+  public static PassEntry IntegralFloats { get; } = new("O0030", "integral float narrowing", PassStage.Target, PassKind.Optional);
 
   /// <summary>The code for a control construct that has no Python form.</summary>
   public const string ControlUnsupported = "PLY1858";
@@ -117,7 +133,10 @@ public static partial class PythonEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    if (problems.Count == 0)
+      module = ReferenceLegalization.Exported(module);
+
     var writer = new Writer(profile, capabilities ?? PythonCapabilities.Standard, mode);
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -142,12 +161,42 @@ public static partial class PythonEmitter {
   /// type, operation, control construct or name Python cannot carry. Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, PythonProfile profile, PythonCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "Python") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Python").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // Python has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => TypeUnsupportedDescriptor.At($"type '{use.Type}' has no Python representation in profile '{profile.Name}'") with { Cause = $"function {use.Function}" })];
+
+    // Python has no reference to storage: a parameter passed by reference is a box of two closures
+    // (#1997, ADR 0013), which a caller outside the module cannot pass to an exported function.
+    var exported = ReferenceLegalization.UnexportableReferences(module);
+    if (exported.Count > 0)
+      return [.. exported.Select(function => InexpressibleDescriptor.At($"'ref or out parameter of an exported function' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"function {function}" })];
+
+    module = ReferenceLegalization.Exported(module);
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Python profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile, capabilities ?? PythonCapabilities.Standard, FloatMode.Accurate);
     writer.Module(module);
@@ -179,12 +228,22 @@ public static partial class PythonEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Python writes the same in both.</param>
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
   /// <returns>The module to emit.</returns>
-  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PythonProfile profile, FloatMode mode, PythonCapabilities? capabilities = null) {
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PythonProfile profile, FloatMode mode, PythonCapabilities? capabilities = null, TargetPassOptions? passes = null) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
+    // O0030 before the floats are legalized: integral float arithmetic as Python's integers, which need no mask.
+    passes ??= TargetPassOptions.Default;
+    if (passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(IntegralFloats.Id))
+      module = IrIntegralFloats.Lower(module, IrType.BigInt);
     var table = capabilities ?? PythonCapabilities.Standard;
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = PythonLibrary.Rewrite(profile, table);
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    // A call of a function that only wraps operators (OpCodes.Add32) is the operators: a call of a Python
+    // function costs more than they do.
+    var wrappers = IrWrappers.Of(module);
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(module), BlockValueForms)), implementations, (expression, calls) => wrappers.Rewrite(expression) ?? floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>
@@ -197,7 +256,7 @@ public static partial class PythonEmitter {
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule LegalizeHelpers(IrModule module, Func<IrModule> implementations, PythonProfile profile, PythonCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, BlockValueForms)), implementations, (expression, calls) => PythonLibrary.Rewrite(profile, capabilities ?? PythonCapabilities.Standard)(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
 
   /// <summary>
   /// The Python name of every function of a module, by its name in the IR: a public function's is

@@ -26,14 +26,43 @@ internal sealed partial class Lowering(TypeInference types) {
   private FunctionModel _model = null!;
   private IrType _returnType = IrType.Void;
 
-  /// <summary>Whether a lowered function reads or writes an array element.</summary>
-  public bool AccessesElements { get; private set; }
+  /// <summary>Whether a lowered function reads or writes an array element where the imported code traps and JavaScript does not.</summary>
+  public bool AccessesElements { get => this._accessesElements || this._trappingReads.Count > 0; private set => this._accessesElements = value; }
+
+  private bool _accessesElements;
 
   /// <summary>Whether a lowered function divides integers, which traps where JavaScript does not.</summary>
   public bool Divides { get; private set; }
 
+  /// <summary>Whether a lowered function stores a whole double into a place of integers JSDoc states, which traps on a NaN (#1413).</summary>
+  public bool TrapsNaN { get; private set; }
+
+  /// <summary>Whether a lowered function stores an exact integer where JSDoc states an integer type that may not hold it, which traps there (#1416).</summary>
+  public bool TrapsRange { get; private set; }
+
+  /// <summary>Whether a lowered function stores a Number that may have a fraction where JSDoc states an integer type, which is checked there.</summary>
+  public bool TrapsFraction { get; private set; }
+
+  /// <summary>Whether an array is handed to <c>Object.freeze</c>, which the translation takes as the array itself (#2343).</summary>
+  public bool Freezes { get; private set; }
+
+  /// <summary>Whether an Array another place may hold is copied into a list where a list is expected (#2571).</summary>
+  public bool CopiesArray { get; private set; }
+
   /// <summary>Whether a lowered function throws a string out to its caller, which receives an Error of that message instead (#1365).</summary>
   public bool ThrowsText { get; private set; }
+
+  /// <summary>How many blocks the lowering is inside of.</summary>
+  private int _depth;
+
+  /// <summary>The function of the statements the module runs when it is loaded, or <see langword="null"/>.</summary>
+  public Candidate? ModuleInitializer { get; init; }
+
+  /// <summary>The methods that hide an inherited method of the same key with another number of parameters (#2371).</summary>
+  public IReadOnlyList<Candidate> Hiders { get; init; } = [];
+
+  /// <summary>Every statement of the body of <see cref="ModuleInitializer"/> as lowered, with the statement of the source it comes from.</summary>
+  public Dictionary<IrStmt, Node> ModuleSites { get; } = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The constants of the enclosing scope that the lowered functions use.</summary>
   public HashSet<ModuleConstant> Constants { get; } = [];
@@ -42,15 +71,18 @@ internal sealed partial class Lowering(TypeInference types) {
   public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics) {
     this._model = model;
     this._locals.Clear();
+    this._unassigned.Clear();
+    this.ResetJumps();
     this._assigned = [];
     this._receiver = null;
+    this._diverged = false;
     types.Enter(model);
     try {
       if (model.Problem is { } problem)
         throw new Refusal(problem);
 
       foreach (var variable in model.Parameters.Concat(model.Locals))
-        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration);
+        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration, true);
 
       this.CheckType(model.Result, model.Candidate.Name, model.ResultEvidence ?? model.Candidate.Anchor);
       // A parameter has the type it is called with. Where the body assigns it something else, the body
@@ -59,6 +91,9 @@ internal sealed partial class Lowering(TypeInference types) {
       var entry = new List<IrStmt>();
       foreach (var parameter in model.Parameters) {
         parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(parameter.Entry, parameter.Declaration));
+        if (Initializes(parameter))
+          continue;
+
         var type = this.Storable(parameter.Type, parameter.Declaration);
         if (type == parameter.Parameter.Type)
           continue;
@@ -70,6 +105,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
       this._returnType = model.ReturnType;
       var (receiver, prologue) = this.Member(model);
+      entry.AddRange(this.Initialized(model));
       this._bound.Clear();
       var statements = this.Block(((FunctionBody)model.Candidate.Function.Body).Body).Statements;
       var inherited = model.Candidate is { Member: MemberKind.Constructor, Class.Base: { } @base } ? @base : null;
@@ -79,13 +115,14 @@ internal sealed partial class Lowering(TypeInference types) {
         throw this.Unsupported(model.Candidate.Anchor, "a constructor of a derived class that does not begin with the call of the constructor of its base class");
 
       var bound = this.TakeBound();
-      var body = new IrBlock(inherited is null ? [.. entry, .. bound, .. prologue, .. statements] : [.. entry, statements[0], .. bound, .. prologue, .. statements.Skip(1)]);
+      var body = new IrBlock(inherited is null ? [.. this.JumpDeclaration(), .. entry, .. bound, .. prologue, .. statements]
+        : [.. this.JumpDeclaration(), .. entry, statements[0], .. bound, .. prologue, .. statements.Skip(1)]);
       if (this._returnType != IrType.Void && !this._returnType.IsLazySequence && !AlwaysReturns(body)) {
         // A function that can end without its value returns undefined there (#1322).
         if (!this._returnType.IsOptional && !this._returnType.IsNullable)
           throw this.Unsupported(model.Candidate.Anchor, "a function that can end without returning its value");
 
-        body = new IrBlock([.. body.Statements, new IrReturn(this._returnType.IsOptional ? new IrNone(this._returnType) : new IrNull(this._returnType))]);
+        body = new IrBlock([.. body.Statements, new IrReturn(this._returnType.IsOptional ? None(this._returnType, true) : new IrNull(this._returnType))]);
       }
 
       // A member is reached through its class, never by its name from outside the module.
@@ -99,22 +136,22 @@ internal sealed partial class Lowering(TypeInference types) {
     }
   }
 
-  /// <summary>Refuses a place that values of two kinds reach, and a <c>BigInt</c> that nothing bounds.</summary>
-  private void CheckType(JsType type, string name, Node evidence) {
+  /// <summary>
+  /// Refuses a place that values of two kinds reach; for a
+  /// variable also an Array the program stores values of two kinds into.
+  /// </summary>
+  private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
 
-    if (type.Kind == JsKind.Conflict)
+    if (type is { Kind: JsKind.Conflict, IsDynamic: false })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both {type.Kinds.First} and {type.Kinds.Second}");
 
-    if (type.Kind == JsKind.BigInt && type.Ir is null)
-      throw this.Unbounded(evidence);
+    // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
+    if (variable && type is { Kind: JsKind.Array, Element.Kind: JsKind.Conflict })
+      throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
-    // A string is a reference that may be null (#1370); a place both null and undefined reach could not tell them apart.
-    if (type is { Kind: JsKind.String, MayBeNull: true, MayBeUndefined: true })
-      throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both null and undefined");
-
-    // An object literal that may be absent has no type of the IR: a struct is never null. Undefined alone, which pop,
-    // get and a missing argument give a string, is no value the IR has for one.
-    if (type.IsAbsent && (type.Kind == JsKind.Record || type.Kind == JsKind.String && type.MayBeUndefined))
+    // An object literal that may be absent has no type of the IR: a struct is never null. A string only undefined reaches is a
+    // string that may be null, whose null the types read as undefined, as one only null reaches reads it as null (#2505).
+    if (type.IsAbsent && type.Kind == JsKind.Record)
       throw this.Unsupported(evidence, $"'{name}', a {type.Present.Describe()} that may be {(type.MayBeNull && type.MayBeUndefined ? "null or undefined" : type.MayBeNull ? "null" : "undefined")}");
   }
 
@@ -159,8 +196,26 @@ internal sealed partial class Lowering(TypeInference types) {
     var list = statements.ToList();
     var hoisted = this.Hoisted(list, into);
     var start = into.Count;
-    foreach (var statement in list.Where(statement => statement is not FunctionDeclaration))
-      this.Statement(statement, into);
+    // The statements of the module's initializer are noted with the statement of the source each comes from (#1410).
+    var sites = this._model.Candidate == this.ModuleInitializer && this._depth == 0 ? this.ModuleSites : null;
+    ++this._depth;
+    try {
+      foreach (var statement in list.Where(statement => statement is not FunctionDeclaration)) {
+        var before = into.Count;
+        this.Statement(statement, into);
+        if (sites is not null)
+          foreach (var lowered in into.Skip(before))
+            sites[lowered] = statement;
+
+        // What follows a call of no value is never run (#1389).
+        if (this._diverged) {
+          this._diverged = false;
+          break;
+        }
+      }
+    } finally {
+      --this._depth;
+    }
 
     this.Assign(hoisted, into, start);
     return new IrBlock(into);
@@ -171,6 +226,10 @@ internal sealed partial class Lowering(TypeInference types) {
 
   private void Statement(Statement statement, List<IrStmt> into) {
     switch (statement) {
+      case ExpressionStatement when this._model.Candidate is { Member: MemberKind.Constructor, Class: { } owner } && owner.Defining.Contains(statement):
+        break;
+      case Acornima.Ast.Statement when this.Diverging(statement, into):
+        break;
       case ExpressionStatement or ForOfStatement when this.KeyLoop(statement, into):
         break;
       case BlockStatement block:
@@ -183,6 +242,8 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       case ExpressionStatement { Expression: AssignmentExpression named } when this.NamesError(named):
         break;
+      case ExpressionStatement { Expression: CallExpression written } when this.Console(written, into):
+        break;
       case ExpressionStatement { Expression: YieldExpression produced }:
         into.Add(this.Yield(produced));
         break;
@@ -193,39 +254,46 @@ internal sealed partial class Lowering(TypeInference types) {
         into.Add(this.If(conditional));
         break;
       case WhileStatement loop:
-        var before = this._assigned;
-        var condition = this.Condition(loop.Test);
-        into.Add(new IrWhile(condition, this.Body(loop.Body)));
-        this._assigned = before;
+        this.Targeted(JumpKind.Loop, () => {
+          var before = this._assigned;
+          var condition = this.Condition(loop.Test);
+          var repeated = new IrWhile(condition, this.Body(loop.Body));
+          this._assigned = before;
+          return repeated;
+        }, into);
         break;
       case DoWhileStatement loop:
-        var entered = this._assigned;
-        var pass = this.Body(loop.Body);
+        this.Targeted(JumpKind.Loop, () => {
+          var entered = this._assigned;
+          var pass = this.Body(loop.Body);
 
-        // A pass that can be left early has not assigned what stands behind the jump.
-        if (Contains(loop.Body, node => node is BreakStatement or ContinueStatement))
-          this._assigned = entered;
+          // A pass that can be left early has not assigned what stands behind the jump.
+          if (Contains(loop.Body, node => node is BreakStatement or ContinueStatement))
+            this._assigned = entered;
 
-        into.Add(new IrDoWhile(pass, this.Condition(loop.Test)));
+          return new IrDoWhile(pass, this.Condition(loop.Test));
+        }, into);
         break;
       case ForStatement loop:
-        into.Add(this.For(loop));
+        this.Targeted(JumpKind.Loop, () => this.For(loop), into);
         break;
       case ForOfStatement loop:
-        into.Add(this.SequenceForOf(loop) ?? this.KeyedForOf(loop) ?? this.ListForOf(loop) ?? this.ForOf(loop));
+        this.Targeted(JumpKind.Loop, () => this.SequenceForOf(loop) ?? this.KeyedForOf(loop) ?? this.ListForOf(loop) ?? this.ForOf(loop), into);
         break;
       case SwitchStatement choice:
-        into.Add(this.Switch(choice, into));
+        this.Switch(choice, into);
         break;
-      case BreakStatement:
-        // A jump to a label stands inside the labeled statement, which is refused before it is reached.
-        into.Add(new IrBreak());
+      case LabeledStatement labelled:
+        this.Labelled(labelled, into);
         break;
-      case ContinueStatement:
-        into.Add(new IrContinue());
+      case BreakStatement jump:
+        this.Jump(jump.Label?.Name, false, into);
+        break;
+      case ContinueStatement jump:
+        this.Jump(jump.Label?.Name, true, into);
         break;
       case ReturnStatement result:
-        into.Add(this.Return(result));
+        this.Return(result, into);
         break;
       default:
         if (this.ExceptionStatement(statement, into))
@@ -243,24 +311,74 @@ internal sealed partial class Lowering(TypeInference types) {
   private IrStmt If(IfStatement conditional) {
     var condition = this.Condition(conditional.Test);
     // A test of the key of a key loop is decided as the loop is written out (#1373): only the branch taken is lowered.
-    if (this._keys.Count > 0 && Decided(condition) is { } taken)
+    // So is a test of what typeof says of a value whose type decides it (#2373): the branch for a kind the value never is
+    // cannot run, and is not lowered, as the string branch of a key setter whose key is always an array.
+    if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && Decided(condition) is { } taken)
       return (taken ? conditional.Consequent : conditional.Alternate) is { } branch ? this.Body(branch) : new IrBlock([]);
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
     var then = this.Within(whenTrue, conditional.Consequent, () => this.Body(conditional.Consequent));
-    var afterThen = Leaves(conditional.Consequent) ? null : this._assigned;
+    // A branch that never reaches its end - it jumps, returns or throws on every path - assigns nothing behind the if (#2621).
+    var afterThen = Ends(conditional.Consequent) ? null : this._assigned;
     this._assigned = before;
     IrBlock? otherwise = null;
     var afterElse = before;
     if (conditional.Alternate is not null) {
       otherwise = this.Within(whenFalse, conditional.Alternate, () => this.Body(conditional.Alternate));
-      afterElse = Leaves(conditional.Alternate) ? null : this._assigned;
+      afterElse = Ends(conditional.Alternate) ? null : this._assigned;
     }
 
     this._assigned = afterThen is null ? afterElse ?? before
       : afterElse is null ? afterThen
       : afterThen.Intersect(afterElse).ToHashSet();
     return new IrIf(condition, then, otherwise);
+  }
+
+  /// <summary>The name of a variable's local: its own, and of one that hides another of its name in an inner block a number as well (#2374).</summary>
+  private static string LocalName(Variable variable) => variable.Shadow == 0 ? variable.Name : $"{variable.Name}${variable.Shadow}";
+
+  /// <summary>Whether a test is a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
+  private static bool TestsKind(Node test) => test switch {
+    BinaryExpression { Left: UnaryExpression { Operator: Operator.TypeOf } } or BinaryExpression { Right: UnaryExpression { Operator: Operator.TypeOf } } => true,
+    CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" }, Property: Identifier { Name: "isArray" or "isView" } } } => true,
+    UnaryExpression { Operator: Operator.LogicalNot } not => TestsKind(not.Argument),
+    LogicalExpression both => TestsKind(both.Left) && TestsKind(both.Right),
+    _ => false
+  };
+
+  /// <summary>
+  /// A conditional expression whose value is dropped (#1699): ECMA-262 evaluates the test and then the
+  /// chosen arm for its effects (13.15.4: the value of an expression statement is discarded), so it is a
+  /// branch, as if it were spelt with <c>if</c> and <c>else</c>; no value of either arm is made.
+  /// </summary>
+  private IrStmt Choice(ConditionalExpression choice) {
+    var condition = this.Condition(choice.Test);
+    var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
+    var before = this._assigned;
+    var then = this.Within(whenTrue, choice.Consequent, () => this.Dropped(choice.Consequent));
+    var afterThen = this._assigned;
+    this._assigned = before;
+    var otherwise = this.Within(whenFalse, choice.Alternate, () => this.Dropped(choice.Alternate));
+    this._assigned = afterThen.Intersect(this._assigned).ToHashSet();
+    return new IrIf(condition, then, otherwise.Statements.Count == 0 ? null : otherwise);
+  }
+
+  /// <summary>An arm of a dropped conditional, evaluated for its effects: nothing for a literal, a name or <c>this</c>, which have none.</summary>
+  private IrBlock Dropped(Expression arm) {
+    var into = new List<IrStmt>();
+    switch (arm) {
+      case Acornima.Ast.Literal or Identifier or ThisExpression:
+        break;
+      case UnaryExpression { Operator: Operator.Void, Argument: Acornima.Ast.Literal }:
+        break;
+      case AssignmentExpression or UpdateExpression or CallExpression or AwaitExpression or SequenceExpression or ConditionalExpression:
+        this.Effect(arm, into);
+        break;
+      default:
+        into.Add(new IrExprStmt(this.Expression(arm)));
+        break;
+    }
+    return new IrBlock(into);
   }
 
   /// <summary>Whether a statement always ends with a jump, so that nothing behind it runs after it.</summary>
@@ -271,22 +389,32 @@ internal sealed partial class Lowering(TypeInference types) {
     _ => false
   };
 
+  /// <summary>Whether a branch never runs to its end: it leaves by a jump, or every path returns or throws.</summary>
+  private static bool Ends(Statement branch) => Leaves(branch) || !Completes.MayComplete([branch]);
+
   /// <summary>Whether a node or anything inside it, other than a function, matches.</summary>
   internal static bool Contains(Node node, Func<Node, bool> matches)
     => matches(node) || (node is not IFunction && node.ChildNodes.Any(child => Contains(child, matches)));
 
-  private IrReturn Return(ReturnStatement result) {
-    if (result.Argument is null || (this._returnType == IrType.Void && types.Names.IsAbsentLiteral(result.Argument) && result.Argument is not NullLiteral))
-      return new IrReturn(this._returnType.IsOptional ? new IrNone(this._returnType) : this._returnType.IsNullable ? new IrNull(this._returnType) : null);
+  private void Return(ReturnStatement result, List<IrStmt> into) {
+    if (result.Argument is null || (this._returnType == IrType.Void && types.Names.IsAbsentLiteral(result.Argument) && result.Argument is not NullLiteral)) {
+      into.Add(new IrReturn(this._returnType.IsOptional ? None(this._returnType, result.Argument is not NullLiteral) : this._returnType.IsNullable ? new IrNull(this._returnType) : null));
+      return;
+    }
 
-    if (this._returnType != IrType.Void)
-      return new IrReturn(this.Value(result.Argument, this._returnType));
+    if (this._returnType != IrType.Void) {
+      into.Add(new IrReturn(this.Value(result.Argument, this._returnType)));
+      return;
+    }
 
-    // The value has no type: the expression is refused for what it is, or it is a call that returns nothing.
-    if (this.Expression(result.Argument) is IrNull)
+    // The value has no type: the expression is refused for what it is, or it is a call that returns nothing, which
+    // runs before the function returns nothing itself (#1408: return finalize(…) of a finalizer that returns nothing).
+    var value = this.Expression(result.Argument);
+    if (value is IrNull)
       throw this.Unsupported(result.Argument, "null");
 
-    throw this.Unsupported(result.Argument, "void as the value returned");
+    into.Add(new IrExprStmt(value));
+    into.Add(new IrReturn(null));
   }
 
   /// <summary>
@@ -307,7 +435,14 @@ internal sealed partial class Lowering(TypeInference types) {
 
     var before = this._assigned;
     var condition = loop.Test is null ? new IrConst(IrType.Bool, 1) : this.Condition(loop.Test);
+    var bounding = this.Bounding(loop);
+    if (bounding is { } bound)
+      this._inRange.Add(bound);
+
     var body = this.Body(loop.Body);
+    if (bounding is not null)
+      this._inRange.RemoveAt(this._inRange.Count - 1);
+
     this._assigned = before;
     var step = new List<IrStmt>();
     if (loop.Update is not null)
@@ -317,30 +452,39 @@ internal sealed partial class Lowering(TypeInference types) {
     var renewed = PerIteration(perPass, condition, body, step);
     statements.Add(renewed.Count > 0 ? new IrFor(condition, body, new IrBlock(step)) { PerIteration = renewed }
       : Contains(loop.Body, node => node is ContinueStatement) ? new IrFor(condition, body, new IrBlock(step))
-      : new IrWhile(condition, new IrBlock([.. body.Statements, .. step])));
+      // A body that never reaches its end - it returns or throws on every path - never reaches the update either.
+      : new IrWhile(condition, AlwaysReturns(body) ? body : new IrBlock([.. body.Statements, .. step])));
     return new IrBlock(statements);
+  }
+
+  /// <summary>A <c>switch</c>, a statement <c>break</c> leaves (#229).</summary>
+  private void Switch(SwitchStatement choice, List<IrStmt> into) {
+    var fallsThrough = FallsThrough(choice);
+    this.Targeted(fallsThrough ? JumpKind.FallingSwitch : JumpKind.Switch, () => this.Choose(choice, into, fallsThrough), into);
   }
 
   /// <summary>
   /// A <c>switch</c> on an integer. Labels without statements are grouped with the section that
   /// follows; a section ends in <c>break</c>, <c>return</c> or <c>continue</c> - as its last
-  /// statement, or as the last one of every branch of that - or is the last one.
-  /// A section that would fall through into the statements of the next is refused: the IR has no
-  /// fall-through, and copying the statements would not be what the source says. A variable declared
+  /// statement, or as the last one of every branch of that - or is the last one. A variable declared
   /// without a value is assigned behind the switch when there is a default and every section that
-  /// reaches the end assigns it.
+  /// reaches the end assigns it. The IR has no fall-through: a <c>switch</c> one of whose sections falls
+  /// through into the next chooses only the first section to run, and the sections run behind it
+  /// (<see cref="Passes"/>).
   /// </summary>
-  private IrSwitch Switch(SwitchStatement choice, List<IrStmt> into) {
+  private IrStmt Choose(SwitchStatement choice, List<IrStmt> into, bool fallsThrough) {
     var selector = this.Evaluate(choice.Discriminant);
     // A switch on a string chooses by the position of the section whose label is equal to the value, found in source order: the first of two equal labels wins.
     var text = selector.Type.Kind == JsKind.String ? this.Once(selector.Expr, into) : null;
-    var chosen = new List<(int Section, List<string> Labels)>();
-    var group = new List<string>();
-    if (text is null && !selector.Type.IsWord)
+    // So does one on a number that may be no integer of 32 bits, by ===: a NaN matches no label, -0 the label 0 (#2450).
+    var number = text is null && selector.Type is { Kind: JsKind.Number, Enum: null, IsWord: false } ? this.Once(this.Float(selector, choice.Discriminant), into) : null;
+    var chosen = new List<(int Section, List<IrExpr> Labels)>();
+    var group = new List<IrExpr>();
+    if (text is null && number is null && !selector.Type.IsWord)
       throw this.Unsupported(choice.Discriminant, $"a switch on {selector.Type.Describe()}");
 
     // A switch on a value of an enum chooses by its members.
-    var type = selector.Type.Enum is { } named ? named.Type : text is not null || selector.Type.Within(IrType.I32) ? IrType.I32 : IrType.U32;
+    var type = selector.Type.Enum is { } named ? named.Type : text is not null || number is not null || selector.Type.Within(IrType.I32) ? IrType.I32 : IrType.U32;
     var before = this._assigned;
     var sections = new List<IrSwitchSection>();
     var seen = new HashSet<long>();
@@ -348,12 +492,24 @@ internal sealed partial class Lowering(TypeInference types) {
     var isDefault = false;
     var hasDefault = false;
     HashSet<Variable>? after = null;
+    var entry = fallsThrough ? new IrLocal($"$entry{this._locals.Count}", IrType.I32) : null;
+    var bodies = new List<List<Statement>>();
+    if (entry is not null)
+      this._locals.Add(entry);
     for (var index = 0; index < choice.Cases.Count; ++index) {
       var section = choice.Cases[index];
       if (section.Test is null) {
         isDefault = true;
       } else if (text is not null) {
-        group.Add(section.Test is StringLiteral label ? label.Value : throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}"));
+        group.Add(section.Test is StringLiteral label ? Str(IrIntrinsicOp.StrEquals, IrType.Bool, text, new IrStrConst(label.Value)) : throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}"));
+        if (labels.Count == 0)
+          labels.Add(sections.Count);
+      } else if (number is not null) {
+        var label = types.Of(section.Test);
+        if (!label.IsInteger || !label.IsLiteral || label.Low != label.High)
+          throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}");
+
+        group.Add(new IrBinary(IrBinaryOp.Equal, number, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, (double)label.Low))));
         if (labels.Count == 0)
           labels.Add(sections.Count);
       } else {
@@ -372,10 +528,8 @@ internal sealed partial class Lowering(TypeInference types) {
       if (statements.Count == 0 && !last)
         continue;
 
-      if (!last && !Leaves(statements[^1]))
-        throw this.Unsupported(section, "a switch section that falls through into the next");
-
-      if (statements.Count > 0 && statements[^1] is BreakStatement)
+      // Behind a switch that falls through, the break of a section is what ends the sections that run.
+      if (entry is null && statements.Count > 0 && statements[^1] is BreakStatement { Label: null })
         statements.RemoveAt(statements.Count - 1);
 
       this._assigned = before;
@@ -384,29 +538,47 @@ internal sealed partial class Lowering(TypeInference types) {
         chosen.Add((sections.Count, group));
 
       group = [];
+      if (entry is not null) {
+        bodies.Add(statements);
+        sections.Add(new IrSwitchSection(labels, isDefault, new IrBlock([new IrAssign(entry, I32(sections.Count))])));
+        labels = [];
+        isDefault = false;
+        continue;
+      }
+
       sections.Add(new IrSwitchSection(labels, isDefault, this.Block(statements)));
       labels = [];
       isDefault = false;
 
       // What stands behind the switch runs after every section that neither leaves the function or
-      // the loop nor is left early by a break inside it.
-      if (statements.Count == 0 || statements[^1] is not (ReturnStatement or ContinueStatement)) {
+      // the loop - by return, continue or throw (#2659) - nor is left early by a break inside it.
+      if (statements.Count == 0 || statements[^1] is not (ReturnStatement or ContinueStatement or ThrowStatement)) {
         var ended = statements.Exists(statement => Contains(statement, node => node is BreakStatement)) ? before : this._assigned;
         after = after is null ? ended : after.Intersect(ended).ToHashSet();
       }
     }
 
     this._assigned = hasDefault && after is not null ? after : before;
-    if (text is null)
-      return new IrSwitch(Convert(selector.Expr, type), sections);
+    if (text is null && number is null)
+      return Fallen(new IrSwitch(Convert(selector.Expr, type), sections));
 
     IrExpr position = I32(-1);
     foreach (var (section, matches) in Enumerable.Reverse(chosen)) {
-      var test = matches.Select(label => (IrExpr)Str(IrIntrinsicOp.StrEquals, IrType.Bool, text, new IrStrConst(label))).Aggregate((a, b) => new IrBinary(IrBinaryOp.LogicalOr, a, b));
+      var test = matches.Aggregate((a, b) => new IrBinary(IrBinaryOp.LogicalOr, a, b));
       position = new IrConditional(test, I32(section), position);
     }
 
-    return new IrSwitch(this.Once(position, into), sections);
+    return Fallen(new IrSwitch(this.Once(position, into), sections));
+
+    // A switch that falls through chooses the first section, then runs the sections from it on.
+    IrStmt Fallen(IrSwitch chosen) {
+      if (entry is null)
+        return chosen;
+
+      var passes = this.Passes(entry, bodies, before);
+      this._assigned = before;
+      return new IrBlock([new IrDeclare(entry, I32(sections.Count)), chosen, passes]);
+    }
   }
 
   /// <summary>
@@ -421,35 +593,58 @@ internal sealed partial class Lowering(TypeInference types) {
         continue;
       }
 
-      if (declarator.Id is not Identifier { Name: var name } id)
-        throw this.Unsupported(declarator.Id, "a destructuring declaration");
-
-      if (name.Contains('$'))
-        throw this.Unsupported(id, $"the name {name}");
-
-      if (this._model.Refused.TryGetValue(id, out var refused))
-        throw this.Unsupported(id, refused);
-
-      var variable = (Variable)this._model.Bindings[id];
-      if (this.View(declarator, variable, into))
-        continue;
-
-      var local = new IrLocal(name, this.Storable(variable.Type, declarator.Init ?? id));
-      if (this.KeyedDeclaration(declarator.Init, local, into)) {
-        variable.Local = local;
-        this._locals.Add(local);
+      if (declarator is { Id: ArrayPattern elements, Init: not null }) {
+        this.Destructure(elements, declarator.Init, into, true);
         continue;
       }
 
-      var value = declarator.Init is null ? null : this.Value(declarator.Init, local.Type);
-      variable.Local = local;
-      this._locals.Add(local);
-      into.Add(new IrDeclare(local, value));
+      if (declarator.Id is not Identifier id)
+        throw this.Unsupported(declarator.Id, "a destructuring declaration");
+
+      this.Declared(id, declarator.Init, into, declarator);
     }
   }
 
+  /// <summary>Declares the local of a name, with the value of the initializer if there is one; a DataView is a view of its bytes.</summary>
+  private void Declared(Identifier id, Node? init, List<IrStmt> into, VariableDeclarator? declarator = null) {
+    if (id.Name.Contains('$'))
+      throw this.Unsupported(id, $"the name {id.Name}");
+
+    if (this._model.Refused.TryGetValue(id, out var refused))
+      throw this.Unsupported(id, refused);
+
+    var variable = (Variable)this._model.Bindings[id];
+    if (declarator is not null && this.View(declarator, variable, into))
+      return;
+
+    this.ViewedBuffer(id, init, variable);
+
+    var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, init ?? id));
+    if (this.KeyedDeclaration(init, local, into)) {
+      variable.Local = local;
+      this._locals.Add(local);
+      return;
+    }
+
+    var value = init is null ? null : this.Value(init, local.Type);
+    variable.Local = local;
+    this._locals.Add(local);
+    if (value is null && (local.Type.IsArray || local.Type.IsObject))
+      this._unassigned[variable] = (into, into.Count);
+
+    into.Add(new IrDeclare(local, value));
+  }
+
+  /// <summary>The declarations without a value of the arrays and objects of the function, where they stand in their block (#2659).</summary>
+  private readonly Dictionary<Variable, (List<IrStmt> Into, int At)> _unassigned = [];
+
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {
+    if (expression is AssignmentExpression { Operator: Operator.Assignment, Right: AssignmentExpression { Operator: Operator.Assignment } } chain) {
+      this.Chain(chain, into);
+      return;
+    }
+
     if (this.ListEffect(expression, into))
       return;
 
@@ -463,6 +658,12 @@ internal sealed partial class Lowering(TypeInference types) {
       case CallExpression call when this.ByteStore(call) is { } store:
         into.Add(store);
         break;
+      // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
+      case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
+        if (this.Frozen(freeze) is not Identifier)
+          into.Add(new IrExprStmt(this.Expression(freeze.Arguments[0])));
+
+        break;
       case CallExpression or AwaitExpression:
         this._statement = expression;
         into.Add(new IrExprStmt(this.Expression(expression)));
@@ -472,10 +673,82 @@ internal sealed partial class Lowering(TypeInference types) {
           this.Effect(part, into);
 
         break;
+      case ConditionalExpression choice:
+        into.Add(this.Choice(choice));
+        break;
       default:
         throw this.Unsupported(expression, Describe(expression) ?? $"{types.Text(expression)} as a statement");
     }
   }
+
+  /// <summary>
+  /// A chain of assignments as a statement, <c>x[i] = y[i] = v</c> (#2424), in the order of ECMA-262 §13.15.2:
+  /// the object and the key of every place, outermost first, then the value once, then the stores, innermost
+  /// first, each of the value itself - not of what the place before it stored. An object or a key that the
+  /// value cannot change is read where the store reads it; any other is held from its place in that order.
+  /// </summary>
+  private IrExpr Chain(AssignmentExpression chain, List<IrStmt> into) {
+    var links = new List<AssignmentExpression> { chain };
+    while (links[^1].Right is AssignmentExpression { Operator: Operator.Assignment } inner)
+      links.Add(inner);
+
+    var substituted = new List<Node>();
+    void Hold(Node part, IrExpr value) {
+      this._substitutes[part] = value;
+      substituted.Add(part);
+    }
+
+    try {
+      // A variable a nested function writes is copied as well: the value may call that function.
+      foreach (var part in links.SelectMany(link => Parts(link.Left)).Where(part => !this.Settled(part))) {
+        var read = this.Expression(part);
+        var copy = new IrLocal($"$t{this._locals.Count}", read.Type);
+        this._locals.Add(copy);
+        into.Add(new IrDeclare(copy, read));
+        Hold(part, new IrLocalRef(copy));
+      }
+
+      var value = links[^1].Right;
+      var held = this.Once(this.Expression(value), into);
+      Hold(value, held);
+      for (var at = links.Count - 1; at >= 0; --at) {
+        if (!this.ListEffect(links[at], into))
+          this.Assignment(links[at], into);
+
+        Hold(links[at], held);
+      }
+
+      return held;
+    } finally {
+      foreach (var part in substituted)
+        this._substitutes.Remove(part);
+    }
+  }
+
+  /// <summary>What a place evaluates before the value it takes: the object of a member, and the key of a computed one.</summary>
+  private static IEnumerable<Node> Parts(Node place) => place switch {
+    MemberExpression { Computed: true } element => [element.Object, element.Property],
+    MemberExpression field => [field.Object],
+    _ => []
+  };
+
+  /// <summary>
+  /// Whether an expression reads only what nothing evaluated after it can change (#2424): a variable no nested
+  /// function writes, <c>this</c>, a literal, and arithmetic of them.
+  /// </summary>
+  private bool Settled(Node node) => node switch {
+    Identifier name => this._model.Bindings.GetValueOrDefault(name) is Variable variable && !this.WrittenInside(variable),
+    ThisExpression or Acornima.Ast.Literal => true,
+    BinaryExpression binary => this.Settled(binary.Left) && this.Settled(binary.Right),
+    // ++ and -- are unary expressions of the parser too, and they write.
+    UpdateExpression => false,
+    UnaryExpression unary => this.Settled(unary.Argument),
+    _ => false
+  };
+
+  /// <summary>Whether a nested function of the one being lowered assigns or steps a variable.</summary>
+  private bool WrittenInside(Variable variable)
+    => this._model.Nested.Values.Any(nested => types.ModelOf(nested).Flows.Exists(flow => flow.Target == variable && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step));
 
   private void Assignment(AssignmentExpression assignment, List<IrStmt> into) {
     if (this.CoalescingAssignment(assignment, into) || this.KeyedStore(assignment, into))
@@ -484,6 +757,11 @@ internal sealed partial class Lowering(TypeInference types) {
     var compound = Binder.Compound(assignment.Operator);
     if (compound is null && assignment.Operator != Operator.Assignment)
       throw this.Unsupported(assignment, OperatorText(assignment.Operator));
+
+    if (assignment.Left is ArrayPattern pattern && compound is null) {
+      this.Destructure(pattern, assignment.Right, into, false);
+      return;
+    }
 
     if (this.ObjectAssignment(assignment, compound, into))
       return;
@@ -494,6 +772,14 @@ internal sealed partial class Lowering(TypeInference types) {
           throw this.Unsupported(assignment, $"an assignment to the constant {name}");
 
         var place = Read(variable);
+        // undefined from a call of a function that returns nothing, into a variant: the call, then the value (#1593).
+        if (compound is null && place.Type == IrType.Variant && assignment.Right is CallExpression && types.Of(assignment.Right).Kind == JsKind.Undefined) {
+          this._assigned = [.. this._assigned, variable];
+          into.Add(new IrExprStmt(this.Expression(assignment.Right)));
+          into.Add(Write(variable, new IrVariantOf(IrVariantTag.Undefined, null)));
+          break;
+        }
+
         var value = compound is { } op
           ? this.To(this.Binary(op, target, assignment.Right, Coercion.None, assignment), place.Type, assignment)
           : this.Value(assignment.Right, place.Type);
@@ -514,6 +800,8 @@ internal sealed partial class Lowering(TypeInference types) {
         var index = this.Index(element.Property);
         var elementType = array.Type.Element!;
         var coercion = holder.IsPlain || !elementType.IsInteger || elementType.IsLong ? Coercion.None : Coercion.Int32;
+        // A typed array ignores a store outside it; an Array grows, and a stated T[] may be either (#1374).
+        var typed = !holder.IsPlain && !holder.IsStated;
         Typed stored;
         if (compound is { } combining) {
           // What a compound assignment reads and writes is evaluated once, as JavaScript evaluates it once.
@@ -523,11 +811,19 @@ internal sealed partial class Lowering(TypeInference types) {
           stored = this.Binary(combining, element, assignment.Right, coercion, assignment);
           this._substitutes.Remove(element);
         } else {
-          stored = this.Evaluate(assignment.Right, coercion);
+          // A typed array stores what ToNumber makes of the element read outside an array (#1367).
+          stored = (typed ? this.Element(assignment.Right, coercion) : null) ?? this.Evaluate(assignment.Right, coercion);
         }
 
-        this.AccessesElements = true;
-        into.Add(new IrStore(array, index, this.Stored(stored, elementType, holder.IsPlain, assignment.Right)));
+        var storedValue = this.Stored(stored, elementType, holder.IsPlain, assignment.Right);
+        if (this.Inside(element, new IrArrayLoad(array, index))) {
+          into.Add(new IrStore(array, index, storedValue));
+        } else if (!typed || compound is not null) {
+          this.AccessesElements = true;
+          into.Add(new IrStore(array, index, storedValue));
+        } else {
+          this.TypedStore(array, index, storedValue, into);
+        }
         break;
       default:
         throw this.Unsupported(assignment.Left, types.Text(assignment.Left));
@@ -570,8 +866,46 @@ internal sealed partial class Lowering(TypeInference types) {
     if (this._model.Bindings[target] is not Variable { IsConstant: false } variable)
       throw this.Unsupported(step, $"an assignment to the constant {name}");
 
+    // A variable undefined or null may reach is stepped as the number ToNumber makes of it, which it then holds (#2645).
+    if (read.Type.IsOptional) {
+      into.Add(Write(variable, this.OptionalStep(step, this.Present(new Typed(read, types.Of(target)), step).Expr, read.Type)));
+      return;
+    }
+
+    // The counter of a for loop steps inside its 32 bits, which the test proves (#2398).
+    if (read.Type == IrType.I32 && types.Counts(this._model, step)) {
+      into.Add(Write(variable, new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, read, new IrConst(IrType.I32, 1))));
+      return;
+    }
+
+    // A local JSDoc states an integer takes the step checked, as it takes x += 1 (#2394).
+    if (read.Type.IsInteger) {
+      into.Add(Write(variable, this.StatedStep(step, read)));
+      return;
+    }
+
     var op = step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract;
-    into.Add(Write(variable, new IrBinary(op, read, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)))));
+    IrExpr one = read.Type.IsBigInt ? new IrBigConst(1) : new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
+    // A variant is stepped as the number ToNumber makes of it, which it then holds (#1593).
+    into.Add(Write(variable, read.Type == IrType.Variant
+      ? new IrVariantOf(IrVariantTag.F64, new IrBinary(op, this.Unboxed(read, IrType.F64, step), one))
+      : new IrBinary(op, read, one)));
+  }
+
+  /// <summary>The value <c>++</c> or <c>--</c> leaves in a variable of an optional type: the number before, stepped in doubles, in the variable's type (#2645).</summary>
+  private IrExpr OptionalStep(UpdateExpression step, IrExpr number, IrType type) {
+    var sum = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, number, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)));
+    return this.To(new Typed(sum, JsType.F64), type, step);
+  }
+
+  /// <summary>
+  /// The value <c>++</c> or <c>--</c> leaves in a local JSDoc states an integer (#2394): the sum in doubles,
+  /// an exact integer, converted back into the local with a check, as <c>x += 1</c> is.
+  /// </summary>
+  private IrExpr StatedStep(UpdateExpression step, IrExpr read) {
+    var type = types.Of(step.Argument);
+    var sum = new IrBinary(step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, Convert(read, IrType.F64), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1)));
+    return this.To(new Typed(sum, JsType.Whole(type.Low - 1, type.High + 1, false)), read.Type, step);
   }
 
   /// <summary>A step of an array element: the IR's step, which reads and writes the element once and yields the value from before.</summary>
@@ -608,9 +942,6 @@ internal sealed partial class Lowering(TypeInference types) {
   private Refusal Unsupported(Node node, string what)
     => this.Refuse(node, JavaScriptFrontend.UnsupportedDescriptor, $"'{what}' is not supported yet");
 
-  private Refusal Unbounded(Node node)
-    => this.Refuse(node, JavaScriptFrontend.NotBoundedDescriptor, $"the result of '{types.Text(node)}' has no bounded type");
-
   private Refusal Refuse(Node node, DiagnosticDescriptor descriptor, string message) => new(types.Diagnose(node, descriptor, message));
 
   /// <summary>The name a diagnostic gives a statement or an expression outside the subset, where it has one.</summary>
@@ -627,7 +958,6 @@ internal sealed partial class Lowering(TypeInference types) {
     ThisExpression => "this",
     ObjectExpression => "an object literal",
     TemplateLiteral or TaggedTemplateExpression => "a template string",
-    SequenceExpression => "the comma operator",
     AssignmentExpression => "an assignment inside an expression",
     ChainExpression => "?.",
     _ => null

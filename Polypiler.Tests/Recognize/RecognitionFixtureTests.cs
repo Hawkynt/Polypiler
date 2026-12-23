@@ -67,7 +67,8 @@ public sealed class RecognitionFixtureTests {
   public void OptimizedFunction_ComputesWhatTheOriginalComputes(string file, string function, int part, int parts) {
     var (original, optimized) = _optimized.GetOrAdd(file, key => new(() => {
       var imported = RecognitionFixtures.Imported(key);
-      return (imported, Optimizer.Run(imported, RecognitionFixtures.Options).Module);
+      // Every alternative is kept, so that the interpreter runs both of its parts (#2194).
+      return (imported, Optimizer.Run(imported, RecognitionFixtures.Options with { KeepAlternatives = true }).Module);
     })).Value;
     var cases = 0;
     var mismatches = new List<string>();
@@ -103,6 +104,26 @@ public sealed class RecognitionFixtureTests {
     var second = Optimizer.Run(RecognitionFixtures.Imported(file), RecognitionFixtures.Options);
     Assert.That(IrText.Of(second.Module), Is.EqualTo(IrText.Of(first.Module)));
     Assert.That(second.Applications, Is.EqualTo(first.Applications));
+  }
+
+  /// <summary>
+  /// The budget path, forced: with a work budget far below what the population-count proofs need, every
+  /// one of them is refused for want of work, and the optimizer gives the same module and the same
+  /// applications on every run. The refusal is counted in the solver's units, not in time, so the load of
+  /// the machine cannot change which rewrite is chosen (#1700).
+  /// </summary>
+  [Test, Category("Slow")]
+  public void AStarvedProofBudget_RefusesTheSameRewritesOnEveryRun() {
+    var options = RecognitionFixtures.Options with { Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver { Budget = new(SolverWork: 1000) } };
+    var first = Optimizer.Run(RecognitionFixtures.Imported("RecognizePopCountSwar.cs"), options);
+    var second = Optimizer.Run(RecognitionFixtures.Imported("RecognizePopCountSwar.cs"), options);
+    Assert.Multiple(() => {
+      Assert.That(first.Notes, Has.Some.StartWith("O0102 not applied: proof work limit"));
+      Assert.That(first.Applications.Select(application => application.Id), Has.None.EqualTo("O0102"));
+      Assert.That(IrText.Of(second.Module), Is.EqualTo(IrText.Of(first.Module)));
+      Assert.That(second.Applications, Is.EqualTo(first.Applications));
+      Assert.That(second.Notes, Is.EqualTo(first.Notes));
+    });
   }
 
   [TestCaseSource(nameof(Files))]

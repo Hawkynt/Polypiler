@@ -105,3 +105,6 @@ __pycache__/
 
 # Upstream corpus files: imported at their pins by `polypiler-tooling corpus import`, never committed
 corpus/upstream/
+
+# The fixture distribution of the Perl runner tests is a source tree, not build output.
+!tests/fixtures/runner-perl/dist/

@@ -1,0 +1,214 @@
+{
+  "source": "Structural.ll",
+  "producedBy": "lli of LLVM 23.1.5, \"lli Structural.ll\"",
+  "cases": [
+    {
+      "function": "Pick",
+      "arguments": [
+        "true",
+        "10",
+        "20"
+      ],
+      "value": "10"
+    },
+    {
+      "function": "Pick",
+      "arguments": [
+        "false",
+        "10",
+        "20"
+      ],
+      "value": "20"
+    },
+    {
+      "function": "Pick",
+      "arguments": [
+        "true",
+        "0",
+        "4294967295"
+      ],
+      "value": "0"
+    },
+    {
+      "function": "Select",
+      "arguments": [
+        "true",
+        "10",
+        "20"
+      ],
+      "value": "10"
+    },
+    {
+      "function": "Select",
+      "arguments": [
+        "false",
+        "10",
+        "20"
+      ],
+      "value": "20"
+    },
+    {
+      "function": "Select",
+      "arguments": [
+        "false",
+        "0",
+        "4294967295"
+      ],
+      "value": "4294967295"
+    },
+    {
+      "function": "Switch",
+      "arguments": [
+        "0"
+      ],
+      "value": "1"
+    },
+    {
+      "function": "Switch",
+      "arguments": [
+        "1"
+      ],
+      "value": "4"
+    },
+    {
+      "function": "Switch",
+      "arguments": [
+        "7"
+      ],
+      "value": "2"
+    },
+    {
+      "function": "Switch",
+      "arguments": [
+        "254"
+      ],
+      "value": "4"
+    },
+    {
+      "function": "Switch",
+      "arguments": [
+        "255"
+      ],
+      "value": "3"
+    },
+    {
+      "function": "Count",
+      "arguments": [
+        "0"
+      ],
+      "value": "0"
+    },
+    {
+      "function": "Count",
+      "arguments": [
+        "1"
+      ],
+      "value": "1"
+    },
+    {
+      "function": "Count",
+      "arguments": [
+        "2"
+      ],
+      "value": "3"
+    },
+    {
+      "function": "Count",
+      "arguments": [
+        "3"
+      ],
+      "value": "8"
+    },
+    {
+      "function": "Count",
+      "arguments": [
+        "4"
+      ],
+      "value": "11"
+    },
+    {
+      "function": "Count",
+      "arguments": [
+        "10"
+      ],
+      "value": "25"
+    },
+    {
+      "function": "Count",
+      "arguments": [
+        "100"
+      ],
+      "value": "275"
+    },
+    {
+      "function": "Swap",
+      "arguments": [
+        "0"
+      ],
+      "value": "1"
+    },
+    {
+      "function": "Swap",
+      "arguments": [
+        "1"
+      ],
+      "value": "2"
+    },
+    {
+      "function": "Swap",
+      "arguments": [
+        "2"
+      ],
+      "value": "1"
+    },
+    {
+      "function": "Swap",
+      "arguments": [
+        "3"
+      ],
+      "value": "2"
+    },
+    {
+      "function": "Outer",
+      "arguments": [
+        "true"
+      ],
+      "value": "12"
+    },
+    {
+      "function": "Outer",
+      "arguments": [
+        "false"
+      ],
+      "value": "21"
+    },
+    {
+      "function": "Loop",
+      "arguments": [
+        "0"
+      ],
+      "value": "0"
+    },
+    {
+      "function": "Loop",
+      "arguments": [
+        "1"
+      ],
+      "value": "0"
+    },
+    {
+      "function": "Loop",
+      "arguments": [
+        "10"
+      ],
+      "value": "285"
+    },
+    {
+      "function": "Loop",
+      "arguments": [
+        "1000"
+      ],
+      "value": "332833500"
+    }
+  ]
+}

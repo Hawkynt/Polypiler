@@ -10,10 +10,9 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// The structs of a file: <c>struct</c>, <c>readonly struct</c>, <c>record struct</c> and
 /// <c>readonly record struct</c>, at the top of the file or nested in the static class. A struct has
-/// fields and constructors that give every field a parameter or a constant, nothing else; a record
-/// struct has its positional parameters and the equality the compiler gives it. Everything that
-/// makes a struct more than its fields - methods, properties, initializers of fields, layouts - is
-/// refused by name.
+/// fields and constructors that give every field a parameter or a constant. A record struct has
+/// its positional parameters and the equality the compiler gives it. User-defined binary addition
+/// is lowered to a private function.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -124,6 +123,8 @@ internal sealed partial class Lowering {
     foreach (var member in type.Members.Where(member => member is not FieldDeclarationSyntax))
       if (member is ConstructorDeclarationSyntax constructor)
         this.Constructor(constructor, declared);
+      else if (member is OperatorDeclarationSyntax { OperatorToken.RawKind: (int)SyntaxKind.PlusToken, CheckedKeyword.RawKind: 0, ParameterList.Parameters.Count: 2 } addition)
+        this.DeclareStructAddition(addition);
       else
         throw new UnsupportedException(member, Describe(member));
   }
@@ -325,8 +326,8 @@ internal sealed partial class Lowering {
     switch (expression) {
       case ParenthesizedExpressionSyntax parenthesized:
         return this.Place(parenthesized.Expression, into, alsoRead);
-      case IdentifierNameSyntax when this.Value(expression) is IrLocalRef variable:
-        return variable;
+      case IdentifierNameSyntax when this.Value(expression) is IrLocalRef or IrRefLoad:
+        return this.Value(expression);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         var array = this.Written(element.Expression);
         var index = this.Index(element.ArgumentList.Arguments[0].Expression);

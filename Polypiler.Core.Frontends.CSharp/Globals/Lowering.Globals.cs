@@ -37,9 +37,9 @@ internal sealed partial class Lowering {
   /// assignment, <c>++</c> or <c>--</c> of an element, or as the array <c>Array.Fill</c> or
   /// <c>Array.Clear</c> fill or <c>Array.Copy</c> copies into. Such an array is state, not a table.
   /// </summary>
-  private void FindWrittenArrays(IEnumerable<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
-    foreach (var (_, semantics, type) in classes)
-      foreach (var name in type.DescendantNodes().OfType<IdentifierNameSyntax>())
+  private void FindWrittenArrays(IEnumerable<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
+    foreach (var (_, semantics, root) in parts)
+      foreach (var name in root.DescendantNodes().OfType<IdentifierNameSyntax>())
         if (semantics.GetSymbolInfo(name).Symbol is IFieldSymbol { IsStatic: true, Type: IArrayTypeSymbol } field && IsElementWrite(semantics, name))
           this._writtenArrays.Add(field);
   }
@@ -145,7 +145,7 @@ internal sealed partial class Lowering {
   private void CheckInitializers(string name, IReadOnlyList<IrFunction> functions) {
     var impure = IrVerifier.Impure(new IrModule(name, functions));
     foreach (var (global, file, variable) in this._initialized) {
-      if (IrTree.Nodes(global.Initializer!).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is not { } call)
+      if (global.Initializer is null || IrTree.Nodes(global.Initializer).OfType<IrCall>().FirstOrDefault(call => impure.Contains(call.Function)) is not { } call)
         continue;
 
       path = file;

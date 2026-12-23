@@ -42,7 +42,7 @@ public sealed record JavaScriptFloatConstant(string Name, double Value) {
 /// translates, read by the frontend and by the tests. A member of <c>Math</c> or <c>Number</c> that
 /// is neither here nor one the frontend handles itself (<c>Math.imul</c>, <c>clz32</c>, <c>fround</c>,
 /// <c>trunc</c>, <c>floor</c>, <c>ceil</c>, <c>round</c>, <c>abs</c>, <c>sign</c>, <c>sqrt</c>,
-/// <c>min</c>, <c>max</c>) is refused by its name, <c>Math.random</c> among them.
+/// <c>min</c>, <c>max</c>, <c>random</c>) is refused by its name.
 /// </summary>
 public static class JavaScriptFloatApi {
 
@@ -72,7 +72,11 @@ public static class JavaScriptFloatApi {
     new("Number.MIN_SAFE_INTEGER", -MaxSafeInteger),
     new("Number.NaN", double.NaN),
     new("Number.POSITIVE_INFINITY", double.PositiveInfinity),
-    new("Number.NEGATIVE_INFINITY", double.NegativeInfinity)
+    new("Number.NEGATIVE_INFINITY", double.NegativeInfinity),
+
+    // The value properties of the global object (§19.1.1, §19.1.2), which a variable of the same name hides.
+    new("Infinity", double.PositiveInfinity),
+    new("NaN", double.NaN)
   ];
 
   private static readonly Dictionary<string, JavaScriptFloatMember> _members = Members.ToDictionary(member => member.Name);
@@ -139,7 +143,7 @@ public static class JavaScriptFloatApi {
   };
 
   /// <summary>Whether an operand that a lowering reads more than once can be read twice: a variable or a constant, also converted to a double.</summary>
-  private static bool IsReadable(IrExpr operand) => operand is IrLocalRef or IrConst || operand is IrConvert { Operand: IrLocalRef };
+  private static bool IsReadable(IrExpr operand) => operand is IrLocalRef or IrConst || operand is IrConvert { Operand: IrLocalRef } || operand is IrVariantValue { Value: IrLocalRef };
 
   private static IrIntrinsic Number(IrIntrinsicOp op, IReadOnlyList<IrExpr> arguments) => new(op, IrType.F64, arguments);
 

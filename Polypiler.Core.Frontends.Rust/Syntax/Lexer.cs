@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Text;
+using Polypiler.Core.Syntax;
 
 namespace Polypiler.Core.Frontends.Rust.Syntax;
 
@@ -44,7 +45,22 @@ internal enum TokenKind {
 /// <param name="Kind">What the token is.</param>
 /// <param name="Text">The identifier, the punctuation, the digits of a float or the value of a string.</param>
 /// <param name="At">Where the token starts.</param>
-internal sealed record Token(TokenKind Kind, string Text, Span At) {
+internal sealed record Token(TokenKind Kind, string Text, Span At) : IToken<TokenKind> {
+
+  /// <summary>The identifier, the punctuation, the digits of a float or the value of a string; the parser leaves the rest of a '>>' here when its first half closes generic arguments.</summary>
+  public string Text { get; set; } = Text;
+
+  /// <summary>Where the token starts; one column on after the parser took the first half of a '>>'.</summary>
+  public Span At { get; set; } = At;
+
+  /// <summary>The index of the token among the tokens of its source.</summary>
+  public int Index { get; set; }
+
+  /// <summary>Where the token starts, as the runtime of the generated parser reads it; the frontend counts no offsets, which no diagnostic reports.</summary>
+  public SourcePosition Start => new(this.At.Line, this.At.Column, 0);
+
+  /// <summary>Where the token starts: the frontend's diagnostics give the start alone.</summary>
+  public SourcePosition End => this.Start;
 
   /// <summary>The value of an integer literal.</summary>
   public BigInteger Value { get; init; }

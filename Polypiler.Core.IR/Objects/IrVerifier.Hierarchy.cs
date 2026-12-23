@@ -38,7 +38,7 @@ public static partial class IrVerifier {
 
       foreach (var method in contract.Methods) {
         Require(method.Dispatch == IrDispatch.Abstract, $"the method '{method.Name}' of an interface is not abstract");
-        Require(functions.TryGetValue(method.Function, out var body) && body.Parameters.Count > 0 && body.Parameters[0].Type == IrType.Object(contract),
+        Require(functions.TryGetValue(method.Function, out var body) && body.Parameters.Count > 0 && body.Parameters[0].Type.Representation == IrType.Object(contract),
           $"the function '{method.Function}' does not take the receiver of {contract.Name} first");
         Abstract(method, Require);
       }

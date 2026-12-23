@@ -1,0 +1,16 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 3:1, Body: KBlock(At: 3:31, Statements: [
+    KVariable(At: 4:3, Initializer: KIf(At: 4:14, Condition: KBinary(At: 4:37, Left: KCall(At: 4:34, Callee: KMember(At: 4:22, Name: "firstOrNull", Receiver: KName(At: 4:18, Name: "args"))), Operator: "==", Right: KString(At: 4:40, Value: "--empty")), Else: KExpressionStatement(At: 4:69, Expression: KCall(Arguments: [
+      KInteger(At: 4:81, Value: 97)
+      KInteger(At: 4:87, Value: 98)
+      KInteger(At: 4:93, Value: 99)], At: 4:80, Callee: KName(At: 4:69, Name: "byteArrayOf"))), Then: KExpressionStatement(At: 4:51, Expression: KCall(Arguments: [
+      KInteger(At: 4:61, Value: 0)], At: 4:60, Callee: KName(At: 4:51, Name: "ByteArray")))), Name: "data")
+    KVariable(At: 5:3, Initializer: KInteger(At: 5:11, Long: true, Value: 1), Mutable: true, Name: "a")
+    KVariable(At: 6:3, Initializer: KInteger(At: 6:11, Long: true, Value: 0), Mutable: true, Name: "b")
+    KFor(At: 7:3, Body: KBlock(At: 7:23, Statements: [
+      KAssignment(At: 8:5, Operator: "=", Target: KName(At: 8:5, Name: "a"), Value: KBinary(At: 8:40, Left: KBinary(At: 8:12, Left: KName(At: 8:10, Name: "a"), Operator: "+", Right: KBinary(At: 8:29, Left: KCall(At: 8:26, Callee: KMember(At: 8:20, Name: "toInt", Receiver: KName(At: 8:15, Name: "value"))), Operator: "and", Right: KInteger(At: 8:33, Value: 255))), Operator: "%", Right: KInteger(At: 8:42, Value: 65521)))
+      KAssignment(At: 9:5, Operator: "=", Target: KName(At: 9:5, Name: "b"), Value: KBinary(At: 9:17, Left: KBinary(At: 9:12, Left: KName(At: 9:10, Name: "b"), Operator: "+", Right: KName(At: 9:14, Name: "a")), Operator: "%", Right: KInteger(At: 9:19, Value: 65521)))]), Range: KName(At: 7:17, Name: "data"), Variable: "value")
+    KExpressionStatement(At: 11:3, Expression: KCall(Arguments: [
+      KBinary(At: 11:22, Left: KBinary(At: 11:14, Left: KName(At: 11:12, Name: "b"), Operator: "shl", Right: KInteger(At: 11:18, Value: 16)), Operator: "or", Right: KName(At: 11:25, Name: "a"))], At: 11:10, Callee: KName(At: 11:3, Name: "println")))]), Name: "main", Parameters: [
+    KParameter(At: 3:10, Name: "args", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 3:22, Name: "String")], At: 3:16, Name: "Array"))])])

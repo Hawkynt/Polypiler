@@ -41,6 +41,8 @@ public static partial class JavaScriptEmitter {
           return (new JsCall(new JsMember(this.Receiver(arguments[0]), "toFixed"), [this.Text(arguments[1])]), true);
         case IrIntrinsicOp.FixedDotNet:
           return (this.Helper("$fixedNet", arguments[0], arguments[1]), true);
+        case IrIntrinsicOp.FormatVisualBasic:
+          return (this.Helper("$fmtVb", [this.Text(arguments[0]), Number(operand == IrType.F32 ? "7" : "15"), new JsString(NumberTextOperations.SeparatorOf(intrinsic)!.Value.ToString())]), true);
         case IrIntrinsicOp.ParseNumberEcma:
           this.Native("Number");
           return (Invoke("Number", this.Text(arguments[0])), true);
@@ -107,7 +109,7 @@ public static partial class JavaScriptEmitter {
       var text = this.Text(intrinsic.Arguments[0]);
       var type = intrinsic.Type;
       if (type.IsFloat)
-        return this.Helper("$parseNet", [text, new JsBoolean(type == IrType.F32)]);
+        return this.Helper("$parseNet", [text, new JsBoolean(type.Representation == IrType.F32)]);
 
       if (type.IsLong)
         return this.Helper("$parseNet64", [text, new JsBoolean(type.IsSigned)]);

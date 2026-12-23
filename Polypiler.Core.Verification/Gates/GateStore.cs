@@ -18,8 +18,14 @@ public sealed class GateStore {
 
   private readonly IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> _records;
 
-  private GateStore(IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> records) {
+  private readonly IReadOnlyDictionary<PairKey, string> _commits;
+
+  private readonly IReadOnlyDictionary<PairKey, IReadOnlyList<Manifest>> _manifests;
+
+  private GateStore(IReadOnlyDictionary<PairKey, IReadOnlyList<FixtureGate>> records, IReadOnlyDictionary<PairKey, string> commits, IReadOnlyDictionary<PairKey, IReadOnlyList<Manifest>> manifests) {
     this._records = records;
+    this._commits = commits;
+    this._manifests = manifests;
     this.Pairs = [.. records.Keys.OrderBy(pair => pair.FileName, StringComparer.Ordinal)];
   }
 
@@ -35,21 +41,27 @@ public sealed class GateStore {
     ArgumentException.ThrowIfNullOrEmpty(directory);
     ArgumentNullException.ThrowIfNull(sink);
     var records = new Dictionary<PairKey, IReadOnlyList<FixtureGate>>();
+    var commits = new Dictionary<PairKey, string>();
+    var manifests = new Dictionary<PairKey, IReadOnlyList<Manifest>>();
     if (!Directory.Exists(directory))
-      return new(records);
+      return new(records, commits, manifests);
 
     var root = Path.GetDirectoryName(Path.GetFullPath(directory))!;
     foreach (var file in Directory.GetFiles(directory, "*" + PairKey.Extension).Order(StringComparer.Ordinal)) {
       var problems = new List<string>();
-      var fixtures = Check(file, root, problems, out var pair);
+      var read = new List<Manifest>();
+      var fixtures = Check(file, root, problems, read, out var pair, out var commit);
       foreach (var problem in problems)
         sink.Report(GateDiagnostics.Invalid.At(string.Format(CultureInfo.InvariantCulture, GateDiagnostics.Invalid.MessageFormat, file, problem), file));
 
-      if (problems.Count == 0)
+      if (problems.Count == 0) {
         records[pair!] = fixtures!;
+        commits[pair!] = commit!;
+        manifests[pair!] = read;
+      }
     }
 
-    return new(records);
+    return new(records, commits, manifests);
   }
 
   /// <summary>The state of a pair: the lowest of its fixtures; <see cref="GateState.Planned"/> without a valid record or without fixtures.</summary>
@@ -68,6 +80,22 @@ public sealed class GateStore {
     return this._records.GetValueOrDefault(pair) ?? [];
   }
 
+  /// <summary>The commit a pair's valid record names: the commit its evidence was produced at.</summary>
+  /// <param name="pair">The pair.</param>
+  /// <returns>The commit, or <see langword="null"/> without a valid record.</returns>
+  public string? CommitOf(PairKey pair) {
+    ArgumentNullException.ThrowIfNull(pair);
+    return this._commits.GetValueOrDefault(pair);
+  }
+
+  /// <summary>The manifests a pair's valid record gives as evidence, in the order of its fixtures and states.</summary>
+  /// <param name="pair">The pair.</param>
+  /// <returns>The manifests; empty without a valid record or without a manifest among its evidence.</returns>
+  public IReadOnlyList<Manifest> ManifestsOf(PairKey pair) {
+    ArgumentNullException.ThrowIfNull(pair);
+    return this._manifests.GetValueOrDefault(pair) ?? [];
+  }
+
   /// <summary>Every pair of a baseline whose state is lower here, or that has no valid record here any more.</summary>
   /// <param name="baseline">The store to compare with.</param>
   /// <returns>One regression per such pair, by the name of its file.</returns>
@@ -79,7 +107,8 @@ public sealed class GateStore {
   }
 
   /// <summary>Reads and checks one record; every problem is added to the list.</summary>
-  private static IReadOnlyList<FixtureGate>? Check(string file, string root, List<string> problems, out PairKey? pair) {
+  private static IReadOnlyList<FixtureGate>? Check(string file, string root, List<string> problems, List<Manifest> manifests, out PairKey? pair, out string? commit) {
+    commit = null;
     if (!PairKey.TryParseFileName(Path.GetFileName(file), out pair)) {
       problems.Add("the file name is not <from>--<to>--<source-profile>--<target-profile>.json");
       return null;
@@ -89,6 +118,8 @@ public sealed class GateStore {
     problems.AddRange(errors);
     if (record is null)
       return null;
+
+    commit = record.Commit;
     if (record.Pair != pair)
       problems.Add($"the record is of {record.Pair}, the file name of {pair}");
 
@@ -107,10 +138,13 @@ public sealed class GateStore {
 
         if (evidence.Any(other => other.State == state))
           Claim("the state is claimed twice");
-        else if (Problem(state, entry, root) is { } reason)
+        else if (Problem(state, entry, root, out var manifest) is { } reason)
           Claim(reason);
-        else
+        else {
           evidence.Add(new(state, entry.Kind, entry.Path, entry.Sha256));
+          if (manifest is not null)
+            manifests.Add(manifest);
+        }
       }
 
       fixtures.Add(new(group.Key, evidence));
@@ -120,7 +154,8 @@ public sealed class GateStore {
   }
 
   /// <summary>What is wrong with one piece of evidence, or <see langword="null"/>.</summary>
-  private static string? Problem(GateState state, RawEvidence entry, string root) {
+  private static string? Problem(GateState state, RawEvidence entry, string root, out Manifest? manifest) {
+    manifest = null;
     if (entry.Kind != GateStates.KindOf(state))
       return $"evidence kind '{entry.Kind}' not accepted for this state";
     if (!GateRecorder.IsBelowRoot(entry.Path))
@@ -135,12 +170,13 @@ public sealed class GateStore {
       return null;
 
     var diagnostics = new DiagnosticBag();
-    if (ManifestReader.Read(path, diagnostics) is not { } manifest)
+    if (ManifestReader.Read(path, diagnostics) is not { } read)
       return $"the manifest is invalid: {diagnostics.Items[0].Message}";
+    if (read.State < required)
+      return $"manifest state '{ManifestStateRule.Name(read.State)}' is below '{ManifestStateRule.Name(required)}'";
 
-    return manifest.State < required
-      ? $"manifest state '{ManifestStateRule.Name(manifest.State)}' is below '{ManifestStateRule.Name(required)}'"
-      : null;
+    manifest = read;
+    return null;
   }
 
 }

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "published",
+    "source": "Hawkynt/C--FrameworkExtensions@be3e13cbbe28dd54cc973c64b84cd71e1147f95f:Tests/Corlib.Tests/TestData",
+    "detail": "copied unmodified: e4m3, e2m1, e8m0 and quarter (float8_e5m2) decode and encode tables written by generate_golden.py from ml_dtypes, mxfp4_ref.tsv written by generate_mx_golden.py from microsoft/microxcaling with block 32",
+    "generatedBy": "ml_dtypes"
+  }
+}

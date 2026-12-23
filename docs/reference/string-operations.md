@@ -82,19 +82,37 @@ negative width throws in .NET; the translation returns the string, as ECMA-262 d
 parameter or result that only strings reach is `str`: `@param {string}`, a literal, a method of a
 string, and for a parameter without JSDoc a method only strings have (`charCodeAt`, `substring`,
 `trim`, `split`, …) or a `for…of` over it. String literals and templates with string holes; `length`;
-`charCodeAt` (`NaN` outside, written out); `s[i]` and `at` (which trap outside, the `js-oob-read`
-caveat); `charAt` (`""` outside); `+`, `+=`, `concat`; `===`, `!==`, `==`, `!=` and `<`, `<=`, `>`,
+`charCodeAt` (`NaN` outside, written out); `s[i]`, `at` and `codePointAt` (which trap outside, the
+`js-oob-read` caveat); `charAt` (`""` outside); `+`, `+=`, `concat`; `===`, `!==`, `==`, `!=` and `<`, `<=`, `>`,
 `>=` between two strings; `substring` and `slice` with their clamping and swapping spelled out with
-`Min` and `Max`; `indexOf` and `lastIndexOf` with a clamped position; `includes`, `startsWith`,
+`Min` and `Max`, and the `substr(start, length)` of Annex B (B.2.2.1): a negative start counts from the
+end, the length is cut to `[0, what is left]`; `indexOf` and `lastIndexOf` with a clamped position; `includes`, `startsWith`,
 `endsWith`; `replace` and `replaceAll` with a constant replacement, whose `$$` and `$&` are
 expanded; `split` with a limit through `ToUint32`; `join` of an array of strings; `trim`,
-`trimStart`, `trimEnd` (the `Ecma` set); `padStart`, `padEnd`; `repeat`; `String.fromCharCode`;
+`trimStart`, `trimEnd` (the `Ecma` set); `padStart`, `padEnd`; `repeat`; `String.fromCharCode`, and of
+the elements of an Array, a list or a typed array `String.fromCharCode.apply(null, a)` (or
+`undefined` as the receiver) and `String.fromCharCode(...a)` (#1400): each element through
+`ToUint16` into a `u16[]` by a function of the module per type of the codes, then `StrFromCodeUnits`;
 `codePointAt` (which traps outside); `for (const ch of s)` over the code points; a `switch` on a
-string, the first of two equal labels winning. An operand that the translation reads twice has to
-be free of effects.
+string, the first of two equal labels winning; `toUpperCase` and `toLowerCase` (#2470) as Unicode's
+default full case mapping (ECMA-262 §22.1.3.28, §22.1.3.30) from the tables of the Unicode Character
+Database 16.0.0 - a mapping may grow the string (`"ß".toUpperCase()` is `"SS"`), a capital sigma lowers
+to `ς` after a cased letter with none following, case-ignorable marks skipped, and a lone surrogate stays
+as it is. The mapping is a set of functions of the module over two sorted tables, the same
+`IrCaseMapping` builds for Python's `str.lower` and `upper`; no target's own case mapping is used,
+because its Unicode version and its special casings differ. `replace` and `replaceAll` with a regular-expression
+literal every match of which is one code unit of a class or a maximal run of them - a class or a
+character, alone, in a group, with `{1}`, a lazy `+?` or a greedy `+` (#2473), the flag `i` included -
+and a constant replacement whose only pattern is `$$`: a function of the module per pattern walks the
+code units and replaces every match with `g` and the first without, so no backend needs a
+regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. An operand that the translation reads twice - the
+receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
+evaluated once into a local where it has an effect, the receiver first where an argument has one, so
+every effect happens once and in JavaScript's order (#2477).
 
-Refused, each by name (`PLY1102`): `localeCompare` and the locale methods, `toUpperCase`,
-`toLowerCase`, `normalize`, tagged templates (`String.raw`), regular expressions, the patterns
+Refused, each by name (`PLY1102`): `localeCompare` and the locale methods (`toLocaleUpperCase`,
+`toLocaleLowerCase`), `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
+literal and the replace of one class ([below](#regular-expressions)), the patterns
 `` $` ``, `$'` and `$n` and a replacement that is no constant, `replaceAll` with a needle that may be
 empty (JavaScript inserts between every two code units), `String.fromCodePoint`, `new String`, and
 a number given to a method that takes a string. A number joined to text is a [conversion between
@@ -105,7 +123,9 @@ numbers and text](number-text.md).
 Every operation is a row of `CSharpCapabilities` (`CSharpStringRows`); a row may hold a condition
 on the node, which chooses the form of a trim by its white-space set and of a split by its limit.
 Every search and comparison is written with its ordinal member; a code unit is a `ushort` and is
-cast to `char` where a member takes one.
+cast to `char` where a member takes one. C#'s own `char` (`u16'Char`, ADR 0011) stays a `char`: a
+code unit of a string is `s[i]`, `ToCharArray()` and `new string(char[])` are the framework's members,
+and `char.ToString(c)` takes it as it is.
 
 | IR | net2.0 · net3.5 | net4.6 · net4.8 · netstandard2.0 | netstandard2.1 and later |
 | --- | --- | --- | --- |
@@ -158,3 +178,68 @@ survives the file.
   it is refused rather than given ECMA-262's limit.
 - The C# backend writes no interpolated string and the JavaScript backend no template literal; both
   forms mean the same as the concatenation they write.
+
+## Regular expressions
+
+`/pattern/flags.test(s)` of a regular-expression literal (#1399) is the operation `RegexTest(subject,
+pattern, flags) → bool`, whose pattern and flags are string constants as ECMAScript writes them; the
+subject is `s` as `test` converts it to text (a number by `Number::toString`, `null` as `"null"`).
+`RegexOperations` holds the subset and the one conversion of a pattern to .NET's syntax that the
+interpreter and the C# backend share; it writes every set of characters out, so that nothing depends
+on what .NET's classes, anchors or case folding mean:
+
+| ECMAScript | .NET | why |
+| --- | --- | --- |
+| `$` | `\z` | .NET's `$` also matches before a final `\n` |
+| `.` | every code unit but `\n`, `\r`, U+2028 and U+2029 | .NET's `.` leaves out `\n` only |
+| `\s`, `\S` | ECMAScript's `WhiteSpace` and `LineTerminator`, U+FEFF among them | .NET's are Unicode's, with U+0085 and without U+FEFF |
+| `\d`, `\w` | `[0-9]`, `[0-9A-Z_a-z]` | .NET's are Unicode's |
+| a letter under `i` | both ASCII cases, `[Kk]` | `RegexOptions.IgnoreCase` would also match the Kelvin sign U+212A |
+
+Every pattern is compiled with `RegexOptions.CultureInvariant`. The subset: literal characters, the
+escapes `\d \w \s \D \W \S \t \n \v \f \r \0 \xHH \uHHHH \cX` and those of any character that is no
+letter or digit, classes with ranges and negation (`[]` and `[^]` too), `.`, `^`, `$`,
+`* + ? {n} {n,} {n,m}` greedy and lazy, `( )`, `(?: )`, `|`, and the flag `i` where the pattern's own
+characters are ASCII. Refused by name (`PLY1102` 'a regular expression with …'): the flags `g` and
+`y` (their `lastIndex` is state), `m`, `s`, `u`, `v`, `d`; backreferences, octal escapes, lookahead,
+lookbehind, named groups, `\b`, `\B`, `\k`, `\p`, `\P`, a `{` that starts no quantifier, and `i` with a
+character outside ASCII. Any other use of a regular expression - `exec`, `match`, `replace`,
+`split`, a literal held in a variable - stays refused.
+
+The C# backend writes a `private static readonly Regex` field per pattern and flags, named
+`Pattern1`, `Pattern2`, … where no member or variable has the name, and the test as
+`PatternN.IsMatch(s)`; `System.Text.RegularExpressions` is in every profile from .NET Framework 2.0
+on. The JavaScript backend writes the literal back, a `/` outside a class escaped, every code unit
+outside printable ASCII as its `\u` escape and the empty pattern as `(?:)`. The Python backend writes a
+module-level `_PATTERN_1 = re.compile(…)` per distinct pattern and flags using
+`RegexOperations.ToPython` (`\Z` for `$`, `(?!)` for the empty class, `\xHH` for non-word ASCII, and
+the expanded sets) and tests with `_PATTERN_N.search(s) is not None`. The Rust backend compiles each
+distinct pattern and flags into static Thompson NFA bytecode and UTF-16 range tables (`PLY_REGEX_OPS_N`,
+`PLY_REGEX_RANGES_N`) executed by the dependency-free helper `ply_regex_test`, refusing oversized
+repetitions that exceed the instruction cap by name (`PLY1550`).
+
+### A pattern made when the program runs
+
+`RegexExec(subject, pattern, start) → i32[]` (#1895) finds the first match of a pattern that a program
+makes when it runs, from `start` on. It gives the start and the length of the match and of each group
+in pairs, -1 and 0 for a group that took part in no match, and an empty array where nothing matches
+or `start` lies outside the subject. Its pattern is in a canonical form, which a frontend writes and
+which .NET and ECMAScript read the same way:
+- Every character is a `\uHHHH` escape, and every set of characters an explicit class of such escapes.
+  There are no shorthand classes and no flags.
+- Groups are `( )`, `(?: )`, `(?= )`, `(?! )`, `(?<= )` and `(?<! )`, with `|` and the quantifiers
+  `* + ? {n} {n,} {n,m}`, greedy and lazy.
+- `^` is the start of the subject. A backreference is `\1` to `\9`.
+- A backreference to a group without a match matches the empty string, as in ECMAScript;
+  `RegexRuntime.ToDotNet` writes `\1` as `(?(1)\1|)` for .NET.
+- A group inside a repetition keeps its capture of an earlier repetition where a later one has none,
+  as .NET does and as Microsoft's VBScript does: `(?:(a)|b)+` on `ab` gives `a` for group 1, where
+  ECMAScript's `RepeatMatcher` (§22.2.2.3.1) forgets it.
+
+The interpreter runs the result with `Regex` (culture-invariant, cached by pattern), and the C# backend
+through a helper of its own that does the same, from .NET Framework 2.0 on. The JavaScript backend
+calls the helper `$regexExec`, which reads the indices of the groups through the flag `d` of
+ECMAScript 2022 and names the global `RegExp`, which a class of the module may shadow; the capability
+table refuses the operation on an older profile. Since ECMAScript forgets a group inside a repetition,
+the helper throws where a match leaves such a group without a capture, rather than give a result the
+canonical form does not. The other backends refuse the operation.

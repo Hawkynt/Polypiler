@@ -1,0 +1,138 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexOperators"
+    (Modifiers 1:1)
+    (Body 1:20
+      (Method 1:27 "f"
+        (Modifiers 1:22)
+        (PrimitiveType 1:22 "void")
+        (Parameters 1:28
+          (Parameter 1:33 "a"
+            (Modifiers 1:29)
+            (PrimitiveType 1:29 "int")
+          )
+          (Parameter 1:40 "b"
+            (Modifiers 1:36)
+            (PrimitiveType 1:36 "int")
+          )
+        )
+        (Block 1:43
+          (ExpressionStatement 1:47
+            (Assignment 1:47 ">>>="
+              (Name 1:45 "a")
+              (Name 1:52 "b")
+            )
+          )
+          (ExpressionStatement 1:57
+            (Assignment 1:57 ">>="
+              (Name 1:55 "a")
+              (Name 1:61 "b")
+            )
+          )
+          (ExpressionStatement 1:66
+            (Assignment 1:66 "<<="
+              (Name 1:64 "a")
+              (Name 1:70 "b")
+            )
+          )
+          (ExpressionStatement 1:75
+            (Assignment 1:75 "^="
+              (Name 1:73 "a")
+              (Name 1:78 "b")
+            )
+          )
+          (ExpressionStatement 1:83
+            (Assignment 1:83 "|="
+              (Name 1:81 "a")
+              (Name 1:86 "b")
+            )
+          )
+          (ExpressionStatement 1:91
+            (Assignment 1:91 "&="
+              (Name 1:89 "a")
+              (Name 1:94 "b")
+            )
+          )
+          (ExpressionStatement 1:99
+            (Assignment 1:99 "%="
+              (Name 1:97 "a")
+              (Name 1:102 "b")
+            )
+          )
+          (ExpressionStatement 1:107
+            (Assignment 1:107 "/="
+              (Name 1:105 "a")
+              (Name 1:110 "b")
+            )
+          )
+          (ExpressionStatement 1:115
+            (Assignment 1:115 "*="
+              (Name 1:113 "a")
+              (Name 1:118 "b")
+            )
+          )
+          (ExpressionStatement 1:123
+            (Assignment 1:123 "-="
+              (Name 1:121 "a")
+              (Name 1:126 "b")
+            )
+          )
+          (ExpressionStatement 1:131
+            (Assignment 1:131 "+="
+              (Name 1:129 "a")
+              (Name 1:134 "b")
+            )
+          )
+          (LocalVariable 1:137
+            (Modifiers 1:137)
+            (PrimitiveType 1:137 "boolean")
+            (Variable 1:145 "c"
+              (Binary 1:156 "||"
+                (Binary 1:151 "!="
+                  (Name 1:149 "a")
+                  (Name 1:154 "b")
+                )
+                (Binary 1:166 "&&"
+                  (Binary 1:161 "=="
+                    (Name 1:159 "a")
+                    (Name 1:164 "b")
+                  )
+                  (Binary 1:171 "<="
+                    (Name 1:169 "a")
+                    (Name 1:174 "b")
+                  )
+                )
+              )
+            )
+          )
+          (ExpressionStatement 1:179
+            (Assignment 1:179 "="
+              (Name 1:177 "a")
+              (Unary 1:181 "~"
+                (Name 1:182 "a")
+              )
+            )
+          )
+          (ExpressionStatement 1:186
+            (Postfix 1:186 "++"
+              (Name 1:185 "a")
+            )
+          )
+          (ExpressionStatement 1:191
+            (Postfix 1:191 "--"
+              (Name 1:190 "a")
+            )
+          )
+          (LocalVariable 1:195
+            (Modifiers 1:195)
+            (ClassType 1:195 "Runnable")
+            (Variable 1:204 "r"
+              (MethodReference 1:208 "new"
+                (Name 1:208 "A")
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)

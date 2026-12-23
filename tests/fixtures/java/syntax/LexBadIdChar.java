@@ -1,0 +1,1 @@
+class LexBadIdChar { int a = 1 # 2; }

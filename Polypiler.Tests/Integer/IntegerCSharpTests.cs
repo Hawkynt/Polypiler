@@ -32,7 +32,8 @@ public sealed class IntegerCSharpTests {
     var unsigned = !kind.IsSigned;
     return @case.Op switch {
       IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight => narrow ? "net8.0" : "netcoreapp3.1",
-      IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.Log2 or IrIntrinsicOp.Parity => "netcoreapp3.1",
+      IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.Log2 or IrIntrinsicOp.Parity
+        or IrIntrinsicOp.LeadingOneCount or IrIntrinsicOp.TrailingOneCount => "netcoreapp3.1",
       IrIntrinsicOp.ByteSwap or IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig => "netstandard2.1",
       IrIntrinsicOp.IsPow2 or IrIntrinsicOp.RoundUpPow2 => "net8.0",
       IrIntrinsicOp.BigMul => unsigned ? "net10.0" : "net2.0",
@@ -40,6 +41,8 @@ public sealed class IntegerCSharpTests {
       IrIntrinsicOp.Min or IrIntrinsicOp.Max or IrIntrinsicOp.Abs or IrIntrinsicOp.Sign or IrIntrinsicOp.AddCarry or IrIntrinsicOp.SubBorrow => "net2.0",
       // The limbs are a shift and casts, which every profile writes.
       IrIntrinsicOp.HighWord or IrIntrinsicOp.JoinWords => "net2.0",
+      // The two-input Boolean functions are C#'s operators (#97).
+      IrIntrinsicOp.Nand or IrIntrinsicOp.Nor or IrIntrinsicOp.Xnor or IrIntrinsicOp.AndNot or IrIntrinsicOp.OrNot or IrIntrinsicOp.Implies => "net2.0",
       IrIntrinsicOp.AbsWrap => unsigned ? "net2.0" : "never",
       IrIntrinsicOp.CarryOut or IrIntrinsicOp.BorrowOut => width == 64 ? "never" : "net2.0",
       IrIntrinsicOp.SubOverflows => unsigned ? "net2.0" : "never",
@@ -78,6 +81,16 @@ public sealed class IntegerCSharpTests {
     var @case = IntegerCases.All.Single(candidate => candidate.Function == function);
     var row = RowOf(@case);
     Assert.That(row, Is.Not.Null);
+    if (@case.Op is IrIntrinsicOp.Limb or IrIntrinsicOp.WithLimb) {
+      // The limb access of the narrow test profiles (#2233) is their representation, which no helper of the library may
+      // compute - its arithmetic would be legalized into limbs again - but a helper of the backend, the documented exception.
+      Assert.That(row.Since, Is.EqualTo(CSharpProfile.Net20));
+      Assert.That(row.Library, Is.Null);
+      Assert.That(row.Native, Is.Not.Null);
+      Assert.That(row.Helper, Is.Not.Null);
+      return;
+    }
+
     Assert.That(row.Since?.Name ?? "never", Is.EqualTo(First(@case)), row.Name);
     Assert.That(row.Native is not null || row.Library is not null, Is.True);
     Assert.That(row.Since is null || row.Native is not null, Is.True, "a row with a first profile has a native form");

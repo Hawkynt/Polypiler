@@ -1,0 +1,27 @@
+id: TYPES.netdec
+title: .NET 96-bit scaled decimal (System.Decimal)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-NETDECIMAL
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: decimal
+  parameters: []
+  bits: 128
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: none
+  layout: {sizeBytes: 16, alignment: 4, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000000000000000000000000000", value: "0"}
+    - {bits: "0x00000000000000000000000000000001", value: "1"}
+    - {bits: "0x80000000000000000000000000000001", value: "-1"}
+    - {bits: "0x0002000000000000000000000000006E", value: "1.10"}
+    - {bits: "0x001C0000000000000000000000000001", value: "0.0000000000000000000000000001"}
+    - {bits: "0x00000000FFFFFFFFFFFFFFFFFFFFFFFF", value: "79228162514264337593543950335"}

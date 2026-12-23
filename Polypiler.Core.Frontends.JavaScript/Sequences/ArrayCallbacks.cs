@@ -110,6 +110,34 @@ internal sealed class ArrayCallbacks {
     return new IrFunction(name, false, result, builder._parameters, builder._locals, new IrBlock(body));
   }
 
+  /// <summary>
+  /// The function that runs <c>Array.from({ length: n }, f)</c> (#2392): its parameters are the length and
+  /// the callback, which takes <c>undefined</c> - a zero no one reads - and the index of every element in
+  /// order. A negative length makes no element, as <c>ToLength</c> does.
+  /// </summary>
+  /// <param name="name">The name of the function.</param>
+  /// <param name="callback">The type of the callback.</param>
+  /// <param name="result">The type of the new array or list.</param>
+  /// <returns>The function.</returns>
+  public static IrFunction BuildFrom(string name, IrType callback, IrType result) {
+    var builder = new ArrayCallbacks();
+    var length = builder.Parameter("length", IrType.I32);
+    var function = builder.Parameter("callback", callback);
+    var count = builder.Local("n", IrType.I32);
+    var index = builder.Local("i", IrType.I32);
+    var made = builder.Local("result", result.IsList || result.Element!.IsNumeric || result.Element == IrType.Bool ? result : IrType.List(result.Element!));
+    var element = Converted(Call(Ref(function), I32(0), Ref(index)), result.Element!);
+    IrStmt add = made.Type.IsArray ? new IrStore(Ref(made), Ref(index), element) : new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Ref(made), element]));
+    List<IrStmt> body = [
+      new IrDeclare(count, new IrConditional(Less(Ref(length), I32(0)), I32(0), Ref(length))),
+      new IrDeclare(made, made.Type.IsArray ? new IrNewArray(made.Type, Ref(count)) : new IrCollection(IrCollectionOp.ListNew, made.Type, [])),
+      new IrDeclare(index, I32(0)),
+      new IrWhile(Less(Ref(index), Ref(count)), new IrBlock([add, Step(index)])),
+      new IrReturn(made.Type == result ? Ref(made) : new IrCollection(IrCollectionOp.ListCopyToArray, result, [Ref(made)]))
+    ];
+    return new IrFunction(name, false, result, builder._parameters, builder._locals, new IrBlock(body));
+  }
+
   private List<IrStmt> Body(string method, IrExpr array, IrExpr callback, IrExpr? initial, IrType result) {
     var statements = new List<IrStmt>();
     var length = this.Local("n", IrType.I32);
@@ -173,10 +201,10 @@ internal sealed class ArrayCallbacks {
         statements.Add(this.Loop(array, length, (index, element) => {
           var value = this.Local("x", element.Type);
           IrExpr found = method == "findIndex" ? index
-            : result.IsOptional ? new IrSome(Converted(Ref(value), result.Underlying!)) : Converted(Ref(value), result);
+            : result.IsOptional ? new IrSome(Converted(Ref(value), result.Underlying!), result.Missing) : Converted(Ref(value), result);
           return [new IrDeclare(value, element), new IrIf(Truthy(Call(callback, Ref(value), index, array))!, new IrBlock([Return(found)]), null)];
         }));
-        statements.Add(Return(method == "findIndex" ? I32(-1) : result.IsOptional ? new IrNone(result) : new IrNull(result)));
+        statements.Add(Return(method == "findIndex" ? I32(-1) : result.IsOptional ? new IrNone(result) { Missing = (result.Missing & IrMissing.Undefined) != 0 ? IrMissing.Undefined : IrMissings.First(result.Missing) } : new IrNull(result)));
         break;
       }
       case "reduce" or "reduceRight":

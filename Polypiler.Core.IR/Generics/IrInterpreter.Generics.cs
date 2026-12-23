@@ -19,7 +19,7 @@ public static partial class IrInterpreter {
       return a < b ? -1 : a > b ? 1 : a == b ? 0 : double.IsNaN(a) ? (double.IsNaN(b) ? 0 : -1) : 1;
     }
 
-    if (type == IrType.Bool)
+    if (type.Representation == IrType.Bool)
       return ((bool)left).CompareTo((bool)right);
 
     var (first, second) = (IrOperators.Number(type, (long)left), IrOperators.Number(type, (long)right));

@@ -10,8 +10,9 @@ namespace Polypiler.Tooling.Cipher;
 /// <summary>
 /// A value as <c>tooling/cipher/record-kats.mjs</c> records it: its kind - <c>bytes</c> (hexadecimal),
 /// <c>typed</c> (a typed array that holds no bytes), <c>array</c>, <c>number</c>, <c>bigint</c>,
-/// <c>string</c>, <c>bool</c>, <c>null</c>, <c>undefined</c>, <c>object</c> or <c>function</c> - and
-/// the JSON that holds it.
+/// <c>string</c>, <c>bool</c>, <c>null</c>, <c>undefined</c>, <c>instance</c> (an instance of an algorithm
+/// a file registers, with the steps that configured it), <c>object</c> or <c>function</c> - and the JSON
+/// that holds it.
 /// </summary>
 /// <param name="Kind">The kind.</param>
 /// <param name="Json">The recorded value, <c>{"t": kind, "v": …}</c>.</param>
@@ -21,7 +22,21 @@ public sealed record KatValue(string Kind, JsonElement Json) {
   public bool IsData => this.Kind switch {
     "object" or "function" => false,
     "array" => this.Json.GetProperty("v").EnumerateArray().All(item => Of(item).IsData),
+    "instance" => this.Steps.All(step => step.Values.All(value => value.IsData)),
     _ => true
+  };
+
+  /// <summary>What configured an instance, in order; empty for a value of another kind.</summary>
+  public IReadOnlyList<KatStep> Steps => this.Kind == "instance" ? [.. this.Json.GetProperty("steps").EnumerateArray().Select(KatFile.Step)] : [];
+
+  /// <summary>
+  /// The files below <c>algorithms/</c> that register the algorithms of the instances the value holds (#2439), those
+  /// its steps are given included; a translation that is given the value translates them with its own file.
+  /// </summary>
+  public IEnumerable<string> Files => this.Kind switch {
+    "instance" => [this.Json.GetProperty("file").GetString()!, .. this.Steps.SelectMany(step => step.Values.SelectMany(value => value.Files))],
+    "array" => this.Json.GetProperty("v").EnumerateArray().SelectMany(item => Of(item).Files),
+    _ => []
   };
 
   /// <summary>The bytes of a value of the kind <c>bytes</c>; <see langword="null"/> for another kind.</summary>
@@ -74,6 +89,9 @@ public sealed record KatVector(string Text, bool Inverse, IReadOnlyList<KatStep>
       return this.Expected is null && !this.Node.Deterministic ? "a result that differs from run to run" : null;
     }
   }
+
+  /// <summary>The files below <c>algorithms/</c> of the instances the vector is configured with (#2439), each once.</summary>
+  public IEnumerable<string> Files => this.Steps.SelectMany(step => step.Values.SelectMany(value => value.Files)).Concat(this.Input.Files).Distinct(StringComparer.Ordinal);
 
   /// <summary>The bytes a translation must give: the expected ones, or what node gave where none are expected.</summary>
   public KatValue? Answer => this.Expected ?? this.Node.Output;
@@ -168,7 +186,8 @@ public sealed record KatFile(string File, IReadOnlyList<KatAlgorithm> Algorithms
         node.GetProperty("deterministic").GetBoolean()));
   }
 
-  private static KatStep Step(JsonElement json)
+  /// <summary>Reads a step: <c>{"set": name, "value": v}</c> or <c>{"call": name, "args": [...]}</c>.</summary>
+  internal static KatStep Step(JsonElement json)
     => json.TryGetProperty("call", out var call)
       ? new(call.GetString()!, true, [.. json.GetProperty("args").EnumerateArray().Select(KatValue.Of)])
       : new(json.GetProperty("set").GetString()!, false, [KatValue.Of(json.GetProperty("value"))]);

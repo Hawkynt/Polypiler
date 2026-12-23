@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "fixture": "formats/msil/src/Throws",
+  "provenance": {
+    "kind": "published",
+    "source": "ECMA-335 6th edition, Partition III, section 3.31 (div)",
+    "detail": "the signed division truncates toward zero and throws System.DivideByZeroException for a divisor of 0; two's-complement little-endian images written by hand",
+    "generatedBy": "hand"
+  },
+  "export": "Fixtures.Throws::Div",
+  "signature": {
+    "parameters": [
+      {
+        "name": "dividend",
+        "type": "i32"
+      },
+      {
+        "name": "divisor",
+        "type": "i32"
+      }
+    ],
+    "result": "i32"
+  },
+  "vectors": [
+    {
+      "name": "truncates",
+      "input": {
+        "hex": "0700000002000000"
+      },
+      "expected": {
+        "hex": "03000000"
+      }
+    },
+    {
+      "name": "negative",
+      "input": {
+        "hex": "f9ffffff02000000"
+      },
+      "expected": {
+        "hex": "fdffffff"
+      }
+    },
+    {
+      "name": "by-zero",
+      "input": {
+        "hex": "0100000000000000"
+      },
+      "expectedTrap": "divide-by-zero"
+    }
+  ]
+}

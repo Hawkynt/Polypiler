@@ -24,18 +24,23 @@ public sealed class IrOptionalTests {
   private static IrConst I(int value) => new(IrType.I32, value);
 
   [Test]
-  public void Type_IsOptionalOverScalarsAndStructsOnly() {
+  public void Type_IsOptionalOverScalarsStructsAndReferences() {
     Assert.That(Int.ToString(), Is.EqualTo("i32?"));
     Assert.That(Int, Is.EqualTo(IrType.Optional(IrType.I32)));
     Assert.That(Int, Is.Not.EqualTo(IrType.Optional(IrType.U32)));
     Assert.That(Int.IsOptional && Int.IsStorable && Int.Underlying == IrType.I32, Is.True);
     Assert.That(IrType.Optional(IrType.Bool).IsStorable, Is.True);
     Assert.That(IrType.Optional(IrType.F64).IsStorable, Is.True);
-    Assert.That(IrType.Optional(IrType.String).IsStorable, Is.False);
-    Assert.That(IrType.Optional(IrType.Array(IrType.I32)).IsStorable, Is.False);
+    // A reference has an optional type of its own since #1756 (IrOptionalReferenceTests); an optional and void have none.
+    Assert.That(IrType.Optional(IrType.String).IsStorable, Is.True);
+    Assert.That(IrType.Optional(IrType.Array(IrType.I32)).IsStorable, Is.True);
+    // An array of arrays is an array of references since #2568; an array of optional numbers is none.
+    Assert.That(IrType.Optional(IrType.Array(IrType.Array(IrType.I32))).IsStorable, Is.True);
+    Assert.That(IrType.Optional(IrType.Array(Int)).IsStorable, Is.False);
     Assert.That(IrType.Optional(Int).IsStorable, Is.False);
+    Assert.That(IrType.Optional(IrType.Void).IsStorable, Is.False);
     Assert.That(IrType.I32.Underlying, Is.Null);
-    // A string is a reference that may be null, as an array is (#1370); it has no optional type.
+    // A string is a reference that may be null, as an array is (#1370), and no optional value.
     Assert.That(IrType.Array(IrType.I32).IsNullable && !IrType.I32.IsNullable && IrType.String.IsNullable && !IrType.String.IsOptionalValue, Is.True);
   }
 
@@ -163,13 +168,22 @@ public sealed class IrOptionalTests {
     Assert.That(Assert.Throws<IrTrapException>(() => IrInterpreter.Call(module, "F", []))!.Trap, Is.EqualTo(IrTrap.NullReference));
   }
 
-  /// <summary>An optional value is no field of a struct or a class yet: those are of 17-lists-maps-sets and later.</summary>
+  /// <summary>An optional number or truth value is a field of a struct, as a Python tuple holds one (#1972).</summary>
   [Test]
-  public void OptionalField_IsRefused() {
+  public void OptionalNumberField_IsAFieldOfAStruct() {
     var type = new IrStructType("S");
-    type.Define([new IrField("v", Int, false)]);
+    type.Define([new IrField("v", Int, false), new IrField("w", IrType.Optional(IrType.F64), false), new IrField("b", IrType.Optional(IrType.Bool), false)]);
     var module = new IrModule("M", []) { Types = [type] };
-    Assert.That(Problems(module), Has.Some.Contains("the field 'v' has the type i32?"));
+    Assert.That(Problems(module), Is.Empty);
+  }
+
+  /// <summary>Error path: an optional string stays no field of a struct, which compares its fields by value.</summary>
+  [Test]
+  public void OptionalStringField_IsRefused() {
+    var type = new IrStructType("S");
+    type.Define([new IrField("v", IrType.Optional(IrType.String), false)]);
+    var module = new IrModule("M", []) { Types = [type] };
+    Assert.That(Problems(module), Has.Some.Contains("the field 'v' has the type"));
   }
 
   /// <summary>The function records the spelling of its absent result for JavaScript; null unless said otherwise.</summary>
@@ -194,7 +208,8 @@ public sealed class IrOptionalTests {
 
     Refused(new IrExprStmt(new IrUnwrap(new IrLocalRef(n))), "is unwrapped");
     Refused(new IrExprStmt(new IrIsNone(new IrLocalRef(n))), "is tested for none");
-    Refused(new IrExprStmt(new IrSome(new IrLocalRef(s))), "is made optional");
+    // A string is a reference an optional holds (#1756); a scalar of any kind is neither a value nor a reference.
+    Refused(new IrExprStmt(new IrSome(new IrVariantOf(IrVariantTag.Undefined, null))), "is made optional");
     Refused(new IrExprStmt(new IrNone(IrType.I32)), "which is not optional");
     Refused(new IrExprStmt(new IrCoalesce(new IrLocalRef(x), new IrConst(IrType.I64, 1))), "with a fallback of the type i64");
     Refused(new IrExprStmt(new IrCoalesce(new IrLocalRef(n), new IrConst(IrType.I32, 1))), "is coalesced");
@@ -205,6 +220,16 @@ public sealed class IrOptionalTests {
     Refused(new IrExprStmt(new IrConst(Int, 0)), "is not a value of i32?");
     var table = new IrModule("M", [], [new IrModuleConst("k", Int, [0])]);
     Assert.That(Problems(table), Has.Some.Contains("a constant of the type i32?"));
+  }
+
+  /// <summary>An optional declared without a value holds none, as a field of a new object does: C#'s <c>int? x = default</c>, JavaScript's <c>let x;</c>.</summary>
+  [Test]
+  public void AnOptionalDeclaredWithoutAValue_HoldsNone() {
+    var x = new IrLocal("x", Int);
+    var tested = Module(F(IrType.Bool, [], [x], new IrDeclare(x, null), new IrReturn(new IrIsNone(new IrLocalRef(x)))));
+    var coalesced = Module(F(IrType.I32, [], [x], new IrDeclare(x, null), new IrReturn(new IrCoalesce(new IrLocalRef(x), I(7)))));
+    Assert.That(Problems(tested), Is.Empty);
+    Assert.That((IrInterpreter.Call(tested, "F", []), IrInterpreter.Call(coalesced, "F", [])), Is.EqualTo((true, 7)));
   }
 
 }

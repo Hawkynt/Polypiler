@@ -1,7 +1,10 @@
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Backends.Rust;
 
@@ -25,6 +28,38 @@ public sealed partial class RustCoverageEmitTests {
   public void ElementStore_WhoseIndexIsComputed_BindsTheIndexFirst()
     => Assert.That(Emitted("public static int F(int[] a, int i) { a[i + 1] = a[i] + 1; return a[0]; }"),
       Does.Contain("    let index = i.wrapping_add(1) as usize;\n    a[index] = a[i as usize].wrapping_add(1);\n"));
+
+  private const string SetAndGet = "static void Set(byte[] a, int i, int v) { a[i] = (byte)v; } static int Get(byte[] a, int i) => a[i]; ";
+
+  [Test]
+  public void Call_WhoseLaterArgumentsReadTheArrayItWrites_BindsThemFirst_InTheirOrder()
+    => Assert.That(Emitted(SetAndGet + "public static int F(int x) { var s = new byte[8]; Set(s, Get(s, 1), Get(s, 4) ^ x); return s[4]; }", OptimizationLevel.None),
+      Does.Contain("        let value = get(&s, 1);\n        let value_2 = get(&s, 4) ^ x;\n        set(&mut s, value, value_2)\n"));
+
+  [Test]
+  public void Call_WhoseLaterArgumentReadsTheArrayItWrites_BindsThatArgumentFirst()
+    => Assert.That(Emitted(SetAndGet + "public static int F(int x, int k) { var s = new byte[8]; Set(s, k, Get(s, 4) ^ x); return s[4]; }", OptimizationLevel.None),
+      Does.Contain("    {\n        let value = get(&s, 4) ^ x;\n        set(&mut s, k, value)\n    }\n"));
+
+  /// <summary>A shared holder whose array a static method shifts, the later argument reading the field itself, through a method or not at all.</summary>
+  private const string Shifter = "public sealed class H { private int[] _a = new int[4]; private int _k = 3; public int Get() => _a[0] + _k; "
+    + "static void Shift(int[] a, int v) { a[0] = a[1]; a[1] = v; } public int Run() { Shift(_a, Get() + 1); Shift(_a, _a[1] * 2); Shift(_a, _k); return _a[1] + _a[0]; } } "
+    + "public static class S { public static int F(int n) { var h = new H(); var g = h; g.Run(); return h.Run() + n; } }";
+
+  [Test]
+  public void Call_WhoseLaterArgumentReadsTheFieldArrayItWrites_BindsThatArgumentFirst() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", Shifter)));
+    Assert.That(text, Does.Contain("            let value = self.get().wrapping_add(1);\n            H::shift(&mut self.a.borrow_mut(), value)\n"));
+    Assert.That(text, Does.Contain("            let value_2 = self.a.borrow()[1].wrapping_mul(2);\n            H::shift(&mut self.a.borrow_mut(), value_2)\n"));
+    Assert.That(text, Does.Contain("        H::shift(&mut self.a.borrow_mut(), self.k.get());\n"));
+  }
+
+  [TestCase("var t = new byte[8]; Set(s, 4, Get(t, 4) ^ x);", "set(&mut s, 4, get(&t, 4) ^ x);", TestName = "Call_WhoseLaterArgumentReadsAnotherArray_StaysAsItIs")]
+  [TestCase("Put(Get(s, 1), s, 3);", "put(get(&s, 1), &mut s, 3);", TestName = "Call_WhoseReadsComeBeforeTheWrittenArray_StaysAsItIs")]
+  [TestCase("Put(x + 1, s, Get(s, 4));", "put(x.wrapping_add(1), &mut s, get(&s, 4));", TestName = "Call_WithAComputedArgumentBeforeTheWrittenArray_StaysAsItIs")]
+  public void Call_ThatNeedsNoBinding_StaysAsItIs(string statement, string expected)
+    => Assert.That(Emitted(SetAndGet + "static void Put(int n, byte[] a, int v) { a[0] = (byte)(n + v); } public static int F(int x) { var s = new byte[8]; " + statement + " return s[4]; }", OptimizationLevel.None),
+      Does.Contain(expected));
 
   [Test]
   public void ElementStep_OfAFloatArray_IsCompound()
@@ -67,7 +102,7 @@ public sealed partial class RustCoverageEmitTests {
   public void VirtualCall_WithTextAndAnArray_BorrowsBoth()
     => Assert.That(EmittedFile("public class A { public virtual int M(string s, int[] a) => s.Length + a.Length; } public sealed class B : A { public override int M(string s, int[] a) => 2; } "
       + "public static class S { public static int F(A x) => x.M(\"a\", new int[2]); }"),
-      Does.Contain("    A::m(&**ply_non_null(&x), &ply_utf16(\"a\"), &vec![0; 2])\n"));
+      Does.Contain("    A::m(&**ply_non_null(&x), &ply_utf16(\"a\"), &[0; 2])\n"));
 
   [Test]
   public void Conversion_OfABaseThatMayBeNull_ToADerivedClass_IsTheOptionsAndThen()
@@ -98,14 +133,5 @@ public sealed partial class RustCoverageEmitTests {
   public void EcmaText_OfADouble_IsTheHelperInEcmaScriptsMode()
     => Assert.That(EmittedModule(TextOf(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [new IrLocalRef(_double)]), _double)),
       Does.Contain("    ply_format_f64(x, true)\n"));
-
-  [Test]
-  public void RadixText_OfASignAndMagnitudeOtherThanDecimal_IsRefused() {
-    var value = new IrLocal("v", IrType.I32);
-    var operation = new IrIntrinsic(IrIntrinsicOp.FormatRadix, IrType.String,
-      [new IrLocalRef(value), new IrConst(IrType.I32, 36), new IrConst(IrType.I32, 0), new IrConst(IrType.Bool, 0), new IrConst(IrType.I32, (long)RadixMode.SignMagnitude)]);
-    Assert.That(RustEmitter.Check(TextOf(operation, value), RustProfile.Default).Select(problem => problem.Message),
-      Has.Some.StartWith("'FormatRadix' cannot be expressed in Rust profile 'rust2024'"));
-  }
 
 }

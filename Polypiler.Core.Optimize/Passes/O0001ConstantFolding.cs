@@ -98,6 +98,12 @@ public sealed class O0001ConstantFolding : IIrPass {
       case IrConvert { Contract: IrConversion.Wrap, Operand: IrBinary { Op: IrBinaryOp.And } mask } conversion
         when conversion.Type.IsInteger && mask.Type.IsInteger && Keeps(mask, conversion.Type) is { } kept:
         return conversion with { Operand = kept };
+      // The limbs of a 64-bit integer made of two (O0075): the high limb, and the low one as a 32-bit integer.
+      case IrIntrinsic { Op: IrIntrinsicOp.HighWord, Arguments: [var joined] } when Joined(joined) is { Arguments: [var high, var low] } && IrPassSupport.IsPure(low):
+        return high;
+      case IrConvert { Contract: IrConversion.Wrap, Type: { IsInteger: true, Bits: 32 } } conversion
+        when Joined(conversion.Operand) is { Arguments: [var high, var low] } && IrPassSupport.IsPure(high):
+        return low.Type == conversion.Type ? low : conversion with { Operand = low };
     }
 
     if (Operands(node) is { } operands && operands.All(operand => operand is IrConst) && node is IrUnary or IrBinary or IrConvert or IrIntrinsic)
@@ -105,6 +111,13 @@ public sealed class O0001ConstantFolding : IIrPass {
 
     return node is IrBinary binary ? Neutral(binary) : null;
   }
+
+  /// <summary>The joining of two limbs an expression is, through conversions that keep the 64 bits; <see langword="null"/> for any other.</summary>
+  private static IrIntrinsic? Joined(IrExpr expression) => expression switch {
+    IrIntrinsic { Op: IrIntrinsicOp.JoinWords, Arguments.Count: 2 } joined => joined,
+    IrConvert { Contract: IrConversion.Wrap, Type: { IsInteger: true, Bits: 64 }, Operand: { Type: { IsInteger: true, Bits: 64 } } inner } => Joined(inner),
+    _ => null
+  };
 
   private static IReadOnlyList<IrExpr>? Operands(IrExpr node) => node switch {
     IrIntrinsic { Type.IsArray: true } => null,

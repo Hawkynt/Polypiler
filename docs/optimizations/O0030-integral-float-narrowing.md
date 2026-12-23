@@ -1,7 +1,137 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
-<!-- status: planned -->
-> **Status: planned.** Not implemented yet — tracked in [#264](https://github.com/Hawkynt/Polypiler/issues/264). Once implemented it is switched off with `--disable-opt O0030`.
+<!-- status: implemented (prototype) -->
+> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The Python backend's legalization runs it, with Python's integers; a backend passes `i64` to get the 32-bit and 64-bit integers instead. Switched off with `--disable-opt O0030`, off at `--opt none`. The other backends' pipelines ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) are still to come.
+
+## What runs today
+
+A conversion of an `f64` expression to an integer, `ToInt32` and `ToUint32` among them, or a
+comparison of two `f64` expressions, is computed with integers when it is an integral tree. Its
+leaves are integers of at most 32 bits made floats, or constants without a fraction. Its nodes are
+`+`, `-`, `*`, negation, a remainder whose divisor interval excludes 0, and a division by a constant
+integer that divides every value of the dividend. Interval arithmetic must keep every value of the tree, partial results
+included, inside `±2^53`. Python computes the tree with its own integers, which need no mask; the IR
+function takes `i64` as well. The remainder of doubles has the sign of the dividend, as the IR's integer
+remainder does. The one thing integers lose is the sign of a zero, and it is never seen: the tree is
+only converted to an integer or compared. The conversion keeps its contract. A conversion whose value
+range always fits the type, a saturation or `ToInt32`, converts alike under every contract: with
+machine integers it becomes a wrap, which costs nothing, with Python's integers a check, one
+comparison where a wrap costs a mask (`((x & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000`). Any other
+saturation stays a float's; any other `ToInt32` or `ToUint32` is a wrap.
+
+```python
+# before: darkcrypt-iraqi's index j * 16 + col, where j and col are integers
+_ply_f2i_trap(float(j) * 16.0 + float(col), -2147483648, 2147483647)
+# after
+_ply_checked(j * 16 + col, -2147483648, 2147483647)
+```
+
+The tree is left as it is when:
+
+- a range reaches 2^53;
+- a constant has a fraction, or is infinite or NaN;
+- it contains a division by anything other than a constant that leaves no remainder;
+- a remainder's divisor may be 0;
+- a leaf is a 64-bit integer other than a loop counter of known range, an `f32` or an `f64` variable
+  outside the webs below;
+- it is a leaf alone, unless it is an integer made a float and converted back to a type that holds it
+  (which is the integer itself) or compared with another such leaf;
+- its result stays a float.
+
+### The webs of variables
+
+An `f64` variable that only its declaration and its assignments write, each with an integral tree,
+holds the integers of the interval those values give one another. The intervals are found to a fixed
+point; a variable still growing after 16 rounds, or one with a value that is no integral tree, leaves
+the web and the rest settle again. So does a variable read where no integral tree takes it: every read
+must reach, through `+`, `-`, `*`, a remainder, a negation or a choice, a conversion to an integer, a
+comparison with another integral tree, or the value of a variable of the web. A read as a float would
+gain nothing and cost a conversion; it would also see the sign of a zero, which the integers lose. A
+variable of the web becomes an integer: Python's integer, or with `i64` the `i32` or `i64` holding its
+interval. Each read becomes the integer made a float, each write the integer of its tree, and the trees
+that read it know its interval. A variable stepped, bound, passed by reference, captured by a lambda,
+iterated over, taken the address of or bound anew each iteration stays a float.
+
+```python
+# before: p = (a * 5) % 17, then p = (p + 1) % 17 in a loop, and (int)(p * 2 + 1)
+p: float = _ply_fmod(5.0 * float(a), 17.0)
+# after: p in [-16, 16]
+p: int = _ply_big_rem(5 * a, 17)
+```
+
+### The calls
+
+The integers lose the sign of a zero, which a call may see. `-0.0` comes of a constant `-0.0`, a
+negation of what may be zero, a product of what may be zero with what may be negative or of what may
+be `-0.0`, a remainder of a dividend that may be negative, and a sum of two negative zeros.
+
+A function returning `f64`, whose `f64` parameters it never writes, gains a copy that takes and returns
+integers when every result is an integral tree. A method qualifies only if it is not virtual and does
+not read its receiver. The calls of the function whose `f64` arguments are integral trees call the
+copy, and the copy's parameters hold the union of those arguments' intervals. A method call on the
+caller's own receiver qualifies too, the receiver being dropped. The function itself stays for every
+other caller, the public signature included. The function is left without a copy when it names itself,
+is referenced or called otherwise than directly, or reads a parameter that may be `-0.0` where the sign
+is seen. A copy whose result may be `-0.0` is called only where the sign is unseen.
+
+```python
+# before: panama's a(i) = a[((i)*13+16) % 17], with JavaScript's numbers
+self.a[_ply_index(_ply_f2i_trap(self.a_index(float(i) + 9.0), -2147483648, 2147483647))]
+# after
+self.a[_ply_index(((_panama_core__a_index_integral(i + 9) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
+
+def _panama_core__a_index_integral(i: int) -> int:
+    return _ply_big_rem(i * 13 + 16, 17)
+```
+
+A call whose argument is the float result of another call is proven on that argument as written, so it
+keeps the float function.
+
+### Loop counters and exact quotients
+
+An integer variable that only constants and the steps of its loops write has a range of its own,
+which the leaves made of it take instead of their type's. A step is `i = i + c`, `i = c + i`,
+`i = i - c` with `c > 0`, `i++` or `i--`, and it is either the last statement of a `while` or a
+statement of the step of a `for`. Its loop's condition compares the variable with a bound (`<`,
+`<=`, `>`, `>=`, either side): a constant, or any value of the variable's type. The step must be the
+loop's only write of the variable. The values then run from the least constant written to the bound
+plus the step (going up), or from the bound minus the step to the largest constant (going down). A
+JavaScript `for (let i = 0; i < 17; i++)` is such a loop, declared anew in each block that has one.
+The range stays its type's when the steps go both ways, when the last value could wrap, or when the
+variable is written anywhere else, stepped inside an expression, captured by a lambda, iterated
+over, bound, passed by reference or taken the address of.
+
+A division is a node when its divisor is a constant integer other than 0 that divides every value of
+the dividend. Each tree is a multiple of a known number: a constant of itself, a sum of what both
+operands share, a product of both, a remainder or quotient by a constant of what it keeps. A product
+of `x` and `x ± k`, for an odd `k`, is even, as one of two numbers next to each other is. So
+`pos * (pos + 1) / 2` is integral and `x * 3 / 2` is not. A quotient may be `-0.0` where its dividend
+may be, or, by a negative divisor, where the dividend may be zero.
+
+A variable of a web passed as it is to a call of a function or a method of the module may be an integer
+too, when it cannot be `-0.0` and the callee gains an integer copy: the call becomes one of the copy. Where
+the callee gains none, or is no function of the module, the variable stays a float, for it would only be
+made a float again at the call; the lowering runs again without the callees that gained no copy, so a
+second lowering of its result finds nothing more to do.
+
+```python
+# before: panama's pi step, for (let i = 0; i < 17; i++)
+pos: float = _ply_fmod(5.0 * float(i), 17.0)
+rotation: float = _ply_fmod(_ply_fdiv(pos * (pos + 1.0), 2.0), 32.0)
+_t28: float = self.a_index(pos)
+_t29: int = _rot_l32(gamma, _ply_to_int32(rotation))
+# after: i in [0, 17], so pos in [0, 16] is never -0.0
+pos: int = _ply_big_rem(5 * i, 17)
+rotation: int = _ply_big_rem(_ply_big_div(pos * (pos + 1), 2), 32)
+_t28: int = _panama_core__a_index_integral(pos)
+_t29: int = _rot_l32(gamma, _ply_checked(rotation, -2147483648, 2147483647))
+```
+
+panama's 12 KATs on Python take 6.44 s of CPU before and 5.65 s after (the least of six runs).
+
+`IrIntegralFloatsTests` compares the interpreter on the floats and on both integer forms over the
+edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
+5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
 
 ## What it does
 
@@ -70,7 +200,7 @@ web including boundary conversions.
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: the per-operation lemma is proven once by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for `f32` (10 s budget) and checked for `f64` against exact rational arithmetic in the test; each web then needs only its range facts. If the lemma proof times out the pass registers no rule (`not applied: proof timeout`).
+`range-facts+smt-bitvector`: the per-operation lemma is proven once by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for `f32` (10 s budget) and checked for `f64` against exact rational arithmetic in the test; each web then needs only its range facts. If the lemma proof times out the pass registers no rule (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

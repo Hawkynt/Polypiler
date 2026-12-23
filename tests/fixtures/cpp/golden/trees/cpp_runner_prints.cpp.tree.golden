@@ -1,0 +1,6 @@
+CppTranslationUnit(Declarations: [
+  CppFuncDecl(Body: CppBlockStmt(Span: 4:19-4:19, Statements: [
+    CppExprStmt(Expr: CppCallExpr(Arguments: [
+      CppStringLiteral(Span: 5:13-5:17, Value: "hello")], Callee: CppIdentExpr(Name: "std::puts", Span: 5:3-5:5), Span: 5:3-5:5), Span: 5:3-5:5)
+    CppReturnStmt(Span: 6:3-6:8, Value: CppIdentExpr(Name: "x", Span: 6:10-6:10))]), Name: "chatty", Params: [
+    CppParamDecl(Name: "x", Span: 4:12-4:14, Type: CppTypeRef(Name: "int", Span: 4:12-4:14))], ReturnType: CppTypeRef(Name: "int", Span: 4:1-4:3), Span: 4:1-4:3)])

@@ -42,7 +42,7 @@ public sealed class IntegrityCommandTests {
   public void SealThenCheck_FromAFolderBelowTheRoot() {
     this._tree.Write(GoldenTree.Adler32, GoldenTree.RepositoryAdler32);
     var below = this._tree.Resolve("tests/fixtures/verify");
-    Assert.That(this.RunIn(below, "seal", "adler32.vectors.json", "./adler32.vectors.json"), Is.EqualTo((0, $"1 golden files sealed in {GoldenLock.RepositoryPath}{Environment.NewLine}", "")));
+    Assert.That(this.RunIn(below, "seal", "adler32.vectors.json", "./adler32.vectors.json"), Is.EqualTo((0, $"1 golden files sealed in {GoldenLock.Folder}/{Environment.NewLine}", "")));
     Assert.That(this.RunIn(below, "check"), Is.EqualTo((0, $"1 golden files verified{Environment.NewLine}", "")));
   }
 
@@ -65,7 +65,7 @@ public sealed class IntegrityCommandTests {
     this._tree.Write("tests/fixtures/p.vectors.json", GoldenTree.RepositoryAdler32.Replace("\"generatedBy\": \"python\"", "\"generatedBy\": \"polypiler\"", StringComparison.Ordinal));
     var (exitCode, _, error) = this.Run("seal", "tests/fixtures/p.vectors.json");
     Assert.That((exitCode, error), Is.EqualTo((1, $"polypiler: error PLY0028: vectors 'tests/fixtures/p.vectors.json' lack independent provenance: generatedBy 'polypiler' names Polypiler itself{Environment.NewLine}")));
-    Assert.That(File.Exists(this._tree.Resolve(GoldenLock.RepositoryPath)), Is.False);
+    Assert.That(Directory.Exists(this._tree.Resolve(GoldenLock.Folder)), Is.False);
   }
 
   [TestCase(new string[0], "integrity needs 'check' or 'seal'")]
@@ -132,7 +132,7 @@ public sealed class IntegrityCommandTests {
   public void ChangeWithoutItsLine_IsRefused() {
     this._tree.History(changeCompiler: false).Seal(GoldenTree.Adler32);
     this._tree.Commit("c2");
-    Assert.That(this.Run("check", "--base", "c1").Error, Is.EqualTo($"polypiler: error PLY0027: golden file '{GoldenTree.Adler32}' was modified: no entry in {GoldenLock.ChangeLogPath}{Environment.NewLine}"));
+    Assert.That(this.Run("check", "--base", "c1").Error, Is.EqualTo($"polypiler: error PLY0027: golden file '{GoldenTree.Adler32}' was modified: no entry in {GoldenLock.ChangeFolder}/{Environment.NewLine}"));
   }
 
   [Test]
@@ -140,15 +140,46 @@ public sealed class IntegrityCommandTests {
     this._tree.History(changeCompiler: false).Seal(GoldenTree.Adler32);
     this._tree.Declare(Line.Replace("(source: python)", "(source: guess)", StringComparison.Ordinal)).Declare("not an entry").Commit("c2");
     Assert.That(this.Run("check", "--base", "c1").Error,
-      Is.EqualTo($"polypiler: error PLY0027: golden file '{GoldenTree.Adler32}' was modified: the entry in {GoldenLock.ChangeLogPath} does not name the source 'python'{Environment.NewLine}"));
+      Is.EqualTo($"polypiler: error PLY0027: golden file '{GoldenTree.Adler32}' was modified: the entry in {GoldenLock.ChangeFolder}/ does not name the source 'python'{Environment.NewLine}"));
   }
+
+  /// <summary>#1793: an entry appended to the frozen log is none, and the message names the folder.</summary>
+  [Test]
+  public void EntryInTheFrozenLog_IsRefused_AndNamesTheFolder() {
+    this._tree.History(changeCompiler: false).Seal(GoldenTree.Adler32);
+    this._tree.Declare(Line, GoldenLock.ChangeLogPath).Commit("c2");
+    Assert.That(this.Run("check", "--base", "c1").Error,
+      Is.EqualTo($"polypiler: error PLY0027: golden file '{GoldenTree.Adler32}' was modified: the entry is in the frozen {GoldenLock.ChangeLogPath}; put it in a file of its own in {GoldenLock.ChangeFolder}/{Environment.NewLine}"));
+  }
+
+  /// <summary>#1793: a file of the folder that held lines at the base counts only the lines added since.</summary>
+  [Test]
+  public void FileThatExistedAtTheBase_CountsItsNewLines() {
+    this._tree.History(changeCompiler: false).Seal(GoldenTree.Adler32);
+    this._tree.Declare(Line).Commit("c2");
+    Assert.That(this.Run("check", "--base", "c1").ExitCode, Is.Zero);
+  }
+
+  /// <summary>#1793: two pull requests write two files; each counts its own, and a later commit may add to one.</summary>
+  [Test]
+  public void EntryInAFileOfItsOwn_Counts_AcrossCommits() {
+    this._tree.History(changeCompiler: false).Seal(GoldenTree.Adler32);
+    this._tree.Commit("c2");
+    this._tree.Declare("not an entry", GoldenLock.ChangeFolder + "/2-other.md").Commit("c3");
+    this._tree.Declare(Line, GoldenLock.ChangeFolder + "/2-other.md").Commit("c4");
+    Assert.That(this.Run("check", "--base", "c1").ExitCode, Is.Zero);
+  }
+
+  [Test]
+  public void TheChangeFolder_IsNoGoldenFile()
+    => Assert.That(GoldenCoverage.Of(this._tree.Root).Covers(GoldenTree.ChangeFile), Is.False);
 
   [Test]
   public void LineThatWasAlreadyThere_DoesNotCount() {
     this._tree.History(changeCompiler: false).Seal(GoldenTree.Adler32);
     this._tree.Commit("c2");
     var line = $"- {GoldenTree.Adler32}: add the Adler-32 vectors (source: python)";
-    Assert.That(this._tree.Read(GoldenLock.ChangeLogPath), Does.Contain(line));
+    Assert.That(this._tree.Read(GoldenTree.ChangeFile), Does.Contain(line));
     Assert.That(this.Run("check", "--base", "c1").Error, Does.Contain("no entry in"));
   }
 

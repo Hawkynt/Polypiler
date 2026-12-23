@@ -37,10 +37,10 @@ public static class IrBigInts {
   /// <param name="right">The type of the right operand: the shift count an <c>i32</c>, every other operand an arbitrary-precision integer.</param>
   /// <returns><see langword="true"/> when it applies.</returns>
   public static bool Accepts(IrBinaryOp op, IrType right) => op switch {
-    IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight => right == IrType.I32,
+    IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight => right.Representation == IrType.I32,
     IrBinaryOp.ShiftRightLogical or IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked
       or IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr => false,
-    _ => right == IrType.BigInt
+    _ => right.Representation == IrType.BigInt
   };
 
   /// <summary>Whether a conversion from or to the arbitrary-precision integer is defined with a contract.</summary>

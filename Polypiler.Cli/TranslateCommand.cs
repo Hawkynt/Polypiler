@@ -6,20 +6,48 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Polypiler.Core;
+using Polypiler.Core.Backends.Batch;
+using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
+using Polypiler.Core.Backends.Jvm;
+using Polypiler.Core.Backends.Msil;
+using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Backends.Kotlin;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
+using Polypiler.Core.Backends.VBScript;
+using Polypiler.Core.Backends.VisualBasic;
+using Polypiler.Core.Backends.PowerBasic;
+using Polypiler.Core.Frontends.Batch;
+using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.Frontends.Jvm;
+using Polypiler.Core.Frontends.Msil;
+using Polypiler.Core.Frontends.Perl;
+using Polypiler.Core.Frontends.Go;
+using Polypiler.Core.Frontends.Java;
+using Polypiler.Core.Frontends.Kotlin;
+using Polypiler.Core.Frontends.PowerBasic;
 using Polypiler.Core.Frontends.Python;
 using Polypiler.Core.Frontends.Rust;
 using Polypiler.Core.Frontends.Rust.Cargo;
+using Polypiler.Core.Frontends.VBScript;
+using Polypiler.Core.Frontends.VisualBasic;
+using Polypiler.Core.Frontends.VisualBasic.Net;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
+using Polypiler.Core.Legalize.Capabilities;
 using Polypiler.Core.Backends.CSharp.Passes;
 using Polypiler.Core.Backends.JavaScript.Passes;
 using Polypiler.Core.Backends.Python.Passes;
 using Polypiler.Core.Backends.Rust.Passes;
+using Polypiler.Core.Backends.Go.Passes;
+using Polypiler.Core.Backends.Kotlin.Passes;
+using Polypiler.Core.Backends.VisualBasic.Passes;
+using Polypiler.Core.Backends.PowerBasic.Passes;
 using Polypiler.Core.Optimize;
 using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Optimize.Specialize;
@@ -36,7 +64,7 @@ namespace Polypiler.Cli;
 /// own way: for C# it names the target framework, and <c>--langversion</c> raises the version of the
 /// language above the one the profile brings; for JavaScript it names the language level, and
 /// <c>--module</c>, <c>--global</c> and <c>--typed-arrays</c> say how the file is packaged and what
-/// an ECMAScript 5 engine has; for Rust it names the edition, <c>--rust-version</c> raises the
+/// an ECMAScript 5 engine has, and <c>--js-host</c> whether it runs on node or in a browser (ADR 0010); for Rust it names the edition, <c>--rust-version</c> raises the
 /// minimum supported Rust version above the one the edition brings, and <c>--trap-policy</c> chooses
 /// whether a trap panics or is an error value (ADR 0008). The pipeline options <c>--opt</c>, <c>--disable-opt</c> and
 /// <c>--explain-opt</c> (ADR 0004) apply to every pair: the optimizer runs between the frontend and
@@ -70,15 +98,21 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string Namespace = "--namespace";
   private const string Export = "--export";
   private const string ExplainTypes = "--explain-types";
+  private const string JsDocContracts = "--jsdoc-contracts";
   private const string Profile = "--profile";
+  private const string BatchDialectOption = "--batch-dialect";
   private const string LangVersion = "--langversion";
   private const string Module = "--module";
   private const string Global = "--global";
   private const string TypedArrays = "--typed-arrays";
+  private const string JsHost = "--js-host";
   private const string Float = "--float";
   private const string Opt = "--opt";
   private const string DisableOpt = "--disable-opt";
   private const string ExplainOpt = "--explain-opt";
+  private const string Compat = "--compat";
+  private const string TypeReportOption = "--type-report";
+  private const string RemarksOption = "--remarks";
   private const string Instantiate = "--instantiate";
   private const string Bind = "--bind";
   private const string RustVersion = "--rust-version";
@@ -87,6 +121,28 @@ public sealed partial class TranslateCommand : ICliCommand {
   private const string DebugAssertionsOption = "--debug-assertions";
   private const string TrapPolicyOption = "--trap-policy";
   private const string AllowUnsafe = "--allow-unsafe";
+  private const string PerlContractOption = "--perl-contract";
+  private const string ByteStorageOption = "--byte-storage";
+  private const string ObjectModelOption = "--object-model";
+  private const string OutputTypeOption = "--output-type";
+  private const string PackageFormatOption = "--package-format";
+  private const string VBScriptContractOption = "--vbscript-contract";
+  private const string GoModuleOption = "--go-module";
+  private const string VbLocaleOption = "--vb-locale";
+  private const string VbDialectOption = "--vb-dialect";
+  private const string PbDialectOption = "--pb-dialect";
+  private const string VbLanguageVersionOption = "--vb-langversion";
+  private const string VbRemoveIntegerChecksOption = "--vb-removeintchecks";
+  private const string VbIntegerChecksOption = "--vb-integer-checks";
+
+  /// <summary>Another Kotlin file compiled with the one translated, whose declarations it uses.</summary>
+  private const string KotlinWithOption = "--kotlin-with";
+
+  /// <summary>The version of Python 3 a Python source is parsed for, such as <c>3.10</c>.</summary>
+  private const string PythonVersionOption = "--python-version";
+
+  /// <summary>The Java SE release a Java source is parsed as, <c>17</c> or <c>21</c>.</summary>
+  private const string JavaReleaseOption = "--java-release";
 
   /// <summary>The caveat that records the overflow mode of a Rust import and where it came from.</summary>
   public const string RustOverflowCaveat = "rs-overflow-checks";
@@ -104,14 +160,20 @@ public sealed partial class TranslateCommand : ICliCommand {
     [Opt] = "the optimization level",
     [DisableOpt] = "optimizations not to apply",
     [ExplainOpt] = "write every optimization applied to standard error",
-    [Export] = "JavaScript: the functions to translate",
+    [Compat] = "the compatibility contract: semantic (the default) keeps what the source language defines, hardware also the width of every memory access (ADR 0014)",
+    [RemarksOption] = "write every rewrite the rules applied or refused, with its proof or its reason code, as JSON, to a file or to standard output for -",
+    [TypeReportOption] = "write how statically typed the translation is, as JSON, to a file or to standard output for -",
+    [Export] = "the functions or methods to translate (JavaScript, MSIL, JVM or ELF); required for ELF",
     [ExplainTypes] = "JavaScript: write why every value has its type to standard output",
-    [Profile] = "the target profile: a target framework of C#, a language level of JavaScript, a version of Python, an edition of Rust",
+    [JsDocContracts] = "JavaScript: a JSDoc integer type of a parameter is a contract the calls of the file are checked against, not a hint",
+    [BatchDialectOption] = "Batch source: cmd.exe (the default) or MS-DOS 6.22 COMMAND.COM",
+    [Profile] = "the target profile: a target framework of C#, a language level of JavaScript, a version of Python, an edition of Rust, a Perl version, a C++ standard, a VBScript version, a classic Visual Basic dialect, an MSIL framework, a JVM classfile version, a Go language version or a Kotlin language version with its JVM target",
     [Module] = "JavaScript: how the file is packaged",
     [Global] = "JavaScript: the global object a script declares",
     [TypedArrays] = "JavaScript: an ECMAScript 5 engine with typed arrays",
+    [JsHost] = "JavaScript: the host, node (the default of esm and cjs) or browser (the default of iife)",
     [Float] = "the floating-point mode",
-    [Namespace] = "C#: the namespace of the generated code",
+    [Namespace] = "C# and C++: the namespace of the generated code",
     [Instantiate] = "C#: an instantiation of a public generic method that the class itself does not use",
     [OverflowChecksOption] = "Rust: what an overflowing operator does, as rustc -C overflow-checks: panic (debug) or wrap (release); by default what the Cargo profile gives",
     [CargoProfileOption] = "Rust: the Cargo profile whose overflow-checks apply when --overflow-checks is not given (default: dev)",
@@ -120,7 +182,23 @@ public sealed partial class TranslateCommand : ICliCommand {
     [RustVersion] = "Rust: the minimum supported Rust version, above the one of the edition",
     [TrapPolicyOption] = "Rust: what a trap is: a panic (the default) or an error value, every function a trap can leave returning a Result (ADR 0008)",
     [AllowUnsafe] = "Rust: allow the one unsafe lowering, a mutable overlay view, which the crate then has to pass Miri with; refused with PLY1567 otherwise",
-    [Bind] = "JavaScript: the binding module or global object of a native library, repeatable"
+    [Bind] = "JavaScript: the binding module or global object of a native library, repeatable",
+    [PerlContractOption] = "Perl: file holding source contract lines for exported subroutines",
+    [ByteStorageOption] = "Perl: how u8[] byte buffers are stored (array or string)",
+    [ObjectModelOption] = "Perl: object representation for classes and interfaces (blessed, moose or inside-out)",
+    [OutputTypeOption] = "MSIL: whether to emit a class library (library) or a runnable console executable (exe)",
+    [PackageFormatOption] = "JVM: whether to emit a JAR archive (jar) or standalone class files (class)",
+    [VBScriptContractOption] = "VBScript: file or inline contract line specifying parameter, return or field types",
+    [GoModuleOption] = "Go: the module path go.mod declares, whose last element names the package",
+    [VbLocaleOption] = "classic Visual Basic source: the regional settings it runs under, whose separators CStr writes and CDbl reads (default en-US)",
+    [PbDialectOption] = "PowerBASIC source: the dialect it is read in, pb35 (PowerBASIC 3.5 for DOS, the default) or pb36",
+    [VbDialectOption] = "classic Visual Basic source: the dialect it is read in, vb6, vba6, vba7 or vba7-64 (the default, which alone has LongLong)",
+    [VbLanguageVersionOption] = "Visual Basic .NET source (.vb): the language version it is compiled as, 9 to 16.9 (the default)",
+    [VbIntegerChecksOption] = "Visual Basic .NET target (vbnet/...): a project with integer checks on, its wrapping arithmetic written out, instead of RemoveIntegerChecks",
+    [VbRemoveIntegerChecksOption] = "Visual Basic .NET source (.vb): integer arithmetic wraps instead of throwing an OverflowException, as /removeintchecks compiles it",
+    [KotlinWithOption] = "Kotlin source: another file of the package compiled with the file, whose declarations it uses and which is translated with it, repeatable",
+    [PythonVersionOption] = "Python source: the version of Python 3 the source is written for, 3.8 to 3.14 (the default); later constructs are syntax errors",
+    [JavaReleaseOption] = "Java source: the Java SE release the source is parsed as, 17 or 21 (the default); what javac's parser refuses at that release is a syntax error"
   };
 
   private readonly Backend[] _backendsOfThis;
@@ -138,14 +216,26 @@ public sealed partial class TranslateCommand : ICliCommand {
   public string Description => "translate a source file into another language; a prototype for small subsets of its languages, see the README for the planned interface";
 
   /// <summary>The options of the pass pipeline, which every pair of languages takes.</summary>
-  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null)];
+  private static readonly OptionSpec[] _pipeline = [new(Opt, "<none|default>"), new(DisableOpt, "<O####>[,<O####>...]"), new(ExplainOpt, null), new(Compat, "<semantic|hardware>"), new(TypeReportOption, "<path|->"), new(RemarksOption, "<path|->")];
 
   /// <summary>The source languages; another one is another entry.</summary>
   private static readonly Frontend[] _frontends = [
     new("csharp", [new(Instantiate, "<method[type,...]>")], InstantiateMisuse, ImportCSharp),
-    new("javascript", [new(Export, "<name>[,<name>...]"), new(ExplainTypes, null)], ExportMisuse, ImportJavaScript),
-    new("python", [], _ => null, ImportPython),
-    new("rust", [new(OverflowChecksOption, "<panic|wrap>"), new(CargoProfileOption, "<name>"), new(DebugAssertionsOption, "<on|off>")], OverflowChecksMisuse, ImportRust)
+    new("javascript", [new(Export, "<name>[,<name>...]"), new(ExplainTypes, null), new(JsDocContracts, null)], ExportMisuse, ImportJavaScript),
+    new("python", [new(PythonVersionOption, "<3.8..3.14>")], PythonVersionMisuse, ImportPython),
+    new("rust", [new(OverflowChecksOption, "<panic|wrap>"), new(CargoProfileOption, "<name>"), new(DebugAssertionsOption, "<on|off>")], OverflowChecksMisuse, ImportRust),
+    new("perl", [new(PerlContractOption, "<file-or-line>")], _ => null, ImportPerl),
+    new("batch", [new(BatchDialectOption, "<cmd|dos622>")], BatchDialectMisuse, ImportBatch),
+    new("msil", [new(Export, "<name>[,<name>...]")], ExportMisuse, null, ImportMsil),
+    new("jvm", [new(Export, "<name>[,<name>...]")], ExportMisuse, null, ImportJvm),
+    ElfFrontend(),
+    new("cpp", [], _ => null, ImportCpp),
+    new("vbscript", [new(VBScriptContractOption, "<file-or-line>")], _ => null, ImportVBScript),
+    new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
+    new("go", [], _ => null, ImportGo),
+    new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
+    new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
+    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -153,7 +243,18 @@ public sealed partial class TranslateCommand : ICliCommand {
     JavaScript(JavaScriptCapabilities.Standard, Implementations),
     CSharp(CSharpCapabilities.Default, Implementations),
     Python(PythonCapabilities.Standard, Implementations),
-    Rust(RustCapabilities.Default, Implementations)
+    Rust(RustCapabilities.Default, Implementations),
+    Perl(Implementations),
+    Batch(Implementations),
+    Msil(Implementations),
+    Jvm(Implementations),
+    Cpp(Implementations),
+    Elf(),
+    VBScript(Implementations),
+    VisualBasic(Implementations),
+    Go(GoCapabilities.Standard, Implementations),
+    Kotlin(Implementations),
+    PowerBasic(Implementations)
   ];
 
   /// <summary>
@@ -184,7 +285,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       return new Option<bool>(option.Name) { Description = description };
 
     var helpName = option.Value[1..option.Value.IndexOf('>')];
-    return option.Name is DisableOpt or Export or Instantiate or Bind
+    return option.Name is DisableOpt or Export or Instantiate or Bind or PerlContractOption or VBScriptContractOption or KotlinWithOption
       ? new Option<string[]>(option.Name) { Description = description, HelpName = helpName }
       : new Option<string>(option.Name) { Description = description, HelpName = helpName, Required = _required.Contains(option.Name) };
   }
@@ -204,7 +305,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="capabilities">The table the JavaScript backend chooses its constructs from.</param>
   /// <returns>The process exit code.</returns>
   public static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, JavaScriptCapabilities capabilities)
-    => Run(arguments, output, error, [JavaScript(capabilities, Implementations), CSharp(CSharpCapabilities.Default, Implementations), Python(PythonCapabilities.Standard, Implementations), Rust(RustCapabilities.Default, Implementations)]);
+    => Run(arguments, output, error, [JavaScript(capabilities, Implementations), CSharp(CSharpCapabilities.Default, Implementations), Python(PythonCapabilities.Standard, Implementations), Rust(RustCapabilities.Default, Implementations), Perl(Implementations), Batch(Implementations), Msil(Implementations), Jvm(Implementations), Cpp(Implementations), VBScript(Implementations), Go(GoCapabilities.Standard, Implementations), VisualBasic(Implementations), Kotlin(Implementations), PowerBasic(Implementations)]);
 
   /// <summary>Runs the command with portable floating-point implementations of the caller's in place of the precomputed ones.</summary>
   /// <param name="arguments">The arguments after the word <c>translate</c>.</param>
@@ -216,7 +317,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// </param>
   /// <returns>The process exit code.</returns>
   public static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, Func<IrModule> implementations)
-    => Run(arguments, output, error, [JavaScript(JavaScriptCapabilities.Standard, implementations), CSharp(CSharpCapabilities.Default, implementations), Python(PythonCapabilities.Standard, implementations), Rust(RustCapabilities.Default, implementations)]);
+    => Run(arguments, output, error, [JavaScript(JavaScriptCapabilities.Standard, implementations), CSharp(CSharpCapabilities.Default, implementations), Python(PythonCapabilities.Standard, implementations), Rust(RustCapabilities.Default, implementations), Perl(implementations), Batch(implementations), Msil(implementations), Jvm(implementations), Cpp(implementations), VBScript(implementations), Go(GoCapabilities.Standard, implementations), VisualBasic(implementations), Kotlin(implementations), PowerBasic(implementations)]);
 
   /// <summary>Runs <c>polypiler translate</c> with the arguments, the command made with the given backends.</summary>
   private static int Run(IReadOnlyList<string> arguments, TextWriter output, TextWriter error, Backend[] backends) {
@@ -232,11 +333,12 @@ public sealed partial class TranslateCommand : ICliCommand {
     var symbol = parse.CommandResult.Command;
     var file = parse.GetValue((Argument<string>)symbol.Arguments[0])!;
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
-    foreach (var option in symbol.Options)
+    // The options contributed to the command belong to their areas, which read them; the command reads its own.
+    foreach (var option in symbol.Options.Where(option => _descriptions.ContainsKey(option.Name)))
       if (parse.GetResult(option) is { Implicit: false })
         options[option.Name] = option switch {
           Option<bool> => "",
-          Option<string[]> list => string.Join(',', parse.GetValue(list)!),
+          Option<string[]> list => string.Join(option.Name is PerlContractOption or VBScriptContractOption or KotlinWithOption ? '\n' : ',', parse.GetValue(list)!),
           _ => parse.GetValue((Option<string>)option)!
         };
 
@@ -261,16 +363,45 @@ public sealed partial class TranslateCommand : ICliCommand {
       return (int)ExitCode.EnvironmentError;
 
     var bytes = File.ReadAllBytes(context.Resolve(file));
-    using var text = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, true);
-    var (module, exitCode, caveats) = frontend.Import(file, text.ReadToEnd(), options, context);
+    var (module, exitCode, caveats) = frontend.ImportBytes is not null
+      ? frontend.ImportBytes(file, bytes, options, context)
+      : frontend.Import!(file, ReadText(bytes), options, context);
     if (module is null)
       return exitCode;
 
     if (UnusedBinding(module, options) is { } unused)
       return Refuse(context, unused);
 
-    var (optimized, applications) = Optimized(file, module, options, context, backend);
-    return Emit(optimized, options, context, backend, new Record(file, bytes, frontend.Name, caveats, applications));
+    if (!Checked(() => Optimized(file, module, options, context, backend), context, out var optimizedResult))
+      return InternalError;
+
+    var (optimized, applications, remarks) = optimizedResult;
+    if (options.TryGetValue(TypeReportOption, out var report) && !WriteTypeReport(report, optimized, frontend.Name, context))
+      return (int)ExitCode.EnvironmentError;
+    if (options.TryGetValue(RemarksOption, out var path) && !WriteReport(path, RemarkReport.Json(remarks), context))
+      return (int)ExitCode.EnvironmentError;
+    return Emit(optimized, options, context, backend, new Record(file, bytes, frontend.Name, caveats, applications, frontend.ImportBytes is not null, frontend.Recovers));
+  }
+
+  /// <summary>
+  /// Runs a stage of the optimizer; a rule or pass that left a function the verifier rejects is the
+  /// internal error <c>PLY0353</c> (#157), reported, and nothing is written.
+  /// </summary>
+  /// <returns><see langword="false"/> when the stage failed the verifier.</returns>
+  internal static bool Checked<T>(Func<T> stage, CliContext context, out T result) {
+    try {
+      result = stage();
+      return true;
+    } catch (PassVerificationException failure) {
+      context.Report(failure.Diagnostic);
+      result = default!;
+      return false;
+    }
+  }
+
+  private static string ReadText(byte[] bytes) {
+    using var text = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, true);
+    return text.ReadToEnd();
   }
 
   /// <summary>The level of <c>--opt</c>, or <see langword="null"/> for a value that names none.</summary>
@@ -280,29 +411,53 @@ public sealed partial class TranslateCommand : ICliCommand {
     _ => null
   };
 
+  /// <summary>The level <c>--compat</c> names, or <see langword="null"/> for a value that names no level; the default contract without it.</summary>
+  private static CompatibilityContract? LevelOfCompat(IReadOnlyDictionary<string, string> options) => CompatibilityContract.Named(options.GetValueOrDefault(Compat, CompatibilityContract.Default.Name));
+
+  /// <summary>The default contract of every source language (ADR 0014): what a translation keeps when <c>--compat</c> is not given.</summary>
+  internal static IReadOnlyDictionary<string, CompatibilityContract> SourceContracts { get; } = _frontends.ToDictionary(frontend => frontend.Name, frontend => frontend.Contract, StringComparer.Ordinal);
+
   /// <summary>
-  /// The optimization numbers of the pipeline: the rules of the IR optimizer, the passes over the
-  /// legalized module and the target passes of every backend, which share one namespace, in the order
-  /// of their numbers.
+  /// The contract of a translation whose options are valid: the level of <c>--compat</c>, else the default of
+  /// the source language, with the floating-point profile of <c>--float</c>.
   /// </summary>
-  private static readonly string[] _optimizations = [
-    .. RuleTable.Default.Ids.Concat(IrPassPipeline.Default.Ids).Append(PyIntSpecialization.Id).Concat(CSharpTargetPasses.Pipeline.Ids).Concat(JavaScriptTargetPasses.Pipeline.Ids).Concat(PythonTargetPasses.Pipeline.Ids).Concat(RustTargetPasses.Pipeline.Ids)
-      .Distinct().Order(StringComparer.Ordinal)
-  ];
+  private static CompatibilityContract ContractOf(IReadOnlyDictionary<string, string> options)
+    => (options.ContainsKey(Compat) ? LevelOfCompat(options)! : SourceContracts[options[From]]) with { Float = FloatModeOf(options) };
+
+  /// <summary>The levels <c>--compat</c> takes: those that are not reserved.</summary>
+  private static string AvailableLevels() => string.Join(" and ", CompatibilityContract.Names.Where(name => !CompatibilityContract.Named(name)!.IsReserved));
+
+  /// <summary>
+  /// The optimization numbers of the pipeline (#157): those of <see cref="PassRegistry.Core"/> - the
+  /// required specialisation, the rules and the passes over the legalized module - and the target passes
+  /// of every backend, which share one namespace.
+  /// </summary>
+  internal static PassRegistry Registry { get; } = PassRegistry.Core.With([
+    .. CSharpTargetPasses.Pipeline.Entries, .. JavaScriptTargetPasses.Pipeline.Entries, .. PythonTargetPasses.Pipeline.Entries,
+    .. RustTargetPasses.Pipeline.Entries, .. KotlinTargetPasses.Pipeline.Entries, .. GoTargetPasses.Pipeline.Entries,
+    .. VisualBasicTargetPasses.Pipeline.Entries, .. PowerBasicTargetPasses.Pipeline.Entries, PythonEmitter.IntegralFloats
+  ]);
 
   /// <summary>What is wrong with the pipeline options: an unknown level, or an optimization number the pipeline does not have; the foundation refuses an empty item.</summary>
   private static string? PipelineMisuse(IReadOnlyDictionary<string, string> options) {
     if (LevelOf(options) is null)
       return $"unknown optimization level '{options[Opt]}'; the levels are none and default";
 
+    switch (LevelOfCompat(options)) {
+      case null:
+        return $"unknown compatibility level '{options[Compat]}'; the levels are {AvailableLevels()}, and {string.Join(" and ", CompatibilityContract.Names.Where(name => CompatibilityContract.Named(name)!.IsReserved))} is reserved";
+      case { IsReserved: true } reserved:
+        return $"the compatibility level '{reserved.Name}' is reserved; the levels are {AvailableLevels()}";
+    }
+
     if (!options.TryGetValue(DisableOpt, out var list))
       return null;
 
-    var unknown = list.Split(',').FirstOrDefault(id => !_optimizations.Contains(id));
+    var unknown = list.Split(',').FirstOrDefault(id => Registry.Find(id) is null);
     return unknown switch {
       null => null,
       _ when !IrRule.IsId(unknown) => $"'{unknown}' is not an optimization number of the form O####",
-      _ => $"unknown optimization '{unknown}'; the pipeline has {string.Join(", ", _optimizations)}"
+      _ => $"unknown optimization '{unknown}'; the pipeline has {string.Join(", ", Registry.Ids)}"
     };
   }
 
@@ -316,21 +471,86 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// Runs the pass pipeline on an imported module with the options of the command line; with
   /// <c>--explain-opt</c> every rule application is written to the error stream as a note.
   /// </summary>
-  private static (IrModule Module, IReadOnlyList<RuleApplication> Applications) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
+  private static (IrModule Module, IReadOnlyList<RuleApplication> Applications, IReadOnlyList<RewriteRemark> Remarks) Optimized(string file, IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend) {
     var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
     // The specialization of the arbitrary-precision integer is required: it runs at every level, --opt none too.
-    var specialized = disabled.Contains(PyIntSpecialization.Id) ? new OptimizationResult(module, []) : PyIntSpecialization.Run(module);
+    var specialized = Registry.Runs(PyIntSpecialization.Id, LevelOf(options)!.Value, disabled) ? PyIntSpecialization.Run(module) : new OptimizationResult(module, []);
+    // So is the de-dynamicization (ADR 0300), for a module whose variants a semantics table types.
+    if (specialized.Module.DynamicSemantics is { } language && _semantics.TryGetValue(language, out var table))
+      specialized = specialized with { Module = DeDynamicize.Run(specialized.Module, table, new DeDynamicizeOptions { Unions = backend.WritesUnions }) };
     var result = Optimizer.Run(specialized.Module, new OptimizerOptions {
       Level = LevelOf(options)!.Value,
       Disabled = disabled,
-      Target = backend.Target
+      Target = backend.Target with { Native = CapabilityQuery(backend, options).Native },
+      Contract = ContractOf(options),
+      Prover = new Polypiler.Core.Verification.Proofs.SmtRecognitionProver(),
+      // A function a rule changed is checked again (#157); a module the frontend left invalid is the backend's to refuse, not a rule's fault.
+      Verify = IrVerifier.Verify(specialized.Module).Count == 0,
+      // The alternatives go on to the backend, whose legalization selects a part of each (ADR 0400).
+      KeepAlternatives = true
     });
     IReadOnlyList<RuleApplication> applications = [.. specialized.Applications, .. result.Applications];
-    if (options.ContainsKey(ExplainOpt))
-      foreach (var application in applications)
+    ReportRuleFailures(result, context);
+    ReportStops(result, context);
+    if (options.ContainsKey(ExplainOpt)) {
+      foreach (var application in specialized.Applications)
         context.Note($"{file}: opt {application}");
 
-    return (result.Module, applications);
+      foreach (var line in RemarkReport.Lines(result))
+        context.Note($"{file}: opt {line}");
+    }
+
+    return (result.Module, applications, result.Remarks);
+  }
+
+  /// <summary>
+  /// Reports every rule whose check failed as the warning <c>PLY0401</c> (#1998): the rule was refused there and
+  /// the translation went on, but the failure is an internal error the user sees.
+  /// </summary>
+  internal static void ReportRuleFailures(OptimizationResult result, CliContext context) {
+    foreach (var failure in result.Remarks.OfType<RefusedRemark>().Where(remark => remark.Reason == RefusalReason.Error))
+      context.Report(Diagnostic.Create(OptimizerDiagnostics.RuleFailed, null, failure.Rule, failure.Site, failure.Detail));
+  }
+
+  /// <summary>
+  /// Reports every stage that ended before its fixed point as the warning <c>PLY0352</c> (#157): the
+  /// output is valid and written, but the optimizer was cut short by its cap or a function's budget.
+  /// </summary>
+  internal static void ReportStops(OptimizationResult result, CliContext context) {
+    foreach (var stop in result.Stops)
+      context.Report(Diagnostic.Create(OptimizationStop.Descriptor, null, stop));
+  }
+
+  /// <summary>The semantics tables of the dynamic languages, by the language a module names (<see cref="IrModule.DynamicSemantics"/>) and by the source language of the command.</summary>
+  private static readonly Dictionary<string, Polypiler.Core.Analysis.Dynamic.IDynamicSemantics> _semantics = new(StringComparer.Ordinal) {
+    [VisualBasicFrontend.Semantics.Language] = VisualBasicFrontend.Semantics,
+    [PythonFrontend.Semantics.Language] = PythonFrontend.Semantics,
+    // VBScript is lowered by the classic lowering (#1592): its helpers and its reasons are the same.
+    ["vbscript"] = VisualBasicFrontend.Semantics,
+    [JavaScriptFrontend.Semantics.Language] = JavaScriptFrontend.Semantics,
+    [PerlFrontend.Semantics.Language] = PerlFrontend.Semantics
+  };
+
+  /// <summary>
+  /// Writes the static-typing report of a translation (ADR 0300 decision 7) to a file, or to standard
+  /// output for <c>-</c>; a path that cannot be written is <c>PLY0005</c>, and nothing is written then.
+  /// </summary>
+  private static bool WriteTypeReport(string path, IrModule module, string language, CliContext context)
+    => WriteReport(path, TypeReport.Json(module, _semantics.GetValueOrDefault(module.DynamicSemantics ?? language)), context);
+
+  /// <summary>Writes a JSON report to a file, or to standard output for <c>-</c>; a path that cannot be written is <c>PLY0005</c>, and nothing is written then.</summary>
+  private static bool WriteReport(string path, string json, CliContext context) {
+    if (path == "-") {
+      context.Output.Write(json);
+      return true;
+    }
+
+    try {
+      File.WriteAllText(context.Resolve(path), json, new UTF8Encoding(false));
+      return true;
+    } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+      return CliPaths.NotCreatable(path, exception.Message, context);
+    }
   }
 
   /// <summary>Checks a module and writes it in the target language into the output directory.</summary>
@@ -365,6 +585,25 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
+    // An optional of several missing values (#2029) is written natively or as a struct where the target
+    // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
+    // A field of such a type is not lowered yet, so every backend refuses it.
+    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
+    if (refusals.Count > 0) {
+      foreach (var refusal in refusals)
+        context.Report(refusal);
+
+      return UnsupportedConstruct;
+    }
+
+    if (!backend.WritesMissingSets)
+      module = IrMissingSets.ToVariants(module);
+
+    // A reference local - perl's foreach aliasing among them - is written as its place on every target
+    // (ADR 0013 decision 4); only a parameter passed by reference needs a form of the target's own.
+    if (IrReferences.Of(module).Count > 0 && IrVerifier.Verify(module).Count == 0)
+      module = Core.Legalize.ReferenceLegalization.PlaceForm(module);
+
     try {
       module = backend.Lower(module, options);
     } catch (InvalidDataException exception) {
@@ -372,6 +611,34 @@ public sealed partial class TranslateCommand : ICliCommand {
       return InternalError;
     }
 
+    // The rungs are read before the passes inline the bound implementations away (#2241).
+    var rungs = FallbackRungs.Of(module, record?.Recovered ?? false);
+
+    // A statement inside an expression that the target has no form for stays a block value (#1994).
+    var unwritten = IrBlockValues.Refusals(module, backend.Name, backend.BlockValueForms);
+    if (unwritten.Count > 0) {
+      foreach (var refusal in unwritten)
+        context.Report(refusal);
+
+      return UnsupportedConstruct;
+    }
+
+    // The helpers legalization bound into the module are optimised with the code that calls them; the
+    // backend checks the module it is going to write, a function value the passes bound to its one
+    // callee no longer in it. A module the verifier rejects gets no pass: the backend says why it
+    // cannot be written, as it would of the passes' result.
+    var disabled = options.TryGetValue(DisableOpt, out var names) ? names.Split(',').ToHashSet() : [];
+    var verified = IrVerifier.Verify(module).Count == 0;
+    if (!Checked(() => verified ? IrPassPipeline.Default.Run(module, new OptimizerOptions {
+      Level = LevelOf(options) ?? OptimizationLevel.Default,
+      Roots = context.Layout?.Tests.ToHashSet(StringComparer.Ordinal) ?? [],
+      Disabled = disabled,
+      Verify = true
+    }) : new OptimizationResult(module, []), context, out var passes))
+      return InternalError;
+
+    module = passes.Module;
+    ReportStops(passes, context);
     var problems = backend.Check(module, options);
     if (problems.Count > 0) {
       foreach (var problem in problems)
@@ -380,19 +647,10 @@ public sealed partial class TranslateCommand : ICliCommand {
       return problems.Any(problem => problem.Code == IrVerifier.Code) ? InternalError : UnsupportedConstruct;
     }
 
-    // The helpers legalization bound into the module are optimised with the code that calls them.
-    var passes = IrPassPipeline.Default.Run(module, new OptimizerOptions {
-      Level = LevelOf(options) ?? OptimizationLevel.Default,
-      Disabled = options.TryGetValue(DisableOpt, out var disabled) ? disabled.Split(',').ToHashSet() : []
-    });
-    module = passes.Module;
     if (record is not null) {
       if (options.ContainsKey(ExplainOpt)) {
-        foreach (var application in passes.Applications)
-          context.Note($"{record.File}: opt {application}");
-
-        foreach (var note in passes.Notes)
-          context.Note($"{record.File}: opt {note}");
+        foreach (var line in RemarkReport.Lines(passes).Concat(passes.Information))
+          context.Note($"{record.File}: opt {line}");
       }
 
       record = record with { Applications = [.. record.Applications, .. passes.Applications] };
@@ -412,16 +670,24 @@ public sealed partial class TranslateCommand : ICliCommand {
       var helpers = new List<EmittedHelper>();
       foreach (var generated in emission.Files) {
         helpers.AddRange(generated.Helpers);
-        var bytes = _utf8.GetBytes(generated.Content);
+        var bytes = generated.GetBytes();
         // A crate's sources lie in a folder of the output (src/lib.rs).
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(full, generated.Path))!);
-        File.WriteAllBytes(Path.Combine(full, generated.Path), bytes);
-        outputs.Add(new(ManifestWriter.PortablePath(generated.Path), ManifestWriter.Sha256(bytes), ManifestOutputRole.Source));
+        var destination = Path.Combine(full, generated.Path);
+        if (backend.LinksNativeExecutable)
+          LinkedElf.Publish(destination, bytes);
+        else
+          File.WriteAllBytes(destination, bytes);
+        outputs.Add(new(ManifestWriter.PortablePath(generated.Path), ManifestWriter.Sha256(bytes),
+          backend.LinksNativeExecutable ? ManifestOutputRole.Build : ManifestOutputRole.Source));
         context.Output.WriteLine(Path.Combine(directory, generated.Path));
       }
 
       if (record is not null)
-        ManifestWriter.Write(TranslationManifest(module, options, context, backend, record, full, outputs, helpers), full);
+        ManifestWriter.Write(TranslationManifest(module, options, context, backend, record, full, outputs, helpers, rungs), full);
+    } catch (LinkedElfFailure failure) {
+      context.Report(failure.Problem);
+      return (int)failure.Problem.ExitCode!.Value;
     } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) {
       CliPaths.NotCreatable(directory, exception.Message, context);
       return (int)ExitCode.EnvironmentError;
@@ -460,7 +726,7 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// code is known to do differently from the original is written as a note; it is no error.
   /// </summary>
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportJavaScript(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
-    var imported = JavaScriptFrontend.Import(file, source, options.TryGetValue(Export, out var names) ? Names(names) : null, Required);
+    var imported = JavaScriptFrontend.Import(file, source, options.TryGetValue(Export, out var names) ? Names(names) : null, Required, options.ContainsKey(JsDocContracts));
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 
@@ -478,12 +744,61 @@ public sealed partial class TranslateCommand : ICliCommand {
     return (imported.Module, failure, [.. imported.Caveats.Select(caveat => new ManifestMessage(caveat.Id, caveat.Description))]);
   }
 
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportPerl(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var contractLines = new StringBuilder();
+    if (options.TryGetValue(PerlContractOption, out var rawContracts)) {
+      foreach (var item in rawContracts.Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
+        var resolved = context.Resolve(item);
+        if (File.Exists(resolved)) {
+          contractLines.AppendLine(File.ReadAllText(resolved));
+        } else if (item.Contains(':')) {
+          contractLines.AppendLine(item);
+        } else {
+          if (!CliPaths.RequireInput(item, context))
+            return (null, (int)ExitCode.EnvironmentError, []);
+        }
+      }
+    }
+
+    var imported = PerlFrontend.Import(file, source, new PerlImportOptions { Contracts = contractLines.ToString() });
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    if (imported.TestFunctions.Count > 0)
+      context.Layout = new CrateLayout(null, new Dictionary<string, string>(), imported.TestFunctions);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == PerlFrontend.CompileFailedCode) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
   /// <summary>
-  /// Imports Python, parsed by the installed CPython. What the imported code is known to do
-  /// differently from the original is written as a note, as it is for JavaScript.
+  /// Imports Go, parsed and type-checked by the frontend's own scanner, parser and type checker,
+  /// without any Go installed. What the imported code is known to do differently is a note and a caveat of the manifest.
+  /// </summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportGo(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = GoFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    foreach (var caveat in imported.Caveats)
+      context.Note($"{file}: note {caveat.Id}: {caveat.Description}");
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == GoFrontend.CheckError) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, [.. imported.Caveats.Select(caveat => new ManifestMessage(caveat.Id, caveat.Description))]);
+  }
+
+  /// <summary>
+  /// Imports Python, tokenized, parsed and checked by the frontend itself as CPython does it, for the
+  /// version <c>--python-version</c> names, without any Python installed. What the imported code is
+  /// known to do differently from the original is written as a note, as it is for JavaScript.
   /// </summary>
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportPython(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
-    var imported = PythonFrontend.Import(file, source);
+    var disabled = options.TryGetValue(DisableOpt, out var list) ? list.Split(',').ToHashSet() : [];
+    var imported = PythonFrontend.Import(file, source, new PythonImportOptions {
+      Version = PythonVersionOf(options) ?? PythonFrontend.LatestVersion,
+      // The protocols are resolved while the frontend lowers (O0063); it is required, so only --disable-opt switches it off.
+      ResolveProtocols = Registry.Runs(PyProtocolResolution.Id, LevelOf(options)!.Value, disabled)
+    });
     foreach (var diagnostic in imported.Diagnostics)
       context.Report(diagnostic);
 
@@ -493,6 +808,181 @@ public sealed partial class TranslateCommand : ICliCommand {
     var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == PythonFrontend.SyntaxError) ? InvalidSource : UnsupportedConstruct;
     return (imported.Module, failure, [.. imported.Caveats.Select(caveat => new ManifestMessage(caveat.Id, caveat.Description))]);
   }
+
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportBatch(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var dialect = options.GetValueOrDefault(BatchDialectOption) == "dos622" ? BatchDialect.Dos622 : BatchDialect.Cmd;
+    var imported = BatchFrontend.Import(file, source, dialect);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+    return (imported.Module, imported.Diagnostics.FirstOrDefault()?.ExitCode is { } code ? (int)code : InvalidSource, []);
+  }
+
+  /// <summary>The minor version <c>--python-version 3.N</c> names, or <see langword="null"/> where the option is missing or names no version of the frontend.</summary>
+  private static int? PythonVersionOf(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(PythonVersionOption, out var text) && text.StartsWith("3.", StringComparison.Ordinal)
+      && int.TryParse(text.AsSpan(2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var minor)
+      && minor is >= PythonFrontend.MinimumVersion and <= PythonFrontend.LatestVersion
+      ? minor
+      : null;
+
+  /// <summary>The release <c>--java-release</c> names, the newest without it; <see langword="null"/> for one the grammar does not read.</summary>
+  private static int? JavaReleaseOf(IReadOnlyDictionary<string, string> options)
+    => !options.TryGetValue(JavaReleaseOption, out var text) ? JavaFrontend.DefaultRelease
+      : JavaFrontend.Releases.FirstOrDefault(release => release.ToString(CultureInfo.InvariantCulture) == text) is var release and > 0 ? release : null;
+
+  private static string? JavaReleaseMisuse(IReadOnlyDictionary<string, string> options)
+    => JavaReleaseOf(options) is null ? $"unknown Java release '{options[JavaReleaseOption]}'; the releases are {string.Join(" and ", JavaFrontend.Releases)}" : null;
+
+  /// <summary>
+  /// Imports Java, parsed by the frontend's own grammar of the release <c>--java-release</c> names, without
+  /// any JDK installed: a syntax error is an invalid source, and what parses is refused naming the lowering,
+  /// which comes with the frontend's lowering issues.
+  /// </summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportJava(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = JavaFrontend.Import(file, source, JavaReleaseOf(options)!.Value);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == JavaFrontend.SyntaxError) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static string? PythonVersionMisuse(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(PythonVersionOption, out var version) && PythonVersionOf(options) is null
+      ? $"unknown Python version '{version}'; the versions are 3.{PythonFrontend.MinimumVersion} to 3.{PythonFrontend.LatestVersion}"
+      : null;
+
+  private static string? BatchDialectMisuse(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(BatchDialectOption, out var name) && name is not ("cmd" or "dos622")
+      ? $"unknown Batch source dialect '{name}'; expected cmd or dos622" : null;
+
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportMsil(
+    string file, byte[] bytes, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = MsilFrontend.Import(file, bytes, options.TryGetValue(Export, out var names) ? new MsilImportOptions { Exports = Names(names) } : null);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportJvm(
+    string file, byte[] bytes, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = JvmFrontend.Import(file, bytes, options.TryGetValue(Export, out var names) ? new JvmImportOptions { Exports = Names(names) } : null);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  /// <summary>Imports Kotlin, parsed by the frontend's own parser; a syntax error is an invalid source, anything else outside the subset an unsupported construct.</summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportKotlin(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var sources = new List<KotlinSource> { new(file, source) };
+    foreach (var other in options.GetValueOrDefault(KotlinWithOption, "").Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
+      if (!CliPaths.RequireInput(other, context))
+        return (null, (int)ExitCode.EnvironmentError, []);
+
+      sources.Add(new(other, File.ReadAllText(context.Resolve(other))));
+    }
+
+    var imported = KotlinFrontend.Import(sources);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == KotlinFrontend.SyntaxErrorCode) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCpp(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = CppFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportVBScript(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var contractLines = new StringBuilder();
+    if (options.TryGetValue(VBScriptContractOption, out var rawContracts)) {
+      foreach (var item in rawContracts.Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
+        var resolved = context.Resolve(item);
+        if (File.Exists(resolved)) {
+          contractLines.AppendLine(File.ReadAllText(resolved));
+        } else if (item.Contains(':')) {
+          contractLines.AppendLine(item);
+        } else {
+          if (!CliPaths.RequireInput(item, context))
+            return (null, (int)ExitCode.EnvironmentError, []);
+        }
+      }
+    }
+
+    var imported = VBScriptFrontend.Import(file, source, contractLines.Length > 0 ? new VBScriptImportOptions { Contracts = contractLines.ToString() } : null);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  /// <summary>Imports a PowerBASIC 3.5 program; a <c>$INCLUDE</c> names a file beside it, as PowerBASIC finds it in the current directory.</summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportPowerBasic(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var directory = Path.GetDirectoryName(context.Resolve(file)) ?? ".";
+    var dialect = options.GetValueOrDefault(PbDialectOption, PowerBasicFrontend.Dialects[0]);
+    var imported = PowerBasicFrontend.Import(file, source, new PowerBasicImportOptions { Include = name => IncludeOf(directory, name), Dialect = dialect });
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static string? PbDialectMisuse(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(PbDialectOption, out var dialect) && !PowerBasicFrontend.Dialects.Contains(dialect)
+      ? $"unknown PowerBASIC dialect '{dialect}'; expected {string.Join(", ", PowerBasicFrontend.Dialects)}" : null;
+
+  /// <summary>The text of a file a <c>$INCLUDE</c> names, beside the program, in any letter case as DOS finds it; <see langword="null"/> when there is none.</summary>
+  private static string? IncludeOf(string directory, string name) {
+    var path = Path.Combine(directory, name.Replace('\\', Path.DirectorySeparatorChar));
+    if (File.Exists(path))
+      return File.ReadAllText(path);
+    var folder = Path.GetDirectoryName(path)!;
+    var match = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).FirstOrDefault(candidate => string.Equals(Path.GetFileName(candidate), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) : null;
+    return match is null ? null : File.ReadAllText(match);
+  }
+
+  /// <summary>Imports a classic Visual Basic (VB6 / VBA) standard module, or a Visual Basic .NET source file, which a <c>.vb</c> file is.</summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportVisualBasic(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    VisualBasicLocale.TryParse(options.GetValueOrDefault(VbLocaleOption, VisualBasicLocale.Default.Name), out var locale);
+    VisualBasicFrontend.TryParseDialect(options.GetValueOrDefault(VbDialectOption, VisualBasicFrontend.Dialects[^1]), out var dialect);
+    var imported = IsVbNet(file)
+      ? VbNetFrontend.Import(file, source, new VbNetImportOptions { LanguageVersion = options.GetValueOrDefault(VbLanguageVersionOption, "16.9"), RemoveIntegerChecks = options.ContainsKey(VbRemoveIntegerChecksOption) })
+      : VisualBasicFrontend.Import(file, source, new VisualBasicImportOptions { Locale = locale!, Dialect = dialect });
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.ExitCode == ExitCode.InvalidSource) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
+  private static string? VbLocaleMisuse(IReadOnlyDictionary<string, string> options)
+    => options.TryGetValue(VbLocaleOption, out var name) && !VisualBasicLocale.TryParse(name, out _)
+      ? $"unknown Visual Basic locale '{name}'; expected {string.Join(", ", VisualBasicLocale.All.Select(locale => locale.Name))}"
+      : options.TryGetValue(VbDialectOption, out var dialect) && !VisualBasicFrontend.TryParseDialect(dialect, out _)
+      ? $"unknown classic Visual Basic dialect '{dialect}'; expected {string.Join(", ", VisualBasicFrontend.Dialects)}"
+      : options.TryGetValue(VbLanguageVersionOption, out var version) && !VbNetFrontend.IsLanguageVersion(version)
+      ? $"unknown Visual Basic language version '{version}'; expected 9 to 16.9" : null;
+
+  /// <summary>Whether a source file is Visual Basic .NET: a <c>.vb</c> file; any other is a classic module.</summary>
+  private static bool IsVbNet(string file) => file.EndsWith(".vb", StringComparison.OrdinalIgnoreCase);
 
   /// <summary>The text of a file a JavaScript module requires, or <see langword="null"/> when there is none.</summary>
   private static string? Required(string file) => File.Exists(file) ? File.ReadAllText(file) : null;
@@ -587,24 +1077,87 @@ public sealed partial class TranslateCommand : ICliCommand {
   private static string? ExportMisuse(IReadOnlyDictionary<string, string> options)
     => options.TryGetValue(Export, out var names) && Names(names).Length == 0 ? $"the option '{Export}' names no function" : null;
 
+  /// <summary>Every language identifier a frontend or a backend of <c>translate</c> has, sorted ordinally.</summary>
+  internal static IReadOnlyList<string> Languages { get; } = [.. _frontends.Select(frontend => frontend.Name).Concat(_backends.Select(backend => backend.Name)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+  /// <summary>Lists every supported target backend and its dialect profiles in canonical order.</summary>
+  public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
+    => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];
+
+  /// <summary>
+  /// What <c>translate</c> legalizes for the backend and the options of a command line: the module after
+  /// the optionals of several missing values became variants where the backend writes none, lowered by
+  /// the backend. The tests of legalization on its own output ask it (#2162 step B).
+  /// </summary>
+  /// <param name="module">The optimized module.</param>
+  /// <param name="options">The options, <c>--to</c> naming the backend.</param>
+  /// <returns>The legalized module.</returns>
+  internal static IrModule Legalize(IrModule module, IReadOnlyDictionary<string, string> options) {
+    var backend = _backends.First(candidate => candidate.Name == options[To]);
+    return backend.Lower(backend.WritesMissingSets ? module : IrMissingSets.ToVariants(module), options);
+  }
+
+  /// <summary>
+  /// The capability query of the backend and the profile a command line names (ADR 0302): built once per
+  /// translation from the backend's legalization and check, which the optimizer asks what is native.
+  /// </summary>
+  /// <param name="options">The options: <c>--to</c> names the backend, <c>--profile</c> its profile.</param>
+  /// <returns>The query.</returns>
+  public static BackendCapabilityQuery CapabilityQuery(IReadOnlyDictionary<string, string> options)
+    => CapabilityQuery(_backends.First(candidate => candidate.Name == options[To]), options);
+
+  /// <summary>The legalization and the check a capability query probes with, for the backend and the profile of a command line.</summary>
+  /// <param name="options">The options, <c>--to</c> naming the backend.</param>
+  /// <returns>The legalization, and whether the check accepts a legalized module.</returns>
+  public static (Func<IrModule, IrModule> Lower, Func<IrModule, bool> Accepts) Probing(IReadOnlyDictionary<string, string> options)
+    => Probing(_backends.First(candidate => candidate.Name == options[To]), options);
+
+  private static (Func<IrModule, IrModule> Lower, Func<IrModule, bool> Accepts) Probing(Backend backend, IReadOnlyDictionary<string, string> options)
+    => (probe => backend.Lower(probe, options), probe => backend.Check(probe, options).Count == 0);
+
+  private static BackendCapabilityQuery CapabilityQuery(Backend backend, IReadOnlyDictionary<string, string> options) {
+    var (lower, accepts) = Probing(backend, options);
+    return BackendCapabilityQuery.For(lower, accepts);
+  }
+
+  internal static bool UsesExternalLinker(string target) => _backends.Any(backend => backend.Name == target && backend.LinksNativeExecutable);
+
+  private static Backend Elf() => new("elf", "clang",
+    options => options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile), RuleTarget.Neutral,
+    [new(Profile, Choice(LinkedElf.Profiles))],
+    options => options.GetValueOrDefault(Profile) is { } profile && !LinkedElf.Profiles.Contains(profile) ? $"unknown ELF profile '{profile}'" : null,
+    (module, _) => AlternativeSelection.Select(module),
+    (module, _) => AlternativeSelection.Refusals(module, "ELF") is { Count: > 0 } alternatives ? alternatives : LinkedElf.Check(module),
+    (module, options, _, _) => LinkedElf.Emit(module, options.GetValueOrDefault(Profile, LinkedElf.DefaultProfile)),
+    LinkedElf.Profiles, LinksNativeExecutable: true);
+
   /// <summary>The JavaScript backend with a capability table; <c>--profile</c> names the language level.</summary>
   private static Backend JavaScript(JavaScriptCapabilities capabilities, Func<IrModule> implementations) => new(
     "javascript",
     NativeAccuracy.Node,
     options => JavaScriptProfileOf(options).Profile!.ToString(),
     new RuleTarget(capabilities.RemainderFromQuotient),
-    [new(Profile, "<name>"), new(Module, Choice(JavaScriptProfile.ModuleNames)), new(Global, "<name>"), new(TypedArrays, null), new(Float, FloatChoice), new(Bind, "<library=module-or-global>")],
+    [new(Profile, "<name>"), new(Module, Choice(JavaScriptProfile.ModuleNames)), new(Global, "<name>"), new(TypedArrays, null), new(JsHost, Choice(JavaScriptProfile.HostNames)), new(Float, FloatChoice), new(Bind, "<library=module-or-global>")],
     options => FloatMisuse(options) ?? JavaScriptProfileOf(options).Error ?? BindMisuse(options),
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
-    (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes));
+    (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
     JavaScriptProfile.TryParse(
       options.GetValueOrDefault(Profile), options.GetValueOrDefault(Module), options.GetValueOrDefault(Global), options.ContainsKey(TypedArrays),
       out var profile, out var error);
-    return (profile is null ? null : profile with { Bindings = BindingsOf(options) }, error);
+    if (profile is null)
+      return (null, error);
+
+    profile = profile with { Bindings = BindingsOf(options) };
+    if (options.GetValueOrDefault(JsHost) is not { } named)
+      return (profile, null);
+
+    return JavaScriptProfile.HostNamed(named) is { } host ? (profile with { Host = host }, null)
+      : (null, $"unknown JavaScript host '{named}'; the hosts are {string.Join(", ", JavaScriptProfile.HostNames.Select(name => $"'{name}'"))}");
   }
 
   /// <summary>The C# backend with a capability table.</summary>
@@ -616,7 +1169,169 @@ public sealed partial class TranslateCommand : ICliCommand {
     options => FloatMisuse(options) ?? CSharpMisuse(options),
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
-    (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes));
+    (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true };
+
+  private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
+    [new(Profile, "<cmd|dos622>")],
+    options => options.GetValueOrDefault(Profile) is null or BatchEmitter.Profile or DosBatchEmitter.Profile ? null : $"unknown Batch profile '{options[Profile]}'",
+    (module, options) => IsDosBatch(options) ? DosBatchEmitter.Legalize(module, implementations) : BatchEmitter.Legalize(module, implementations),
+    // The passes over the legalized module may write an operation the DOS profile has no form of, which
+    // a second legalization replaces; on a module without one it changes nothing.
+    (module, options) => IsDosBatch(options) ? DosBatchEmitter.Check(DosBatchEmitter.Legalize(module, implementations)) : BatchEmitter.Check(module),
+    (module, options, _, _) => new(IsDosBatch(options) ? DosBatchEmitter.Emit(DosBatchEmitter.Legalize(module, implementations)) : BatchEmitter.Emit(module), []),
+    [BatchEmitter.Profile, DosBatchEmitter.Profile],
+    options => IsDosBatch(options) ? "command.com" : "cmd");
+
+  private static bool IsDosBatch(IReadOnlyDictionary<string, string> options) => options.GetValueOrDefault(Profile) == DosBatchEmitter.Profile;
+
+  /// <summary>The .NET MSIL backend; <c>--profile</c> selects <c>msil/net10</c> or <c>msil/net8</c>, and <c>--output-type</c> selects <c>library</c> or <c>exe</c>.</summary>
+  private static Backend Msil(Func<IrModule> implementations) => new("msil",
+    MsilEmitter.Runtime,
+    options => MsilProfileOf(options).Profile!.ToString(),
+    RuleTarget.Neutral,
+    [new(Profile, Choice(MsilProfile.Names)), new(OutputTypeOption, Choice(MsilProfile.OutputKindNames)), new(Float, FloatChoice)],
+    options => FloatMisuse(options) ?? MsilProfileOf(options).Error,
+    (module, options) => MsilEmitter.Legalize(module, implementations, MsilProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => MsilEmitter.Check(module, MsilProfileOf(options).Profile!),
+    (module, options, _, _) => MsilEmitter.EmitTarget(module, MsilProfileOf(options).Profile!),
+    MsilProfile.Names);
+
+  private static (MsilProfile? Profile, string? Error) MsilProfileOf(IReadOnlyDictionary<string, string> options) {
+    MsilProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(OutputTypeOption), out var profile, out var error);
+    return (profile, error);
+  }
+
+  /// <summary>The JVM bytecode backend; <c>--profile</c> selects <c>jvm/21</c>, <c>jvm/17</c> or <c>jvm/8</c>, and <c>--package-format</c> selects <c>jar</c> or <c>class</c>.</summary>
+  private static Backend Jvm(Func<IrModule> implementations) => new("jvm",
+    JvmEmitter.Runtime,
+    options => JvmProfileOf(options).Profile!.ToString(),
+    RuleTarget.Neutral,
+    [new(Profile, Choice(JvmProfile.Names)), new(PackageFormatOption, Choice(JvmProfile.PackageFormatNames)), new(Float, FloatChoice)],
+    options => FloatMisuse(options) ?? JvmProfileOf(options).Error,
+    (module, options) => JvmEmitter.Legalize(module, implementations, JvmProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => JvmEmitter.Check(module, JvmProfileOf(options).Profile!),
+    (module, options, _, _) => JvmEmitter.EmitTarget(module, JvmProfileOf(options).Profile!),
+    JvmProfile.Names);
+
+  private static (JvmProfile? Profile, string? Error) JvmProfileOf(IReadOnlyDictionary<string, string> options) {
+    JvmProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(PackageFormatOption), out var profile, out var error);
+    return (profile, error);
+  }
+
+  /// <summary>The C++ backend; <c>--profile</c> accepts <c>cpp/cpp17</c>, <c>cpp/cpp20</c> or <c>cpp/cpp23</c>, and <c>--namespace</c> overrides the C++ namespace.</summary>
+  private static Backend Cpp(Func<IrModule> implementations) => new("cpp",
+    CppEmitter.Runtime,
+    options => CppProfileOf(options).Profile!.ToString(),
+    RuleTarget.Neutral,
+    [new(Profile, Choice(CppProfile.Names)), new(Namespace, "<name>"), new(Float, FloatChoice)],
+    options => FloatMisuse(options) ?? CppProfileOf(options).Error,
+    (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => CppEmitter.Check(module, CppProfileOf(options).Profile!),
+    (module, options, _, _) => CppEmitter.EmitTarget(module, CppProfileOf(options).Profile!, new CppEmitOptions {
+      Namespace = options.GetValueOrDefault(Namespace)
+    }),
+    CppProfile.Names) { WritesMissingSets = true };
+
+  private static (CppProfile? Profile, string? Error) CppProfileOf(IReadOnlyDictionary<string, string> options) {
+    CppProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
+    return (profile, error);
+  }
+
+  /// <summary>The VBScript 5.8 backend; <c>--profile</c> selects <c>vbscript/5.8</c>.</summary>
+  private static Backend VBScript(Func<IrModule> implementations) => new("vbscript",
+    VBScriptEmitter.Runtime,
+    options => VBScriptProfileOf(options).Profile!.ToString(),
+    RuleTarget.Neutral,
+    [new(Profile, Choice(VBScriptProfile.Names)), new(Float, FloatChoice)],
+    options => FloatMisuse(options) ?? VBScriptProfileOf(options).Error,
+    (module, options) => VBScriptEmitter.Legalize(module, implementations, VBScriptProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => VBScriptEmitter.Check(module, VBScriptProfileOf(options).Profile!),
+    (module, options, _, _) => VBScriptEmitter.EmitTarget(module, VBScriptProfileOf(options).Profile!),
+    VBScriptProfile.Names);
+
+  /// <summary>The Visual Basic backend; <c>--profile</c> selects a classic dialect, <c>visualbasic/vb6</c> to <c>visualbasic/vba7-64</c>, or Visual Basic .NET, <c>vbnet/vb9</c> to <c>vbnet/vb16.9</c>, optionally with a framework after a slash.</summary>
+  private static Backend VisualBasic(Func<IrModule> implementations) => new("visualbasic",
+    VisualBasicEmitter.Runtime,
+    options => VisualBasicProfileOf(options).Profile!.Name,
+    RuleTarget.Neutral,
+    [new(Profile, Choice(VisualBasicProfile.Names)), new(Float, FloatChoice), new(VbIntegerChecksOption, null)],
+    options => FloatMisuse(options) ?? VisualBasicProfileOf(options).Error,
+    (module, options) => VisualBasicEmitter.Legalize(module, implementations, VisualBasicProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => VisualBasicEmitter.Check(module, VisualBasicProfileOf(options).Profile!),
+    (module, options, passes, _) => VisualBasicEmitter.Emit(module, VisualBasicProfileOf(options).Profile!, FloatModeOf(options), null, passes),
+    VisualBasicProfile.Names,
+    options => VisualBasicEmitter.RuntimeOf(VisualBasicProfileOf(options).Profile!));
+
+  /// <summary>The PowerBASIC backend; <c>--profile</c> selects <c>powerbasic/pb35</c>, PowerBASIC 3.5 for DOS, or the experimental <c>powerbasic/pb36</c>.</summary>
+  private static Backend PowerBasic(Func<IrModule> implementations) => new("powerbasic",
+    PowerBasicEmitter.Runtime,
+    options => PowerBasicProfileOf(options).Profile!.Name,
+    RuleTarget.Neutral,
+    [new(Profile, Choice(PowerBasicProfile.Names))],
+    options => PowerBasicProfileOf(options).Error,
+    (module, options) => PowerBasicEmitter.Legalize(module, implementations, PowerBasicProfileOf(options).Profile!),
+    (module, options) => PowerBasicEmitter.Check(module, PowerBasicProfileOf(options).Profile!),
+    (module, options, passes, _) => PowerBasicEmitter.Emit(module, PowerBasicProfileOf(options).Profile!, passes),
+    PowerBasicProfile.Names);
+
+  private static (PowerBasicProfile? Profile, string? Error) PowerBasicProfileOf(IReadOnlyDictionary<string, string> options) {
+    PowerBasicProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
+    return (profile, error);
+  }
+
+  private static (VisualBasicProfile? Profile, string? Error) VisualBasicProfileOf(IReadOnlyDictionary<string, string> options) {
+    VisualBasicProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
+    if (profile is null || !options.ContainsKey(VbIntegerChecksOption))
+      return (profile, error);
+    return profile.IsNet ? (profile with { RemoveIntegerChecks = false }, null) : (null, $"{VbIntegerChecksOption} needs a Visual Basic .NET profile, vbnet/vb9 to vbnet/vb16.9, not '{profile.Name}'");
+  }
+
+  private static (VBScriptProfile? Profile, string? Error) VBScriptProfileOf(IReadOnlyDictionary<string, string> options) {
+    VBScriptProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
+    return (profile, error);
+  }
+
+  /// <summary>The Perl backend; <c>--profile</c> accepts <c>perl/5.6</c>, <c>perl/5.8</c> or <c>perl/5</c>, <c>--byte-storage</c> chooses <c>array</c> or <c>string</c>, and <c>--object-model</c> chooses <c>blessed</c>, <c>moose</c> or <c>inside-out</c>.</summary>
+  private static Backend Perl(Func<IrModule> implementations) => new("perl",
+    PerlEmitter.Runtime,
+    options => PerlProfileOf(options).Profile!.ToString(),
+    RuleTarget.Neutral,
+    [new(Profile, Choice(PerlProfile.Names)), new(ByteStorageOption, Choice(PerlProfile.ByteStorageNames)), new(ObjectModelOption, Choice(PerlProfile.ObjectModelNames)), new(Float, FloatChoice)],
+    options => FloatMisuse(options) ?? PerlProfileOf(options).Error,
+    (module, options) => PerlEmitter.Legalize(module, implementations, PerlProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => PerlEmitter.Check(module, PerlProfileOf(options).Profile!),
+    (module, options, _, layout) => PerlEmitter.EmitTarget(module, PerlProfileOf(options).Profile!, new PerlEmitOptions {
+      PackageName = layout?.Package,
+      TestFunctions = layout?.Tests is { Count: > 0 } tests ? tests.ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal)
+    }),
+    PerlProfile.Names);
+
+  private static (PerlProfile? Profile, string? Error) PerlProfileOf(IReadOnlyDictionary<string, string> options) {
+    PerlProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(ByteStorageOption), options.GetValueOrDefault(ObjectModelOption), out var profile, out var error);
+    return (profile, error);
+  }
+
+  /// <summary>The Go backend with a capability table; <c>--profile</c> names the language version of Go, <c>--go-module</c> the module path.</summary>
+  private static Backend Go(GoCapabilities capabilities, Func<IrModule> implementations) => new("go",
+    GoEmitter.Runtime,
+    options => GoProfileOf(options).Profile!.Name,
+    RuleTarget.Neutral,
+    [new(Profile, "<name>"), new(GoModuleOption, "<path>"), new(Float, FloatChoice)],
+    options => FloatMisuse(options) ?? GoProfileOf(options).Error,
+    (module, options) => GoEmitter.Legalize(module, implementations, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities),
+    (module, options) => GoEmitter.Check(module, GoProfileOf(options).Profile!, capabilities, GoOptionsOf(options)),
+    (module, options, passes, _) => GoEmitter.Emit(module, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes, GoOptionsOf(options)),
+    GoProfile.Names);
+
+  /// <summary>The Go profile <c>--profile</c> names, the default one without it, or what is wrong with the name.</summary>
+  private static (GoProfile? Profile, string? Error) GoProfileOf(IReadOnlyDictionary<string, string> options) {
+    GoProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
+    return (profile, error);
+  }
+
+  /// <summary>The layout of a Go module the options name.</summary>
+  private static GoEmitOptions GoOptionsOf(IReadOnlyDictionary<string, string> options) => new() { ModulePath = options.GetValueOrDefault(GoModuleOption) };
 
   /// <summary>The Python backend with a capability table; <c>--profile</c> names the version of Python.</summary>
   private static Backend Python(PythonCapabilities capabilities, Func<IrModule> implementations) => new("python",
@@ -625,9 +1340,28 @@ public sealed partial class TranslateCommand : ICliCommand {
     RuleTarget.Neutral,
     [new(Profile, Choice(PythonProfile.Names)), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? PythonProfileOf(options).Error,
-    (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities),
+    (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
-    (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes));
+    (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
+    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms };
+
+  /// <summary>The Kotlin backend; <c>--profile</c> names the language version and, after <c>-jvm</c>, the JVM target (<c>kotlin2.4-jvm17</c>).</summary>
+  private static Backend Kotlin(Func<IrModule> implementations) => new("kotlin",
+    KotlinEmitter.Runtime,
+    options => KotlinProfileOf(options).Profile!.ToString(),
+    RuleTarget.Neutral,
+    [new(Profile, "<name>"), new(Float, FloatChoice)],
+    options => FloatMisuse(options) ?? KotlinProfileOf(options).Error,
+    (module, options) => KotlinEmitter.Legalize(module, implementations, KotlinProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => KotlinEmitter.Check(module, KotlinProfileOf(options).Profile!),
+    (module, options, passes, _) => KotlinEmitter.Emit(module, KotlinProfileOf(options).Profile!, FloatModeOf(options), null, passes),
+    KotlinProfile.Everything.Select(profile => profile.ToString()).ToList());
+
+  /// <summary>The Kotlin profile <c>--profile</c> names, the default one without it, or what is wrong with the name.</summary>
+  private static (KotlinProfile? Profile, string? Error) KotlinProfileOf(IReadOnlyDictionary<string, string> options) {
+    KotlinProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
+    return (profile, error);
+  }
 
   /// <summary>The Python profile <c>--profile</c> names, the default one without it, or what is wrong with the name.</summary>
   private static (PythonProfile? Profile, string? Error) PythonProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -650,7 +1384,8 @@ public sealed partial class TranslateCommand : ICliCommand {
       Modules = layout?.Modules ?? new Dictionary<string, string>(),
       CrateRoot = layout?.Modules.Count > 0,
       TestFunctions = layout?.Tests ?? []
-    }));
+    }),
+    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true };
 
   /// <summary>The Rust profile the options of a command line name, unsafe code allowed by <c>--allow-unsafe</c>, or what is wrong with them.</summary>
   private static (RustProfile? Profile, string? Error) RustProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -709,7 +1444,9 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="Language">The source language.</param>
   /// <param name="Caveats">What the imported code is known to do differently from the source.</param>
   /// <param name="Applications">Every rule the optimizer applied.</param>
-  private sealed record Record(string File, byte[] Bytes, string Language, IReadOnlyList<ManifestMessage> Caveats, IReadOnlyList<RuleApplication> Applications);
+  /// <param name="IsBinary">Whether the input is a binary file, which has no licence header to read.</param>
+  /// <param name="Recovered">Whether the frontend lifted the module from machine code.</param>
+  private sealed record Record(string File, byte[] Bytes, string Language, IReadOnlyList<ManifestMessage> Caveats, IReadOnlyList<RuleApplication> Applications, bool IsBinary = false, bool Recovered = false);
 
   private static readonly UTF8Encoding _utf8 = new(false);
 
@@ -718,39 +1455,49 @@ public sealed partial class TranslateCommand : ICliCommand {
     => [.. helpers.SelectMany(helper => helper.Licence.Split(" AND ", StringSplitOptions.TrimEntries)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
       .Select(licence => $"{licence}: keep the copyright and licence notice of the helpers under it ({EmittedHelper.GrantUrl} and the notices of their origins)")];
 
+  /// <summary>The record of a contract in the manifest: its level, its floating-point profile and the dimensions it keeps.</summary>
+  private static ManifestCompatibility CompatibilityRecord(CompatibilityContract contract)
+    => new(contract.Name, contract.Float == FloatMode.Strict ? "strict" : "accurate", [.. contract.Kept.Select(CompatibilityContract.NameOf)]);
+
   /// <summary>
   /// The manifest of a translation, in the state <c>generated</c>. Every path in it is relative to the
   /// output directory, so the command line it records writes the same output again when run there.
   /// </summary>
-  private static Manifest TranslationManifest(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record record, string output, IReadOnlyList<ManifestOutput> outputs, IReadOnlyList<EmittedHelper> helpers) {
+  private static Manifest TranslationManifest(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record record, string output, IReadOnlyList<ManifestOutput> outputs, IReadOnlyList<EmittedHelper> helpers, IReadOnlyDictionary<string, FallbackRung> rungs) {
     var input = InputPath(output, context.Resolve(record.File));
     List<string> command = ["translate", input, From, options[From], To, options[To], Output, "."];
-    foreach (var (name, value) in options.Where(option => !_required.Contains(option.Key)))
-      command.AddRange(name is ExplainOpt or ExplainTypes or TypedArrays or AllowUnsafe ? [name] : [name, value]);
+    // The report of the static typing is no part of the output, and its path no path of it.
+    foreach (var (name, value) in options.Where(option => !_required.Contains(option.Key) && option.Key is not (TypeReportOption or RemarksOption)))
+      command.AddRange(name is ExplainOpt or ExplainTypes or JsDocContracts or TypedArrays or AllowUnsafe ? [name] : [name, value]);
 
+    command.AddRange(context.ContributedArguments);
     var mode = FloatModeOf(options);
+    var runtime = backend.ProfileRuntime?.Invoke(options) ?? backend.Runtime;
     return new Manifest {
       Compiler = new(ProductInfo.Name, ProductInfo.Version, IrModuleFormat.Version),
       Command = command,
       Inputs = [new(input, ManifestWriter.Sha256(record.Bytes), null)],
       Frontend = new(record.Language, null),
-      Target = new(backend.Name, backend.ProfileName(options), backend.Runtime, "any"),
+      Target = new(backend.Name, backend.ProfileName(options), runtime, "any"),
       Outputs = outputs,
       Api = [.. module.Functions.Where(function => function.IsPublic).Select(function => new ManifestApiSymbol(function.Name,
         $"{function.ReturnType} {function.Name}({string.Join(", ", function.Parameters.Select(parameter => $"{parameter.Type} {parameter.Name}"))})"))],
+      Functions = FallbackRungs.Functions(module, rungs, record.Recovered),
       Intrinsics = [.. FloatManifest.Operations(module).Select(op => $"INTRINSICS.{op}")],
       FloatingPoint = FloatManifest.HasFloat(module)
-        ? new(mode == FloatMode.Strict ? "strict" : "accurate", [.. FloatManifest.Natives(module, mode, backend.Runtime).Select(native => new ManifestNativeFunction(
+        ? new(mode == FloatMode.Strict ? "strict" : "accurate", [.. FloatManifest.Natives(module, mode, runtime).Select(native => new ManifestNativeFunction(
           $"INTRINSICS.{native.Op}", native.Format.ToString(), native.Contract.ToString(), native.Runtime, native.Slack, native.Bound))])
         : null,
       Helpers = [.. helpers.Select(helper => new ManifestHelper(helper.Symbol, helper.Licence, helper.Origin, helper.CallSites, helper.Size, helper.DependsOn))],
       NativeDependencies = [.. module.ForeignFunctions.Select(function => function.Library).Distinct().Select(library => new ManifestNativeDependency(library, "unspecified", "NOASSERTION"))],
-      Licensing = new(OutputLicence.Of(OutputLicence.Header(_utf8.GetString(record.Bytes)), helpers.Select(helper => helper.Licence)), Obligations(helpers), []),
+      Licensing = new(OutputLicence.Of(record.IsBinary ? null : OutputLicence.Header(_utf8.GetString(record.Bytes)), helpers.Select(helper => helper.Licence)), Obligations(helpers), []),
       Caveats = [.. record.Caveats, .. ForeignCaveats(module, options, backend)],
       Optimization = new(options.GetValueOrDefault(Opt, "default"), options.TryGetValue(DisableOpt, out var disabled) ? disabled.Split(',') : [],
         [.. record.Applications.Select(application => application.Id).Distinct().Select(id => new ManifestPass(id, "unproven"))]),
+      Compatibility = CompatibilityRecord(ContractOf(options)),
       Warnings = ManifestMessage.WarningsOf(context.Diagnostics.Items),
       Toolchains = [],
+      Chain = VerificationChain.Crossed(record.Recovered, record.Applications.Count > 0),
       Commands = new(CliContext.Invocation(command), null)
     };
   }
@@ -788,7 +1535,14 @@ public sealed partial class TranslateCommand : ICliCommand {
     string Name,
     OptionSpec[] Options,
     Func<IReadOnlyDictionary<string, string>, string?> Misuse,
-    Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)> Import) {
+    Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? Import,
+    Func<string, byte[], IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportBytes = null) {
+
+    /// <summary>Whether the frontend lifts machine code, whose structure it recovers: its functions stand on the rung <c>recovered</c> (#2241).</summary>
+    public bool Recovers { get; init; }
+
+    /// <summary>What a translation from this language keeps unless <c>--compat</c> says otherwise (ADR 0014).</summary>
+    public CompatibilityContract Contract { get; init; } = CompatibilityContract.Semantic;
 
     /// <summary>Whether an option belongs to this language.</summary>
     public bool Has(string option) => this.Options.Any(candidate => candidate.Name == option);
@@ -820,10 +1574,22 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<IReadOnlyDictionary<string, string>, string?> Misuse,
     Func<IrModule, IReadOnlyDictionary<string, string>, IrModule> Lower,
     Func<IrModule, IReadOnlyDictionary<string, string>, IReadOnlyList<Diagnostic>> Check,
-    Func<IrModule, IReadOnlyDictionary<string, string>, TargetPassOptions, CrateLayout?, TargetEmission> Emit) {
+    Func<IrModule, IReadOnlyDictionary<string, string>, TargetPassOptions, CrateLayout?, TargetEmission> Emit,
+    IReadOnlyList<string> Profiles,
+    Func<IReadOnlyDictionary<string, string>, string>? ProfileRuntime = null,
+    bool LinksNativeExecutable = false) {
 
     /// <summary>Whether an option belongs to this language.</summary>
     public bool Has(string option) => this.Options.Any(candidate => candidate.Name == option);
+
+    /// <summary>Whether the backend writes an optional of several missing values (#2029): JavaScript natively, C#, Python, Rust and C++ as a struct.</summary>
+    public bool WritesMissingSets { get; init; }
+
+    /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
+    public bool WritesUnions { get; init; }
+
+    /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
+    public IrBlockValueForms BlockValueForms { get; init; }
 
   }
 

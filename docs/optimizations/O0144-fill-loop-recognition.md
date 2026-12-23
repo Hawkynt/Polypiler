@@ -49,8 +49,8 @@ operation cannot reproduce; (5) the destination is ordinary, non-volatile memory
 `loop-inductive` (invariant: after `i` iterations the first `i` elements equal `v`,
 everything else unchanged), discharged by SMT for one symbolic iteration; bounds, alias and effect
 preconditions as fact obligations; bounded `exhaustive` interpretation for `n` ∈ 0..4 and all 8-bit
-`v`. A failed, unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and reports
-`not applied: proof timeout` or the failing precondition.
+`v`. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports
+`not applied: proof work limit` or the failing precondition.
 
 ## When it must not fire
 

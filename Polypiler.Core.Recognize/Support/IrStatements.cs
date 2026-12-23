@@ -10,28 +10,7 @@ public static class IrStatements {
   /// <summary>The expressions a statement evaluates itself, in order, without those of its blocks.</summary>
   /// <param name="statement">The statement.</param>
   /// <returns>The expressions.</returns>
-  public static IReadOnlyList<IrExpr> Expressions(IrStmt statement) => statement switch {
-    IrDeclare { Initializer: { } value } => [value],
-    IrAssign assign => [assign.Value],
-    IrGlobalAssign assign => [assign.Value],
-    IrStore store => [store.Array, store.Index, store.Value],
-    IrFieldStore store => [store.Target, store.Value],
-    IrExprStmt expression => [expression.Expression],
-    IrIf conditional => [conditional.Condition],
-    IrWhile loop => [loop.Condition],
-    IrDoWhile loop => [loop.Condition],
-    IrFor loop => [loop.Condition],
-    IrSwitch choice => [choice.Value],
-    IrReturn { Value: { } value } => [value],
-    IrThrow thrown => [thrown.Exception],
-    IrTry attempt => [.. attempt.Catches.Select(clause => clause.Filter).OfType<IrExpr>()],
-    IrUsing scope => [scope.Initializer],
-    IrForEachCollection loop => [loop.Collection],
-    IrYield produced => [produced.Value],
-    IrYieldFrom delegated => [delegated.Sequence],
-    IrForEachSequence loop => [loop.Sequence],
-    _ => []
-  };
+  public static IReadOnlyList<IrExpr> Expressions(IrStmt statement) => IrTree.Expressions(statement);
 
   /// <summary>The blocks a statement holds directly.</summary>
   /// <param name="statement">The statement.</param>
@@ -48,6 +27,8 @@ public static class IrStatements {
     IrUsing scope => [scope.Body],
     IrForEachCollection loop => [loop.Body],
     IrForEachSequence loop => [loop.Body],
+    // What is read or written is asked of both parts (ADR 0400).
+    IrAlternativeStmt alternative => [alternative.Chosen, alternative.Original],
     _ => []
   };
 
@@ -95,6 +76,8 @@ public static class IrStatements {
     written.AddRange(AllExpressions(statement).SelectMany(IrShape.Nodes).OfType<IrStep>()
       .Select(step => step.Target).OfType<IrLocalRef>().Select(reference => reference.Local));
     written.AddRange(AllExpressions(statement).SelectMany(IrShape.Nodes).OfType<IrBind>().Select(bind => bind.Local));
+    // A variable bound to a reference may be written through it by the call it is passed to (ADR 0013).
+    written.AddRange(AllExpressions(statement).SelectMany(IrReferences.Passed).Where(local => !local.IsReference));
     return written.Distinct().ToList();
   }
 

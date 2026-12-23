@@ -1,0 +1,1 @@
+- tests/fixtures/vbscript/golden/Arrays.golden: recorded again as a ReDim of a script takes an upper bound of -1, the empty array cscript makes, so the guard before error 9 tests the length against 0 instead of 1 (#1768) (source: polypiler translate of the branch 1768-vbscript-module-redim)

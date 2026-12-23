@@ -52,7 +52,9 @@ return value;
 
 - The statement before the loop declares or assigns the counter a constant; the condition compares the
   counter with a constant (`<`, `<=`, `>`, `>=`, `!=`); every statement of the step adds or subtracts a
-  constant or steps the counter, as its type wraps (a checked step that overflows keeps the loop).
+  constant or steps the counter, as its type wraps (a checked step that overflows keeps the loop). The
+  counter may be read through conversions between integers that do not trap, as a byte counter is
+  widened to `int` for its comparison and its step (#2234).
 - Nothing in the body writes the counter, breaks or continues, and no lambda names a variable of it.
 - The loop runs 0 to 8 times, and all copies together hold at most `O0023Unrolling.Budget` statements and
   expression nodes (512).

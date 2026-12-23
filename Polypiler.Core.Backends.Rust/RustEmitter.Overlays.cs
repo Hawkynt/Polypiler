@@ -70,7 +70,7 @@ public static partial class RustEmitter {
         return new RsPath("_refused");
       }
 
-      if (to != IrType.U8)
+      if (to.Representation != IrType.U8)
         return this.Refuse($"a writable overlay of {from} as {to}: only bytes have no alignment to keep");
 
       var helper = this.OverlayBytes(from);
@@ -103,8 +103,8 @@ public static partial class RustEmitter {
           return new RsMethodCall(new RsMethodCall(new RsMethodCall(bytes, "chunks_exact", [new RsLiteral(width)]), "map", [element]), $"collect::<Vec<{toName}>>", []);
         }
 
-        var body = from == IrType.U8 ? new RsBlock([], Elements(source))
-          : to == IrType.U8 ? new RsBlock([], Bytes())
+        var body = from.Representation == IrType.U8 ? new RsBlock([], Elements(source))
+          : to.Representation == IrType.U8 ? new RsBlock([], Bytes())
           : new RsBlock([new RsLet("bytes", false, "Vec<u8>", Bytes())], Elements(new RsPath("bytes")));
         return new RsFunction(name, "", [new RsParameter("source", $"&[{fromName}]")], $"Vec<{toName}>", body);
       });

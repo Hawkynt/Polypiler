@@ -44,8 +44,18 @@ public static partial class RustEmitter {
 
     /// <summary>The crate: manifest, root and module.</summary>
     public RustCrate Crate(IrModule module) {
-      module = this.Generalized(module);
-      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module)));
+      this._source = module;
+      module = LowerUsing(module);
+      module = this.GeneralizedClasses(this.Generalized(module));
+      // Closures only their own function calls become functions of the module before the other passes see them (#2550).
+      module = Polypiler.Core.Backends.Rust.Emit.LambdaLifting.Run(module);
+      // A variable declared with a row a method picks of a field's list names the row the list holds (#2563).
+      module = Polypiler.Core.Backends.Rust.Emit.RowAccessorInlining.Run(module);
+      // A step of a field as a value touches that field only, not the object whole (#2563).
+      module = Polypiler.Core.Backends.Rust.Emit.FieldStepInlining.Run(module);
+      // A field's array saved and the field given a value made of it reads the variable there (#2563).
+      module = Polypiler.Core.Backends.Rust.Emit.FieldReadForwarding.Run(module);
+      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);
       var package = this._options.PackageName ?? moduleName;
@@ -53,28 +63,45 @@ public static partial class RustEmitter {
       this.NameItems(module);
       this.NameInstances();
       this.NameTypes(module);
+      this.NameForeign(module);
       this.NameIterators(module);
       this.NameGlobals(module);
+      this.NameReaders(module);
+      this.SharedCollections(module);
+      this.Loading(module);
       this.Classes(module);
       this.Signatures(module);
       this.Exceptions(module);
       this.CollectionParameters(module);
       this._arrays = Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Of(module);
       this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
+      this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
       this.Ownership(module);
+      // The variables of fields read as the fields change what holds arrays: the facts of the arrays are found again.
+      if (this.ReborrowedFieldAliases(module) is var reborrowed && !ReferenceEquals(reborrowed, module)) {
+        module = reborrowed;
+        this._module = module;
+        this._arrays = Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Of(module);
+        this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
+        this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
+      }
+      this.ConfirmGenericClasses();
       this.ClosedEnums(module);
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var items = new List<RsItem>();
       foreach (var constant in module.Constants)
         items.Add(this.Constant(constant));
       items.AddRange(this.Globals(module));
+      items.AddRange(this.ModuleStateItems(module));
       items.AddRange(this.ErrorItems());
       if (this.Results && this._types.Values.Contains(TrapErrorType))
         this.LimitResult($"a type of the module named '{TrapErrorType}'");
-      var written = module.Functions.Where(function => !this._generalized.ContainsKey(function.Name)).Select(function => (Source: function, Written: this.Function(function) with { IsHelper = copied.Contains(function.Name) })).ToList();
+      var written = module.Functions.Where(function => !this._generalized.ContainsKey(function.Name) && !this._unwritten.Contains(function.Name)).Select(function => (Source: function, Written: this.Function(function) with { IsHelper = copied.Contains(function.Name) })).ToList();
       var members = written.Where(pair => this._members.ContainsKey(pair.Source.Name))
         .ToDictionary(pair => pair.Source.Name, pair => this.AsMember(pair.Written, pair.Source, this._members[pair.Source.Name]), StringComparer.Ordinal);
-      var functions = written.Where(pair => !this._members.ContainsKey(pair.Source.Name) && !this._bodiless.Contains(pair.Source.Name) && !this._options.TestFunctions.Contains(pair.Source.Name)).Select(pair => pair.Written).ToList();
+      // An export that keeps the name of its source is not snake_case, which rustc then lets pass (#2563).
+      var functions = written.Where(pair => !this._members.ContainsKey(pair.Source.Name) && !this._bodiless.Contains(pair.Source.Name) && !this._options.TestFunctions.Contains(pair.Source.Name))
+        .Select(pair => this._caseKept.Contains(pair.Source.Name) ? pair.Written with { Attributes = [.. pair.Written.Attributes, "allow(non_snake_case)"] } : pair.Written).ToList();
       // A test function of the source is a #[test] of the tests module, which only a test build compiles.
       var tests = written.Where(pair => this._options.TestFunctions.Contains(pair.Source.Name)).Select(pair => (RsItem)(pair.Written with { Visibility = "", Attributes = ["test"] })).ToList();
       this._written = members;
@@ -85,11 +112,12 @@ public static partial class RustEmitter {
           IrStructType structType => this.Struct(structType),
           IrEnumType enumType when this._closedEnums.Contains(enumType) => this.ClosedEnumItems(enumType),
           IrEnumType enumType => this.EnumItems(enumType),
-          IrClassType classType when !classType.IsLibrary && !this._hierarchy.Contains(classType) && !IrExceptionClass.IsException(classType) => this.Class(classType, members),
+          IrClassType classType when !classType.IsLibrary && !this._hierarchy.Contains(classType) && !IrExceptionClass.IsException(classType) && !this._unwrittenClasses.Contains(classType) => this.Class(classType, members),
           _ => []
         });
 
       items.AddRange(this.HierarchyItems());
+      items.AddRange(this.ForeignItems(module));
 
       var unit = this._options.Tests.Count > 0 || tests.Count > 0 ? this.Tests(module) : null;
       this._construct = "the module";
@@ -103,6 +131,8 @@ public static partial class RustEmitter {
       items.InsertRange(0, this._uses.Select(path => new RsUse(path)));
       items.AddRange(this._enumTableItems);
       items.AddRange(this._whitespace.Values);
+      items.AddRange(this._regexTables);
+      items.AddRange(this._hostStatics.Values);
       items.AddRange(this.BigItems());
       items.AddRange(this._spellings.Values);
       items.AddRange(this._iteratorItems);
@@ -130,7 +160,8 @@ public static partial class RustEmitter {
       // unsafe code instead of forbidding it, so that the one spelling function may allow it.
       header.AddRange(this._unsafe.Select(use => $"Unsafe code: {use.Helper}, for the {use.Construct} in the function '{use.Function}'; the crate passes Miri."));
       RsItem[] declarations = errors is null ? [new RsModuleDeclaration(moduleName, "pub")]
-        : [new RsModuleDeclaration("error", ""), new RsModuleDeclaration(moduleName, "pub"), new RsUse("error::" + TrapErrorType) { Visibility = "pub" }];
+        // The modules in the order of their names, as rustfmt's reorder_modules sorts them.
+        : [.. new[] { new RsModuleDeclaration("error", ""), new RsModuleDeclaration(moduleName, "pub") }.OrderBy(declaration => declaration.Name, StringComparer.Ordinal), new RsUse("error::" + TrapErrorType) { Visibility = "pub" }];
       var root = new RsFile(header, [this._unsafe.Count > 0 ? "deny(unsafe_code)" : "forbid(unsafe_code)"], declarations);
       var file = new RsFile([], [], items);
       var crate = new RustCrate(package, Manifest(package, this._options.PackageVersion, this._profile, this._capabilities), root, moduleName, file) { Errors = errors };
@@ -163,15 +194,46 @@ public static partial class RustEmitter {
       this.Placement = placement;
     }
 
+    /// <summary>The exported functions that keep the names of their source, which their converted names would make the same.</summary>
+    private readonly HashSet<string> _caseKept = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The exported functions that keep the names of their source (#2563): those whose converted names are the same and
+    /// whose names differ only in case, <c>fFunc</c> and <c>FFunc</c>, where every one of them is an identifier of Rust
+    /// and no other export converts to one of them.
+    /// </summary>
+    internal static HashSet<string> CaseKept(IReadOnlyList<IrFunction> exports, int edition) {
+      var kept = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var group in exports.GroupBy(function => RustNames.Snake(function.Name, edition), StringComparer.Ordinal).Where(group => group.Count() > 1))
+        if (group.Select(function => function.Name.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Count() == 1
+            && group.All(function => IsRustIdentifier(function.Name) && !RustNames.IsKeyword(function.Name, edition))
+            && !exports.Any(other => !group.Contains(other) && group.Any(function => RustNames.Snake(other.Name, edition) == function.Name)))
+          kept.UnionWith(group.Select(function => function.Name));
+
+      return kept;
+    }
+
+    /// <summary>Whether a name is an identifier of Rust as it is written: a letter or an underscore, then letters, digits and underscores, of ASCII.</summary>
+    private static bool IsRustIdentifier(string name)
+      => name.Length > 0 && name != "_" && (char.IsAsciiLetter(name[0]) || name[0] == '_') && name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
+
     /// <summary>
     /// Names the functions and constants of the module. Exported functions keep the name the
-    /// conversion gives them: two that collide are refused. Private ones and the constants take a
-    /// suffix where they would collide.
+    /// conversion gives them; those that differ only in case and would collide, <c>fFunc</c> and <c>FFunc</c>,
+    /// keep the names of the source (<see cref="CaseKept"/>), and two that collide otherwise are refused. Private ones and the constants take a suffix where they
+    /// would collide.
     /// </summary>
     private void NameItems(IrModule module) {
       var taken = new HashSet<string>(StringComparer.Ordinal);
       var exported = new Dictionary<string, string>(StringComparer.Ordinal);
-      foreach (var function in module.Functions.Where(function => function.IsPublic && !IrGenerics.IsInstance(function.Name))) {
+      var exports = module.Functions.Where(function => function.IsPublic && !IrGenerics.IsInstance(function.Name)).ToList();
+      foreach (var name in CaseKept(exports, this.Edition)) {
+        taken.Add(name);
+        this._functions[name] = name;
+        this._caseKept.Add(name);
+      }
+
+      foreach (var function in exports.Where(function => !this._caseKept.Contains(function.Name))) {
         var name = RustNames.Snake(function.Name, this.Edition);
         if (exported.TryGetValue(name, out var other)) {
           this._problems.Add(ExportCollisionDescriptor.At($"exported names '{other}' and '{function.Name}' both map to '{name}'"));
@@ -241,6 +303,7 @@ public static partial class RustEmitter {
         : type.IsObject ? this.ObjectType(type, false)
         : type.IsFunction ? this.FunctionType(type)
         : IsOptionalValue(type) ? $"Option<{this.Type(type.Underlying!)}>"
+        : IsOptionalCollection(type) ? $"Option<{this.CollectionType(type.Underlying!)}>"
         : type.IsBigInt ? this.BigType()
         : ((RsPath)this.Refuse($"the type {type}")).Name);
 

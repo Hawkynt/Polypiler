@@ -22,7 +22,7 @@ namespace Polypiler.Tooling.Ci;
 /// <param name="Toolchains">The keys of the toolchain lock the layer installs.</param>
 /// <param name="Os">The runner labels of its job.</param>
 /// <param name="Paths">The globs of changed paths that select it.</param>
-/// <param name="Always">Whether it runs whatever changed.</param>
+/// <param name="Always">Whether it runs whatever changed, in the full tier of the merge train.</param>
 public sealed record CiLayer(string Name, string File, IReadOnlyList<string> Toolchains, IReadOnlyList<string> Os, IReadOnlyList<string> Paths, bool Always) {
 
   /// <summary>The folder of the layer files, relative to the repository root.</summary>
@@ -45,13 +45,44 @@ public sealed record CiLayer(string Name, string File, IReadOnlyList<string> Too
   /// <summary>The job of <c>.github/workflows/ci.yml</c> that runs the layer.</summary>
   public string Job => JobPrefix + this.Name;
 
+  /// <summary>When the push tier of <c>smoke.yml</c> runs the layer; <see cref="CiPush.Paths"/> when the file does not say.</summary>
+  public CiPush Push { get; init; } = CiPush.Paths;
+
+  /// <summary>The filter terms the focused selection of the layer always includes (<see cref="FocusSelection"/>).</summary>
+  public IReadOnlyList<string> Focus { get; init; } = [];
+
+  /// <summary>Whether a changed path matches one of the layer's globs, whatever <see cref="Always"/> says.</summary>
+  /// <param name="path">The path, relative to the repository root; <c>\</c> counts as <c>/</c>.</param>
+  /// <returns><see langword="true"/> when a glob matches the path.</returns>
+  public bool Matches(string path) {
+    ArgumentNullException.ThrowIfNull(path);
+    var normalized = path.Replace('\\', '/');
+    return this.Paths.Any(glob => GlobPattern.Parse(glob).IsMatch(normalized));
+  }
+
+  /// <summary>
+  /// Whether the push tier runs the layer for a set of changed paths: <see cref="CiPush.Always"/> on every
+  /// push, <see cref="CiPush.Never"/> on none, <see cref="CiPush.Paths"/> and <see cref="CiPush.Focus"/>
+  /// when one of the paths matches a glob. <see cref="Always"/> plays no part here: a layer that runs on
+  /// every batch of the train need not run in full on every push.
+  /// </summary>
+  /// <param name="changed">The changed paths.</param>
+  /// <returns><see langword="true"/> when the push tier runs the layer.</returns>
+  public bool SelectsOnPush(IEnumerable<string> changed) {
+    ArgumentNullException.ThrowIfNull(changed);
+    return this.Push switch {
+      CiPush.Always => true,
+      CiPush.Never => false,
+      _ => changed.Any(this.Matches)
+    };
+  }
+
   /// <summary>Whether a changed path selects the layer: it runs always, or one of its globs matches the path.</summary>
   /// <param name="path">The path, relative to the repository root; <c>\</c> counts as <c>/</c>.</param>
   /// <returns><see langword="true"/> when the layer has to run for the path.</returns>
   public bool Selects(string path) {
     ArgumentNullException.ThrowIfNull(path);
-    var normalized = path.Replace('\\', '/');
-    return this.Always || this.Paths.Any(glob => GlobPattern.Parse(glob).IsMatch(normalized));
+    return this.Always || this.Matches(path);
   }
 
   /// <summary>
@@ -118,19 +149,44 @@ public sealed record CiLayer(string Name, string File, IReadOnlyList<string> Too
     if (name != expected)
       return [CiDiagnostics.InconsistentWith($"{file}: layer '{name}' does not match the file name '{expected}'")];
 
-    layer = new(name, file, Strings(document["toolchains"]), Strings(document["os"]), Strings(document["paths"]), document["always"]!.GetValue<bool>());
+    layer = new(name, file, Strings(document["toolchains"]), Strings(document["os"]), Strings(document["paths"]), document["always"]!.GetValue<bool>()) {
+      Push = document["push"]?.GetValue<string>() switch {
+        "always" => CiPush.Always,
+        "never" => CiPush.Never,
+        "focus" => CiPush.Focus,
+        _ => CiPush.Paths
+      },
+      Focus = document["focus"] is { } focus ? Strings(focus) : []
+    };
     return [];
   }
 
   private static string[] Strings(JsonNode? array) => [.. array!.AsArray().Select(item => item!.GetValue<string>())];
 
   /// <summary>The errors of the list output, as <c>&lt;pointer&gt;: &lt;message&gt;</c>; the root is <c>/</c>.</summary>
-  private static IEnumerable<string> SchemaErrors(EvaluationResults results) {
+  internal static IEnumerable<string> SchemaErrors(EvaluationResults results) {
     foreach (var detail in new[] { results }.Concat(results.Details ?? []))
       foreach (var error in detail.Errors ?? new Dictionary<string, string>()) {
         var pointer = detail.InstanceLocation.ToString();
         yield return $"{(pointer.Length == 0 ? "/" : pointer)}: {error.Value}";
       }
   }
+
+}
+
+/// <summary>When the push tier of <c>smoke.yml</c> runs a layer (key <c>push</c> of a layer file).</summary>
+public enum CiPush {
+
+  /// <summary>When a changed path matches one of the layer's globs: the layer's job runs as in the full tier.</summary>
+  Paths,
+
+  /// <summary>On every push.</summary>
+  Always,
+
+  /// <summary>Never; the train runs it.</summary>
+  Never,
+
+  /// <summary>When a changed path matches a glob, as the focused selection (<see cref="FocusSelection"/>) rather than in full.</summary>
+  Focus
 
 }

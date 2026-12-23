@@ -1,0 +1,32 @@
+id: TYPES.f80
+title: x87 double-extended floating-point number
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-EXTENDED80
+tests: []
+introducedIn: P1
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  family: float
+  parameters: []
+  bits: 80
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 10, alignment: 2, byteOrder: little}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000000000000000", value: "0"}
+    - {bits: "0x80000000000000000000", value: "-0"}
+    - {bits: "0x3FFF8000000000000000", value: "1"}
+    - {bits: "0xBFFF8000000000000000", value: "-1"}
+    - {bits: "0x40008000000000000000", value: "2"}
+    - {bits: "0x3FFF8000000000000008", value: "1.000000000000000000867361737988403547205962240695953369140625"}
+    - {bits: "0x3FFDAAAAAAAAAAAAAAAB", value: "0.33333333333333333334236835143737920361672877334058284759521484375"}
+    - {bits: "0x7FFF8000000000000000", value: "+Infinity"}
+    - {bits: "0xFFFF8000000000000000", value: "-Infinity"}
+    - {bits: "0xFFFFC000000000000000", value: "NaN"}

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "dotnet-sdk",
+    "detail": "dotnet run tests/fixtures/types/netdecimal/Vectors.cs > vectors.tsv: System.Decimal of the .NET runtime the file's header names, on 400 hand-picked cases and 100 000 cases drawn by SplitMix64 from the seed 211",
+    "generatedBy": "dotnet-sdk"
+  }
+}

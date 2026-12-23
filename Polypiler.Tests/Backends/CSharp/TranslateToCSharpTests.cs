@@ -75,7 +75,7 @@ public sealed class TranslateToCSharpTests {
   }
 
   /// <summary>Test design 10: a command line that cannot be carried out is PLY0003, exit code 2, and writes nothing.</summary>
-  [TestCase(new[] { "--to", "cobol", "--output", "out" }, "unknown target language 'cobol'; the prototype writes 'javascript', 'csharp', 'python' and 'rust'", TestName = "Misuse: unknown target")]
+  [TestCase(new[] { "--to", "cobol", "--output", "out" }, "unknown target language 'cobol'; the prototype writes 'javascript', 'csharp', 'python', 'rust', 'perl', 'batch', 'msil', 'jvm', 'cpp', 'elf', 'vbscript', 'visualbasic', 'go', 'kotlin' and 'powerbasic'", TestName = "Misuse: unknown target")]
   [TestCase(new[] { "--to", "CSharp", "--output", "out" }, "unknown target language 'CSharp'", TestName = "Misuse: the target is case-sensitive")]
   [TestCase(new[] { "--to", "csharp" }, "option '--output' is required", TestName = "Misuse: missing output")]
   [TestCase(new[] { "--to", "csharp", "--output", "out", "--namespace" }, "option '--namespace' requires a value", TestName = "Misuse: namespace without a value")]
@@ -142,15 +142,14 @@ public sealed class TranslateToCSharpTests {
       Assert.That(GeneratedCSharp.Compile(text, checking).Method("F").Invoke(null, [argument]), Is.EqualTo(expected));
   }
 
-  private sealed record Riddle : IrStmt;
-
   /// <summary>Test design 9: an IR construct the C# backend does not know is exit code 3 and writes nothing.</summary>
   [Test]
   public void UnknownConstruct_IsExitCode3AndWritesNothing() {
-    var module = new IrModule("M", [new IrFunction("F", true, IrType.Void, [], [], new IrBlock([new Riddle()]))]);
+    var a = new IrLocal("a", IrType.I32);
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.I32, [a], [], new IrBlock([new IrReturn(new IrUnary((IrUnaryOp)99, new IrLocalRef(a)))]))]);
     var (exitCode, output, error) = this.Emit(module);
     Assert.That((exitCode, TranslateCommand.UnsupportedConstruct, output), Is.EqualTo((3, 3, "")));
-    Assert.That(error.TrimEnd(), Is.EqualTo("polypiler: error PLY1052: 'Riddle' is not supported by the C# backend yet"));
+    Assert.That(error.TrimEnd(), Is.EqualTo("polypiler: error PLY1052: '99' is not supported by the C# backend yet"));
     Assert.That(Directory.Exists(this._out), Is.False);
   }
 
@@ -209,7 +208,7 @@ public sealed class TranslateToCSharpTests {
 
   [Test]
   public void Help_NamesBothTargetsAndTheNamespaceOption()
-    => Assert.That(Invoke("translate", "--help").Output, Does.Contain("usage: polypiler translate <file> [options]").And.Contain("  --to <javascript|csharp|python|rust> ").And.Contain("  --namespace <name> "));
+    => Assert.That(Invoke("translate", "--help").Output, Does.Contain("usage: polypiler translate <file> [options]").And.Contain("  --to <javascript|csharp|python|rust|perl|batch|msil|jvm|cpp|elf|vbscript|visualbasic|go|kotlin|powerbasic> ").And.Contain("  --namespace <name> "));
 
   /// <summary>The help names the two options that choose what the C# is written for.</summary>
   [Test]

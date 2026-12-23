@@ -42,7 +42,10 @@ public sealed class JavaScriptTranslateCommandTests {
     return Invoke(["translate", path, "--from", "javascript", "--to", "javascript", "--output", this._out, .. further]);
   }
 
-  /// <summary>A JavaScript module goes through the IR and comes out as a module; the caveats of the import are noted.</summary>
+  /// <summary>
+  /// A JavaScript module goes through the IR and comes out as a module; the caveats of the import are
+  /// noted. Adler's loops index inside their arrays, which the import proves: it has none (#1367).
+  /// </summary>
   [Test]
   public void Translate_WritesTheModuleAndNotesTheCaveats() {
     var source = JavaScriptFixture.PathOf("adler32");
@@ -50,12 +53,10 @@ public sealed class JavaScriptTranslateCommandTests {
     var (exitCode, output, error) = Invoke("translate", source, "--from", "javascript", "--to", "javascript", "--output", this._out);
     Assert.That((exitCode, output.Trim()), Is.EqualTo(((int)ExitCode.Success, path)));
     Assert.That(File.ReadAllText(path), Does.Contain("export function compute(data) {"));
-    Assert.That(error.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line[..line.IndexOf(':', source.Length + 1)]), Is.EqualTo(new[] {
-      source + ": note js-oob-read"
-    }));
+    Assert.That(error.Split('\n', StringSplitOptions.RemoveEmptyEntries), Is.Empty);
 
     // Every caveat a module can have is noted the same way.
-    var all = this.Translate("function g(d, a) { return ((d[a | 0] / (a | 0)) | 0) + (a << 1); } function f() { return g(new Uint8Array(1), 1); }").Error;
+    var all = this.Translate("function g(d, a) { return (d[a | 0] % (a >>> 0)) + (a << 1); } function f() { return g(new Uint8Array(1), 1); }").Error;
     Assert.That(System.Text.RegularExpressions.Regex.Matches(all, @"snippet\.js: note ([\w-]+): \S").Select(match => match.Groups[1].Value),
       Is.EqualTo(new[] { "js-oob-read", "js-div-zero", "js-param-integer-inferred", "js-param-array-inferred" }));
   }
@@ -81,6 +82,19 @@ public sealed class JavaScriptTranslateCommandTests {
     // Without the flag nothing but the written file is printed, and a refused source explains nothing.
     Assert.That(this.Translate("function f(a) { return a; }").Output.Trim(), Is.EqualTo(Path.Combine(this._out, "snippet.mjs")));
     Assert.That(this.Translate("function f(a) { return this; }", "--explain-types").Output, Is.Empty);
+  }
+
+  /// <summary>
+  /// <c>--jsdoc-contracts</c> takes a JSDoc integer type of a parameter as a contract (#2450): a call of the file that passes a
+  /// literal past it is refused, where by default the parameter holds it, as JavaScript passes it.
+  /// </summary>
+  [Test]
+  public void JsDocContracts_CheckTheStatedTypes() {
+    const string source = "/** @param {uint8} b @returns {number} */\nfunction byte(b) { return b * 2; }\nfunction f() { return byte(-1); }";
+    Assert.That(this.Translate(source).ExitCode, Is.EqualTo((int)ExitCode.Success));
+    var (exitCode, _, error) = this.Translate(source, "--jsdoc-contracts");
+    Assert.That(exitCode, Is.EqualTo((int)ExitCode.UnsupportedConstruct));
+    Assert.That(error, Does.Contain("where uint8 is expected"));
   }
 
   /// <summary>
@@ -120,7 +134,7 @@ public sealed class JavaScriptTranslateCommandTests {
   [TestCase("/** @param {symbol} a */ function f(a) { return a; }", new string[0], 3, "PLY1101: parameter 'a' of 'f' has no supported JSDoc type")]
   [TestCase("function f(a) { return a[0]; }", new string[0], 3, "PLY1101: parameter 'a' of 'f' is used as an array and needs a JSDoc type")]
   [TestCase("function f() { return this; }", new string[0], 3, "PLY1102: 'this' is not supported yet")]
-  [TestCase("function f() { return 2n * 3n; }", new string[0], 3, "PLY1103: the result of '2n * 3n' has no bounded type")]
+  [TestCase("function f() { return 2n * 3; }", new string[0], 3, "PLY1102: '* on bigint and number' is not supported yet")]
   [TestCase("function f(n) { let x = 0; if (n > 1) x = new Uint8Array(n); return x; }", new string[0], 3, "PLY1105: 'x' holds both number and uint8[]")]
   [TestCase("function f(n) { let x; if (n > 1) x = 1; return x; }", new string[0], 3, "PLY1106: 'x' may be read before it is assigned")]
   [TestCase("function f() { }", new[] { "--export", "g" }, 3, "PLY1104: the file has no function 'g' to export")]
@@ -139,8 +153,8 @@ public sealed class JavaScriptTranslateCommandTests {
   [TestCase(new[] { "A.cs", "--from", "csharp", "--to", "javascript", "--output", "out", "--export", "F" }, "the option '--export' does not apply to the source language 'csharp'", TestName = "Misuse: --export for C#")]
   [TestCase(new[] { "A.cs", "--from", "csharp", "--to", "javascript", "--output", "out", "--explain-types" }, "the option '--explain-types' does not apply to the source language 'csharp'", TestName = "Misuse: --explain-types for C#")]
   [TestCase(new[] { "A.js", "--explain-types", "B.js", "--from", "javascript", "--to", "javascript", "--output", "out" }, "unexpected argument 'B.js'", TestName = "Misuse: --explain-types takes no value")]
-  [TestCase(new[] { "A.js", "--from", "typescript", "--to", "javascript", "--output", "out" }, "unknown source language 'typescript'; the prototype reads 'csharp', 'javascript', 'python' and 'rust'", TestName = "Misuse: unknown --from names the sources")]
-  [TestCase(new[] { "A.js", "--from", "javascript", "--to", "cobol", "--output", "out" }, "unknown target language 'cobol'; the prototype writes 'javascript', 'csharp', 'python' and 'rust'", TestName = "Misuse: unknown --to names the targets")]
+  [TestCase(new[] { "A.js", "--from", "typescript", "--to", "javascript", "--output", "out" }, "unknown source language 'typescript'; the prototype reads 'csharp', 'javascript', 'python', 'rust', 'perl', 'batch', 'msil', 'jvm', 'elf', 'cpp', 'vbscript', 'visualbasic', 'go', 'powerbasic', 'kotlin' and 'java'", TestName = "Misuse: unknown --from names the sources")]
+  [TestCase(new[] { "A.js", "--from", "javascript", "--to", "cobol", "--output", "out" }, "unknown target language 'cobol'; the prototype writes 'javascript', 'csharp', 'python', 'rust', 'perl', 'batch', 'msil', 'jvm', 'cpp', 'elf', 'vbscript', 'visualbasic', 'go', 'kotlin' and 'powerbasic'", TestName = "Misuse: unknown --to names the targets")]
   public void Misuse_IsAUsageError(string[] arguments, string message) {
     var (exitCode, output, error) = Invoke(arguments.Prepend("translate").ToArray());
     Assert.That((exitCode, output), Is.EqualTo(((int)ExitCode.UsageError, "")));
@@ -162,9 +176,9 @@ public sealed class JavaScriptTranslateCommandTests {
   public void Help_NamesTheLanguagesAndTheExportOption() {
     var help = Invoke("translate", "--help").Output;
     Assert.That(help, Does.Contain("usage: polypiler translate <file> [options]").And.Contain("small subsets of its languages"));
-    Assert.That(help, Does.Contain("  --from <csharp|javascript|python|rust> ").And.Contain("  --to <javascript|csharp|python|rust> ").And.Contain("  --output <directory> ")
+    Assert.That(help, Does.Contain("  --from <csharp|javascript|python|rust|perl|batch|msil|jvm|elf|cpp|vbscript|visualbasic|go|powerbasic|kotlin|java> ").And.Contain("  --to <javascript|csharp|python|rust|perl|batch|msil|jvm|cpp|elf|vbscript|visualbasic|go|kotlin|powerbasic> ").And.Contain("  --output <directory> ")
       .And.Contain("  --export <name>[,<name>...] ").And.Contain("  --disable-opt <O####>[,<O####>...] ").And.Contain("  --explain-types "));
-    Assert.That(Invoke("--help").Output, Does.Contain("  translate  translate a source file").And.Contain("small subsets of its languages"));
+    Assert.That(Invoke("--help").Output, Does.Contain("  translate     translate a source file").And.Contain("small subsets of its languages"));
   }
 
 }

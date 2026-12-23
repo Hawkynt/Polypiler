@@ -132,12 +132,14 @@ public sealed class IntrinsicsSpecFamilyTests {
     var tree = SpecTree.Load(Path.Combine(PrototypeFixture.RepositoryRoot, "spec"), PrototypeFixture.RepositoryRoot);
     var validation = new SpecValidator(SpecFamilies.All).Run(tree, "intrinsics");
     Assert.That(validation.Diagnostics, Is.Empty);
-    Assert.That(validation.Documents, Is.EqualTo(130));
+    // Every document of the folder is one of the family: a file the validator skipped would be a smaller count.
+    Assert.That(validation.Documents, Is.EqualTo(Directory.EnumerateFiles(Path.Combine(PrototypeFixture.RepositoryRoot, "spec", "intrinsics"), "*.yaml", SearchOption.AllDirectories).Count()).And.GreaterThan(130));
   }
 
   /// <summary>
   /// The seed is every exact intrinsic the IR implements: each document names an operation of
-  /// <see cref="IrIntrinsicOp"/>, and the operations without one are the four array operations, the operations on views and the
+  /// <see cref="IrIntrinsicOp"/>, and the operations without one are the four array operations, the operations on views,
+  /// the unchecked string operations only the helpers of the library hold (#1358) and the
   /// floating-point operations whose contract is <c>ulp(n)</c>, which wait for their tolerance documents.
   /// </summary>
   [Test]
@@ -147,7 +149,7 @@ public sealed class IntrinsicsSpecFamilyTests {
     Assert.That(names.Where(name => !Enum.TryParse<IrIntrinsicOp>(name, out _)), Is.Empty);
     var missing = Enum.GetValues<IrIntrinsicOp>().Where(op => !names.Contains(op.ToString())).ToList();
     bool Inexact(IrIntrinsicOp op) => FloatOperationTable.Of(op) is { Contract.Kind: FloatContractKind.Ulp } && !IntegerOperations.Operations.Contains(op);
-    Assert.That(missing.Where(op => !Inexact(op)), Is.EquivalentTo(new[] { IrIntrinsicOp.ArrayOf, IrIntrinsicOp.ArrayCopy, IrIntrinsicOp.ArrayFill, IrIntrinsicOp.ArrayClear }.Concat(IrViews.Operations).Concat(IrPointers.Operations).Concat(IrSequenceOps.Operations)));
+    Assert.That(missing.Where(op => !Inexact(op)), Is.EquivalentTo(new[] { IrIntrinsicOp.ArrayOf, IrIntrinsicOp.ArrayCopy, IrIntrinsicOp.ArrayFill, IrIntrinsicOp.ArrayClear }.Concat(IrViews.Operations).Concat(IrPointers.Operations).Concat(IrSequenceOps.Operations).Concat(IrOverlays.Operations).Concat(IrPackedFields.Operations).Concat(IrStreams.Operations).Concat(UncheckedStringOperations.Operations)));
     Assert.That(Enum.GetValues<IrIntrinsicOp>().Where(Inexact).Where(op => names.Contains(op.ToString())), Is.Empty);
   }
 
@@ -390,7 +392,23 @@ public sealed class IntrinsicsSpecFamilyTests {
   [TestCase("laneLiftable: true")]
   [TestCase("requiresRuntime: false")]
   [TestCase("spelling: Bits.PopCount")]
-  public void OptionalProperty_IsValid(string property) => Assert.That(PopCountLines(("  vectors:\n", $"  {property}\n  vectors:\n")), Is.Empty);
+  public void OptionalProperty_IsValid(string property) => Assert.That(PopCountLines([WithProperty(property), .. AttributeValues(property)]), Is.Empty);
+
+  /// <summary>An attribute's value follows the inputs of the parameters in every vector (#102): one missing breaks vector-arity.</summary>
+  [Test]
+  public void VectorWithoutTheAttributeValue_BreaksVectorArity()
+    => Assert.That(PopCountLines(WithProperty("attributes: [{name: n, type: TYPES.u32, low: 0, high: 0}]"))[0],
+      Does.EndWith("vectors[0] has 1 inputs, the intrinsic declares 2 parameters (rule: vector-arity)"));
+
+  /// <summary>The changes that give every vector of <c>popcount.yaml</c> the value 0 of an attribute the property declares; none for another property.</summary>
+  private static (string Old, string New)[] AttributeValues(string property)
+    => property.StartsWith("attributes:", StringComparison.Ordinal)
+      ? [.. Enumerable.Range(0, 4).Select(index => (Vector(index), Vector(index).Replace("], outputs", ", 0], outputs", StringComparison.Ordinal)))]
+      : [];
+
+  /// <summary>The change that gives <c>popcount.yaml</c> an optional property: the facts it states replaced, any other added before its vectors.</summary>
+  private static (string Old, string New) WithProperty(string property)
+    => property.StartsWith("facts:", StringComparison.Ordinal) ? ("  facts: {resultRange: [0, 64]}\n", $"  {property}\n") : ("  vectors:\n", $"  {property}\n  vectors:\n");
 
   [Test]
   public void Accuracy_IsValidWithTolerance()
@@ -405,7 +423,7 @@ public sealed class IntrinsicsSpecFamilyTests {
   [TestCase("lowersTo: [TYPES.u32]", "/spec/lowersTo/0")]
   [TestCase("attributes: [{name: n, type: TYPES.u32, low: 0, high: \"0\"}]", "/spec/attributes/0/high")]
   public void OptionalPropertyOfTheWrongShape_IsASchemaViolation(string property, string pointer)
-    => Assert.That(PopCountLines(("  vectors:\n", $"  {property}\n  vectors:\n")).Single(), Does.Contain($"error PLY0040: {pointer}:"));
+    => Assert.That(PopCountLines(WithProperty(property)).Single(), Does.Contain($"error PLY0040: {pointer}:"));
 
   [TestCase("ulp(0)")]
   [TestCase("ulp")]
@@ -420,7 +438,8 @@ public sealed class IntrinsicsSpecFamilyTests {
 
   [Test]
   public void AttributeTypeNamingNoDocument_IsABrokenReference()
-    => Assert.That(PopCountLines(("  vectors:\n", "  attributes: [{name: n, type: TYPES.u7, low: 0, high: 1}]\n  vectors:\n")).Single(), Does.EndWith("error PLY0043: unknown spec id 'TYPES.u7'"));
+    => Assert.That(PopCountLines([("  vectors:\n", "  attributes: [{name: n, type: TYPES.u7, low: 0, high: 1}]\n  vectors:\n"), .. AttributeValues("attributes:")]).Single(),
+      Does.EndWith("error PLY0043: unknown spec id 'TYPES.u7'"));
 
   /// <summary>Test design 12: two intrinsics with the same spelling.</summary>
   [Test]

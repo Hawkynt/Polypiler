@@ -47,6 +47,14 @@ public sealed class CiAuditTests {
     Assert.That(problems, Has.Some.StartWith("PLY0075: tooling/ci/layers/bad.yaml: "));
   }
 
+  /// <summary>#1691: the build generates every parser from its grammar, so a generating grammar needs no CI job of its own.</summary>
+  [Test]
+  public void AGeneratedGrammar_NeedsNoJob() {
+    using var tree = new CiTree();
+    tree.Write("src/a.pgram", "@class A\nstart: 'a'\n");
+    Assert.That(Problems(tree).Where(found => found.Contains("grammar", System.StringComparison.Ordinal)), Is.Empty);
+  }
+
   /// <summary>Test design 4: a category without tests is accepted while pending and reported otherwise.</summary>
   [Test]
   public void CategoryWithoutTests_IsReportedUnlessPending() {

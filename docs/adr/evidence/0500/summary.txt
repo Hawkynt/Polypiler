@@ -1,0 +1,5 @@
+documented opcodes: 151
+decoder, all 256 byte values x 3 addresses x 4 operand patterns: 151 of 151 documented opcodes agree; undocumented values refused by both: yes
+encoder, 3 operands per opcode and decode(encode(x)) = x: 151 of 151 agree; (mnemonic, mode) pairs the ISA lacks refused by both: 728 of 728 pairs agree
+semantics vs Mos6502Semantics, 200 random states each: 135 of 135 opcodes agree on every state
+semantics vs SingleStepTests vectors: 151 of 151 opcodes agree on every case

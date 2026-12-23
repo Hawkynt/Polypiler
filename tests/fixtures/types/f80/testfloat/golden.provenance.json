@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "testfloat",
+    "detail": "tests/fixtures/types/f80/testfloat/generate/regenerate.sh <testfloat_gen>: Berkeley TestFloat 3 level 1, extF80, tininess after rounding, every row of manifest.tsv, at the commit generate/versions.txt records",
+    "generatedBy": "testfloat"
+  }
+}

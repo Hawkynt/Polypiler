@@ -34,6 +34,15 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   starts with the value the old one ended with - ECMA-262 §14.7.4.4 CreatePerIterationEnvironment,
   which a JavaScript `for (let …)` has. A C# `for` and a JavaScript `for (var …)` list none: every
   pass shares the variable (three closures of `i` in a three-pass loop give 9, not 3).
+- **Defaults.** `IrFunction.Defaults` holds the values of the last parameters that a caller in another
+  language may leave out (#2599, #2601), in their order: each a constant of its parameter's type - a
+  number, a truth value, a string, or none or null. Every call inside the module passes them all, so
+  they change nothing the IR computes. The verifier refuses more of them than the parameters after the
+  receiver, and one that is no constant of its parameter's type.
+- **Overloads.** `IrFunction.OverloadOf` names the function of the module whose name a target with
+  overloads gives this one (#2601): an overload with fewer parameters that computes the values of the
+  others, defaults that are no constants, where it is called. The verifier refuses one of itself, of a
+  missing function, of another overload, or of a function with the same parameters.
 - **Local functions.** A local function is a local of a function type that holds one lambda for good
   (`IrClosures.Held`): declared with it, or declared without a value and assigned the lambda once in
   its block. A recursive one captures its own variable, which is therefore declared first.
@@ -76,10 +85,21 @@ binds to (`PLY1000`); `Delegate`, `DynamicInvoke` and events are refused by thei
 | arrow function (expression and block body), function expression | `IrLambda` | supported |
 | function declaration inside a function | hoisted (ECMA-262 §10.2.11): a variable declared where its block starts, assigned its `IrLambda` once every variable of the block it captures is declared | supported |
 | a closure returned from a function, a function value in a `const`/`let`, a parameter or an array | the function type the calls through it give it | supported |
+| function values in an Array that grows (`fs.push(() => i)`, then `for (const f of fs) f()`) | a list of the function type (#1396) | supported |
 | a function of the file named as a value | `IrFunctionRef` | supported |
 | `f(x)`, `fs[0]()`, `compose(f, g)(x)` | `IrInvoke` | supported |
 | `for (let …)`, `for (const …)` whose variables a closure captures / `for (var …)` | `IrFor` with `PerIteration` / one variable | supported |
 | a nested function hiding a variable of the function around it; `this` in an arrow inside a method | the scoping of JavaScript | supported |
+| `@param {function(byte[], int):T} f` with `@template T`, `function(int)`, `function():void` | the function type the calls through the values passed give it (#1408) | supported |
+| a field holding a function value, `this._f = f; this._f(x)` - a field hides a method of its key | a field of a function type, `IrInvoke` of `IrFieldLoad` | supported |
+| `new A(64, b => this.p(b))`: an arrow capturing `this` stored by another object | `IrLambda` capturing the receiver | supported |
+| a call through a value that passes more arguments than the function has parameters | the lambda has a parameter for each, which it ignores | supported |
+| `O.f` of an object of functions named as a value | `IrFunctionRef` | supported |
+| `v => this.total += v`: a concise body assigning a variable or a field | the store, then the place read again as the result | supported |
+| `return f()` of a call that returns nothing | the call, then `return` | supported |
+| a JSDoc function type of a spelling that is no type; a stated function no call of the file passes | - | `PLY1101` |
+| a stated function that a call passes something else to | - | `PLY1105` |
+| a function of the file as a value that takes fewer parameters than its calls pass | - | `PLY1102` naming it |
 | `arguments`, `this` in a function expression, `new f()`, `f.call`/`apply`/`bind` | - | `PLY1102` naming it |
 | default and rest parameters of a nested function, a nested generator | - | `PLY1102` naming it |
 | a variable that holds a function and a number | - | `PLY1105` |
@@ -88,6 +108,18 @@ The type of a function value is the set of functions it may be (`FunctionShape`)
 value reaches share it, the arguments of a call through it reach the parameters of every member, and
 the members are inferred jointly - one signature, a parameter of a nested function a double unless
 the program proves an integer (#1137).
+
+A JSDoc function type says that a parameter is a function (#1408), as the Cipher framework's
+`BlockAbsorber` states `@param {function(byte[]):void} processBlock`, keeps it in a field and calls it
+back: the parameter takes the function values the calls of the file pass - of a method as well, whose
+calls only the types find - and its type is the signature of their shape, as for a function value
+without JSDoc. The stated parameter and result types are checked to be spellings JSDoc knows, a
+`@template` name included, but do not change the signature: what the calls through the value pass and
+what the functions return decide it, so a `T` of a template is the one result of every function the
+parameter receives (two calls passing functions of two different results are `PLY1105`). The
+positions a call passes are the signature's: an arrow of fewer parameters, `(held, pending) => …`
+called with three arguments, gets a parameter for the third, which it ignores, as JavaScript does; a
+function of the file of fewer parameters is refused as a value there.
 
 ## C# backend
 
@@ -100,8 +132,10 @@ the program proves an integer (#1137).
 | `foreach` element captured | the element is a local of the loop body, a variable of its own every pass in every version | same | same | same | same | same |
 | `PerIteration`, the body never writes the variable | `for (; …; step) { int i_1 = i; … }` | same | same | same | same | same |
 | `PerIteration`, the body writes it | `for (…) { int i_1 = i; try { … } finally { i = i_1; } }` | same | same | same | same | same |
+| `Defaults` | an overload per default from the last one back, which passes the values: `f(int a) { return f(a, 2); }`; a constructor `: this(x, 4)` | same | `int b = 2`, `int? x = null` | same | same | same |
+| `OverloadOf` | an overload of the function's own name, `f(int a) { var b = a + 1; return f(a, b); }` | same | same | same | same | same |
 
-The rows are capability rows: `anonymous method` (C# 2), `lambda expression` (C# 3), `foreach
+The rows are capability rows: `anonymous method` (C# 2), `lambda expression` (C# 3), `optional parameter` (C# 4), `foreach
 iteration variable of its own per pass` (C# 5, recorded: the element is read into a body local), the
 existing `local function` (C# 7) and `static local function` (C# 8), `static anonymous function`
 (C# 9); `System.Action<T>` (net2.0), `System.Action`, `System.Func<T1…T4, TResult>` and
@@ -158,6 +192,10 @@ The rows are capability rows: `=>` (2015, replacement `function`), `let per-iter
 
 - A method bound to a `null` receiver traps in the IR when the value is made; the JavaScript closure
   over the receiver throws only when it is called.
+- A `let` or `const` of an inner block of JavaScript - a loop body, a plain block - may hide a variable
+  or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
+  renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
+  ("a second declaration of x").
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

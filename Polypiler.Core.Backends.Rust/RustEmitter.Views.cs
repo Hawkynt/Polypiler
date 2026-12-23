@@ -22,7 +22,8 @@ public static partial class RustEmitter {
     /// An operation on a view: a view of an array or of another view as a slice of it, the whole one
     /// borrowed, a part through <c>ply_view</c>, which traps on a range outside it as .NET does; its
     /// length; a copy into another view (<c>copy_from_slice</c> of the same length, so that the source
-    /// may overlap the target only where it is the same slice), a fill, the equality of two, a new array of one.
+    /// may overlap the target only where it is the same slice), a fill, the equality of two, a new array of one - of a part of a global array taken while the lock
+    /// holds it.
     /// </summary>
     private RsExpression ViewOperation(IrIntrinsic operation) {
       var arguments = operation.Arguments;
@@ -31,8 +32,10 @@ public static partial class RustEmitter {
           return this.View(operation, operation.Type.Kind == IrTypeKind.Span);
         case IrIntrinsicOp.ViewLength:
           return this.Cast(new RsMethodCall(this.ViewSource(arguments[0], false), "len", []) { Type = IrType.U64 }, IrType.I32);
+        case IrIntrinsicOp.ViewToArray when LockedRoot(arguments[0]) is { } global:
+          return this.WithLocked(global, table => new RsMethodCall(this.LockedView(arguments[0], table), "to_vec", []) { Type = operation.Type });
         case IrIntrinsicOp.ViewToArray:
-          return new RsMethodCall(this.ViewSource(arguments[0], false), "to_vec", []) { Type = operation.Type };
+          return new RsMethodCall(this.Receiver(this.ViewSource(arguments[0], false)), "to_vec", []) { Type = operation.Type };
         case IrIntrinsicOp.ViewEqual when !arguments[0].Type.Element!.IsFloat:
           return this.Binary(this.ViewSource(arguments[0], false), "==", this.ViewSource(arguments[1], false), IrType.Bool);
         case IrIntrinsicOp.ViewFill:
@@ -57,14 +60,14 @@ public static partial class RustEmitter {
       var value = this.ViewSource(source, false);
       if (value is RsPath) {
         var length = this.Cast(new RsMethodCall(value, "len", []) { Type = IrType.U64 }, IrType.I32);
-        var window = new RsCall(new RsPath(this.StringHelper("ply_view_mut")), [this.ViewSource(target, true), new RsLiteral("0"), length]) { Type = target.Type };
+        var window = this.HelperCall("ply_view_mut", target.Type, [this.ViewSource(target, true), new RsLiteral("0"), length]);
         return new RsMethodCall(window, "copy_from_slice", [value]);
       }
 
       var name = this.Temporary("source");
       var bound = new RsPath(name) { Type = source.Type };
       var measured = this.Cast(new RsMethodCall(bound, "len", []) { Type = IrType.U64 }, IrType.I32);
-      var into = new RsCall(new RsPath(this.StringHelper("ply_view_mut")), [this.ViewSource(target, true), new RsLiteral("0"), measured]) { Type = target.Type };
+      var into = this.HelperCall("ply_view_mut", target.Type, [this.ViewSource(target, true), new RsLiteral("0"), measured]);
       return new RsBlockExpression(new RsBlock([new RsLet(name, false, null, value)], new RsMethodCall(into, "copy_from_slice", [bound])));
     }
 
@@ -110,8 +113,8 @@ public static partial class RustEmitter {
         var whole = this.ViewSource(root, false);
         // A method borrows its receiver itself: `a.len()`, never `&a.len()`.
         var view = part.Start is null ? (whole is RsReference { Operand: var owner } ? owner : whole)
-          : part.Length is null ? new RsCall(new RsPath(this.StringHelper("ply_view_from")), [whole, start]) { Type = root.Type }
-          : new RsCall(new RsPath(this.StringHelper("ply_view")), [whole, start, Bound(part.Length, stem + "_length")]) { Type = root.Type };
+          : part.Length is null ? this.HelperCall("ply_view_from", root.Type, [whole, start])
+          : this.HelperCall("ply_view", root.Type, [whole, start, Bound(part.Length, stem + "_length")]);
         var name = this.Temporary(stem);
         statements.Add(new RsLet(name, false, null, new RsMethodCall(view, "len", []) { Type = IrType.U64 }));
         return new RsPath(name) { Type = IrType.U64 };
@@ -141,7 +144,7 @@ public static partial class RustEmitter {
           || Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Statements(this._function.Body).Any(statement => statement is IrAssign assign && (assign.Local == left || assign.Local == right)))
         return null;
 
-      var measured = new RsMethodCall(new RsCall(new RsPath(this.StringHelper("ply_view")), [this.ViewSource(root, false), new RsLiteral("0"), this.Expression(middle)]) { Type = root.Type }, "len", []) { Type = IrType.U64 };
+      var measured = new RsMethodCall(this.HelperCall("ply_view", root.Type, [this.ViewSource(root, false), new RsLiteral("0"), this.Expression(middle)]), "len", []) { Type = IrType.U64 };
       var receiver = this.ViewSource(root, true) is RsReference { Operand: var vector } ? vector : this.ViewSource(root, true);
       return new RsLet($"({this._locals[left]}, {this._locals[right]})", false, null, new RsMethodCall(receiver, "split_at_mut", [measured]));
     }
@@ -200,6 +203,34 @@ public static partial class RustEmitter {
       _ => this.Refuse("a view of " + view.GetType().Name[2..])
     };
 
+    /// <summary>
+    /// The global array whose part a view takes, where the positions of every part read no global and
+    /// call nothing, so that they may be evaluated while the global is locked; <see langword="null"/> for any other view.
+    /// </summary>
+    private static IrGlobal? LockedRoot(IrExpr view) {
+      for (var part = view; ; part = ((IrIntrinsic)part).Arguments[0]) {
+        switch (part) {
+          case IrGlobalRef { Global: var global } when global.Type.IsArray && IsLocked(global):
+            return global;
+          case IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } operation
+            when operation.Arguments.Skip(1).SelectMany(IrTree.Nodes).All(node => node is IrConst or IrLocalRef or IrBinary or IrUnary or IrConvert):
+            continue;
+          default:
+            return null;
+        }
+      }
+    }
+
+    /// <summary>A view of a locked global array (<see cref="LockedRoot"/>) as a slice of the array the lock gives.</summary>
+    private RsExpression LockedView(IrExpr view, RsExpression table) {
+      if (view is not IrIntrinsic operation)
+        return table;
+
+      var source = this.LockedView(operation.Arguments[0], table);
+      return operation.Arguments.Count == 1 ? source
+        : this.HelperCall(operation.Arguments.Count == 2 ? "ply_view_from" : "ply_view", operation.Type, [source, .. operation.Arguments.Skip(1).Select(this.Expression)]);
+    }
+
     /// <summary><c>ViewOf(source)</c>, <c>ViewOf(source, start)</c>, <c>ViewOf(source, start, length)</c> and the same of <c>Slice</c>.</summary>
     private RsExpression View(IrIntrinsic operation, bool mutable) {
       var source = this.ViewSource(operation.Arguments[0], mutable);
@@ -207,7 +238,7 @@ public static partial class RustEmitter {
         return source;
 
       var helper = (operation.Arguments.Count == 2 ? "ply_view_from" : "ply_view") + (mutable ? "_mut" : "");
-      return new RsCall(new RsPath(this.StringHelper(helper)), [source, .. operation.Arguments.Skip(1).Select(this.Expression)]) { Type = operation.Type };
+      return this.HelperCall(helper, operation.Type, [source, .. operation.Arguments.Skip(1).Select(this.Expression)]);
     }
 
   }

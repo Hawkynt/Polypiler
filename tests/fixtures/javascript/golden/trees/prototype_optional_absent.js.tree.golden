@@ -1,0 +1,99 @@
+Program@0:247
+  End: 247
+  Location: [1..5,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@173:246
+    End: 246
+    Location: [4,0..73)
+    Start: 173
+    Children: [
+FunctionDeclaration@180:246
+      End: 246
+      Location: [4,7..73)
+      Start: 180
+      Children: [
+Identifier@189:190
+        End: 190
+        Location: [4,16..17)
+        Start: 189
+Identifier@191:192
+        End: 192
+        Location: [4,18..19)
+        Start: 191
+BlockStatement@194:246
+        End: 246
+        Location: [4,21..73)
+        Start: 194
+        Strict: True
+        Children: [
+ReturnStatement@196:244
+          End: 244
+          Location: [4,23..71)
+          Start: 196
+          Children: [
+ConditionalExpression@203:243
+            End: 243
+            Location: [4,30..70)
+            Start: 203
+            Children: [
+BinaryExpression@203:218
+              End: 218
+              Location: [4,30..45)
+              Operator: StrictEquality
+              Start: 203
+              Children: [
+Identifier@203:204
+                End: 204
+                Location: [4,30..31)
+                Start: 203
+Identifier@209:218
+                End: 218
+                Location: [4,36..45)
+                Start: 209
+              ]
+Literal@221:222
+              End: 222
+              Kind: NumericLiteral
+              Location: [4,48..49)
+              Start: 221
+              Value: 1
+ConditionalExpression@225:243
+              End: 243
+              Location: [4,52..70)
+              Start: 225
+              Children: [
+BinaryExpression@225:235
+                End: 235
+                Location: [4,52..62)
+                Operator: StrictEquality
+                Start: 225
+                Children: [
+Identifier@225:226
+                  End: 226
+                  Location: [4,52..53)
+                  Start: 225
+Literal@231:235
+                  End: 235
+                  Kind: NullLiteral
+                  Location: [4,58..62)
+                  Start: 231
+                ]
+Literal@238:239
+                End: 239
+                Kind: NumericLiteral
+                Location: [4,65..66)
+                Start: 238
+                Value: 2
+Identifier@242:243
+                End: 243
+                Location: [4,69..70)
+                Start: 242
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]

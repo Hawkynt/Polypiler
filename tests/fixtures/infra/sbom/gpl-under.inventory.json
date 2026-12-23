@@ -1,0 +1,26 @@
+{
+  "subject": {
+    "name": "gpl-under",
+    "version": "1.0.0",
+    "kind": "source",
+    "licence": "LGPL-3.0-or-later",
+    "origin": null,
+    "sha256": null,
+    "redistributed": true
+  },
+  "components": [
+    {
+      "name": "src/gpl.c",
+      "version": "1111111111111111111111111111111111111111",
+      "kind": "source",
+      "licence": "GPL-3.0-only",
+      "origin": {
+        "repository": "Example/gpl-source",
+        "commit": "1111111111111111111111111111111111111111",
+        "path": "src/gpl.c"
+      },
+      "sha256": null,
+      "redistributed": true
+    }
+  ]
+}

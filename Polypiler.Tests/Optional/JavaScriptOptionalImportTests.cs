@@ -27,7 +27,8 @@ public sealed class JavaScriptOptionalImportTests {
   public void Fixture_ImportsIntoWellTypedIr() {
     var module = Imported("find.js");
     Assert.That(IrVerifier.Verify(module), Is.Empty);
-    Assert.That(Function("find").ReturnType, Is.EqualTo(IrType.Optional(IrType.F64)));
+    // The index the loop counts is an int32 (#2398).
+    Assert.That(Function("find").ReturnType, Is.EqualTo(IrType.Optional(IrType.I32)));
     Assert.That(Function("coerced").Locals.Single(local => local.Name == "v").Type, Is.EqualTo(IrType.Optional(IrType.F64)));
   }
 
@@ -87,12 +88,14 @@ public sealed class JavaScriptOptionalImportTests {
   [TestCase("assigned", IrAbsent.Null)]
   public void AbsentResult_IsTheSpellingOfTheSource(string function, IrAbsent absent) => Assert.That(Function(function).Absent, Is.EqualTo(absent));
 
-  /// <summary>Test design 4: both absent values told apart are refused with PLY1105.</summary>
+  /// <summary>Test design 4: both absent values told apart are an optional of both (#2029); null from the host is null.</summary>
   [Test]
-  public void BothAbsentValuesToldApart_AreRefused() {
+  public void BothAbsentValuesToldApart_AreKeptApart() {
     var result = JavaScriptFrontend.Import("absent.js", File.ReadAllText(OptionalFixtures.PathOf("absent.js")));
-    Assert.That(result.Module, Is.Null);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Is.EqualTo(new[] { "absent.js(4,31): error PLY1105: 'x' holds both null and undefined, and the program tells them apart" }));
+    Assert.That(result.Diagnostics, Is.Empty);
+    var f = result.Module!.Functions.Single();
+    Assert.That(f.Parameters.Single().Type.ToString(), Is.EqualTo("f64?{null|undefined}"));
+    Assert.That((IrInterpreter.Call(result.Module, "f", [null!]), IrInterpreter.Call(result.Module, "f", [3.0])), Is.EqualTo((2.0, 3.0)));
   }
 
   private static IReadOnlyList<string> Problems(string source) {
@@ -103,11 +106,11 @@ public sealed class JavaScriptOptionalImportTests {
   /// <summary>Test design 10: what stays outside the subset is refused, naming it.</summary>
   [TestCase("/** @param {Int32Array} o */ export function f(o) { return o?.[1] ?? 0; }", "obj?.[key]")]
   [TestCase("/** @param {Int32Array} a */ export function f(a) { return a?.length?.x; }", "?. on number")]
-  [TestCase("export function f(x) { const y = x == null ? 1 : 2; return x + y; }", "which may be null or undefined")]
+  [TestCase("export function f(x) { const y = x == null ? 1 : 2; return x + y; }", "")]
   [TestCase("export function f(n) { const s = n > 0 ? \"a\" : null; return 1; }", "")]
   [TestCase("export function f(n) { let x = n; x ??= 1; return 1; }", "")]
   [TestCase("export function f(n) { const o = { a: n }; o.a ??= 1; return 1; }", "??= of anything but a variable")]
-  [TestCase("export function f(n) { return n === undefined ? 1 : n === null ? 2 : 3; }", "holds both null and undefined")]
+  [TestCase("export function f(n) { return n === undefined ? 1 : n === null ? 2 : 3; }", "")]
   [TestCase("function g() { return 1; } export function f(n) { return g() === null ? 1 : 2; }", "which is never either")]
   [TestCase("export function f(n) { const x = n > 0 ? n : null; return x ?? \"s\"; }", "?? on number or null and string")]
   [TestCase("export function f(n) { const s = \"ab\"; return s?.length ?? 0; }", "")]
@@ -133,7 +136,7 @@ public sealed class JavaScriptOptionalImportTests {
     Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [argument!])), Is.EqualTo(expected));
   }
 
-  /// <summary>A missing argument is undefined; a test for null of a value that never is one is false.</summary>
+  /// <summary>A missing argument is undefined, a stated one too; a test for null of a value that never is one is false.</summary>
   [Test]
   public void MissingArgument_IsUndefined() {
     var result = JavaScriptFrontend.Import("snippet.mjs", "function g(a, b) { return b === undefined ? a : a + b; } export function f(x) { return g(x) + g(x, 1); }");
@@ -141,8 +144,10 @@ public sealed class JavaScriptOptionalImportTests {
     Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2.0])), Is.EqualTo("5"));
     var never = JavaScriptFrontend.Import("snippet.mjs", "/** @param {int32} a */ export function f(a) { return a === null ? 1 : 2; }");
     Assert.That(PrototypeFixture.InterpretedOutcome(never.Module!, new PrototypeCall("f", [3])), Is.EqualTo("2"));
-    var tooFew = JavaScriptFrontend.Import("snippet.mjs", "/** @param {int32} b */ function g(a, b) { return b; } export function f(x) { return g(x); }");
-    Assert.That(tooFew.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("with 1 arguments for 2 parameters"));
+    var tooFew = JavaScriptFrontend.Import("snippet.mjs", "/** @param {int32} b */ function g(a, b) { return b; } export function f(x) { return g(x) === undefined ? 1 : 0; }");
+    // A stated parameter a call of the file leaves out is undefined as well (#2407).
+    Assert.That(tooFew.Module, Is.Not.Null, string.Join("\n", tooFew.Diagnostics));
+    Assert.That(PrototypeFixture.InterpretedOutcome(tooFew.Module!, new PrototypeCall("f", [3.0])), Is.EqualTo("1"));
   }
 
 }

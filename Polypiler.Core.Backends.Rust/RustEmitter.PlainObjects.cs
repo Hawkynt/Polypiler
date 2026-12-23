@@ -18,7 +18,8 @@ public static partial class RustEmitter {
 
     /// <summary>Finds the single-owner classes, whose members then take <c>&amp;self</c> or <c>&amp;mut self</c> and never the <c>Rc</c>.</summary>
     private void Ownership(IrModule module) {
-      this._ownership = ObjectOwnership.Of(module, this._classes.Where(type => !this._hierarchy.Contains(type)), this._nullness, this._arrays);
+      // A plain struct's array field is a vector: one that may be null keeps the RefCell of an Option (#2517).
+      this._ownership = ObjectOwnership.Of(module, this._classes.Where(type => !this._hierarchy.Contains(type) && !type.AllFields.Any(this._arrayNulls.MayBeNull)), this._nullness, this._arrays);
       this._sharedSelf.RemoveWhere(name => this._members.TryGetValue(name, out var member) && this._ownership.Single.Contains(member.Class));
     }
 
@@ -91,8 +92,12 @@ public static partial class RustEmitter {
     /// </summary>
     private IEnumerable<RsItem> PlainClass(IrClassType type, IReadOnlyDictionary<string, RsFunction> written) {
       var name = this._types[type];
+      // A generic class (#1421): its fields name the parameters, its struct and impl are generic.
+      var generic = this._genericClasses.GetValueOrDefault(type);
+      this._standIns = generic?.StandIns ?? [];
       var fields = this.PlainFields(type).Select(field => new RsFieldDeclaration(this.FieldName(field), "", this.PlainFieldType(field))).ToList();
-      yield return new RsStruct(name, "pub", fields) { Attributes = ["derive(Default)"] };
+      this._standIns = [];
+      yield return new RsStruct(name, "pub", fields) { Attributes = ["derive(Default)"], Generics = generic?.Generics ?? "" };
       var members = this._members.Where(pair => pair.Value.Class == type && written.ContainsKey(pair.Key)).ToList();
       var items = new List<RsItem>();
       foreach (var (function, member) in members.Where(pair => pair.Value.Kind == MemberKind.Maker))
@@ -101,7 +106,7 @@ public static partial class RustEmitter {
         items.Add(written[function]);
 
       if (items.Count > 0)
-        yield return new RsImpl(null, name, items);
+        yield return new RsImpl(null, name + (generic?.Generics ?? ""), items) { Generics = generic?.Bounded ?? "" };
     }
 
     /// <summary><c>pub fn new(..) -&gt; Self</c>: the object made with every field at its default, the constructor's body run on it, the object moved out.</summary>

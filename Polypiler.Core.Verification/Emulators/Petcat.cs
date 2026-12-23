@@ -128,7 +128,8 @@ public sealed class Petcat(ICrossLanguageRunner runner) {
   /// <summary>
   /// A listing in the text form of <see cref="PetsciiText"/> as petcat reads it: outside <c>{…}</c> the
   /// case of letters swapped, so an upper-case letter becomes the unshifted key petcat reads as lower
-  /// case; <c>{$XX}</c> written with lower-case digits, the only ones petcat accepts.
+  /// case; <c>{$XX}</c> written with lower-case digits, the only ones petcat accepts; <c>{pi}</c>, the
+  /// token codec's π, written <c>~</c>, which petcat reads as <c>$FF</c>.
   /// </summary>
   /// <param name="listing">The listing.</param>
   public static string ToPetcatText(string listing) {
@@ -137,6 +138,7 @@ public sealed class Petcat(ICrossLanguageRunner runner) {
     foreach (var element in PetsciiText.Elements(listing))
       text.Append(element switch {
         ['{', '$', ..] => element.ToLowerInvariant(),
+        "{pi}" => "~",
         [>= 'A' and <= 'Z'] => element.ToLowerInvariant(),
         [>= 'a' and <= 'z'] => element.ToUpperInvariant(),
         _ => element

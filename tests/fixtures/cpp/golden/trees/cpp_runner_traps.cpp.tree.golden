@@ -1,0 +1,1 @@
+cpp/runner/traps.cpp(10,17): error PLY1401: C++ construct 'struct inheritance' is not supported by the C++ frontend

@@ -44,7 +44,8 @@ public static partial class IrInterpreter {
         }
       } finally {
         // The verifier lets nothing jump out of a finally block, and a return's value is in the frame already.
-        if (attempt.Finally is { } final)
+        // After the exit of the process no finally block runs, as none does after Environment.Exit or process.exit.
+        if (attempt.Finally is { } final && !this.Exiting)
           this.Run(final, frame);
       }
     }
@@ -89,8 +90,16 @@ public static partial class IrInterpreter {
 
     /// <summary>A new object of a library exception class: its message, or the class's own without one, and its inner exception.</summary>
     private object NewLibraryException(IrNew creation, Frame frame) {
+      this.Allocated();
       var arguments = creation.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
       var type = creation.Type.ClassType!;
+      if (creation.Constructor == IrExceptionClass.IoErrorOfKind) {
+        var created = (Instance)NewException(type, (string)arguments[0]);
+        created.Fields[2] = arguments[1];
+        created.Fields[3] = NullReference.Value;
+        return created;
+      }
+
       return NewException(type, arguments.Length > 0 ? (string)arguments[0] : IrExceptionClass.DefaultMessage(type), arguments.Length > 1 ? arguments[1] : null);
     }
 

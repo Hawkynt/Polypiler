@@ -34,6 +34,14 @@ open, even if the code you need "is nearly there".
 **Epics are never claimed.** An epic carries the `epic` label instead of a state. It closes when its
 last sub-issue closes; the work is in the sub-issues.
 
+**Claiming without write access.** Setting labels needs write access, which outside contributors do
+not have. If your login is in the repository variable `CLAIMERS`, comment `/claim` on a
+`state:ready` issue: the `claim` workflow replaces `state:ready` with `in-flight` and assigns you.
+`/unclaim` hands an `in-flight` issue back to `state:ready` and removes your assignment. The command
+must be the whole first line of the comment. A refused command gets a reply naming the reason;
+comments from anyone else are ignored. How to be added to `CLAIMERS` is in
+[`CONTRIBUTING.md`](CONTRIBUTING.md#claiming-an-issue).
+
 ## Applicability and readiness review
 
 `ISSUES.md` is the canonical readiness policy; use the existing kind-specific templates. See the

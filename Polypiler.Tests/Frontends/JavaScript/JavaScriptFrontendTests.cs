@@ -89,10 +89,10 @@ public sealed class JavaScriptFrontendTests {
     Assert.That(IrVerifier.Verify(result.Module), Is.Empty);
   }
 
-  /// <summary>Scenario: An uncoerced sum is a double.</summary>
+  /// <summary>Scenario: An uncoerced sum is a double; where JSDoc states an integer result it is that integer, checked (#1416).</summary>
   [Test]
   public void UncoercedSum_IsADouble() {
-    var module = Import(Ints + "function f(a, b) { return a + b; }");
+    var module = Import("/** @param {int32} a @param {int32} b @returns {number} */ function f(a, b) { return a + b; }");
     Assert.That(module.Functions[0].ReturnType, Is.EqualTo(IrType.F64));
     Assert.That(IrInterpreter.Call(module, "f", [2147483647, 1]), Is.EqualTo(2147483648.0));
   }
@@ -290,11 +290,10 @@ public sealed class JavaScriptFrontendTests {
     => Assert.That(Import(source).Functions[0].ReturnType.ToString(), Is.EqualTo(type));
 
   /// <summary>Test design 12: a parameter whose JSDoc states a type the IR does not have is PLY1101, at the parameter.</summary>
-  [TestCase("/** @param {BigInt} a */ function f(a) { }")]
   [TestCase("/** @param {symbol} a */ function f(a) { }")]
   [TestCase("/** @param {Int32} a */ function f(a) { }")]
   [TestCase("/** @param {{x: int32}} a */ function f(a) { }")]
-  [TestCase("/** @param {boolean[]} a */ function f(a) { }")]
+  [TestCase("/** @param {symbol[]} a */ function f(a) { }")]
   [TestCase("/** @param {Uint8ClampedArray} a */ function f(a) { }")]
   public void ParameterWithAnUnsupportedType_IsRefused(string source) {
     var refusal = Refusal(source);
@@ -370,11 +369,22 @@ public sealed class JavaScriptFrontendTests {
     yield return Case("Math.imul(a, u)", "i32", new IrBinary(IrBinaryOp.Multiply, A, new IrConvert(IrType.I32, U)));
     yield return Case("Math.imul(a + 1, 3)", "i32", new IrBinary(IrBinaryOp.Multiply, new IrBinary(IrBinaryOp.Add, A, Int(1)), Int(3)));
 
-    // A division of integers of one signedness under a coercion is the division of the IR.
+    // A division of integers of one signedness under a coercion is the division of the IR; a divisor
+    // that is no constant is tested for 0 first and, signed, for -1, as JavaScript's double gives 0
+    // and the negated dividend modulo 2^32 there (#1367).
     yield return Case("(a / 2) | 0", "i32", new IrBinary(IrBinaryOp.Divide, A, Int(2)));
-    yield return Case("(a % c) | 0", "i32", new IrBinary(IrBinaryOp.Remainder, A, new IrConvert(IrType.I32, C)));
+    // A uint8 divisor is never -1: only 0 is tested.
+    var signedDivisor = new IrConvert(IrType.I32, C);
+    yield return Case("(a % c) | 0", "i32", new IrConditional(new IrBinary(IrBinaryOp.Equal, signedDivisor, Int(0)), Int(0), new IrBinary(IrBinaryOp.Remainder, A, signedDivisor)));
+    yield return Case("(a / a) | 0", "i32", new IrConditional(new IrBinary(IrBinaryOp.Equal, A, Int(0)), Int(0),
+      new IrConditional(new IrBinary(IrBinaryOp.Equal, A, Int(-1)), new IrBinary(IrBinaryOp.Subtract, Int(0), A), new IrBinary(IrBinaryOp.Divide, A, A))));
+    yield return Case("((a & 7) / a) | 0", "i32", new IrConditional(new IrBinary(IrBinaryOp.Equal, A, Int(0)), Int(0),
+      new IrBinary(IrBinaryOp.Divide, new IrBinary(IrBinaryOp.And, A, Int(7)), A)));
     yield return Case("(u / 3) >>> 0", "u32", new IrBinary(IrBinaryOp.Divide, U, new IrConst(IrType.U32, 3)));
-    yield return Case("(u / c) | 0", "i32", new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.Divide, U, new IrConvert(IrType.U32, C))));
+    var unsignedDivisor = new IrConvert(IrType.U32, C);
+    var unsignedZero = new IrConst(IrType.U32, 0);
+    yield return Case("(u / c) | 0", "i32", new IrConvert(IrType.I32, new IrConditional(new IrBinary(IrBinaryOp.Equal, unsignedDivisor, unsignedZero), unsignedZero,
+      new IrBinary(IrBinaryOp.Divide, U, unsignedDivisor))));
     yield return Case("(a / u) | 0", "i32", ToInt32(new IrBinary(IrBinaryOp.Divide, AsDouble(A), AsDouble(U))));
     yield return Case("(a / 2 + 1) | 0", "i32", ToInt32(new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Divide, AsDouble(A), Double(2)), one)));
 
@@ -498,14 +508,12 @@ public sealed class JavaScriptFrontendTests {
   }
 
   /// <summary>Test design 11: every construct outside the subset is PLY1102, with its line and column.</summary>
-  [TestCase("return 'text' - a;", "- on string and number")]
   [TestCase("return null;", "null")]
   [TestCase("return /x/.length;", "a regular expression")]
   [TestCase("return this;", "this")]
   [TestCase("const p = { ...d }; return 1;", "a spread in an object literal (...)")]
   [TestCase("({ x: 1 }); return 1;", "an object literal")]
-  [TestCase("return (a, u);", "the comma operator")]
-  [TestCase("return (a = 1);", "an assignment inside an expression")]
+  [TestCase("const q = [1]; return (q[0] += 2);", "an assignment inside an expression")]
   [TestCase("return a?.x;", "?. on number")]
   [TestCase("const g = function () { return arguments.length; }; return g(a, a);", "arguments")]
   [TestCase("const g = function () { return this; }; return g();", "this")]
@@ -521,46 +529,21 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return typeof f(a, u, c, t, d);", "typeof of an operand with an effect")]
   [TestCase("return void a;", "void")]
   [TestCase("return delete a.x;", "delete")]
-  [TestCase("return +t;", "unary + on boolean")]
-  [TestCase("return -t;", "boolean as a number")]
-  [TestCase("return ~t;", "boolean as a number")]
-  [TestCase("return t | 0;", "| on boolean and number")]
-  [TestCase("return t ^ a;", "^ on boolean and number")]
-  [TestCase("return a & t;", "& on number and boolean")]
-  [TestCase("return t << 1;", "<< on boolean and number")]
-  [TestCase("return t >> 1;", ">> on boolean and number")]
-  [TestCase("return a - t;", "- on number and boolean")]
-  [TestCase("return t * 2;", "* on boolean and number")]
-  [TestCase("return t / 2;", "/ on boolean and number")]
-  [TestCase("return t % 2;", "% on boolean and number")]
-  [TestCase("return t != 1;", "!= on boolean and number")]
   [TestCase("return t !== d;", "!== on boolean and uint8[]")]
-  [TestCase("return t <= 1;", "<= on boolean and number")]
-  [TestCase("return t > 1;", "> on boolean and number")]
-  [TestCase("return t >= 1;", ">= on boolean and number")]
   [TestCase("return new.target;", "new.target")]
   [TestCase("with (d) { } return a;", "with")]
   [TestCase("const e = new Array(2); return e[0] + 1;", "+ on nothing and number")]
   [TestCase("return BigInt.asUintN(64, zz >> 1n);", "zz")]
   [TestCase("return [function () { g(); }] || [1];", "a call of g")]
-  [TestCase("return t >>> 0;", ">>> on boolean and number")]
   [TestCase("return d + 1;", "+ on uint8[] and number")]
-  [TestCase("return t ** 2;", "** on boolean and number")]
   [TestCase("return a in d;", "in on number and uint8[]")]
   [TestCase("return a instanceof d;", "instanceof on number and uint8[]")]
-  [TestCase("return t === a;", "=== on boolean and number")]
-  [TestCase("return t == 1;", "== on boolean and number")]
-  [TestCase("return t < t;", "< on boolean and boolean")]
-  [TestCase("return d === d;", "=== on uint8[] and uint8[]")]
-  [TestCase("return t && a;", "&& on boolean and number")]
-  [TestCase("return a || t;", "|| on number and boolean")]
-  [TestCase("return t ? a : t;", "?: on number and boolean")]
+  [TestCase("return d < d;", "< on uint8[] and uint8[]")]
   [TestCase("return t ? d : a;", "?: on uint8[] and number")]
-  [TestCase("return f(...d);", "a spread argument")]
+  [TestCase("return f(...d);", "uint8 where boolean is expected")]
   [TestCase("return f(a);", "a call of f with 1 arguments for 5 parameters")]
   [TestCase("return g(a);", "a call of g")]
   [TestCase("return a(1);", "a call of a")]
-  [TestCase("return d.reverse();", "a call of d.reverse")]
   [TestCase("d.push(1); return a;", "a call of d.push")]
   [TestCase("return d.pop();", "a call of d.pop")]
   [TestCase("return Math.imul(a);", "Math.imul with 1 arguments")]
@@ -568,50 +551,40 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return Math.fround(a, a);", "Math.fround with 2 arguments")]
   [TestCase("return Math.round();", "Math.round with 0 arguments")]
   [TestCase("return Math.sign(a, a);", "Math.sign with 2 arguments")]
-  [TestCase("return Math.random();", "Math.random")]
+  [TestCase("return Math.random(a);", "Math.random with 1 arguments")]
   [TestCase("return Math.sin(a, a);", "Math.sin with 2 arguments")]
   [TestCase("return Math.PI(a);", "Math.PI")]
-  [TestCase("return Math.imul(t, a);", "boolean as a number")]
   [TestCase("return Math.abs(d);", "uint8[] as a number")]
   [TestCase("return BigInt.asUintN(65, 1n);", "BigInt.asUintN with a width other than a literal from 1 to 64")]
   [TestCase("return BigInt.asIntN(a, 1n);", "BigInt.asIntN with a width other than a literal from 1 to 64")]
   [TestCase("return BigInt.asUintN(64);", "BigInt.asUintN with 1 arguments")]
   [TestCase("return BigInt.asUintN(64, a);", "number as a bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << 64n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n << -1n);", "<< on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n >> BigInt(a));", ">> on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n >>> 1n);", ">>> on bigint and bigint")]
-  [TestCase("return BigInt.asUintN(64, 1n ** 2n);", "** on bigint and bigint")]
   [TestCase("return BigInt.asUintN(64, 1n + a);", "+ on bigint and number")]
   [TestCase("return BigInt.asUintN(64, a + 1n);", "+ on number and bigint")]
-  [TestCase("return BigInt.asUintN(64, 18446744073709551615n / -1n);", "/ on bigint and bigint")]
-  [TestCase("return 18446744073709551615n < -1n;", "< on bigint and bigint")]
   [TestCase("return 1n < a;", "< on bigint and number")]
-  [TestCase("return BigInt(a / 2);", "BigInt of number that is no proven integer")]
-  [TestCase("return BigInt(1n);", "BigInt of bigint that is no proven integer")]
+  [TestCase("return BigInt(t);", "BigInt of boolean")]
   [TestCase("return BigInt();", "BigInt with 0 arguments")]
   [TestCase("return BigInt.parse(a);", "BigInt.parse")]
   [TestCase("return new Uint8Array(t).length;", "an array of the length boolean")]
   [TestCase("return new Uint8Array().length;", "new Uint8Array with anything but one length or a list of elements")]
   [TestCase("return new Uint8Array(...d).length;", "new Uint8Array with anything but one length or a list of elements")]
   [TestCase("return new Uint8Array(1, 2).length;", "new Uint8Array with anything but one length or a list of elements")]
-  [TestCase("return new Uint8Array(d).length;", "an array of the length uint8[]")]
-  [TestCase("return new Uint8Array([1, , 2]).length;", "an array literal with a hole or a spread element")]
+  [TestCase("const v = t ? d : undefined; return new Uint8Array(v).length;", "new uint8 array of uint8[] or undefined")]
+  [TestCase("return new Uint8Array([1, , 2]).length;", "an array literal with a hole")]
   [TestCase("return new Uint8Array([1n]).length;", "bigint as a number")]
   [TestCase("return new BigInt64Array([1]).length;", "number as an element of a int64 array")]
   [TestCase("return new Array(1, 2).length;", "new Array with anything but one length")]
-  [TestCase("return new Array(a / 2).length;", "new Array of a length that is no proven integer, which is number")]
-  [TestCase("return new Array(t).length;", "new Array of a length that is no proven integer, which is boolean")]
+  [TestCase("return new Array(t).length;", "new Array of a length that is no number, which is boolean")]
   [TestCase("return new Array(...d).length;", "new Array with anything but one length")]
   [TestCase("return new WeakMap().size;", "new WeakMap().size")]
   [TestCase("const m = new WeakMap(); return a;", "new WeakMap")]
   [TestCase("const m = new a.b(); return a;", "new a.b")]
-  [TestCase("return [1, ...d].length;", "an array literal with a hole or a spread element")]
+  [TestCase("return [1, ...t].length;", "a spread of boolean")]
   [TestCase("return [1, true].length;", "boolean where float64 is expected")]
-  [TestCase("const x = 'text' * 2; return 1;", "* on string and number")]
-  [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
-  [TestCase("const [x] = d; return 1;", "a destructuring declaration")]
-  [TestCase("let x = 1; { let x = 2; } return x;", "a second declaration of x")]
+  [TestCase("const [x = 1] = d; return 1;", "a default in a destructuring")]
+  [TestCase("const [x] = t; return 1;", "a destructuring of boolean")]
+  [TestCase("var x = 1; { var x = 2; } return x;", "a second declaration of x")]
   [TestCase("let x$ = 1; return x$;", "the name x$")]
   [TestCase("const x = 1; x = 2; return x;", "an assignment to the constant x")]
   [TestCase("const x = 1; x += 2; return x;", "an assignment to the constant x")]
@@ -623,33 +596,27 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("const p = new Proxy(d, d); return a;", "new Proxy")]
   [TestCase("function* g() { yield 1; } return a;", "a nested generator")]
   [TestCase("try { a = 1; } catch ({ m }) { a = 2; } return a;", "a destructuring catch binding")]
-  [TestCase("[a, u] = [u, a]; return a;", "[a, u]")]
-  [TestCase("t **= 2; return a;", "** on boolean and number")]
+  [TestCase("[a, ...u] = d; return a;", "a rest element in a destructuring")]
   [TestCase("a &&= 2; return a;", "&&=")]
   [TestCase("a ||= 2; return a;", "||=")]
   [TestCase("a[0] = 1; return a;", "a as an array, which is number")]
   [TestCase("d[t] = 1; return a;", "boolean as an index")]
-  [TestCase("d[0] = t; return a;", "boolean as a number")]
   [TestCase("d[0] = d; return a;", "uint8[] as a number")]
   [TestCase("d[0] = 1n; return a;", "bigint as a number")]
   [TestCase("zz++; return a;", "zz")]
   [TestCase("a.x++; return a;", "a.x++")]
-  [TestCase("return ++d[0];", "a prefix ++ or -- on an array element inside an expression")]
   [TestCase("return a.x++;", "a.x++")]
   [TestCase("a; return a;", "a as a statement")]
   [TestCase("a + 1; return a;", "a + 1 as a statement")]
   [TestCase("'use strict' + a; return a;", "'use strict' + a as a statement")]
   [TestCase("new Uint8Array(1); return a;", "new Uint8Array(1) as a statement")]
-  [TestCase("throw new RangeError('r');", "new RangeError")]
   [TestCase("try { } finally { return a; } return a;", "return in finally")]
   [TestCase("for (const x in d) { } return a;", "for-in")]
   [TestCase("for (const [x] of d) { } return a;", "a for...of that does not declare one variable")]
-  [TestCase("outer: while (t) { } return a;", "a label")]
   [TestCase("debugger; return a;", "debugger")]
   [TestCase("class X { } return a;", "class")]
   [TestCase("function g(x = 1) { return x; } return g();", "a call of g with 0 arguments for 1 parameters")]
   [TestCase("switch (d) { } return a;", "a switch on uint8[]")]
-  [TestCase("switch (a / 2) { } return a;", "a switch on number")]
   [TestCase("switch (t) { } return a;", "a switch on boolean")]
   [TestCase("switch (a) { case u: return 1; } return a;", "the case label u")]
   [TestCase("switch (a) { case 0.5: return 1; } return a;", "the case label 0.5")]
@@ -657,12 +624,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("switch (u) { case -1: return 1; } return a;", "the case label -1")]
   [TestCase("switch (c) { case 1 + 1: return 1; } return a;", "the case label 1 + 1")]
   [TestCase("switch (a) { case 1: return 1; case 1: return 2; } return a;", "a second case label 1")]
-  [TestCase("switch (a) { case 1: a = 2; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: if (t) break; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: if (t) break; else a = 2; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: if (t) a = 2; else break; case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { case 1: { } case 2: return 2; } return a;", "a switch section that falls through into the next")]
-  [TestCase("switch (a) { default: a = 2; case 2: return 2; } return a;", "a switch section that falls through into the next")]
   [TestCase("return g();", "a call of g")]
   public void UnsupportedConstruct_IsRefusedWithItsPosition(string body, string what) {
     var refusal = Refusal(WithBody(body, ""));
@@ -683,20 +644,16 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("const O = { f: () => 1 };", "an arrow function", 13)]
   [TestCase("/** @param {int32} a */ function f(a) { switch (a) { case 1: return 1; default: } }", "a function that can end without returning its value", 25)]
   [TestCase("/** @param {int32} i */ function g(i) { return i; } function f() { const e = new Array(2); return g(e[0]); }", "float64 where int32 is expected", 101)]
-  [TestCase("function g() { } function f() { return g(); }", "void as the value returned", 40)]
   [TestCase("function g() { } function f() { const x = g(); }", "void as the value of a variable", 43)]
   [TestCase("function g() { } /** @param {boolean} t */ function f(t) { const x = t ? g() : g(); }", "void as the value of a variable", 70)]
   [TestCase("function g() { } /** @param {boolean} t */ function f(t) { return (t ? g() : g()) + 1; }", "?: on undefined and undefined", 68)]
-  [TestCase("function g() { } function f() { return g() + 1; }", "+ on undefined and number", 40)]
+  [TestCase("function g() { } function f() { return g() + 1; }", "the undefined of g() inside an expression", 40)]
   [TestCase("/** @param {int32} g */ function f(g) { g(1); } function g() { }", "a call of g", 41)]
   [TestCase("/** @param {int32} O */ function f(O) { O.g(); } const O = { g: function () { } };", "a call of O.g", 41)]
   [TestCase("/** @param {int32} Math */ function f(Math) { return Math.imul(1, 2); }", "a call of Math.imul", 54)]
   [TestCase("/** @param {int32} BigInt */ function f(BigInt) { return BigInt(1); }", "a call of BigInt", 58)]
   [TestCase("/** @param {int32} Uint8Array */ function f(Uint8Array) { const n = new Uint8Array(1); }", "new Uint8Array", 69)]
   [TestCase("/** @param {int32} Array */ function f(Array) { const n = new Array(1); }", "new Array", 59)]
-  [TestCase("/** @param {uint32} u */ function g(u) { return u; } /** @param {int32} a */ function f(a) { return g(a); }", "int32 where uint32 is expected", 103)]
-  [TestCase("/** @param {int32} i */ function g(i) { return i; } function f() { return g(0.5); }", "float64 where int32 is expected", 77)]
-  [TestCase("/** @param {uint8} c */ function g(c) { return c; } function f() { return g(256); }", "int32 where uint8 is expected", 77)]
   [TestCase("/** @param {int64} n */ function g(n) { return n; } function f() { return g(18446744073709551615n); }", "uint64 where int64 is expected", 77)]
   [TestCase("/** @param {float32} x */ function g(x) { return x; } function f() { return g(1); }", "int32 where float32 is expected", 79)]
   [TestCase("/** @param {Uint8Array} d */ function g(d) { return d.length; } function f() { return g(new Int8Array(1)); }", "int8[] where uint8[] is expected", 89)]
@@ -759,18 +716,27 @@ public sealed class JavaScriptFrontendTests {
       new IrReturn(new IrLocalRef(x))
     });
 
-    var loop = new IrBlock([
+    // The counter of a loop its test bounds by an int32 is one (#2398).
+    var counter = new IrLocal("i", IrType.I32);
+    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] {
+      new IrBlock([
+        new IrDeclare(counter, Int(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(counter), A), new IrBlock([
+          new IrStore(D, new IrLocalRef(counter), new IrConst(IrType.U8, 1)),
+          new IrAssign(counter, new IrBinary(IrBinaryOp.Add, new IrLocalRef(counter), Int(1)))
+        ]))
+      ]),
+      new IrReturn(A)
+    });
+
+    // A step against the test proves nothing: the counter is a double.
+    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], new IrBlock([
       new IrDeclare(i, Double(0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), AsDouble(A)), new IrBlock([
         new IrStore(D, new IrConvert(IrType.I32, new IrLocalRef(i), IrConversion.Trap), new IrConst(IrType.U8, 1)),
-        new IrAssign(i, new IrBinary(IrBinaryOp.Add, new IrLocalRef(i), Double(1)))
+        new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))
       ]))
-    ]);
-    AssertSame(Lowered("for (let i = 0; i < a; i++) d[i] = 1; return a;"), new IrStmt[] { loop, new IrReturn(A) });
-    var decrementing = ((IrWhile)loop.Statements[1]) with {
-      Body = new IrBlock([((IrWhile)loop.Statements[1]).Body.Statements[0], new IrAssign(i, new IrBinary(IrBinaryOp.Subtract, new IrLocalRef(i), Double(1)))])
-    };
-    AssertSame(Lowered("for (let i = 0; i < a; --i) d[i] = 1; return a;")[0], loop with { Statements = [loop.Statements[0], decrementing] });
+    ]));
   }
 
   /// <summary>Test design 6: the loops and jumps the IR has of its own.</summary>
@@ -930,15 +896,18 @@ public sealed class JavaScriptFrontendTests {
 
   /// <summary>The caveats name the differences a module can show, each once, and only the ones it can show.</summary>
   [TestCase("return a;", new string[0])]
-  [TestCase("return d[0] | d[1];", new[] { "js-oob-read" })]
+  [TestCase("return d[0] | d[1];", new string[0])]
+  [TestCase("return d[0];", new[] { "js-oob-read" })]
   [TestCase("d[0] = 1; d[1] = 2; return a;", new[] { "js-oob-read" })]
   [TestCase("d[0]++; return a;", new[] { "js-oob-read" })]
-  [TestCase("return ((a / a) | 0) + ((a % a) | 0);", new[] { "js-div-zero" })]
+  [TestCase("return ((a / a) | 0) + ((a % a) | 0);", new string[0])]
+  [TestCase("return u % u;", new[] { "js-div-zero" })]
   [TestCase("return a / a + a % a;", new string[0])]
   [TestCase("return BigInt.asUintN(64, 1n / 1n);", new[] { "js-div-zero" })]
   [TestCase("return BigInt.asUintN(64, 1n >> 1n);", new string[0])]
   [TestCase("a++; u--; return a;", new string[0])]
-  [TestCase("for (let i = 0; i < d.length; ++i) d[i] = (d[i] / 2) | 0; return a;", new[] { "js-oob-read", "js-div-zero" })]
+  [TestCase("for (let i = 0; i < d.length; ++i) d[i] = (d[i] / 2) | 0; return a;", new string[0])]
+  [TestCase("for (let i = 0; i <= d.length; ++i) d[i] = (d[i] / u) | 0; return a;", new[] { "js-oob-read" })]
   public void Caveats_NameTheDifferencesOfTheModule(string body, string[] expected) {
     var result = JavaScriptFrontend.Import("snippet.js", WithBody(body, ""));
     Assert.That(result.Caveats.Select(caveat => caveat.Id), Is.EqualTo(expected));

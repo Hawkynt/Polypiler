@@ -1,0 +1,30 @@
+id: INTRINSICS.StrFromScalar
+title: Encoded string of one scalar
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrFromScalar
+  group: String
+  typeParameters: [{name: S, constraint: any}, {name: I, constraint: integer}]
+  parameters: [{name: scalar, type: I}]
+  returns: [{name: text, type: S}]
+  legality:
+    - {id: scalar-encodable, text: "scalar is a Unicode scalar value the encoding can hold (ASCII below U+0080, Latin-1 below U+0100); otherwise InvalidCast", fact: range}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "the code units of the scalar in the encoding"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf8, I: TYPES.u32}, inputs: [128512], outputs: [[240, 159, 152, 128]]}
+    - {types: {S: TYPES.string_utf16le, I: TYPES.u32}, inputs: [128512], outputs: [[55357, 56832]]}
+    - {types: {S: TYPES.string_latin1, I: TYPES.u32}, inputs: [233], outputs: [[233]]}

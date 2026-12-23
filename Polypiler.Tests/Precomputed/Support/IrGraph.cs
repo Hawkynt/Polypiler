@@ -47,7 +47,8 @@ internal static class IrGraph {
       if (left is string or bool or long or int or Enum)
         return left.Equals(right) ? null : $"{path}: {left} against {right}";
 
-      if (left is not (IrType or IrFunctionType)) {
+      // An origin is a value: nodes that inherited the same origin share it in memory, the bytes keep a copy each.
+      if (left is not (IrType or IrFunctionType or Origin)) {
         var seen = this._forward.TryGetValue(left, out var partner);
         if (seen || this._backward.ContainsKey(right))
           return seen && ReferenceEquals(partner, right) ? null : $"{path}: the objects are shared differently";
@@ -88,10 +89,11 @@ internal static class IrGraph {
         (IrClassType type, IrClassType twin) => [
           ("Fields", type.IsDefined ? type.Fields : null, twin.IsDefined ? twin.Fields : null),
           ("IsSealed", type.IsSealed, twin.IsSealed), ("IsAbstract", type.IsAbstract, twin.IsAbstract), ("IsRecord", type.IsRecord, twin.IsRecord),
-          ("Visibility", type.Visibility, twin.Visibility), ("Origin", type.Origin, twin.Origin),
+          ("Visibility", type.Visibility, twin.Visibility), ("Origin", type.Origin, twin.Origin), ("Builtin", type.Builtin, twin.Builtin),
           ("HasHierarchy", type.HasHierarchy, twin.HasHierarchy), ("Base", type.Base, twin.Base), ("Interfaces", type.Interfaces, twin.Interfaces),
           ("HasMembers", type.HasMembers, twin.HasMembers), ("Constructors", type.Constructors, twin.Constructors), ("Methods", type.Methods, twin.Methods),
-          ("Properties", type.Properties, twin.Properties), ("StaticFields", type.StaticFields, twin.StaticFields)
+          ("Properties", type.Properties, twin.Properties), ("StaticFields", type.StaticFields, twin.StaticFields), ("Instance", type.Instance, twin.Instance),
+          ("HasValue", type.HasValue, twin.HasValue), ("Equality", type.Equality, twin.Equality), ("EqualityFields", type.EqualityFields, twin.EqualityFields), ("Text", type.Text, twin.Text)
         ],
         (IrInterfaceType type, IrInterfaceType twin) => [
           ("Visibility", type.Visibility, twin.Visibility), ("IsDisposable", type.IsDisposable, twin.IsDisposable), ("HasMembers", type.HasMembers, twin.HasMembers),
@@ -99,6 +101,8 @@ internal static class IrGraph {
         ],
         _ => [("Fields", declaration.IsDefined ? declaration.Fields : null, other.IsDefined ? other.Fields : null)]
       };
+      // Where the declaration stands in the source (#2601).
+      parts = parts.Append(("Nesting", declaration.Nesting, other.Nesting));
       return parts.Select(part => this.Compare(part.Left, part.Right, $"{path}.{part.Name}")).FirstOrDefault(difference => difference is not null);
     }
 

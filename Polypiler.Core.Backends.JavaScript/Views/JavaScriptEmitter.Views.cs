@@ -88,6 +88,10 @@ public static partial class JavaScriptEmitter {
           return typed ? (this.Fill(first, all[1]), true) : (this.Helper("$vfillo", all), true);
         case IrIntrinsicOp.ViewEqual:
           return (this.Helper(typed ? "$vequal" : "$vequalo", all), true);
+        case IrIntrinsicOp.ViewToArray when typed && first is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice, Arguments.Count: 3 } cut && !cut.Arguments[0].Type.IsView && !cut.Arguments[0].Type.IsMemory:
+          // The copy of a range of an array is the slice of it, which a typed array and an Array both have: an
+          // array a caller passes for an undecided T[] may be either (#1404), and only a typed array has subarray.
+          return (this.Helper("$slicecopy", [.. cut.Arguments.Select(this.Text)]), true);
         case IrIntrinsicOp.ViewToArray:
           return (this.Helper(typed ? "$vtoarray" : "$vtoarrayo", all), true);
         default:
@@ -144,7 +148,7 @@ public static partial class JavaScriptEmitter {
       var index = this.Text(intrinsic.Arguments[1]);
       var size = Number(type.Size.ToString(CultureInfo.InvariantCulture));
       var typed = this.Typed(view.Type);
-      var direct = typed && (!type.IsLong || !this.Halves) && (!type.IsFloat || this.Native(type == IrType.F32 ? ".getFloat32" : ".getFloat64"));
+      var direct = typed && (!type.IsLong || !this.Halves) && (!type.IsFloat || this.Native(type.Representation == IrType.F32 ? ".getFloat32" : ".getFloat64"));
       if (direct && store) {
         var method = new JsString("set" + Accessor(type));
         return (this.Helper("$vstore", [this.Text(view), index, size, this.Text(intrinsic.Arguments[2]), little, method]), true);
@@ -157,7 +161,7 @@ public static partial class JavaScriptEmitter {
       }
 
       if (type.IsFloat) {
-        var bits = type == IrType.F32 ? IrType.I32 : IrType.I64;
+        var bits = type.Representation == IrType.F32 ? IrType.I32 : IrType.I64;
         return store
           ? this.Expression(intrinsic with { Arguments = [view, intrinsic.Arguments[1], new IrIntrinsic(IrIntrinsicOp.FloatBits, bits, [intrinsic.Arguments[2]])] })
           : this.Expression(new IrIntrinsic(IrIntrinsicOp.BitsFloat, type, [intrinsic with { Type = bits }]));

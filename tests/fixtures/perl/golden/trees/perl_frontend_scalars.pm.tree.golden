@@ -1,0 +1,224 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Cov", Package: "main")
+  PerlUse(Line: 2, Module: "strict", Package: "Cov")
+  PerlUse(Line: 3, Module: "warnings", Package: "Cov")
+  PerlUse(Imports: PerlWords(Line: 4, Words: [
+    "import"]), Line: 4, Module: "Exporter", Package: "Cov")
+  PerlUse(Imports: PerlWords(Line: 5, Words: [
+    "sum"
+    "sum0"
+    "min"
+    "max"]), Line: 5, Module: "List::Util", Package: "Cov")
+  PerlUse(Imports: PerlWords(Line: 6, Words: [
+    "floor"
+    "ceil"]), Line: 6, Module: "POSIX", Package: "Cov")
+  PerlUse(Imports: PerlWords(Line: 7, Words: [
+    "croak"]), Line: 7, Module: "Carp", Package: "Cov")
+  PerlExpressionStatement(Expression: PerlAssign(Line: 8, Operator: "=", Target: PerlDeclaration(Kind: Our, Line: 8, Variables: [
+    PerlVariable(Lexical: Lexical(Our @EXPORT Unit(main) slot:0 Cov), Line: 8, Name: "EXPORT", Sigil: @)]), Value: PerlWords(Line: 8, Words: [
+    "all_scalars"])), Line: 8, Package: "Cov")
+  PerlSubDeclaration(Line: 10, Name: "Cov::helper", Package: "Cov", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlUse(Line: 11, Module: "integer", Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlDeclaration(Line: 12, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Cov::helper) slot:0 Cov), Line: 12, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 12, Name: "_", Sigil: @)), Integer: true, Line: 12, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 13, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Cov::helper) slot:0 Cov), Line: 13, Name: "x", Sigil: $), Line: 13, Operator: "+", Right: PerlNumber(Line: 13, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Integer: true, Line: 13, Package: "Cov")]), Line: 10, Unit: Unit(Cov::helper)))
+  PerlSubDeclaration(Line: 16, Name: "Cov::all_scalars", Package: "Cov", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $i8 Unit(Cov::all_scalars) slot:0 Cov), Line: 17, Name: "i8", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u8 Unit(Cov::all_scalars) slot:1 Cov), Line: 17, Name: "u8", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $i16 Unit(Cov::all_scalars) slot:2 Cov), Line: 17, Name: "i16", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u16 Unit(Cov::all_scalars) slot:3 Cov), Line: 17, Name: "u16", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 17, Name: "i32", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 17, Name: "u32", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $i64 Unit(Cov::all_scalars) slot:6 Cov), Line: 17, Name: "i64", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u64 Unit(Cov::all_scalars) slot:7 Cov), Line: 17, Name: "u64", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $f32 Unit(Cov::all_scalars) slot:8 Cov), Line: 17, Name: "f32", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 17, Name: "f64", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(Cov::all_scalars) slot:10 Cov), Line: 17, Name: "b", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $s Unit(Cov::all_scalars) slot:11 Cov), Line: 17, Name: "s", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $opt Unit(Cov::all_scalars) slot:12 Cov), Line: 17, Name: "opt", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $rec Unit(Cov::all_scalars) slot:13 Cov), Line: 17, Name: "rec", Sigil: $)]), Value: PerlVariable(Line: 17, Name: "_", Sigil: @)), Line: 17, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlDeclaration(Line: 18, Variables: [
+      PerlVariable(Lexical: Lexical(My $u Unit(Cov::all_scalars) slot:14 Cov), Line: 18, Name: "u", Sigil: $)]), Line: 18, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $notb Unit(Cov::all_scalars) slot:15 Cov), Line: 19, Name: "notb", Sigil: $)]), Value: PerlUnary(Line: 19, Operand: PerlVariable(Lexical: Lexical(My $b Unit(Cov::all_scalars) slot:10 Cov), Line: 19, Name: "b", Sigil: $), Operator: "!")), Line: 19, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 20, Operator: "=", Target: PerlDeclaration(Line: 20, Variables: [
+      PerlVariable(Lexical: Lexical(My $xorv Unit(Cov::all_scalars) slot:16 Cov), Line: 20, Name: "xorv", Sigil: $)]), Value: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 20, Name: "i32", Sigil: $), Line: 20, Operator: "xor", Right: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 20, Name: "u32", Sigil: $))], Line: 20, Parenthesized: true)), Line: 20, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Variables: [
+      PerlVariable(Lexical: Lexical(My $andv Unit(Cov::all_scalars) slot:17 Cov), Line: 21, Name: "andv", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 21, Name: "i32", Sigil: $), Line: 21, Operator: "&&", Right: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 21, Name: "u32", Sigil: $))), Line: 21, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlDeclaration(Line: 22, Variables: [
+      PerlVariable(Lexical: Lexical(My $orv Unit(Cov::all_scalars) slot:18 Cov), Line: 22, Name: "orv", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 22, Name: "i32", Sigil: $), Line: 22, Operator: "||", Right: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 22, Name: "u32", Sigil: $))), Line: 22, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 23, Operator: "=", Target: PerlDeclaration(Line: 23, Variables: [
+      PerlVariable(Lexical: Lexical(My $neg Unit(Cov::all_scalars) slot:19 Cov), Line: 23, Name: "neg", Sigil: $)]), Value: PerlUnary(Line: 23, Operand: PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 23, Name: "f64", Sigil: $), Operator: "-")), Line: 23, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Variables: [
+      PerlVariable(Lexical: Lexical(My $ineg Unit(Cov::all_scalars) slot:20 Cov), Line: 24, Name: "ineg", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 24, Statements: [
+      PerlUse(Line: 24, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlUnary(Line: 24, Operand: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 24, Name: "i32", Sigil: $), Operator: "-"), Integer: true, Line: 24, Package: "Cov")]), Line: 24)), Line: 24, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $comp Unit(Cov::all_scalars) slot:21 Cov), Line: 25, Name: "comp", Sigil: $)]), Value: PerlUnary(Line: 25, Operand: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 25, Name: "u32", Sigil: $), Operator: "~")), Line: 25, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 26, Operator: "=", Target: PerlDeclaration(Line: 26, Variables: [
+      PerlVariable(Lexical: Lexical(My $icomp Unit(Cov::all_scalars) slot:22 Cov), Line: 26, Name: "icomp", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 26, Statements: [
+      PerlUse(Line: 26, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlUnary(Line: 26, Operand: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 26, Name: "i32", Sigil: $), Operator: "~"), Integer: true, Line: 26, Package: "Cov")]), Line: 26)), Line: 26, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 27, Operator: "=", Target: PerlDeclaration(Line: 27, Variables: [
+      PerlVariable(Lexical: Lexical(My $absv Unit(Cov::all_scalars) slot:23 Cov), Line: 27, Name: "absv", Sigil: $)]), Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 27, Name: "i32", Sigil: $)], Builtin: true, Line: 27, Name: "abs", Parenthesized: true), Line: 27, Operator: "+", Right: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 27, Name: "f64", Sigil: $)], Builtin: true, Line: 27, Name: "abs", Parenthesized: true))), Line: 27, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 28, Operator: "=", Target: PerlDeclaration(Line: 28, Variables: [
+      PerlVariable(Lexical: Lexical(My $sq Unit(Cov::all_scalars) slot:24 Cov), Line: 28, Name: "sq", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 28, Name: "f64", Sigil: $)], Builtin: true, Line: 28, Name: "sqrt", Parenthesized: true)), Line: 28, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 29, Operator: "=", Target: PerlDeclaration(Line: 29, Variables: [
+      PerlVariable(Lexical: Lexical(My $nc Unit(Cov::all_scalars) slot:25 Cov), Line: 29, Name: "nc", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 29, Name: "i32", Sigil: $), Line: 29, Operator: "<=>", Right: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 29, Name: "i32", Sigil: $))), Line: 29, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 30, Operator: "=", Target: PerlDeclaration(Line: 30, Variables: [
+      PerlVariable(Lexical: Lexical(My $inc Unit(Cov::all_scalars) slot:26 Cov), Line: 30, Name: "inc", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 30, Statements: [
+      PerlUse(Line: 30, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 30, Name: "i32", Sigil: $), Line: 30, Operator: "<=>", Right: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 30, Name: "i32", Sigil: $)), Integer: true, Line: 30, Package: "Cov")]), Line: 30)), Line: 30, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "=", Target: PerlDeclaration(Line: 31, Variables: [
+      PerlVariable(Lexical: Lexical(My $shl Unit(Cov::all_scalars) slot:27 Cov), Line: 31, Name: "shl", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 31, Name: "u32", Sigil: $), Line: 31, Operator: "<<", Right: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64())))), Line: 31, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 32, Operator: "=", Target: PerlDeclaration(Line: 32, Variables: [
+      PerlVariable(Lexical: Lexical(My $shr Unit(Cov::all_scalars) slot:28 Cov), Line: 32, Name: "shr", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 32, Name: "u32", Sigil: $), Line: 32, Operator: ">>", Right: PerlNumber(Line: 32, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 32, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 33, Operator: "=", Target: PerlDeclaration(Line: 33, Variables: [
+      PerlVariable(Lexical: Lexical(My $ishr Unit(Cov::all_scalars) slot:29 Cov), Line: 33, Name: "ishr", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 33, Statements: [
+      PerlUse(Line: 33, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 33, Name: "i32", Sigil: $), Line: 33, Operator: ">>", Right: PerlNumber(Line: 33, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Integer: true, Line: 33, Package: "Cov")]), Line: 33)), Line: 33, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 34, Operator: "=", Target: PerlDeclaration(Line: 34, Variables: [
+      PerlVariable(Lexical: Lexical(My $fl Unit(Cov::all_scalars) slot:30 Cov), Line: 34, Name: "fl", Sigil: $)]), Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 34, Name: "f64", Sigil: $)], Line: 34, Name: "floor", Parenthesized: true), Line: 34, Operator: "+", Right: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 34, Name: "f64", Sigil: $)], Line: 34, Name: "ceil", Parenthesized: true))), Line: 34, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 35, Operator: "=", Target: PerlDeclaration(Line: 35, Variables: [
+      PerlVariable(Lexical: Lexical(My $sm Unit(Cov::all_scalars) slot:31 Cov), Line: 35, Name: "sm", Sigil: $)]), Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 35, Name: "i32", Sigil: $)
+      PerlNumber(Line: 35, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 35, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Line: 35, Name: "sum", Parenthesized: true), Line: 35, Operator: "+", Right: PerlCall(Line: 35, Name: "sum0", Parenthesized: true))), Line: 35, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Variables: [
+      PerlVariable(Lexical: Lexical(My $d Unit(Cov::all_scalars) slot:32 Cov), Line: 36, Name: "d", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 36, Statements: [
+      PerlUse(Line: 36, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 36, Name: "i32", Sigil: $), Line: 36, Operator: "/", Right: PerlNumber(Line: 36, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))), Integer: true, Line: 36, Package: "Cov")]), Line: 36)), Line: 36, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 37, Operator: "=", Target: PerlDeclaration(Line: 37, Variables: [
+      PerlVariable(Lexical: Lexical(My $m Unit(Cov::all_scalars) slot:33 Cov), Line: 37, Name: "m", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 37, Statements: [
+      PerlUse(Line: 37, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 37, Name: "i32", Sigil: $), Line: 37, Operator: "%", Right: PerlNumber(Line: 37, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))), Integer: true, Line: 37, Package: "Cov")]), Line: 37)), Line: 37, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $m2 Unit(Cov::all_scalars) slot:34 Cov), Line: 38, Name: "m2", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 38, Name: "i32", Sigil: $), Line: 38, Operator: "%", Right: PerlNumber(Line: 38, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64())))), Line: 38, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 39, Operator: "=", Target: PerlDeclaration(Line: 39, Variables: [
+      PerlVariable(Lexical: Lexical(My $wa Unit(Cov::all_scalars) slot:35 Cov), Line: 39, Name: "wa", Sigil: $)]), Value: PerlTernary(Condition: PerlCall(Builtin: true, Line: 39, Name: "wantarray"), Else: PerlNumber(Line: 39, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 39, Then: PerlNumber(Line: 39, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 39, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 40, Operator: "=", Target: PerlDeclaration(Line: 40, Variables: [
+      PerlVariable(Lexical: Lexical(My $h Unit(Cov::all_scalars) slot:36 Cov), Line: 40, Name: "h", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 40, Name: "i32", Sigil: $)], Line: 40, Name: "helper", Parenthesized: true)), Line: 40, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 41, Operator: "=", Target: PerlDeclaration(Line: 41, Variables: [
+      PerlVariable(Lexical: Lexical(My $f Unit(Cov::all_scalars) slot:37 Cov), Line: 41, Name: "f", Sigil: $)]), Value: PerlNumber(Line: 41, Value: PerlNumeric(Bits: 4609434218613702656, Double: 1.5, Integer: 4609434218613702656, Kind: Float, Unsigned: UInt64()))), Line: 41, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 42, Operator: "=", Target: PerlDeclaration(Line: 42, Variables: [
+      PerlVariable(Lexical: Lexical(My $bigu Unit(Cov::all_scalars) slot:38 Cov), Line: 42, Name: "bigu", Sigil: $)]), Value: PerlNumber(Line: 42, Value: PerlNumeric(Bits: -1, Double: 1.8446744073709552E+19, Integer: -1, IsIntegral: true, Kind: Unsigned, Unsigned: UInt64()))), Line: 42, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 43, Operator: "=", Target: PerlDeclaration(Line: 43, Variables: [
+      PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 43, Name: "c", Sigil: $)]), Value: PerlNumber(Line: 43, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 43, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Increment: true, Line: 44, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 44, Name: "c", Sigil: $)), Line: 44, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Increment: true, Line: 45, Prefix: true, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 45, Name: "c", Sigil: $)), Line: 45, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Line: 46, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 46, Name: "c", Sigil: $)), Line: 46, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Line: 47, Prefix: true, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 47, Name: "c", Sigil: $)), Line: 47, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlString(Line: 48, Value: "bad")], Line: 48, Name: "croak", Parenthesized: true), Line: 48, Modifier: "if", ModifierExpression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 48, Name: "i32", Sigil: $), Line: 48, Operator: "==", Right: PerlUnary(Line: 48, Operand: PerlNumber(Line: 48, Value: PerlNumeric(Bits: 999999, Double: 999999, Integer: 999999, IsIntegral: true, Unsigned: UInt64())), Operator: "-")), Package: "Cov")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 49, Value: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlElement(Aggregate: PerlDeref(Line: 49, Reference: PerlVariable(Lexical: Lexical(My $rec Unit(Cov::all_scalars) slot:13 Cov), Line: 49, Name: "rec", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 49, Value: "w"), Line: 49), Line: 49, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 49, Name: "c", Sigil: $)), Line: 49, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $wa Unit(Cov::all_scalars) slot:35 Cov), Line: 49, Name: "wa", Sigil: $)), Line: 49, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $h Unit(Cov::all_scalars) slot:36 Cov), Line: 49, Name: "h", Sigil: $))), Line: 49, Package: "Cov")]), Line: 16, Unit: Unit(Cov::all_scalars)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 51, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 51, Package: "Cov")], Subs: [
+  PerlSubDeclaration(Line: 10, Name: "Cov::helper", Package: "Cov", Sub: PerlSub(Body: PerlBlock(Line: 10, Statements: [
+    PerlUse(Line: 11, Module: "integer", Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 12, Operator: "=", Target: PerlDeclaration(Line: 12, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $x Unit(Cov::helper) slot:0 Cov), Line: 12, Name: "x", Sigil: $)]), Value: PerlVariable(Line: 12, Name: "_", Sigil: @)), Integer: true, Line: 12, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 13, Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $x Unit(Cov::helper) slot:0 Cov), Line: 13, Name: "x", Sigil: $), Line: 13, Operator: "+", Right: PerlNumber(Line: 13, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Integer: true, Line: 13, Package: "Cov")]), Line: 10, Unit: Unit(Cov::helper)))
+  PerlSubDeclaration(Line: 16, Name: "Cov::all_scalars", Package: "Cov", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlExpressionStatement(Expression: PerlAssign(Line: 17, Operator: "=", Target: PerlDeclaration(Line: 17, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $i8 Unit(Cov::all_scalars) slot:0 Cov), Line: 17, Name: "i8", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u8 Unit(Cov::all_scalars) slot:1 Cov), Line: 17, Name: "u8", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $i16 Unit(Cov::all_scalars) slot:2 Cov), Line: 17, Name: "i16", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u16 Unit(Cov::all_scalars) slot:3 Cov), Line: 17, Name: "u16", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 17, Name: "i32", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 17, Name: "u32", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $i64 Unit(Cov::all_scalars) slot:6 Cov), Line: 17, Name: "i64", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $u64 Unit(Cov::all_scalars) slot:7 Cov), Line: 17, Name: "u64", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $f32 Unit(Cov::all_scalars) slot:8 Cov), Line: 17, Name: "f32", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 17, Name: "f64", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $b Unit(Cov::all_scalars) slot:10 Cov), Line: 17, Name: "b", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $s Unit(Cov::all_scalars) slot:11 Cov), Line: 17, Name: "s", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $opt Unit(Cov::all_scalars) slot:12 Cov), Line: 17, Name: "opt", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $rec Unit(Cov::all_scalars) slot:13 Cov), Line: 17, Name: "rec", Sigil: $)]), Value: PerlVariable(Line: 17, Name: "_", Sigil: @)), Line: 17, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlDeclaration(Line: 18, Variables: [
+      PerlVariable(Lexical: Lexical(My $u Unit(Cov::all_scalars) slot:14 Cov), Line: 18, Name: "u", Sigil: $)]), Line: 18, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 19, Operator: "=", Target: PerlDeclaration(Line: 19, Variables: [
+      PerlVariable(Lexical: Lexical(My $notb Unit(Cov::all_scalars) slot:15 Cov), Line: 19, Name: "notb", Sigil: $)]), Value: PerlUnary(Line: 19, Operand: PerlVariable(Lexical: Lexical(My $b Unit(Cov::all_scalars) slot:10 Cov), Line: 19, Name: "b", Sigil: $), Operator: "!")), Line: 19, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 20, Operator: "=", Target: PerlDeclaration(Line: 20, Variables: [
+      PerlVariable(Lexical: Lexical(My $xorv Unit(Cov::all_scalars) slot:16 Cov), Line: 20, Name: "xorv", Sigil: $)]), Value: PerlList(Items: [
+      PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 20, Name: "i32", Sigil: $), Line: 20, Operator: "xor", Right: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 20, Name: "u32", Sigil: $))], Line: 20, Parenthesized: true)), Line: 20, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 21, Operator: "=", Target: PerlDeclaration(Line: 21, Variables: [
+      PerlVariable(Lexical: Lexical(My $andv Unit(Cov::all_scalars) slot:17 Cov), Line: 21, Name: "andv", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 21, Name: "i32", Sigil: $), Line: 21, Operator: "&&", Right: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 21, Name: "u32", Sigil: $))), Line: 21, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 22, Operator: "=", Target: PerlDeclaration(Line: 22, Variables: [
+      PerlVariable(Lexical: Lexical(My $orv Unit(Cov::all_scalars) slot:18 Cov), Line: 22, Name: "orv", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 22, Name: "i32", Sigil: $), Line: 22, Operator: "||", Right: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 22, Name: "u32", Sigil: $))), Line: 22, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 23, Operator: "=", Target: PerlDeclaration(Line: 23, Variables: [
+      PerlVariable(Lexical: Lexical(My $neg Unit(Cov::all_scalars) slot:19 Cov), Line: 23, Name: "neg", Sigil: $)]), Value: PerlUnary(Line: 23, Operand: PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 23, Name: "f64", Sigil: $), Operator: "-")), Line: 23, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Variables: [
+      PerlVariable(Lexical: Lexical(My $ineg Unit(Cov::all_scalars) slot:20 Cov), Line: 24, Name: "ineg", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 24, Statements: [
+      PerlUse(Line: 24, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlUnary(Line: 24, Operand: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 24, Name: "i32", Sigil: $), Operator: "-"), Integer: true, Line: 24, Package: "Cov")]), Line: 24)), Line: 24, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 25, Operator: "=", Target: PerlDeclaration(Line: 25, Variables: [
+      PerlVariable(Lexical: Lexical(My $comp Unit(Cov::all_scalars) slot:21 Cov), Line: 25, Name: "comp", Sigil: $)]), Value: PerlUnary(Line: 25, Operand: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 25, Name: "u32", Sigil: $), Operator: "~")), Line: 25, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 26, Operator: "=", Target: PerlDeclaration(Line: 26, Variables: [
+      PerlVariable(Lexical: Lexical(My $icomp Unit(Cov::all_scalars) slot:22 Cov), Line: 26, Name: "icomp", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 26, Statements: [
+      PerlUse(Line: 26, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlUnary(Line: 26, Operand: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 26, Name: "i32", Sigil: $), Operator: "~"), Integer: true, Line: 26, Package: "Cov")]), Line: 26)), Line: 26, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 27, Operator: "=", Target: PerlDeclaration(Line: 27, Variables: [
+      PerlVariable(Lexical: Lexical(My $absv Unit(Cov::all_scalars) slot:23 Cov), Line: 27, Name: "absv", Sigil: $)]), Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 27, Name: "i32", Sigil: $)], Builtin: true, Line: 27, Name: "abs", Parenthesized: true), Line: 27, Operator: "+", Right: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 27, Name: "f64", Sigil: $)], Builtin: true, Line: 27, Name: "abs", Parenthesized: true))), Line: 27, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 28, Operator: "=", Target: PerlDeclaration(Line: 28, Variables: [
+      PerlVariable(Lexical: Lexical(My $sq Unit(Cov::all_scalars) slot:24 Cov), Line: 28, Name: "sq", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 28, Name: "f64", Sigil: $)], Builtin: true, Line: 28, Name: "sqrt", Parenthesized: true)), Line: 28, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 29, Operator: "=", Target: PerlDeclaration(Line: 29, Variables: [
+      PerlVariable(Lexical: Lexical(My $nc Unit(Cov::all_scalars) slot:25 Cov), Line: 29, Name: "nc", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 29, Name: "i32", Sigil: $), Line: 29, Operator: "<=>", Right: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 29, Name: "i32", Sigil: $))), Line: 29, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 30, Operator: "=", Target: PerlDeclaration(Line: 30, Variables: [
+      PerlVariable(Lexical: Lexical(My $inc Unit(Cov::all_scalars) slot:26 Cov), Line: 30, Name: "inc", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 30, Statements: [
+      PerlUse(Line: 30, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 30, Name: "i32", Sigil: $), Line: 30, Operator: "<=>", Right: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 30, Name: "i32", Sigil: $)), Integer: true, Line: 30, Package: "Cov")]), Line: 30)), Line: 30, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 31, Operator: "=", Target: PerlDeclaration(Line: 31, Variables: [
+      PerlVariable(Lexical: Lexical(My $shl Unit(Cov::all_scalars) slot:27 Cov), Line: 31, Name: "shl", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 31, Name: "u32", Sigil: $), Line: 31, Operator: "<<", Right: PerlNumber(Line: 31, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64())))), Line: 31, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 32, Operator: "=", Target: PerlDeclaration(Line: 32, Variables: [
+      PerlVariable(Lexical: Lexical(My $shr Unit(Cov::all_scalars) slot:28 Cov), Line: 32, Name: "shr", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $u32 Unit(Cov::all_scalars) slot:5 Cov), Line: 32, Name: "u32", Sigil: $), Line: 32, Operator: ">>", Right: PerlNumber(Line: 32, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 32, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 33, Operator: "=", Target: PerlDeclaration(Line: 33, Variables: [
+      PerlVariable(Lexical: Lexical(My $ishr Unit(Cov::all_scalars) slot:29 Cov), Line: 33, Name: "ishr", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 33, Statements: [
+      PerlUse(Line: 33, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 33, Name: "i32", Sigil: $), Line: 33, Operator: ">>", Right: PerlNumber(Line: 33, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))), Integer: true, Line: 33, Package: "Cov")]), Line: 33)), Line: 33, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 34, Operator: "=", Target: PerlDeclaration(Line: 34, Variables: [
+      PerlVariable(Lexical: Lexical(My $fl Unit(Cov::all_scalars) slot:30 Cov), Line: 34, Name: "fl", Sigil: $)]), Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 34, Name: "f64", Sigil: $)], Line: 34, Name: "floor", Parenthesized: true), Line: 34, Operator: "+", Right: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $f64 Unit(Cov::all_scalars) slot:9 Cov), Line: 34, Name: "f64", Sigil: $)], Line: 34, Name: "ceil", Parenthesized: true))), Line: 34, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 35, Operator: "=", Target: PerlDeclaration(Line: 35, Variables: [
+      PerlVariable(Lexical: Lexical(My $sm Unit(Cov::all_scalars) slot:31 Cov), Line: 35, Name: "sm", Sigil: $)]), Value: PerlBinary(Left: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 35, Name: "i32", Sigil: $)
+      PerlNumber(Line: 35, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64()))
+      PerlNumber(Line: 35, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Line: 35, Name: "sum", Parenthesized: true), Line: 35, Operator: "+", Right: PerlCall(Line: 35, Name: "sum0", Parenthesized: true))), Line: 35, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Variables: [
+      PerlVariable(Lexical: Lexical(My $d Unit(Cov::all_scalars) slot:32 Cov), Line: 36, Name: "d", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 36, Statements: [
+      PerlUse(Line: 36, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 36, Name: "i32", Sigil: $), Line: 36, Operator: "/", Right: PerlNumber(Line: 36, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))), Integer: true, Line: 36, Package: "Cov")]), Line: 36)), Line: 36, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 37, Operator: "=", Target: PerlDeclaration(Line: 37, Variables: [
+      PerlVariable(Lexical: Lexical(My $m Unit(Cov::all_scalars) slot:33 Cov), Line: 37, Name: "m", Sigil: $)]), Value: PerlDoBlock(Body: PerlBlock(Line: 37, Statements: [
+      PerlUse(Line: 37, Module: "integer", Package: "Cov")
+      PerlExpressionStatement(Expression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 37, Name: "i32", Sigil: $), Line: 37, Operator: "%", Right: PerlNumber(Line: 37, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64()))), Integer: true, Line: 37, Package: "Cov")]), Line: 37)), Line: 37, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $m2 Unit(Cov::all_scalars) slot:34 Cov), Line: 38, Name: "m2", Sigil: $)]), Value: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 38, Name: "i32", Sigil: $), Line: 38, Operator: "%", Right: PerlNumber(Line: 38, Value: PerlNumeric(Bits: 3, Double: 3, Integer: 3, IsIntegral: true, Unsigned: UInt64())))), Line: 38, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 39, Operator: "=", Target: PerlDeclaration(Line: 39, Variables: [
+      PerlVariable(Lexical: Lexical(My $wa Unit(Cov::all_scalars) slot:35 Cov), Line: 39, Name: "wa", Sigil: $)]), Value: PerlTernary(Condition: PerlCall(Builtin: true, Line: 39, Name: "wantarray"), Else: PerlNumber(Line: 39, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 39, Then: PerlNumber(Line: 39, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Line: 39, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 40, Operator: "=", Target: PerlDeclaration(Line: 40, Variables: [
+      PerlVariable(Lexical: Lexical(My $h Unit(Cov::all_scalars) slot:36 Cov), Line: 40, Name: "h", Sigil: $)]), Value: PerlCall(Arguments: [
+      PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 40, Name: "i32", Sigil: $)], Line: 40, Name: "helper", Parenthesized: true)), Line: 40, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 41, Operator: "=", Target: PerlDeclaration(Line: 41, Variables: [
+      PerlVariable(Lexical: Lexical(My $f Unit(Cov::all_scalars) slot:37 Cov), Line: 41, Name: "f", Sigil: $)]), Value: PerlNumber(Line: 41, Value: PerlNumeric(Bits: 4609434218613702656, Double: 1.5, Integer: 4609434218613702656, Kind: Float, Unsigned: UInt64()))), Line: 41, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 42, Operator: "=", Target: PerlDeclaration(Line: 42, Variables: [
+      PerlVariable(Lexical: Lexical(My $bigu Unit(Cov::all_scalars) slot:38 Cov), Line: 42, Name: "bigu", Sigil: $)]), Value: PerlNumber(Line: 42, Value: PerlNumeric(Bits: -1, Double: 1.8446744073709552E+19, Integer: -1, IsIntegral: true, Kind: Unsigned, Unsigned: UInt64()))), Line: 42, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 43, Operator: "=", Target: PerlDeclaration(Line: 43, Variables: [
+      PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 43, Name: "c", Sigil: $)]), Value: PerlNumber(Line: 43, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))), Line: 43, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Increment: true, Line: 44, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 44, Name: "c", Sigil: $)), Line: 44, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Increment: true, Line: 45, Prefix: true, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 45, Name: "c", Sigil: $)), Line: 45, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Line: 46, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 46, Name: "c", Sigil: $)), Line: 46, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlStep(Line: 47, Prefix: true, Target: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 47, Name: "c", Sigil: $)), Line: 47, Package: "Cov")
+    PerlExpressionStatement(Expression: PerlCall(Arguments: [
+      PerlString(Line: 48, Value: "bad")], Line: 48, Name: "croak", Parenthesized: true), Line: 48, Modifier: "if", ModifierExpression: PerlBinary(Left: PerlVariable(Lexical: Lexical(My $i32 Unit(Cov::all_scalars) slot:4 Cov), Line: 48, Name: "i32", Sigil: $), Line: 48, Operator: "==", Right: PerlUnary(Line: 48, Operand: PerlNumber(Line: 48, Value: PerlNumeric(Bits: 999999, Double: 999999, Integer: 999999, IsIntegral: true, Unsigned: UInt64())), Operator: "-")), Package: "Cov")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 49, Value: PerlBinary(Left: PerlBinary(Left: PerlBinary(Left: PerlElement(Aggregate: PerlDeref(Line: 49, Reference: PerlVariable(Lexical: Lexical(My $rec Unit(Cov::all_scalars) slot:13 Cov), Line: 49, Name: "rec", Sigil: $), Sigil: %), Hash: true, Index: PerlString(Bareword: true, Line: 49, Value: "w"), Line: 49), Line: 49, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $c Unit(Cov::all_scalars) slot:39 Cov), Line: 49, Name: "c", Sigil: $)), Line: 49, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $wa Unit(Cov::all_scalars) slot:35 Cov), Line: 49, Name: "wa", Sigil: $)), Line: 49, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $h Unit(Cov::all_scalars) slot:36 Cov), Line: 49, Name: "h", Sigil: $))), Line: 49, Package: "Cov")]), Line: 16, Unit: Unit(Cov::all_scalars)))])

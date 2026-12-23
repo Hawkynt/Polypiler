@@ -36,3 +36,14 @@ public enum JavaScriptModuleFormat {
   Iife
 
 }
+
+/// <summary>The host a module runs in (ADR 0010), which decides whether it has a process.</summary>
+public enum JavaScriptHost {
+
+  /// <summary>node: the process, its arguments, streams, environment and exit status.</summary>
+  Node,
+
+  /// <summary>A browser: no process; a host operation is refused.</summary>
+  Browser
+
+}

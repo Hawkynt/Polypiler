@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
 
@@ -86,6 +87,61 @@ internal sealed record JsType {
   /// <summary>Whether the range comes from literals only, which fit any type that holds them.</summary>
   public bool IsLiteral { get; private init; }
 
+  /// <summary>
+  /// Whether a double is proven whole (#1413): every value but a NaN is an integer from <see cref="Low"/>
+  /// to <see cref="High"/> - what <c>parseInt</c> yields of a text of a bounded length and proven digits.
+  /// </summary>
+  public bool IsWhole { get; private init; }
+
+  /// <summary>
+  /// Whether an integer element JSDoc states as <c>T[]</c> takes a whole double of its range (#1413): the
+  /// store converts it, trapping on a NaN, which the Array JavaScript fills would keep.
+  /// </summary>
+  public bool AdmitsWhole { get; private init; }
+
+  /// <summary>
+  /// Whether an integer that admits whole doubles is a contract (<c>--jsdoc-contracts</c>): it takes an exact integer of any range
+  /// as well, checked where it is stored (#1416). A JSDoc type is a hint otherwise, and a wider value widens the place (#2450).
+  /// </summary>
+  public bool Checks { get; private init; }
+
+  /// <summary>The type with every integer that admits whole doubles a contract (<see cref="Checks"/>), an element of an array included.</summary>
+  public JsType Contract()
+    => this.AdmitsWhole ? this with { Checks = true }
+      : this.Element is { } element && element.Contract() is var contracted && contracted != element ? this with { Element = contracted } : this;
+
+  /// <summary>A double whose every value but a NaN is an integer of a range (#1413).</summary>
+  /// <param name="low">The smallest integer.</param>
+  /// <param name="high">The largest integer.</param>
+  /// <returns>The type.</returns>
+  /// <param name="mayBeNaN">Whether a NaN is among the values; an exact integer by construction - a sum, a difference, a product of integers below 2^53 (#1416) - is never one.</param>
+  public static JsType Whole(Int128 low, Int128 high, bool mayBeNaN = true) => new(JsKind.Number) { Float = 64, Low = low, High = high, IsWhole = true, MayBeNaN = mayBeNaN };
+
+  /// <summary>A Number that is an integer of a range of 32 bits.</summary>
+  /// <param name="low">The smallest integer.</param>
+  /// <param name="high">The largest integer.</param>
+  /// <returns>The type.</returns>
+  public static JsType Integer(Int128 low, Int128 high) => new(JsKind.Number) { Low = low, High = high };
+
+  /// <summary>Whether a whole double may be a NaN; one that is never a NaN is an integer a double holds exactly (#1416).</summary>
+  public bool MayBeNaN { get; private init; }
+
+  /// <summary>The type of a value read from a place: an integer that takes no whole double of its own (#1416).</summary>
+  public JsType Read => this.AdmitsWhole ? this with { AdmitsWhole = false, Checks = false } : this;
+
+  /// <summary>
+  /// Whether the values are integers and no NaN (#1416): an integer, or a whole double that is never a NaN -
+  /// a sum, a difference, a product of integers, which a double computes as JavaScript does, past 2^53 too.
+  /// </summary>
+  public bool IsExactInteger => this.IsInteger || (this.IsWhole && !this.MayBeNaN && !this.IsAbsent);
+
+  /// <summary>A stated integer as one that takes an exact integer of any range and a whole double of its own, converted with a check (#1416); any other type as it is.</summary>
+  public JsType Admitting() => this is { IsInteger: true, IsAbsent: false, Enum: null } ? this with { AdmitsWhole = true } : this;
+
+  /// <summary>The stated array as one whose integer elements take whole doubles of their range (#1413); any other type as it is.</summary>
+  public JsType AdmittingWhole()
+    => this.Element is { IsInteger: true } element ? this with { Element = element with { AdmitsWhole = true } } : this;
+
   /// <summary>Whether a <c>BigInt</c> has no bound, so that no type of the IR holds it.</summary>
   public bool IsUnbounded { get; private init; }
 
@@ -98,22 +154,37 @@ internal sealed record JsType {
   /// <summary>
   /// Whether JSDoc states the array as <c>T[]</c> of numbers, which says what its elements are but not
   /// whether it is an <c>Array</c> or a typed array (#1374): the calls of the file say that, and where
-  /// none passes one, whether the function itself requires an <c>Array</c>.
+  /// none passes one, whether the function itself requires an <c>Array</c>. Of a <c>BigInt</c>, whether
+  /// JSDoc states <c>int64</c> or <c>uint64</c>, which says the range but not whether the place holds
+  /// Numbers or BigInts (#1401): the values that reach it say that, and where none does, it is a <c>BigInt</c>.
   /// </summary>
   public bool IsStated { get; private init; }
 
-  /// <summary>The array of the elements JSDoc states, of no kind decided yet: a typed array until something decides.</summary>
+  /// <summary>The array of the elements JSDoc states, of no kind decided yet: a typed array until something decides; the 64-bit integer JSDoc states, a <c>BigInt</c> until something decides.</summary>
   public JsType AsStated() => this with { IsStated = true };
+
+  /// <summary>The stated type as the one it is where nothing else decides: a typed array, a <c>BigInt</c> of the stated range.</summary>
+  public JsType Decided => this with { IsStated = false };
 
   /// <summary>
   /// The stated array as the kind of array an argument is: an <c>Array</c> - a list where the argument
   /// is one - or a typed array, of the stated elements, decided; <see langword="null"/> for an argument that is no array.
+  /// The stated 64-bit integer as the kind of integer an argument is: the Number it is, or the stated <c>BigInt</c>.
   /// </summary>
   public JsType? ShapedAs(JsType argument)
+    // A stated 64-bit integer is a Number where a Number is passed, the stated BigInt where a BigInt is (#1401), which the call then keeps or is refused for.
+    => this.Kind == JsKind.BigInt ? (argument.Kind == JsKind.Number ? argument : argument.Kind == JsKind.BigInt ? this.Decided : null)
     // An argument that is a stated array nothing has decided either decides nothing.
-    => argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
-      : argument.IsGrowable ? ListOf(this.Element!)
-      : argument.IsPlain ? ArrayOf(this.Element!, true) : this with { IsStated = false };
+    : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
+      : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
+      : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true)
+      // An Array of BigInts JSDoc states is the BigInt64Array or BigUint64Array passed, which wraps what is stored into it (#2527).
+      : this.Element is { Kind: JsKind.BigInt } && argument.Element is { Kind: JsKind.BigInt } ? argument
+      : this.Decided;
+
+  /// <summary>The stated elements of an array of arrays as the kind of array the argument's elements are: a list where they grow (#2431).</summary>
+  private JsType InnerShapedAs(JsType argument)
+    => this.Element is { Kind: JsKind.Array } inner && argument.Element is { Kind: JsKind.Array } given && inner.ShapedAs(given) is { } shaped ? shaped : this.Element!;
 
   /// <summary>The keys and value types of a record.</summary>
   public RecordShape? Shape { get; private init; }
@@ -132,6 +203,13 @@ internal sealed record JsType {
 
   /// <summary>The type without its absent values: what ToNumber or a test leaves of a value that is present.</summary>
   public JsType Present => this with { MayBeNull = false, MayBeUndefined = false };
+
+  /// <summary>
+  /// The type of an optional key of a typedef (#1409): its stated type, or <c>undefined</c> where a value
+  /// leaves the key out. An integer stays one: an operator that computes with it unchecked sees a NaN
+  /// where it is undefined, a test that proves it present the integer.
+  /// </summary>
+  public JsType OrUndefined() => this with { MayBeUndefined = true };
 
   /// <summary>The type with the absent values that reach another place.</summary>
   public JsType AbsentAs(JsType other) => this with { MayBeNull = other.MayBeNull, MayBeUndefined = other.MayBeUndefined };
@@ -159,6 +237,19 @@ internal sealed record JsType {
 
   /// <summary>The two kinds of a conflict, as a diagnostic names them.</summary>
   public (string First, string Second) Kinds { get; private init; }
+
+  /// <summary>
+  /// Whether a conflict joins values a variant holds - numbers, truth values, strings, <c>null</c> and
+  /// <c>undefined</c> - which the place then holds as a <c>variant</c> under JavaScript's semantics
+  /// table (#1593).
+  /// </summary>
+  public bool IsDynamic { get; private init; }
+
+  /// <summary>A value of any of the kinds a variant holds: what an operator on one gives where the table states nothing narrower.</summary>
+  public static JsType Dynamic { get; } = new(JsKind.Conflict) { Kinds = ("number", "string"), IsDynamic = true };
+
+  /// <summary>Whether a variant holds every value of the type: a number, a truth value, a string, an absent value or a variant.</summary>
+  public bool IsVariantable => this.Kind is JsKind.Number or JsKind.Boolean or JsKind.String or JsKind.Undefined or JsKind.Null || this.IsDynamic;
 
   /// <summary>Nothing known yet.</summary>
   public static JsType Unknown { get; } = new(JsKind.Unknown);
@@ -204,10 +295,11 @@ internal sealed record JsType {
     IrTypeKind.F32 => F32,
     IrTypeKind.F64 => F64,
     IrTypeKind.String => String,
-    // An array of strings is a JavaScript Array: no typed array holds a string.
-    IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString),
+    // An array of strings or of truth values is a JavaScript Array: no typed array holds either (#2655).
+    IrTypeKind.Array => ArrayOf(Of(type.Element!), type.Element!.IsString || type.Element == IrType.Bool),
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan => ViewOf(Of(type.Element!)),
     IrTypeKind.Sequence => SequenceOf(Of(type.Element!)),
+    IrTypeKind.BigInt => UnboundedBigInt,
     _ => new(type.IsLong ? JsKind.BigInt : JsKind.Number) { Low = IrOperators.Minimum(type), High = IrOperators.Maximum(type) }
   };
 
@@ -216,6 +308,9 @@ internal sealed record JsType {
     => value == Math.Floor(value) && value >= int.MinValue && value <= uint.MaxValue && !(value == 0 && double.IsNegative(value))
       ? new(JsKind.Number) { Low = (Int128)value, High = (Int128)value, IsLiteral = true }
       : F64;
+
+  /// <summary>A <c>BigInt</c> between two bounds a 64-bit integer holds.</summary>
+  public static JsType BigWhole(Int128 low, Int128 high) => new(JsKind.BigInt) { Low = low, High = high };
 
   /// <summary>The type of a <c>BigInt</c> literal: bounded when 64 bits hold it.</summary>
   public static JsType BigLiteral(System.Numerics.BigInteger value)
@@ -230,6 +325,20 @@ internal sealed record JsType {
 
   /// <summary>Whether the value is a view of a typed array, made by <c>subarray</c>, rather than an array of its own.</summary>
   public bool IsView { get; private init; }
+
+  /// <summary>
+  /// Whether an Array and a typed array of one array type of the IR both reach the place (#2344): it is the
+  /// Array, and what tells the two apart - <c>Array.isArray</c>, a method whose result is of the receiver's
+  /// kind or that only one of them has - is refused of it.
+  /// </summary>
+  public bool IsMixed { get; private init; }
+
+  /// <summary>
+  /// The element type of the typed arrays a list of the elements of both a list and a typed array may be (#2688): such a typed array wraps a
+  /// store - a <c>Uint8Array</c> keeps 300 as 44 - where an Array keeps it, so a store into the list must store what that type holds unchanged.
+  /// <see langword="null"/> where no typed array reaches the list.
+  /// </summary>
+  public IrType? Wrapped { get; private init; }
 
   /// <summary>
   /// Whether a view escapes the stack of the function that holds it: it is stored into a field, or reaches a
@@ -270,6 +379,14 @@ internal sealed record JsType {
   /// <summary>The type of a JavaScript <c>Array</c> that changes its length.</summary>
   public static JsType ListOf(JsType element) => new(JsKind.Array) { Element = element, IsPlain = true, IsGrowable = true };
 
+  /// <summary>
+  /// The list of the elements of both a list and a typed array that reach a place that only reads them (#2431): the typed
+  /// array enters as a copy, which nobody writes, and what tells the two apart is refused of it, as of any place both reach.
+  /// </summary>
+  /// <param name="element">The type of every element.</param>
+  /// <returns>The list type.</returns>
+  public static JsType MixedListOf(JsType element) => ListOf(element) with { IsMixed = true };
+
   /// <summary>The same array as one that changes its length.</summary>
   public JsType Grown => ListOf(this.Element!) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
 
@@ -293,7 +410,8 @@ internal sealed record JsType {
   /// unbounded <c>BigInt</c>, a conflict, and a place nothing has reached.
   /// </summary>
   public IrType? Ir => this.IsAbsent && this.Kind is JsKind.Number or JsKind.Boolean or JsKind.BigInt
-    ? (this.Present.Ir is { } present ? IrType.Optional(present) : null)
+    // A place both absent values reach keeps them apart: an optional of both (#2029).
+    ? (this.Present.Ir is { } present ? IrType.Optional(present, this.MayBeNull && this.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null) : null)
     : this.Kind switch {
       JsKind.Undefined => IrType.Void,
       JsKind.Boolean => IrType.Bool,
@@ -301,17 +419,23 @@ internal sealed record JsType {
       JsKind.Number when this.Float == 64 => IrType.F64,
       JsKind.Number when this.Enum is { } named => named.Type,
       JsKind.Number => (this.IsLiteral ? _words.Skip(4) : _words).First(this.Within),
-      JsKind.BigInt when !this.IsUnbounded => _longs.FirstOrDefault(this.Within),
+      JsKind.BigInt when !this.IsUnbounded => _longs.FirstOrDefault(this.Within) ?? IrType.BigInt,
+      JsKind.BigInt => IrType.BigInt,
       JsKind.String => IrType.String,
       JsKind.Array when this.IsView => this.IsMemory ? IrType.Memory(this.ViewedElement) : IrType.Span(this.ViewedElement),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray) ? listed : IrType.F64),
-      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
+      // A list only absent values reach holds the widest optional number, which any number stored later fits; a list of optional
+      // integers is one of the IR (#2676), one of doubles that may be absent stays a list of doubles, as it was before.
+      JsKind.Array when this.IsGrowable && this.Element!.Kind == JsKind.Null
+        => IrType.List(IrType.Optional(IrType.F64, this.Element.MayBeNull && this.Element.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null)),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsOptional && listed.Underlying!.IsInteger) ? listed : IrType.F64),
+      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
       JsKind.Map => IrType.Map(Held(this.Key!), Held(this.Element!), MapOrder.Insertion),
       JsKind.Set => IrType.Set(Held(this.Element!), MapOrder.Insertion),
       JsKind.Object => IrType.Object(this.Class!.Ir),
       JsKind.Sequence => this.Element!.Ir is { } produced ? (IrSequences.IsElement(produced) ? IrType.Sequence(produced, false) : null) : this.Element.Kind == JsKind.Unknown ? IrType.Sequence(IrType.F64, false) : null,
+      JsKind.Conflict when this.IsDynamic => IrType.Variant,
       _ => null
     };
 
@@ -330,10 +454,12 @@ internal sealed record JsType {
     JsKind.Record => this.Shape!.ToString(),
     JsKind.Map => $"a Map of {this.Key!.Describe()} to {this.Element!.Describe()}",
     JsKind.Set => $"a Set of {this.Element!.Describe()}",
-    JsKind.Object => this.Class!.Name,
+    // An object of the class made for a literal is named as the literal is (#1388).
+    JsKind.Object => this.Class!.RecordKeys is { } keys ? $"{{ {string.Join(", ", keys)} }}" : this.Class.Name,
     JsKind.Null => Absence(this),
     JsKind.Function => "a function",
     JsKind.Sequence => $"a generator of {this.Element!.Describe()}",
+    JsKind.Conflict when this.IsDynamic => "a variant",
     _ => "nothing"
   };
 
@@ -354,6 +480,7 @@ internal sealed record JsType {
     IrTypeKind.U64 => "uint64",
     IrTypeKind.F32 => "float32",
     IrTypeKind.F64 => "float64",
+    IrTypeKind.BigInt => "bigint",
     IrTypeKind.Struct => type.Declaration!.Name,
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan or IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory => Spell(type.Element!) + " view",
     IrTypeKind.String => "string",
@@ -365,6 +492,8 @@ internal sealed record JsType {
     // A stated int|null is an optional value (#1377): its spelling, which a JSDoc reason names, is the one JSDoc writes.
     IrTypeKind.Optional => Spell(type.Underlying!) + "|null",
     IrTypeKind.Function => type.Signature!.ToString(),
+    // A value of any kind (ADR 0300), which a field values of two kinds reach holds.
+    IrTypeKind.Variant => "any value",
     _ => Spell(type.Element!) + "[]"
   };
 
@@ -374,11 +503,12 @@ internal sealed record JsType {
   /// Two kinds join to a conflict, which stays one whatever else is joined.
   /// </summary>
   public static JsType Join(JsType first, JsType second) {
+    // A variant joined to a value it does not hold is a conflict no variant holds either.
     if (first.Kind == JsKind.Conflict || second.Kind == JsKind.Unknown)
-      return first;
+      return first.IsDynamic && second.Kind != JsKind.Unknown && !second.IsVariantable ? Conflict(first, second) : first;
 
     if (second.Kind == JsKind.Conflict || first.Kind == JsKind.Unknown)
-      return second;
+      return second.IsDynamic && first.Kind != JsKind.Unknown && !first.IsVariantable ? Conflict(first, second) : second;
 
     // An absent value joins any value to that value, which may then be absent as well (#1322).
     if (first.IsAbsent || second.IsAbsent) {
@@ -387,7 +517,9 @@ internal sealed record JsType {
     }
 
     if (first.Kind != second.Kind)
-      return Conflict(first, second);
+      return first.Kind == JsKind.Record && second.Kind == JsKind.Object ? Meet(first, second)
+        : second.Kind == JsKind.Record && first.Kind == JsKind.Object ? Meet(second, first)
+        : Conflict(first, second);
 
     switch (first.Kind) {
       case JsKind.Number when (first.Enum ?? second.Enum) is { } named:
@@ -397,37 +529,86 @@ internal sealed record JsType {
           ? new(JsKind.Number) { Low = Int128.Min(first.Low, second.Low), High = Int128.Max(first.High, second.High), IsLiteral = first.IsLiteral && second.IsLiteral, Enum = named }
           : Join(first.Plain, second.Plain);
       case JsKind.Number:
-        if (first.Float != 0 || second.Float != 0)
+        // An integer element JSDoc states holds a whole double or an integer of its range as it is (#1413).
+        if (first.AdmitsWhole || second.AdmitsWhole) {
+          var (admitting, other) = first.AdmitsWhole ? (first, second) : (second, first);
+          // An exact integer of a wider range as well where the type is a contract, a whole double or an integer: the store checks it (#1416).
+          return (other.IsWhole || other.IsInteger) && other.Enum is null && (other.Within(admitting.Ir!) || (admitting.Checks && other.IsExactInteger))
+            ? admitting : Join(admitting with { AdmitsWhole = false, Checks = false }, other with { AdmitsWhole = false, Checks = false });
+        }
+
+        if (first.Float != 0 || second.Float != 0) {
+          // Whole doubles and integers join to the whole doubles of both ranges.
+          if ((first.IsWhole || second.IsWhole) && (first.IsWhole || first.IsInteger) && (second.IsWhole || second.IsInteger))
+            return Whole(Int128.Min(first.Low, second.Low), Int128.Max(first.High, second.High), first.MayBeNaN || second.MayBeNaN);
+
           return first.Float == 32 && second.Float == 32 ? F32 : F64;
+        }
 
         return Hull(first, second, _words) ?? F64;
       case JsKind.BigInt:
         return first.IsUnbounded || second.IsUnbounded ? UnboundedBigInt : Hull(first, second, _longs) ?? UnboundedBigInt;
       case JsKind.Array:
-        // An array JSDoc states and nothing has decided yet is whatever array the program gives it (#1374).
-        if (first.IsStated != second.IsStated && !first.IsView && !second.IsView)
-          return first.IsStated ? second : first;
+        // An array JSDoc states and nothing has decided yet is whatever array the program gives it (#1374);
+        // one of elements no value has reached yet - new Array(n), [] - takes the stated elements (#1406).
+        // One of whole doubles the stated integer elements hold takes them as well (#1413).
+        if (first.IsStated != second.IsStated && !first.IsView && !second.IsView) {
+          var (stated, given) = first.IsStated ? (first, second) : (second, first);
+          var fits = given.IsPlain && given.Element!.IsWhole && stated.Element!.AdmitsWhole && Join(stated.Element, given.Element) == stated.Element;
+          return given.Element!.Kind != JsKind.Unknown && !fits ? given
+            : (given.IsGrowable ? ListOf(stated.Element!) : ArrayOf(stated.Element!, true)) with { MayBeNull = given.MayBeNull, MayBeUndefined = given.MayBeUndefined, IsMixed = given.IsMixed };
+        }
 
         if (first.IsPlain && second.IsPlain)
-          return first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true);
+          return Narrower(first.Wrapped, second.Wrapped, out var held)
+            ? (first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true)) with { IsMixed = first.IsMixed || second.IsMixed, Wrapped = held }
+            : Conflict(first, second);
 
-        // A list and a typed array: no type of the IR is both.
+        // A list and a typed array of numbers: the list of the elements of both (#2688).
         if (first.IsGrowable || second.IsGrowable)
-          return Conflict(first, second);
+          return Listed(first, second);
 
         // A view that escapes makes every view that reaches the same place one that escapes.
         if (first.IsView && second.IsView && first.ViewedElement == second.ViewedElement)
           return first.IsMemory ? first : second;
 
-        return first.IsPlain == second.IsPlain && first.Ir == second.Ir ? first : Conflict(first, second);
+        if (first.Ir == second.Ir && first.IsPlain == second.IsPlain)
+          return first;
+
+        // An Array and a typed array of one array type of the IR: the Array, which reads and stores of its
+        // elements as the typed array does; a store of a value no element holds widens the Array apart (#2344).
+        if (first.Ir == second.Ir && !first.IsView && !second.IsView)
+          return (first.IsPlain ? first : second) with { IsMixed = true };
+
+        // An Array and a typed array of other elements: the list of the elements of both, as a list and a typed array (#2688).
+        return first.IsPlain != second.IsPlain ? Listed(first, second) : Conflict(first, second);
       case JsKind.Record:
-        // Two shapes are one record only with the same keys in the same order, each value of one kind.
+        // Two shapes are one record with the keys of both, each value of one kind: the keys of the first, then those only the
+        // second has; a key one of them lacks reads undefined on its values (#2385).
         var (a, b) = (first.Shape!, second.Shape!);
-        if (!a.Keys.SequenceEqual(b.Keys))
+        var keys = a.Keys.Concat(b.Keys.Where(key => !a.Keys.Contains(key))).ToList();
+        var joined = keys.Select(key => (a.TypeOf(key), b.TypeOf(key)) switch {
+          (JsType both, JsType other) => Join(both, other),
+          (JsType only, null) => Join(only, UndefinedValue),
+          (null, JsType only) => Join(only, UndefinedValue),
+          _ => Unknown
+        }).ToList();
+        var partial = a.IsPartial || b.IsPartial || !a.Keys.SequenceEqual(b.Keys);
+        if (joined.Exists(type => type.Kind == JsKind.Conflict))
           return Conflict(first, second);
 
-        var joined = a.Types.Zip(b.Types, Join).ToList();
-        return joined.Exists(type => type.Kind == JsKind.Conflict) ? Conflict(first, second) : Record(new RecordShape(a.Registry, a.Keys, joined));
+        if (!partial)
+          return Record(new RecordShape(a.Registry, keys, joined));
+
+        // A partial shape keeps the shapes it joins, those of the same keys joined into one (#2406).
+        var parts = new List<RecordShape>();
+        foreach (var part in a.Parts.Concat(b.Parts))
+          if (parts.FindIndex(known => known.Keys.SequenceEqual(part.Keys)) is var index and >= 0)
+            parts[index] = Join(Record(parts[index]), Record(part)).Shape!;
+          else
+            parts.Add(part);
+
+        return Record(new RecordShape(a.Registry, keys, joined, true, parts));
       case JsKind.Map:
         return MapOf(Join(first.Key!, second.Key!), Join(first.Element!, second.Element!));
       case JsKind.Set:
@@ -453,12 +634,50 @@ internal sealed record JsType {
     if (present.Kind is JsKind.Conflict or JsKind.Unknown && present.Kind != JsKind.Null)
       return present.Kind == JsKind.Unknown ? new(JsKind.Null) { MayBeNull = isNull, MayBeUndefined = isUndefined } : present;
 
+    // A string both reach is a reference with one null, which cannot say which it holds: a variant (ADR 0300, #2029).
+    if (isNull && isUndefined && present.Kind == JsKind.String)
+      return new(JsKind.Conflict) { Kinds = ("string", "null and undefined"), IsDynamic = true };
+
     var widened = isUndefined && present.Kind == JsKind.Number && present.Float == 0 ? F64 : present;
     return widened with { MayBeNull = isNull, MayBeUndefined = isUndefined };
   }
 
+  /// <summary>
+  /// A record where objects of a class are kept (#1388): the literals of its shape are objects of the
+  /// class synthesized for it, and the place holds objects of the nearest class both derive from.
+  /// </summary>
+  private static JsType Meet(JsType record, JsType instance)
+    => record.Shape!.Registry.Classes.Meet(record.Shape, instance.Class!) is { } made && made.Lineage.FirstOrDefault(instance.Class!.Lineage.Contains) is { } common
+      ? Object(common)
+      : Conflict(instance, record);
+
+  /// <summary>
+  /// The list of the elements of both an Array and a typed array of numbers (#2688), into which the typed array is copied where nothing else
+  /// holds it. A store into the list stores what the typed array's elements hold unchanged, as the typed array would wrap it; a view, which
+  /// another holder sees through, is no list.
+  /// </summary>
+  private static JsType Listed(JsType first, JsType second) {
+    var (plain, typed) = first.IsPlain ? (first, second) : (second, first);
+    return plain.IsPlain && typed is { IsPlain: false, IsView: false, Element.Kind: JsKind.Number, Ir.Element: { IsLong: false } wraps } && (wraps.IsInteger || wraps == IrType.F64)
+      && plain.Element!.Kind == JsKind.Number && Narrower(plain.Wrapped, wraps, out var narrower)
+      ? ListOf(Join(plain.Element, typed.Element)) with { IsMixed = true, Wrapped = narrower }
+      : Conflict(first, second);
+  }
+
+  /// <summary>
+  /// The narrower of the element types of the typed arrays two places may be (#2688), which holds every value the wider one holds
+  /// unchanged; false where neither holds the other's values, as a store would then have to fit both.
+  /// </summary>
+  private static bool Narrower(IrType? first, IrType? second, out IrType? narrower) {
+    // A Float64Array holds every number of a narrower typed array as it is.
+    narrower = first is null || second is null || first == second ? first ?? second
+      : first == IrType.F64 ? second : second == IrType.F64 ? first
+      : IrOperators.Contains(first, second) ? second : IrOperators.Contains(second, first) ? first : null;
+    return narrower is not null || first is null && second is null;
+  }
+
   private static JsType Conflict(JsType first, JsType second)
-    => new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()) };
+    => new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()), IsDynamic = first.IsVariantable && second.IsVariantable };
 
   /// <summary>The range that holds both ranges: of literals as it is, otherwise widened to the smallest type that holds it; nothing when no type does.</summary>
   private static JsType? Hull(JsType first, JsType second, IrType[] types) {

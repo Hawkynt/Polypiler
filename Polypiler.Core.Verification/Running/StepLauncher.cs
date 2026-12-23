@@ -48,8 +48,11 @@ public static class StepLauncher {
   /// <summary>
   /// The environment of every step, and nothing else: <c>PATH</c> (the toolchain's directory, then the
   /// system's default), <c>HOME</c> and the temporary directory set to the working directory,
-  /// <c>LANG=C.UTF-8</c>, <c>TZ=UTC</c>, and the switches that keep the .NET SDK from phoning home
-  /// and printing its banner. On Windows <c>SystemRoot</c>, without which a process cannot load the
+  /// <c>LANG=C.UTF-8</c>, <c>TZ=UTC</c>, the switches that keep the .NET SDK from phoning home
+  /// and printing its banner, and those that keep a build in the step's own processes: no MSBuild
+  /// server, no node reused, no shared compiler server. The runner kills what a step leaves behind,
+  /// and a later build that reaches a server killed under it fails with nothing on its outputs
+  /// (#1825). On Windows <c>SystemRoot</c>, without which a process cannot load the
   /// system libraries, <c>USERPROFILE</c>, Windows' <c>HOME</c>, and <c>APPDATA</c> and
   /// <c>LOCALAPPDATA</c> set to the working directory too, and <c>ProgramData</c>, <c>ProgramFiles</c> and
   /// <c>ProgramFiles(x86)</c>, which NuGet reads from the environment and cannot restore without.
@@ -63,7 +66,10 @@ public static class StepLauncher {
       ["LANG"] = "C.UTF-8",
       ["TZ"] = "UTC",
       ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
-      ["DOTNET_NOLOGO"] = "1"
+      ["DOTNET_NOLOGO"] = "1",
+      ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
+      ["MSBUILDDISABLENODEREUSE"] = "1",
+      ["UseSharedCompilation"] = "false"
     };
     if (OperatingSystem.IsWindows()) {
       var system = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Windows);
@@ -150,9 +156,6 @@ public static class StepLauncher {
 
   /// <summary>Starts the process, puts it under the sandbox's watch, serves its pipes and watches it to its end.</summary>
   private static (StepEnd End, int ExitCode, long Peak, TimeSpan Cpu) StartAndWatch(ISandbox sandbox, ProcessStartInfo info, ReadOnlyMemory<byte> stdin, OutputCapture capture, RunLimits limits, Stopwatch clock, CancellationToken cancellationToken) {
-    long launcherPeak;
-    using (var self = Process.GetCurrentProcess())
-      launcherPeak = self.PeakWorkingSet64;
     var process = Process.Start(info)!;
     IProcessTreeMonitor monitor;
     try {
@@ -176,7 +179,7 @@ public static class StepLauncher {
       try {
         var (end, peak, cpu) = Watch(process, monitor, capture, limits, clock, cancellationToken);
         if (usage.Wait(_drainTime) && usage.Result is { } accounted)
-          (peak, cpu) = (accounted.Peak(peak, launcherPeak), accounted.CpuTime > cpu ? accounted.CpuTime : cpu);
+          (peak, cpu) = (accounted.Peak(peak, LauncherPeak()), accounted.CpuTime > cpu ? accounted.CpuTime : cpu);
         return (end, process.ExitCode, peak, cpu);
       } finally {
         // A pipe still open after the drain time is held by a reading thread; closing it under that
@@ -185,6 +188,12 @@ public static class StepLauncher {
           process.Dispose();
       }
     }
+  }
+
+  /// <summary>The launcher's own peak resident set so far; read after a step, it bounds what the step inherited (<see cref="ExitUsage.Peak"/>).</summary>
+  private static long LauncherPeak() {
+    using var self = Process.GetCurrentProcess();
+    return self.PeakWorkingSet64;
   }
 
   /// <summary>

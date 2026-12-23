@@ -46,7 +46,7 @@ Objects are never split across segments.
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: narrowing follows from the index range; the normalization identity and its inverse are proven by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (5 s budget; on timeout the huge alternative is unavailable and PLY0560 applies).
+`range-facts+smt-bitvector`: narrowing follows from the index range; the normalization identity and its inverse are proven by [#71](https://github.com/Hawkynt/Polypiler/issues/71) (a work budget; out of work, the huge alternative is unavailable and PLY0560 applies).
 
 ## When it must not fire
 

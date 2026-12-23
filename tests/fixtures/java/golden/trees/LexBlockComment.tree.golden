@@ -1,0 +1,12 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexBlockComment"
+    (Modifiers 1:1)
+    (Body 1:23
+      (Field 1:38
+        (Modifiers 1:38)
+        (PrimitiveType 1:38 "int")
+        (Variable 1:42 "x")
+      )
+    )
+  )
+)

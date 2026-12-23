@@ -1,0 +1,32 @@
+(CompilationUnit 2:1
+  (Class 2:1 "AnnotatedVarargs"
+    (Modifiers 2:1)
+    (Body 2:24
+      (AnnotationType 3:3 "A"
+        (Modifiers 3:3)
+        (Body 3:16)
+      )
+      (Method 4:8 "f"
+        (Modifiers 4:3)
+        (PrimitiveType 4:3 "void")
+        (Parameters 4:9
+          (Parameter 4:24 "...rest"
+            (Modifiers 4:10)
+            (ClassType 4:10 "Object")
+          )
+        )
+        (Block 4:30)
+      )
+      (Record 5:3 "R"
+        (Modifiers 5:3)
+        (Parameters 5:11
+          (RecordComponent 5:23 "...values"
+            (Modifiers 5:12)
+            (PrimitiveType 5:12 "int")
+          )
+        )
+        (Body 5:31)
+      )
+    )
+  )
+)

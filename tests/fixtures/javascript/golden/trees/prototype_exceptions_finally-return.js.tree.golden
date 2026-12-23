@@ -1,0 +1,72 @@
+Program@0:188
+  End: 188
+  Location: [1..10,0)
+  SourceType: Module
+  Strict: True
+  Children: [
+ExportNamedDeclaration@110:187
+    End: 187
+    Location: [3,0..9,1)
+    Start: 110
+    Children: [
+FunctionDeclaration@117:187
+      End: 187
+      Location: [3,7..9,1)
+      Start: 117
+      Children: [
+Identifier@126:127
+        End: 127
+        Location: [3,16..17)
+        Start: 126
+BlockStatement@130:187
+        End: 187
+        Location: [3,20..9,1)
+        Start: 130
+        Strict: True
+        Children: [
+TryStatement@134:185
+          End: 185
+          Location: [4,2..8,3)
+          Start: 134
+          Children: [
+BlockStatement@138:157
+            End: 157
+            Location: [4,6..6,3)
+            Start: 138
+            Children: [
+ReturnStatement@144:153
+              End: 153
+              Location: [5,4..13)
+              Start: 144
+              Children: [
+Literal@151:152
+                End: 152
+                Kind: NumericLiteral
+                Location: [5,11..12)
+                Start: 151
+                Value: 1
+              ]
+            ]
+BlockStatement@166:185
+            End: 185
+            Location: [6,12..8,3)
+            Start: 166
+            Children: [
+ReturnStatement@172:181
+              End: 181
+              Location: [7,4..13)
+              Start: 172
+              Children: [
+Literal@179:180
+                End: 180
+                Kind: NumericLiteral
+                Location: [7,11..12)
+                Start: 179
+                Value: 2
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]

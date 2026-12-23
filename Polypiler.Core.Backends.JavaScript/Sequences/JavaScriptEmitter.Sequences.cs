@@ -56,6 +56,26 @@ public static partial class JavaScriptEmitter {
       statements.Add(new JsReturn(new JsObject([new JsProperty("$iterator", open)])));
     }
 
+    /// <summary>
+    /// An operation on a cursor (#1870). A cursor is <c>{ it, value }</c>: the iterator of the sequence -
+    /// <c>s[Symbol.iterator]()</c> from ECMAScript 2015, below the cursor <c>$iterate</c> opens - and the
+    /// value its last step reached. <c>$moveNext</c> steps it; nothing calls <c>return()</c> on it, so no
+    /// loop closes it.
+    /// </summary>
+    private (JsExpression Node, bool Atomic) CursorWrite(IrCursor cursor) {
+      switch (cursor.Op) {
+        case IrCursorOp.Open:
+          JsExpression iterator = this.Native("Symbol.iterator")
+            ? new JsCall(new JsIndex(this.Operand(cursor.Arguments[0]), new JsMember(Id("Symbol"), "iterator")), [])
+            : this.Helper("$iterate", [this.Text(cursor.Arguments[0])]);
+          return (new JsObject([new JsProperty("it", iterator), new JsProperty("value", new JsUnary("void", new JsNumber(0)))]), true);
+        case IrCursorOp.MoveNext:
+          return (this.Helper("$moveNext", [this.Text(cursor.Arguments[0])]), true);
+        default:
+          return (new JsMember(this.Operand(cursor.Arguments[0]), "value"), true);
+      }
+    }
+
     /// <summary>An array as a sequence: the array itself, which is iterable from ECMAScript 2015; below, the restartable object of <c>$arrayIterator</c>.</summary>
     private (JsExpression Node, bool Atomic) ArraySequence(IrArraySequence sequence)
       => this.Native("Symbol.iterator") ? (this.Text(sequence.Array), false) : (this.Helper("$arrayIterator", [this.Text(sequence.Array)]), true);

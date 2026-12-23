@@ -5,4 +5,19 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Profiles\BuiltIn\c64.machine.json" LogicalName="Polypiler.Core.MachineSemantics.Profiles.BuiltIn.c64.machine.json" />
+    <EmbeddedResource Include="Profiles\BuiltIn\mos6502-bare.machine.json" LogicalName="Polypiler.Core.MachineSemantics.Profiles.BuiltIn.mos6502-bare.machine.json" />
+    <EmbeddedResource Include="..\spec\binary\mos6502\instructions.yaml" LogicalName="Polypiler.Core.MachineSemantics.Mos6502.instructions.yaml" Link="Mos6502\instructions.yaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
+  </ItemGroup>
+
 </Project>

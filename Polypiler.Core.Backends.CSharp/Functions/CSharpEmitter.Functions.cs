@@ -35,6 +35,7 @@ public static partial class CSharpEmitter {
     IrTypeKind.Span => Readable(type.Element!, declared) + "Span",
     IrTypeKind.ReadOnlySpan => Readable(type.Element!, declared) + "ReadOnlySpan",
     IrTypeKind.Sequence => Readable(type.Element!, declared) + "Sequence",
+    IrTypeKind.Cursor => Readable(type.Element!, declared) + "Cursor",
     IrTypeKind.List => Readable(type.Element!, declared) + "List",
     IrTypeKind.Set => Readable(type.Element!, declared) + "Set",
     IrTypeKind.Map => Readable(type.Key!, declared) + Readable(type.Element!, declared) + "Map",
@@ -75,7 +76,7 @@ public static partial class CSharpEmitter {
       }
 
       var name = this.DelegateName(signature) + this.TypeArguments(signature);
-      return this._inClass ? $"{this._class}.{name}" : name;
+      return this._inClass ? $"{this._outer}.{name}" : name;
     }
 
     /// <summary>
@@ -232,7 +233,7 @@ public static partial class CSharpEmitter {
       CsExpression? expression = null;
       if (arrow && lambda.Body.Statements is [IrReturn { Value: { } value }])
         expression = this.Stored(value);
-      else if (arrow && lambda.ReturnType == IrType.Void && lambda.Body.Statements is [IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt])
+      else if (arrow && lambda.ReturnType.Representation == IrType.Void && lambda.Body.Statements is [IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt])
         expression = this.Effect(lambda.Body.Statements[0]);
       else
         body = new CsBlock(this.Statements(lambda.Body));

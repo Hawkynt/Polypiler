@@ -88,7 +88,8 @@ public static partial class CSharpEmitter {
     [IrTypeKind.F32] = "float",
     [IrTypeKind.F64] = "double",
     [IrTypeKind.String] = "string",
-    [IrTypeKind.BigInt] = BigIntegerType
+    [IrTypeKind.BigInt] = BigIntegerType,
+    [IrTypeKind.Variant] = "object"
   };
 
   private static readonly Dictionary<IrUnaryOp, string> _unary = new() {
@@ -129,7 +130,7 @@ public static partial class CSharpEmitter {
   };
 
   /// <summary>The keyword of a scalar IR type in C#, such as <c>uint</c> for <c>u32</c>.</summary>
-  internal static string Keyword(IrType type) => _types[type.Kind];
+  internal static string Keyword(IrType type) => type.Logical == IrLogicalType.Char ? "char" : _types[type.Kind];
 
   /// <summary>Says why a module cannot be emitted for the default profile.</summary>
   /// <param name="module">The module to check.</param>
@@ -148,7 +149,33 @@ public static partial class CSharpEmitter {
   /// empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, CSharpProfile profile, CSharpCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "C#") is { Count: > 0 } alternatives)
+      return alternatives;
+
     module = SequenceFusion.Run(module);
+    // A reference to storage is written natively (#1997, ADR 0013), but for what C# has no form of.
+    // A reference local is written as its place.
+    if (IrVerifier.Verify(module).Count == 0)
+      module = ReferenceLegalization.PlaceForm(module);
+
+    var references = ReferenceRefusals(module, profile);
+    if (references.Count > 0)
+      return references;
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in C# profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     var table = capabilities ?? CSharpCapabilities.Default;
     var unknown = new List<string>();
     foreach (var constant in module.Constants)
@@ -197,7 +224,9 @@ public static partial class CSharpEmitter {
     problems.AddRange(FilterProblems(module, profile, table));
     problems.AddRange(PointerProblems(module, profile, table));
     problems.AddRange(AsyncProblems(module, profile, table));
+    problems.AddRange(HostProblems(module, profile, table));
     problems.AddRange(BigIntProblems(module, profile, table));
+    problems.AddRange(UnionProblems(module).Select(Unknown));
     return problems.Distinct().ToList();
   }
 
@@ -268,7 +297,7 @@ public static partial class CSharpEmitter {
   /// <param name="capabilities">The capability table, or <see langword="null"/> for <see cref="CSharpCapabilities.Default"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CSharpProfile profile, FloatMode mode, CSharpCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(IrMissingSets.ToStructs(AlternativeSelection.Select(module)), IrBlockValueForms.Lambda)), implementations, Rewrite(profile, mode, capabilities ?? CSharpCapabilities.Default));
 
   /// <summary>
   /// The module with every operation the profile has only as a helper of the library replaced by the
@@ -281,12 +310,18 @@ public static partial class CSharpEmitter {
   /// <param name="capabilities">The capability table, or <see langword="null"/> for <see cref="CSharpCapabilities.Default"/>.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule LegalizeHelpers(IrModule module, Func<IrModule> implementations, CSharpProfile profile, CSharpCapabilities? capabilities = null)
-    => LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, Helpers(profile, capabilities ?? CSharpCapabilities.Default));
+    => LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, Helpers(profile, capabilities ?? CSharpCapabilities.Default));
 
   /// <summary>What legalization replaces for a profile: the floating-point operations first, then every operation the profile has only as a helper of the library.</summary>
   private static LibraryRewrite Rewrite(CSharpProfile profile, FloatMode mode, CSharpCapabilities table) {
     var floats = FloatLegalization.Rewrite(intrinsic => Writes(intrinsic, profile, mode, table));
     var helpers = Helpers(profile, table);
+    if (profile.LimbWidth is { } width) {
+      // A test profile with a narrow widest integer: its integer arithmetic comes from the limbs of the runtime library.
+      var limbs = NarrowIntegerLibrary.Rewrite(width);
+      return (expression, calls) => floats(expression, calls) ?? limbs(expression, calls) ?? helpers(expression, calls);
+    }
+
     return (expression, calls) => floats(expression, calls) ?? helpers(expression, calls);
   }
 
@@ -368,11 +403,12 @@ public static partial class CSharpEmitter {
       throw new ArgumentException($"'{@namespace}' is not a namespace name.", nameof(@namespace));
 
     var table = capabilities ?? CSharpCapabilities.Default;
-    module = SequenceFusion.Run(module);
+    module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(module));
     var problems = Check(module, profile, table);
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 
+    module = WithoutInstances(module);
     // The first pass finds out which helpers the class calls; their names are settled before the second one writes it.
     var draft = new Writer(module, profile, table, [], mode);
     draft.Module(@namespace);
@@ -383,12 +419,19 @@ public static partial class CSharpEmitter {
 
   private static void Known(IrType type, List<string> unknown) {
     var scalar = type.Underlying ?? type;
-    while (scalar.Element is not null)
-      scalar = scalar.Element;
+    while ((scalar.Element ?? scalar.Underlying) is { } inner)
+      scalar = inner;
 
     if (scalar.Signature is { } signature) {
       foreach (var part in signature.Parameters.Append(signature.Result))
         Known(part, unknown);
+
+      return;
+    }
+
+    if (scalar.UnionType is { } union) {
+      foreach (var member in union.Members)
+        Known(member, unknown);
 
       return;
     }
@@ -454,6 +497,8 @@ public static partial class CSharpEmitter {
     IrStore store => ([store.Array, store.Index, store.Value], []),
     IrFieldStore store => ([store.Target, store.Value], []),
     IrExprStmt expression => ([expression.Expression], []),
+    IrRefStore store => ([store.Value], []),
+    IrWriteLine write => ([write.Value], []),
     IrIf conditional => ([conditional.Condition], conditional.Else is null ? [conditional.Then] : [conditional.Then, conditional.Else]),
     IrWhile loop => ([loop.Condition], [loop.Body]),
     IrDoWhile loop => ([loop.Condition], [loop.Body]),
@@ -469,7 +514,8 @@ public static partial class CSharpEmitter {
 
   /// <summary>The operands of an expression, or <see langword="null"/> for a kind this backend does not know.</summary>
   private static IReadOnlyList<IrExpr>? Operands(IrExpr expression) => expression switch {
-    IrConst or IrLocalRef or IrConstRef or IrGlobalRef or IrStrConst or IrBigConst => [],
+    IrConst or IrLocalRef or IrConstRef or IrGlobalRef or IrStrConst or IrBigConst or IrRefLoad => [],
+    IrRef reference => [reference.Place],
     IrUnary unary => [unary.Operand],
     IrBinary binary => [binary.Left, binary.Right],
     IrConvert conversion => [conversion.Operand],
@@ -488,9 +534,12 @@ public static partial class CSharpEmitter {
     IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind or IrThrowExpression => IrTree.Operands(expression),
     IrCollection => IrTree.Operands(expression),
     IrLambda or IrFunctionRef or IrBoundMethod or IrInvoke => IrTree.Operands(expression),
-    IrArraySequence => IrTree.Operands(expression),
+    IrArraySequence or IrCursor => IrTree.Operands(expression),
     IrAwait or IrAsync => IrTree.Operands(expression),
     IrForeignCall or IrLastError => IrTree.Operands(expression),
+    IrHost => IrTree.Operands(expression),
+    IrVariantOf or IrVariantTagOf or IrVariantValue => IrTree.Operands(expression),
+    IrUnionOf or IrUnionTagOf or IrUnionValue => IrTree.Operands(expression),
     _ => null
   };
 
@@ -545,7 +594,7 @@ public static partial class CSharpEmitter {
   /// wherever it computes with one or stores one in an <c>int</c>.
   /// </summary>
   private static IrExpr Promoted(IrExpr expression)
-    => expression is IrConvert { Operand.Type: { IsInteger: true, Bits: < 32 } } conversion && conversion.Type == IrType.I32 ? conversion.Operand : expression;
+    => expression is IrConvert { Operand.Type: { IsInteger: true, Bits: < 32 } } conversion && conversion.Type.Representation == IrType.I32 ? conversion.Operand : expression;
 
   /// <summary>
   /// Whether the C# compiler would compute the expression itself. It then also judges it: a constant
@@ -632,6 +681,12 @@ public static partial class CSharpEmitter {
     private readonly CSharpCapabilities _table;
     private readonly FloatMode _mode;
     private readonly string _class;
+
+    /// <summary>
+    /// The class as a member of another class reaches it: its name, or <c>global::</c> and its name where
+    /// a class of the module has a member of that name, which would hide it there.
+    /// </summary>
+    private readonly string _outer;
     /// <summary>The functions legalization copied in from the libraries, which the target passes treat as helpers.</summary>
     private HashSet<string> _copied = [];
 
@@ -679,6 +734,10 @@ public static partial class CSharpEmitter {
       // A member keeps its name in every profile; a helper of that name gives way, as does a variable to both.
       // An instantiation and a copy of a function are spelled as the generics decide, copies of one name as overloads of it.
       this._generics = CSharpGenerics.Of(module, this.Has);
+      // An overload a computed default stands for is spelled as the function it calls (#2601).
+      foreach (var overload in module.Functions.Where(function => function.OverloadOf is not null))
+        this._generics.Spellings[overload.Name] = this.Spelled(overload.OverloadOf!);
+
       var members = module.Constants.Select(constant => constant.Name).Concat(module.Globals.Select(global => global.Name)).Concat(module.Functions.Select(function => this.Spelled(function.Name))).Concat(ForeignNames(module));
       this._members = this.Aliased(Names(members, [this.ClassName]), module.Functions.Select(function => function.Name));
       // A struct is named beside the class, where a member of the class of its name would hide it.
@@ -688,9 +747,13 @@ public static partial class CSharpEmitter {
       var taken = this._members.Values.Select(member => member.TrimStart('@')).Append(this.ClassName).ToList();
       this._helpers = Names(helpers.Select(helper => helper.Name), taken);
       this._taken = [.. taken, .. this._helpers.Values];
+      this.NameRegexes(module);
+      this._outer = module.Types.OfType<IrClassType>().Any(type => type.Fields.Select(field => field.Name).Concat(type.Methods.Select(method => method.Name))
+        .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
+      this.NestTypes();
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName],
-        [.. this._taken, .. this._typeNames.Values]);
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
+        [.. this._taken, .. this._typeNames.Values, .. this._nestedNames.Values.Select(name => name.TrimStart('@'))]);
     }
 
     /// <summary>The helpers the class has called so far.</summary>
@@ -706,7 +769,7 @@ public static partial class CSharpEmitter {
       this._used.Add(helper);
       var name = this._helpers.GetValueOrDefault(helper.Name, helper.Name);
       // A class of the module reaches a helper as a member of the static class.
-      return this._inClass ? $"{this._class}.{name}" : name;
+      return this._inClass ? $"{this._outer}.{name}" : name;
     }
 
     /// <summary>
@@ -767,6 +830,8 @@ public static partial class CSharpEmitter {
       foreach (var constant in this._module.Constants)
         members.Add(this.Constant(constant));
 
+      // The regular expressions come before the variables of the module, whose initializers may test them: static fields start in the order they stand.
+      members.AddRange(this.RegexFields());
       foreach (var global in this._module.Globals.Where(global => !this.IsOwned(global)))
         members.Add(this.Global(global));
 
@@ -775,16 +840,19 @@ public static partial class CSharpEmitter {
       var nested = this.ScopeFunctions();
       var inner = nested.Values.SelectMany(functions => functions).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
       foreach (var function in this._module.Functions.Where(function => !this.IsMember(function) && !inner.Contains(function.Name)))
-        if (!this._generics.Generalized.TryGetValue(function.Name, out var origin))
-          members.Add(this.WithScopeFunctions(this.Function(function) with { IsHelper = this._copied.Contains(function.Name) }, function, nested));
-        else if (this._generics.Written.Contains(function.Name))
+        if (!this._generics.Generalized.TryGetValue(function.Name, out var origin)) {
+          var method = this.WithScopeFunctions(this.Function(function) with { IsHelper = this._copied.Contains(function.Name) }, function, nested);
+          members.Add(method);
+          members.AddRange(this.DefaultOverloads(function, method, false).Where(overload => !SameSignature(members, overload)));
+        } else if (this._generics.Written.Contains(function.Name))
           members.Add(this.Generic(function, origin));
 
       // A portable implementation the legalization copied in is a helper: code of Polypiler's own the class carries.
       var emitted = this._module.Implementations.Select(pair => ImplementationSources.Helper(this._members[pair.Function].TrimStart('@'), pair.Implementation, "")).ToList();
 
-      // The table's order is the order of the helpers, whatever order the class calls them in.
-      foreach (var helper in this._table.Rows.Select(row => row.Helper).OfType<CSharpHelper>().Distinct().Where(this._used.Contains)) {
+      // The table's order is the order of the helpers, whatever order the class calls them in; those of
+      // the dynamic type, which every profile has, follow.
+      foreach (var helper in this._table.Rows.Select(row => row.Helper).OfType<CSharpHelper>().Distinct().Concat([CSharpVariantHelpers.Tag, CSharpVariantHelpers.WideTag, CSharpVariantHelpers.ObjectPayload, CSharpVariantHelpers.BoxedPayload, CSharpVariantHelpers.Payload]).Where(this._used.Contains)) {
         var called = this._helpers.GetValueOrDefault(helper.Name, helper.Name);
         members.Add(this.Nesting(helper) with { Name = called, Leading = CsTrivia.Blank, IsHelper = true });
         emitted.Add(new(helper.Symbol(called), called, helper.Licence, helper.Origin, ""));
@@ -799,16 +867,20 @@ public static partial class CSharpEmitter {
       if (this._module.Initializer is { } initializer)
         members.Add(new CsConstructor(["static"], this._class, [], new CsBlock([new CsExpressionStatement(new CsInvocation(new CsName(this._members[initializer]), []))])));
 
-      // The delegate types are known once everything that names one is written.
+      // The structs of the unions and the delegate types are known once everything that names one is written.
+      var unions = this.Unions();
       members.InsertRange(0, this.Delegates());
 
-      // The classes of the module reach its constants, globals, functions and helpers, which are then no private members of the static class.
-      if (classes.Count > 0)
-        members = [.. members.Select(Exposed)];
+      // The classes outside the static class reach its helpers and those of its constants, globals and functions they use,
+      // which are then no private members of it; the classes inside it reach them all as they are (#2601).
+      if (this.HasOutsideClasses)
+        members = [.. members.Select(this.ExposedWhereReached)];
 
       var types = this.Enums();
       types.AddRange(this.Structs().Select(this.Laid));
+      types.AddRange(unions);
       types.AddRange(classes);
+      types = this.Placed(types, members);
       types.Add(new CsTypeDeclaration(this.ClassModifiers, "class", this._class, null, [], [.. members.Select(member => member with { Leading = CsTrivia.Blank })]));
       List<string> header = [
         $"{this.ClassName}: generated by polypiler. Change the source, not this file.",
@@ -838,18 +910,21 @@ public static partial class CSharpEmitter {
       if ((constant.Type.Element ?? constant.Type).IsEnum)
         return this.EnumConstant(constant, name);
 
-      if (constant.Type == IrType.String)
-        return new CsField(["private", "const"], new CsType("string"), name, new CsStringLiteral(constant.Strings[0]) { Type = IrType.String });
+      // Public where the source exports it, a value the source declares no constant read-only (#2601).
+      var visibility = constant.IsPublic ? "public" : "private";
+      IReadOnlyList<string> single = constant.IsValue ? [visibility, "static", "readonly"] : [visibility, "const"];
+      if (constant.Type.Representation == IrType.String)
+        return new CsField(single, new CsType("string"), name, new CsStringLiteral(constant.Strings[0]) { Type = IrType.String });
 
-      if (constant.Type.Element == IrType.String)
-        return new CsField(["private", "static", "readonly"], new CsType("string[]"), name,
+      if (constant.Type.Element?.Representation == IrType.String)
+        return new CsField([visibility, "static", "readonly"], new CsType("string[]"), name,
           new CsArrayInitializer([.. constant.Strings.Select(text => new CsStringLiteral(text) { Type = IrType.String })]) { Tabulated = true });
 
       if (constant.Type.Element is not { } element)
-        return new CsField(["private", "const"], new CsType(this.TypeName(constant.Type)), name, Bare(constant.Type, constant.Values[0]));
+        return new CsField(single, new CsType(this.TypeName(constant.Type)), name, Bare(constant.Type, constant.Values[0]));
 
       var elements = constant.Values.Select(value => Bare(element, value)).ToList();
-      return new CsField(["private", "static", "readonly"], new CsType(this.TypeName(constant.Type)), name, new CsArrayInitializer(elements) { Tabulated = true });
+      return new CsField([visibility, "static", "readonly"], new CsType(this.TypeName(constant.Type)), name, new CsArrayInitializer(elements) { Tabulated = true });
     }
 
     private CsMethod Function(IrFunction function) {
@@ -873,7 +948,14 @@ public static partial class CSharpEmitter {
       this._iterator = IrSequences.IsIterator(function);
       this._scopes.Clear();
       this._scopes.Add(new Scope());
-      var parameters = function.Parameters.Skip(skipped).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), this.Declare(parameter))).ToList();
+      // A setter's value is the parameter value, which no local of its body may be named like.
+      if (this._value is not null)
+        this._scopes[0].Own.Add("value");
+
+      var parameters = function.Parameters.Skip(skipped).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), this.Declare(parameter), Keyword(parameter.Mode))).ToList();
+      // The last parameters a caller may leave out are optional from C# 4 on (#2599, #2601); before, overloads stand for them.
+      parameters = this.WithDefaults(function, parameters);
+
       var wraps = Expressions(statements).Any(this.Wraps);
       if (arrow && statements.Statements is [IrReturn { Value: { } result }] && this.Has(CSharpFeature.ExpressionBody) && !Unawaited(function)) {
         // A result that is itself a checked expression sets the context of everything in it.
@@ -888,15 +970,17 @@ public static partial class CSharpEmitter {
     }
 
     private string TypeName(IrType type)
-      => type.Underlying is { } underlying ? this.TypeName(underlying) + "?"
+      => type.Underlying is { } underlying ? this.TypeName(underlying) + (underlying.IsOptionalReference ? "" : "?")
         : type.ClassType is { IsLibrary: true } library ? this.ClassTypeName(library)
         : type.Declaration is { } declared ? this._generics.Parameters.ContainsKey(declared) ? declared.Name : this._typeNames[declared.Name] : type.IsView || type.IsMemory ? this.ViewTypeName(type)
         : type.IsCollection ? this.CollectionTypeName(type)
         : type.IsFunction ? this.FunctionTypeName(type)
         : type.IsLazySequence ? this.SequenceTypeName(type)
+        : type.IsCursor ? $"{CollectionsNamespace}IEnumerator<{this.TypeName(type.Element!)}>"
         : type.IsPointer ? this.TypeName(type.Element!) + "*"
         : type.IsAsync ? this.AsyncTypeName(type)
-        : type.Element is null ? _types[type.Kind] : this.TypeName(type.Element) + "[]";
+        : type.UnionType is { } union ? this.UnionName(union)
+        : type.Element is null ? Keyword(type) : this.TypeName(type.Element) + "[]";
 
     /// <summary>The statements of a block, which is a block to C# as well: a declaration space of its own.</summary>
     private List<CsStatement> Statements(IrBlock block) {
@@ -960,8 +1044,24 @@ public static partial class CSharpEmitter {
           var type = this.Infers(declare) ? CsType.Var : new CsType(this.TypeName(declare.Local.Type));
           statements.Add(new CsLocalDeclaration(type, this.Declare(declare.Local), initializer));
           break;
-        case IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt:
+        case IrExprStmt { Expression: IrThrowExpression thrown }:
+          // C# allows a throw expression only where it gives a value; one evaluated for its effect is a throw statement.
+          statements.Add(new CsThrow(this.Stored(thrown.Exception)));
+          break;
+        case IrFieldStore { Target: IrLocalRef, Value: IrConst or IrStrConst or IrLocalRef } store when this.WriteOnly(store.Field):
+          // A store into a field nothing reads, of a value without effects, is nothing at all (#1897).
+          break;
+        case IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt or IrRefStore:
           statements.Add(new CsExpressionStatement(this.Effect(statement)));
+          break;
+        case IrWriteLine write:
+          var writeLine = CSharpFragments.Expression(Base + "Console.WriteLine");
+          statements.Add(new CsExpressionStatement(new CsInvocation(writeLine, [this.Text(write.Value)])));
+          break;
+        case IrIf { Condition: IrConst constant } decided:
+          // A constant condition decides the branch here: written as a test, C# reports the other branch as unreachable code (CS0162, #2624).
+          if (Taken(decided, constant) is { Statements.Count: > 0 } taken)
+            statements.Add(new CsBlock(this.Statements(taken)));
           break;
         case IrIf conditional when this.CoalescingAssignment(conditional) is { } assigned:
           statements.Add(new CsExpressionStatement(assigned));
@@ -1016,10 +1116,12 @@ public static partial class CSharpEmitter {
     /// Whether a declaration leaves its type to the compiler: where the language has <c>var</c> and
     /// the initializer is written as an expression of exactly the variable's type — which a constant
     /// is not, because it stands without its suffix, nor a narrow integer that C# makes an
-    /// <c>int</c> unasked. Inside a class named <c>var</c> the word is that class.
+    /// <c>int</c> unasked. Inside a class named <c>var</c> the word is that class. Nor is a variant made
+    /// of its tag: C# types <c>new VariantBox(…)</c> as the box, where the variable is an <c>object</c>
+    /// that later takes any value (#1795).
     /// </summary>
     private bool Infers(IrDeclare declare)
-      => declare.Initializer is { } initializer and not IrConst and not IrStructDefault and not IrNull && Promoted(initializer) == initializer && initializer.Type == declare.Local.Type && !declare.Local.Type.IsView && !declare.Local.Type.IsMemory && !declare.Local.Type.IsOptional && !declare.Local.Type.IsFunction && !declare.Local.Type.IsPointer
+      => declare.Initializer is { } initializer and not IrConst and not IrStructDefault and not IrNull and not IrVariantOf && Promoted(initializer) == initializer && initializer.Type == declare.Local.Type && !declare.Local.Type.IsView && !declare.Local.Type.IsMemory && !declare.Local.Type.IsOptional && !declare.Local.Type.IsFunction && !declare.Local.Type.IsPointer
         && this.ClassName != "var" && this.Has(CSharpFeature.ImplicitlyTypedLocal);
 
     /// <summary>
@@ -1042,21 +1144,27 @@ public static partial class CSharpEmitter {
         case IrAssign assign:
           var variable = this.Variable(assign.Local);
           return new CsAssignment(variable, "=", this.Stored(assign.Value));
+        case IrRefStore store:
+          return new CsAssignment(this.Variable(store.Reference), "=", this.Stored(store.Value));
         case IrGlobalAssign assign:
           var global = this.GlobalName(assign.Global);
           return new CsAssignment(global, "=", this.Stored(assign.Value));
+        case IrStore store when store.Array.Type.IsVolatile:
+          return this.VolatileStore(store);
         case IrStore store when this.Segmented(store.Array):
           return this.SegmentStore(store);
         case IrStore store:
           var element = this.Element(store.Array, store.Index);
           return new CsAssignment(element, "=", this.Stored(store.Value));
+        case IrFieldStore store when this.WriteOnly(store.Field):
+          return this.Discarded(store.Value);
         case IrFieldStore store:
           var name = store.Target.Type.IsObject ? this.ObjectFieldName(store.Field, store.Target) : this.FieldName(store.Field, store.Target.Type);
           var field = new CsMemberAccess(this.Operand(store.Target, Primary), name) { Type = store.Field.Type };
           return new CsAssignment(field, "=", this.Stored(store.Value));
         default:
           var expression = ((IrExprStmt)statement).Expression;
-          return expression.Type == IrType.Void || expression is IrCall or IrStep { Trap: false } or IrNew or IrMethodCall { Method.Kind: IrMethodKind.Method }
+          return expression.Type.Representation == IrType.Void || expression is IrCall or IrStep { Trap: false } or IrNew or IrMethodCall { Method.Kind: IrMethodKind.Method }
             ? this.Text(expression) : this.Discarded(expression);
       }
     }
@@ -1132,8 +1240,21 @@ public static partial class CSharpEmitter {
       if (conditional.Else is null)
         return new CsIf(condition, then, null);
 
-      return new CsIf(condition, then, conditional.Else.Statements is [IrIf chained] ? this.If(chained) : new CsBlock(this.Statements(conditional.Else)));
+      return new CsIf(condition, then, this.Otherwise(conditional.Else));
     }
+
+    /// <summary>
+    /// The else of an <c>if</c>: an <c>if</c> alone in it as the next link of an <c>else if</c> chain, one on a
+    /// constant condition as the branch it takes, or nothing where it takes none (#2624), any other block as it stands.
+    /// </summary>
+    private CsStatement? Otherwise(IrBlock otherwise) => otherwise.Statements switch {
+      [IrIf { Condition: IrConst condition } decided] => Taken(decided, condition) is { Statements.Count: > 0 } taken ? new CsBlock(this.Statements(taken)) : null,
+      [IrIf chained] => this.If(chained),
+      _ => new CsBlock(this.Statements(otherwise))
+    };
+
+    /// <summary>The branch an <c>if</c> on a constant condition runs; <see langword="null"/> for a false one without <c>else</c>.</summary>
+    private static IrBlock? Taken(IrIf conditional, IrConst condition) => condition.Value != 0 ? conditional.Then : conditional.Else;
 
     /// <summary>The expression as it stands on its own: a condition, an argument of the base library or the operand of nothing.</summary>
     private CsExpression Text(IrExpr expression) => this.Expression(expression).Node;
@@ -1182,7 +1303,7 @@ public static partial class CSharpEmitter {
     private static System.Numerics.BigInteger Number(IrType type, long value) => (System.Numerics.BigInteger)IrOperators.Number(type, value);
 
     /// <summary>A constant where C# knows its type: an integer as its digits, anything else as its literal.</summary>
-    private static CsExpression Bare(IrType type, long value) => type.IsInteger ? new CsIntegerLiteral(Number(type, value)) { Type = type } : Literal(type, value).Node;
+    private static CsExpression Bare(IrType type, long value) => type.IsInteger && type.Logical != IrLogicalType.Char ? new CsIntegerLiteral(Number(type, value)) { Type = type } : Literal(type, value).Node;
 
     /// <summary>
     /// A constant as an expression of exactly its type: a suffix where C# has one, a cast for the
@@ -1190,13 +1311,17 @@ public static partial class CSharpEmitter {
     /// floating-point number.
     /// </summary>
     private static (CsExpression Node, int Binding) Literal(IrType type, long value) {
-      if (type == IrType.Bool)
+      if (type.Representation == IrType.Bool)
         return (new CsBooleanLiteral(value != 0) { Type = type }, Primary);
 
       if (type.IsFloat) {
         var real = Real(type, IrOperators.Float(type, value));
         return (real, CSharpPrinter.Precedence(real) < 15 ? Unary : Primary);
       }
+
+      // A character as itself (ADR 0011): C# keeps char apart from ushort.
+      if (type.Logical == IrLogicalType.Char)
+        return (new CsCharLiteral((char)value) { Type = type }, Primary);
 
       var number = Number(type, value);
       var binding = number.Sign < 0 ? Unary : Primary;
@@ -1217,7 +1342,7 @@ public static partial class CSharpEmitter {
       if (double.IsInfinity(value))
         return new CsMemberAccess(new CsName(name), value < 0 ? "NegativeInfinity" : "PositiveInfinity") { Type = type };
 
-      return new CsRealLiteral(value, type == IrType.F32) { Type = type };
+      return new CsRealLiteral(value, type.Representation == IrType.F32) { Type = type };
     }
 
     /// <summary>
@@ -1248,6 +1373,9 @@ public static partial class CSharpEmitter {
       if (this.AsyncNode(expression) is { } awaited)
         return awaited;
 
+      if (this.HostNode(expression) is { } host)
+        return host;
+
       switch (expression) {
         case IrConst { Type.IsEnum: true } constant:
           return this.EnumLiteral(constant.Type, constant.Value);
@@ -1265,16 +1393,25 @@ public static partial class CSharpEmitter {
           return (new CsName("value") { Type = reference.Type }, Primary);
         case IrLocalRef reference:
           return (this.Variable(reference.Local), Primary);
+        case IrRefLoad load:
+          return (this.Variable(load.Reference), Primary);
         case IrGlobalRef reference:
           return (this.GlobalName(reference.Global), Primary);
         case IrNull or IrGenericEquals or IrGenericCompare or IrCall when this.GenericNode(expression) is { } generic:
           return generic;
+        case IrNull { Type.IsString: true }:
+          // An expression must keep its string type for overload resolution, even in a conditional.
+          return (new CsCast(new CsType("string"), new CsNullLiteral()) { Type = IrType.String }, Cast);
         case IrNull { Type.IsPointer: true }:
           return (new CsNullLiteral(), Primary);
         case IrNull { Type.IsArray: true } or IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce or IrIsNull or IrBind or IrConditional { Condition: IrIsNull or IrIsNone }:
           return this.Optional(expression);
         case IrThrowExpression thrown:
           return this.ThrowExpression(thrown);
+        case IrVariantOf or IrVariantTagOf or IrVariantValue:
+          return this.Variant(expression);
+        case IrUnionOf or IrUnionTagOf or IrUnionValue:
+          return this.Union(expression);
         case IrLambda or IrFunctionRef or IrBoundMethod or IrInvoke or IrConditional { Type.IsFunction: true } or IrReferenceEquals { Left.Type.IsFunction: true }:
           return this.FunctionNode(expression);
         case IrNew or IrNull or IrMethodCall or IrReferenceEquals or IrFieldLoad { Target.Type.IsObject: true } or IrStructEquals { Left.Type.IsObject: true }:
@@ -1290,10 +1427,15 @@ public static partial class CSharpEmitter {
           return this.Binary(binary);
         case IrConvert conversion:
           return this.Convert(conversion);
+        case IrConditional { Condition: IrConst decided } choice:
+          // As for an if (#2624): a constant condition leaves one operand, which is all that runs.
+          return this.Expression(decided.Value != 0 ? choice.WhenTrue : choice.WhenFalse);
         case IrConditional choice:
           var condition = this.Operand(choice.Condition, Unary);
           var whenTrue = this.Operand(choice.WhenTrue, Unary);
           return (new CsConditional(condition, whenTrue, this.Operand(choice.WhenFalse, Unary)), Loose);
+        case IrArrayLoad load when load.Array.Type.IsVolatile:
+          return (this.VolatileLoad(load), Primary);
         case IrArrayLoad load when this.Segmented(load.Array):
           return (this.SegmentElement(load), Primary);
         case IrArrayLoad load:
@@ -1330,7 +1472,7 @@ public static partial class CSharpEmitter {
           return (new CsBinary(left, "==", this.Operand(equality.Right, Unary)), Loose);
         default:
           var call = (IrCall)expression;
-          return (new CsInvocation(this.Qualified(this._members[call.Function]), [.. call.Arguments.Select(this.Stored)]), Primary);
+          return (new CsInvocation(this.Qualified(this._members[call.Function]), [.. call.Arguments.Select((argument, index) => this.Passed(call, argument, index))]), Primary);
       }
     }
 
@@ -1343,6 +1485,12 @@ public static partial class CSharpEmitter {
       if (binary is { Left: IrIntrinsic { Op: IrIntrinsicOp.StrCompareOrdinal } ordinal, Right: IrConst { Value: 0 } }) {
         var compared = new CsInvocation(CSharpFragments.Expression("string.CompareOrdinal"), [this.Text(ordinal.Arguments[0]), this.Text(ordinal.Arguments[1])]) { Type = IrType.I32 };
         return (new CsBinary(compared, _binary[binary.Op], new CsIntegerLiteral(0) { Type = IrType.I32 }), Loose);
+      }
+
+      // A floating-point variable compared with itself is the test for a NaN, which C# warns about (CS1718) when written so.
+      if (binary is { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual, Left: IrLocalRef { Type.IsFloat: true } self, Right: IrLocalRef other } && self.Local == other.Local) {
+        var test = new CsInvocation(CSharpFragments.Expression(self.Type.Representation == IrType.F32 ? "float.IsNaN" : "double.IsNaN"), [this.Text(self)]) { Type = IrType.Bool };
+        return binary.Op == IrBinaryOp.NotEqual ? (test, Primary) : (new CsPrefixUnary("!", test) { Type = IrType.Bool }, Unary);
       }
 
       var type = binary.Left.Type;
@@ -1371,7 +1519,7 @@ public static partial class CSharpEmitter {
       }
 
       // C# may compute a float expression more precisely than float; the cast makes it binary32 (ECMA-334, "Floating-point types").
-      return binary.Type == IrType.F32
+      return binary.Type.Representation == IrType.F32
         ? (new CsCast(new CsType("float"), new CsParenthesized(new CsBinary(left, symbol, right))), Cast)
         : (new CsBinary(left, symbol, right), Loose);
     }
@@ -1386,8 +1534,11 @@ public static partial class CSharpEmitter {
     private (CsExpression Node, int Binding) Convert(IrConvert conversion) {
       var from = conversion.Operand.Type;
       var to = conversion.Type;
-      if (from == to)
-        return this.Expression(conversion.Operand);
+      // A change of the logical type alone changes no bit (ADR 0011); C# casts between char and ushort, which it keeps apart.
+      if (from.Representation == to.Representation)
+        return from.Logical != to.Logical && (from.Logical == IrLogicalType.Char || to.Logical == IrLogicalType.Char)
+          ? (new CsCast(new CsType(this.TypeName(to)), this.Operand(conversion.Operand, Cast)), Cast)
+          : this.Expression(conversion.Operand);
 
       if (from.IsBigInt || to.IsBigInt)
         return this.BigConvert(conversion);
@@ -1406,6 +1557,9 @@ public static partial class CSharpEmitter {
 
       if (intrinsic.Op == IrIntrinsicOp.ArrayOf)
         return (new CsArrayCreation(new CsType(this.TypeName(intrinsic.Type.Element!)), null, new CsArrayInitializer([.. intrinsic.Arguments.Select(this.Stored)])), Unary);
+
+      if (RegexOperations.IsRegex(intrinsic.Op))
+        return this.RegexTest(intrinsic);
 
       if (this.Rewritten(intrinsic) is { } rewritten)
         return this.Expression(rewritten);

@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.JavaScript;
 
@@ -154,6 +157,25 @@ public sealed class JavaScriptFloatApiTests {
     Assert.That(locals, Is.EqualTo(new[] { "k:f64", "p:f64" }));
   }
 
+  /// <summary>
+  /// Infinity and NaN of the global object (§19.1.1, §19.1.2): the least and the greatest of none, of one and of three values as
+  /// viterbi.js and huffman.js search them, a test against NaN, and a variable of the same name, in a function or in the module,
+  /// which hides the global one. The expected values are node's.
+  /// </summary>
+  [TestCase("export function f(n) { let low = Infinity; let high = -Infinity; for (let i = 0; i < n; i++) { const v = (i * 7) % 5; if (v < low) low = v; if (v > high) high = v; } return low * 10 + high; }", 0.0, double.NaN)]
+  [TestCase("export function f(n) { let low = Infinity; let high = -Infinity; for (let i = 0; i < n; i++) { const v = (i * 7) % 5; if (v < low) low = v; if (v > high) high = v; } return low * 10 + high; }", 1.0, 0.0)]
+  [TestCase("export function f(n) { let low = Infinity; let high = -Infinity; for (let i = 0; i < n; i++) { const v = (i * 7) % 5; if (v < low) low = v; if (v > high) high = v; } return low * 10 + high; }", 3.0, 4.0)]
+  [TestCase("export function f(n) { const m = n > 2 ? NaN : n; return m !== m ? -1 : m === Infinity ? -2 : m; }", 1.0, 1.0)]
+  [TestCase("export function f(n) { const m = n > 2 ? NaN : n; return m !== m ? -1 : m === Infinity ? -2 : m; }", 3.0, -1.0)]
+  [TestCase("export function f(n) { const Infinity = 2; return n + Infinity; }", 1.0, 3.0)]
+  [TestCase("const NaN = 4; export function f(n) { return n + NaN; }", 1.0, 5.0)]
+  public void GlobalInfinityAndNaN_AreTheDoubles(string source, double argument, double expected) {
+    var module = Module(source);
+    Assert.That(Call(module, argument), Is.EqualTo(expected));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(compiled.Method("f").Invoke(null, [argument]), Is.EqualTo(expected));
+  }
+
   [TestCase("export function f(x) { return Math.sin(x); }", "(x: f64) -> f64")]
   [TestCase("export function f(x, y) { return Math.atan2(y, x) + Math.hypot(x, y, 1); }", "(x: f64, y: f64) -> f64")]
   [TestCase("export function f(x) { return Number.isSafeInteger(x) && isFinite(x); }", "(x: f64) -> bool")]
@@ -268,20 +290,14 @@ public sealed class JavaScriptFloatApiTests {
   }
 
   /// <summary>Test design: what is outside the table is refused with PLY1102 by the name of the member.</summary>
-  [TestCase("export function f() { return Math.random(); }", "Math.random")]
   [TestCase("export function f() { return Math.random; }", "Math.random")]
   [TestCase("export function f(x) { return Number.parseFloat(x); }", "Number.parseFloat")]
   [TestCase("export function f() { return Number.MAX_VALUE(1); }", "Number.MAX_VALUE")]
   [TestCase("export function f() { return Math.sin(); }", "Math.sin with 0 arguments")]
   [TestCase("export function f(x) { return Math.atan2(x); }", "Math.atan2 with 1 arguments")]
   [TestCase("export function f(x) { return Number.isNaN(x, x); }", "Number.isNaN with 2 arguments")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return isNaN(t); }", "isNaN of boolean")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return isFinite(t); }", "isFinite of boolean")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return Number.isNaN(t); }", "boolean as a number")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return Math.sin(t); }", "boolean as a number")]
   [TestCase("export function f(x) { return Number.isSafeInteger(x * 2); }", "Number.isSafeInteger of anything but a variable or a constant")]
   [TestCase("/** @param {int32} a */ export function f(a) { return Number.isSafeInteger(a | 1); }", "Number.isSafeInteger of anything but a variable or a constant")]
-  [TestCase("/** @param {boolean} t */ export function f(t) { return t ** 2; }", "** on boolean and number")]
   [TestCase("export function f() { let Math = 1; return Math.PI; }", "Math.PI")]
   [TestCase("export function f(x) { let isNaN = 1; return isNaN(x); }", "a call of isNaN")]
   public void OutsideTheTable_IsRefusedByName(string source, string what) {

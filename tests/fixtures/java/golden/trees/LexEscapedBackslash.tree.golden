@@ -1,0 +1,14 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexEscapedBackslash"
+    (Modifiers 1:1)
+    (Body 1:27
+      (Field 1:29
+        (Modifiers 1:29)
+        (ClassType 1:29 "String")
+        (Variable 1:36 "s"
+          (Literal 1:40 "\"\\\\u0041\"")
+        )
+      )
+    )
+  )
+)

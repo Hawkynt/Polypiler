@@ -1,0 +1,2 @@
+- tests/fixtures/vbscript/golden/Arrays.golden: recorded again as a script that makes an array lets a value from outside hold one, so an addition of an element of a Variant array tests it for an array first and raises error 13 where it holds one (#1822) (source: polypiler translate of the branch 1822-variant-arrays-outside)
+- tests/fixtures/vbscript/golden/ControlFlow.golden: recorded again for the same change, the additions of the elements of a For Each (#1822) (source: polypiler translate of the branch 1822-variant-arrays-outside)

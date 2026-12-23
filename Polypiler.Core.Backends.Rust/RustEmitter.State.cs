@@ -15,12 +15,15 @@ public static partial class RustEmitter {
     private readonly Dictionary<string, int> _globalLengths = new(System.StringComparer.Ordinal);
 
     /// <summary>Whether a global has no atomic type and is held in a <c>Mutex</c>.</summary>
-    private static bool IsLocked(IrGlobal global) => Atomic(global.Type) is null;
+    private static bool IsLocked(IrGlobal global) => Atomic(global.Type) is null && !IsThreadLocalType(global.Type);
+
+    /// <summary>The effects of the module's functions, found when a first value made later needs them.</summary>
+    private IrEffectTable? _effects;
 
     /// <summary>
     /// A global that has no atomic form, as a static of the process behind a <c>Mutex</c> (Rust 1.63 made
     /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, a
-    /// string as <c>Mutex&lt;Vec&lt;u16&gt;&gt;</c>, a floating-point number as itself. A first value
+    /// string as <c>Mutex&lt;Vec&lt;u16&gt;&gt;</c>, a floating-point number and an enum as themselves. A first value
     /// Rust cannot make in a constant - a string that is not empty - is made on first use by a
     /// <c>LazyLock</c> (Rust 1.80). A <c>thread_local!</c> would give each thread a global of its own,
     /// where .NET has one for the process.
@@ -29,10 +32,11 @@ public static partial class RustEmitter {
       string type;
       RsExpression initial;
       var lazy = false;
+      var first = this.FirstValue(global);
       if (global.Type.IsArray && global.Type.Element is { } element && (IsValue(element) || element.IsString)) {
         var elementType = this.Type(element);
         List<RsExpression> values;
-        switch (global.Initializer) {
+        switch (first) {
           case IrNewArray { Length: IrConst { Value: >= 0 } length } when !element.IsString:
             this._globalLengths[global.Name] = (int)length.Value;
             type = $"[{elementType}; {length.Value.ToString(CultureInfo.InvariantCulture)}]";
@@ -55,9 +59,26 @@ public static partial class RustEmitter {
         initial = global.Initializer is null or IrStrConst { Value.Length: 0 } ? new RsCall(new RsPath("Vec::new"), []) : this.StringValue(global.Initializer);
       } else if (global.Type.IsFloat) {
         type = TypeName(global.Type)!;
-        initial = global.Initializer switch {
+        initial = first switch {
           null => Literal(new IrConst(global.Type, 0)),
           IrConst constant => Literal(constant),
+          _ => this.Refuse("a global with a computed first value")
+        };
+      } else if (global.Type.IsEnum) {
+        type = this.Type(global.Type);
+        initial = first switch {
+          null => this.EnumConstant(new IrConst(global.Type, 0)),
+          IrConst constant => this.EnumConstant(constant),
+          _ => this.Refuse("a global with a computed first value")
+        };
+      } else if (global.Type.IsBigInt) {
+        // No function of the struct is const: the first value is made on first use (#2502).
+        type = this.BigType();
+        lazy = true;
+        initial = first switch {
+          null => this.BigLiteral(0),
+          // Made later than the source makes it: only a value that reads and writes nothing is the same then.
+          _ when (this._effects ??= IrEffectQuery.Of(this._module)).Expression(first) is { WritesAnything: false, ReadsAnything: false } => this.Expression(first),
           _ => this.Refuse("a global with a computed first value")
         };
       } else {
@@ -92,7 +113,9 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression WithLocked(IrGlobal global, System.Func<RsExpression, RsExpression> access) {
       var own = global.Name[(global.Name.LastIndexOf('.') + 1)..].TrimStart('_');
-      var name = this.Fresh(own.Length == 0 ? "value" : RustNames.Snake(own, this.Edition).Replace("r#", "", System.StringComparison.Ordinal));
+      // A keyword is no name of a closure's parameter, raw or not: it takes a trailing underscore (gen_ of GEN).
+      var snake = own.Length == 0 ? "value" : RustNames.Snake(own, this.Edition);
+      var name = this.Fresh(snake.StartsWith("r#", System.StringComparison.Ordinal) ? snake[2..] + "_" : snake);
       var value = new RsPath(name) { Type = global.Type };
       return new RsCall(new RsPath(this.StringHelper("ply_with")), [new RsReference(false, new RsPath(this._globals[global.Name])), new RsClosure(false, [new RsParameter(name, "")], access(value))]);
     }
@@ -108,7 +131,7 @@ public static partial class RustEmitter {
 
     /// <summary>Whether evaluating an expression may take a lock or have an effect: a call, a step, a bind, a locked global.</summary>
     private static bool MayLock(IrExpr expression)
-      => IrTree.Nodes(expression).Any(node => node is IrCall or IrInvoke or IrMethodCall or IrStep or IrBind || node is IrGlobalRef { Global: var global } && IsLocked(global));
+      => IrTree.Nodes(expression).Any(node => node is IrCall or IrInvoke or IrMethodCall or IrStep or IrBind || node is IrGlobalRef { Global: var global } && (IsLocked(global) || IsThreadLocalType(global.Type)));
 
     /// <summary>A value, bound first into a statement where it may take a lock: the binding's name, or the value as it is.</summary>
     private RsExpression Settled(IrExpr value, string stem, List<RsStatement> before, System.Func<IrExpr, RsExpression> write) {
@@ -120,9 +143,9 @@ public static partial class RustEmitter {
       return new RsPath(name) { Type = value.Type };
     }
 
-    /// <summary>The value of a locked global that is no array: a copy, <c>ply_with(&amp;TEXT, |text| text.clone())</c>.</summary>
+    /// <summary>The value of a locked global that is no array: a copy, <c>ply_with(&amp;TEXT, |text| text.clone())</c> of a string or a <c>bigint</c>.</summary>
     private RsExpression LockedValue(IrGlobal global)
-      => this.WithLocked(global, value => global.Type.IsString ? new RsMethodCall(value, "clone", []) { Type = global.Type } : new RsUnary("*", value) { Type = global.Type });
+      => this.WithLocked(global, value => global.Type.IsString || global.Type.IsBigInt ? new RsMethodCall(value, "clone", []) { Type = global.Type } : new RsUnary("*", value) { Type = global.Type });
 
     /// <summary>An element of a locked global array: <c>ply_with(&amp;TABLE, |table| table[i])</c>, a string cloned.</summary>
     private RsExpression LockedElement(IrGlobal global, IrExpr index) {

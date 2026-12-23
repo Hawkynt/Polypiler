@@ -231,6 +231,9 @@ public sealed record RsParameter(string Name, string TypeName) : RsNode;
 /// <param name="Body">The body.</param>
 public sealed record RsFunction(string Name, string Visibility, IReadOnlyList<RsParameter> Parameters, string? Returns, RsBlock Body) : RsItem {
 
+  /// <summary>Whether the function is <c>async fn</c>.</summary>
+  public bool IsAsync { get; init; }
+
   /// <summary>The generic parameters as they are written after the name, <c>&lt;'a&gt;</c>, or empty.</summary>
   public string Generics { get; init; } = "";
 
@@ -242,6 +245,12 @@ public sealed record RsFunction(string Name, string Visibility, IReadOnlyList<Rs
 
 }
 
+/// <summary><c>extern "C" { items }</c>, or <c>unsafe extern "C" { items }</c> in Rust 2024.</summary>
+/// <param name="Abi">The ABI string, such as <c>C</c>.</param>
+/// <param name="IsUnsafe">Whether the block is marked <c>unsafe</c>.</param>
+/// <param name="Items">The foreign function declarations.</param>
+public sealed record RsExternBlock(string Abi, bool IsUnsafe, IReadOnlyList<RsFunction> Items) : RsItem;
+
 /// <summary><c>const NAME: T = value;</c>.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Visibility">The visibility as written, or empty.</param>
@@ -251,6 +260,15 @@ public sealed record RsConst(string Name, string Visibility, string TypeName, Rs
 
   /// <summary>Whether the item is a <c>static</c>, one place in memory, rather than a <c>const</c> copied wherever it is named.</summary>
   public bool IsStatic { get; init; }
+
+  /// <summary>
+  /// Whether the item is a static of each thread, <c>thread_local! { static NAME: T = value; }</c>, made
+  /// on its first use in a thread: module state of a type no <c>static</c> may hold, an <c>Rc</c>.
+  /// </summary>
+  public bool IsThreadLocal { get; init; }
+
+  /// <summary>Whether the value of a static of each thread is a constant, <c>const { value }</c>, which needs no check of its first use (Rust 1.59).</summary>
+  public bool IsConstInitialized { get; init; }
 
 }
 

@@ -97,6 +97,26 @@ public sealed class IrObjectTests {
     Refused(module, "the type Other is not among the types of the module");
   }
 
+  /// <summary>A map has an identity as an object has (#1639): the same map is itself, another empty one is not; a number has none.</summary>
+  [Test]
+  public void Identity_OfMaps_IsTheirReference() {
+    var type = IrType.Map(IrType.String, IrType.Variant, MapOrder.Insertion);
+    var a = new IrLocal("a", type);
+    var b = new IrLocal("b", type);
+    var same = new IrLocal("same", IrType.Bool);
+    IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+    var module = new IrModule("Identity", [new IrFunction("F", true, IrType.I32, [], [a, b, same], new IrBlock([
+      new IrDeclare(a, new IrCollection(IrCollectionOp.MapNew, type, [])),
+      new IrDeclare(b, new IrCollection(IrCollectionOp.MapNew, type, [])),
+      new IrDeclare(same, new IrReferenceEquals(Ref(a), Ref(a))),
+      new IrReturn(new IrConditional(Ref(same), new IrConditional(new IrReferenceEquals(Ref(a), Ref(b)), new IrConst(IrType.I32, 2), new IrConst(IrType.I32, 1)), new IrConst(IrType.I32, 0)))
+    ]))]);
+    Assert.That(Problems(module), Is.Empty);
+    Assert.That(IrInterpreter.Call(module, "F", []), Is.EqualTo(1));
+    var number = new IrModule("Identity", [new IrFunction("F", true, IrType.Bool, [], [], new IrBlock([new IrReturn(new IrReferenceEquals(new IrConst(IrType.I32, 0), new IrConst(IrType.I32, 0)))]))]);
+    Assert.That(Problems(number), Has.Some.Contains("a reference to an object is expected"));
+  }
+
   /// <summary>The members of a class must fit the functions they name.</summary>
   [Test]
   public void Verifier_RefusesMembersThatDoNotFitTheirFunctions() {

@@ -6,7 +6,8 @@ arrays and slices, structs, enums, classes, interfaces and module state since
 [#460](https://github.com/Hawkynt/Polypiler/issues/460) and [#462](https://github.com/Hawkynt/Polypiler/issues/462);
 closures, function values, optional values, module state behind a `Mutex`, lists, maps and sets and
 exceptions as `Result` since phase 2; lazy sequences as `Iterator` state machines since
-[#1391](https://github.com/Hawkynt/Polypiler/issues/1391). The runner that builds
+[#1391](https://github.com/Hawkynt/Polypiler/issues/1391); shared collections, module state of objects, the module's initializer and
+strings that may be null since [#1422](https://github.com/Hawkynt/Polypiler/issues/1422), which runs the Cipher framework. The runner that builds
 and executes the output is [#468](https://github.com/Hawkynt/Polypiler/issues/468).
 Related: [backends](BACKENDS.md) · [pipeline](PIPELINE.md) · [exceptions](../reference/exceptions.md) ·
 [integer operations](../reference/integer-operations.md).
@@ -57,17 +58,29 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 
 | Row | Since | Without it |
 | --- | --- | --- |
+| `SystemTime` since `UNIX_EPOCH` (the host's wall clock, `WallClock`, #2584) | 1.8 | (every profile has it) |
 | `checked_abs`, `wrapping_abs` | 1.13 | the helper of the library |
 | `to_bits`, `from_bits` | 1.20 | refused (`PLY1550`) |
 | `TryFrom` (checked narrowing) | 1.34 | the spelling function `ply_i2i_trap_<from>_<to>`, a range test through `i128` |
+| `AtomicU64` in a `static` (the state of the host's draw, `Random`, #2584) | 1.34 | `Math.random` is refused (`PLY1550`, 'Host') |
 | `copysign` | 1.35 | the portable implementation |
 | `reverse_bits` | 1.37 | the helper of the library |
 | `is_subnormal` | 1.53 | the portable implementation |
 | `rust-version` key of `Cargo.toml` | 1.56 | left out |
+| a `const` first value of a static of each thread (`const_thread_local`) | 1.59 | `thread_local!` without `const { }`, checked at each use |
 | `Mutex::new` in a `static` (`const_mutex_new`) | 1.63 | a global that has no atomic form is refused (`PLY1550`) |
 | labelled blocks (`label_break_value`) | 1.65 | a `continue` in a `do`-`while` and a `break` inside a switch section are refused (`PLY1550`) |
+| `OnceLock` (the start of the host's monotonic clock, `MonotonicClock`, #2584) | 1.70 | `performance.now` is refused (`PLY1550`, 'Host') |
 | `round_ties_even` | 1.77 | the helper `RoundEven` of the library |
 | `LazyLock` | 1.80 | a global whose first value Rust cannot make in a constant (a string that is not empty) is refused |
+
+The host operations of JavaScript's `Math.random`, `performance.now` and `Date.now` (#2584) are helpers of the
+standard library alone, no crate: `ply_random()` is SplitMix64 (the constants of Vigna's public-domain
+`splitmix64.c`) over `static PLY_RANDOM_STATE: AtomicU64`, seeded on the first draw from the random keys of
+`RandomState` and advanced with a compare-and-swap, so threads never draw the same state; its top 53 bits
+divided by 2^53 are the `f64` in [0, 1). `ply_monotonic_clock()` is the nanoseconds since the `Instant`
+`static PLY_MONOTONIC_START: OnceLock<Instant>` takes on the first reading, `ply_wall_clock()` the
+nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 
 ## Lowering
 
@@ -82,7 +95,7 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | arithmetic and comparisons of floating point | the operators; a compound assignment where clippy's `assign_op_pattern` asks |
 | conversions between integers | `i64::from(a)` where every value fits (a literal in it, also in the arms of an `if`, carries its type: `u64::from(if c { 1u32 } else { 0u32 })`), `a as u8` wrapping, `u8::try_from(a).expect("IntegerOverflow")` trapping |
 | conversions to and from floating point | `a as f64`, `f64::from(a)` for `f32` to `f64`, `a as i32` saturating (Rust's `as`), `ply_f2i_trap_<t>(a)` trapping; ECMA-262's wrapping `ToInt32`/`ToUint32` (4294967301.0 to 5) the spelling function `ply_rs_f2i_wrap_i32(a)`, `(x.trunc() % 4294967296.0) as i64 as i32`, the IR library's `ToInt32` in Rust's casts (#461) |
-| intrinsics with a method | `rotate_left`, `count_ones`, `leading_zeros`, `trailing_zeros`, `swap_bytes`, `reverse_bits`, `is_power_of_two`, `min`, `max`, `saturating_*`, `checked_abs`, `wrapping_abs`, `sqrt`, `floor`, `ceil`, `trunc`, `round`, `round_ties_even`, `abs`, `mul_add`, `copysign`, `is_nan`, `is_infinite`, `is_finite`, `is_sign_negative`, `is_normal`, `is_subnormal`, `to_bits`, `from_bits` |
+| intrinsics with a method | `rotate_left`, `count_ones`, `leading_zeros`, `trailing_zeros`, `leading_ones` and `trailing_ones` (Rust 1.46), `swap_bytes`, `reverse_bits` (also `swap_bytes().reverse_bits()` for `ReverseBitsInBytes`), `is_power_of_two`, `min`, `max`, `saturating_*`, `checked_abs`, `wrapping_abs`, `sqrt`, `floor`, `ceil`, `trunc`, `round`, `round_ties_even`, `abs`, `mul_add`, `copysign`, `is_nan`, `is_infinite`, `is_finite`, `is_sign_negative`, `is_normal`, `is_subnormal`, `to_bits`, `from_bits` |
 | every other intrinsic | the helper of the IR library (`IntegerLibrary`, `MinimumDouble`, `SignOf`, `RoundHalfUp`, `Clamp`, …) or the portable floating-point implementation, copied into the module |
 | `if`, `while`, `do`-`while`, `for` | `if`/`else if`, `while c` (`loop` for `while true`), `loop { …; if !c { break; } }`, a `while` whose step precedes every `continue`; a counted loop `for i in a..b` where its counter and bound allow |
 | `switch` | `match` with or-patterns and ranges of three or more consecutive labels, `_` last; one section an `if`; a `break` inside a section leaves `'s<n>: { match … }` |
@@ -116,18 +129,34 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | a class (#462) | `#[derive(Default)] pub struct Name { count: Cell<i32>, name: RefCell<Vec<u16>>, items: RefCell<Vec<T>>, next: RefCell<Option<Rc<Other>>> }` - a value in a `Cell`, anything else in a `RefCell` - and its objects `Rc<Name>`; see [Objects](#objects) |
 | a single-owner class (#1393) | `#[derive(Default)] pub struct Xorshift32 { state: u32 }` - a value as itself, an array a `Vec<T>`, a field nothing reads left out - `pub fn new(seed: u32) -> Self { let mut this = Self::default(); this.init(seed); this }`, methods with `&self`, or `&mut self` where they write the object; parameters `&Name`/`&mut Name`, arguments `&x`/`&mut x`, a result the local moved out; see [Objects](#objects) |
 | `new T(..)`, a constructor | `Name::new(..) -> Rc<Self>`: `Rc::new(Self::default())` (`Rc::new(Self)` without fields), then the constructor's body, `init`, on it |
-| a method, a property accessor | a method of the `impl`: `&self`, or `self: &Rc<Self>` where it passes the object on; called `o.next()` |
+| a method, a property accessor | a method of the `impl`: `&self`, or `self: &Rc<Self>` where it passes the object on - a closure that captures the object owns `Rc::clone(self)`; called `o.next()` |
 | a field of an object | `o.count.get()`, `o.count.set(v)`; `o.name.borrow().clone()`; `*o.next.borrow_mut() = v` after the value is bound; an array field `o.items.borrow()[i]`, `o.items.borrow_mut()[i] = v` (index and value bound first) |
-| a variable that names a field's array, `var s = this._s;` | the field's cell borrowed for as long as the variable lives, `let mut s = self.s.borrow_mut();` where the function writes through it, `self.s.borrow()` where it only reads; indexed, measured and iterated through the guard, passed on as `&mut s[..]`; only where nothing in the function touches the field after it - no other read or write, no call that may reach the field (a fixed point over the calls), no other array given to the variable - since a second borrow would panic where .NET runs on |
+| a variable that names a field's array, `var s = this._s;` | the field's cell borrowed for as long as the variable lives, `let mut s = self.s.borrow_mut();` where the function writes through it, `self.s.borrow()` where it only reads; indexed, measured and iterated through the guard, passed on as `&mut s[..]`; only where nothing in the function touches the field after it - no other read or write, no call that may reach the field (a fixed point over the calls), no other array given to the variable - since a second borrow would panic where .NET runs on. Where the function does touch the field otherwise but never gives it another array, itself or through what it calls (#2478), the variable - or an operand the IR binds to the field - is the field, its cell borrowed where each use stands: `self.s.borrow_mut()[0] = 1;`. So is one of a plain struct's field that the function touches before the variable's last use, and each of two variables of one field in one statement, `this.n[c] = this.n[c + 4] = v` (#2516); the object's variable may be given another object before the variable is declared, never while it lives |
+| a variable that names an element of a list of arrays, `var row = rows[i];` - the JavaScript frontend binds one before every store into such an element (#2484) | the element itself where each use stands, `rows[ply_list_index(i, rows.len())]`, wherever it stays the one the variable names: the list and the position made of variables nothing assigns while it lives, constants, fields nothing stores, globals no call may write and elements of number arrays and lists nothing writes; the list named there only to read an element or its count and reached by no call - a local list given to functions and direct methods that only count it or read its rows, also through further calls, counts as read (#2563). A store into, or a step of, an element of such an array binds the list's slot first, `let at = ply_list_index(i, rows.len()); rows[at][j] = v;`, the list `let mut` where the function writes its arrays |
+| a variable whose array the function gives to a field, `this.Lr = Lr;`, and uses after (#2484) | the field from there to the variable's last use, `self.lr.borrow_mut()…[i] = v`, so that writes through the variable reach the array the field holds; where the field, the variable or its object is given another value before, the variable keeps a copy |
 | a reference that may be null | `Option<Rc<Name>>` where the nullness analysis cannot rule null out; a member through it `ply_non_null(&o)`, which panics with `NullReference` |
 | `ReferenceEquals`, `==` of a record, `is null` | `Rc::ptr_eq(&a, &b)` (the addresses `a.as_ref().map(Rc::as_ptr)` where one may be null); `a == b` of the derived `PartialEq`; `o.is_none()`, `false` of a reference that never is null |
 | an interface, a class something derives from | a trait, its values `Rc<dyn Trait>`; see [Objects](#objects) |
 | a virtual or interface call | `Trait::method(&*o, ..)` of the trait of the method's slot |
-| `is T`, `as T`, `(T)` | `o.is_t()`, `Rc::clone(&o).into_t()`, `….into_t().expect("InvalidCast")` of the trait `PlyObject`; `ply_cast` keeps a null |
+| `is T`, `as T`, `(T)` | `o.is_t()`, `Rc::clone(&o).into_t()`, `….into_t().expect("InvalidCast")` of the trait `PlyObject`; `ply_cast` keeps a null; a class a function gives out as one of its traits, with public members of its own, has its conversion too, so that whoever holds the trait object reaches them (#2487) |
 | a generic method (#1394) | one Rust generic function, `pub fn max<T: Ord + Copy>(a: T, b: T) -> T`, where its template does nothing with a value of a parameter but hold, pass, store and load it in an array of it (`Copy`), make its default (`T::default()`, `Default`), compare it with `Equals` (`a == b`, `Eq`) and test the sign of `CompareTo` (`a >= b`, `Ord`); bounds inline for one parameter with at most two, else a `where` clause; a call names the type arguments where Rust cannot infer them, `def::<i32>()`. See [Generic methods](#generic-methods) |
-| an instantiation the generic function does not take, a generic class | one function or struct per instantiation the module uses (`max_f64`, `RingI64`); `IEquatable`/`IComparable` at the instantiated type, a floating-point one by `ply_same_value_f64`, `ply_compare_f64` |
+| a generic class (#1421) | one Rust generic struct, `pub struct Ring<T> { items: Vec<T>, count: i32 }` with `impl<T: Default + Copy> Ring<T>`, where its objects are single-owner and its members do with a value of a parameter only what a generic method may; callers name the instantiation, `Ring<i64>`, `Ring::<i64>::new(3)`. See [Generic classes](#generic-classes) |
+| an instantiation the generic function or struct does not take, any other generic class | one function or struct per instantiation the module uses (`max_f64`, `BoxF64`, `RingI64`); `IEquatable`/`IComparable` at the instantiated type, a floating-point one by `ply_same_value_f64`, `ply_compare_f64` |
 | a global (static field) | `static NAME: AtomicI32 = AtomicI32::new(0);` read and written with `Ordering::Relaxed`, `++` as `fetch_add` - process-wide as .NET's static fields are |
-| a global that has no atomic form: an array, a string, a floating-point number | a static behind a `Mutex`: `static BUCKETS: Mutex<[u32; 4]> = Mutex::new([0; 4]);` (an array is the fixed array it always is), `static TEXT: Mutex<Vec<u16>> = Mutex::new(Vec::new());`, a first value made at run time in a `LazyLock`; accessed through `ply_with(&BUCKETS, \|buckets\| buckets[i])`, which holds the lock for that one access and takes a poisoned one over, every operand that may take a lock (a call, another such global) evaluated into a binding first; the length of an array is its constant. Not `thread_local!`, which would give each thread a global of its own |
+| a global that has no atomic form: an array, a string, a floating-point number, an enum | a static behind a `Mutex`: `static BUCKETS: Mutex<[u32; 4]> = Mutex::new([0; 4]);` (an array is the fixed array it always is), `static TEXT: Mutex<Vec<u16>> = Mutex::new(Vec::new());`, `static MODE: Mutex<Color> = Mutex::new(Color::GREEN);` (an enum as itself, `Color(0)` or its variant of value zero where it has no first value, which keeps a closed enum without such a member open), a first value made at run time in a `LazyLock`; accessed through `ply_with(&BUCKETS, \|buckets\| buckets[i])`, which holds the lock for that one access and takes a poisoned one over, every operand that may take a lock (a call, another such global) evaluated into a binding first; the length of an array is its constant. Not `thread_local!`, which would give each thread a global of its own; a table nothing writes assigned whole, a copy, `ply_with(&TABLE, \|table\| table.to_vec())`; a table handed on counts as written by any store, step, fill or writable view into an array of its type, a row of a list among them (#2609) |
+| a global of an object, a collection or a function value (#1422) | a static of each thread, `thread_local! { static ALGORITHMS: RefCell<Rc<RefCell<Vec<Rc<dyn Algorithm>>>>> = RefCell::new(…); }` (an object `RefCell<Option<Rc<T>>>`, `const { RefCell::new(None) }` from Rust 1.59): an `Rc` is no `Send`, so no `static` of the process may hold one, and each thread has module state of its own where .NET has one for the process; read `ALGORITHMS.with(\|algorithms\| algorithms.borrow().clone())`, written `*name.borrow_mut() = v` after the value; a public reader per such global, `pub fn algorithms() -> Vec<Rc<dyn Algorithm>>`, a copy of a collection's elements or the value |
+| the module's initializer (a JavaScript file's top level) | `fn ply_load()`, which runs it once per thread through `PLY_LOADED`, called first by every function that reads or writes module state and by the readers - as .NET runs a static constructor before the state is first used; the flag is set before the initializer runs, so module state it touches itself does not run it again. An initializer that lets an exception out is refused |
+| a collection a field, a global, another collection or array, an optional or a function signature names (a shared collection, #1422) | `Rc<RefCell<Vec<T>>>` - every holder reads and changes the one collection, as .NET's references do; `Rc::new(RefCell::new(vec![a, b]))`, a variable cloned as its `Rc` where a place takes it, a parameter by value; `c.borrow().len()`, `c.borrow()[ply_list_index(i, c.borrow().len())].clone()`, `c.borrow_mut().push(v)` with every operand that may read a collection bound before the exclusive borrow, the position of a removal or an insertion among them, `let at = ply_list_index(i, c.borrow().len()); c.borrow_mut().remove(at);` (#2503); a loop over it holds `c.borrow()`, so a change through another holder panics where .NET traps. A collection only variables hold stays the vector one variable owns |
+| a list of objects, of arrays, of shared collections | `Vec<Rc<T>>` (`Vec<Option<Rc<T>>>` where the module puts a value that may be null into a list of the type), `Vec<Vec<T>>`, `Vec<Rc<RefCell<…>>>`; an element cloned out, an array element read in place, `perm.borrow()[ply_list_index(i, len)][d]`; a row of a local list lent to a function that writes it with its position bound first, `{ let at = ply_list_index(j, t.len()); &mut t[at] }` (#2520); a new list filled right after its declaration made of its elements, `vec![a, b]` (clippy's `vec_init_then_push`), an object of a trait converted, `Thing::new(1) as Rc<dyn Base>` |
+| a field's array (#2549) | a variable given it and read while the field is replaced takes it out, `let old = std::mem::take(&mut self.keys);`; a guard of it dropped after its last use, before the field is written (`drop(source);`); a variable given another field's array or a part of a value that is written and read no more holds a copy (`x = out.a.clone();`); a field stepped as a value, `this.buffer[this.pos++]`, stepped where it stands (`let v1 = self.pos; self.pos = v1 + 1.0;`), so it touches no other field (#2563); a field's array saved and the field given a value made of it reads the variable there, `self.a = (&saved_a[..]).to_vec();`, so the variable takes the array out (#2563) |
+| an array that may be null handed back or lent (#2551) | a parameter handed back returns the `Option` of its borrow with the parameter's lifetime; the `Option` a call makes lent with `as_deref()`; a row of a list lent to a callee that writes it, `ply_list_row_mut(&mut rows.borrow_mut(), i)`, its position read once the list is borrowed; an element of a row of a shared list of shared lists written in place |
+| a row a method picks of a field's list (#2563) | an accessor whose body is numeric declarations and `return this.rows[index]` inlined where its result is declared, so the row is lent from the list that holds it; a row of a shared list lent where the call stands alone: a statement, a member call, or the assignment of a scalar of locals, constants and arithmetic |
+| an array added to a list and written afterwards through its variable, `rows.push(cells); cells[0] = 1;` (#2497) | the push moved after the variable's last use in its block, `cells[0] = 1; rows.push(cells);`, the vector moved rather than copied, where nothing between reads the list or leaves the block, the function has no exception handler, the list is no parameter and is named only by operations of collections or as the result; otherwise the list takes a copy, and a copy whose variable is written afterwards (before it names another array) is refused, `an array a collection holds written afterwards through its variable` |
+| a string that may be null (#1422): a variable, parameter, result or field the module gives null or a value that may be, or tests for null | `Option<Vec<u16>>` (a field `RefCell<Option<Vec<u16>>>`, null until a constructor writes it), `x.is_none()`; used as a string `ply_non_null(&x)`, which panics with `NullReference`; `string.Equals` and `===` null-safe, `a.as_deref() == b.as_deref()`; a string that is never null given to it `Some(…)` |
+| an array field the module gives null or tests for null, an optional value field | `RefCell<Option<Vec<T>>>`, read through `ply_non_null(&o.f.borrow())`; `Cell<Option<i32>>` |
+| a choice of a field's array and another one in a variable, `t.e != null ? t.e : []`, or a variable given the field's array after another one, `let ad = []; if (this._ad) ad = this._ad;` (#2517) | a copy of the field's, as a read of the whole field is - only where neither array is written, which .NET shares |
+| new arrays returned on two paths, `if (n <= 0) { const empty = []; return empty; } … return out;` (#2517) | two vectors that leave the function one after the other, neither held by the other; `mut` only where the vector itself is written |
+| a throw of a new library exception that is no trap, with nothing in the function to catch it, under `panic` | `panic!("Exception")`, named after its class as an unhandled exception of the module's classes is (`ply_unhandled`) and as the verification reads a panic back; an argument that may have an effect (a call) evaluated first, `let _message = …;` |
 | a view (`Span<T>`, `ReadOnlySpan<T>`) | a slice, `&[T]`, `&mut [T]` where the function writes it (also through a view made of it); `AsSpan(start, length)` `ply_view(a, start, length)`, which panics with `ArgumentOutOfRange` outside the source; `Length` `s.len() as i32`; a view of a new array of a known length borrows an array, `&mut [0u8; 3]` |
 | a counted loop from 0 to the shorter of two arrays, `Min(a.Length, b.Length)` directly or in the variables Rust's `zip` lowers to, that uses the counter only to read and write the two arrays' elements (#460) | `for (&s, d) in src.iter().zip(dst.iter_mut()) { *d = …; }`: `iter()` for an array only read, `iter_mut()` for one written, `_` for one not touched; `zip` stops at the shorter side as the bound does, the bound's variables are left out; any other loop keeps its index, `data[i as usize]`, which clippy's `needless_range_loop` does not flag |
 | `x = y` of two array variables outside every loop, where `y` holds a vector the function made and nothing after names `y` | a move, `let mut b = a;` - one owner after the other, not two owners of one shared array |
@@ -138,21 +167,23 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | `PointerLoad`, `PointerStore` | `data[p as usize]`, or `data[ply_pointer(p, 1, data.len(), true).start]` where an empty region is the null pointer (`NullReference`); a wider number over bytes `u32::from_le_bytes(d[ply_pointer(p, 4, d.len(), true)].try_into().expect("4 bytes"))`, stored by `copy_from_slice(&value.to_le_bytes())` after the place is bound - the lowest byte first on every host, as the IR has it; an element of the same width `to_bits`, `from_bits`, `as`; through the address of a local the local, `d = f64::from_bits(…)` |
 | `Reinterpret` (`MemoryMarshal.Cast`, `AsBytes`) only read | a copy taken where it is made, as the IR allows: `&ply_overlay_u8_u32(source)`, built from `chunks_exact` and `from_le_bytes`, or `to_le_bytes` per element; only of memory the function never writes |
 | `Reinterpret` written | `PLY1567` unless `allowUnsafe`; then, as bytes only, `ply_rs_overlay_bytes_mut_<t>(&mut a)`, the one unsafe block ([Unsafe code](#unsafe-code)) |
-| a function type `fn(A, B) -> R` | `Rc<dyn Fn(A, B) -> R>`; `Option<Rc<dyn Fn(A, B) -> R>>` for a signature the module writes `null` of or makes an array of; see [Function values](#function-values) |
+| a function type `fn(A, B) -> R` | `Rc<dyn Fn(A, B) -> R>`; `Option<Rc<dyn Fn(A, B) -> R>>` for a signature the module writes `null` of, makes an array of or holds in a field (`None` until the constructor sets it); an array a function value takes or gives is a `Vec<T>` of its own, a copy where it is given, which no function value writes; a list the shared `Rc<RefCell<Vec<T>>>`; see [Function values](#function-values) |
 | a lambda | `Rc::new(move \|a: A, b: B\| body)`, what it captures bound first in a block around it (`{ let f = Rc::clone(&f); move \|v: i32\| f(v) }`), `move` only where it captures |
+| a local lambda over arrays that never escapes (#2550) | lifted to a function of the module before emission, what it captures passed as parameters, so an array it takes or writes is a borrow (`fn lambda_mix(state: &mut [u32], k: u32)`) and no `Rc<dyn Fn>` is made |
 | a local function that captures nothing but such functions | a `fn` at the start of the function's body, called by its name, recursion included; `Rc::new(f)` where it is a value |
 | a variable a closure captures and someone assigns after its declaration | `let c = Rc::new(Cell::new(0i32));`, read `c.get()`, written `c.set(v)`, the closure's own `Rc::clone(&c)` |
+| a statement inside an expression that does not run first in its statement, `(i++, 0)` under `?:`, an assignment under `&&` (#2481) | the call of a closure made where it stands, `Rc::new({ let i = Rc::clone(&i); move \|\| { i.set(i.get() + 1.0); 0 } })()`, as C# and JavaScript write it; one that runs first is statements in front of its statement |
 | `f(a, b)` of a function value | `f(a, b)`; `ply_non_null(&f)(a, b)` of a nullable one, the arguments bound first where they are more than variables and constants |
 | a method group, a bound method | `Rc::new(square)`, `Rc::new(Name::twice)`; `{ let receiver = s.clone().expect("NullReference"); Rc::new(move \|v1: i32\| receiver.apply(v1)) }`, the object evaluated when the value is made |
 | `f == null`, `f != null` | `f.is_none()`, `f.is_some()`; `false`, `true` of a type that never holds null |
 | an optional value `T?` of a value type | `Option<T>`: `Some(v)`, `None`, `x.is_none()`/`x.is_some()`; the value a lifted operator has tested `x.unwrap_or_default()`, which cannot differ from it, an untested `.Value` `ply_value(&x)`, which panics with `MissingValue` (a function, which clippy's `unnecessary_unwrap` does not flag after a test) |
 | `a ?? b` | `a.unwrap_or(b)` of a variable or a constant, `a.unwrap_or_else(\|\| f(c))` of a fallback that does something, evaluated only when needed; `or`, `or_else` where the result stays optional |
 | an assignment inside an expression (`IrBind`: an operand evaluated once, `x ??= v`) | an assignment before the statement where everything evaluated before it has no effect, `let t0: Option<i32> = next(c);`, also when both branches of a choice begin with it; otherwise a block `{ q = Some(4); q.unwrap_or_default() }` in place |
-| an array the module tests for null or gives null | `Option<&[T]>` as a parameter (read only), `Option<Vec<T>>` as a local or a result; `None`, `Some(&v)`, `v.as_deref()`, `a.map(<[T]>::to_vec)` where a place takes it; used as an array `ply_non_null(&a).len()`, `*ply_non_null(&a)` |
-| a list | `Vec<T>` of values and strings: `push`, `insert`, `remove`, `pop`, `clear`, `contains`, `len() as i32`; an index checked by `ply_list_index` (`ply_list_insert_index` for an insertion), which panics with `ArgumentOutOfRange` as .NET throws; `IndexOf` `iter().position(…).map_or(-1, …)`, a NaN found by `ply_same_value`; `ToArray` and `new List<T>(array)` copies |
+| an array the module tests for null or gives null | `Option<&[T]>` as a parameter (read only), `Option<&mut [T]>` as one the function writes, lent to a function that only reads it `a.as_deref()`, `Option<Vec<T>>` as a local or a result; `None`, `Some(&v)`, `v.as_deref()`, `a.map(<[T]>::to_vec)` where a place takes it; used as an array `ply_non_null(&a).len()`, `*ply_non_null(&a)` |
+| a list | `Vec<T>` of values and strings: `push`, `insert`, `remove`, `pop`, `clear`, `contains`, `len() as i32`; an index checked by `ply_list_index` (`ply_list_insert_index` for an insertion), which panics with `ArgumentOutOfRange` as .NET throws; `IndexOf` `iter().position(…).map_or(-1, …)`, a NaN found by `ply_same_value`; `ToArray` and `new List<T>(array)` copies; a list made of arrays another place keeps - a field's, a variable's read again - holds copies only where its rows are only read, else 'a list of arrays other places hold, whose rows are written' (#2614) |
 | a map, a set (.NET's `Dictionary`, `HashSet`) | a vector of slots, `Vec<Result<(K, V), u32>>`, `Vec<Result<T, u32>>`: an entry `Ok`, a slot a removal freed `Err(n)`, the n-th freed, which the next new key takes - so that a loop meets the keys in the order of .NET's slots (`ply_slot_insert`, `ply_slot_stamp`); `ply_map_put`, `ply_map_add` (`DuplicateKey`), `ply_map_try_add`, `ply_map_get` (`KeyNotFound` where it is no `TryGetValue`), `ply_map_find`, `ply_map_remove`, `ply_set_add`, `ply_set_find`, `ply_set_remove`; a key of an integer, a truth value, an enum or a string compared by `==` - linear, which keeps the order exact |
 | a loop over a list, a map or a set | `for entry in list.iter()`, `map.iter().flatten()` (which skips the freed slots), the element, key or value copied into the loop's variable |
-| a list, a map or a set passed on | `&[T]` where the callee only reads it, `&mut Vec<T>` where it changes it (a fixed point over the calls); a new one is moved where a variable or a result takes it |
+| a list, a map or a set passed on | `&[T]` where the callee only reads it, `&mut Vec<T>` where it changes it (a fixed point over the calls); a new one - made, or given by a function or a method, an override of a trait's among them (#2491) - is moved where a variable or a result takes it and borrowed where a callee takes it; one a function or a method only ever called directly gives back - on every path, or on one while the others give values that do not name it, `if (data.length === 0) return data;` (#2536, #2613) - `Vec<T>` by value, which the caller moves in where it never names its list again |
 | a loop whose first pass always returns | an `if` (clippy's `never_loop`) |
 | an iterator function (`yield`) | `#[derive(Clone)] pub struct Up { state: u32, n: i32, i: i32 }`, `impl Iterator for Up { type Item = i32; fn next(&mut self) -> Option<i32> { … } }`, `fn up(n: i32) -> Up { Up { state: 0, n, i: 0 } }` - the struct in its first state is the sequence, a clone a new enumeration; see [Lazy sequences](#lazy-sequences) |
 | `yield v`, `yield break`, the end of the body | `self.state = 2; return Some(v);`; `self.state = 3; return None;` - `Some(v)`, `None` as the value of an arm where no arm goes on (clippy's `never_loop`) |
@@ -166,7 +197,7 @@ name escapes as a raw identifier (`r#gen`). The MSRV decides the rows of `RustCa
 | a counted loop `i <= c` to a constant below the type's maximum; a loop over an inclusive range as the Rust frontend imports it - a flag that the range is done, the counter moved on modulo its width after the flag is set (#458) | `for i in 0..=100i32`, `for _ in 0..=255u8`, `for i in start..=end` - Rust's `RangeInclusive`, which ends at the type's maximum without overflowing; `i <= n` of a variable stays a `while`, since at the maximum the source's loop never ends |
 | a reduction: a binding made right before an element loop whose only statement combines it with a value of the element by `wrapping_add`, `wrapping_mul`, `^`, `\|` or `&` (#459) | an iterator fold, `data.iter().map(\|&b\| u32::from(b)).fold(0u32, \|acc, x\| acc.wrapping_add(x))`, the map left out for the element itself - never `sum` or `product`, whose overflow follows the build mode; not where the value names the binding, can leave the function (`?`) or the start is computed |
 | `c ? true : x`, `c ? false : x`, `c ? x : true`, `c ? x : false` of truth values | `c \|\| x`, `!c && x`, `!c \|\| x`, `c && x`, which evaluate the same way; `!(a && b)` as `!a \|\| !b` |
-| the arbitrary-precision integer `bigint` (#1390) | `PlyBigInt`, a struct of the crate (see [Arbitrary-precision integers](#arbitrary-precision-integers)); a parameter or a result by value, a variable whose value a place takes `x.clone()`, a returned one moved |
+| the arbitrary-precision integer `bigint` (#1390) | `PlyBigInt`, a struct of the crate (see [Arbitrary-precision integers](#arbitrary-precision-integers)); a parameter or a result by value, a variable whose value a place takes `x.clone()`, a returned one moved; a field of a class `RefCell<PlyBigInt>`, zero until set, read as `self.f.borrow().clone()` where a place takes it and `&self.f.borrow()` where an operation borrows it; an array of them `Vec<PlyBigInt>` (#2496), new ones `ply_big(0)`, an element a place takes `w[i].clone()` and one an operation borrows `&w[i]` in place, in a variable, a field or a list of arrays (`Vec<Vec<PlyBigInt>>`); a list of them `Vec<PlyBigInt>`, an element cloned out; a global `LazyLock<Mutex<PlyBigInt>>` (#2502, Rust 1.80), its first value made on first use where it reads and writes nothing (`ply_big_shift(&ply_big(1), 63)`, else 'a global with a computed first value'), read `ply_with(&G, \|g\| g.clone())`; a store of an operation on the place it replaces never a compound assignment, `t[1] = ply_big_and(&t[1], …)` |
 | a `bigint` constant | `ply_big(5)`, an `i128` literal, up to 2^127 - 1 either side; beyond, its digits `ply_big_parse("…")` |
 | `Add`, `Subtract`, `Multiply`, `Divide`, `Remainder`, `And`, `Or`, `Xor` of `bigint` | `ply_big_add(&a, &b)`, `ply_big_sub`, `ply_big_mul`, `ply_big_div`, `ply_big_rem` (truncating, `panic!("DivideByZero")` on 0), `ply_big_and`, `ply_big_or`, `ply_big_xor` (on the infinite two's complement); an operand that is no variable borrowed in place, `&ply_big_add(&a, &b)` |
 | `Negate`, `BitNot` of `bigint` | `ply_big_neg(&a)`, `ply_big_not(&a)` (`-a - 1`) |
@@ -208,9 +239,54 @@ parameter that no value of the body has (`u64`, `i64`, … the first free ones),
 arrays, mutability and names run on it unchanged; the stand-in is spelled as the parameter, its
 constant - a default - as `T::default()`. A template whose body uses all eight integer types stays per
 instantiation. An instantiation is replaced only where it is the template instantiated with its own
-arguments, as the C# backend checks before it writes a definition back. Generic classes have no
-template in the IR and stay one struct per instantiation (`RingI64`); the Rust frontend records no
-template of the generics it monomorphises, so a Rust source round-trips per instantiation too.
+arguments, as the C# backend checks before it writes a definition back. The Rust frontend records no
+template of the generics it monomorphises, so a Rust source round-trips per instantiation.
+
+## Generic classes
+
+A generic class is one class per instantiation in the IR too, and each instantiation's origin carries
+the template of the class (`IrGenericClassTemplate`): the class with its parameters standing as types
+of their own and one template per function of its members, which the C# frontend lowers once more
+from the source. The backend writes it as one generic struct (`Emit/GenericClasses.cs`):
+
+```rust
+#[derive(Default)]
+pub struct Ring<T> {
+    items: Vec<T>,
+    count: i32,
+}
+
+impl<T: Default + Copy> Ring<T> {
+    pub fn push(&mut self, value: T) { /* … */ }
+}
+
+fn longs() -> Ring<i64> {
+    let mut ring: Ring<i64> = Ring::<i64>::new(3);
+    // …
+}
+```
+
+The bounds are those of [Generic methods](#generic-methods), and `Default` always, which the struct's
+derived default and a new array of a parameter (`vec![T::default(); n]`) need; the struct itself
+carries none. The class is declared from the template with the first free integer types as stand-ins
+(`IrGenerics.Declare`) and written through the ordinary emitter, its functions spelled with the
+parameters; a static member is called as `Ring::<i64>::size()` from outside and `Self::size()` within.
+It is written only where
+
+- every field is a scalar, a parameter or an array of either, and every parameter is the type of a
+  field the struct keeps (a field only written is left out, and an unused parameter is E0392);
+- every member takes and gives scalars and parameters besides its object - an array only as a
+  field - and does with a value of a parameter what a generic method may, or calls another member;
+- its objects are single-owner (plain structs) and the objects of an instantiation it takes the
+  place of are too, with the same fields kept and the same members writing their object;
+- no other type of the module is named as the struct would be.
+
+An instantiation stays a struct of its own where a type argument does not have the bounds with the
+meaning .NET gives them - a floating-point number under `Eq` or `Ord` (`BoxF64` beside `Box<T>`), a
+class - or where its functions are not the template instantiated with its arguments. A class the C#
+frontend cannot state with its parameters (a parameter concatenated to a string) has no template, and
+a class of shared objects (`Rc` of cells) none the backend writes; both stay one struct per
+instantiation (`CellI32`, `RingI64`).
 
 ## Modules
 
@@ -243,10 +319,10 @@ and the crate's tests, and the crate is written back with one file per source mo
 A class instance has an identity: every variable that holds it reads and writes one object. Safe Rust
 has two forms for that, and the backend picks by what the module does with the class:
 
-- **One owner at a time** - an object created, passed on by move or borrowed, never stored twice -
-  is a plain struct with an `impl` block (#1393): `pub struct Xorshift32 { state: u32 }`,
+- **One owner at a time** - an object created, passed on by move or borrowed, never stored twice,
+  with no array field that may be null (#2517) - is a plain struct with an `impl` block (#1393): `pub struct Xorshift32 { state: u32 }`,
   `pub fn new(seed: u32) -> Self`, `pub fn next(&mut self) -> u32`.
-- **Shared** - an object two variables may hold, or that may be null - is an `Rc<Name>`, its fields
+- **Shared** - an object two variables may hold, a collection or module state holds, or that may be null - is an `Rc<Name>`, its fields
   each in a `Cell` (a value) or a `RefCell` (a string, an array, another object). A cell per field
   rather than one `RefCell<Name>` around the whole object: a `RefCell` borrow lives to the end of the
   statement that takes it, so a method that writes the object while an expression of its caller still
@@ -285,7 +361,23 @@ reference, generic over the trait of their class (`fn shape_twice<T: Shape + ?Si
 a base call (`base.M()`) calls the base's function. A test or a conversion to a type goes through the
 trait `PlyObject` every trait extends: `is_t(&self)` and `into_t(self: Rc<Self>) -> Option<…>` per type
 the module tests for or converts to, each struct answering for itself - no `Any`, no trait upcasting,
-which Rust 1.85 has not.
+which Rust 1.85 has not. An `Rc` of a struct becomes the `Rc<dyn Trait>` of its base class or interface by
+itself; an `Option` of one that may be null does not, and is mapped where it goes to a variable, a
+parameter, a field or a result of the base's type: `b.clone().map(|o| o as Rc<dyn A>)`. A clone of a
+never-null one is cast, `Rc::clone(&b) as Rc<dyn A>`, since Rust would infer the clone's own type as `dyn A`.
+
+A method of a struct no class derives from that passes its object on - stores it, returns it, gives it
+to a constructor (`new AdlerInstance(this)`) - takes the object's `Rc`, `this: &Rc<AdlerAlgorithm>`, and the
+slot of its trait takes `self: Rc<Self>`, which a `dyn` trait dispatches on (#1422): `algorithm.create_instance(false)`
+moves a clone of the `Rc` in. The nullness of the methods of one slot is one: where one returns null or takes
+null as a parameter, every method of the slot does, as the trait has one signature. A struct's `Rc` given where
+the trait object of a base is taken and nothing around it says the type - `Rc::clone(&x)`, an element of `vec!` -
+is converted, `Rc::clone(&x) as Rc<dyn Algorithm>`; one that may be null `x.map(\|o\| o as Rc<dyn Algorithm>)`.
+A method of a class something derives from that passes its object on, and that only the methods of the
+types reach (#2475), takes the `Rc` of a type of its own, `this: &Rc<T>` with `T: Base + 'static`, and hands it on
+as `Rc::<T>::clone(this)`, which the `Rc<dyn Base>` of the place takes. Its slot is required of the trait, whose
+`Self` may be unsized, and every struct's implementation calls it with its own `Rc`, `base_make(&self)`. One that a
+function calls directly (`super.make()`) is still refused: the object it is given may be any of the trait's.
 
 ## Function values
 
@@ -389,15 +481,51 @@ with `throw`, is a value instead, which the functions between the throw and the 
 `Result`, so a catch clause sees it in safe Rust. Under the default trap policy `panic` the two never
 meet: a catch clause of a class a trap belongs to (`Exception`, `InvalidOperationException`, …) stands only around a body that cannot trap,
 which the backend proves of every statement and call in it, and a throw of a class of the library
-remains a trap.
+remains a trap - unless a catch clause of its class or a base stands around it in the same function,
+where it is an exception like the module's own (`exceptions/order`).
+
+A `try` with a `finally` (#1414) is a labelled block every way out of which leaves the block first, so
+that the `finally` runs, and is made after it: an exception, a `return`, a `break` or `continue` of a
+loop around the `try`. A body left one way only gives what leaves as the block's value -
+`let value = 'f0: { …; break 'f0 v; … };`, the `finally`, `return value` - and one left several ways,
+or one that may also complete, sets a variable for each way before it leaves and the ways are made
+after the `finally` in turn:
+
+```rust
+let mut returned = None;
+'f0: {
+    if k > 0 {
+        returned = Some(s.wrapping_mul(2));
+        break 'f0;
+    }
+    s = -1;
+}
+s = s.wrapping_add(100);
+if let Some(value) = returned {
+    return value;
+}
+```
+
+`thrown = Some(e)` hands an exception on as the innermost handler or `try` around takes it, a `return`
+passes every `finally` around it, a jump is numbered (`jumped = 1`) and made as the `break` or
+`continue` it was. Catch clauses and a `finally` on one `try` are the catch clauses inside that block. A
+`finally` that throws replaces the way out; what that way carried is still evaluated
+(`let _ = ply_error(…)`). A jump out of a `try` with catch clauses only names its loop, since Rust
+refuses an unlabelled `break` across the labelled block of the body (E0695).
 
 .NET runs the filters of the handlers before the `finally` blocks between the throw and the handler
-(two passes); a `Result` runs those blocks first. A filter is therefore written only where no `finally`
-lies between - no `try`/`finally` in the body and no call that propagates - and only where it cannot trap,
-since .NET takes an exception in a filter for `false`. A `try` with both catch clauses and a `finally`, a
-`finally` around a body that may throw or complete, a `break` or `continue` out of a `try`, an exception in
-a closure and a public function that lets an exception out and is called inside the module are refused
-with `PLY1560`, which names why.
+(two passes); a `Result` runs those blocks first. Where a clause has a filter and a `finally` stands in
+the body of its `try`, the clause is therefore chosen where the exception is thrown, before any
+`finally` runs, and the exception leaves with the number of the clause:
+`let selected = if ply_is(thrown.class, 7) && log(&ply_utf16("W")) { 0 } else { 1 }; (thrown, selected)`,
+the handler then a chain over `selected` (`exceptions/order` gives "W,F,C" as .NET). A filter stays
+refused with `PLY1560` where it may trap (.NET takes an exception in a filter for `false`), where a
+handler inside the body has a `finally` inside its own body (the exception would reach the filter only
+after that `finally`), and around a call of a function that may run a `finally` while the exception
+leaves it - the filter of a caller's handler across functions. An exception in a closure and a public
+function that lets an exception out and is called inside the module are refused with `PLY1560` too,
+which names why. Reading or writing module state behind a lock traps in no way here: its lock is
+poisoned only by a panic while it was held, which no handler sees.
 
 A trap is a panic whose message is the name of the IR trap - `IntegerOverflow`, `DivideByZero`,
 `ArgumentOutOfRange`, … - in every build mode; the verification reads it back with `RustTraps`
@@ -425,10 +553,25 @@ the `PLY1560` refusal of catching a trap - and a throw of a library exception is
 `Display` of an exception prints its trap's name, or its class's name. A generated test of a fallible
 function asserts `assert_eq!(f(1, 0), Err(Error::DivideByZero));`.
 
-What would still panic is refused with `PLY1552`, naming it: a call of a string or collection helper
-that panics (`ply_list_index`, `ply_parse_i32`, …), a trap inside a closure, a step of an element of
-module state behind a lock, and a type of the module named `Error`. The exception regions of `PLY1560`
-other than catching a trap stay refused under both policies.
+The helpers of strings and collections that trap have a form of their own under `result` (#1415,
+`Helpers/Strings.Results.cs`), which gives the trap as its value instead of panicking: a helper of one
+trap returns an `Option` (`ply_list_index(i, n) -> Option<usize>`, `ply_list_insert_index`, `ply_map_add`,
+`ply_cast`, `ply_index_of`, `ply_last_index_of`, `ply_position`, `ply_replace`, the views `ply_view` and
+`ply_view_from` with their `_mut` forms, `ply_float_text`, `ply_parse_f64`, `ply_parse_f32`), checked at
+the call as every other trap is, `l[ply_list_index(i, l.len()).ok_or(Error::ArgumentOutOfRange)?]`; a
+helper of two is generic over the error and takes the error of each trap as an argument (`ply_enum_parse`:
+`UnknownName` and `IntegerOverflow`; `ply_parse_integer`: `InvalidFormat` and `IntegerOverflow`), its
+`Result` handed on as a fallible call's is, `ply_parse_integer(s, lo, hi, Error::InvalidFormat, Error::IntegerOverflow)?`. `ply_split` and
+`ply_replace_first` search from the start, where no trap can happen, and keep their plain results.
+`ply_value` and `ply_non_null` are never called under `result` (the value is checked in place). A
+helper whose body hands an error on with `?` is never inlined (O0500), since the `?` would then leave
+its caller. Under `panic` the helpers are the panicking ones above.
+
+What would still panic is refused with `PLY1552`, naming it: a call of a helper that panics and has no
+form for `result`, a trap inside a closure (a helper's included: `Rc<dyn Fn>` cannot hand an error on),
+a step of an element of module state behind a lock, and a type of the module named `Error`. The exception regions of `PLY1560`
+other than catching a trap - a filter that may trap or that a `finally` in a function called would
+run after - stay refused under both policies.
 
 ## Unsafe code
 
@@ -464,14 +607,15 @@ is made or of an array that may be null, a wider pointer into memory that is not
 memory the function writes, a written overlay of other numbers than bytes, a copy between a view variable
 and its own array, a view made on the stack, an optional value of a type that
 is no value, an array that may be null and is written (`an array that may be null and is written`) or
-is a borrowed result, a collection in the order of insertion (JavaScript's `Map` and `Set`), one of
-objects or with floating-point keys, a collection changed in a loop over it, held by two variables or
-passed on where no variable holds it, a variable that names a field's array where the function touches the field otherwise while it
-lives or gives the array away whole, a function value that takes or gives more than values and other function values, two function values
-compared with each other, a closure that captures the object of a method, an array it captures that is
+is a borrowed result, a collection in the order of insertion (JavaScript's `Map` and `Set`), a map or a set of
+objects or with floating-point keys, a collection changed in a loop over it, a collection only variables hold
+held by two of them or passed on where no variable holds it, an array a shared list holds written in place, a variable that names a field's array where the function touches the field otherwise and gives it
+another array while it lives, or gives the array away whole, a function value that takes or gives more than values, other function values, arrays and shared lists,
+one that writes the array it is given, two function values
+compared with each other, an array a closure captures that is
 written, or a variable other than a value that is assigned, collections (`Collection`), `using`, a global
-array without a first value of a known length or used as a whole (passed on, iterated as a slice),
-a global of another type, a record with a floating-point field,
+array without a first value of a known length or used as a whole (passed on, iterated as a slice) unless it is a
+table nothing writes, a global function value without a first value, a module initializer that lets an exception out, a record with a floating-point field,
 a method that passes on the object of a hierarchy; an array safe Rust cannot own (written and shared by two variables while both live, or a parameter and a new
 array in one written variable), a struct with a field that is neither a value nor an array of values, a struct holding an array copied while its
 variable lives on or given an array a variable still holds. A struct layout without a safe form - explicit field offsets, a packing, a size of
@@ -479,9 +623,9 @@ its own - is `PLY1584`. One array passed to a call
 twice where it is written and the callee swaps its parameters is `PLY1566`; a written overlay view without
 `allowUnsafe` `PLY1567`. A lazy sequence outside the form of
 [Lazy sequences](#lazy-sequences) is `PLY1558`, naming the construct. Two exported functions
-whose Rust names are the same are `PLY1574`; a `bigint` anywhere but a parameter, a result, a variable or
-an operand - an element of a list, a map or a set, a field, a global, a variable a closure captures - is
-refused by that place's own rule (`a list of bigint`, `a closure that captures a variable of the type bigint`); an exception region outside the form of
+whose Rust names are the same are `PLY1574`, except those whose names differ only in case, `fFunc` and `FFunc`, which keep the names of the source under `#[allow(non_snake_case)]` (#2563); a `bigint` anywhere but a parameter, a result, a variable, a field, a
+global, an element of an array or a list or an operand - an element of a map or a set, a variable a closure captures - is
+refused by that place's own rule (`a closure that captures a variable of the type bigint`); an exception region outside the form of
 [Exceptions](#exceptions) `PLY1560`, naming why.
 
 ## Lints
@@ -493,7 +637,8 @@ refused by that place's own rule (`a list of bigint`, `a closure that captures a
 `clippy::manual_clamp` and `clippy::min_max` (a minimum and a maximum whose bounds may be out of
 order, where `clamp` would panic), `clippy::manual_range_contains`, `clippy::neg_cmp_op_on_partial_ord`
 and `clippy::nonminimal_bool` (a negated ordering of floating-point numbers), `clippy::too_many_arguments`,
-`clippy::type_complexity` (a function value that takes or gives another one, a type the source named in one word),
+`clippy::type_complexity` (a function value that takes or gives another one, a field, a global or a binding of a shared collection
+of objects whose score passes clippy's 250 - types the source named in one word, `List<Algorithm>`),
 `clippy::manual_find` (a search the source wrote as a loop that returns `Some(i)`, then `None`),
 `clippy::unnecessary_literal_unwrap` (an optional value made of a value and then read, as the source has it),
 `clippy::manual_swap` (two variables, or elements of two arrays, swapped through a third, as `std::mem::swap` lowers),
@@ -514,6 +659,9 @@ option handed on is `?` (`question_mark`), a struct literal in a condition is pa
 - `ZipAndViewEmitTests`, `PointerEmitTests`, `OverlayEmitTests`: parallel loops, moves, view copies, `split_at_mut`,
   pointers and overlay views, their forms, refusals and the unsafe audit over every prototype fixture.
 - `MemoryEmitTests`, `TypeEmitTests`, `ObjectEmitTests`, `ClosureEmitTests`, `OptionalEmitTests`, `StateEmitTests`, `CollectionEmitTests`, `FieldAliasEmitTests`, `ExceptionEmitTests`, `IteratorEmitTests`: arrays, ownership and aliasing, structs, classes, traits, module state, function values, optional values and arrays that may be null, lazy sequences, their forms and refusals.
+- `SharedStateEmitTests` (#1422): shared collections, module state of each thread and its readers, the initializer run
+  once, strings, array fields and optional fields that may be null, methods that pass their object on, upcasts,
+  the throw of a library exception, the refusals and the `const_thread_local` row by profile.
 - `BigIntEmitTests`: the form of every operation and conversion of `bigint`, the boundaries of a
   constant's `i128` literal, the helpers a crate carries and their origin, the refusals.
 - `RustBigIntTests` (layer `rust`): every operation and conversion of `BigIntCases` - zero, the signs,
@@ -539,8 +687,7 @@ option handed on is `?` (`question_mark`), a struct literal in a condition is pa
 - `RustUnsafeAuditTests` (layer `rust`): the crate of a written overlay under `allowUnsafe` builds, passes
   clippy and `cargo fmt --check`, its test gives the value the bytes say, and it passes Miri on the `rust-miri`
   nightly (ignored, naming the toolchain, where it is not installed); no crate without `allowUnsafe` needs Miri.
-- `RustRoundTripTests` (layer `rust`): every Rust fixture the backend writes (fourteen of fifteen; the
-  other, `objects`, is listed in `RustFixture.BackendPending` and refused by name), imported by the Rust frontend
+- `RustRoundTripTests` (layer `rust`): every Rust fixture - all fifteen since `objects` (#1422) - imported by the Rust frontend
   in each overflow mode, comes back as a crate that is built with overflow checks on and off; every
   outcome is what rustc recorded for the original in the mode of the import.
 - `RustSingleOwnerTests` and `be-rs-single-owner.feature` (layer `rust`, #1393): Xorshift32 as a plain struct
@@ -583,13 +730,17 @@ translation declares, through the syntax tree and `RustPrinter`. A translation i
 
 | What the vector does | What the crate must have |
 | --- | --- |
-| look the algorithm up by name | a `pub fn algorithms()` without parameters giving `Vec<Rc<dyn Algorithm>>` (or `Vec<Rc<Struct>>`), each with an accessor `field_name` giving `&RefCell<Vec<u16>>`, `Vec<u16>` or `&[u16]` |
+| look the algorithm up by name | a `pub fn algorithms()` without parameters giving `Vec<Rc<dyn Algorithm>>` (or `Vec<Rc<Struct>>`) - the reader of the framework's registry - each with an accessor `field_name` giving `&RefCell<Vec<u16>>`, `&RefCell<Option<Vec<u16>>>`, `Vec<u16>` or `&[u16]` |
 | `CreateInstance(isInverse)` | a method `create_instance` of the algorithm's type or of a trait it has, giving `Rc<dyn Instance>`, also in an `Option` or a `Result` |
 | call a method, `Feed`, `Result` | a method of the instance's type or of a trait it has, named in `snake_case`, with as many parameters; `result` giving a vector, slice or array of numbers |
-| set a property | an accessor `field_<name>` giving `&Cell<T>` or `&RefCell<T>` |
+| set a property | an accessor `field_<name>` giving `&Cell<T>` or `&RefCell<T>`, else the class's public field `iv1` of that type (#2563) |
 
 Where the crate lacks the registry or the name, the file counts as translated and nothing runs; where
 it lacks what one vector needs, that vector's test fails with the reason. A failing comparison names
 the first differing byte, a panic of the translation its message, a crate that does not compile the
-compiler's first error. Today every Cipher file is still refused before that (the registry is a
-global list of objects, `PLY1550`).
+compiler's first error. Since #1422 the framework's registry, metadata and instances translate: `checksum/adler.js`
+(11 of 11), `checksum/check-digit.js` (12 of 12) and `checksum/isbn.js` (6 of 6) pass every checked vector, their
+crates clean under `cargo clippy -- -D warnings` (`CipherKatRustTests`, layer `rust`).
+A step whose value is an instance of a registered algorithm (`{"t":"instance"}`, the cipher of a mode) is
+made with `create_instance` and converted to the concrete class the step's parameter takes (`into_c()`); a step the
+trait lacks is called on that class (#2563). A public field of a class is a `pub` field of its struct, as in the source; a private one stays private. An instance `create_instance` gives as its struct, not as a trait object - `Rc<SipHashInstance>` of `hash/siphash.js` - is of that class alone: a property is set through its own field and a step it lacks is refused by name, never tried on another class `PlyObject` converts to (#2671); `hash/siphash.js` (7 of 7) and `aead/oribatida.js` (10 of 10) pass.

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "fixture": "runner-powerbasic-div16",
+  "provenance": { "kind": "published", "source": "PB-Compiler docs/DIALECTS.md, integer division and run-time error 11", "detail": "Div16(7, 2) = 3, Div16(-7, 2) = -3 (truncation toward zero) and Div16(1, 0) traps with error 11, written by hand", "generatedBy": "hand" },
+  "export": "Div16",
+  "signature": { "parameters": [{ "name": "a", "type": "i16" }, { "name": "b", "type": "i16" }], "result": "i16" },
+  "vectors": [
+    { "name": "Div16(7, 2)", "input": { "hex": "07000200" }, "expected": { "hex": "0300" } },
+    { "name": "Div16(-7, 2)", "input": { "hex": "f9ff0200" }, "expected": { "hex": "fdff" } },
+    { "name": "Div16(1, 0)", "input": { "hex": "01000000" }, "expectedTrap": "divide-by-zero" }
+  ]
+}

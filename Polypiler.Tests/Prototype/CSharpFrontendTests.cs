@@ -121,8 +121,8 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static int F() { async void G() { } G(); return 1; }", "an async local function", 25, TestName = "local function")]
   [TestCase("public static int F() { lock (typeof(int)) { return 1; } }", "LockStatement", 25, TestName = "lock")]
   [TestCase("public static int F() { L: return 1; }", "LabeledStatement", 25, TestName = "label")]
-  [TestCase("public static int F(ref int a) => a;", "ref", 21, TestName = "ref parameter")]
-  [TestCase("public static void F(out int a) { a = 1; }", "out", 22, TestName = "out parameter")]
+  [TestCase("public static void F(ref System.Guid a) { }", "ref", 22, TestName = "ref parameter of a struct")]
+  [TestCase("public static int F() { var x = 1; ref int r = ref x; r = 2; return x; }", "a ref expression", 48, TestName = "ref local")]
   [TestCase("public static int F(params int[] a) => 1;", "params", 21, TestName = "params parameter")]
   [TestCase("public static int F(int a = 1) => a;", "a default parameter value", 27, TestName = "default parameter value")]
   [TestCase("public static int F(this int a) => a;", "this", 21, TestName = "extension method")]
@@ -231,7 +231,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("byte", "u8")]
   [TestCase("short", "i16")]
   [TestCase("ushort", "u16")]
-  [TestCase("char", "u16")]
+  [TestCase("char", "u16'Char")]
   [TestCase("int", "i32")]
   [TestCase("uint", "u32")]
   [TestCase("long", "i64")]
@@ -435,7 +435,7 @@ public sealed class CSharpFrontendTests {
       + "public static long F(int i) => K + L; public static double G() => B ? H : X; public static uint I(int i) => T[i] + (uint)Snippet.T.Length;");
     Assert.That(module.Constants.Select(constant => (constant.Name, constant.Type.ToString(), string.Join(",", constant.Values))), Is.EqualTo(new[] {
       ("K", "i32", "2"), ("L", "i64", "3"), ("H", "f64", "4602678819172646912"), ("B", "bool", "1"), ("T", "u32[]", "1,2"),
-      ("U", "u64[]", "-1"), ("C", "u16[]", "97"), ("E", "f32[]", ""), ("X", "i8", "-1"), ("Y", "i8", "1")
+      ("U", "u64[]", "-1"), ("C", "u16'Char[]", "97"), ("E", "f32[]", ""), ("X", "i8", "-1"), ("Y", "i8", "1")
     }));
     Assert.That(Returned(module.Functions[0]), Is.EqualTo(new IrConst(IrType.I64, 5)));
     var choice = (IrConditional)Returned(module.Functions[1]);

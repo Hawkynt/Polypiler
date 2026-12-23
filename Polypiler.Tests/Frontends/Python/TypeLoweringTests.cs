@@ -17,7 +17,7 @@ public sealed class TypeLoweringTests {
     + "    def at(self, x: int, y: int) -> int:\n        return self.pixels[y * self.width + x]\n\n"
     + "def f(x: int, y: int) -> int:\n    return Plane(3, 2, bytes([10, 20, 30, 40, 50, 60])).at(x, y)\n";
 
-  /// <summary>A dataclass with a method is a class with a receiver function; its pixels are bytes, which an IR class holds, where a list is no field it can have.</summary>
+  /// <summary>A dataclass with a method is a class with a receiver function; its pixels are bytes, which an IR class holds.</summary>
   [Test]
   public void Dataclass_WithAMethod_IsAClassWithAReceiverFunction() {
     var module = PythonSnippet.Module(Plane);
@@ -27,10 +27,12 @@ public sealed class TypeLoweringTests {
     Assert.That(module.Functions.Select(function => function.Name), Does.Contain("Plane.at").And.Contain("Plane.__init__"));
   }
 
-  [Test]
-  public void ListAttribute_IsRefused()
-    => Assert.That(PythonSnippet.Refusals(Plane.Replace("pixels: bytes", "pixels: list[int]", System.StringComparison.Ordinal).Replace("bytes([", "([", System.StringComparison.Ordinal)),
-      Has.Some.Contains("error PLY1840: 'the attribute pixels of Plane of the type list[int]' is outside the first Python subset"));
+  /// <summary>A list is a field too (#1759): the plane's pixels as a list give what CPython 3.14 gives.</summary>
+  [TestCase(2L, 1L, "int 60")]
+  [TestCase(0L, 2L, "raise IndexError")]
+  public void ListAttribute_IsAField(long x, long y, string expected)
+    => Assert.That(PythonSnippet.Run(Plane.Replace("pixels: bytes", "pixels: list[int]", System.StringComparison.Ordinal).Replace("bytes([", "([", System.StringComparison.Ordinal), "f", x, y),
+      Is.EqualTo(expected));
 
   [TestCase("@dataclass\nclass P:\n    x: int\n    y: int\n", 1L, "bool True")]
   [TestCase("@dataclass\nclass P:\n    x: int\n    y: int\n", 3L, "bool False")]
@@ -117,7 +119,7 @@ public sealed class TypeLoweringTests {
     Assert.That(PythonSnippet.Run(source, "f", 1L), Is.EqualTo("float 5.5"));
   }
 
-  [TestCase("class A:\n    pass\n\nclass B(A):\n    pass\n", "error PLY1840: 'the base class A of B' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
+  [TestCase("class B(dict):\n    pass\n", "error PLY1840: 'the base class dict of B' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
   [TestCase("from typing import Generic, TypeVar\nT = TypeVar('T')\n\nclass Box(Generic[T]):\n    pass\n", "error PLY1841: generic declaration 'Generic[T]' is not supported; generic classes and functions are imported by #472")]
   [TestCase("class Box[T]:\n    pass\n", "error PLY1841: generic declaration 'class Box[…]' is not supported")]
   [TestCase("class A:\n    def f(self) -> int:\n        return super().f()\n", "error PLY1840: 'super()' is outside the first Python subset")]
@@ -136,7 +138,7 @@ public sealed class TypeLoweringTests {
   [TestCase("from dataclasses import dataclass\nfrom typing import ClassVar\n\n@dataclass\nclass P:\n    x: ClassVar[int] = 1\n", "the class attribute x of P")]
   [TestCase("from dataclasses import dataclass\n\n@dataclass\nclass P:\n    x: int\n    y = 2\n", "the class attribute y = 2 of P")]
   [TestCase("def deco(c: int) -> int:\n    return c\n\n@deco\nclass P:\n    pass\n", "error PLY1840: 'the decorator deco of P'")]
-  [TestCase("class A:\n    count = 0\n", "error PLY1840: 'the class attribute count = 0 of A'")]
+  [TestCase("class A:\n    count = [0]\n", "error PLY1840: 'the class attribute count = [0] of A'")]
   [TestCase("class A(metaclass=type):\n    pass\n", "it is imported by #751")]
   [TestCase("class A(ValueError, KeyError):\n    pass\n", "error PLY1840: 'multiple inheritance of A' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #762")]
   [TestCase("from typing import Protocol\n\nclass A(Protocol):\n    pass\n", "it is imported by #473")]
@@ -149,7 +151,7 @@ public sealed class TypeLoweringTests {
   [TestCase("class A:\n    def m(self) -> int:\n        return 1\n\n    def m(self) -> int:\n        return 2\n", "error PLY1840: 'the method m of A defined twice'")]
   [TestCase("class A:\n    pass\n\nclass A:\n    pass\n", "error PLY1840: 'redefinition of A'")]
   [TestCase("class A:\n    def m(self, *args: int) -> int:\n        return 1\n", "error PLY1830: '*args of m' is not supported for functions")]
-  [TestCase("class A:\n    def __init__(self):\n        self.m = 1\n\n    def m(self) -> int:\n        return 1\n", "error PLY1840: 'an attribute of A named as one of its methods'")]
+  [TestCase("class A:\n    def __init__(self):\n        self.m = 1\n\n    def m(self) -> int:\n        return 1\n", "error PLY1840: 'the attribute m of A, also a class attribute or a method'")]
   [TestCase("class E(ValueError):\n    def __init__(self):\n        pass\n", "error PLY1843: exception construct 'an exception class with members: E' is not supported")]
   public void ClassFeatureOutsideTheSubset_IsRefusedWithItsCode(string source, string diagnostic)
     => Assert.That(PythonSnippet.Refusals(source + "\ndef f() -> int:\n    return 0\n"), Has.Some.Contains(diagnostic));
@@ -163,10 +165,9 @@ public sealed class TypeLoweringTests {
   [TestCase("    x = c.__dict__\n", "error PLY1844: attribute '__dict__' of class 'c' is created dynamically")]
   [TestCase("    x = {**{1: 2}}\n", "error PLY1842: dict or set operation '**{1: 2} in a display' is not supported")]
   [TestCase("    for x in {1, 2}:\n        pass\n", "error PLY1842: dict or set operation 'iteration over a set, whose order Python leaves to the hash,' is not supported")]
-  [TestCase("    x = frozenset()\n", "error PLY1842: dict or set operation 'frozenset()' is not supported")]
-  [TestCase("    c.setdefault(1, 0)\n", "error PLY1842: dict or set operation 'setdefault' is not supported")]
+  [TestCase("    x = frozenset([1], [2])\n", "error PLY1842: dict or set operation 'frozenset([1], [2])' is not supported")]
+  [TestCase("    c.popitem()\n", "error PLY1842: dict or set operation 'popitem' is not supported")]
   [TestCase("    f.a = 2\n", "error PLY1840: 'assignment to the field a of the frozen F, which raises FrozenInstanceError,'")]
-  [TestCase("    raise ValueError('a') from None\n", "error PLY1843: exception construct 'raise … from' is not supported")]
   [TestCase("    raise\n", "error PLY1843: exception construct 'raise outside an except clause' is not supported")]
   [TestCase("    raise 5\n", "error PLY1843: exception construct 'raise of a value of the type int, which raises TypeError,' is not supported")]
   [TestCase("    raise C\n", "error PLY1843: exception construct 'raise C, which is no exception' is not supported")]
@@ -183,7 +184,7 @@ public sealed class TypeLoweringTests {
   [TestCase("    c.m\n", "error PLY1832: the function value 'c.m' escapes")]
   [TestCase("    x = E(1, 2)\n", "error PLY1802: 'E() of other than one value'")]
   [TestCase("    x = E(1.5)\n", "error PLY1802: 'E() of a value of the type float, which raises ValueError,'")]
-  [TestCase("    C.m(c)\n", "error PLY1840: 'C.m, a class attribute,'")]
+  [TestCase("    x = C.m\n", "error PLY1840: 'C.m, a class attribute,'")]
   [TestCase("    x = make().s(1)\n", "error PLY1802: 'the static method s called through a value that has to be evaluated'")]
   [TestCase("    o: int | None = None\n    x = o == 5\n", "error PLY1802: '== of the optional value of the type int | None; test it with 'is None' first'")]
   [TestCase("    x = None < 1\n", "error PLY1802: '< of None, which raises TypeError,'")]
@@ -211,10 +212,10 @@ public sealed class TypeLoweringTests {
       Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains(diagnostic));
   }
 
+  /// <summary>A yield inside a try with handlers is imported (#1883); the hinted iterator keeps its type.</summary>
   [Test]
-  public void YieldInsideATryWithHandlers_IsRefused()
-    => Assert.That(PythonSnippet.Refusals("from typing import Iterator\n\ndef g(n: int) -> Iterator[int]:\n    try:\n        yield n\n    except ValueError:\n        pass\n\ndef f(n: int) -> int:\n    return sum(g(n))\n"),
-      Has.Some.Contains("error PLY1832: the function value 'g' escapes, or 'g' is a generator or coroutine").And.Contains("(a yield inside a try with except: #760)"));
+  public void YieldInsideATryWithHandlers_IsImported()
+    => Assert.That(PythonSnippet.Run("from typing import Iterator\n\ndef g(n: int) -> Iterator[int]:\n    try:\n        yield n\n    except ValueError:\n        pass\n\ndef f(n: int) -> int:\n    return sum(g(n))\n", "f", 4L), Is.EqualTo("int 4"));
 
   [Test]
   public void UnsupportedFieldHint_IsRefused()
@@ -246,13 +247,15 @@ public sealed class TypeLoweringTests {
   [TestCase("x: list[int] = [] if a else []\n    return len(x)", 1L, "int 0")]
   [TestCase("o: Optional[int] = None if a == 0 else a\n    b: int = o\n    return b", 0L, "None")]
   [TestCase("x: int = 'a'\n    return x", 0L, "String a")]
+  [TestCase("return 1 if a else 'x'", 0L, "String x")]
+  [TestCase("return 1 if a else 'x'", 3L, "int 1")]
   public void KindsMeeting_FollowPython(string body, long argument, string expected)
     => Assert.That(PythonSnippet.Run($"{Kinds}def f(a: int) -> int:\n    {body}\n", "f", argument), Is.EqualTo(expected));
 
   [TestCase("o: Optional[int] = None if a == 0 else a\n    return int(o == 1)", "error PLY1802: '== of the optional value of the type int | None; test it with 'is None' first'")]
   [TestCase("return int(pick() == Level.LOW)", "error PLY1802: '== of Color and Level, which is always False,'")]
   [TestCase("return int(reversed([1]) == reversed([1]))", "error PLY1802: '== of the type Iterator[int]'")]
-  [TestCase("return 1 if a else 'x'", "error PLY1803: ''x'' gives a value of the type str where one of the type int is held")]
+  [TestCase("x = [1]\n    x.append(1 if a else 'x')\n    return len(x)", "error PLY1803: '1 if a else 'x'' gives a value of several types where one of the type int is held")]
   [TestCase("return -'a'", "error PLY1802: '- of a value of the type str, which raises TypeError,'")]
   public void KindsMeetingOutsideTheSubset_AreRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals($"{Kinds}def f(a: int) -> int:\n    {body}\n"), Has.Some.Contains(diagnostic));

@@ -1,0 +1,108 @@
+PerlDocument(Line: 1, Program: Unit(main), Statements: [
+  PerlPackage(Line: 1, Name: "Measurable", Package: "main")
+  PerlUse(Line: 2, Module: "Moose::Role", Package: "Measurable")
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlString(Line: 3, Value: "measure")], Line: 3, Name: "requires"), Line: 3, Package: "Measurable")
+  PerlPackage(Line: 5, Name: "BaseItem", Package: "Measurable")
+  PerlUse(Line: 6, Module: "Moose", Package: "BaseItem")
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlString(Line: 7, Value: "weight")
+    PerlList(Items: [
+      PerlString(Bareword: true, Line: 7, Value: "is")
+      PerlString(Line: 7, Value: "ro")
+      PerlString(Bareword: true, Line: 7, Value: "isa")
+      PerlString(Line: 7, Value: "Int")
+      PerlString(Bareword: true, Line: 7, Value: "default")
+      PerlNumber(Line: 7, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))], Line: 7, Parenthesized: true)], Line: 7, Name: "has"), Line: 7, Package: "BaseItem")
+  PerlExpressionStatement(Expression: PerlMethodCall(Invocant: PerlMethodCall(Invocant: PerlString(Line: 8, Value: "BaseItem"), Line: 8, Name: "meta"), Line: 8, Name: "make_immutable"), Line: 8, Package: "BaseItem")
+  PerlPackage(Line: 10, Name: "Parcel", Package: "BaseItem")
+  PerlUse(Line: 11, Module: "Moose", Package: "Parcel")
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlString(Line: 12, Value: "BaseItem")], Line: 12, Name: "extends"), Line: 12, Package: "Parcel")
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlString(Line: 13, Value: "_secret_fee")
+    PerlList(Items: [
+      PerlString(Bareword: true, Line: 13, Value: "is")
+      PerlString(Line: 13, Value: "rw")
+      PerlString(Bareword: true, Line: 13, Value: "isa")
+      PerlString(Line: 13, Value: "Int")
+      PerlString(Bareword: true, Line: 13, Value: "default")
+      PerlNumber(Line: 13, Value: PerlNumeric(Bits: 5, Double: 5, Integer: 5, IsIntegral: true, Unsigned: UInt64()))], Line: 13, Parenthesized: true)], Line: 13, Name: "has"), Line: 13, Package: "Parcel")
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlString(Line: 14, Value: "extra")
+    PerlList(Items: [
+      PerlString(Bareword: true, Line: 14, Value: "is")
+      PerlString(Line: 14, Value: "rw")
+      PerlString(Bareword: true, Line: 14, Value: "isa")
+      PerlString(Line: 14, Value: "Int")
+      PerlString(Bareword: true, Line: 14, Value: "default")
+      PerlNumber(Line: 14, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64()))], Line: 14, Parenthesized: true)], Line: 14, Name: "has"), Line: 14, Package: "Parcel")
+  PerlSubDeclaration(Line: 16, Name: "Parcel::measure", Package: "Parcel", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlUse(Line: 17, Module: "integer", Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 18, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 18, Name: "_", Sigil: @)), Integer: true, Line: 18, Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 19, Value: PerlBinary(Left: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 19, Name: "self", Sigil: $), Line: 19, Name: "weight", Parenthesized: true), Line: 19, Operator: "+", Right: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 19, Name: "self", Sigil: $), Line: 19, Name: "_secret_fee", Parenthesized: true)), Line: 19, Operator: "+", Right: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 19, Name: "self", Sigil: $), Line: 19, Name: "extra", Parenthesized: true))), Integer: true, Line: 19, Package: "Parcel")]), Line: 16, Unit: Unit(Parcel::measure)))
+  PerlSubDeclaration(Line: 22, Name: "Parcel::bump_extra", Package: "Parcel", Sub: PerlSub(Body: PerlBlock(Line: 22, Statements: [
+    PerlUse(Line: 23, Module: "integer", Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Parcel::bump_extra) slot:0 Parcel), Line: 24, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $delta Unit(Parcel::bump_extra) slot:1 Parcel), Line: 24, Name: "delta", Sigil: $)]), Value: PerlVariable(Line: 24, Name: "_", Sigil: @)), Integer: true, Line: 24, Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::bump_extra) slot:0 Parcel), Line: 25, Name: "self", Sigil: $), Line: 25, Name: "extra", Parenthesized: true), Line: 25, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $delta Unit(Parcel::bump_extra) slot:1 Parcel), Line: 25, Name: "delta", Sigil: $))], Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::bump_extra) slot:0 Parcel), Line: 25, Name: "self", Sigil: $), Line: 25, Name: "extra", Parenthesized: true), Integer: true, Line: 25, Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 26), Integer: true, Line: 26, Package: "Parcel")]), Line: 22, Unit: Unit(Parcel::bump_extra)))
+  PerlExpressionStatement(Expression: PerlCall(Arguments: [
+    PerlString(Line: 29, Value: "Measurable")], Line: 29, Name: "with"), Line: 29, Package: "Parcel")
+  PerlExpressionStatement(Expression: PerlMethodCall(Invocant: PerlMethodCall(Invocant: PerlString(Line: 30, Value: "Parcel"), Line: 30, Name: "meta"), Line: 30, Name: "make_immutable"), Line: 30, Package: "Parcel")
+  PerlPackage(Line: 32, Name: "main", Package: "Parcel")
+  PerlSubDeclaration(Line: 33, Name: "main::run_moose", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 33, Statements: [
+    PerlUse(Line: 34, Module: "integer", Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 35, Operator: "=", Target: PerlDeclaration(Line: 35, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $w Unit(main::run_moose) slot:0 main), Line: 35, Name: "w", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $e Unit(main::run_moose) slot:1 main), Line: 35, Name: "e", Sigil: $)]), Value: PerlVariable(Line: 35, Name: "_", Sigil: @)), Integer: true, Line: 35, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Variables: [
+      PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 36, Name: "p", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlString(Bareword: true, Line: 36, Value: "weight")
+      PerlVariable(Lexical: Lexical(My $w Unit(main::run_moose) slot:0 main), Line: 36, Name: "w", Sigil: $)
+      PerlString(Bareword: true, Line: 36, Value: "_secret_fee")
+      PerlNumber(Line: 36, Value: PerlNumeric(Bits: 10, Double: 10, Integer: 10, IsIntegral: true, Unsigned: UInt64()))
+      PerlString(Bareword: true, Line: 36, Value: "extra")
+      PerlVariable(Lexical: Lexical(My $e Unit(main::run_moose) slot:1 main), Line: 36, Name: "e", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 36, Value: "Parcel"), Line: 36, Name: "new", Parenthesized: true)), Integer: true, Line: 36, Package: "main")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlNumber(Line: 37, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Invocant: PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 37, Name: "p", Sigil: $), Line: 37, Name: "bump_extra", Parenthesized: true), Integer: true, Line: 37, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $d Unit(main::run_moose) slot:3 main), Line: 38, Name: "d", Sigil: $)]), Value: PerlTernary(Condition: PerlMethodCall(Arguments: [
+      PerlString(Line: 38, Value: "Measurable")], Invocant: PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 38, Name: "p", Sigil: $), Line: 38, Name: "does", Parenthesized: true), Else: PerlNumber(Line: 38, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 38, Then: PerlNumber(Line: 38, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Integer: true, Line: 38, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 39, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 39, Name: "p", Sigil: $), Line: 39, Name: "measure", Parenthesized: true), Line: 39, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $d Unit(main::run_moose) slot:3 main), Line: 39, Name: "d", Sigil: $))), Integer: true, Line: 39, Package: "main")]), Line: 33, Unit: Unit(main::run_moose)))
+  PerlExpressionStatement(Expression: PerlNumber(Line: 41, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())), Line: 41, Package: "main")], Subs: [
+  PerlSubDeclaration(Line: 16, Name: "Parcel::measure", Package: "Parcel", Sub: PerlSub(Body: PerlBlock(Line: 16, Statements: [
+    PerlUse(Line: 17, Module: "integer", Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 18, Operator: "=", Target: PerlDeclaration(Line: 18, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 18, Name: "self", Sigil: $)]), Value: PerlVariable(Line: 18, Name: "_", Sigil: @)), Integer: true, Line: 18, Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 19, Value: PerlBinary(Left: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 19, Name: "self", Sigil: $), Line: 19, Name: "weight", Parenthesized: true), Line: 19, Operator: "+", Right: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 19, Name: "self", Sigil: $), Line: 19, Name: "_secret_fee", Parenthesized: true)), Line: 19, Operator: "+", Right: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::measure) slot:0 Parcel), Line: 19, Name: "self", Sigil: $), Line: 19, Name: "extra", Parenthesized: true))), Integer: true, Line: 19, Package: "Parcel")]), Line: 16, Unit: Unit(Parcel::measure)))
+  PerlSubDeclaration(Line: 22, Name: "Parcel::bump_extra", Package: "Parcel", Sub: PerlSub(Body: PerlBlock(Line: 22, Statements: [
+    PerlUse(Line: 23, Module: "integer", Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 24, Operator: "=", Target: PerlDeclaration(Line: 24, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $self Unit(Parcel::bump_extra) slot:0 Parcel), Line: 24, Name: "self", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $delta Unit(Parcel::bump_extra) slot:1 Parcel), Line: 24, Name: "delta", Sigil: $)]), Value: PerlVariable(Line: 24, Name: "_", Sigil: @)), Integer: true, Line: 24, Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::bump_extra) slot:0 Parcel), Line: 25, Name: "self", Sigil: $), Line: 25, Name: "extra", Parenthesized: true), Line: 25, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $delta Unit(Parcel::bump_extra) slot:1 Parcel), Line: 25, Name: "delta", Sigil: $))], Invocant: PerlVariable(Lexical: Lexical(My $self Unit(Parcel::bump_extra) slot:0 Parcel), Line: 25, Name: "self", Sigil: $), Line: 25, Name: "extra", Parenthesized: true), Integer: true, Line: 25, Package: "Parcel")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 26), Integer: true, Line: 26, Package: "Parcel")]), Line: 22, Unit: Unit(Parcel::bump_extra)))
+  PerlSubDeclaration(Line: 33, Name: "main::run_moose", Package: "main", Sub: PerlSub(Body: PerlBlock(Line: 33, Statements: [
+    PerlUse(Line: 34, Module: "integer", Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 35, Operator: "=", Target: PerlDeclaration(Line: 35, Parenthesized: true, Variables: [
+      PerlVariable(Lexical: Lexical(My $w Unit(main::run_moose) slot:0 main), Line: 35, Name: "w", Sigil: $)
+      PerlVariable(Lexical: Lexical(My $e Unit(main::run_moose) slot:1 main), Line: 35, Name: "e", Sigil: $)]), Value: PerlVariable(Line: 35, Name: "_", Sigil: @)), Integer: true, Line: 35, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 36, Operator: "=", Target: PerlDeclaration(Line: 36, Variables: [
+      PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 36, Name: "p", Sigil: $)]), Value: PerlMethodCall(Arguments: [
+      PerlString(Bareword: true, Line: 36, Value: "weight")
+      PerlVariable(Lexical: Lexical(My $w Unit(main::run_moose) slot:0 main), Line: 36, Name: "w", Sigil: $)
+      PerlString(Bareword: true, Line: 36, Value: "_secret_fee")
+      PerlNumber(Line: 36, Value: PerlNumeric(Bits: 10, Double: 10, Integer: 10, IsIntegral: true, Unsigned: UInt64()))
+      PerlString(Bareword: true, Line: 36, Value: "extra")
+      PerlVariable(Lexical: Lexical(My $e Unit(main::run_moose) slot:1 main), Line: 36, Name: "e", Sigil: $)], Invocant: PerlString(Bareword: true, Line: 36, Value: "Parcel"), Line: 36, Name: "new", Parenthesized: true)), Integer: true, Line: 36, Package: "main")
+    PerlExpressionStatement(Expression: PerlMethodCall(Arguments: [
+      PerlNumber(Line: 37, Value: PerlNumeric(Bits: 2, Double: 2, Integer: 2, IsIntegral: true, Unsigned: UInt64()))], Invocant: PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 37, Name: "p", Sigil: $), Line: 37, Name: "bump_extra", Parenthesized: true), Integer: true, Line: 37, Package: "main")
+    PerlExpressionStatement(Expression: PerlAssign(Line: 38, Operator: "=", Target: PerlDeclaration(Line: 38, Variables: [
+      PerlVariable(Lexical: Lexical(My $d Unit(main::run_moose) slot:3 main), Line: 38, Name: "d", Sigil: $)]), Value: PerlTernary(Condition: PerlMethodCall(Arguments: [
+      PerlString(Line: 38, Value: "Measurable")], Invocant: PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 38, Name: "p", Sigil: $), Line: 38, Name: "does", Parenthesized: true), Else: PerlNumber(Line: 38, Value: PerlNumeric(Bits: 0, Double: 0, Integer: 0, IsIntegral: true, Unsigned: UInt64())), Line: 38, Then: PerlNumber(Line: 38, Value: PerlNumeric(Bits: 1, Double: 1, Integer: 1, IsIntegral: true, Unsigned: UInt64())))), Integer: true, Line: 38, Package: "main")
+    PerlExpressionStatement(Expression: PerlJump(Keyword: "return", Line: 39, Value: PerlBinary(Left: PerlMethodCall(Invocant: PerlVariable(Lexical: Lexical(My $p Unit(main::run_moose) slot:2 main), Line: 39, Name: "p", Sigil: $), Line: 39, Name: "measure", Parenthesized: true), Line: 39, Operator: "+", Right: PerlVariable(Lexical: Lexical(My $d Unit(main::run_moose) slot:3 main), Line: 39, Name: "d", Sigil: $))), Integer: true, Line: 39, Package: "main")]), Line: 33, Unit: Unit(main::run_moose)))])

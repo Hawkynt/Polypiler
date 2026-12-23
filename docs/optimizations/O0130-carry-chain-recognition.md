@@ -47,8 +47,8 @@ its carry-in is a recognized carry (otherwise it is an ordinary `Add` and stays)
 
 `exhaustive-8bit` over all `(a, b, cin)` ∈ 256 × 256 × 2 for sum and carry of every
 spelling, plus `smt-bitvector` at 16, 32 and 64 bit; for chains the obligation is per limb. A failed,
-unknown or timed-out obligation (budget 5 s each) leaves the IR unchanged and reports `not applied:
-proof timeout` or the failing precondition.
+unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied:
+proof work limit` or the failing precondition.
 
 ## When it must not fire
 

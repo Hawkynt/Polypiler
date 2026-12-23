@@ -1,0 +1,31 @@
+id: INTRINSICS.StrLen
+title: Length of an encoded string in a unit
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrLen
+  group: String
+  typeParameters: [{name: S, constraint: any}, {name: L, constraint: integer}]
+  parameters: [{name: text, type: S}, {name: unit, type: TYPES.i32}]
+  returns: [{name: length, type: L}]
+  legality:
+    - {id: unit-constant, text: "unit is the constant 0 (code units) or 1 (scalars); it is never defaulted", fact: none}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "the count of code units, or of scalars where each maximal subpart of an ill-formed sequence counts as one"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf8, L: TYPES.u64}, inputs: [[110, 195, 169], 0], outputs: [3]}
+    - {types: {S: TYPES.string_utf8, L: TYPES.u64}, inputs: [[110, 195, 169], 1], outputs: [2]}
+    - {types: {S: TYPES.string_utf16le, L: TYPES.u64}, inputs: [[55357, 56832], 0], outputs: [2]}
+    - {types: {S: TYPES.string_utf16le, L: TYPES.u64}, inputs: [[55357, 56832], 1], outputs: [1]}

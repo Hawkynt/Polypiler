@@ -91,7 +91,7 @@ public static class NativeAccuracy {
     if (Error(runtime, op) is not { } error || FloatOperationTable.Of(op) is not { Contract.Kind: FloatContractKind.Ulp } operation)
       return null;
 
-    if (format == IrType.F32)
+    if (format.Representation == IrType.F32)
       return error < Math.ScaleB(1, 28) ? 1 : null;
 
     var slack = (int)Math.Ceiling(error);

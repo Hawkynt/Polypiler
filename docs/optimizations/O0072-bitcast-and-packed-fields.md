@@ -54,7 +54,7 @@ unit, in that order, exactly once.
 
 ## How it is proven
 
-`exhaustive-16bit+smt-bitvector` for packed fields; `interpreter` cross-check against .NET primitives for `BitCast` helpers (the helper is integer arithmetic on IEEE fields). Solver budget 5 s per obligation; on timeout the straddling form falls back to byte-wise composition (`not applied: proof timeout` for the unit-wise form).
+`exhaustive-16bit+smt-bitvector` for packed fields; `interpreter` cross-check against .NET primitives for `BitCast` helpers (the helper is integer arithmetic on IEEE fields). Solver work budget per obligation; out of work, the straddling form falls back to byte-wise composition (`not applied: proof work limit` for the unit-wise form).
 
 ## When it must not fire
 

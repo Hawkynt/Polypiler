@@ -106,6 +106,12 @@ public enum CSharpFeature {
   /// <summary>A using declaration <c>using var r = e;</c> (C# 8; CS8370 at C# 7.3); below, a using statement around the rest of the block.</summary>
   UsingDeclaration,
 
+  /// <summary>An optional parameter, <c>int x = 0</c>, which a call may leave out (C# 4; CS0241 at C# 3); below, an overload without it passes its value (#2601).</summary>
+  OptionalParameter,
+
+  /// <summary>A type declared inside an interface, <c>interface I { class C : I { } }</c> (C# 8; CS8652 before); below, the type stands beside the interface (#2601).</summary>
+  NestedTypeInInterface,
+
   /// <summary>An anonymous method, <c>delegate (int x) { … }</c> (C# 2).</summary>
   AnonymousMethod,
 
@@ -369,7 +375,7 @@ public sealed class CSharpCapability {
   public static CSharpCapability OfSaturation(string name, CSharpProfile? since, IrTypeKind target, string helper)
     => new CSharpCapability(name) { Since = since, Saturates = target }.WithLibrary((node, calls) => {
       var conversion = (IrConvert)node;
-      var value = conversion.Operand.Type == IrType.F64 ? conversion.Operand : new IrConvert(IrType.F64, conversion.Operand);
+      var value = conversion.Operand.Type.Representation == IrType.F64 ? conversion.Operand : new IrConvert(IrType.F64, conversion.Operand);
       return helper != "SaturateToInt32"
         ? calls.Call(helper, conversion.Type, value)
         : calls.Call(helper, conversion.Type, value,
@@ -449,6 +455,8 @@ public sealed class CSharpCapabilities {
     CSharpCapability.OfLanguage("exception filter", CSharpFeature.ExceptionFilter, new Version(6, 0)),
     CSharpCapability.OfLanguage("throw expression", CSharpFeature.ThrowExpression, new Version(7, 0), CSharpEmitter.ThrowHelper),
     CSharpCapability.OfLanguage("using declaration", CSharpFeature.UsingDeclaration, new Version(8, 0)),
+    CSharpCapability.OfLanguage("optional parameter", CSharpFeature.OptionalParameter, new Version(4, 0)),
+    CSharpCapability.OfLanguage("nested type in an interface", CSharpFeature.NestedTypeInInterface, new Version(8, 0)),
 
     // The equality members of a struct written out where the language has no record struct.
     CSharpCapability.OfApi("IEquatable<T>", CSharpProfile.Net20),
@@ -457,13 +465,21 @@ public sealed class CSharpCapabilities {
     // The init accessors of a readonly record struct need the type IsExternalInit, which the framework has from .NET 5 on.
     CSharpCapability.OfApi("IsExternalInit", CSharpProfile.Net80),
 
+    // The host (ADR 0010): the process in every profile, and the platform by RuntimeInformation where the profile has it.
+    CSharpCapability.OfApi(CSharpHostRows.Process, CSharpProfile.Net20),
+    CSharpCapability.OfApi(CSharpHostRows.Files, CSharpProfile.Net20),
+    CSharpCapability.OfApi(CSharpHostRows.Clock, CSharpProfile.Net20),
+    CSharpCapability.OfApi(CSharpHostRows.RuntimeInformation, CSharpProfile.NetStandard20),
+    CSharpCapability.OfApi(CSharpHostRows.TimeZoneInfo, CSharpProfile.Net35),
+
     // The defects of the runtime. RyuJIT's shift-xor rotation was measured on .NET 8.0.31 and 10.0.12, x64, in
     // every tier; the runtimes of the older profiles were not, and the form written around it costs what the
     // plain one costs on a runtime without the defect, so every profile gets it (docs/reference/known-runtime-defects.md).
     CSharpCapability.OfRuntimeDefect("RyuJIT rotation of (x << y) ^ (x >> (w - y)), also at y = 0", CSharpRuntimeDefect.ShiftXorRotation, CSharpProfile.Net20),
 
-    // Arrays.
-    Call("Array.Copy(Array, int, Array, int, int)", CSharpProfile.Net20, IrIntrinsicOp.ArrayCopy, _any, "Array.Copy"),
+    // Arrays. Array.Copy throws an ArgumentException for a range outside its array, where the IR traps with an
+    // index out of range: the helper checks first in every profile (#2600).
+    CSharpCapability.OfOperation("Array.Copy(Array, int, Array, int, int) after the range check of the IR", null, IrIntrinsicOp.ArrayCopy, _any, null, new CSharpForm(null), CSharpHelpers.ArrayCopy),
     Call("Array.Fill<T>(T[], T)", CSharpProfile.NetStandard21, IrIntrinsicOp.ArrayFill, _any, "Array.Fill", CSharpHelpers.Fill),
     Call("Array.Clear(Array)", CSharpProfile.Net80, IrIntrinsicOp.ArrayClear, _any, "Array.Clear", CSharpHelpers.Clear),
     CSharpCapability.OfApi("Array.Empty<T>()", CSharpProfile.Net46),
@@ -573,7 +589,14 @@ public sealed class CSharpCapabilities {
 
     // The arbitrary-precision integer of #494, which .NET Framework 4.0 brought, and its conversion to double that rounds.
     CSharpCapability.OfApi(BigIntegerApi, CSharpProfile.Net46),
-    CSharpCapability.OfApi("BigInteger to double, rounded to nearest", CSharpProfile.Net46, CSharpBigIntegerHelpers.BigToDouble)
+    CSharpCapability.OfApi("BigInteger to double, rounded to nearest", CSharpProfile.Net46, CSharpBigIntegerHelpers.BigToDouble),
+
+    // The test of a regular expression of #1399: IsMatch of a static Regex field per pattern, which the emitter writes; every framework has it.
+    CSharpCapability.OfOperation("Regex.IsMatch(String)", CSharpProfile.Net20, IrIntrinsicOp.RegexTest, [IrTypeKind.String], new CSharpForm("IsMatch")),
+
+    // The first match of a pattern made at run time, of #1895: a helper over Regex, which every framework has.
+    CSharpCapability.OfOperation("Regex.Match(String, Int32) of a canonical pattern", null, IrIntrinsicOp.RegexExec, [IrTypeKind.String, IrTypeKind.String, IrTypeKind.I32], null,
+      new CSharpForm(null, Template: "{h}({0}, {1}, {2})"), CSharpRegexHelpers.Exec)
   ]) { RemainderFromQuotient = true };
 
   /// <summary>The name of the row of the arbitrary-precision integer.</summary>

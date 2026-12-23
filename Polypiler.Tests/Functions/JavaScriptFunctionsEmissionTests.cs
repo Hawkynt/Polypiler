@@ -74,7 +74,8 @@ internal sealed class JavaScriptFunctionsEmissionTests {
   public void ForLet_IsAForLetOrAnEnvironment() {
     var module = FunctionsFixtures.ImportedScript("closures.js");
     var es2015 = Emit(module, "es2015");
-    Assert.That(es2015, Does.Contain("for (let i = 0; i < 3; i = i + 1)").And.Contain("for (let i = 0; i < 6; i = i + 1)"));
+    // The counter of the first loop is an int32 (#2398), and the step keeps it one.
+    Assert.That(es2015, Does.Contain("for (let i = 0; i < 3; i = (i + 1) | 0)").And.Contain("for (let i = 0; i < 6; i = i + 1)"));
     Assert.That(es2015, Does.Contain("for (var i").Or.Contain("let i = 0;\n"));
     var es5 = Emit(module, "es5");
     Assert.That(es5, Does.Contain("$c1 = { i: i };").And.Contain("finally {").And.Contain("i = $c1.i;"));
