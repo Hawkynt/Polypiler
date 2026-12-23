@@ -732,6 +732,9 @@ public enum IrIntrinsicOp {
   /// <summary><c>(x, n)</c>: the <c>n</c>-th root of IEEE 754 §9.2 for an <c>i32</c> <c>n</c>; contract <c>ulp(1)</c>.</summary>
   RootN,
 
+  /// <summary><c>(x, n)</c>: <c>x</c> raised to an <c>i32</c> <c>n</c>, <see cref="Pow"/> at the exponent's value (#649); contract <c>ulp(1)</c>.</summary>
+  PowInteger,
+
   // The views of #1325: docs/reference/views.md.
 
   /// <summary>

@@ -6,7 +6,7 @@ namespace Polypiler.Core.IR;
 /// The powers: <c>Pow</c> with the special cases of IEEE 754-2019 §9.2.1, converted from CORE-MATH;
 /// <c>PowEcma</c>, ECMA-262's exponentiation, which differs from it where the exponent is a NaN and
 /// for <c>(±1, ±∞)</c>; and <c>RootN</c>, derived from CORE-MATH's pow with the exponent <c>1/n</c>
-/// held in more than double precision. Each <c>ulp(1)</c>, each correctly rounded on every vector.
+/// held in more than double precision; and <c>PowInteger</c>, <c>Pow</c> at an <c>i32</c> exponent (#649). Each <c>ulp(1)</c>, each correctly rounded on every vector.
 /// </summary>
 internal static class PowerFamily {
 
@@ -33,7 +33,16 @@ internal static class PowerFamily {
         Special.Rooted(-8.0, 2, double.NaN, "an even root of a negative number is a NaN"),
         Special.Rooted(Special.NegativeZero, 2, 0.0, "an even root of -0 is +0"),
         Special.Rooted(Special.NegativeZero, -3, double.NegativeInfinity, "an odd negative root of -0 is -∞"),
-        Special.Rooted(4.0, 0, double.NaN, "the 0-th root is a NaN"))
+        Special.Rooted(4.0, 0, double.NaN, "the 0-th root is a NaN")),
+    FloatOperation.WithInteger(IrIntrinsicOp.PowInteger, Family, FloatContract.Ulp(1), nameof(FloatOperations.PowInteger), FloatOperations.PowIntegerF, FloatOperations.PowInteger)
+      .With(Special.Raised(double.NaN, 0, 1.0, "x^0 is 1, of a NaN too (§9.2.1)"),
+        Special.Raised(Special.NegativeZero, -3, double.NegativeInfinity, "-0 to an odd negative power is -∞"),
+        Special.Raised(Special.NegativeZero, -2, double.PositiveInfinity, "-0 to an even negative power is +∞"),
+        Special.Raised(Special.NegativeZero, 3, Special.NegativeZero, "-0 to an odd positive power is -0"),
+        Special.Raised(-1.0, int.MaxValue, -1.0, "-1 to an odd power is -1, however large"),
+        Special.Raised(-2.0, 3, -8.0, "a negative base to an odd power keeps its sign"),
+        Special.Raised(2.0, -1074, double.Epsilon, "the least subnormal is exact"),
+        Special.Raised(2.0, 1024, double.PositiveInfinity, "an overflow is +∞"))
   ];
 
 }
