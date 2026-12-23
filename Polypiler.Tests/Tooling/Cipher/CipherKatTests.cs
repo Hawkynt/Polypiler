@@ -245,6 +245,16 @@ public sealed class CipherKatTests {
   }
 
   [Test]
+  public void PowerBasic_IsAKnownTarget_TranslatedWithTheDefaultProfile_AndNotRunYet() {
+    Assert.That(KatTarget.Known["powerbasic"], Is.SameAs(KatTarget.PowerBasic));
+    Assert.That((KatTarget.PowerBasic.Language, KatTarget.PowerBasic.Profile), Is.EqualTo(("powerbasic", (string?)null)));
+    var runner = new FakeRunner();
+    var result = this.Harness(runner, ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [KatTarget.PowerBasic]).Targets[0];
+    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for powerbasic yet")));
+    Assert.That(runner.Calls[0], Does.Contain("powerbasic").And.Not.Contain("--profile"));
+  }
+
+  [Test]
   public void TargetWithoutATestProject_IsTranslatedAndNotRun() {
     var result = this.Harness(new FakeRunner(), ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [new KatTarget("go", "go", null)]).Targets[0];
     Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for go yet")));

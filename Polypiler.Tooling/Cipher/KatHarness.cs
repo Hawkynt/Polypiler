@@ -29,7 +29,7 @@ public enum KatStage {
 }
 
 /// <summary>What one target made of one file.</summary>
-/// <param name="Target">The target, <c>csharp</c>, <c>rust</c> or <c>python</c>.</param>
+/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c> or <c>powerbasic</c>.</param>
 /// <param name="Stage">How far it got.</param>
 /// <param name="Reason">The first diagnostic of a refusal, the first error of a build, why nothing ran; <see langword="null"/> after a run.</param>
 /// <param name="Passed">The vectors that passed.</param>
@@ -67,12 +67,16 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>Perl 5, the default profile.</summary>
   public static KatTarget Perl { get; } = new("perl", "perl", null);
 
+  /// <summary>PowerBASIC 3.5 for DOS, the default profile: translated, its vectors not run yet.</summary>
+  public static KatTarget PowerBasic { get; } = new("powerbasic", "powerbasic", null);
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
     [Rust.Name] = Rust,
     [Python.Name] = Python,
-    [Perl.Name] = Perl
+    [Perl.Name] = Perl,
+    [PowerBasic.Name] = PowerBasic
   };
 
 }
