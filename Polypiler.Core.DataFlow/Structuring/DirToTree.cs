@@ -850,7 +850,9 @@ public static class DirToTree {
       this._label = this.NewLocal("label", IrType.I32);
       var sections = this.Graph.Order.Select(block => new IrSwitchSection([this.Graph.Number[block]], false, new IrBlock([.. this.Instructions(block), .. this.Terminator(block)]))).ToList();
       var dispatch = new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock([new IrSwitch(new IrLocalRef(this._label), sections)]));
-      return this.Finish([dispatch, .. this.Trap()]);
+      // Only a section's return or trap leaves the loop: nothing follows it, as nothing follows an endless loop of
+      // the structured form, and a compiler that reports code it cannot reach finds none.
+      return this.Finish([dispatch]);
     }
 
     private IEnumerable<IrStmt> Terminator(DirBlock block) {

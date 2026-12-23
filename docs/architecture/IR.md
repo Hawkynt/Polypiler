@@ -130,8 +130,14 @@ address is taken. Given the constants of the module, a table the entry block mak
 them and only reads is read as that constant again. An
 irreducible graph, a structured form larger than 64 units (tree nodes) per instruction plus 10 000, or
 constructs nested deeper than 256, give the whole function as one dispatch loop, `while (true) switch
-(label)` with one section per block, reported as `PLY4103` (info). The irreducible fixtures are in
-`tests/fixtures/dataflow/irreducible/`.
+(label)` with one section per block, reported as `PLY4103` (info); only a section's return or trap leaves
+it, and nothing follows it. The irreducible fixtures are in `tests/fixtures/dataflow/irreducible/`.
+
+The Batch frontend is the first import that structures through `DirToTree` (#2226): its label graph goes in
+as DIR, one block per run of statements that only follow each other, a `GOTO` a jump, an `IF … GOTO` a
+branch, `EXIT /B` a return. DIR has no strings, so a block carries what its statements do as a call of a
+name of its own, and the tree that comes back gets the statements, the condition and the status in their
+places; `CALL :label` stays the frame expansion it was.
 
 **The round trip.** The test tier `DataFlowRoundTrip` (#2210) converts every function of the C# prototype
 fixtures into DIR and structures it back, with the original tree as the oracle: every generated call of a

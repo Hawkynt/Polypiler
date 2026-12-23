@@ -4523,7 +4523,7 @@ codes:
     rule: dataflow.dir.structuring
     area: dataflow
     owner: "#2209"
-    surfaces: "DirToTree.Structure for a function whose graph has an irreducible loop ('an irreducible loop'), or whose structured form is larger than 64 units per instruction plus 10 000 ('<size> units over the size budget of <budget>'), or whose constructs nest deeper than 256 ('constructs nested deeper than 256'): the whole function becomes while (true) switch (label)"
+    surfaces: "DirToTree.Structure for a function whose graph has an irreducible loop ('an irreducible loop'), or whose structured form is larger than 64 units per instruction plus 10 000 ('<size> units over the size budget of <budget>'), or whose constructs nest deeper than 256 ('constructs nested deeper than 256'): the whole function becomes while (true) switch (label); BatchFrontend.Import for a script whose GOTO graph has a loop with two entries (#2226)"
   - code: PLY4104
     severity: error
     exit: InternalError
