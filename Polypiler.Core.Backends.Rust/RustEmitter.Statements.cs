@@ -126,8 +126,14 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var stepped } } step } when this._shared.Contains(stepped):
           into.Add(new RsExpressionStatement(this.SharedStep(stepped, step, true)));
           return false;
+        // A closure gives a string as a vector of its own: a borrow would outlive the temporary it borrows, the character
+        // s.charAt(k++) of classical/bazeries.js gives in a closure called at once (#2813).
         case IrReturn result when this._closureResults.Count > 0:
-          into.Add(new RsExpressionStatement(new RsReturn(result.Value is null ? null : this.Argument(result.Value))));
+          into.Add(new RsExpressionStatement(new RsReturn(result.Value switch {
+            null => null,
+            { Type.IsString: true } text => this.StringValue(text),
+            var value => this.Argument(value)
+          })));
           return true;
         case IrDeclare { Local.Type.IsLazySequence: true } declare:
           this.SequenceDeclaration(declare, into);
