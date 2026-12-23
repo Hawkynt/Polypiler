@@ -101,7 +101,7 @@ internal sealed partial class TypeInference {
 
     // A counter from 0 that steps by one past every store never runs ahead of the length, whatever the literal starts it at; nor
     // does a store right after statements that fill the Array up to its index.
-    return !(this.Filled(model, store, index, isArray) || this.ReadFirst(model, store, index, isArray) || Appended(model, index, stores));
+    return !(this.Filled(model, store, index, isArray) || this.ReadFirst(model, store, index, isArray) || this.Appended(model, index, stores));
   }
 
   /// <summary>
@@ -272,7 +272,7 @@ internal sealed partial class TypeInference {
   private string Compact(Node node) => this.Text(node).Replace(" ", "", StringComparison.Ordinal);
 
   /// <summary>Whether the store is at <c>p++</c> of a counter from 0 that steps only at such stores into the Array and nothing else writes.</summary>
-  private static bool Appended(FunctionModel model, Expression index, List<AssignmentExpression> stores) {
+  private bool Appended(FunctionModel model, Expression index, List<AssignmentExpression> stores) {
     if (index is not UpdateExpression { Operator: Operator.Increment, Prefix: false, Argument: Identifier counted } || model.Bindings.GetValueOrDefault(counted) is not Variable counter)
       return false;
 
@@ -280,10 +280,11 @@ internal sealed partial class TypeInference {
     var steps = new HashSet<Node>(ReferenceEqualityComparer.Instance);
     foreach (var each in stores)
       if (each.Left is MemberExpression { Property: UpdateExpression { Operator: Operator.Increment, Prefix: false, Argument: Identifier other } step }
-          && model.Bindings.GetValueOrDefault(other) == counter)
+          && this._models.Values.Any(function => function.Bindings.GetValueOrDefault(other) == counter))
         steps.Add(step);
 
-    var writes = model.Flows.Where(flow => flow.Target == counter).ToList();
+    // A counter a nested function steps is written in both: every function of the file is searched.
+    var writes = this._models.Values.SelectMany(each => each.Flows).Where(flow => flow.Target == counter).ToList();
     return writes.Count(flow => flow.Kind == FlowKind.Assign) == 1 && writes.TrueForAll(flow => flow.Kind switch {
       FlowKind.Assign => flow.Node is NumericLiteral { Value: 0 },
       FlowKind.Step => steps.Contains(flow.Node),
