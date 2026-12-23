@@ -171,6 +171,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public bool IsArrayByCall { get; set; }
 
+  /// <summary>Whether the parameter is one a method only stores into fields, which takes what the calls of the file pass rather than a double.</summary>
+  public bool IsStoredByCall { get; set; }
+
   /// <summary>
   /// Whether JSDoc states a parameter as a function, <c>function(byte[]):void</c> (#1408): it takes the
   /// function values the calls of the file pass, and a function whose callers are not all known cannot
