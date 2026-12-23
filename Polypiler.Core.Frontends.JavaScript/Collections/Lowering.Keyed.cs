@@ -30,6 +30,12 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr? KeyedExpression(Node node) {
     switch (node) {
+      // A computed read of a table of strings (#2825): the string at the key, null - undefined - where there is none.
+      case MemberExpression { Computed: true } looked when types.TableOf(looked.Object) is { } table:
+        if (types.Of(looked.Property) is not { Kind: JsKind.String })
+          throw this.Unsupported(looked, $"a key of {types.Of(looked.Property).Describe()} into an object of strings");
+
+        return new IrCall(this.TableRead(table), _str, [this.Value(looked.Property, _str)]);
       case NewExpression { Callee: Identifier { Name: var name } constructor } creation when name is "Map" or "Set" && !this._model.Bindings.ContainsKey(constructor):
         if (creation.Arguments.Count > 0)
           throw this.Unsupported(creation, $"new {name} with elements other than as the value of a variable");
@@ -57,6 +63,38 @@ internal sealed partial class Lowering {
       default:
         return null;
     }
+  }
+
+  /// <summary>The names of <c>Object.prototype</c>, which a read of an object that lacks them as keys of its own finds there.</summary>
+  private static readonly string[] _prototypeNames = ["constructor", "toString", "toLocaleString", "valueOf", "hasOwnProperty", "isPrototypeOf",
+    "propertyIsEnumerable", "__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"];
+
+  private readonly Dictionary<ObjectExpression, string> _tableReads = [];
+
+  /// <summary>
+  /// The module function that reads a key of a table of strings (#2825): the string of the key the literal names last; undefined -
+  /// null - for a key it does not name; and for a name of <c>Object.prototype</c>, which JavaScript reads as the function or the
+  /// object the prototype holds and no string can be, a TypeError rather than a value the program would not see.
+  /// </summary>
+  private string TableRead(ObjectExpression literal) {
+    if (this._tableReads.TryGetValue(literal, out var known))
+      return known;
+
+    var name = this._tableReads[literal] = $"$table{this._tableReads.Count}";
+    var key = new IrLocal("k", _str);
+    IrExpr Is(string text) => Str(IrIntrinsicOp.StrEquals, IrType.Bool, new IrLocalRef(key), new IrStrConst(text));
+    var inherited = _prototypeNames.Select(Is).Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalOr, left, right));
+    var thrown = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+      [new IrStrConst("a property of Object.prototype read from an object of strings")]));
+    var body = new List<IrStmt> { new IrIf(inherited, new IrBlock([thrown]), null) };
+    var entries = literal.Properties.Cast<Property>().Select(property => (Key: property.Key is Identifier named ? named.Name : ((StringLiteral)property.Key).Value, Value: ((StringLiteral)property.Value).Value)).ToList();
+    // A key the literal names twice holds the later value, as the later definition replaces the earlier.
+    foreach (var (text, value) in entries.Where((entry, index) => entries.FindLastIndex(other => other.Key == entry.Key) == index))
+      body.Add(new IrIf(Is(text), new IrBlock([new IrReturn(new IrStrConst(value))]), null));
+
+    body.Add(new IrReturn(new IrNull(_str)));
+    this.Callbacks.Add(new IrFunction(name, false, _str, [key], [], new IrBlock(body)));
+    return name;
   }
 
   /// <summary>

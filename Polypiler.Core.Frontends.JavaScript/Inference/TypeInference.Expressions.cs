@@ -225,6 +225,9 @@ internal sealed partial class TypeInference {
         var fields = KeyLoop.KeysOf(keyedType)?.Select(key => keyedType.Class?.Field(key)?.Variable.Type ?? keyedType.Shape?.TypeOf(key) ?? JsType.Unknown).ToList() ?? [];
         var any = fields.Count == 0 ? JsType.Unknown : fields.Aggregate(JsType.Join);
         return any.Kind == JsKind.Conflict ? JsType.Unknown : any;
+      // A computed read of a table of strings is the string at the key, undefined where the table has none (#2825).
+      case MemberExpression { Computed: true } looked when this.IsTable(looked.Object) && this.Of(looked.Object) is { Kind: JsKind.Map, Element: { } entry }:
+        return JsType.Join(entry, JsType.UndefinedValue);
       case MemberExpression member:
         var array = this.Of(member.Object);
         if (array.Kind != JsKind.Array)
@@ -255,7 +258,7 @@ internal sealed partial class TypeInference {
           _ => JsType.Join(type, this.Of(element))
         }), true);
       case ObjectExpression literal:
-        return this.Record(literal);
+        return this.StringTable(literal) ? JsType.MapOf(JsType.String, JsType.String) : this.Record(literal);
       default:
         return JsType.Unknown;
     }

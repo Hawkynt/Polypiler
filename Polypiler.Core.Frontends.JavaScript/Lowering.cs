@@ -614,6 +614,10 @@ internal sealed partial class Lowering(TypeInference types) {
       throw this.Unsupported(id, refused);
 
     var variable = (Variable)this._model.Bindings[id];
+    // A table of strings is no object of the program: its reads are lookups of the literal (#2825).
+    if (init is ObjectExpression && types.IsTable(id))
+      return;
+
     if (declarator is not null && this.View(declarator, variable, into))
       return;
 
