@@ -57,7 +57,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     IrType? made = (name, type.Arguments.Count) switch {
-      ("List" or "MutableList" or "ArrayList" or "Collection" or "MutableCollection" or "Iterable" or "MutableIterable", 1) => IrType.List(Argument(0)),
+      ("List" or "MutableList" or "ArrayList" or "ArrayDeque" or "Collection" or "MutableCollection" or "Iterable" or "MutableIterable", 1) => IrType.List(Argument(0)),
       // One a HashMap or a HashSet in the JVM's order reaches keeps that order (#2796).
       ("Set" or "MutableSet", 1) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Set(Argument(0), MapOrder.JavaHash),
       ("Map" or "MutableMap", 2) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Map(Argument(0), Argument(1), MapOrder.JavaHash),
@@ -588,8 +588,9 @@ internal sealed partial class KotlinLowerer {
         return this.HashOf(name, call, expected);
       case "HashMap" or "HashSet":
         return this.HashConstruction(name, call, expected);
-      case "ArrayList" or "LinkedHashSet" or "LinkedHashMap" when arguments.Count <= 1: {
-        var kind = name switch { "ArrayList" => IrTypeKind.List, "LinkedHashMap" => IrTypeKind.Map, _ => IrTypeKind.Set };
+      // An ArrayDeque is a MutableList whose ends are cheap: the IR's list (#2837).
+      case "ArrayList" or "ArrayDeque" or "LinkedHashSet" or "LinkedHashMap" when arguments.Count <= 1: {
+        var kind = name switch { "ArrayList" or "ArrayDeque" => IrTypeKind.List, "LinkedHashMap" => IrTypeKind.Map, _ => IrTypeKind.Set };
         var element = this.ElementWanted(call, expected, kind);
         if (arguments.Count == 1) {
           var source = this.Value(this.Expression(arguments[0], null));
@@ -793,6 +794,32 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, list, [map]);
   }
 
+  /// <summary>
+  /// <c>removeFirst()</c>, <c>removeLast()</c> and their <c>OrNull</c> forms of a <c>MutableList</c> or an
+  /// <c>ArrayDeque</c> (#2837): the element taken off that end; of an empty list a
+  /// <c>NoSuchElementException</c> "List is empty.", or null.
+  /// </summary>
+  private IrExpr RemoveEnd(IrExpr receiver, string name, KCall call) {
+    var (type, element) = (receiver.Type, receiver.Type.Element!);
+    var (first, orNull) = (name.StartsWith("removeFirst", StringComparison.Ordinal), name.EndsWith("OrNull", StringComparison.Ordinal));
+    var result = orNull ? Nullable(element, call) : element;
+    var helper = this.Helper($"{name} {type}", result, [new IrLocal("list", type)], parameters => {
+      var list = Local(parameters[0]);
+      var at = new IrLocal("at", IrType.I32);
+      var removed = new IrLocal("removed", element);
+      IrStmt empty = orNull ? new IrReturn(new IrNone(result))
+        : new IrThrow(this.NewException(IrExceptionClass.KeyNotFoundException, "List is empty."));
+      return [
+        new IrIf(new IrBinary(IrBinaryOp.Equal, Count(list), Integer(0)), new IrBlock([empty]), null),
+        new IrDeclare(at, first ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Count(list), Integer(1))),
+        new IrDeclare(removed, Get(list, Local(at))),
+        new IrExprStmt(new IrCollection(IrCollectionOp.ListRemoveAt, IrType.Void, [list, Local(at)])),
+        new IrReturn(orNull ? new IrSome(Local(removed)) : Local(removed))
+      ];
+    });
+    return new IrCall(helper, result, [receiver]);
+  }
+
   /// <summary>A function of a list, a set or a map the subset has.</summary>
   private IrExpr CollectionMethod(string name, IrExpr receiver, IReadOnlyList<KExpression> arguments, KCall call) {
     var type = receiver.Type;
@@ -847,6 +874,12 @@ internal sealed partial class KotlinLowerer {
           var index = this.Once(Argument(0, IrType.I32), "index");
           return new IrConditional(Outside(list, index), new IrNone(result), new IrSome(Get(list, index)));
         }
+        case ("addLast", 1):
+          return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));
+        case ("addFirst", 1):
+          return Op(IrCollectionOp.ListInsert, IrType.Void, Integer(0), Argument(0, element));
+        case ("removeFirst" or "removeLast" or "removeFirstOrNull" or "removeLastOrNull", 0):
+          return this.RemoveEnd(receiver, name, call);
         case ("removeAt", 1): {
           var helper = this.Helper($"removeAt {type}", element, [new IrLocal("list", type), new IrLocal("index", IrType.I32)], parameters => {
             var removed = new IrLocal("removed", element);
