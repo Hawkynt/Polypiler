@@ -506,6 +506,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
+          | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(flow.Callee!), called) && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
@@ -626,6 +627,22 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
     parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
+  /// A parameter JSDoc states a class of, which a call of the file passes an object of a class above (#2824): JavaScript has no
+  /// casts and uses the object as it is, so the parameter holds the class above. A member only the class below has is read through
+  /// a cast at that member (#2619, #2437), which traps where JavaScript throws, and nowhere earlier.
+  /// </summary>
+  private bool Generalized(Variable parameter, JsType argument) {
+    if (argument is not { Kind: JsKind.Object, Class: { } general } || parameter.Entry is not { Kind: JsKind.Object, Class: { } special }
+        || special == general || !special.Lineage.Contains(general))
+      return false;
+
+    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, argument);
+    parameter.Reason = $"@param {{{JsType.Spell(parameter.Declared!.Ir!)}}} as a hint, widened to the class the calls of the file pass";
     this._known.Clear();
     return true;
   }
