@@ -98,13 +98,16 @@ public sealed class JavaScriptOptionalListTests {
     Assert.That(PerlEmitter.Check(module), Is.Empty);
   }
 
-  /// <summary>Error path: Rust, which has no list of optional elements yet, refuses it by name.</summary>
+  /// <summary>Rust writes the list as a vector of options (#2812).</summary>
   [Test]
-  public void Rust_RefusesTheListByName() {
+  public void Rust_WritesTheListAsAVectorOfOptions() {
     var (exitCode, _, error, work) = Translate("--to", "rust");
-    Directory.Delete(work, true);
-    Assert.That(exitCode, Is.Not.EqualTo((int)ExitCode.Success));
-    Assert.That(error, Does.Contain("'a list of i32?' cannot be expressed in Rust"));
+    try {
+      Assert.That(exitCode, Is.EqualTo((int)ExitCode.Success), error);
+      Assert.That(string.Concat(Directory.GetFiles(Path.Combine(work, "out"), "*.rs", SearchOption.AllDirectories).Select(File.ReadAllText)), Does.Contain("Vec<Option<i32>>"));
+    } finally {
+      Directory.Delete(work, true);
+    }
   }
 
   /// <summary>The Python the command writes computes what node computes.</summary>
