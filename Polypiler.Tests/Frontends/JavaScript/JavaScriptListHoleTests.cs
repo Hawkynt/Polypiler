@@ -95,6 +95,23 @@ public sealed class JavaScriptListHoleTests {
     => Assert.That(RustEmitter.Check(Imported(Source.Split('\n')[0]), RustProfile.Default).Select(problem => problem.Message), Has.Some.Contains("a list of f64?"));
 
   /// <summary>
+  /// Equivalence class: a field its own class grows by <c>push</c>, stored into through a field of another object, keeps its elements
+  /// present, and so does a field of the name that one class grows and another stores past its length - what pushes it may be either.
+  /// </summary>
+  [TestCase("""
+    class P { constructor(n) { /** @type {number[]} */ this.S = []; for (let i = 0; i < n; ++i) this.S.push(0); } }
+    class H { constructor(n) { this.c = new P(n); } /** @param {number} i */ set(i) { this.c.S[i * 2] = 1; return this.c.S[0]; } }
+    export function f(i) { return new H(4).set(i); }
+    """)]
+  [TestCase("""
+    class P { constructor() { /** @type {number[]} */ this.S = []; this.S.push(1); } }
+    class Q { constructor() { /** @type {number[]} */ this.S = []; } /** @param {number} i */ put(i) { this.S[i * 2] = 1; return this.S.length; } }
+    export function f(i) { return new P().S.length + new Q().put(i); }
+    """)]
+  public void AFieldOfANameSomethingPushes_KeepsItsElements(string source)
+    => Assert.That(RustEmitter.Check(Imported(source), RustProfile.Default).Select(problem => problem.Message), Has.None.Contains("f64?"));
+
+  /// <summary>
   /// Equivalence classes of the proof: a store a fill proves at or inside the length keeps the elements present, an unproven one
   /// makes them optional; an Array that also grows otherwise, a parameter and a store of a value that is no number leave them as they were.
   /// </summary>
