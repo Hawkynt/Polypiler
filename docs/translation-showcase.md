@@ -16,19 +16,19 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Recursion](#recursion) | Control Flow & Functions | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Method & Constructor Overloading](#method--constructor-overloading) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
+| [Method & Constructor Overloading](#method--constructor-overloading) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | ✅ |
 | [Structs & Value Records](#structs--value-records) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1682` | `PLY1250` |
 | [Classes, Properties & Reference Records](#classes-properties--reference-records) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
 | [Statics & Module State](#statics--module-state) | Core Language | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
-| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | ✅ |
+| [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1251` |
 | [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1650` | `PLY1250` |
 | [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` | `PLY1251` |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655` | `PLY2150` | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1250` |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656` | `PLY2150` | `PLY1682` | `PLY1255` |
 | [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2657` | `PLY2170` | `PLY1651` | `PLY1255` |
 | [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657`/`PLY2656` | `PLY2151` | `PLY1651` | `PLY1251` |
@@ -419,19 +419,19 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | --- | :---: | :---: |
 | [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | ✅ | ✅ |
 | [Recursion](#recursion) | ✅ | ✅ |
-| [Method & Constructor Overloading](#method--constructor-overloading) | `PLY1250` | `PLY1250` |
+| [Method & Constructor Overloading](#method--constructor-overloading) | ✅ | ✅ |
 | [Structs & Value Records](#structs--value-records) | `PLY1250` | `PLY1250` |
 | [Classes, Properties & Reference Records](#classes-properties--reference-records) | `PLY1250` | `PLY1250` |
 | [Statics & Module State](#statics--module-state) | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | `PLY1250` | `PLY1250` |
-| [Generics](#generics) | `PLY1250` | `PLY1250` |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ |
+| [Generics](#generics) | `PLY1251` | `PLY1251` |
 | [Lambdas & Closures](#lambdas--closures) | `PLY1251` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ |
 | [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY1250` | `PLY1250` |
 | [Collections](#collections) | `PLY1251` | `PLY1251` |
 | [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY1255` | `PLY1255` |
 | [LINQ](#linq) | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY1250` | `PLY1250` |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | `PLY1255` | `PLY1255` |
 | [Tasks & Async/Await](#tasks--asyncawait) | `PLY1255` | `PLY1255` |
 | [Standard Output (Stdio)](#standard-output-stdio) | `PLY1251` | `PLY1251` |
 | [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY1251` | `PLY1251` |
@@ -35445,7 +35445,214 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Accumulator' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Accumulator' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Accumulator' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+<details>
+<summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb35</code> (<code>OVERLOAD.BAS</code>)</summary>
+
+```vb
+' OverloadingShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb35 (PowerBASIC 3.5 for DOS).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+TYPE PlyRecAccumulator
+  PlyTag AS INTEGER
+  total AS LONG
+END TYPE
+
+DECLARE FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+DECLARE FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
+DECLARE FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE SUB AccumulatorCtor(BYVAL this_ AS LONG)
+DECLARE SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
+DECLARE FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
+DIM PlyObjAccumulator() AS SHARED PlyRecAccumulator
+DIM PlyCapAccumulator AS SHARED LONG
+DIM PlyTopAccumulator AS SHARED LONG
+
+FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+  LOCAL a AS LONG, b AS LONG, tmp AS LONG, tmp2 AS LONG, tmp3 AS LONG, tmp4 AS LONG, tmp5 AS LONG
+  tmp = PlyNewAccumulator&(1)
+  CALL AccumulatorCtor(tmp)
+  a = tmp
+  tmp2 = PlyNewAccumulator&(1)
+  CALL AccumulatorCtor2(tmp2, seed)
+  b = tmp2
+  tmp3 = PlyRef&(a)
+  tmp5 = AccumulatorAdd&(tmp3, x)
+  tmp4 = PlyRef&(b)
+  Run_& = PlyWrap32&(tmp5 + AccumulatorAdd2&(tmp4, x, y))
+END FUNCTION
+
+FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
+  LOCAL tmp AS LONG
+  tmp = PlyWrap32&(PlyObjAccumulator(this_).total + value)
+  PlyObjAccumulator(this_).total = tmp
+  AccumulatorAdd& = PlyObjAccumulator(this_).total
+END FUNCTION
+
+FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL tmp AS LONG
+  tmp = PlyWrap32&(PlyObjAccumulator(this_).total + PlyWrap32&(a + b))
+  PlyObjAccumulator(this_).total = tmp
+  AccumulatorAdd2& = PlyObjAccumulator(this_).total
+END FUNCTION
+
+SUB AccumulatorCtor(BYVAL this_ AS LONG)
+  PlyObjAccumulator(this_).total = 0
+END SUB
+
+SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
+  PlyObjAccumulator(this_).total = seed
+END SUB
+
+FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+  PlyTopAccumulator = PlyTopAccumulator + 1
+  IF PlyTopAccumulator > PlyCapAccumulator THEN
+    IF PlyCapAccumulator = 0 THEN
+      PlyCapAccumulator = 15
+      REDIM PlyObjAccumulator(0 TO PlyCapAccumulator)
+    ELSE
+      PlyCapAccumulator = PlyCapAccumulator * 2 + 1
+      IF PlyCapAccumulator > 10921 THEN
+        PlyCapAccumulator = 10921
+      END IF
+      IF PlyTopAccumulator > PlyCapAccumulator THEN
+        ERROR 7
+      END IF
+      REDIM PRESERVE PlyObjAccumulator(0 TO PlyCapAccumulator)
+    END IF
+  END IF
+  PlyObjAccumulator(PlyTopAccumulator).PlyTag = tag
+  PlyNewAccumulator& = PlyTopAccumulator
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyRef&(BYVAL h AS LONG)
+  IF h = 0 THEN
+    ERROR 91
+  END IF
+  PlyRef& = h
+END FUNCTION
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb36</code> (<code>OVERLOAD.BAS</code>)</summary>
+
+```vb
+' OverloadingShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb36 (PowerBASIC 3.6 (experimental)).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+TYPE PlyRecAccumulator
+  PlyTag AS INTEGER
+  total AS LONG
+END TYPE
+
+DECLARE FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+DECLARE FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
+DECLARE FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE SUB AccumulatorCtor(BYVAL this_ AS LONG)
+DECLARE SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
+DECLARE FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
+DIM PlyObjAccumulator() AS SHARED PlyRecAccumulator
+DIM PlyCapAccumulator AS SHARED LONG
+DIM PlyTopAccumulator AS SHARED LONG
+
+FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+  LOCAL a AS LONG, b AS LONG, tmp AS LONG, tmp2 AS LONG, tmp3 AS LONG, tmp4 AS LONG, tmp5 AS LONG
+  tmp = PlyNewAccumulator&(1)
+  CALL AccumulatorCtor(tmp)
+  a = tmp
+  tmp2 = PlyNewAccumulator&(1)
+  CALL AccumulatorCtor2(tmp2, seed)
+  b = tmp2
+  tmp3 = PlyRef&(a)
+  tmp5 = AccumulatorAdd&(tmp3, x)
+  tmp4 = PlyRef&(b)
+  Run_& = PlyWrap32&(tmp5 + AccumulatorAdd2&(tmp4, x, y))
+END FUNCTION
+
+FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
+  LOCAL tmp AS LONG
+  tmp = PlyWrap32&(PlyObjAccumulator(this_).total + value)
+  PlyObjAccumulator(this_).total = tmp
+  AccumulatorAdd& = PlyObjAccumulator(this_).total
+END FUNCTION
+
+FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL tmp AS LONG
+  tmp = PlyWrap32&(PlyObjAccumulator(this_).total + PlyWrap32&(a + b))
+  PlyObjAccumulator(this_).total = tmp
+  AccumulatorAdd2& = PlyObjAccumulator(this_).total
+END FUNCTION
+
+SUB AccumulatorCtor(BYVAL this_ AS LONG)
+  PlyObjAccumulator(this_).total = 0
+END SUB
+
+SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
+  PlyObjAccumulator(this_).total = seed
+END SUB
+
+FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+  PlyTopAccumulator = PlyTopAccumulator + 1
+  IF PlyTopAccumulator > PlyCapAccumulator THEN
+    IF PlyCapAccumulator = 0 THEN
+      PlyCapAccumulator = 15
+      REDIM PlyObjAccumulator(0 TO PlyCapAccumulator)
+    ELSE
+      PlyCapAccumulator = PlyCapAccumulator * 2 + 1
+      IF PlyCapAccumulator > 10921 THEN
+        PlyCapAccumulator = 10921
+      END IF
+      IF PlyTopAccumulator > PlyCapAccumulator THEN
+        ERROR 7
+      END IF
+      REDIM PRESERVE PlyObjAccumulator(0 TO PlyCapAccumulator)
+    END IF
+  END IF
+  PlyObjAccumulator(PlyTopAccumulator).PlyTag = tag
+  PlyNewAccumulator& = PlyTopAccumulator
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyRef&(BYVAL h AS LONG)
+  IF h = 0 THEN
+    ERROR 91
+  END IF
+  PlyRef& = h
+END FUNCTION
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Accumulator' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Accumulator' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Accumulator' has no Kotlin form yet)
 
 ## Structs & Value Records
 
@@ -53616,7 +53823,7 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Meter' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Meter' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Meter' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Meter' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Meter' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Meter' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'PointRecord' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'PointRecord' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Statics & Module State
 
@@ -69988,7 +70195,338 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'IScalable' (InterfaceType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'IScalable' (InterfaceType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+<details>
+<summary><strong>PowerBASIC</strong> — 2 dialects (2 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb35</code> (<code>INHERITA.BAS</code>)</summary>
+
+```vb
+' InheritanceShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb35 (PowerBASIC 3.5 for DOS).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+TYPE PlyRecShape
+  PlyTag AS INTEGER
+  Factor AS LONG
+  w AS LONG
+  h AS LONG
+  side AS LONG
+END TYPE
+
+DECLARE FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION Area&(BYVAL this_ AS LONG)
+DECLARE FUNCTION ShapeArea&(BYVAL this_ AS LONG)
+DECLARE SUB ShapeCtor(BYVAL this_ AS LONG, BYVAL factor AS LONG)
+DECLARE FUNCTION RectArea&(BYVAL this_ AS LONG)
+DECLARE SUB RectCtor(BYVAL this_ AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL factor AS LONG)
+DECLARE FUNCTION SquareArea&(BYVAL this_ AS LONG)
+DECLARE SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
+DECLARE FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
+DECLARE FUNCTION PlyTagShape%(BYVAL h AS LONG)
+DECLARE FUNCTION PlyVArea&(BYVAL self AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
+DIM PlyObjShape() AS SHARED PlyRecShape
+DIM PlyCapShape AS SHARED LONG
+DIM PlyTopShape AS SHARED LONG
+
+FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL item AS LONG, bonus AS LONG, tmp AS LONG, tmp2 AS LONG, choice AS LONG, tmp3 AS LONG
+  IF rect THEN
+    tmp = PlyNewShape&(2)
+    CALL RectCtor(tmp, a, b, 2)
+    item = tmp
+  ELSE
+    tmp2 = PlyNewShape&(3)
+    CALL SquareCtor(tmp2, a)
+    item = tmp2
+  END IF
+  IF PlyTagShape%(item) = 3 THEN
+    choice = 1
+  ELSE
+    choice = 0
+  END IF
+  bonus = choice
+  tmp3 = PlyRef&(item)
+  Measure& = PlyWrap32&(PlyVArea&(tmp3) + bonus)
+END FUNCTION
+
+FUNCTION Area&(BYVAL this_ AS LONG)
+END FUNCTION
+
+FUNCTION ShapeArea&(BYVAL this_ AS LONG)
+END FUNCTION
+
+SUB ShapeCtor(BYVAL this_ AS LONG, BYVAL factor AS LONG)
+  PlyObjShape(this_).Factor = factor
+END SUB
+
+FUNCTION RectArea&(BYVAL this_ AS LONG)
+  RectArea& = PlyMul32&(PlyMul32&(PlyObjShape(this_).w, PlyObjShape(this_).h), PlyObjShape(this_).Factor)
+END FUNCTION
+
+SUB RectCtor(BYVAL this_ AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL factor AS LONG)
+  CALL ShapeCtor(this_, factor)
+  PlyObjShape(this_).w = w
+  PlyObjShape(this_).h = h
+END SUB
+
+FUNCTION SquareArea&(BYVAL this_ AS LONG)
+  SquareArea& = PlyMul32&(PlyObjShape(this_).side, PlyObjShape(this_).side)
+END FUNCTION
+
+SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
+  CALL ShapeCtor(this_, 1)
+  PlyObjShape(this_).side = side
+END SUB
+
+FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
+  PlyTopShape = PlyTopShape + 1
+  IF PlyTopShape > PlyCapShape THEN
+    IF PlyCapShape = 0 THEN
+      PlyCapShape = 15
+      REDIM PlyObjShape(0 TO PlyCapShape)
+    ELSE
+      PlyCapShape = PlyCapShape * 2 + 1
+      IF PlyCapShape > 3639 THEN
+        PlyCapShape = 3639
+      END IF
+      IF PlyTopShape > PlyCapShape THEN
+        ERROR 7
+      END IF
+      REDIM PRESERVE PlyObjShape(0 TO PlyCapShape)
+    END IF
+  END IF
+  PlyObjShape(PlyTopShape).PlyTag = tag
+  PlyNewShape& = PlyTopShape
+END FUNCTION
+
+FUNCTION PlyTagShape%(BYVAL h AS LONG)
+  IF h THEN
+    PlyTagShape% = PlyObjShape(h).PlyTag
+  END IF
+END FUNCTION
+
+FUNCTION PlyVArea&(BYVAL self AS LONG)
+  SELECT CASE PlyTagShape%(self)
+    CASE 2
+      PlyVArea& = RectArea&(self)
+    CASE 3
+      PlyVArea& = SquareArea&(self)
+    CASE ELSE
+      ERROR 91
+  END SELECT
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+
+FUNCTION PlyRef&(BYVAL h AS LONG)
+  IF h = 0 THEN
+    ERROR 91
+  END IF
+  PlyRef& = h
+END FUNCTION
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>powerbasic/pb36</code> (<code>INHERITA.BAS</code>)</summary>
+
+```vb
+' InheritanceShowcase: generated by polypiler. Change the source, not this file.
+' PowerBASIC profile: powerbasic/pb36 (PowerBASIC 3.6 (experimental)).
+' Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+$ERROR BOUNDS ON
+
+TYPE PlyRecShape
+  PlyTag AS INTEGER
+  Factor AS LONG
+  w AS LONG
+  h AS LONG
+  side AS LONG
+END TYPE
+
+DECLARE FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION Area&(BYVAL this_ AS LONG)
+DECLARE FUNCTION ShapeArea&(BYVAL this_ AS LONG)
+DECLARE SUB ShapeCtor(BYVAL this_ AS LONG, BYVAL factor AS LONG)
+DECLARE FUNCTION RectArea&(BYVAL this_ AS LONG)
+DECLARE SUB RectCtor(BYVAL this_ AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL factor AS LONG)
+DECLARE FUNCTION SquareArea&(BYVAL this_ AS LONG)
+DECLARE SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
+DECLARE FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
+DECLARE FUNCTION PlyTagShape%(BYVAL h AS LONG)
+DECLARE FUNCTION PlyVArea&(BYVAL self AS LONG)
+DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
+DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
+DIM PlyObjShape() AS SHARED PlyRecShape
+DIM PlyCapShape AS SHARED LONG
+DIM PlyTopShape AS SHARED LONG
+
+FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL item AS LONG, bonus AS LONG, tmp AS LONG, tmp2 AS LONG, choice AS LONG, tmp3 AS LONG
+  IF rect THEN
+    tmp = PlyNewShape&(2)
+    CALL RectCtor(tmp, a, b, 2)
+    item = tmp
+  ELSE
+    tmp2 = PlyNewShape&(3)
+    CALL SquareCtor(tmp2, a)
+    item = tmp2
+  END IF
+  IF PlyTagShape%(item) = 3 THEN
+    choice = 1
+  ELSE
+    choice = 0
+  END IF
+  bonus = choice
+  tmp3 = PlyRef&(item)
+  Measure& = PlyWrap32&(PlyVArea&(tmp3) + bonus)
+END FUNCTION
+
+FUNCTION Area&(BYVAL this_ AS LONG)
+END FUNCTION
+
+FUNCTION ShapeArea&(BYVAL this_ AS LONG)
+END FUNCTION
+
+SUB ShapeCtor(BYVAL this_ AS LONG, BYVAL factor AS LONG)
+  PlyObjShape(this_).Factor = factor
+END SUB
+
+FUNCTION RectArea&(BYVAL this_ AS LONG)
+  RectArea& = PlyMul32&(PlyMul32&(PlyObjShape(this_).w, PlyObjShape(this_).h), PlyObjShape(this_).Factor)
+END FUNCTION
+
+SUB RectCtor(BYVAL this_ AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL factor AS LONG)
+  CALL ShapeCtor(this_, factor)
+  PlyObjShape(this_).w = w
+  PlyObjShape(this_).h = h
+END SUB
+
+FUNCTION SquareArea&(BYVAL this_ AS LONG)
+  SquareArea& = PlyMul32&(PlyObjShape(this_).side, PlyObjShape(this_).side)
+END FUNCTION
+
+SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
+  CALL ShapeCtor(this_, 1)
+  PlyObjShape(this_).side = side
+END SUB
+
+FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
+  PlyTopShape = PlyTopShape + 1
+  IF PlyTopShape > PlyCapShape THEN
+    IF PlyCapShape = 0 THEN
+      PlyCapShape = 15
+      REDIM PlyObjShape(0 TO PlyCapShape)
+    ELSE
+      PlyCapShape = PlyCapShape * 2 + 1
+      IF PlyCapShape > 3639 THEN
+        PlyCapShape = 3639
+      END IF
+      IF PlyTopShape > PlyCapShape THEN
+        ERROR 7
+      END IF
+      REDIM PRESERVE PlyObjShape(0 TO PlyCapShape)
+    END IF
+  END IF
+  PlyObjShape(PlyTopShape).PlyTag = tag
+  PlyNewShape& = PlyTopShape
+END FUNCTION
+
+FUNCTION PlyTagShape%(BYVAL h AS LONG)
+  IF h THEN
+    PlyTagShape% = PlyObjShape(h).PlyTag
+  END IF
+END FUNCTION
+
+FUNCTION PlyVArea&(BYVAL self AS LONG)
+  SELECT CASE PlyTagShape%(self)
+    CASE 2
+      PlyVArea& = RectArea&(self)
+    CASE 3
+      PlyVArea& = SquareArea&(self)
+    CASE ELSE
+      ERROR 91
+  END SELECT
+END FUNCTION
+
+FUNCTION PlyWrap32&(BYVAL x AS EXT)
+  LOCAL d AS DWORD, r AS LONG
+  d = x
+  r = d
+  PlyWrap32& = r
+END FUNCTION
+
+FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+  LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+  al = a AND &HFFFF&
+  ah = a \ 65536
+  bl = b AND &HFFFF&
+  bh = b \ 65536
+  middle = ah * bl + al * bh
+  middle = middle AND &HFFFF&
+  r = al * bl + middle * 65536
+  PlyMulU32??? = r
+END FUNCTION
+
+FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+  ua = a
+  ub = b
+  d = PlyMulU32???(ua, ub)
+  r = d
+  PlyMul32& = r
+END FUNCTION
+
+FUNCTION PlyRef&(BYVAL h AS LONG)
+  IF h = 0 THEN
+    ERROR 91
+  END IF
+  PlyRef& = h
+END FUNCTION
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IScalable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IScalable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IScalable' has no Kotlin form yet)
 
 ## Generics
 
@@ -77383,7 +77921,7 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Box<i32>' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Box<i32>' (ClassType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'Box<i32>' (ClassType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'Box<i32>' (ClassType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the class 'Box<i32>' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Clamp<i32>'); `powerbasic/pb36`: `PLY1251`: 'GenericCompare' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Clamp<i32>'))
 
 ## Lambdas & Closures
 
@@ -135433,7 +135971,7 @@ End Sub
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'IDisposable' (InterfaceType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'IDisposable' (InterfaceType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vb6'; `visualbasic/vba6`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba6'; `visualbasic/vba7`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7'; `visualbasic/vba7-64`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'visualbasic/vba7-64'; `vbnet/vb9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb9'; `vbnet/vb10`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb10'; `vbnet/vb11`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb11'; `vbnet/vb12`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb12'; `vbnet/vb14`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb14'; `vbnet/vb15`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15'; `vbnet/vb15.3`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.3'; `vbnet/vb15.5`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb15.5'; `vbnet/vb16`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16'; `vbnet/vb16.9`: `PLY2656`: the type 'IDisposable' (InterfaceType) has no Visual Basic representation in profile 'vbnet/vb16.9'); `go` (`go1.18`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.18'; `go1.21`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.21'; `go1.22`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.22'; `go1.23`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.23'; `go1.27`: `PLY2150`: type 'IDisposable' (InterfaceType) has no Go representation in profile 'go1.27'); `kotlin` (`PLY1682`: the interface 'IDisposable' has no Kotlin form yet); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'Evaluate'); `powerbasic/pb36`: `PLY1255`: 'Using' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'Evaluate'))
 
 ## Tasks & Async/Await
 
