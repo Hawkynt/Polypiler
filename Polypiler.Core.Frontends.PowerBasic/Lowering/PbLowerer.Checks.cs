@@ -24,7 +24,7 @@ internal enum PbChecks {
 
 /// <summary>
 /// <c>$ERROR NUMERIC</c>, <c>OVERFLOW</c>, <c>BOUNDS</c> and <c>STACK</c>, as PB-Compiler implements them
-/// (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, docs/DIALECTS.md and Semantics/Binder.cs,
+/// (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/DIALECTS.md and Semantics/Binder.cs,
 /// ArithmeticResultType; LGPL-3.0-or-later). PowerBASIC wants the metastatements before any statement, so the
 /// last one of each switch holds for the whole program.
 /// </summary>

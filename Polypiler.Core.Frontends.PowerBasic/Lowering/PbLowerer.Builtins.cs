@@ -299,7 +299,7 @@ internal sealed partial class PbLowerer {
   /// <summary><c>STR$</c>: the sign slot and the digits of an integer, the significant digits of a real.</summary>
   private PbValue NumberText(PbValue value) {
     // A QUAD and the full value of an integer sum print through the formatter of the reals, as the x87
-    // holds them (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, docs/QUIRKS.md).
+    // holds them (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/QUIRKS.md).
     if (value.Type.Shown == PbKind.Single || value.Type.Kind == PbKind.Single && value.Expr.Type == IrType.F64)
       return this.CallHelper("PlyStrWide", value);
     if (value.Type.IsInteger && (value.Type.Kind == PbKind.Quad || value.Type.Shown is not null))
