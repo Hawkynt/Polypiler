@@ -182,7 +182,7 @@ internal sealed partial class PbLowerer {
   /// <summary>
   /// The real type of an integer <c>+</c>, <c>-</c> or <c>*</c>: <c>SINGLE</c> when both operands are of two bytes
   /// or are such sums themselves, <c>DOUBLE</c> otherwise, a <c>QUAD</c> operand excepted, as PB-Compiler's binder
-  /// types them (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76, Semantics/Binder.cs,
+  /// types them (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Semantics/Binder.cs,
   /// ArithmeticResultType; LGPL-3.0-or-later).
   /// </summary>
   private static PbKind? ShownOf(PbValue left, PbValue right) {

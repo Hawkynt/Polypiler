@@ -8,7 +8,7 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// <summary>
 /// The decimal types and PowerBASIC's internal variables. A <c>FIX</c> is held in an <c>i64</c> scaled by ten
 /// to the power of <c>pbvFixDigits</c>, a <c>BCD</c> as an <c>EXT</c>, and both compute as <c>EXT</c>, as
-/// PB-Compiler's build holds and computes them (Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76,
+/// PB-Compiler's build holds and computes them (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e,
 /// docs/QUIRKS.md and docs/DIALECTS.md; LGPL-3.0-or-later).
 /// </summary>
 internal sealed partial class PbLowerer {
