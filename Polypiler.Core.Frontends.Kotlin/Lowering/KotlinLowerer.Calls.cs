@@ -478,6 +478,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>A call of a member: a conversion, a bit function, a function of a string or an array.</summary>
   private IrExpr Method(KMember member, KCall call, IrType? expected) {
+    this.NoteReadView(member);
     if (this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 

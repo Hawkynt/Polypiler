@@ -661,10 +661,46 @@ internal sealed partial class KotlinLowerer {
   private IrExpr? CollectionProperty(IrExpr receiver, KMember member) => member.Name switch {
     "size" => Count(receiver),
     "lastIndex" when receiver.Type.IsList => new IrBinary(IrBinaryOp.Subtract, Count(receiver), Integer(1)),
+    "keys" or "values" when receiver.Type.Kind == IrTypeKind.Map && this._readViews.Contains(member) => this.MapPart(member.Name, receiver),
     "keys" or "values" or "entries" when receiver.Type.Kind == IrTypeKind.Map
-      => throw Refuse(KotlinFrontend.Memory, member, $"the {member.Name} of a map outside a for loop over them are outside the imported subset"),
+      => throw Refuse(KotlinFrontend.Memory, member, $"the {member.Name} of a map outside a for loop over them and outside a call that reads them are outside the imported subset"),
     _ => null
   };
+
+  /// <summary>
+  /// The views <c>m.keys</c> and <c>m.values</c> that are the receiver of a call reading them (#2797), which the call reads at once
+  /// and nothing else holds: a new list of the keys or the values in the map's order is the same to it.
+  /// </summary>
+  private readonly HashSet<KMember> _readViews = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The members of a collection that change it, or give a view or an iterator of it, through which a change reaches the map; the receiver of one stays a view.</summary>
+  private static readonly HashSet<string> _viewWriters = new(StringComparer.Ordinal) {
+    "add", "addAll", "remove", "removeAll", "removeIf", "retainAll", "clear", "iterator", "asSequence", "asIterable"
+  };
+
+  /// <summary>Notes the view of a map a call's receiver is, where the call reads it (<see cref="_readViews"/>).</summary>
+  private void NoteReadView(KMember call) {
+    if (call.Receiver is KMember { Safe: false, Name: "keys" or "values" } view && !_viewWriters.Contains(call.Name))
+      this._readViews.Add(view);
+  }
+
+  /// <summary>The keys or the values of a map as a new list, in the map's order.</summary>
+  private IrExpr MapPart(string part, IrExpr map) {
+    var type = map.Type;
+    var list = IrType.List(part == "keys" ? type.Key! : type.Element!);
+    var name = this.Helper($"{part} {type}", list, [new IrLocal("map", type)], parameters => {
+      var made = new IrLocal("part", list);
+      var key = new IrLocal("key", type.Key!);
+      var value = new IrLocal("value", type.Element!);
+      return [
+        new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, list, [])),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, part == "keys" ? key : null, part == "keys" ? null : value,
+          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), Local(part == "keys" ? key : value)]))])),
+        new IrReturn(Local(made))
+      ];
+    });
+    return new IrCall(name, list, [map]);
+  }
 
   /// <summary>A function of a list, a set or a map the subset has.</summary>
   private IrExpr CollectionMethod(string name, IrExpr receiver, IReadOnlyList<KExpression> arguments, KCall call) {

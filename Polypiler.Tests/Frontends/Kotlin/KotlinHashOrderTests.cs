@@ -65,11 +65,10 @@ public sealed class KotlinHashOrderTests {
     Assert.That(result.Module is { } module && IrCollections.JavaHashed(module).Count > 0, Is.True, string.Join(Environment.NewLine, result.Diagnostics));
   }
 
-  // Uses outside the subset for reasons of their own: values and keys outside a loop, an argument where a Map is declared, a reference, a lambda over a map, a map as a key, a member that is not called.
+  // Uses outside the subset for reasons of their own: values outside a loop read by a call the subset lacks, an argument where a Map is declared, a reference, a lambda over a map, a map as a key, a member that is not called.
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  return m.values.sum()\n}")]
   [TestCase("fun g(m: Map<Int, Int>): Int = m.size\nfun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  return g(m)\n}")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val r = m::get\n  return a\n}")]
-  [TestCase("class C {\n  val m = HashMap<Int, Int>()\n}\nfun f(a: Int): Int = C().m.keys.size")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m.forEach { (k, v) -> }\n  return a\n}")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val o = mapOf(1 to m)\n  return listOf(1)[m.size] + (o[1]?.size ?: 0)\n}\nfun g(o: Map<HashMap<Int, Int>, Int>, m: HashMap<Int, Int>): Int = o[m] ?: 0")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val r = listOf(m.isEmpty)\n  return a\n}")]
