@@ -57,7 +57,7 @@ and wrap when stored. The value is the real PowerBASIC types it: a `SINGLE` when
 two bytes (an integer literal that an `INTEGER` holds counts as one), a `DOUBLE` otherwise. `PRINT`
 shows `30000 * 30000` as `9E+8`, while the full value still reaches a store. A `QUAD` prints through
 the 15 digits of a `DOUBLE`. With a real operand, a sum is at least a `DOUBLE`. A quotient takes the
-type of its real operand, or is a `SINGLE` of two narrow integers. `SQR`, `SIN` and the other
+type of its real operand, or is a `SINGLE` of two narrow integers. `^`, `SQR`, `SIN` and the other
 functions of the x87 give an `EXT`. A float literal without a suffix is a `SINGLE` when it has seven
 significant digits or fewer and a normal `SINGLE` holds its magnitude. A `SINGLE` the x87 holds wider
 prints its value rounded to 7 digits; `DOUBLE`, `EXT` and `BCD` print 15. A real stored into an
