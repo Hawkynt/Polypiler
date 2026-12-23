@@ -39,7 +39,9 @@ public sealed class RustInsertionOrderTests {
   [TestCase(OverflowChecks.Panic)]
   [TestCase(OverflowChecks.Wrap)]
   public async Task MapsAndSetsInTheOrderOfInsertion_RunAsTheInterpreterDoes(OverflowChecks checks) {
-    var module = JavaScriptFrontend.Import("maps.mjs", Source).Module!;
+    var imported = JavaScriptFrontend.Import("maps.mjs", Source);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    var module = imported.Module!;
     PrototypeCall[] calls = [new("order", [2.0]), new("ends", [1.0]), new("empty", [1.0]), new("set", [2.0]), new("field", [5.0])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected, Is.EqualTo(new[] { "a5c3b4", "y21", "0truefalsefalse", "1,2,3,3true", "run7init1" }));
