@@ -88,8 +88,8 @@ public sealed class KotlinExceptionsTests {
   public void AnExceptionNoClauseKeeps_LeavesTheFunction(string source)
     => Assert.That(Run(source, 0), Does.StartWith("trap:"));
 
-  [TestCase("fun f() { try { } catch (e: java.io.IOException) { } }", "PLY1640")]
-  [TestCase("fun f() { try { } catch (e: IOException) { } }", "PLY1640")]
+  [TestCase("fun f() { try { } catch (e: java.io.UncheckedIOException) { } }", "PLY1640")]
+  [TestCase("fun f() { try { } catch (e: InterruptedException) { } }", "PLY1640")]
   [TestCase("fun f() { try { } catch (e: ArrayIndexOutOfBoundsException) { } }", "PLY1640")]
   [TestCase("fun f() { try { } catch (e: Exception?) { } }", "PLY1640")]
   [TestCase("class E\nfun f() { try { } catch (e: E) { } }", "PLY1640")]

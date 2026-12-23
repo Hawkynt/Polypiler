@@ -102,8 +102,9 @@ internal sealed partial class KotlinLowerer {
     container.Base = super;
   }
 
-  /// <summary>The name of an exception class of Kotlin or <c>java.lang</c> without its package: <c>kotlin.IllegalStateException</c>, <c>java.lang.RuntimeException</c>.</summary>
-  private static string ExceptionName(string name) => name.StartsWith("kotlin.", StringComparison.Ordinal) || name.StartsWith("java.lang.", StringComparison.Ordinal) ? name[(name.LastIndexOf('.') + 1)..] : name;
+  /// <summary>The name of an exception class of Kotlin, <c>java.lang</c> or <c>java.io</c> without its package: <c>kotlin.IllegalStateException</c>, <c>java.lang.RuntimeException</c>, <c>java.io.IOException</c>.</summary>
+  private static string ExceptionName(string name)
+    => name.StartsWith("kotlin.", StringComparison.Ordinal) || name.StartsWith("java.lang.", StringComparison.Ordinal) || name.StartsWith("java.io.", StringComparison.Ordinal) ? name[(name.LastIndexOf('.') + 1)..] : name;
 
   /// <summary>
   /// An exception class of Kotlin or <c>java.lang</c> as the supertype of a class (#2699): the class

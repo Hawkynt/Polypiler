@@ -473,9 +473,12 @@ and `NegativeArraySizeException` `bounds`; `NullPointerException` `null`; `Illeg
 **Frontend** ([the Kotlin frontend](../architecture/KOTLIN-FRONTEND.md)). `throw` of `Exception`,
 `RuntimeException`, `ArithmeticException`, `IllegalArgumentException`, `IllegalStateException`,
 `UnsupportedOperationException`, `IndexOutOfBoundsException`, `ArrayIndexOutOfBoundsException`,
-`NullPointerException`, `ClassCastException`, `NoSuchElementException` and `NumberFormatException` is
+`NullPointerException`, `ClassCastException`, `NoSuchElementException`, `NumberFormatException`,
+`IOException`, `java.io.FileNotFoundException` and `java.io.EOFException` is
 the throw of the library class of the same meaning (`IllegalStateException` is
-`InvalidOperationException`, `UnsupportedOperationException` `NotSupportedException`); `require` throws
+`InvalidOperationException`, `UnsupportedOperationException` `NotSupportedException`, the three of
+`java.io` an `IoError`, of the kind `NotFound` for `FileNotFoundException` and `Other` else, with
+"I/O error occurred." where no message is given, #2720); `require` throws
 `ArgumentException` with "Failed requirement.", `check` and `error` `InvalidOperationException`. Kotlin's
 own arithmetic needs no exception the IR's does not: the smallest value divided by -1 wraps, through a
 function of the module.
@@ -485,7 +488,10 @@ deepest first, so the first clause whose JVM class matches runs:
 
 | Kotlin catches | IR classes selected |
 | --- | --- |
-| `Throwable`, `Exception`, `RuntimeException` | every class |
+| `Throwable`, `Exception` | every class |
+| `RuntimeException` | every class but `IoError` (#2720) |
+| `IOException` | `IoError` (#2720) |
+| `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream` and `File.readText` throw it for (#2720) |
 | `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
 | `IllegalArgumentException` | `ArgumentException`, `FormatException`, not `ArgumentOutOfRangeException` |
 | `NumberFormatException` | `FormatException` |

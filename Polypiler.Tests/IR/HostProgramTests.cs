@@ -67,6 +67,7 @@ public sealed class HostProgramTests {
       [IrHostOp.Open] = "file", [IrHostOp.Read] = "file", [IrHostOp.ReadLine] = "file", [IrHostOp.WriteFile] = "file", [IrHostOp.Close] = "file",
       [IrHostOp.Exists] = "file", [IrHostOp.Remove] = "file", [IrHostOp.Input] = "file",
       [IrHostOp.MakeDirectory] = "file", [IrHostOp.RemoveDirectory] = "file", [IrHostOp.List] = "file", [IrHostOp.Size] = "file",
+      [IrHostOp.IsDirectory] = "file", [IrHostOp.Modified] = "file", [IrHostOp.Rename] = "file", [IrHostOp.WorkingDirectory] = "file",
       [IrHostOp.WallClock] = "clock", [IrHostOp.LocalOffset] = "clock", [IrHostOp.MonotonicClock] = "clock", [IrHostOp.Sleep] = "clock",
       [IrHostOp.LocalIsDst] = "clock", [IrHostOp.LocalAbbreviation] = "clock"
     };

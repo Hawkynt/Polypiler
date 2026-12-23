@@ -133,6 +133,15 @@ public static partial class IrInterpreter {
             return names;
           case IrHostOp.Size:
             return (double)host.Size((string)NotNull(operands[0]));
+          case IrHostOp.IsDirectory:
+            return host.IsDirectory((string)NotNull(operands[0]));
+          case IrHostOp.Modified:
+            return host.Modified((string)NotNull(operands[0]));
+          case IrHostOp.Rename:
+            host.Rename((string)NotNull(operands[0]), (string)NotNull(operands[1]));
+            return NullReference.Value;
+          case IrHostOp.WorkingDirectory:
+            return host.WorkingDirectory;
         }
 
         var file = (OpenFile)NotNull(operands[0]);

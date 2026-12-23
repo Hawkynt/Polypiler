@@ -221,6 +221,25 @@ an overload a caller could not tell from another function of the name is left ou
 stay classes of the module (`Pair_i32_i32`), as the IR has no generic data class; a top-level `val`
 or `var` of the file that is no constant stays private to the module's class.
 
+### The Java library
+
+A program written for the JVM reaches the Java library as well as Kotlin's. The frontend maps each type
+it imports onto IR operations that the backends express with their own library, `System.IO` in C#; the
+mapping lives in the lowering's library table, as the `String` members and `Regex` do:
+
+| Java | IR | .NET |
+| --- | --- | --- |
+| `java.io.File(path)`, `File(parent, child)` of a `String`, a `File` or `null` parent; `::File` | an object of the module's class `File` holding the path normalized as `java.io.File` on Unix does: repeated `/` one, a final `/` dropped; a child of an empty parent is under `/`; `==`, `hashCode` (the path's hash xor 1234321) and `toString` are the path's (#2720) | a class of the translation |
+| `path`, `name`, `parent`, `parentFile`, `isAbsolute`, `absolutePath`, `absoluteFile`, `extension`, `nameWithoutExtension` | string functions of the module; `absolutePath` resolves against `HostWorkingDirectory` | `Directory.GetCurrentDirectory` |
+| `exists()`, `isFile`, `isDirectory`, `isHidden`, `length()`, `lastModified()` | `HostExists`, `HostIsDirectory`, `HostSize`, `HostModified`; `length` and `lastModified` of nothing are 0 as Java's are | `File.Exists`, `Directory.Exists`, `FileInfo.Length`, `GetLastWriteTimeUtc` |
+| `list()`, `listFiles()` | `HostList`, its names in ordinal order (Java gives the directory's order, which no program can rely on), `null` where the path is no directory | `Directory.GetFileSystemEntries` |
+| `mkdir()`, `mkdirs()`, `delete()`, `renameTo(f)` | `HostMakeDirectory` (`mkdirs` on each missing parent), `HostRemove` or `HostRemoveDirectory`, `HostRename`; a failure is `false` | `Directory.CreateDirectory`, `File.Delete`, `Directory.Delete`, `File.Move`, `Directory.Move` |
+| `readText()`, `writeText(s)` with no charset, `Charsets.UTF_8` or `StandardCharsets.UTF_8`; `readBytes()`, `writeBytes(b)` | `HostOpen` in UTF-8 with the line ends untranslated, or in binary, then `HostRead` or `HostWrite` and `HostClose` in a `finally` | `FileStream`, `UTF8Encoding(false)` |
+| `IOException`, `FileNotFoundException`, `EOFException` | `IoError`, caught by kind as [the exception table](../reference/exceptions.md#kotlin) states | the translation's `IoError` |
+
+Every other member of `File` is refused (PLY1630), as is a charset other than UTF-8. A class of the
+program named `File`, or a file that imports no `java.io.File` (nor `java.io.*`), keeps its own meaning.
+
 ## Refusals
 
 | Code | Family |

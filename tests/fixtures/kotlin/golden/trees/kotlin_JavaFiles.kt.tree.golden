@@ -1,0 +1,58 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 9:1, Body: KBlock(At: 9:27, Statements: [
+    KVariable(At: 10:5, Initializer: KCall(Arguments: [
+      KString(At: 10:25, Value: "")
+      KString(At: 10:29, Value: "/")
+      KString(At: 10:34, Value: "a")
+      KString(At: 10:39, Value: "a//b/")
+      KString(At: 10:48, Value: "/x/y.tar.gz")
+      KString(At: 10:63, Value: ".hidden")
+      KString(At: 10:74, Value: "dir/")
+      KString(At: 10:82, Value: "../up/z.txt")], At: 10:24, Callee: KName(At: 10:17, Name: "arrayOf")), Name: "paths")
+    KVariable(At: 11:5, Initializer: KIf(At: 11:18, Condition: KBinary(At: 11:32, Left: KBinary(At: 11:25, Left: KName(At: 11:23, Name: "n"), Operator: "and", Right: KInteger(At: 11:29, Value: 1)), Operator: "==", Right: KInteger(At: 11:35, Value: 1)), Else: KExpressionStatement(At: 11:47, Expression: KString(At: 11:47, Value: "")), Then: KExpressionStatement(At: 11:38, Expression: KString(At: 11:38, Value: "/"))), Name: "suffix")
+    KVariable(At: 12:5, Initializer: KString(At: 12:16, Value: ""), Mutable: true, Name: "text")
+    KFor(At: 13:5, Body: KBlock(At: 13:25, Statements: [
+      KVariable(At: 14:9, Initializer: KCall(Arguments: [
+        KBinary(At: 14:27, Left: KName(At: 14:22, Name: "path"), Operator: "+", Right: KName(At: 14:29, Name: "suffix"))], At: 14:21, Callee: KName(At: 14:17, Name: "File")), Name: "f")
+      KAssignment(At: 15:9, Operator: "+=", Target: KName(At: 15:9, Name: "text"), Value: KBinary(At: 16:57, Left: KBinary(At: 16:42, Left: KBinary(At: 16:36, Left: KBinary(At: 15:109, Left: KBinary(At: 15:103, Left: KBinary(At: 15:89, Left: KBinary(At: 15:83, Left: KBinary(At: 15:68, Left: KBinary(At: 15:62, Left: KBinary(At: 15:51, Left: KBinary(At: 15:45, Left: KBinary(At: 15:36, Left: KBinary(At: 15:30, Left: KBinary(At: 15:21, Left: KString(At: 15:17, Value: "<"), Operator: "+", Right: KMember(At: 15:24, Name: "path", Receiver: KName(At: 15:23, Name: "f"))), Operator: "+", Right: KString(At: 15:32, Value: "|")), Operator: "+", Right: KMember(At: 15:39, Name: "name", Receiver: KName(At: 15:38, Name: "f"))), Operator: "+", Right: KString(At: 15:47, Value: "|")), Operator: "+", Right: KMember(At: 15:54, Name: "parent", Receiver: KName(At: 15:53, Name: "f"))), Operator: "+", Right: KString(At: 15:64, Value: "|")), Operator: "+", Right: KMember(At: 15:71, Name: "isAbsolute", Receiver: KName(At: 15:70, Name: "f"))), Operator: "+", Right: KString(At: 15:85, Value: "|")), Operator: "+", Right: KMember(At: 15:92, Name: "extension", Receiver: KName(At: 15:91, Name: "f"))), Operator: "+", Right: KString(At: 15:105, Value: "|")), Operator: "+", Right: KMember(At: 16:14, Name: "nameWithoutExtension", Receiver: KName(At: 16:13, Name: "f"))), Operator: "+", Right: KString(At: 16:38, Value: "|")), Operator: "+", Right: KCall(At: 16:54, Callee: KMember(At: 16:45, Name: "hashCode", Receiver: KName(At: 16:44, Name: "f")))), Operator: "+", Right: KString(At: 16:59, Value: ">")))]), Range: KName(At: 13:18, Name: "paths"), Variable: "path")
+    KReturn(At: 18:5, Value: KName(At: 18:12, Name: "text"))]), Name: "shape", Parameters: [
+    KParameter(At: 9:11, Name: "n", Type: KTypeRef(At: 9:14, Name: "Int"))], Result: KTypeRef(At: 9:20, Name: "String"))
+  KFunction(At: 21:1, Body: KBlock(At: 21:27, Statements: [
+    KVariable(At: 22:5, Initializer: KCall(Arguments: [
+      KString(At: 22:27, Value: "")
+      KString(At: 22:31, Value: "/")
+      KString(At: 22:36, Value: "base")
+      KString(At: 22:44, Value: "base/")
+      KString(At: 22:53, Value: "/abs//dir")], At: 22:26, Callee: KName(At: 22:19, Name: "arrayOf")), Name: "parents")
+    KVariable(At: 23:5, Initializer: KIndex(At: 23:23, Index: KBinary(At: 23:43, Left: KBinary(At: 23:27, Left: KName(At: 23:25, Name: "n"), Operator: "and", Right: KInteger(At: 23:31, Value: 2147483647)), Operator: "%", Right: KInteger(At: 23:45, Value: 5)), Receiver: KName(At: 23:16, Name: "parents")), Name: "base")
+    KVariable(At: 24:5, Initializer: KBinary(At: 24:32, Left: KBinary(At: 24:20, Left: KString(At: 24:16, Value: "c"), Operator: "+", Right: KBinary(At: 24:25, Left: KName(At: 24:23, Name: "n"), Operator: "and", Right: KInteger(At: 24:29, Value: 3))), Operator: "+", Right: KString(At: 24:34, Value: ".txt")), Name: "name")
+    KVariable(At: 25:5, Initializer: KCall(Arguments: [
+      KName(At: 25:23, Name: "base")
+      KName(At: 25:29, Name: "name")], At: 25:22, Callee: KName(At: 25:18, Name: "File")), Name: "byText")
+    KVariable(At: 26:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 26:28, Name: "base")], At: 26:27, Callee: KName(At: 26:23, Name: "File"))
+      KName(At: 26:35, Name: "name")], At: 26:22, Callee: KName(At: 26:18, Name: "File")), Name: "byFile")
+    KVariable(At: 27:5, Initializer: KIf(At: 27:27, Condition: KBinary(At: 27:33, Left: KName(At: 27:31, Name: "n"), Operator: "<", Right: KInteger(At: 27:35, Value: 0)), Else: KExpressionStatement(At: 27:48, Expression: KName(At: 27:48, Name: "base")), Then: KExpressionStatement(At: 27:38, Expression: KNull(At: 27:38))), Name: "parent", Type: KTypeRef(At: 27:17, Name: "String", Nullable: true))
+    KVariable(At: 28:5, Initializer: KCall(Arguments: [
+      KName(At: 28:27, Name: "parent")
+      KName(At: 28:35, Name: "name")], At: 28:26, Callee: KName(At: 28:22, Name: "File")), Name: "byNullable")
+    KReturn(At: 29:5, Value: KBinary(At: 29:113, Left: KBinary(At: 29:87, Left: KBinary(At: 29:81, Left: KBinary(At: 29:63, Left: KBinary(At: 29:57, Left: KBinary(At: 29:36, Left: KBinary(At: 29:30, Left: KBinary(At: 29:16, Left: KString(At: 29:12, Value: "<"), Operator: "+", Right: KMember(At: 29:24, Name: "path", Receiver: KName(At: 29:18, Name: "byText"))), Operator: "+", Right: KString(At: 29:32, Value: " ")), Operator: "+", Right: KBinary(At: 29:46, Left: KName(At: 29:39, Name: "byText"), Operator: "==", Right: KName(At: 29:49, Name: "byFile"))), Operator: "+", Right: KString(At: 29:59, Value: " ")), Operator: "+", Right: KMember(At: 29:75, Name: "path", Receiver: KName(At: 29:65, Name: "byNullable"))), Operator: "+", Right: KString(At: 29:83, Value: " ")), Operator: "+", Right: KMember(At: 29:106, Name: "path", Receiver: KMember(At: 29:95, Name: "parentFile", Receiver: KName(At: 29:89, Name: "byFile")), Safe: true)), Operator: "+", Right: KString(At: 29:115, Value: ">")))]), Name: "child", Parameters: [
+    KParameter(At: 21:11, Name: "n", Type: KTypeRef(At: 21:14, Name: "Int"))], Result: KTypeRef(At: 21:20, Name: "String"))
+  KFunction(At: 32:1, Expression: KBinary(At: 32:60, Left: KCall(Arguments: [
+    KBinary(At: 32:47, Left: KString(At: 32:42, Value: "p/"), Operator: "+", Right: KBinary(At: 32:52, Left: KName(At: 32:50, Name: "a"), Operator: "and", Right: KInteger(At: 32:56, Value: 3)))], At: 32:41, Callee: KName(At: 32:37, Name: "File")), Operator: "==", Right: KCall(Arguments: [
+    KBinary(At: 32:86, Left: KBinary(At: 32:74, Left: KString(At: 32:68, Value: "p//"), Operator: "+", Right: KBinary(At: 32:79, Left: KName(At: 32:77, Name: "b"), Operator: "and", Right: KInteger(At: 32:83, Value: 3))), Operator: "+", Right: KString(At: 32:88, Value: "/"))], At: 32:67, Callee: KName(At: 32:63, Name: "File"))), Name: "same", Parameters: [
+    KParameter(At: 32:10, Name: "a", Type: KTypeRef(At: 32:13, Name: "Int"))
+    KParameter(At: 32:18, Name: "b", Type: KTypeRef(At: 32:21, Name: "Int"))], Result: KTypeRef(At: 32:27, Name: "Boolean"))
+  KFunction(At: 34:1, Body: KBlock(At: 34:32, Statements: [
+    KVariable(At: 35:5, Initializer: KCall(Arguments: [
+      KString(At: 35:24, Value: "one")
+      KBinary(At: 35:38, Left: KString(At: 35:31, Value: "two/"), Operator: "+", Right: KName(At: 35:40, Name: "n"))
+      KString(At: 35:43, Value: "/three")], At: 35:23, Callee: KName(At: 35:17, Name: "listOf")), Name: "names")
+    KVariable(At: 36:5, Initializer: KCall(Arguments: [
+      KReference(At: 36:27, Name: "File")], At: 36:26, Callee: KMember(At: 36:22, Name: "map", Receiver: KName(At: 36:17, Name: "names"))), Name: "files")
+    KReturn(At: 37:5, Value: KCall(Arguments: [
+      KString(At: 37:31, Value: ",")], At: 37:30, Callee: KMember(At: 37:17, Name: "joinToString", Receiver: KName(At: 37:12, Name: "files")), Trailing: KLambda(At: 37:36, Body: [
+      KExpressionStatement(At: 37:38, Expression: KBinary(At: 37:52, Left: KBinary(At: 37:46, Left: KMember(At: 37:40, Name: "name", Receiver: KName(At: 37:38, Name: "it")), Operator: "+", Right: KString(At: 37:48, Value: "@")), Operator: "+", Right: KMember(At: 37:56, Name: "parent", Receiver: KName(At: 37:54, Name: "it"))))])))]), Name: "references", Parameters: [
+    KParameter(At: 34:16, Name: "n", Type: KTypeRef(At: 34:19, Name: "Int"))], Result: KTypeRef(At: 34:25, Name: "String"))], Imports: [
+  "java.io.File"], Package: "javafiles")

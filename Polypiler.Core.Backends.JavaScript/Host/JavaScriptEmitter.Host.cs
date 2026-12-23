@@ -25,6 +25,18 @@ public static partial class JavaScriptEmitter {
         return new JsNull();
       }
 
+      if (IrHostOperations.IsFileStatus(operation.Op)) {
+        // The status of a path (#2720) has no helper on node yet.
+        var refusal = IrHostOperations.StatusRefusal(operation.Op, "JavaScript");
+        if (this._refused.Add(refusal))
+          this._problems.Add(InexpressibleDescriptor.At(refusal));
+
+        foreach (var argument in operation.Arguments)
+          this.Text(argument);
+
+        return new JsNull();
+      }
+
       if (IrHostOperations.IsClock(operation.Op))
         return this.Clock(operation);
 
