@@ -84,7 +84,7 @@ public static partial class PowerBasicEmitter {
 
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var procedures = new List<PbProcedure>();
-      var needsInit = module.Globals.Count > 0 || module.Constants.Any(constant => constant.Type.IsArray);
+      var needsInit = module.Globals.Count > 0 || module.Constants.Any(constant => constant.Type.IsArray) || module.Initializer is not null;
       foreach (var function in module.Functions.Where(function => !this._members.Contains(function.Name)))
         foreach (var written in this.Function(function, needsInit && function.IsPublic))
           procedures.Add(copied.Contains(function.Name) ? written with { IsHelper = true } : written);
@@ -117,6 +117,10 @@ public static partial class PowerBasicEmitter {
       declarations.AddRange(procedures.Select(procedure => procedure with { Leading = PbTrivia.Blank }));
       if (needsInit) {
         init.Add(new PbAssign(new PbName(ReadyName), new PbInteger(-1)));
+        // The statements at the module's top level run once, after the globals have their values; the
+        // module counts as ready before they run, since the public functions they call test it.
+        if (module.Initializer is { } initializer)
+          init.Add(new PbCallStatement(this.FunctionName(initializer), []));
         var locals = this._initLocals.Count > 0 ? new List<PbStatement> { new PbLocal(this._initLocals) } : [];
         declarations.Add(new PbProcedure(InitName, [], null, [.. locals, .. init]) { Leading = PbTrivia.Blank, IsHelper = true });
         declarations.AddRange(this._data.Select((data, index) => data with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
