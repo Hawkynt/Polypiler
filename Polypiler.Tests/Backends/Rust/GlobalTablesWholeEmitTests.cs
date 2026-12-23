@@ -143,4 +143,19 @@ public sealed class GlobalTablesWholeEmitTests {
     Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"ply_with\(&\w+, \|\w+\| ply_copy_within\("));
   }
 
+  /// <summary>
+  /// A table the module's start fills, <c>KD = [E[64], E[65]]</c> of block/darkcrypt-dfc.js (#2668), handed to a function that reads it:
+  /// a table nobody writes after. A start that calls a function before the fill, or names the table otherwise, may hold it half made.
+  /// </summary>
+  [TestCase("", "", false, TestName = "ATableTheStartFills_IsATableNobodyWrites")]
+  [TestCase("const N = twice(3);\n", "", true, TestName = "ATableAStartFillsAfterACall_IsRefused")]
+  [TestCase("", "const H = KD[0] + 1;\n", true, TestName = "ATableAStartNamesOtherwise_IsRefused")]
+  public void ATableTheModulesStartFills(string before, string after, bool refused) {
+    var source = "const E = [5, 6, 7, 8];\n/** @param {int32} v @returns {int32} */\nfunction twice(v) { return v * 2; }\n" + before
+      + "/** @type {uint32[]} */\nconst KD = [E[2], E[3]];\n" + after
+      + "/** @param {uint32[]} x @param {uint32[]} y @returns {number} */\nfunction add(x, y) { return x[0] + y[1]; }\n"
+      + "/** @param {int32} k @returns {number} */\nexport function run(k) { /** @type {uint32[]} */ const x = [k, 1]; return add(x, KD); }";
+    Assert.That(Problems(source), refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
 }
