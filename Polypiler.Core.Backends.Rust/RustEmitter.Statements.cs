@@ -77,11 +77,24 @@ public static partial class RustEmitter {
       }
     }
 
+    /// <summary>
+    /// Whether a block declares a variable that names a field's array, which holds the field's cell borrowed while it lives
+    /// (stream/darkcrypt-dicing.js, <c>{ const c1 = this.ckey1; ... }</c>): the block is a Rust block, the borrow ending
+    /// with it as the variable's scope does. The verifier keeps every variable a block declares inside it.
+    /// </summary>
+    private bool HoldsBorrow(IrBlock block) => block.Statements.OfType<IrDeclare>().Any(declare => this.IsFieldAlias(declare.Local));
+
     /// <summary>The statement of the IR being written, the innermost one, for the analyses that ask where in the function a read stands.</summary>
     private IrStmt? _statement;
 
     private bool StatementOf(IrStmt statement, List<RsStatement> into) {
       switch (statement) {
+        case IrBlock block when this.HoldsBorrow(block): {
+          var inner = new List<RsStatement>();
+          this.Statements(block.Statements, inner);
+          into.Add(new RsExpressionStatement(new RsBlockExpression(new RsBlock(inner, null))));
+          return Diverges(into[^1]);
+        }
         case IrBlock block: {
           var before = into.Count;
           this.Statements(block.Statements, into);
