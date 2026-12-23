@@ -73,8 +73,10 @@ internal sealed partial class TypeInference {
       return false;
 
     // Holes a program can see are those of an Array it builds from nothing by index, as a table filled through a permutation. An
-    // Array made with elements keeps them: a store no proof keeps inside is checked instead, and throws where it would leave a hole.
-    if (!made.TrueForAll(node => node is ArrayExpression { Elements.Count: 0 } or NewExpression { Arguments: [] or [NumericLiteral { Value: 0 }] })) {
+    // Array made with elements keeps them, and so does one a counter fills as it steps, a[n++] = v: a store no proof keeps inside
+    // is checked instead, and throws where it would leave a hole.
+    if (store.Left is MemberExpression { Property: UpdateExpression }
+        || !made.TrueForAll(node => node is ArrayExpression { Elements.Count: 0 } or NewExpression { Arguments: [] or [NumericLiteral { Value: 0 }] })) {
       this._pastEnd.Add(store);
       return false;
     }
