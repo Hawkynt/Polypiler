@@ -122,7 +122,9 @@ internal sealed partial class Lowering {
   private IrExpr ConcatenatedList(CallExpression call, MemberExpression member, IrType joinedType) {
     var list = IrType.List(joinedType.Element!);
     IrExpr Append(IrExpr joined, Node node) {
-      var part = this.Expression(node);
+      // A literal takes the type of the list it is joined to, as one does the type of the place it goes to: a list of
+      // TestCase literals joined to this.tests is a list of TestCase (#2791).
+      var part = node is ArrayExpression ? this.Value(node, list) : this.Expression(node);
       if (part.Type is not ({ Kind: IrTypeKind.List } or { IsArray: true }) || (part.Type.Element != list.Element && !(part.Type.Element!.IsNumeric && list.Element!.IsNumeric)))
         throw this.Unsupported(node, $"concat of {JsType.Spell(part.Type)} where {JsType.Spell(list)} is joined");
 
@@ -211,6 +213,38 @@ internal sealed partial class Lowering {
           Next(at)
         ])),
         new IrReturn(to.IsList ? Ref(joined) : ListOp(IrCollectionOp.ListCopyToArray, outer, Ref(joined)))
+      ])));
+    }
+
+    return new IrCall(name, to, [value]);
+  }
+
+  /// <summary>The functions that copy a list or an Array of objects into one of a class they derive from, by the two types.</summary>
+  private readonly Dictionary<(IrType From, IrType To), string> _upcasts = [];
+
+  /// <summary>
+  /// A list or an Array of objects as one of a class their class derives from (#2791): a new one of the same objects, in order, each
+  /// typed as that class.
+  /// </summary>
+  private IrExpr Upcast(IrExpr value, IrType to) {
+    var from = value.Type;
+    if (!this._upcasts.TryGetValue((from, to), out var name)) {
+      name = $"$upcast{this._upcasts.Count}";
+      this._upcasts[(from, to)] = name;
+      var list = IrType.List(to.Element!);
+      var (source, joined, at) = (new IrLocal("p", from), new IrLocal("r", list), new IrLocal("i", IrType.I32));
+      IrExpr Ref(IrLocal local) => new IrLocalRef(local);
+      var (count, read) = from.Kind == IrTypeKind.List
+        ? (ListOp(IrCollectionOp.ListCount, from, Ref(source)), ListOp(IrCollectionOp.ListGet, from, Ref(source), Ref(at)))
+        : ((IrExpr)new IrArrayLength(Ref(source)), (IrExpr)new IrArrayLoad(Ref(source), Ref(at)));
+      this.Callbacks.Add(new IrFunction(name, false, to, [source], [joined, at], new IrBlock([
+        new IrDeclare(joined, ListOp(IrCollectionOp.ListNew, list)),
+        new IrDeclare(at, I32(0)),
+        new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), count), new IrBlock([
+          new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, Ref(joined), read)),
+          new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), I32(1)))
+        ])),
+        new IrReturn(to.IsList ? Ref(joined) : ListOp(IrCollectionOp.ListCopyToArray, list, Ref(joined)))
       ])));
     }
 

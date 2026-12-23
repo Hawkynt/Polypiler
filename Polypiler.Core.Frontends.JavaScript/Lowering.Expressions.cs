@@ -1361,6 +1361,12 @@ internal sealed partial class Lowering {
       return new IrConvert(type, value.Expr, IrConversion.Trap);
     }
 
+    // A new list or Array of objects of a class where one of a class it derives from is expected is one of those objects, typed as
+    // that class: KAT.map(entry => ({ text, input, … })) where this.tests states TestCase[]. Nothing else holds it, so nobody sees the copy (#2791).
+    if (type.Kind is IrTypeKind.Array or IrTypeKind.List && from.Kind is IrTypeKind.Array or IrTypeKind.List && from.Element is { IsObject: true } derived
+        && type.Element is { IsObject: true } based && derived != based && derived.IsAssignableTo(based) && value.Expr is not IrNull && this.IsFresh(node))
+      return this.Upcast(value.Expr, type);
+
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);
