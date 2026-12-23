@@ -92,7 +92,8 @@ public static partial class PerlEmitter {
     /// as a plain perl integer from 0 to the mask. They depend on the low bits of the operands alone where the
     /// operator is a sum, a difference, a product, a bitwise operator or a shift to the left, so each operand
     /// is masked in turn and perl's 64-bit arithmetic computes them - a 64-bit rotation, a shift to the left
-    /// and an or, makes no <c>Math::BigInt</c>. Any other operand is computed exactly and masked.
+    /// and an or, makes no <c>Math::BigInt</c>. A shift to the right is exact natively for a plain value that
+    /// is not negative. Any other operand is computed exactly and masked.
     /// </summary>
     private string EmitLowBits(IrExpr expression, string mask) {
       switch (expression) {
@@ -106,13 +107,43 @@ public static partial class PerlEmitter {
             IrBinaryOp.Subtract => PerlHelpers.BigWrapSubtract,
             _ => PerlHelpers.BigWrapMultiply
           };
-          return $"{this.HelperCall(helper)}({this.EmitExpr(arithmetic.Left)}, {this.EmitExpr(arithmetic.Right)}, {mask})";
+          return $"{this.HelperCall(helper)}({this.LowOperand(arithmetic.Left, mask)}, {this.LowOperand(arithmetic.Right, mask)}, {mask})";
         }
         case IrBinary { Op: IrBinaryOp.ShiftLeft, Type.IsBigInt: true } shift:
           return $"{this.HelperCall(PerlHelpers.BigShiftLow)}({this.EmitExpr(shift.Left)}, {this.EmitExpr(shift.Right)}, {mask})";
+        case IrBinary { Op: IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical, Type.IsBigInt: true } shift:
+          return $"{this.HelperCall(PerlHelpers.BigShiftLow)}({this.EmitExpr(shift.Left)}, -({this.EmitExpr(shift.Right)}), {mask})";
         default:
           return $"{this.HelperCall(PerlHelpers.BigAnd)}({this.EmitExpr(expression)}, {mask})";
       }
+    }
+
+    /// <summary>
+    /// An operand of a masked sum, difference or product: another such operation or a bitwise one only to its
+    /// low bits, which are all that the result depends on - a chain of additions makes no <c>Math::BigInt</c> -
+    /// and any other operand exactly, as the wrapping helper takes it.
+    /// </summary>
+    private string LowOperand(IrExpr operand, string mask)
+      => operand is IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.And, Type.IsBigInt: true }
+        ? this.EmitLowBits(operand, mask)
+        : this.EmitExpr(operand);
+
+    /// <summary>
+    /// A wrapping conversion of a BigInt sum, difference, product, bitwise operation or shift to an unsigned
+    /// integer type: its value is the low bits of the operation, which <see cref="EmitLowBits"/> computes
+    /// natively, as a 64-bit rotation written <c>BigInt.asUintN(64, ...)</c> or <c>Number(... &amp; mask)</c> wants.
+    /// <see langword="null"/> for any other conversion, and for an and with a mask the type holds, which
+    /// <see cref="IsMaskedInto"/> writes as it is.
+    /// </summary>
+    private string? TryEmitLowBitsConversion(IrConvert convert) {
+      var target = convert.Type.Integral;
+      if (convert is not { Contract: IrConversion.Wrap, Operand: IrBinary { Type.IsBigInt: true } operation } || !target.IsInteger || target.IsSigned
+          || operation.Op is not (IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.And
+            or IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical)
+          || this.IsMaskedInto(operation, target))
+        return null;
+      var mask = (System.Numerics.BigInteger.One << target.Bits) - 1;
+      return this.EmitLowBits(operation, this.BigConstant(new IrBigConst(mask)));
     }
 
     /// <summary>
