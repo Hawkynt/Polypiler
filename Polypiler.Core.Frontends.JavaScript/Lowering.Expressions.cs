@@ -1121,6 +1121,17 @@ internal sealed partial class Lowering {
         && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
       return ListOp(IrCollectionOp.ListCopyToArray, held.Type, held);
 
+    // A list or an Array of arrays passed where one of lists the function only reads is expected, or of lists where one of arrays is,
+    // is a new one of copies of its elements; so is a literal that spreads such a one: nobody writes the copies, so nobody sees
+    // they are (#2759).
+    if (type.Element is { Kind: IrTypeKind.Array or IrTypeKind.List } && types.OnlyReadsRows(parameter) && types.Of(argument) is { Kind: JsKind.Array, MayBeNull: false }) {
+      if (argument is ArrayExpression { Elements: var items } literal && type.IsList && items.Any(item => item is SpreadElement))
+        return this.SpreadList(literal, type, true);
+
+      if (argument is not ArrayExpression && types.Of(argument).Ir is { } nesting && Renests(nesting, type) && this.Expression(argument) is var nested && Renests(nested.Type, type))
+        return this.Renested(nested, type);
+    }
+
     // An array of narrower numbers passed where an array of wider ones the function only reads is expected is the array of its
     // elements in the wider type, copied: nobody writes the copy, so nobody sees it is one (#2519).
     if (type.IsArray && type.Element!.IsNumeric && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower && Holds(type, narrower)

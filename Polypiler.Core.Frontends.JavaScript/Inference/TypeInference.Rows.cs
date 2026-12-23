@@ -1,0 +1,146 @@
+using System.Collections.Generic;
+using System.Linq;
+using Acornima.Ast;
+
+namespace Polypiler.Core.Frontends.JavaScript.Inference;
+
+internal sealed partial class TypeInference {
+
+  /// <summary>The methods of an Array that write nothing of it: what they return is new, or no array.</summary>
+  private static readonly HashSet<string> UnwrittenMethods = ["slice", "concat", "indexOf", "lastIndexOf", "includes", "join", "at", "toString"];
+
+  private readonly Dictionary<FunctionModel, Dictionary<Node, Node>> _parents = [];
+
+  private readonly HashSet<(Variable, int)> _rowsChecked = [];
+
+  private readonly Dictionary<(Variable, int), bool> _rowsRead = [];
+
+  /// <summary>
+  /// Whether the function reads a parameter and the rows it holds only (#2759): every use of it is a read of an element or of its
+  /// length that nothing writes, and so is every use of each row it takes - the copy of a parameter of arrays as one of lists, or
+  /// of lists as one of arrays, is then seen by no one.
+  /// </summary>
+  public bool OnlyReadsRows(Variable parameter)
+    => parameter.IsParameter && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.ReadOnly(parameter, owner, 1);
+
+  /// <summary>
+  /// Whether every use of a variable reads it, and below <paramref name="depth"/> levels of rows reads them, only. A use under
+  /// way is taken as one, so that a function calling itself reads what it reads elsewhere.
+  /// </summary>
+  private bool ReadOnly(Variable variable, FunctionModel model, int depth) {
+    if (this._rowsRead.TryGetValue((variable, depth), out var known))
+      return known;
+    if (!this._rowsChecked.Add((variable, depth)))
+      return true;
+
+    var parents = this.Parents(model);
+    var read = parents.Keys.OfType<Identifier>().Where(node => node.Name == variable.Name && this.Bound(model, node, parents) == variable && !Declares(node, parents))
+      .All(node => this.Read(node, model, parents, depth));
+    this._rowsChecked.Remove((variable, depth));
+    // An answer that took a use under way as a read holds once that use is decided: only one with none under way is kept.
+    if (this._rowsChecked.Count == 0)
+      this._rowsRead[(variable, depth)] = read;
+
+    return read;
+  }
+
+  /// <summary>The variable a name of the function stands for, or <see langword="null"/> where a nested function binds another.</summary>
+  private Variable? Bound(FunctionModel model, Identifier node, Dictionary<Node, Node> parents) {
+    for (Node? at = node; at is not null; at = parents.GetValueOrDefault(at))
+      if (at is IFunction nested && this._binders.Keys.FirstOrDefault(inner => inner.Candidate.Function == nested) is { } scope && scope.Bindings.GetValueOrDefault(node) is { } bound)
+        return bound as Variable;
+
+    return model.Bindings.GetValueOrDefault(node) as Variable;
+  }
+
+  /// <summary>Whether a name is the one a declaration or a parameter list introduces, or the key of a property: no use of the variable.</summary>
+  private static bool Declares(Identifier node, Dictionary<Node, Node> parents)
+    => parents.GetValueOrDefault(node) switch {
+      VariableDeclarator declarator => declarator.Id == node,
+      IFunction function => function.Params.Contains(node),
+      MemberExpression { Computed: false } member => member.Property == node,
+      Property { Computed: false, Shorthand: false } property => property.Key == node,
+      _ => false
+    };
+
+  /// <summary>
+  /// Whether a use of an array, or of a row of it below <paramref name="depth"/> levels, only reads it: an element or the length
+  /// that nothing writes, a test of it, a method that writes nothing, a spread or a <c>for…of</c> of what it holds, a variable it
+  /// initialises that is read so, or an argument of a function of the file whose parameter is.
+  /// </summary>
+  private bool Read(Node node, FunctionModel model, Dictionary<Node, Node> parents, int depth) {
+    var parent = parents.GetValueOrDefault(node);
+    var above = parent is null ? null : parents.GetValueOrDefault(parent);
+    switch (parent) {
+      case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length when length.Object == node:
+        return Unwritten(length, above);
+      case MemberExpression { Computed: false, Property: Identifier { Name: var method } } called when called.Object == node && UnwrittenMethods.Contains(method):
+        return above is CallExpression invoked && invoked.Callee == called;
+      case MemberExpression { Computed: true } element when element.Object == node:
+        return Unwritten(element, above) && (depth == 0 || this.Read(element, model, parents, depth - 1));
+      case UnaryExpression { Operator: Acornima.Operator.LogicalNot }:
+        return true;
+      case BinaryExpression { Operator: Acornima.Operator.Equality or Acornima.Operator.Inequality or Acornima.Operator.StrictEquality or Acornima.Operator.StrictInequality } compared:
+        return (compared.Left == node ? compared.Right : compared.Left) is Literal { Value: null } or Identifier { Name: "undefined" };
+      case SpreadElement when above is ArrayExpression:
+        return depth == 0;
+      case ForOfStatement each when each.Right == node:
+        return depth == 0 || each.Left is VariableDeclaration { Declarations: [{ Id: Identifier row }] } && this.Bound(model, row, parents) is { } variable && this.ReadOnly(variable, model, depth - 1);
+      case VariableDeclarator { Id: Identifier name } declarator when declarator.Init == node:
+        return this.Bound(model, name, parents) is { } local && this.ReadOnly(local, model, depth);
+      case CallExpression call when call.Arguments.Contains(node):
+        return this.Receiving(model, call, node) is { } target && this.ReadOnly(target.Parameter, target.Model, depth);
+      default:
+        return false;
+    }
+  }
+
+  /// <summary>
+  /// The parameter of a function or a method of the file an argument reaches, and the function's model; <see langword="null"/>
+  /// for a function of no file, and for a method a class below may replace, whose replacement may write.
+  /// </summary>
+  private (Variable Parameter, FunctionModel Model)? Receiving(FunctionModel model, CallExpression call, Node argument) {
+    var index = call.Arguments.TakeWhile(item => item != argument).Count();
+    var callee = model.Flows.FirstOrDefault(flow => flow.Kind == FlowKind.Argument && flow.Node == argument)?.Callee
+      ?? (call.Callee is MemberExpression invoked && this.Of(invoked.Object).Class is { } owner && Binder.KeyOf(invoked) is { } key ? this.MethodOf(owner, key) : null);
+    if (callee is null or { IsOverridden: true })
+      return null;
+
+    var target = this.ModelOf(callee);
+    return index < target.Parameters.Count ? (target.Parameters[index], target) : null;
+  }
+
+  /// <summary>Whether a member is read rather than written, stepped, deleted, called or destructured into.</summary>
+  private static bool Unwritten(MemberExpression member, Node? above)
+    => above switch {
+      AssignmentExpression assignment => assignment.Left != member,
+      UpdateExpression step => step.Argument != member,
+      CallExpression call => call.Callee != member,
+      UnaryExpression { Operator: Acornima.Operator.Delete } => false,
+      ForInStatement each => each.Left != member,
+      ForOfStatement each => each.Left != member,
+      ArrayPattern or ObjectPattern or Property or AssignmentPattern or RestElement => false,
+      _ => true
+    };
+
+  /// <summary>The node each node of the function lies in.</summary>
+  private Dictionary<Node, Node> Parents(FunctionModel model) {
+    if (this._parents.TryGetValue(model, out var known))
+      return known;
+
+    var parents = new Dictionary<Node, Node>(ReferenceEqualityComparer.Instance);
+    var pending = new Stack<Node>();
+    pending.Push(model.Candidate.Function.Body);
+    while (pending.Count > 0) {
+      var node = pending.Pop();
+      foreach (var child in node.ChildNodes) {
+        parents[child] = node;
+        pending.Push(child);
+      }
+    }
+
+    this._parents[model] = parents;
+    return parents;
+  }
+
+}
