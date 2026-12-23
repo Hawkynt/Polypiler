@@ -310,6 +310,7 @@ jobs:
   # the collector. The unit and the acceptance sweep are two parts side by side, for the reason
   # layer-core gives. The round trip of every fixture through the data-flow IR in every profile of
   # every backend (#2210, about ten minutes) is a third part, so that the unit sweep keeps its budget.
+  # The acceptance part runs 13 to 20 minutes depending on the runner; the budget is twice that (#2765).
   target-sweep:
     name: target sweep ${{ matrix.part }}
     strategy:
@@ -323,7 +324,7 @@ jobs:
           - part: round-trip
             project: Polypiler.Tests/Polypiler.Tests.csproj
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     env:
