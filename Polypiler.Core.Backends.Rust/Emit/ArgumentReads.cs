@@ -7,10 +7,10 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Rust.Emit;
 
 /// <summary>
-/// The arguments of a call that read an element of an array the call may write, evaluated into a variable before the
-/// statement: <c>addTo(x, i, x[j])</c> (block/threefish.js) or <c>this.cut(this.value(this.deck[n]))</c>
-/// (classical/solitaire.js). Rust keeps the borrow of a cell an argument reads until the end of the statement, which
-/// the call writing the cell would find held. Only where the argument is a scalar and every argument before it is pure
+/// The arguments of a call that read an element of an array the call may write, or a field holding an object or a string
+/// the call may reach, evaluated into a variable before the statement: <c>addTo(x, i, x[j])</c> (block/threefish.js),
+/// <c>this.cut(this.value(this.deck[n]))</c> (classical/solitaire.js) or <c>this._check(sym.prev)</c> (compression/sequitur.js). Rust keeps the borrow of a cell an argument reads until the end of the statement, which
+/// the call writing the cell would find held. Only where the argument is a scalar, an object or a string and every argument before it is pure
 /// or evaluated before the statement as well, so that the order of evaluation stays the one the source has.
 /// </summary>
 internal static class ArgumentReads {
@@ -101,14 +101,19 @@ internal static class ArgumentReads {
     return last;
   }
 
-  private static bool Scalar(IrType type) => type.IsNumeric || type == IrType.Bool;
+  /// <summary>Whether a value of a type is copied into a variable of its own whole: a number, a truth value, an object's <c>Rc</c>, a string.</summary>
+  private static bool Scalar(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsObject || type.IsString;
 
-  /// <summary>Whether an argument reads an element of an array the call may write: a field the callee may reach, or a variable the call is given whole as well.</summary>
+  /// <summary>
+  /// Whether an argument reads what the call may write: an element of an array in a field the callee may reach or in a variable
+  /// the call is given whole as well, or a field holding an object or a string the callee may reach, sym.prev of
+  /// compression/sequitur.js's check(sym.prev), whose callee unlinks sym (#2826).
+  /// </summary>
   private static bool Reads(IrCall call, IrFunction callee, IrExpr argument, Dictionary<string, IrFunction> byName)
     => IrTree.Nodes(argument).Any(node => Element(node) switch {
       IrFieldLoad { Target: IrLocalRef, Field: var field } => AliasSpecialization.Touches(callee, field, byName, []),
       IrLocalRef { Local: var local } => call.Arguments.Any(other => other is IrLocalRef whole && whole.Local == local),
-      _ => false
+      _ => node is IrFieldLoad { Target: IrLocalRef, Field: var held, Type: { IsObject: true } or { IsString: true } } && AliasSpecialization.Touches(callee, held, byName, [])
     });
 
   /// <summary>The array or list an element read reads from; <see langword="null"/> for any other node.</summary>
