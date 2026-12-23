@@ -269,6 +269,10 @@ internal sealed partial class TypeInference {
         return this.Widen(model, iterated, iterating.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
+      // The array a call of a function value returns - return finalize(…) of a method that hands its last step to a callback, as
+      // BlockAbsorber.Finish does - widens what each function the value may be returns (#2809).
+      case CallExpression { Callee: Identifier } through when this.Of(through.Callee) is { Kind: JsKind.Function, Callable: { } shape }:
+        return shape.Members.Aggregate(false, (changed, member) => changed | this.Widened(this.ModelOf(member), list));
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
           && this.MethodOf(type, name) is { } method:
         return this.Widened(this.ModelOf(method), list);
