@@ -118,4 +118,33 @@ public sealed class CellArgumentEmitTests {
   public void ABlockWithAVariableOfAFieldsArray_IsARustBlock(string hold)
     => Assert.That(Text(Scoped.Replace("HOLD", hold, System.StringComparison.Ordinal)), Does.Match(@"\{\n\s+let (mut )?c = "));
 
+  private const string Links = """
+    class N {
+      constructor() { /** @type {N} */ this.prev = null; /** @type {string} */ this.tag = "n"; /** @type {int32} */ this.v = 1; }
+    }
+    class G {
+      constructor() { /** @type {N} */ this.last = null; /** @type {int32} */ this.count = 0; }
+      /** @param {N} p @returns {void} */
+      unlink(p) { if (p !== null && this.last !== null) this.last.prev = null; }
+      /** @param {string} t @returns {void} */
+      retag(t) { if (this.last !== null) this.last.tag = t + "!"; }
+      /** @param {N} p @returns {void} */
+      count1(p) { if (p !== null) this.count++; }
+      /** @param {int32} k @returns {void} */
+      add(k) { const n = new N(); n.v = k; n.prev = this.last; this.last = n; CALL; }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function f(k) { const g = new G(); g.add(k); g.add(k + 1); return g.count + (g.last.prev === null ? 10 : 0) + g.last.tag.length; }
+    """;
+
+  /// <summary>
+  /// A field holding an object or a string read as the argument of a call that may write it, check(sym.prev) of
+  /// compression/sequitur.js (#2826): the field read into a variable first, so that the borrow of its cell ends before the call.
+  /// </summary>
+  [TestCase("this.unlink(n.prev)", true, Description = "an object the callee unlinks")]
+  [TestCase("this.retag(n.tag)", true, Description = "a string the callee writes")]
+  [TestCase("this.count1(n.prev)", false, Description = "a callee that reaches no such field")]
+  public void AFieldOfAnObjectOrAStringTheCallReaches_IsReadFirst(string call, bool first)
+    => Assert.That(Text(Links.Replace("CALL", call, System.StringComparison.Ordinal)), first ? Does.Contain("let argument1") : Does.Not.Contain("argument1"));
+
 }
