@@ -464,9 +464,11 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     if (items.Contains(null))
       return null;
 
-    var element = typed ?? items.Select(item => item!.Value.Type).Aggregate(JsType.Join).Ir;
+    // The elements of a table of listed numbers keep the range of the numbers, which nothing writes (#2732).
+    var joined = items.Select(item => item!.Value.Type).Aggregate(JsType.Join);
+    var element = typed ?? joined.Ir;
     var values = items.Select(item => element is null ? null : Encode(item!.Value, element)).ToList();
-    return values.Contains(null) ? null : new ModuleConstant(name, JsType.ArrayOf(JsType.Of(element!), false), new IrModuleConst(name, IrType.Array(element!), values.Select(item => item!.Value).ToList()));
+    return values.Contains(null) ? null : new ModuleConstant(name, JsType.ArrayOf(typed is null ? joined : JsType.Of(element!), false), new IrModuleConst(name, IrType.Array(element!), values.Select(item => item!.Value).ToList()));
   }
 
   /// <summary>A numeric or <c>BigInt</c> literal, negated or not: its type and its value.</summary>
