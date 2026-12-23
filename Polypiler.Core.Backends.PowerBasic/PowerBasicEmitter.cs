@@ -68,7 +68,8 @@ public static partial class PowerBasicEmitter {
     [IrTrap.ArgumentOutOfRange] = 5,
     [IrTrap.InvalidOperation] = 202,
     [IrTrap.NullReference] = NullReferenceError,
-    [IrTrap.InvalidCast] = InvalidCastError
+    [IrTrap.InvalidCast] = InvalidCastError,
+    [IrTrap.CollectionModified] = CollectionModifiedError
   };
 
   /// <summary>Every fixed helper of the backend a module can carry, by its name, with its licence and origin.</summary>

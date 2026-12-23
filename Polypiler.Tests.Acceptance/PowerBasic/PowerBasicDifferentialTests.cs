@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.PowerBasic;
+using Polypiler.Core.IR;
 using Polypiler.Core.Verification.Runners;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
@@ -141,6 +142,39 @@ public sealed class PowerBasicDifferentialTests {
     for (var index = 0; index < calls.Count; ++index) {
       var compiled = classes ? ClassFixtures.Compiled(className, calls[index].Method) : DispatchFixtures.Compiled(className, calls[index].Method);
       var oracle = PrototypeFixture.InvokedOutcome(compiled, calls[index]);
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != oracle || reference != oracle)
+        mismatches.Add($"{calls[index]}: oracle {oracle}, powerbasic {outcomes[index]}, interpreter {reference}");
+    }
+
+    Assert.That(mismatches, Is.Empty, string.Join("\n", translated.Files!.Select(generated => generated.Content)));
+  }
+
+  /// <summary>The methods of the collections fixture that use lists alone, which the backend writes (#2546).</summary>
+  private static readonly string[] ListMethods = ["ListOps", "Grow", "Element", "Write", "InsertAt", "RemoveLastOfEmpty", "Copies", "Words", "Boxes", "ModifyWhileEnumerating", "Passes", "Widened"];
+
+  /// <summary>
+  /// The lists of the collections fixture (#2546): handles into a store per element type - growth,
+  /// insertion, removal, search, copies to and from arrays, lists of strings and of objects, and loops
+  /// that see a change of the list - each call with the outcome the C# compiler's build and the
+  /// interpreter give it.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {
+    var full = CollectionFixtures.Imported("Collections");
+    var pruned = PowerBasicDriver.Pruned(full, full.Functions.Where(function => ListMethods.Contains(function.Name)));
+    var module = pruned with { Types = [.. pruned.Types.Where(type => type is not IrStructType)] };
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var calls = CollectionFixtures.Calls().Where(call => call.File == "Collections" && ListMethods.Contains(call.Call.Method)).Select(call => call.Call).ToList();
+    Assert.That(calls, Has.Count.GreaterThan(ListMethods.Length));
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var oracle = PrototypeFixture.InvokedOutcome(CollectionFixtures.Compiled("CollectionsDemo", calls[index].Method), calls[index]);
       var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
       if (outcomes[index] != oracle || reference != oracle)
         mismatches.Add($"{calls[index]}: oracle {oracle}, powerbasic {outcomes[index]}, interpreter {reference}");

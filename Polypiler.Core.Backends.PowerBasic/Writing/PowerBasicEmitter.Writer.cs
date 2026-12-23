@@ -109,8 +109,9 @@ public static partial class PowerBasicEmitter {
         shared.Add(new PbShared(new(PendingName, new("INTEGER"))));
         procedures.Add(this.Caught());
       }
-      shared.InsertRange(0, this.PoolDeclarations());
+      shared.InsertRange(0, [.. this.PoolDeclarations(), .. this.ListDeclarations()]);
       procedures.AddRange(this.PoolProcedures());
+      procedures.AddRange(this.ListProcedures());
       declarations.AddRange(shared.Select((declaration, index) => declaration with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
       declarations.AddRange(procedures.Select(procedure => procedure with { Leading = PbTrivia.Blank }));
       if (needsInit) {
@@ -208,7 +209,7 @@ public static partial class PowerBasicEmitter {
       { Kind: IrTypeKind.F64 } => "DOUBLE",
       { IsString: true } => "STRING",
       _ when this.IsExceptionType(type) => "STRING",
-      _ when this.IsObjectType(type) => "LONG",
+      _ when this.IsHandleType(type) => "LONG",
       _ => null
     };
 

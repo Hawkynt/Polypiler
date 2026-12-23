@@ -251,7 +251,7 @@ public static partial class PowerBasicEmitter {
     }
 
     private void Statement(IrStmt statement, bool last) {
-      if (this.ObjectStatement(statement))
+      if (this.ObjectStatement(statement) || this.ListStatement(statement))
         return;
 
       switch (statement) {
@@ -435,7 +435,8 @@ public static partial class PowerBasicEmitter {
           this.CallInto(target, type, call);
           break;
         default:
-          this.Refuse(InexpressibleDescriptor, $"an array of type '{type}' assigned from another array, which PowerBASIC would copy where the IR shares it");
+          if (!this.ListIntoArray(target, value))
+            this.Refuse(InexpressibleDescriptor, $"an array of type '{type}' assigned from another array, which PowerBASIC would copy where the IR shares it");
           break;
       }
     }
@@ -489,15 +490,20 @@ public static partial class PowerBasicEmitter {
     /// a step after the pass that a <c>continue</c> also reaches. A test that needs statements of its
     /// own is written inside the loop, ending it with <c>EXIT DO</c>.
     /// </summary>
-    private void Loop(IrExpr condition, bool pretest, IrBlock body, IrBlock? step) {
+    private void Loop(IrExpr condition, bool pretest, IrBlock body, IrBlock? step)
+      => this.Loop(() => this.Isolated(condition), pretest, [], body, () => step is null ? [] : this.Statements(step));
+
+    /// <summary>A loop whose test, statements before the body and step are PowerBASIC already: the loop over a list.</summary>
+    private void Loop(Func<(List<PbStatement> Statements, PbExpression Value)> condition, bool pretest, List<PbStatement> head, IrBlock body, Func<List<PbStatement>> step) {
       var frame = new Frame(true) { TryDepth = this._tries.Count };
       // The condition runs at the loop's head, which is no point of a block: the facts before the loop miss what its body changes.
       this._point = null;
-      var (testStatements, test) = this.Isolated(condition);
+      var (testStatements, test) = condition();
       this._frames.Push(frame);
-      var pass = this.Statements(body);
+      var pass = new List<PbStatement>(head);
+      pass.AddRange(this.Statements(body));
       this._frames.Pop();
-      var after = step is null ? [] : this.Statements(step);
+      var after = step();
       var always = test is PbInteger { Value: -1 };
       var inline = testStatements.Count == 0 && !always;
       var statements = new List<PbStatement>();

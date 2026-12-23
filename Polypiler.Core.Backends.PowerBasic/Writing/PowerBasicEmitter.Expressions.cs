@@ -115,6 +115,8 @@ public static partial class PowerBasicEmitter {
     private PbExpression Expression(IrExpr expression) {
       if (this.ObjectExpression(expression) is { } objectValue)
         return objectValue;
+      if (this.ListExpression(expression) is { } listValue)
+        return listValue;
 
       switch (expression) {
         case IrConst constant:
