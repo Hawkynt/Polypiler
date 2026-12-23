@@ -63,7 +63,7 @@ public sealed class KotlinCollectionsTests {
   [TestCase("fun f(a: Int): Int = mapOf(1 to 2).getValue(a)", 1, "2")]
   [TestCase("fun f(a: Int): Int = mapOf(1 to 2).getValue(a)", 2, "trap: key not found")]
   [TestCase("fun f(a: Int): Int = mapOf(1 to 2).getOrDefault(a, 7)", 2, "7")]
-  [TestCase("fun f(a: Int): Boolean { val m = LinkedHashMap<Int, String>(); m[a] = \"x\"; return m.remove(a) && m.isEmpty() && !m.containsKey(a) }", 1, "true")]
+  [TestCase("fun f(a: Int): Boolean { val m = LinkedHashMap<Int, String>(); m[a] = \"x\"; return m.remove(a) == \"x\" && m.isEmpty() && !m.containsKey(a) }", 1, "true")]
   [TestCase("fun f(a: Int): String { val m = mutableMapOf(2 to \"b\", 1 to \"a\"); var t = \"\"; for (k in m.keys) t += k; for (v in m.values) t += v; return t + a }", 0, "21ba0")]
   [TestCase("fun f(a: Int): String = \"${listOf(1, a)}${setOf(\"x\")}${mapOf(1 to true)}${emptyMap<Int, Int>()}\"", 2, "[1, 2][x]{1=true}{}")]
   [TestCase("fun f(a: Int): String = listOf(listOf(a), emptyList()).toString()", 2, "[[2], []]")]

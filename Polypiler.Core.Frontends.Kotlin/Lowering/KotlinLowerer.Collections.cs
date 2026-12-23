@@ -430,6 +430,29 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, result, [map, this.Coerce(this.Value(key), map.Type.Key!, at)]);
   }
 
+  /// <summary>
+  /// <c>m.put(k, v)</c> and <c>m.remove(k)</c> as values (#2775): the value the key held before, as
+  /// <c>V?</c>, <c>null</c> where it held none, read before the store or the removal.
+  /// </summary>
+  private IrExpr Previous(string member, IrExpr map, IReadOnlyList<IrExpr> operands, KNode at) {
+    var type = map.Type;
+    var result = Nullable(type.Element!, at);
+    IReadOnlyList<IrLocal> locals = [new IrLocal("map", type), new IrLocal("key", type.Key!), .. member == "put" ? (IrLocal[])[new IrLocal("value", type.Element!)] : []];
+    var name = this.Helper($"{member} {type}", result, locals, parameters => {
+      var previous = new IrLocal("previous", result);
+      IrExpr change = member == "put"
+        ? new IrCollection(IrCollectionOp.MapPut, IrType.Void, [Local(parameters[0]), Local(parameters[1]), Local(parameters[2])])
+        : new IrCollection(IrCollectionOp.MapRemove, IrType.Bool, [Local(parameters[0]), Local(parameters[1])]);
+      return [
+        new IrDeclare(previous, new IrConditional(new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [Local(parameters[0]), Local(parameters[1])]),
+          AsNullable(new IrCollection(IrCollectionOp.MapGet, type.Element!, [Local(parameters[0]), Local(parameters[1])]), result), new IrNone(result))),
+        new IrExprStmt(change),
+        new IrReturn(Local(previous))
+      ];
+    });
+    return new IrCall(name, result, [map, .. operands]);
+  }
+
   #endregion
 
   #region Construction
@@ -645,10 +668,15 @@ internal sealed partial class KotlinLowerer {
           return Op(IrCollectionOp.MapGet, element, Argument(0, key));
         case ("containsKey", 1):
           return Op(IrCollectionOp.MapContainsKey, IrType.Bool, Argument(0, key));
-        case ("put", 2):
+        // As a statement the previous value is not read: the plain store or removal (#2775).
+        case ("put", 2) when ReferenceEquals(call, this._discarded):
           return Op(IrCollectionOp.MapPut, IrType.Void, Argument(0, key), Argument(1, element));
-        case ("remove", 1):
+        case ("remove", 1) when ReferenceEquals(call, this._discarded):
           return Op(IrCollectionOp.MapRemove, IrType.Bool, Argument(0, key));
+        case ("put", 2):
+          return this.Previous("put", receiver, [Argument(0, key), Argument(1, element)], call);
+        case ("remove", 1):
+          return this.Previous("remove", receiver, [Argument(0, key)], call);
         case ("getOrDefault", 2): {
           var helper = this.Helper($"getOrDefault {type}", element, [new IrLocal("map", type), new IrLocal("key", key), new IrLocal("otherwise", element)], parameters => [
             new IrIf(new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [Local(parameters[0]), Local(parameters[1])]),
