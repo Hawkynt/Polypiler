@@ -208,6 +208,9 @@ public sealed class KatRustApi {
   public string? Field(string type, string name)
     => this._structs.GetValueOrDefault(type)?.Fields.FirstOrDefault(field => field.Name == name && field.Visibility == "pub")?.TypeName;
 
+  /// <summary>Whether a type is a struct of the crate, a class an object is of itself, not a trait an object of many classes may be (#2671).</summary>
+  public bool IsStruct(string type) => this._structs.ContainsKey(type);
+
   /// <summary>Whether a type is another or implements it, itself or through a supertrait.</summary>
   public bool Is(string type, string ancestor) => this.Lineage(type).Contains(ancestor, StringComparer.Ordinal);
 
@@ -491,8 +494,9 @@ public static partial class KatRustCrate {
         : throw new KatRustException($"{concrete} has no method '{name}' of its own"), MemberCall(api, member, values, holder, name).Expression)!, "");
     }
 
-    // A method a trait object's classes have, not the trait: called on the class the object is (#2563), as Set does.
-    if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && holder == "instance"
+    // A method a trait object's classes have, not the trait: called on the class the object is (#2563), as Set does;
+    // an instance of a struct is of that class alone (#2671).
+    if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && holder == "instance" && !api.IsStruct(type)
         && Concretely(api, type, concrete => Call(api, concrete, name, values, "concrete").Expression) is { } converted)
       return (converted, "");
 
@@ -529,8 +533,10 @@ public static partial class KatRustCrate {
       return Free(setter, [value], holder, api);
 
     // A trait object whose classes have the property, not the trait: set on the class the object is, which the
-    // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class.
-    if (holder == "instance" && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
+    // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class. An instance
+    // create_instance gives as its struct is of that class alone: a class beside it with the property is no way to it,
+    // as the key of a test case is not the key of a SipHashInstance (#2671).
+    if (holder == "instance" && !api.IsStruct(type) && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
       return converted;
 
     // The accessor of a field of a trait, else the public field of the class itself, concrete.iv1 (#2563).

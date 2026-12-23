@@ -371,6 +371,47 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Happy path and error path (#2671): an instance create_instance gives as its struct, as hash/siphash.js's SipHashInstance,
+  /// is of that class alone - its property is set through its own public field and a step it lacks is refused by name, never
+  /// tried on another class PlyObject converts to that has a property or a method of the name.
+  /// </summary>
+  [Test]
+  public void Test_OfAnInstanceOfAStruct_SetsItsOwnField_AndTriesNoOtherClass() {
+    var api = Api(Framework.Replace("-> Rc<dyn Instance>;", "-> Rc<Sip>;", StringComparison.Ordinal) + """
+      pub trait PlyObject {
+          fn into_other(self: Rc<Self>) -> Option<Rc<Other>>;
+      }
+
+      pub struct Other {
+          pub key: RefCell<Vec<u8>>,
+      }
+
+      impl Other {
+          pub fn reset(&self) {}
+      }
+
+      pub struct Sip {
+          pub key: RefCell<Option<Vec<u8>>>,
+      }
+
+      impl Sip {
+          pub fn feed(&self, data: &[u8]) {}
+
+          pub fn result(&self) -> Vec<u8> {
+              Vec::new()
+          }
+      }
+
+      """);
+    Assert.That((api.IsStruct("Sip"), api.IsStruct("Other"), api.IsStruct("Instance")), Is.EqualTo((true, true, false)));
+    var text = Body(api, Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"0102"}}]"""));
+    Assert.That(text, Does.Contain("*instance.key.borrow_mut() = Some(vec![1, 2]);"));
+    Assert.That(text, Does.Not.Contain("into_other"));
+    var refused = Body(api, Vector(steps: """[{"call":"reset","args":[]}]"""));
+    Assert.That(refused, Does.Contain("\"the translation of Sip has no method 'reset' of 0 arguments\"").And.Not.Contain("into_other"));
+  }
+
+  /// <summary>
   /// Happy path, equivalence classes and the error path (#2563): a property no setter and no accessor has is set through the
   /// public field of the class the object is, a cell of a value or of a list; a private field is no property to set.
   /// </summary>

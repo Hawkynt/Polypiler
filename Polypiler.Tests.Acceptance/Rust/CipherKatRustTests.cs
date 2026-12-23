@@ -97,11 +97,14 @@ public sealed class CipherKatRustTests {
 
   /// <summary>
   /// The scenario files of #1365 through polypiler and cargo (#1422): each translates, builds and passes
-  /// every checked vector of its golden file.
+  /// every checked vector of its golden file. <c>hash/siphash.js</c> sets the key of an instance create_instance gives as
+  /// its struct, which the harness reaches through the struct's own field (#2671).
   /// </summary>
   [TestCase("checksum/adler.js", 11)]
   [TestCase("checksum/check-digit.js", 12)]
   [TestCase("checksum/isbn.js", 6)]
+  [TestCase("hash/siphash.js", 7)]
+  [TestCase("aead/oribatida.js", 10)]
   [RequiresToolchain(RustRunner.Toolchain)]
   public void ScenarioFile_PassesEveryVector(string file, int checkable) {
     var root = PrototypeFixture.RepositoryRoot;
