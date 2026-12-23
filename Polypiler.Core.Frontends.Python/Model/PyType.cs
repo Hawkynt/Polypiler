@@ -156,11 +156,27 @@ internal sealed class PyType : IEquatable<PyType> {
     this.Key = key;
     this.Targets = targets ?? [];
     this.Lambdas = lambdas ?? [];
+    this.Required = this.Items.Count;
     this.IsFrozen = frozen;
   }
 
   /// <summary>The functions of the import a function value can be, in the order they were met; empty for every other type.</summary>
   public IReadOnlyList<FunctionModel> Targets { get; }
+
+  /// <summary>The parameters of a function value a call must give (#2065): those before the first with a default; every other type all its items.</summary>
+  public int Required { get; private init; }
+
+  /// <summary>The type of each value a function value's <c>*args</c> takes (#2065); <see langword="null"/> where it has none.</summary>
+  public PyType? Rest { get; private init; }
+
+  /// <summary>The type of each value a function value's <c>**kwargs</c> takes (#2065); <see langword="null"/> where it has none.</summary>
+  public PyType? Keywords { get; private init; }
+
+  /// <summary>The names of a function value's parameters, by which a call gives them as keywords (#2065); empty where they are not known.</summary>
+  public IReadOnlyList<string> Names { get; private init; } = [];
+
+  /// <summary>Whether a call of a function value takes more than its parameters by position: defaults, <c>*args</c> or <c>**kwargs</c> (#2065).</summary>
+  public bool IsVariadic => this.Required < this.Items.Count || this.Rest is not null || this.Keywords is not null;
 
   /// <summary>The lambdas a function value can be (#1920), in the order they were met; empty for every other type.</summary>
   public IReadOnlyList<PyNode> Lambdas { get; }
@@ -256,6 +272,13 @@ internal sealed class PyType : IEquatable<PyType> {
   public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets, IReadOnlyList<PyNode>? lambdas = null)
     => new(PyKind.Function, result, parameters, targets: targets, lambdas: lambdas);
 
+  /// <summary>
+  /// A function value that a call may give fewer parameters than it has, more by <c>*args</c> or more by
+  /// keywords by <c>**kwargs</c> (#2065): the first <paramref name="required"/> parameters it must give.
+  /// </summary>
+  public static PyType Function(IReadOnlyList<PyType> parameters, PyType result, IReadOnlyList<FunctionModel> targets, IReadOnlyList<PyNode> lambdas, int required, PyType? rest, PyType? keywords, IReadOnlyList<string> names)
+    => new(PyKind.Function, result, parameters, targets: targets, lambdas: lambdas) { Required = required, Rest = rest, Keywords = keywords, Names = names };
+
   /// <summary>The class <c>type(x)</c> gives, held as its text.</summary>
   public static PyType ClassOfValue { get; } = new(PyKind.Class);
 
@@ -281,13 +304,15 @@ internal sealed class PyType : IEquatable<PyType> {
   public bool IsSequence => this.Kind is PyKind.List or PyKind.Str or PyKind.Bytes or PyKind.ByteArray or PyKind.Table or PyKind.Tuple or PyKind.TupleOf;
 
   /// <summary>Whether the type, or a type inside it, is not known yet.</summary>
-  public bool IsIncomplete => this.Kind == PyKind.Unknown || (this.Element?.IsIncomplete ?? false) || (this.Key?.IsIncomplete ?? false) || this.Items.Any(item => item.IsIncomplete);
+  public bool IsIncomplete => this.Kind == PyKind.Unknown || (this.Element?.IsIncomplete ?? false) || (this.Key?.IsIncomplete ?? false) || this.Items.Any(item => item.IsIncomplete)
+    || (this.Rest?.IsIncomplete ?? false) || (this.Keywords?.IsIncomplete ?? false);
 
   /// <inheritdoc/>
   public bool Equals(PyType? other)
     => other is not null && this.Kind == other.Kind && Equals(this.Element, other.Element) && Equals(this.Key, other.Key) && ReferenceEquals(this.Class, other.Class) && this.Items.SequenceEqual(other.Items)
       && this.Targets.Count == other.Targets.Count && this.Targets.All(target => other.Targets.Contains(target))
       && this.Lambdas.Count == other.Lambdas.Count && this.Lambdas.All(lambda => other.Lambdas.Contains(lambda))
+      && this.Required == other.Required && Equals(this.Rest, other.Rest) && Equals(this.Keywords, other.Keywords) && this.Names.SequenceEqual(other.Names)
       && this.IsFrozen == other.IsFrozen && this.Origin == other.Origin;
 
   /// <inheritdoc/>
@@ -337,6 +362,26 @@ internal sealed class PyType : IEquatable<PyType> {
 internal static class PyTypes {
 
   /// <summary>
+  /// The IR parameters of a function type: one for each of its parameters, then a list of the values of its
+  /// <c>*args</c>, a dict of its <c>**kwargs</c> and, where some have defaults, the bits of those a call gave
+  /// (#2065), so that the function fills the others from the defaults it was made with.
+  /// </summary>
+  public static List<IrType> Parameters(PyType function) {
+    var parameters = function.Items.Select(Ir).ToList();
+    if (function.Rest is { } rest)
+      parameters.Add(Ir(PyType.TupleOf(rest)));
+
+    if (function.Keywords is { } keywords)
+      parameters.Add(Ir(PyType.Dict(PyType.Str, keywords)));
+
+    if (function.Required < function.Items.Count)
+      parameters.Add(IrType.I32);
+
+    return parameters;
+  }
+
+
+  /// <summary>
   /// The fields of a <c>struct_time</c> as the IR holds them (#2069): the nine of the tuple, then
   /// <c>tm_gmtoff</c>, each an <c>i64</c> as every <c>int</c> a tuple holds.
   /// </summary>
@@ -367,7 +412,7 @@ internal static class PyTypes {
     PyKind.Set => IrType.Set(Held(type.Element!), MapOrder.Insertion),
     PyKind.Variant => IrType.Variant,
     PyKind.File => IrType.Object(PyFileClass.Of(type.Element!.Kind == PyKind.Bytes).Type),
-    PyKind.Function => IrType.Function(new IrFunctionType([.. type.Items.Select(Ir)], Ir(type.Element!))),
+    PyKind.Function => IrType.Function(new IrFunctionType(Parameters(type), Ir(type.Element!))),
     PyKind.StructTime => Tuples.Of(StructTimeFields),
     PyKind.SequenceOf => IrType.Object(Tuples.Sequence(type.Element!)),
     _ => throw new ArgumentOutOfRangeException(nameof(type), type, "An unknown type has no IR type.")
@@ -475,7 +520,8 @@ internal static class PyTypes {
         }
 
         return PyType.Tuple(items);
-      case PyKind.Function when first.Items.Count == second.Items.Count:
+      case PyKind.Function when first.Items.Count == second.Items.Count && first.Required == second.Required
+          && (first.Rest is null) == (second.Rest is null) && (first.Keywords is null) == (second.Keywords is null):
         // Two functions of one signature: a call through the value may call either.
         var parameters = new List<PyType>();
         foreach (var (a, b) in first.Items.Zip(second.Items)) {
@@ -485,7 +531,22 @@ internal static class PyTypes {
           parameters.Add(parameter);
         }
 
-        return Exact(first.Element!, second.Element!) is { } result ? PyType.Function(parameters, result, [.. first.Targets.Union(second.Targets)], [.. first.Lambdas.Union(second.Lambdas)]) : null;
+        if (Exact(first.Element!, second.Element!) is not { } result)
+          return null;
+
+        if (!first.IsVariadic)
+          return PyType.Function(parameters, result, [.. first.Targets.Union(second.Targets)], [.. first.Lambdas.Union(second.Lambdas)]);
+
+        // Of defaults, *args and **kwargs (#2065): the values they take joined, the names where both have the same.
+        PyType? rest = null, keywords = null;
+        if (first.Rest is not null && (rest = Exact(first.Rest, second.Rest!)) is null)
+          return null;
+
+        if (first.Keywords is not null && (keywords = Exact(first.Keywords, second.Keywords!)) is null)
+          return null;
+
+        return PyType.Function(parameters, result, [.. first.Targets.Union(second.Targets)], [.. first.Lambdas.Union(second.Lambdas)], first.Required, rest, keywords,
+          first.Names.SequenceEqual(second.Names) ? first.Names : []);
       default:
         return null;
     }

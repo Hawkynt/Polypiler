@@ -1,0 +1,215 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:17, Binding: "val", Name: "width", Type: KTypeRef(At: 8:28, Name: "Int"))
+    KClassParameter(At: 8:33, Binding: "val", Name: "height", Type: KTypeRef(At: 8:45, Name: "Int"))], Modifiers: [
+    "data"], Name: "Size")
+  KFunction(At: 10:1, Body: KBlock(At: 10:24, Statements: [
+    KVariable(At: 11:5, Initializer: KInteger(At: 11:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 12:5, Body: KAssignment(At: 12:53, Operator: "+=", Target: KName(At: 12:53, Name: "sum"), Value: KBinary(At: 12:62, Left: KName(At: 12:60, Name: "x"), Operator: "*", Right: KName(At: 12:64, Name: "y"))), Names: [
+      "x"
+      "y"], Range: KCall(Arguments: [
+      KBinary(At: 12:29, Left: KName(At: 12:27, Name: "a"), Operator: "to", Right: KInteger(At: 12:32, Value: 2))
+      KBinary(At: 12:37, Left: KInteger(At: 12:35, Value: 3), Operator: "to", Right: KName(At: 12:40, Name: "a"))
+      KBinary(At: 12:46, Left: KPrefix(At: 12:43, Operand: KInteger(At: 12:44, Value: 1), Operator: "-"), Operator: "to", Right: KInteger(At: 12:49, Value: 7))], At: 12:26, Callee: KName(At: 12:20, Name: "listOf")), Variable: "")
+    KReturn(At: 13:5, Value: KName(At: 13:12, Name: "sum"))]), Name: "pairs", Parameters: [
+    KParameter(At: 10:11, Name: "a", Type: KTypeRef(At: 10:14, Name: "Int"))], Result: KTypeRef(At: 10:20, Name: "Int"))
+  KFunction(At: 16:1, Body: KBlock(At: 16:27, Statements: [
+    KVariable(At: 17:5, Initializer: KInteger(At: 17:15, Long: true, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 18:5, Body: KAssignment(At: 18:75, Operator: "+=", Target: KName(At: 18:75, Name: "sum"), Value: KBinary(At: 18:88, Left: KBinary(At: 18:84, Left: KName(At: 18:82, Name: "x"), Operator: "*", Right: KName(At: 18:86, Name: "y")), Operator: "+", Right: KName(At: 18:90, Name: "z"))), Names: [
+      "x"
+      "y"
+      "z"], Range: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 18:37, Name: "a")
+        KInteger(At: 18:40, Long: true, Value: 2)
+        KInteger(At: 18:44, Value: 3)], At: 18:36, Callee: KName(At: 18:30, Name: "Triple"))
+      KCall(Arguments: [
+        KInteger(At: 18:55, Value: 4)
+        KCall(At: 18:66, Callee: KMember(At: 18:59, Name: "toLong", Receiver: KName(At: 18:58, Name: "a")))
+        KInteger(At: 18:70, Value: 6)], At: 18:54, Callee: KName(At: 18:48, Name: "Triple"))], At: 18:29, Callee: KName(At: 18:23, Name: "listOf")), Variable: "")
+    KReturn(At: 19:5, Value: KName(At: 19:12, Name: "sum"))]), Name: "triples", Parameters: [
+    KParameter(At: 16:13, Name: "a", Type: KTypeRef(At: 16:16, Name: "Int"))], Result: KTypeRef(At: 16:22, Name: "Long"))
+  KFunction(At: 22:1, Body: KBlock(At: 22:24, Statements: [
+    KVariable(At: 23:5, Initializer: KInteger(At: 23:16, Value: 0), Mutable: true, Name: "area")
+    KFor(At: 24:5, Body: KAssignment(At: 24:73, Operator: "+=", Target: KName(At: 24:73, Name: "area"), Value: KBinary(At: 24:87, Left: KName(At: 24:81, Name: "width"), Operator: "*", Right: KName(At: 24:89, Name: "height"))), Names: [
+      "width"
+      "height"], Range: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 24:41, Name: "a")
+        KInteger(At: 24:44, Value: 3)], At: 24:40, Callee: KName(At: 24:36, Name: "Size"))
+      KCall(Arguments: [
+        KInteger(At: 24:53, Value: 2)
+        KName(At: 24:56, Name: "a")], At: 24:52, Callee: KName(At: 24:48, Name: "Size"))
+      KCall(Arguments: [
+        KInteger(At: 24:65, Value: 5)
+        KInteger(At: 24:68, Value: 5)], At: 24:64, Callee: KName(At: 24:60, Name: "Size"))], At: 24:35, Callee: KName(At: 24:29, Name: "listOf")), Variable: "")
+    KVariable(At: 25:5, Initializer: KInteger(At: 25:18, Value: 0), Mutable: true, Name: "widths")
+    KFor(At: 26:5, Body: KAssignment(At: 26:56, Operator: "+=", Target: KName(At: 26:56, Name: "widths"), Value: KName(At: 26:66, Name: "width")), Names: [
+      "width"
+      "_"], Range: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 26:36, Name: "a")
+        KInteger(At: 26:39, Value: 1)], At: 26:35, Callee: KName(At: 26:31, Name: "Size"))
+      KCall(Arguments: [
+        KInteger(At: 26:48, Value: 4)
+        KInteger(At: 26:51, Value: 1)], At: 26:47, Callee: KName(At: 26:43, Name: "Size"))], At: 26:30, Callee: KName(At: 26:24, Name: "listOf")), Variable: "")
+    KReturn(At: 27:5, Value: KBinary(At: 27:17, Left: KName(At: 27:12, Name: "area"), Operator: "+", Right: KName(At: 27:19, Name: "widths")))]), Name: "sizes", Parameters: [
+    KParameter(At: 22:11, Name: "a", Type: KTypeRef(At: 22:14, Name: "Int"))], Result: KTypeRef(At: 22:20, Name: "Int"))
+  KFunction(At: 30:1, Body: KBlock(At: 30:30, Statements: [
+    KVariable(At: 31:5, Initializer: KInteger(At: 31:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 32:5, Body: KAssignment(At: 32:56, Operator: "+=", Target: KName(At: 32:56, Name: "sum"), Value: KBinary(At: 32:71, Left: KBinary(At: 32:66, Left: KName(At: 32:64, Name: "i"), Operator: "+", Right: KInteger(At: 32:68, Value: 1)), Operator: "*", Right: KName(At: 32:73, Name: "x"))), Names: [
+      "i"
+      "x"], Range: KCall(At: 32:52, Callee: KMember(At: 32:42, Name: "withIndex", Receiver: KCall(Arguments: [
+      KName(At: 32:27, Name: "a")
+      KInteger(At: 32:30, Value: 10)
+      KPrefix(At: 32:34, Operand: KName(At: 32:35, Name: "a"), Operator: "-")
+      KInteger(At: 32:38, Value: 100)], At: 32:26, Callee: KName(At: 32:20, Name: "listOf")))), Variable: "")
+    KReturn(At: 33:5, Value: KName(At: 33:12, Name: "sum"))]), Name: "indexedList", Parameters: [
+    KParameter(At: 30:17, Name: "a", Type: KTypeRef(At: 30:20, Name: "Int"))], Result: KTypeRef(At: 30:26, Name: "Int"))
+  KFunction(At: 36:1, Body: KBlock(At: 36:31, Statements: [
+    KVariable(At: 37:5, Initializer: KCall(Arguments: [
+      KInteger(At: 37:29, Value: 3)
+      KName(At: 37:32, Name: "a")
+      KInteger(At: 37:35, Value: 5)], At: 37:28, Callee: KName(At: 37:18, Name: "intArrayOf")), Name: "values")
+    KVariable(At: 38:5, Initializer: KPrefix(At: 38:16, Operand: KInteger(At: 38:17, Value: 1), Operator: "-"), Mutable: true, Name: "best")
+    KFor(At: 39:5, Body: KBlock(At: 39:40, Statements: [
+      KExpressionStatement(At: 40:9, Expression: KIf(At: 40:9, Condition: KBinary(At: 40:15, Left: KName(At: 40:13, Name: "x"), Operator: ">", Right: KIndex(At: 40:23, Index: KInteger(At: 40:24, Value: 0), Receiver: KName(At: 40:17, Name: "values"))), Then: KAssignment(At: 40:28, Operator: "=", Target: KName(At: 40:28, Name: "best"), Value: KName(At: 40:35, Name: "i"))))]), Names: [
+      "i"
+      "x"], Range: KCall(At: 39:36, Callee: KMember(At: 39:26, Name: "withIndex", Receiver: KName(At: 39:20, Name: "values"))), Variable: "")
+    KReturn(At: 42:5, Value: KName(At: 42:12, Name: "best"))]), Name: "indexedArray", Parameters: [
+    KParameter(At: 36:18, Name: "a", Type: KTypeRef(At: 36:21, Name: "Int"))], Result: KTypeRef(At: 36:27, Name: "Int"))
+  KFunction(At: 45:1, Body: KBlock(At: 45:33, Statements: [
+    KVariable(At: 46:5, Initializer: KString(At: 46:16, Value: ""), Mutable: true, Name: "text")
+    KFor(At: 47:5, Body: KBlock(At: 47:42, Statements: [
+      KExpressionStatement(At: 48:9, Expression: KIf(At: 48:9, Condition: KBinary(At: 48:19, Left: KBinary(At: 48:15, Left: KName(At: 48:13, Name: "i"), Operator: "%", Right: KInteger(At: 48:17, Value: 2)), Operator: "==", Right: KBinary(At: 48:25, Left: KName(At: 48:23, Name: "a"), Operator: "and", Right: KInteger(At: 48:29, Value: 1))), Then: KAssignment(At: 48:33, Operator: "+=", Target: KName(At: 48:33, Name: "text"), Value: KName(At: 48:41, Name: "c"))))]), Names: [
+      "i"
+      "c"], Range: KCall(At: 47:38, Callee: KMember(At: 47:28, Name: "withIndex", Receiver: KString(At: 47:20, Value: "kotlin"))), Variable: "")
+    KReturn(At: 50:5, Value: KName(At: 50:12, Name: "text"))]), Name: "indexedText", Parameters: [
+    KParameter(At: 45:17, Name: "a", Type: KTypeRef(At: 45:20, Name: "Int"))], Result: KTypeRef(At: 45:26, Name: "String"))
+  KFunction(At: 53:1, Body: KBlock(At: 53:36, Statements: [
+    KVariable(At: 54:5, Initializer: KCall(Arguments: [
+      KInteger(At: 54:25, Value: 1)
+      KInteger(At: 54:28, Value: 2)
+      KInteger(At: 54:31, Value: 3)], At: 54:24, Callee: KName(At: 54:18, Name: "listOf")), Mutable: true, Name: "values")
+    KVariable(At: 55:5, Initializer: KInteger(At: 55:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 56:5, Body: KBlock(At: 56:40, Statements: [
+      KAssignment(At: 57:9, Operator: "=", Target: KName(At: 57:9, Name: "values"), Value: KCall(Arguments: [
+        KName(At: 57:25, Name: "a")
+        KName(At: 57:28, Name: "a")
+        KName(At: 57:31, Name: "a")
+        KName(At: 57:34, Name: "a")], At: 57:24, Callee: KName(At: 57:18, Name: "listOf")))
+      KAssignment(At: 58:9, Operator: "+=", Target: KName(At: 58:9, Name: "sum"), Value: KBinary(At: 58:23, Left: KBinary(At: 58:18, Left: KName(At: 58:16, Name: "i"), Operator: "*", Right: KInteger(At: 58:20, Value: 10)), Operator: "+", Right: KName(At: 58:25, Name: "x")))]), Names: [
+      "i"
+      "x"], Range: KCall(At: 56:36, Callee: KMember(At: 56:26, Name: "withIndex", Receiver: KName(At: 56:20, Name: "values"))), Variable: "")
+    KReturn(At: 60:5, Value: KBinary(At: 60:16, Left: KName(At: 60:12, Name: "sum"), Operator: "+", Right: KMember(At: 60:24, Name: "size", Receiver: KName(At: 60:18, Name: "values"))))]), Name: "indexedReassigned", Parameters: [
+    KParameter(At: 53:23, Name: "a", Type: KTypeRef(At: 53:26, Name: "Int"))], Result: KTypeRef(At: 53:32, Name: "Int"))
+  KFunction(At: 63:1, Body: KBlock(At: 63:29, Statements: [
+    KVariable(At: 64:5, Initializer: KCall(Arguments: [
+      KBinary(At: 64:32, Left: KString(At: 64:28, Value: "b"), Operator: "to", Right: KInteger(At: 64:35, Value: 2))
+      KBinary(At: 64:42, Left: KString(At: 64:38, Value: "a"), Operator: "to", Right: KInteger(At: 64:45, Value: 1))], At: 64:27, Callee: KName(At: 64:15, Name: "mutableMapOf")), Name: "map")
+    KAssignment(At: 65:5, Operator: "=", Target: KIndex(At: 65:8, Index: KString(At: 65:9, Value: "c"), Receiver: KName(At: 65:5, Name: "map")), Value: KName(At: 65:16, Name: "a"))
+    KVariable(At: 66:5, Initializer: KString(At: 66:16, Value: ""), Mutable: true, Name: "text")
+    KFor(At: 67:5, Body: KAssignment(At: 67:31, Operator: "+=", Target: KName(At: 67:31, Name: "text"), Value: KTemplate(At: 67:39, Parts: [
+      KName(At: 67:39, Name: "key")
+      KString(At: 67:39, Value: "=")
+      KName(At: 67:39, Name: "value")
+      KString(At: 67:39, Value: ";")])), Names: [
+      "key"
+      "value"], Range: KName(At: 67:26, Name: "map"), Variable: "")
+    KVariable(At: 68:5, Initializer: KInteger(At: 68:16, Value: 0), Mutable: true, Name: "keys")
+    KFor(At: 69:5, Body: KAssignment(At: 69:46, Operator: "+=", Target: KName(At: 69:46, Name: "keys"), Value: KName(At: 69:54, Name: "key")), Names: [
+      "key"], Range: KCall(Arguments: [
+      KBinary(At: 69:27, Left: KInteger(At: 69:25, Value: 1), Operator: "to", Right: KString(At: 69:30, Value: "x"))
+      KBinary(At: 69:37, Left: KInteger(At: 69:35, Value: 2), Operator: "to", Right: KString(At: 69:40, Value: "y"))], At: 69:24, Callee: KName(At: 69:19, Name: "mapOf")), Variable: "")
+    KVariable(At: 70:5, Initializer: KInteger(At: 70:18, Value: 0), Mutable: true, Name: "values")
+    KFor(At: 71:5, Body: KAssignment(At: 71:51, Operator: "+=", Target: KName(At: 71:51, Name: "values"), Value: KName(At: 71:61, Name: "value")), Names: [
+      "_"
+      "value"], Range: KCall(Arguments: [
+      KBinary(At: 71:34, Left: KString(At: 71:30, Value: "x"), Operator: "to", Right: KName(At: 71:37, Name: "a"))
+      KBinary(At: 71:44, Left: KString(At: 71:40, Value: "y"), Operator: "to", Right: KInteger(At: 71:47, Value: 3))], At: 71:29, Callee: KName(At: 71:24, Name: "mapOf")), Variable: "")
+    KReturn(At: 72:5, Value: KTemplate(At: 72:12, Parts: [
+      KName(At: 72:12, Name: "text")
+      KName(At: 72:12, Name: "keys")
+      KString(At: 72:12, Value: ",")
+      KName(At: 72:12, Name: "values")]))]), Name: "entries", Parameters: [
+    KParameter(At: 63:13, Name: "a", Type: KTypeRef(At: 63:16, Name: "Int"))], Result: KTypeRef(At: 63:22, Name: "String"))
+  KFunction(At: 75:1, Body: KBlock(At: 75:25, Statements: [
+    KVariable(At: 76:5, Initializer: KInteger(At: 76:15, Value: 0), Mutable: true, Name: "sum")
+    KFor(At: 77:5, Body: KBlock(At: 77:59, Statements: [
+      KFor(At: 78:9, Body: KBlock(At: 78:59, Statements: [
+        KExpressionStatement(At: 79:13, Expression: KIf(At: 79:13, Condition: KBinary(At: 79:19, Left: KName(At: 79:17, Name: "y"), Operator: "==", Right: KName(At: 79:22, Name: "a")), Then: KContinue(At: 79:25, Label: "outer")))
+        KExpressionStatement(At: 80:13, Expression: KIf(At: 80:13, Condition: KBinary(At: 80:19, Left: KName(At: 80:17, Name: "x"), Operator: "==", Right: KInteger(At: 80:22, Value: 4)), Then: KBreak(At: 80:25, Label: "outer")))
+        KAssignment(At: 81:13, Operator: "+=", Target: KName(At: 81:13, Name: "sum"), Value: KBinary(At: 81:26, Left: KBinary(At: 81:22, Left: KName(At: 81:20, Name: "i"), Operator: "+", Right: KName(At: 81:24, Name: "x")), Operator: "+", Right: KName(At: 81:28, Name: "z")))]), Names: [
+        "y"
+        "z"], Range: KCall(Arguments: [
+        KBinary(At: 78:33, Left: KInteger(At: 78:31, Value: 1), Operator: "to", Right: KInteger(At: 78:36, Value: 10))
+        KBinary(At: 78:42, Left: KInteger(At: 78:40, Value: 2), Operator: "to", Right: KInteger(At: 78:45, Value: 20))
+        KBinary(At: 78:51, Left: KInteger(At: 78:49, Value: 3), Operator: "to", Right: KInteger(At: 78:54, Value: 30))], At: 78:30, Callee: KName(At: 78:24, Name: "listOf")), Variable: "")]), Label: "outer", Names: [
+      "i"
+      "x"], Range: KCall(At: 77:55, Callee: KMember(At: 77:45, Name: "withIndex", Receiver: KCall(Arguments: [
+      KInteger(At: 77:34, Value: 1)
+      KInteger(At: 77:37, Value: 2)
+      KInteger(At: 77:40, Value: 3)
+      KInteger(At: 77:43, Value: 4)], At: 77:33, Callee: KName(At: 77:27, Name: "listOf")))), Variable: "")
+    KReturn(At: 84:5, Value: KName(At: 84:12, Name: "sum"))]), Name: "nested", Parameters: [
+    KParameter(At: 75:12, Name: "a", Type: KTypeRef(At: 75:15, Name: "Int"))], Result: KTypeRef(At: 75:21, Name: "Int"))
+  KFunction(At: 87:1, Body: KBlock(At: 87:24, Statements: [
+    KVariable(At: 88:5, Initializer: KName(At: 88:15, Name: "a"), Mutable: true, Name: "sum")
+    KFor(At: 89:5, Body: KAssignment(At: 89:46, Operator: "+=", Target: KName(At: 89:46, Name: "sum"), Value: KBinary(At: 89:55, Left: KName(At: 89:53, Name: "x"), Operator: "+", Right: KName(At: 89:57, Name: "y"))), Names: [
+      "x"
+      "y"], Range: KCall(At: 89:42, Callee: KName(At: 89:20, Name: "listOf"), TypeArguments: [
+      KTypeRef(Arguments: [
+        KTypeRef(At: 89:32, Name: "Int")
+        KTypeRef(At: 89:37, Name: "Int")], At: 89:27, Name: "Pair")]), Variable: "")
+    KFor(At: 90:5, Body: KAssignment(At: 90:36, Operator: "+=", Target: KName(At: 90:36, Name: "sum"), Value: KBinary(At: 90:45, Left: KName(At: 90:43, Name: "i"), Operator: "+", Right: KMember(At: 90:48, Name: "code", Receiver: KName(At: 90:47, Name: "c")))), Names: [
+      "i"
+      "c"], Range: KCall(At: 90:32, Callee: KMember(At: 90:22, Name: "withIndex", Receiver: KString(At: 90:20, Value: ""))), Variable: "")
+    KReturn(At: 91:5, Value: KName(At: 91:12, Name: "sum"))]), Name: "empty", Parameters: [
+    KParameter(At: 87:11, Name: "a", Type: KTypeRef(At: 87:14, Name: "Int"))], Result: KTypeRef(At: 87:20, Name: "Int"))
+  KFunction(At: 94:1, Body: KBlock(At: 94:26, Statements: [
+    KVariable(At: 95:5, Initializer: KCall(Arguments: [
+      KBinary(At: 95:26, Left: KInteger(At: 95:24, Value: 1), Operator: "to", Right: KName(At: 95:29, Name: "a"))
+      KBinary(At: 95:34, Left: KInteger(At: 95:32, Value: 5), Operator: "to", Right: KInteger(At: 95:37, Value: 4))
+      KBinary(At: 95:42, Left: KName(At: 95:40, Name: "a"), Operator: "to", Right: KInteger(At: 95:45, Value: 9))], At: 95:23, Callee: KName(At: 95:17, Name: "listOf")), Name: "pairs")
+    KVariable(At: 96:5, Initializer: KBinary(At: 96:53, Left: KCall(At: 96:33, Callee: KMember(At: 96:21, Name: "lastOrNull", Receiver: KName(At: 96:16, Name: "pairs")), Trailing: KLambda(At: 96:33, Body: [
+      KDestructuring(At: 96:35, Initializer: KName(At: 96:35, Name: "#0"), Names: [
+        "x"
+        "y"])
+      KExpressionStatement(At: 96:45, Expression: KBinary(At: 96:47, Left: KName(At: 96:45, Name: "x"), Operator: "<", Right: KName(At: 96:49, Name: "y")))], Parameters: [
+      KParameter(At: 96:35, Destructured: [
+        "x"
+        "y"], Name: "#0")])), Operator: "?:", Right: KJumpExpression(At: 96:56, Jump: KReturn(At: 96:56, Value: KPrefix(At: 96:63, Operand: KInteger(At: 96:64, Value: 1), Operator: "-")))), Name: "best")
+    KVariable(At: 97:5, Initializer: KInteger(At: 97:19, Value: 0), Mutable: true, Name: "indexed")
+    KExpressionStatement(At: 98:5, Expression: KCall(At: 98:26, Callee: KMember(At: 98:10, Name: "forEachIndexed", Receiver: KName(At: 98:5, Name: "pairs")), Trailing: KLambda(At: 98:26, Body: [
+      KDestructuring(At: 98:31, Initializer: KName(At: 98:31, Name: "#1"), Names: [
+        "x"
+        "_"])
+      KAssignment(At: 98:41, Operator: "+=", Target: KName(At: 98:41, Name: "indexed"), Value: KBinary(At: 98:54, Left: KName(At: 98:52, Name: "i"), Operator: "*", Right: KName(At: 98:56, Name: "x")))], Parameters: [
+      KParameter(At: 98:28, Name: "i")
+      KParameter(At: 98:31, Destructured: [
+        "x"
+        "_"], Name: "#1")])))
+    KVariable(At: 99:5, Initializer: KCall(At: 99:52, Callee: KMember(At: 99:47, Name: "map", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 99:29, Name: "a")
+        KInteger(At: 99:32, Value: 2)], At: 99:28, Callee: KName(At: 99:24, Name: "Size"))
+      KCall(Arguments: [
+        KInteger(At: 99:41, Value: 3)
+        KInteger(At: 99:44, Value: 3)], At: 99:40, Callee: KName(At: 99:36, Name: "Size"))], At: 99:23, Callee: KName(At: 99:17, Name: "listOf"))), Trailing: KLambda(At: 99:52, Body: [
+      KDestructuring(At: 99:54, Initializer: KName(At: 99:54, Name: "#0"), Names: [
+        "width"
+        "height"])
+      KExpressionStatement(At: 99:73, Expression: KBinary(At: 99:79, Left: KName(At: 99:73, Name: "width"), Operator: "*", Right: KName(At: 99:81, Name: "height")))], Parameters: [
+      KParameter(At: 99:54, Destructured: [
+        "width"
+        "height"], Name: "#0")])), Name: "areas")
+    KReturn(At: 100:5, Value: KBinary(At: 100:67, Left: KBinary(At: 100:57, Left: KBinary(At: 100:23, Left: KMember(At: 100:16, Name: "first", Receiver: KName(At: 100:12, Name: "best")), Operator: "+", Right: KCall(At: 100:37, Callee: KMember(At: 100:30, Name: "sumOf", Receiver: KName(At: 100:25, Name: "pairs")), Trailing: KLambda(At: 100:37, Body: [
+      KDestructuring(At: 100:39, Initializer: KName(At: 100:39, Name: "#0"), Names: [
+        "x"
+        "y"])
+      KExpressionStatement(At: 100:49, Expression: KBinary(At: 100:51, Left: KName(At: 100:49, Name: "x"), Operator: "*", Right: KName(At: 100:53, Name: "y")))], Parameters: [
+      KParameter(At: 100:39, Destructured: [
+        "x"
+        "y"], Name: "#0")]))), Operator: "+", Right: KName(At: 100:59, Name: "indexed")), Operator: "+", Right: KCall(At: 100:81, Callee: KMember(At: 100:74, Name: "sumOf", Receiver: KName(At: 100:69, Name: "areas")), Trailing: KLambda(At: 100:81, Body: [
+      KExpressionStatement(At: 100:83, Expression: KName(At: 100:83, Name: "it"))]))))]), Name: "lambdas", Parameters: [
+    KParameter(At: 94:13, Name: "a", Type: KTypeRef(At: 94:16, Name: "Int"))], Result: KTypeRef(At: 94:22, Name: "Int"))], Package: "destructuringloops")

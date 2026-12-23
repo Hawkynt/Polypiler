@@ -1,0 +1,3 @@
+class LambdaBodyMissing {
+  Runnable r = () -> ;
+}

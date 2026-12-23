@@ -1,0 +1,281 @@
+repository	feature	path:line	text
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Dokan/DokanRuntimeProbe.cs:22	[UnmanagedFunctionPointer(CallingConvention.Winapi)]
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:147	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void LookupCallback(IntPtr request, ulong parent, IntPtr name);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:148	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ForgetCallback(IntPtr request, ulong inode, ulong lookupCount);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:149	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void GetAttrCallback(IntPtr request, ulong inode, IntPtr fileInfo);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:150	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void SetAttrCallback(IntPtr request, ulong inode, IntPtr attributes, int toSet, IntPtr file
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:151	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ReadLinkCallback(IntPtr request, ulong inode);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:152	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void MakeNodeCallback(IntPtr request, ulong parent, IntPtr name, uint mode, ulong device);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:153	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void MakeDirectoryCallback(IntPtr request, ulong parent, IntPtr name, uint mode);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:154	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void NameMutationCallback(IntPtr request, ulong parent, IntPtr name);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:155	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void SymbolicLinkCallback(IntPtr request, IntPtr target, ulong parent, IntPtr name);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:156	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void RenameCallback(IntPtr request, ulong parent, IntPtr name, ulong newParent, IntPtr newN
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:157	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void LinkCallback(IntPtr request, ulong inode, ulong newParent, IntPtr newName);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:158	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void OpenCallback(IntPtr request, ulong inode, IntPtr fileInfo);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:159	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ReadCallback(IntPtr request, ulong inode, nuint size, long offset, IntPtr fileInfo);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:160	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void WriteCallback(IntPtr request, ulong inode, IntPtr buffer, nuint size, long offset, Int
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:161	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void HandleCallback(IntPtr request, ulong inode, IntPtr fileInfo);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:162	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void FsyncCallback(IntPtr request, ulong inode, int dataOnly, IntPtr fileInfo);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:163	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ReadDirectoryCallback(IntPtr request, ulong inode, nuint size, long offset, IntPtr fil
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:164	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void StatFsCallback(IntPtr request, ulong inode);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:165	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void AccessCallback(IntPtr request, ulong inode, int mask);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:166	[UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void CreateCallback(IntPtr request, ulong parent, IntPtr name, uint mode, IntPtr fileInfo);
+Hawkynt/CompressionWorkbench	callbacks	Compression.Mounting.Fuse/FuseNativeSession.cs:250	private static IntPtr Pointer(Delegate callback) => Marshal.GetFunctionPointerForDelegate(callback);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:14	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:15	internal static extern int fuse_opt_add_arg(ref FuseArgs args, [MarshalAs(UnmanagedType.LPUTF8Str)] string arg);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:16	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:17	internal static extern void fuse_opt_free_args(ref FuseArgs args);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:18	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:19	internal static extern IntPtr fuse_session_new(ref FuseArgs args, ref FuseLowLevelOps operations, nuint operationSize, IntPtr userData);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:20	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:21	internal static extern int fuse_session_mount(IntPtr session, [MarshalAs(UnmanagedType.LPUTF8Str)] string mountPoint);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:22	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:23	internal static extern int fuse_session_loop(IntPtr session);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:24	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:25	internal static extern void fuse_session_exit(IntPtr session);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:26	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:27	internal static extern int fuse_session_exited(IntPtr session);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:28	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:29	internal static extern void fuse_session_unmount(IntPtr session);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:30	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:31	internal static extern void fuse_session_destroy(IntPtr session);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:32	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:33	internal static extern IntPtr fuse_req_userdata(IntPtr request);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:34	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:35	internal static extern int fuse_reply_err(IntPtr request, int error);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:36	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:37	internal static extern void fuse_reply_none(IntPtr request);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:38	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:39	internal static extern int fuse_reply_entry(IntPtr request, ref FuseEntryParam entry);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:40	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:41	internal static extern int fuse_reply_create(IntPtr request, ref FuseEntryParam entry, ref FuseFileInfo fileInfo);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:42	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:43	internal static extern int fuse_reply_attr(IntPtr request, ref LinuxStat attributes, double timeout);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:44	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:45	internal static extern int fuse_reply_readlink(IntPtr request, [MarshalAs(UnmanagedType.LPUTF8Str)] string target);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:46	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:47	internal static extern int fuse_reply_open(IntPtr request, ref FuseFileInfo fileInfo);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:48	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:49	internal static extern int fuse_reply_write(IntPtr request, nuint count);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:50	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:51	internal static extern int fuse_reply_buf(IntPtr request, IntPtr buffer, nuint size);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:52	[DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:53	internal static extern nuint fuse_add_direntry(
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:64	[DllImport("libc", CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:65	internal static extern uint geteuid();
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:66	[DllImport("libc", CallingConvention = CallingConvention.Cdecl)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Mounting.Fuse/LibFuseNative.cs:67	internal static extern uint getegid();
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:27	[DllImport("ntdll.dll")]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:28	private static extern uint RtlGetCompressionWorkSpaceSize(ushort format, out uint bufferWorkspace, out uint fragmentWorkspace);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:30	[DllImport("ntdll.dll")]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:31	private static extern uint RtlCompressBuffer(ushort format, byte[] source, uint sourceLength, byte[] destination, uint destinationLength, uint chunkSize, out ui
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:33	[DllImport("ntdll.dll")]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:34	private static extern uint RtlDecompressBufferEx(ushort format, byte[] destination, uint destinationLength, byte[] source, uint sourceLength, out uint finalSize
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:70	[DllImport("cabinet.dll", SetLastError = true)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:71	private static extern bool CreateCompressor(uint algorithm, IntPtr allocationRoutines, out IntPtr handle);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:73	[DllImport("cabinet.dll", SetLastError = true)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:74	private static extern bool Compress(IntPtr handle, byte[] source, nuint sourceSize, byte[] destination, nuint destinationSize, out nuint compressedSize);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:76	[DllImport("cabinet.dll")]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:77	private static extern bool CloseCompressor(IntPtr handle);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:79	[DllImport("cabinet.dll", SetLastError = true)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:80	private static extern bool CreateDecompressor(uint algorithm, IntPtr allocationRoutines, out IntPtr handle);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:82	[DllImport("cabinet.dll", SetLastError = true)]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:83	private static extern bool Decompress(IntPtr handle, byte[] source, nuint sourceSize, byte[] destination, nuint destinationSize, out nuint decompressedSize);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:85	[DllImport("cabinet.dll")]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/CodecProof/WindowsCompression.cs:86	private static extern bool CloseDecompressor(IntPtr handle);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/Ntfs/ReferenceVectors/WofPayloadGenerator.cs:23	[DllImport("ntdll.dll")]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/Ntfs/ReferenceVectors/WofPayloadGenerator.cs:24	private static extern uint RtlGetCompressionWorkSpaceSize(ushort format, out uint bufferWorkSpace, out uint fragmentWorkSpace);
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/Ntfs/ReferenceVectors/WofPayloadGenerator.cs:26	[DllImport("ntdll.dll")]
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/Ntfs/ReferenceVectors/WofPayloadGenerator.cs:27	private static extern uint RtlCompressBuffer(ushort format, byte[] uncompressed, uint uncompressedSize,
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/Rar/Conformance/tools/mkinputs.py:2	import ctypes, ctypes.wintypes as wt, os, random, shutil, sys
+Hawkynt/CompressionWorkbench	foreign-decl	Compression.Tests/Rar/Conformance/tools/mkinputs.py:24	kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+Hawkynt/CompressionWorkbench	runtime-load	Compression.Mounting.Dokan/DokanRuntimeProbe.cs:40	if (!NativeLibrary.TryLoad(candidate, out library)) {
+Hawkynt/CompressionWorkbench	runtime-load	Compression.Mounting.Dokan/DokanRuntimeProbe.cs:78	if (NativeLibrary.TryGetExport(library, export, out var address)) {
+Hawkynt/CompressionWorkbench	runtime-load	Compression.Mounting.Dokan/DokanRuntimeProbe.cs:79	procedure = Marshal.GetDelegateForFunctionPointer<VersionProcedure>(address);
+Hawkynt/CompressionWorkbench	runtime-load	Compression.Mounting.Fuse/FuseRuntimeProbe.cs:25	if (!NativeLibrary.TryLoad(RuntimeLibrary, out var libraryHandle))
+Hawkynt/Hawkynt.github.io	com	GrabList/external/jquery-1.11.1.min.js:4	},cur:function(){var a=Zb.propHooks[this.prop];return a&&a.get?a.get(this):Zb.propHooks._default.get(this)},run:function(a){var b,c=Zb.propHooks[this.prop];retu
+Hawkynt/MediaDroid	callbacks	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:59	const jint read = env->CallIntMethod(d->input, d->readMethod, d->scratch, 0, wanted);
+Hawkynt/MediaDroid	callbacks	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:73	const jlong length = env->CallLongMethod(d->input, d->lengthMethod);
+Hawkynt/MediaDroid	callbacks	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:94	const jlong reached = env->CallLongMethod(d->input, d->seekMethod, (jlong)target);
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:14	external fun version(): Int
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:17	external fun open(): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:19	external fun close(handle: Long)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:22	external fun addFont(handle: Long, name: String, data: ByteArray)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:28	external fun defaultFont(handle: Long, path: String, family: String, system: Boolean)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:34	external fun fallbackFont(handle: Long, path: String, index: Int): String
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:37	external fun header(handle: Long, data: ByteArray)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:40	external fun script(handle: Long, data: ByteArray)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:43	external fun event(handle: Long, data: ByteArray, startMs: Long, durationMs: Long)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:46	external fun flush(handle: Long)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:49	external fun linePosition(handle: Long, percent: Double)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LibAss.kt:56	external fun render(
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:32	external fun hasGpu(): Boolean
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:35	external fun shaders(names: Array<String>, sources: Array<String>)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:38	external fun openRife(assets: Any?, dir: String, gpu: Boolean): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:41	external fun openDain(dir: String, gpu: Boolean): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:44	external fun openXvfi(dir: String, gpu: Boolean): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:47	external fun openFlavr(dir: String, gpu: Boolean): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:54	external fun between(
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:75	external fun flow(
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:86	external fun close(handle: Long)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:93	external fun openEnlarger(
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:104	external fun gpuHeapBudget(): Int
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:107	external fun openCain(dir: String, gpu: Boolean): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:110	external fun openIfrnet(assets: Any?, dir: String, gpu: Boolean): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:116	external fun enlarge(handle: Long, picture: ByteBuffer, width: Int, height: Int, out: ByteBuffer, tile: Int): Int
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:119	external fun closeEnlarger(handle: Long)
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:122	external fun openColorizer(assets: Any?, dir: String, gpu: Boolean): Long
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:128	external fun colorize(handle: Long, grey: java.nio.FloatBuffer, ab: java.nio.FloatBuffer): Int
+Hawkynt/MediaDroid	foreign-decl	core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NativeInterpolation.kt:131	external fun closeColorizer(handle: Long)
+Hawkynt/MediaDroid	foreign-decl	engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/NativeNetworks.kt:78	external fun run(dir: String, name: String, input: FloatArray, w: Int, h: Int, c: Int): FloatArray?
+Hawkynt/MediaDroid	foreign-decl	native/ass/overlay.cpp:7	extern "C" {
+Hawkynt/MediaDroid	foreign-decl	native/jni/desktop.cpp:10	extern "C" {
+Hawkynt/MediaDroid	foreign-decl	native/jni/desktop.cpp:14	JNIEXPORT jfloatArray JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:27	extern "C" {
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:29	JNIEXPORT jboolean JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:34	JNIEXPORT void JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:47	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:53	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:58	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:63	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:68	JNIEXPORT jint JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:82	JNIEXPORT jint JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:100	JNIEXPORT void JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:107	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:120	JNIEXPORT jint JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:125	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:130	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:137	JNIEXPORT jlong JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:144	JNIEXPORT jint JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:154	JNIEXPORT void JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:159	JNIEXPORT jint JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/interpolator.cpp:169	JNIEXPORT void JNICALL
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:35	extern "C" {
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:38	JNIEXPORT jint JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_version(JNIEnv*, jobject) {
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:43	JNIEXPORT jlong JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_open(JNIEnv*, jobject) {
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:52	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_close(JNIEnv*, jobject, jlong handle) {
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:56	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_addFont(
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:62	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_defaultFont(
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:69	JNIEXPORT jstring JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_fallbackFont(
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:74	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_header(
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:80	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_script(
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:86	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_event(
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:92	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_flush(JNIEnv*, jobject, jlong handle) {
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:96	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_linePosition(
+Hawkynt/MediaDroid	foreign-decl	native/jni/subtitles.cpp:105	JNIEXPORT jintArray JNICALL Java_com_hawkynt_mediadroyd_player_LibAss_render(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:203	private static native long nOpen(Input input);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:205	private static native String nFormatName(long handle);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:207	private static native long nDurationUs(long handle);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:209	private static native int nStreamCount(long handle);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:211	private static native String nStreamInfo(long handle, int index, long[] numbers);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:213	private static native String nStreamDecoder(long handle, int index);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:215	private static native String nStreamFormat(long handle, int index);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:217	private static native String nStreamLanguage(long handle, int index);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:219	private static native byte[] nStreamParameters(long handle, int index);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:221	private static native int nReadPacket(long handle, ByteBuffer buffer, long[] out);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:223	private static native boolean nSeek(long handle, long timeUs);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:225	private static native int[] nFrame(long handle, long timeUs, int maxWidth, int[] size);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/java/com/hawkynt/mediadroid/ffmpeg/FfmpegDemuxer.java:227	private static native void nClose(long handle);
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_codecpar.h:22	extern "C" {
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:15	extern "C" {
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:133	extern "C" {
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:135	JNIEXPORT jlong JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nOpen(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:174	JNIEXPORT jstring JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nFormatName(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:180	JNIEXPORT jlong JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nDurationUs(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:186	JNIEXPORT jint JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nStreamCount(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:194	JNIEXPORT jstring JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nStreamInfo(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:246	JNIEXPORT jstring JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nStreamDecoder(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:256	JNIEXPORT jstring JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nStreamFormat(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:269	JNIEXPORT jstring JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nStreamLanguage(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:277	JNIEXPORT jbyteArray JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nStreamParameters(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:289	JNIEXPORT jint JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nReadPacket(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:324	JNIEXPORT jboolean JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nSeek(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:342	JNIEXPORT jintArray JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nFrame(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/mediadroid/jni/mediadroid_demux.cc:422	JNIEXPORT void JNICALL Java_com_hawkynt_mediadroid_ffmpeg_FfmpegDemuxer_nClose(
+Hawkynt/MediaDroid	foreign-decl	tools/ffmpeg/test/codecpar_check.cc:6	extern "C" {
+Hawkynt/MediaDroid	runtime-load	app/src/main/kotlin/com/hawkynt/mediadroyd/player/NeuralInterpolator.kt:12	NativeInterpolation.load({ System.loadLibrary("mediadroyd_neural") }, NcnnShaders.ALL)
+Hawkynt/MediaDroid	runtime-load	engine/android/src/main/kotlin/com/hawkynt/mediadroyd/player/AssSubtitles.kt:177	runCatching { System.loadLibrary("mediadroyd_neural") }.isSuccess && LibAss.available
+Hawkynt/MediaDroid	runtime-load	engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/NativeNetworks.kt:33	System.loadLibrary("mediadroyd")
+Hawkynt/MediaDroid	runtime-load	engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/NativeNetworks.kt:38	files.dropLast(1).forEach { runCatching { System.load(it.absolutePath) } }
+Hawkynt/MediaDroid	runtime-load	engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/NativeNetworks.kt:39	files.last().also { System.load(it.absolutePath) }
+Hawkynt/MediaDroid	runtime-load	tools/ffmpeg/test/stubs/androidx/media3/decoder/ffmpeg/FfmpegLibrary.java:14	System.load(System.getProperty("ffmpeg.lib"));
+Hawkynt/MediaDroid	varargs	native/ass/overlay.cpp:21	void quiet(int, const char*, va_list, void*) {}
+Hawkynt/PB-Compiler	foreign-decl	PowerBasic.Compiler.Tests/CodeGen/DosBoxRunner.cs:375	[DllImport("user32.dll")]
+Hawkynt/PB-Compiler	foreign-decl	PowerBasic.Compiler.Tests/CodeGen/DosBoxRunner.cs:377	private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+Hawkynt/PB-Compiler	foreign-decl	runtime/pbc_rt.h:20	extern "C" {
+Hawkynt/PB-Compiler	varargs	runtime/pbc_parallel.c:31	void rt_parallel_for(int64_t first, int64_t step, int64_t trips, ...) {
+Hawkynt/PB-Compiler	varargs	runtime/pbc_parallel.c:32	va_list args;
+Hawkynt/PB-Compiler	varargs	runtime/pbc_rt.c:67	void *rt_str_concat_n(int32_t count, ...) {
+Hawkynt/PB-Compiler	varargs	runtime/pbc_rt.c:68	va_list operands;
+Hawkynt/PB-Compiler	varargs	runtime/pbc_rt.h:33	void *rt_str_concat_n(int32_t count, ...);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:407	static void rt_fmt_float(char *buf, size_t cap, long double v, int digits) {
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:441	void *rt_str_from_single(long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 7); return rt_str_num(b); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:442	void *rt_str_from_double(long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 15); return rt_str_num(b); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:443	void *rt_str_from_ext(long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 18); return rt_str_num(b); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:467	long double rt_str_cve(void *s) { double v; rt_cv(s, &v, 8); return (long double)v; }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:513	void rt_print_single(long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 7); rt_out_num(b); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:514	void rt_print_double(long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 15); rt_out_num(b); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:515	void rt_print_ext(long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 18); rt_out_num(b); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:599	long double rt_input_ext(void) { return (long double)rt_input_num(); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:745	void rt_fprint_single(int32_t n, long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 7); rt_fout(n, b, (int32_t)strlen(b)); rt_fout(n, " ", 1); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.c:746	void rt_fprint_double(int32_t n, long double v) { char b[64]; rt_fmt_float(b, sizeof b, v, 15); rt_fout(n, b, (int32_t)strlen(b)); rt_fout(n, " ", 1); }
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:100	void *rt_str_from_single(long double v);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:101	void *rt_str_from_double(long double v);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:102	void *rt_str_from_ext(long double v);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:121	long double rt_str_cve(void *s);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:139	void rt_print_single(long double v);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:140	void rt_print_double(long double v);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:141	void rt_print_ext(long double v);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:162	long double rt_input_ext(void);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:185	void rt_fprint_single(int32_t n, long double v);
+Hawkynt/PB-Compiler	x87-by-value	runtime/pbc_rt.h:186	void rt_fprint_double(int32_t n, long double v);
+Hawkynt/PNGCrushCS	com	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:108	Marshal.ReleaseComObject(enumerator);
+Hawkynt/PNGCrushCS	com	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:142	Marshal.ReleaseComObject(stream);
+Hawkynt/PNGCrushCS	com	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:148	Marshal.ReleaseComObject(storage);
+Hawkynt/PNGCrushCS	com	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:198	[ComImport]
+Hawkynt/PNGCrushCS	com	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:200	[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+Hawkynt/PNGCrushCS	com	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:243	[ComImport]
+Hawkynt/PNGCrushCS	com	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:245	[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:168	[DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:169	[DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:170	[DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:171	[DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(WindowPoint point);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:172	[DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr window, out int processId);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:173	[DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr state);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:174	[DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:175	[DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out WindowRect rect);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:176	[DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, int flags);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:177	[DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:178	[DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:179	[DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:180	[DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:181	[DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr destination, int x, int y, int width, int height, IntPtr source, int sourceX, int sourceY, int
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:182	[DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfoHeader header, int usage, out IntPtr bits, IntPtr section, int o
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:183	[DllImport("gdi32.dll")] private static extern bool GdiFlush();
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:371	[DllImport("libX11.so.6")] private static extern IntPtr XOpenDisplay(IntPtr name);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:372	[DllImport("libX11.so.6")] private static extern int XCloseDisplay(IntPtr display);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:373	[DllImport("libX11.so.6")] private static extern int XDefaultScreen(IntPtr display);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:374	[DllImport("libX11.so.6")] private static extern IntPtr XRootWindow(IntPtr display, int screen);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:375	[DllImport("libX11.so.6")] private static extern IntPtr XGetImage(IntPtr display, IntPtr drawable, int x, int y, uint width, uint height, UIntPtr planeMask, int
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:376	[DllImport("libX11.so.6")] private static extern int XFree(IntPtr data);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:377	[DllImport("libX11.so.6")] private static extern int XSync(IntPtr display, bool discard);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:378	[DllImport("libX11.so.6")] private static extern int XDisplayWidth(IntPtr display, int screen);
+Hawkynt/PNGCrushCS	foreign-decl	Crush.Viewer/WindowCapture.cs:379	[DllImport("libX11.so.6")] private static extern int XDisplayHeight(IntPtr display, int screen);
+Hawkynt/PNGCrushCS	foreign-decl	Hawkynt.ImageTransformUI/ReduceColorsWindow.cs:752	[DllImport("user32.dll", CharSet = CharSet.Auto)]
+Hawkynt/PNGCrushCS	foreign-decl	Hawkynt.ImageTransformUI/ReduceColorsWindow.cs:753	private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:422	[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:423	private static extern IntPtr LoadLibraryExW(string fileName, IntPtr reserved, uint flags);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:425	[DllImport("kernel32", SetLastError = true)]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:427	private static extern bool FreeLibrary(IntPtr module);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:429	[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:430	private static extern IntPtr FindResourceW(IntPtr module, IntPtr name, IntPtr type);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:432	[DllImport("kernel32", SetLastError = true)]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:433	private static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:435	[DllImport("kernel32")]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:436	private static extern IntPtr LockResource(IntPtr resourceData);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:438	[DllImport("kernel32", SetLastError = true)]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/Formats/WindowsPe/CursorGroupHeightTests.cs:439	private static extern uint SizeofResource(IntPtr module, IntPtr resource);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:179	[DllImport("ole32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:180	private static extern int StgIsStorageFile([MarshalAs(UnmanagedType.LPWStr)] string name);
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:182	[DllImport("ole32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+Hawkynt/PNGCrushCS	foreign-decl	Tests/Hawkynt.FileFormats.Images.Tests/StructuredStorageOracle.cs:183	private static extern int StgOpenStorage(

@@ -55,9 +55,10 @@ public abstract class TreeDataflow<TFact> where TFact : IFact<TFact> {
   /// <summary>
   /// The point the expression being evaluated is evaluated at: the point of the statement the walk is in,
   /// or of the query; <see langword="null"/> for the condition of a loop, which runs at the loop's head,
-  /// a place that is no point of a block.
+  /// a place that is no point of a block. A subclass that evaluates outside the walk and the query, as a
+  /// decider does, sets it to the point it evaluates at.
   /// </summary>
-  protected ProgramPoint? Current { get; private set; }
+  protected ProgramPoint? Current { get; set; }
 
   /// <summary>The state at a point of the function; <see langword="null"/> for a point no execution reaches.</summary>
   /// <param name="point">The point.</param>

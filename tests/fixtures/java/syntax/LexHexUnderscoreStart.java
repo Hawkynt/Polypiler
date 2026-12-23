@@ -1,0 +1,1 @@
+class LexHexUnderscoreStart { int x = 0x_1; }

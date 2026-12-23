@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Prototype.Testing;
@@ -73,14 +74,14 @@ public sealed class PythonGeneratorTryTests {
 
   [TestCaseSource(nameof(CSharp)), Category("Slow")]
   public void TheEmittedCSharp_RunsAsCPython(string source, string expected) {
-    var build = GeneratedCSharp.Compile(CSharpEmitter.Emit(PythonSnippet.Module(source), CSharpProfile.Default).Single().Content, false);
+    var build = GeneratedCSharp.Compile(LegalizedCSharp.Emit(PythonSnippet.Module(source), CSharpProfile.Default).Single().Content, false);
     Assert.That(PythonOutcome.Invoked(build.Method("f"), new PythonCall("f", [])), Is.EqualTo(expected));
   }
 
   [TestCaseSource(nameof(JavaScript)), Category("EndToEnd")]
   public void TheEmittedJavaScript_OnNode_RunsAsCPython(string source, string expected, string level) {
     var profile = JavaScriptProfile.Parse(level, level == "es2022" ? "esm" : "cjs");
-    var text = JavaScriptEmitter.Emit(PythonSnippet.Module(source), profile).Single().Content;
+    var text = LegalizedJavaScript.Emit(PythonSnippet.Module(source), profile).Single().Content;
     var work = Directory.CreateTempSubdirectory("polypiler-generator-").FullName;
     try {
       File.WriteAllText(Path.Combine(work, "generators" + profile.Extension), text);

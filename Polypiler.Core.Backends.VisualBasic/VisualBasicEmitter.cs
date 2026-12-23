@@ -250,6 +250,9 @@ public static partial class VisualBasicEmitter {
   /// type, operation, control construct or name Visual Basic cannot carry. Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VisualBasicProfile profile, VisualBasicCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "Visual Basic") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
@@ -257,10 +260,24 @@ public static partial class VisualBasicEmitter {
     if (problems.Count > 0)
       return problems;
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"function {function}" })];
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     if (profile.IsNet) {
       var net = new VbNetWriter(profile, VbNetCapabilities.Standard, FloatMode.Accurate);
@@ -297,6 +314,8 @@ public static partial class VisualBasicEmitter {
   /// <returns>The module to emit.</returns>
   /// <remarks>In classic Visual Basic an optional (#2029) other than one of Null alone over a string, an array or an object is written as a Variant.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VisualBasicProfile profile, FloatMode mode) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
     var floats = FloatLegalization.Rewrite(Writes);

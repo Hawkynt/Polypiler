@@ -16,7 +16,7 @@ schema: 1
 repositories:
   - name: Hawkynt/PB-Compiler
     url: https://github.com/Hawkynt/PB-Compiler.git
-    commit: 0d73acbea185a2597357d53f7ce9acb44758ba76
+    commit: 8e2e306416a9cc53b55e049126cdb5bb4563e66e
     licence: LGPL-3.0-or-later
     licenceFiles: [LICENSE]
   - name: Hawkynt/Hawkynt.github.io
@@ -24,8 +24,8 @@ repositories:
     commit: b3a8a8e92cbca83475986391c3cac56f0b185d29
     licence: LGPL-3.0-or-later
     licenceFiles: [LICENSE, Cipher/LICENSE]
-  - name: Hawkynt/MediaDroid
-    url: https://github.com/Hawkynt/MediaDroid.git
+  - name: Hawkynt/MediaDroyd
+    url: https://github.com/Hawkynt/MediaDroyd.git
     commit: 7f8b6b995cbe54a6afb290a900748393bf01e272
     licence: LGPL-3.0-or-later
     licenceFiles: [LICENSE]
@@ -168,7 +168,7 @@ fixtures:
   # licence audit records, grouped by the licence it records for them, and the notices it rests on.
   # Nothing here is built or run; sha256sum is the audit's oracle for the digests.
   - id: mediadroid.ncnn.own
-    repository: Hawkynt/MediaDroid
+    repository: Hawkynt/MediaDroyd
     path: native/src/networks.cpp
     export: networks
     dependencies: [native/src/networks.h, native/src/pair_networks.cpp, native/src/enlarger.cpp, native/src/colorizer.cpp, native/src/shaders.cpp, native/src/shaders.h, native/jni/interpolator.cpp, native/CMakeLists.txt, native/build.gradle.kts]
@@ -179,7 +179,7 @@ fixtures:
     tolerance: exact
     profiles: []
   - id: mediadroid.ncnn.converted
-    repository: Hawkynt/MediaDroid
+    repository: Hawkynt/MediaDroyd
     path: native/src/warp_layer.cpp
     export: warp
     dependencies: [native/src/warp_layer.h, stage/src/main/glsl/ncnn/warp.comp, native/src/dain_layers.cpp, native/src/dain_layers.h]
@@ -190,7 +190,7 @@ fixtures:
     tolerance: exact
     profiles: []
   - id: mediadroid.ncnn.flavr
-    repository: Hawkynt/MediaDroid
+    repository: Hawkynt/MediaDroyd
     path: native/src/flavr.cpp
     export: flavr
     dependencies: []
@@ -201,7 +201,7 @@ fixtures:
     tolerance: exact
     profiles: []
   - id: mediadroid.ncnn.xvfi
-    repository: Hawkynt/MediaDroid
+    repository: Hawkynt/MediaDroyd
     path: native/src/xvfi.cpp
     export: xvfi
     dependencies: []
@@ -212,7 +212,7 @@ fixtures:
     tolerance: exact
     profiles: []
   - id: mediadroid.ncnn.models
-    repository: Hawkynt/MediaDroid
+    repository: Hawkynt/MediaDroyd
     path: app/src/main/assets/models/rife-4.25-lite/flownet.param
     export: flownet
     dependencies: [app/src/main/assets/models/rife-4.25-lite/flownet.bin, app/src/main/assets/models/ifrnet-s/ifrnet.param, app/src/main/assets/models/ifrnet-s/ifrnet.bin]
@@ -223,12 +223,25 @@ fixtures:
     tolerance: exact
     profiles: []
   - id: mediadroid.ncnn.notices
-    repository: Hawkynt/MediaDroid
+    repository: Hawkynt/MediaDroyd
     path: app/THIRD-PARTY-NOTICE.ncnn.txt
     export: notice
     dependencies: [app/THIRD-PARTY-NOTICE.RIFE.txt, app/THIRD-PARTY-NOTICE.IFRNet.txt, app/THIRD-PARTY-NOTICE.DAIN.txt, app/THIRD-PARTY-NOTICE.CAIN.txt, app/THIRD-PARTY-NOTICE.FLAVR.txt, app/THIRD-PARTY-NOTICE.XVFI.txt, core/player/THIRD_PARTY_NOTICES.md]
     run: [sha256sum, '{file}']
     vectors: { kind: published, source: "the SHA-256 and length spec/adapters/ncnn/licence-audit.yaml records" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: []
+  # The Kotlin frontend (#2337, #2338, #2347, #2363, #2364, #2365, #2367): the files of MediaDroyd's player, engine and library it translates, each compiled by
+  # kotlinc together with its driver of tests/fixtures/kotlin/corpus, whose outcomes the recordings hold.
+  - id: mediadroid.kotlin.player
+    repository: Hawkynt/MediaDroyd
+    path: core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoadBudget.kt
+    export: LoadBudget
+    dependencies: [core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/LoudnessCurve.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FrameStep.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/RefreshPeriod.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/Ewa.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/FramePacer.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PicturePlacement.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/SubtitleLook.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/ReadBackDemand.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/YuvMatrix.kt, engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/PresentQueue.kt, engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/PlaybackState.kt, engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/VideoFormat.kt, core/library/src/main/kotlin/com/hawkynt/mediadroyd/library/WallMode.kt, engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/MediaRequest.kt, engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/PlaybackReport.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/BlendTimeline.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/NeuralUpscaling.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/PictureFit.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/BurnInDrift.kt, core/library/src/main/kotlin/com/hawkynt/mediadroyd/library/PlayStart.kt, core/player/src/main/kotlin/com/hawkynt/mediadroyd/player/ProgramStream.kt, engine/desktop/src/main/kotlin/com/hawkynt/mediadroyd/engine/desktop/ReadbackRing.kt, core/sources/src/main/kotlin/com/hawkynt/mediadroyd/sources/Secrets.kt, engine/api/src/main/kotlin/com/hawkynt/mediadroyd/engine/VideoOutput.kt]
+    run: [kotlinc, '{file}']
+    vectors: { kind: embedded, source: "the kotlinc recordings tests/fixtures/kotlin/corpus/golden/*.recorded.txt of the drivers beside them" }
     licence: LGPL-3.0-or-later
     determinism: deterministic
     tolerance: exact

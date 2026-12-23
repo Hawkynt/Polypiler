@@ -72,6 +72,7 @@ public static partial class GoEmitter {
 
       this.NameTypes(module);
       this.NameFunctions(module);
+      this.NameUnions(module);
       foreach (var constant in module.Constants)
         this._constants[constant.Name] = this.Take(GoNaming.Mixed(constant.Name, false));
 
@@ -81,6 +82,7 @@ public static partial class GoEmitter {
       this.Unsupported(module);
       var declarations = new List<GoDecl>();
       declarations.AddRange(this.TypeDeclarations(module));
+      declarations.AddRange(this.UnionDeclarations());
       declarations.AddRange(module.Constants.Select(this.Constant));
       this._function = "the package";
       declarations.AddRange(module.Globals.Select(this.Global));
@@ -184,11 +186,16 @@ public static partial class GoEmitter {
     private void NameTypes(IrModule module) {
       foreach (var declaration in module.Types) {
         this._types[declaration] = this.Take(GoNaming.Mixed(declaration.Name, true));
-        if (declaration is not IrStructType structure || !structure.IsDefined)
+        var fields = declaration switch {
+          IrStructType { IsDefined: true } structure => structure.Fields,
+          IrClassType type when IsPlainClass(type) => type.Fields,
+          _ => null
+        };
+        if (fields is null)
           continue;
 
         var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var field in structure.Fields) {
+        foreach (var field in fields) {
           var name = GoNaming.Free(GoNaming.Mixed(field.Name, true), taken.Contains);
           taken.Add(name);
           this._fields[field] = name;
@@ -196,7 +203,7 @@ public static partial class GoEmitter {
       }
     }
 
-    /// <summary>Refuses what the package has outside the subset: foreign functions, an initializer, classes, interfaces, generic and enum declarations of their own.</summary>
+    /// <summary>Refuses what the package has outside the subset: foreign functions, an initializer, classes with more than fields, interfaces, generic and enum declarations of their own.</summary>
     private void Unsupported(IrModule module) {
       if (module.ForeignFunctions.Count > 0)
         this.Refuse(FunctionUnsupportedDescriptor, $"function feature 'foreign function {module.ForeignFunctions[0].Name}' cannot be emitted as Go");
@@ -204,19 +211,26 @@ public static partial class GoEmitter {
       if (module.Initializer is { } initializer)
         this.Refuse(FunctionUnsupportedDescriptor, $"function feature 'module initializer {initializer}' cannot be emitted as Go");
 
-      foreach (var declaration in module.Types.Where(declaration => declaration is not IrStructType and not IrEnumType))
+      foreach (var declaration in module.Types.Where(declaration => declaration is not IrStructType and not IrEnumType && !IsPlainClass(declaration)))
         this.Refuse(TypeUnsupportedDescriptor, $"type '{declaration.Name}' ({KindOf(declaration)}) has no Go representation in profile '{profile.Name}'");
     }
 
-    /// <summary>The type declarations: a struct for every struct type, nothing for an enum, whose values are those of its underlying type.</summary>
+    /// <summary>
+    /// The type declarations: a struct for every struct type and every class of fields alone, whose
+    /// objects are pointers to it; nothing for an enum, whose values are those of its underlying type.
+    /// </summary>
     private IEnumerable<GoDecl> TypeDeclarations(IrModule module) {
-      foreach (var structure in module.Types.OfType<IrStructType>()) {
-        if (!structure.IsDefined)
+      foreach (var declaration in module.Types) {
+        var fields = declaration switch {
+          IrStructType { IsDefined: true } structure => structure.Fields,
+          IrClassType type when IsPlainClass(type) => type.Fields,
+          _ => null
+        };
+        if (fields is null)
           continue;
 
-        this._function = structure.Name;
-        var fields = structure.Fields.Select(field => new GoField([this._fields[field]], this.TypeOf(field.Type))).ToList();
-        yield return new GoTypeDecl(this._types[structure], new GoStructType(fields));
+        this._function = declaration.Name;
+        yield return new GoTypeDecl(this._types[declaration], new GoStructType([.. fields.Select(field => new GoField([this._fields[field]], this.TypeOf(field.Type)))]));
       }
 
       this._function = "";
@@ -236,10 +250,14 @@ public static partial class GoEmitter {
         case { IsFunction: true, Signature: { } signature }:
           return new GoFuncType([.. signature.Parameters.Select(parameter => new GoField([], this.TypeOf(parameter)))],
             signature.Result == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))]);
-        case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
+        case { IsOptional: true, Underlying: { } held } when IsOptionalReference(type):
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
+        case { IsObject: true, Declaration: { } declaration } when IsPlainClass(declaration) && this._types.TryGetValue(declaration, out var name):
+          return new GoStar(new GoIdent(name));
+        case { UnionType: { } union }:
+          return this.UnionTypeOf(union);
         default:
           this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no Go representation in profile '{profile.Name}'");
           return new GoIdent("any");

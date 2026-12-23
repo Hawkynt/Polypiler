@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Analysis.Manager;
 using Polypiler.Core.IR;
+using Polypiler.Core.Recognize;
 
 namespace Polypiler.Core.Optimize.Passes;
 
@@ -97,6 +98,7 @@ public sealed class IrPassPipeline {
     var applications = new List<RuleApplication>();
     var notes = new List<string>();
     var remarks = new List<RewriteRemark>();
+    var validations = new List<RewriteValidation>();
     // A block value legalization left is one the target has no form for, and the module is refused (#1994): no pass looks into one.
     if (options.Level == OptimizationLevel.None || module.Functions.Any(IrBlockValues.Holds))
       return new(module, applications);
@@ -144,6 +146,8 @@ public sealed class IrPassPipeline {
         };
         if (options.Verify)
           Verify(pass, previous, module);
+        if (options.ValidateRewrites is { } validator)
+          validations.AddRange(Validate(validator, pass, previous, module, options));
         analyses.Settle(pass, module);
         // What specialisation made - lifted lambdas and copies - is looked at like the helpers.
         scope.UnionWith(module.Functions.Select(function => function.Name).Where(name => !existing.Contains(name)));
@@ -163,7 +167,7 @@ public sealed class IrPassPipeline {
     foreach (var known in classes)
       Note(known);
 
-    return new(module, applications) { Notes = notes, Remarks = remarks, Information = classes, Stops = stops };
+    return new(module, applications) { Notes = notes, Remarks = remarks, Information = classes, Stops = stops, Validations = validations };
 
     bool Afforded(IrFunction function) {
       if (exhausted.Contains(function.Name))
@@ -214,6 +218,20 @@ public sealed class IrPassPipeline {
   /// that the failure names its function.
   /// </summary>
   /// <exception cref="PassVerificationException">The verifier rejects a function the pass changed.</exception>
+  /// <summary>
+  /// The verdicts on what a pass changed (#2240): every function it changed and that was there before it, against
+  /// what it was. A function the pass made or removed has nothing to be compared with.
+  /// </summary>
+  private static IEnumerable<RewriteValidation> Validate(IRewriteValidator validator, IIrPass pass, IReadOnlyList<IrFunction> before, IrModule after, OptimizerOptions options) {
+    var previous = new Dictionary<string, IrFunction>(StringComparer.Ordinal);
+    foreach (var function in before)
+      previous.TryAdd(function.Name, function);
+
+    return [.. after.Functions
+      .Where(function => previous.TryGetValue(function.Name, out var old) && !ReferenceEquals(old, function))
+      .SelectMany(function => validator.Validate(pass.Id, previous[function.Name], function, options.Facts.ContainsKey(function.Name)))];
+  }
+
   private static void Verify(IIrPass pass, IReadOnlyList<IrFunction> before, IrModule after) {
     var unchanged = new HashSet<IrFunction>(before, ReferenceEqualityComparer.Instance);
     var changed = after.Functions.Where(function => !unchanged.Contains(function)).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);

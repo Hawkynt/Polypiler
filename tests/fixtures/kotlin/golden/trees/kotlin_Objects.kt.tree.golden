@@ -1,0 +1,191 @@
+KFile(At: 0:0, Declarations: [
+  KObject(At: 26:1, Members: [
+    KProperty(At: 27:5, Initializer: KBinary(At: 27:25, Left: KInteger(At: 27:21, Long: true, Value: 32), Operator: "*", Right: KInteger(At: 27:27, Value: 1024)), Modifiers: [
+      "const"], Name: "MIN")
+    KProperty(At: 28:5, Initializer: KBinary(At: 28:33, Left: KInteger(At: 28:27, Long: true, Value: 2000), Operator: "*", Right: KInteger(At: 28:35, Value: 64)), Modifiers: [
+      "const"], Name: "MAX", Type: KTypeRef(At: 28:20, Name: "Long"))
+    KProperty(At: 29:5, Initializer: KCall(Arguments: [
+      KInteger(At: 29:28, Value: 1)
+      KInteger(At: 29:31, Value: 2)
+      KInteger(At: 29:34, Value: 3)
+      KInteger(At: 29:37, Value: 5)
+      KInteger(At: 29:40, Value: 8)], At: 29:27, Callee: KName(At: 29:17, Name: "intArrayOf")), Name: "table")
+    KProperty(At: 30:5, Initializer: KInteger(At: 30:17, Value: 0), Mutable: true, Name: "calls")
+    KProperty(At: 31:5, Initializer: KInteger(At: 31:31, Value: 4), Modifiers: [
+      "private"
+      "const"], Name: "SCALE")
+    KFunction(At: 33:5, Expression: KCall(Arguments: [
+      KName(At: 33:53, Name: "MIN")
+      KName(At: 33:58, Name: "MAX")], At: 33:52, Callee: KMember(At: 33:43, Name: "coerceIn", Receiver: KBinary(At: 33:35, Left: KName(At: 33:33, Name: "x"), Operator: "/", Right: KName(At: 33:37, Name: "SCALE")))), Name: "clamp", Parameters: [
+      KParameter(At: 33:15, Name: "x", Type: KTypeRef(At: 33:18, Name: "Long"))], Result: KTypeRef(At: 33:25, Name: "Long"))
+    KFunction(At: 35:5, Expression: KCall(Arguments: [
+      KInteger(At: 35:41, Value: 0)
+      KInteger(At: 35:44, Value: 100)], At: 35:40, Callee: KMember(At: 35:31, Name: "coerceIn", Receiver: KName(At: 35:30, Name: "x"))), Name: "clamp", Parameters: [
+      KParameter(At: 35:15, Name: "x", Type: KTypeRef(At: 35:18, Name: "Int"))], Result: KTypeRef(At: 35:24, Name: "Int"))
+    KFunction(At: 37:5, Body: KBlock(At: 37:27, Statements: [
+      KExpressionStatement(At: 38:9, Expression: KPostfix(At: 38:14, Operand: KName(At: 38:9, Name: "calls"), Operator: "++"))
+      KReturn(At: 39:9, Value: KBinary(At: 39:55, Left: KIndex(At: 39:21, Index: KBinary(At: 39:41, Left: KBinary(At: 39:25, Left: KName(At: 39:23, Name: "i"), Operator: "and", Right: KInteger(At: 39:29, Value: 2147483647)), Operator: "%", Right: KMember(At: 39:48, Name: "size", Receiver: KName(At: 39:43, Name: "table"))), Receiver: KName(At: 39:16, Name: "table")), Operator: "+", Right: KCall(Arguments: [
+        KName(At: 39:63, Name: "calls")], At: 39:62, Callee: KName(At: 39:57, Name: "twice"))))]), Name: "pick", Parameters: [
+      KParameter(At: 37:14, Name: "i", Type: KTypeRef(At: 37:17, Name: "Int"))], Result: KTypeRef(At: 37:23, Name: "Int"))
+    KFunction(At: 42:5, Expression: KBinary(At: 42:40, Left: KName(At: 42:38, Name: "x"), Operator: "*", Right: KInteger(At: 42:42, Value: 2)), Modifiers: [
+      "private"], Name: "twice", Parameters: [
+      KParameter(At: 42:23, Name: "x", Type: KTypeRef(At: 42:26, Name: "Int"))], Result: KTypeRef(At: 42:32, Name: "Int"))
+    KObject(At: 44:5, Members: [
+      KProperty(At: 45:9, Initializer: KInteger(At: 45:23, Value: 7), Modifiers: [
+        "const"], Name: "K")
+      KFunction(At: 47:9, Expression: KBinary(At: 47:36, Left: KBinary(At: 47:32, Left: KName(At: 47:30, Name: "x"), Operator: "*", Right: KName(At: 47:34, Name: "K")), Operator: "+", Right: KCall(At: 47:54, Callee: KMember(At: 47:48, Name: "toInt", Receiver: KMember(At: 47:44, Name: "MIN", Receiver: KName(At: 47:38, Name: "Limits"))))), Name: "k", Parameters: [
+        KParameter(At: 47:15, Name: "x", Type: KTypeRef(At: 47:18, Name: "Int"))], Result: KTypeRef(At: 47:24, Name: "Int"))], Name: "Inner")], Name: "Limits")
+  KObject(At: 51:1, Members: [
+    KProperty(At: 52:5, Initializer: KInteger(At: 52:22, Value: 10), Modifiers: [
+      "const"], Name: "BASE")
+    KFunction(At: 54:5, Expression: KBinary(At: 54:40, Left: KBinary(At: 54:33, Left: KName(At: 54:31, Name: "x"), Operator: "*", Right: KName(At: 54:35, Name: "BASE")), Operator: "+", Right: KMember(At: 54:54, Name: "K", Receiver: KMember(At: 54:48, Name: "Inner", Receiver: KName(At: 54:42, Name: "Limits")))), Name: "scaled", Parameters: [
+      KParameter(At: 54:16, Name: "x", Type: KTypeRef(At: 54:19, Name: "Int"))], Result: KTypeRef(At: 54:25, Name: "Int"))], Name: "Objects")
+  KFunction(At: 57:1, Expression: KCall(Arguments: [
+    KName(At: 57:45, Name: "x")], At: 57:44, Callee: KMember(At: 57:38, Name: "clamp", Receiver: KName(At: 57:32, Name: "Limits"))), Name: "clampLong", Parameters: [
+    KParameter(At: 57:15, Name: "x", Type: KTypeRef(At: 57:18, Name: "Long"))], Result: KTypeRef(At: 57:25, Name: "Long"))
+  KFunction(At: 59:1, Expression: KCall(Arguments: [
+    KName(At: 59:42, Name: "x")], At: 59:41, Callee: KMember(At: 59:35, Name: "clamp", Receiver: KName(At: 59:29, Name: "Limits"))), Name: "clampInt", Parameters: [
+    KParameter(At: 59:14, Name: "x", Type: KTypeRef(At: 59:17, Name: "Int"))], Result: KTypeRef(At: 59:23, Name: "Int"))
+  KFunction(At: 61:1, Body: KBlock(At: 61:33, Statements: [
+    KAssignment(At: 62:5, Operator: "=", Target: KMember(At: 62:11, Name: "calls", Receiver: KName(At: 62:5, Name: "Limits")), Value: KInteger(At: 62:20, Value: 0))
+    KVariable(At: 63:5, Initializer: KCall(Arguments: [
+      KName(At: 63:29, Name: "a")], At: 63:28, Callee: KMember(At: 63:23, Name: "pick", Receiver: KName(At: 63:17, Name: "Limits"))), Name: "first")
+    KReturn(At: 64:5, Value: KBinary(At: 64:41, Left: KBinary(At: 64:24, Left: KBinary(At: 64:18, Left: KName(At: 64:12, Name: "first"), Operator: "*", Right: KInteger(At: 64:20, Value: 100)), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 64:38, Name: "b")], At: 64:37, Callee: KMember(At: 64:32, Name: "pick", Receiver: KName(At: 64:26, Name: "Limits")))), Operator: "+", Right: KMember(At: 64:49, Name: "calls", Receiver: KName(At: 64:43, Name: "Limits"))))]), Name: "picked", Parameters: [
+    KParameter(At: 61:12, Name: "a", Type: KTypeRef(At: 61:15, Name: "Int"))
+    KParameter(At: 61:20, Name: "b", Type: KTypeRef(At: 61:23, Name: "Int"))], Result: KTypeRef(At: 61:29, Name: "Int"))
+  KFunction(At: 67:1, Expression: KBinary(At: 67:44, Left: KCall(Arguments: [
+    KName(At: 67:41, Name: "x")], At: 67:40, Callee: KMember(At: 67:38, Name: "k", Receiver: KMember(At: 67:32, Name: "Inner", Receiver: KName(At: 67:26, Name: "Limits")))), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 67:61, Name: "x")], At: 67:60, Callee: KMember(At: 67:53, Name: "scaled", Receiver: KName(At: 67:46, Name: "Objects")))), Name: "inner", Parameters: [
+    KParameter(At: 67:11, Name: "x", Type: KTypeRef(At: 67:14, Name: "Int"))], Result: KTypeRef(At: 67:20, Name: "Int"))
+  KFunction(At: 69:1, Expression: KBinary(At: 69:51, Left: KCall(Arguments: [
+    KName(At: 69:48, Name: "x")], At: 69:47, Callee: KMember(At: 69:40, Name: "scaled", Receiver: KName(At: 69:33, Name: "Objects"))), Operator: "-", Right: KMember(At: 69:60, Name: "BASE", Receiver: KName(At: 69:53, Name: "Objects"))), Name: "moduleObject", Parameters: [
+    KParameter(At: 69:18, Name: "x", Type: KTypeRef(At: 69:21, Name: "Int"))], Result: KTypeRef(At: 69:27, Name: "Int"))
+  KFunction(At: 71:1, Expression: KCall(At: 71:58, Callee: KMember(At: 71:46, Name: "roundToLong", Receiver: KBinary(At: 71:40, Left: KName(At: 71:38, Name: "x"), Operator: "*", Right: KFloat(At: 71:42, Value: 1000000000)))), Modifiers: [
+    "private"], Name: "nine", Parameters: [
+    KParameter(At: 71:18, Name: "x", Type: KTypeRef(At: 71:21, Name: "Double"))], Result: KTypeRef(At: 71:30, Name: "Long"))
+  KFunction(At: 73:1, Expression: KCall(Arguments: [
+    KName(At: 73:45, Name: "y")], At: 73:44, Callee: KMember(At: 73:40, Name: "pow", Receiver: KName(At: 73:39, Name: "x"))), Name: "powF", Parameters: [
+    KParameter(At: 73:10, Name: "x", Type: KTypeRef(At: 73:13, Name: "Float"))
+    KParameter(At: 73:20, Name: "y", Type: KTypeRef(At: 73:23, Name: "Float"))], Result: KTypeRef(At: 73:31, Name: "Float"))
+  KFunction(At: 75:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 75:51, Name: "y")], At: 75:50, Callee: KMember(At: 75:46, Name: "pow", Receiver: KName(At: 75:45, Name: "x")))], At: 75:44, Callee: KName(At: 75:40, Name: "nine")), Name: "powD", Parameters: [
+    KParameter(At: 75:10, Name: "x", Type: KTypeRef(At: 75:13, Name: "Double"))
+    KParameter(At: 75:21, Name: "y", Type: KTypeRef(At: 75:24, Name: "Double"))], Result: KTypeRef(At: 75:33, Name: "Long"))
+  KFunction(At: 77:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 77:50, Name: "n")], At: 77:49, Callee: KMember(At: 77:45, Name: "pow", Receiver: KName(At: 77:44, Name: "x")))], At: 77:43, Callee: KName(At: 77:39, Name: "nine")), Name: "powInt", Parameters: [
+    KParameter(At: 77:12, Name: "x", Type: KTypeRef(At: 77:15, Name: "Double"))
+    KParameter(At: 77:23, Name: "n", Type: KTypeRef(At: 77:26, Name: "Int"))], Result: KTypeRef(At: 77:32, Name: "Long"))
+  KFunction(At: 79:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 79:38, Name: "x")], At: 79:37, Callee: KName(At: 79:34, Name: "exp"))], At: 79:33, Callee: KName(At: 79:29, Name: "nine")), Name: "expD", Parameters: [
+    KParameter(At: 79:10, Name: "x", Type: KTypeRef(At: 79:13, Name: "Double"))], Result: KTypeRef(At: 79:22, Name: "Long"))
+  KFunction(At: 81:1, Expression: KCall(Arguments: [
+    KCall(At: 81:46, Callee: KMember(At: 81:37, Name: "toDouble", Receiver: KCall(Arguments: [
+      KName(At: 81:35, Name: "x")], At: 81:34, Callee: KName(At: 81:32, Name: "ln"))))], At: 81:31, Callee: KName(At: 81:27, Name: "nine")), Name: "lnF", Parameters: [
+    KParameter(At: 81:9, Name: "x", Type: KTypeRef(At: 81:12, Name: "Float"))], Result: KTypeRef(At: 81:20, Name: "Long"))
+  KFunction(At: 83:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 83:42, Name: "x")], At: 83:41, Callee: KName(At: 83:36, Name: "log10"))], At: 83:35, Callee: KName(At: 83:31, Name: "nine")), Name: "log10D", Parameters: [
+    KParameter(At: 83:12, Name: "x", Type: KTypeRef(At: 83:15, Name: "Double"))], Result: KTypeRef(At: 83:24, Name: "Long"))
+  KFunction(At: 85:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 85:40, Name: "x")], At: 85:39, Callee: KName(At: 85:35, Name: "log2"))], At: 85:34, Callee: KName(At: 85:30, Name: "nine")), Name: "log2D", Parameters: [
+    KParameter(At: 85:11, Name: "x", Type: KTypeRef(At: 85:14, Name: "Double"))], Result: KTypeRef(At: 85:23, Name: "Long"))
+  KFunction(At: 87:1, Expression: KCall(Arguments: [
+    KBinary(At: 87:41, Left: KCall(Arguments: [
+      KName(At: 87:38, Name: "x")], At: 87:37, Callee: KName(At: 87:34, Name: "sin")), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 87:47, Name: "x")], At: 87:46, Callee: KName(At: 87:43, Name: "cos")))], At: 87:33, Callee: KName(At: 87:29, Name: "nine")), Name: "trig", Parameters: [
+    KParameter(At: 87:10, Name: "x", Type: KTypeRef(At: 87:13, Name: "Double"))], Result: KTypeRef(At: 87:22, Name: "Long"))
+  KFunction(At: 89:1, Expression: KCall(Arguments: [
+    KCall(At: 89:50, Callee: KMember(At: 89:41, Name: "toDouble", Receiver: KCall(Arguments: [
+      KName(At: 89:39, Name: "x")], At: 89:38, Callee: KName(At: 89:34, Name: "tanh"))))], At: 89:33, Callee: KName(At: 89:29, Name: "nine")), Name: "tanhF", Parameters: [
+    KParameter(At: 89:11, Name: "x", Type: KTypeRef(At: 89:14, Name: "Float"))], Result: KTypeRef(At: 89:22, Name: "Long"))
+  KFunction(At: 91:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 91:40, Name: "x")], At: 91:39, Callee: KName(At: 91:35, Name: "cbrt"))], At: 91:34, Callee: KName(At: 91:30, Name: "nine")), Name: "cbrtD", Parameters: [
+    KParameter(At: 91:11, Name: "x", Type: KTypeRef(At: 91:14, Name: "Double"))], Result: KTypeRef(At: 91:23, Name: "Long"))
+  KFunction(At: 93:1, Expression: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 93:53, Name: "a")
+      KName(At: 93:56, Name: "b")], At: 93:52, Callee: KName(At: 93:47, Name: "hypot"))], At: 93:46, Callee: KName(At: 93:42, Name: "nine")), Name: "hypotD", Parameters: [
+    KParameter(At: 93:12, Name: "a", Type: KTypeRef(At: 93:15, Name: "Double"))
+    KParameter(At: 93:23, Name: "b", Type: KTypeRef(At: 93:26, Name: "Double"))], Result: KTypeRef(At: 93:35, Name: "Long"))
+  KFunction(At: 95:1, Expression: KBinary(At: 95:54, Left: KCall(Arguments: [
+    KName(At: 95:48, Name: "a")
+    KName(At: 95:51, Name: "b")], At: 95:47, Callee: KName(At: 95:44, Name: "min")), Operator: "-", Right: KCall(Arguments: [
+    KName(At: 95:60, Name: "a")
+    KName(At: 95:63, Name: "b")], At: 95:59, Callee: KName(At: 95:56, Name: "max"))), Name: "minMax", Parameters: [
+    KParameter(At: 95:12, Name: "a", Type: KTypeRef(At: 95:15, Name: "Double"))
+    KParameter(At: 95:23, Name: "b", Type: KTypeRef(At: 95:26, Name: "Double"))], Result: KTypeRef(At: 95:35, Name: "Double"))
+  KFunction(At: 97:1, Expression: KBinary(At: 97:52, Left: KCall(Arguments: [
+    KName(At: 97:46, Name: "a")
+    KName(At: 97:49, Name: "b")], At: 97:45, Callee: KName(At: 97:42, Name: "max")), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 97:58, Name: "a")
+    KName(At: 97:61, Name: "b")], At: 97:57, Callee: KName(At: 97:54, Name: "min"))), Name: "minMaxF", Parameters: [
+    KParameter(At: 97:13, Name: "a", Type: KTypeRef(At: 97:16, Name: "Float"))
+    KParameter(At: 97:23, Name: "b", Type: KTypeRef(At: 97:26, Name: "Float"))], Result: KTypeRef(At: 97:34, Name: "Float"))
+  KFunction(At: 99:1, Expression: KCall(Arguments: [
+    KName(At: 99:43, Name: "a")
+    KName(At: 99:46, Name: "b")], At: 99:42, Callee: KName(At: 99:39, Name: "min")), Name: "minLong", Parameters: [
+    KParameter(At: 99:13, Name: "a", Type: KTypeRef(At: 99:16, Name: "Long"))
+    KParameter(At: 99:22, Name: "b", Type: KTypeRef(At: 99:25, Name: "Long"))], Result: KTypeRef(At: 99:32, Name: "Long"))
+  KFunction(At: 101:1, Expression: KCall(Arguments: [
+    KName(At: 101:39, Name: "a")
+    KName(At: 101:42, Name: "b")], At: 101:38, Callee: KName(At: 101:35, Name: "max")), Name: "maxInt", Parameters: [
+    KParameter(At: 101:12, Name: "a", Type: KTypeRef(At: 101:15, Name: "Int"))
+    KParameter(At: 101:20, Name: "b", Type: KTypeRef(At: 101:23, Name: "Int"))], Result: KTypeRef(At: 101:29, Name: "Int"))
+  KFunction(At: 103:1, Expression: KCall(At: 103:42, Callee: KMember(At: 103:31, Name: "roundToInt", Receiver: KName(At: 103:30, Name: "x"))), Name: "roundD", Parameters: [
+    KParameter(At: 103:12, Name: "x", Type: KTypeRef(At: 103:15, Name: "Double"))], Result: KTypeRef(At: 103:24, Name: "Int"))
+  KFunction(At: 105:1, Expression: KCall(At: 105:41, Callee: KMember(At: 105:30, Name: "roundToInt", Receiver: KName(At: 105:29, Name: "x"))), Name: "roundF", Parameters: [
+    KParameter(At: 105:12, Name: "x", Type: KTypeRef(At: 105:15, Name: "Float"))], Result: KTypeRef(At: 105:23, Name: "Int"))
+  KFunction(At: 107:1, Expression: KCall(At: 107:44, Callee: KMember(At: 107:32, Name: "roundToLong", Receiver: KName(At: 107:31, Name: "x"))), Name: "roundL", Parameters: [
+    KParameter(At: 107:12, Name: "x", Type: KTypeRef(At: 107:15, Name: "Double"))], Result: KTypeRef(At: 107:24, Name: "Long"))
+  KFunction(At: 109:1, Expression: KCall(At: 109:44, Callee: KMember(At: 109:32, Name: "roundToLong", Receiver: KName(At: 109:31, Name: "x"))), Name: "roundLF", Parameters: [
+    KParameter(At: 109:13, Name: "x", Type: KTypeRef(At: 109:16, Name: "Float"))], Result: KTypeRef(At: 109:24, Name: "Long"))
+  KFunction(At: 111:1, Expression: KCall(Arguments: [
+    KName(At: 111:67, Name: "a")
+    KName(At: 111:70, Name: "b")], At: 111:66, Callee: KMember(At: 111:57, Name: "coerceIn", Receiver: KName(At: 111:56, Name: "x"))), Name: "coerceD", Parameters: [
+    KParameter(At: 111:13, Name: "x", Type: KTypeRef(At: 111:16, Name: "Double"))
+    KParameter(At: 111:24, Name: "a", Type: KTypeRef(At: 111:27, Name: "Double"))
+    KParameter(At: 111:35, Name: "b", Type: KTypeRef(At: 111:38, Name: "Double"))], Result: KTypeRef(At: 111:47, Name: "Double"))
+  KFunction(At: 113:1, Expression: KCall(Arguments: [
+    KPrefix(At: 113:43, Operand: KFloat(At: 113:44, Single: true, Value: 1), Operator: "-")
+    KFloat(At: 113:48, Single: true, Value: 1)], At: 113:42, Callee: KMember(At: 113:33, Name: "coerceIn", Receiver: KName(At: 113:32, Name: "x"))), Name: "coerceF", Parameters: [
+    KParameter(At: 113:13, Name: "x", Type: KTypeRef(At: 113:16, Name: "Float"))], Result: KTypeRef(At: 113:24, Name: "Float"))
+  KFunction(At: 115:1, Expression: KCall(Arguments: [
+    KName(At: 115:57, Name: "a")
+    KName(At: 115:60, Name: "b")], At: 115:56, Callee: KMember(At: 115:47, Name: "coerceIn", Receiver: KName(At: 115:46, Name: "x"))), Name: "coerceInt", Parameters: [
+    KParameter(At: 115:15, Name: "x", Type: KTypeRef(At: 115:18, Name: "Int"))
+    KParameter(At: 115:23, Name: "a", Type: KTypeRef(At: 115:26, Name: "Int"))
+    KParameter(At: 115:31, Name: "b", Type: KTypeRef(At: 115:34, Name: "Int"))], Result: KTypeRef(At: 115:40, Name: "Int"))
+  KFunction(At: 117:1, Expression: KCall(Arguments: [
+    KFloat(At: 117:50, Value: 0)], At: 117:49, Callee: KMember(At: 117:35, Name: "coerceAtLeast", Receiver: KName(At: 117:34, Name: "x"))), Name: "atLeast", Parameters: [
+    KParameter(At: 117:13, Name: "x", Type: KTypeRef(At: 117:16, Name: "Double"))], Result: KTypeRef(At: 117:25, Name: "Double"))
+  KFunction(At: 119:1, Expression: KCall(Arguments: [
+    KFloat(At: 119:46, Single: true, Value: 2.5)], At: 119:45, Callee: KMember(At: 119:32, Name: "coerceAtMost", Receiver: KName(At: 119:31, Name: "x"))), Name: "atMost", Parameters: [
+    KParameter(At: 119:12, Name: "x", Type: KTypeRef(At: 119:15, Name: "Float"))], Result: KTypeRef(At: 119:23, Name: "Float"))
+  KFunction(At: 121:1, Expression: KCall(Arguments: [
+    KPrefix(At: 121:47, Operand: KInteger(At: 121:48, Value: 5), Operator: "-")], At: 121:46, Callee: KMember(At: 121:32, Name: "coerceAtLeast", Receiver: KName(At: 121:31, Name: "x"))), Name: "atLeastInt", Parameters: [
+    KParameter(At: 121:16, Name: "x", Type: KTypeRef(At: 121:19, Name: "Int"))], Result: KTypeRef(At: 121:25, Name: "Int"))
+  KFunction(At: 123:1, Expression: KCall(Arguments: [
+    KBinary(At: 123:47, Left: KBinary(At: 123:43, Left: KBinary(At: 123:39, Left: KName(At: 123:36, Name: "PI"), Operator: "*", Right: KName(At: 123:41, Name: "r")), Operator: "*", Right: KName(At: 123:45, Name: "r")), Operator: "+", Right: KName(At: 123:49, Name: "E"))], At: 123:35, Callee: KName(At: 123:31, Name: "nine")), Name: "circle", Parameters: [
+    KParameter(At: 123:12, Name: "r", Type: KTypeRef(At: 123:15, Name: "Double"))], Result: KTypeRef(At: 123:24, Name: "Long"))], Imports: [
+  "kotlin.math.E"
+  "kotlin.math.PI"
+  "kotlin.math.cbrt"
+  "kotlin.math.cos"
+  "kotlin.math.exp"
+  "kotlin.math.hypot"
+  "kotlin.math.ln"
+  "kotlin.math.log10"
+  "kotlin.math.log2"
+  "kotlin.math.max"
+  "kotlin.math.min"
+  "kotlin.math.pow"
+  "kotlin.math.roundToInt"
+  "kotlin.math.roundToLong"
+  "kotlin.math.sin"
+  "kotlin.math.tanh"], Package: "objects")

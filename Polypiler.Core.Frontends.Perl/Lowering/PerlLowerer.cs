@@ -865,6 +865,9 @@ internal sealed partial class PerlLowerer {
       return this.Unboxed(value, target);
     if (target.IsOptional && value.Type == target.Underlying)
       return new IrSome(value);
+    // A number of another width into an attribute that may hold undef (#1896).
+    if (target.IsOptional && !value.Type.IsOptional && value.Type.IsNumeric && target.Underlying!.IsNumeric)
+      return new IrSome(this.ToType(value, target.Underlying));
     if (value.Type.IsOptional && value.Type.Underlying == target)
       return new IrCoalesce(value, DefaultExpr(target));
     if (value.Type == IrType.Bool && target.IsInteger)

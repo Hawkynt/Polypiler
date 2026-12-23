@@ -4,7 +4,7 @@
   "title": "Polypiler output manifest",
   "description": "polypiler.manifest.json in the root of an output directory (PRD §10.2): what produced the output, from what, with which helpers, and how far it has been checked. Written canonically by ManifestWriter: UTF-8 without BOM, LF, two-space indent, properties in the order below, inputs/outputs/intrinsics/helpers/toolchains sorted ordinally, no timestamps, host names or absolute paths. The state rule (PLY0054) is checked by ManifestValidator, not by this schema. The sections after 'state' belong to other areas; each is absent, never null or empty, when its owner did not run, and is checked against spec/schemas/manifest.<section>.schema.json once that file exists.",
   "type": "object",
-  "required": ["schemaVersion", "compiler", "command", "inputs", "frontend", "target", "outputs", "api", "intrinsics", "helpers", "nativeDependencies", "licensing", "caveats", "optimization", "warnings", "toolchains", "commands", "state"],
+  "required": ["schemaVersion", "compiler", "command", "inputs", "frontend", "target", "outputs", "api", "functions", "intrinsics", "helpers", "nativeDependencies", "licensing", "caveats", "optimization", "warnings", "toolchains", "chain", "commands", "state"],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": { "const": 1 },
@@ -86,6 +86,19 @@
           "shape": { "$ref": "#/$defs/present", "description": "Written by the API-shape profile of the objects area." },
           "adapterOf": { "$ref": "#/$defs/present", "description": "Written by the API-shape profile of the objects area." },
           "representation": { "$ref": "#/$defs/present", "description": "Written by the API-shape profile of the objects area." }
+        }
+      }
+    },
+    "functions": {
+      "type": "array",
+      "description": "The functions of the output, helpers not among them, each with its rung of the fallback ladder (#2241): native, recovered (lifted from machine code), synthesized (uses an implementation of the runtime library), emulated or interpreted. Emulated and interpreted never count as native.",
+      "items": {
+        "type": "object",
+        "required": ["name", "fallbackRung"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "fallbackRung": { "enum": ["native", "recovered", "synthesized", "emulated", "interpreted"] }
         }
       }
     },
@@ -198,6 +211,24 @@
           "key": { "$ref": "#/$defs/text" },
           "version": { "$ref": "#/$defs/text" }
         }
+      }
+    },
+    "chain": {
+      "type": "array",
+      "description": "The boundaries of the verification chain the translation crossed, in the order of the chain, each with the check behind it and the evidence class that check gives (docs/quality/VERIFICATION.md). A bounded-checked entry states its bound; every other entry has none.",
+      "items": {
+        "type": "object",
+        "required": ["boundary", "check", "evidenceClass", "bound"],
+        "additionalProperties": false,
+        "properties": {
+          "boundary": { "enum": ["input-imported", "imported-recovered", "recovered-optimized", "optimized-legalized", "legalized-artefact", "end-to-end"] },
+          "check": { "$ref": "#/$defs/text" },
+          "evidenceClass": { "enum": ["tested", "bounded-checked", "proved"] },
+          "bound": { "type": ["string", "null"], "minLength": 1 }
+        },
+        "if": { "properties": { "evidenceClass": { "const": "bounded-checked" } } },
+        "then": { "properties": { "bound": { "type": "string" } } },
+        "else": { "properties": { "bound": { "type": "null" } } }
       }
     },
     "build": {

@@ -49,9 +49,21 @@ public static class IrOperators {
   /// <param name="arguments">The types of the arguments, in order.</param>
   /// <returns><see langword="true"/> when the operation applies.</returns>
   public static bool Accepts(IrIntrinsicOp op, IrType result, IReadOnlyList<IrType> arguments) {
+    // The packed loads and stores of #377.
+    if (IrPackedFields.Accepts(op, result, arguments) is { } packed)
+      return packed;
+
+    // The streams of #378.
+    if (IrStreams.Accepts(op, result, arguments) is { } stream)
+      return stream;
+
     // The bounded pointers, a stackalloc into a pointer among them.
     if (IrPointers.Accepts(op, result, arguments) is { } pointer)
       return pointer;
+
+    // The bit casts and the checked reinterpretation of #375.
+    if (IrOverlays.Accepts(op, result, arguments) is { } overlay)
+      return overlay;
 
     // The stable sort and the range check of the sequence operations.
     if (IrSequenceOps.Accepts(op, result, arguments) is { } sequence)
@@ -73,6 +85,8 @@ public static class IrOperators {
       return encoded;
     if (StringOperations.Accepts(op, CodeUnits(result), [.. arguments.Select(CodeUnits)]) is { } text)
       return text;
+    if (UncheckedStringOperations.Accepts(op, CodeUnits(result), [.. arguments.Select(CodeUnits)]) is { } bare)
+      return bare;
     if (NumberTextOperations.Accepts(op, result, arguments) is { } number)
       return number;
     if (EnumOperations.Accepts(op, result, arguments) is { } named)

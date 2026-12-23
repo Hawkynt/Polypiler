@@ -6,10 +6,8 @@ using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
-using Polypiler.Core.Backends.Msil;
 using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.Python;
-using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Backends.VBScript;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.IR;
@@ -18,10 +16,10 @@ using Polypiler.Tests.Backends.Cpp;
 namespace Polypiler.Tests.VolatileAccess;
 
 /// <summary>
-/// What every backend does with a volatile view (#146): C# and C++ write volatile accesses their compilers
-/// keep; every backend without a form of one refuses each volatile type by name rather than write plain
-/// accesses its compiler or runtime may merge, hoist or drop. Go, Kotlin and Visual Basic have no view at
-/// all and refuse the type already.
+/// What every backend does with a volatile view (#146): C#, C++, Rust, MSIL, the JVM from Java 9 and JavaScript
+/// from ES2017 write volatile accesses their compilers keep (VolatileTargetTests); every backend or profile
+/// without a form of one refuses each volatile type by name rather than write plain accesses its compiler or
+/// runtime may merge, hoist or drop. Go, Kotlin and Visual Basic have no view at all and refuse the type already.
 /// </summary>
 [TestFixture]
 public sealed class VolatileBackendTests {
@@ -35,22 +33,18 @@ public sealed class VolatileBackendTests {
   private static IrModule Module() => CppFrontend.Import("regs.cpp", Source).Module!;
 
   private static IEnumerable<TestCaseData> Refusals() {
-    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JavaScriptEmitter.Check(module, JavaScriptProfile.Default)),
-      "PLY1152: 'volatile access through volatile span<i32>' cannot be expressed in JavaScript profile 'es2022'").SetName("Backend_JavaScriptRefuses");
+    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JavaScriptEmitter.Check(module, JavaScriptProfile.Parse("es2015"))),
+      "PLY1152: 'volatile access through volatile span<i32>' cannot be expressed in JavaScript profile 'es2015'").SetName("Backend_JavaScriptBelowEs2017Refuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PythonEmitter.Check(module, PythonProfile.Default)),
       $"PLY1850: type 'volatile span<i32>' has no Python representation in profile '{PythonProfile.Default.Name}'").SetName("Backend_PythonRefuses");
-    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)),
-      "PLY1550: 'volatile access through volatile span<i32>' cannot be expressed in Rust profile 'rust2024' (in function poll)").SetName("Backend_RustRefuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => PerlEmitter.Check(module)),
       "PLY1750: type 'volatile span<i32>' has no Perl representation in profile 'perl/5'").SetName("Backend_PerlRefuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)BatchEmitter.Check,
       "PLY2850: 'volatile access through volatile span<i32> in poll' cannot be emitted for the cmd Batch profile").SetName("Backend_BatchRefuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)DosBatchEmitter.Check,
       "PLY2851: 'volatile access through volatile span<i32> in poll' cannot be emitted for the dos622 Batch profile").SetName("Backend_DosBatchRefuses");
-    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => MsilEmitter.Check(module)),
-      "PLY3051: type 'volatile span<i32>' is not supported by the MSIL backend").SetName("Backend_MsilRefuses");
-    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module)),
-      "PLY3151: type 'volatile span<i32>' in function 'poll' is not supported by the JVM backend").SetName("Backend_JvmRefuses");
+    yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module, JvmProfile.Java8)),
+      "PLY3151: type 'volatile span<i32>' in function 'poll' is not supported by the JVM backend").SetName("Backend_JvmBelowJava9Refuses");
     yield return new TestCaseData((System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => VBScriptEmitter.Check(module)),
       "PLY2651: type 'volatile span<i32>' has no VBScript representation in profile 'vbscript/5.8'").SetName("Backend_VBScriptRefuses");
   }

@@ -39,10 +39,25 @@ public static class X86Groups {
       group = _byName["legacy"];
     } else if (IsSystemRegister(instruction)) {
       group = _byName["system"];
-    } else if (!_byMnemonic.TryGetValue(mnemonic.Name, out group)) {
+    } else if (IsString(instruction)) {
+      group = _byName[mnemonic.Name.StartsWith("ins", StringComparison.Ordinal) || mnemonic.Name.StartsWith("outs", StringComparison.Ordinal) ? "io-string" : "string"];
+    } else if (instruction.Code is Code.Bswap_r16) {
+      group = _byName["undefined-result"];
+    } else if (mnemonic.Name is "bt" or "bts" or "btr" or "btc" && instruction.Op0Kind == OpKind.Memory && instruction.Op1Kind == OpKind.Register) {
+      group = _byName["bit-string"];
+    } else if (!_byMnemonic.TryGetValue(mnemonic.Name, out group) || group.Name is "string" or "io-string") {
+      // MOVSD and CMPSD also name SSE instructions, which are not string instructions.
       group = FeatureGroup(instruction.CpuidFeatures);
     }
     return group is null ? null : (group.Name, group.Opaque);
+  }
+
+  // The string forms address memory through ESI and ES:EDI (or SI and ES:DI).
+  private static bool IsString(in Instruction instruction) {
+    for (var index = 0; index < instruction.OpCount; ++index)
+      if (instruction.GetOpKind(index) is OpKind.MemorySegSI or OpKind.MemorySegESI or OpKind.MemoryESDI or OpKind.MemoryESEDI)
+        return true;
+    return false;
   }
 
   private static bool IsSegmentRegister(in Instruction instruction) {

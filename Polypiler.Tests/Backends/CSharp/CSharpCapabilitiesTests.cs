@@ -53,6 +53,8 @@ public sealed class CSharpCapabilitiesTests {
     ("exception filter", "C# 6"),
     ("throw expression", "C# 7"),
     ("using declaration", "C# 8"),
+    ("optional parameter", "C# 4"),
+    ("nested type in an interface", "C# 8"),
     ("IEquatable<T>", "net2.0"),
     ("EqualityComparer<T>.Default", "net2.0"),
     ("HashCode.Combine", "netstandard2.1"),
@@ -63,7 +65,7 @@ public sealed class CSharpCapabilitiesTests {
     ("RuntimeInformation.IsOSPlatform", "netstandard2.0"),
     ("TimeZoneInfo", "net3.5"),
     ("RyuJIT rotation of (x << y) ^ (x >> (w - y)), also at y = 0", "net2.0"),
-    ("Array.Copy(Array, int, Array, int, int)", "net2.0"),
+    ("Array.Copy(Array, int, Array, int, int) after the range check of the IR", "never"),
     ("Array.Fill<T>(T[], T)", "netstandard2.1"),
     ("Array.Clear(Array)", "net8.0"),
     ("Array.Empty<T>()", "net4.6"),
@@ -223,7 +225,7 @@ public sealed class CSharpCapabilitiesTests {
   /// the type of the operand.
   /// </summary>
   private static readonly (string Row, string Method)[] _uses = [
-    ("Array.Copy(Array, int, Array, int, int)", "public static int[] F(int[] a, int[] b, int n) { System.Array.Copy(a, 0, b, 1, n); return b; }"),
+    ("Array.Copy(Array, int, Array, int, int) after the range check of the IR", "public static int[] F(int[] a, int[] b, int n) { System.Array.Copy(a, 0, b, 1, n); return b; }"),
     ("Array.Fill<T>(T[], T)", "public static int[] F(int[] a, int n) { System.Array.Fill(a, n); return a; }"),
     ("Array.Fill<T>(T[], T)", "public static byte[] F(byte[] a) { System.Array.Fill(a, (byte)7); return a; }"),
     ("Array.Clear(Array)", "public static int[] F(int[] a) { System.Array.Clear(a); return a; }"),
@@ -535,8 +537,9 @@ public sealed class CSharpCapabilitiesTests {
       }
     }
 
-    // A row that begins after the oldest profile is written in two ways at least, and both were run.
-    Assert.That(executed, Has.Count.GreaterThan(row.Since == CSharpProfile.Net20 ? 0 : 1));
+    // A row that begins after the oldest profile is written in two ways at least, and both were run; one that is a
+    // helper of the backend in every profile, as the range check of Array.Copy, may be written in one.
+    Assert.That(executed, Has.Count.GreaterThan(row.Since == CSharpProfile.Net20 || (row.Since is null && row.Helper is not null) ? 0 : 1));
     Assert.That(calls, Has.Count.GreaterThan(2));
   }
 
@@ -553,8 +556,9 @@ public sealed class CSharpCapabilitiesTests {
     // The helpers of the collections take the nested classes of the collections (#1328), which are C# 2 as well.
     string[] classes = [CSharpCollectionClasses.KeyedSlots, CSharpCollectionClasses.FloatKeys, CSharpCollectionClasses.SingleKeys];
     var text = $"public static class Helpers {{\n\n{string.Join("\n\n", helpers.Select(helper => "  " + string.Join("\n  ", helper.Lines(helper.Name))).Concat(classes))}\n\n}}\n";
-    // The operations are helpers of the library now; what stays with the backend is the language and the runtime it stands in for.
-    Assert.That(helpers, Has.Count.EqualTo(51));
+    // The operations are helpers of the library now; what stays with the backend is the language and the runtime it stands in for,
+    // the limb access of the narrow test profiles (#2233), four helpers, and the range checks of the copy of an array and the cut of a string (#2600), three.
+    Assert.That(helpers, Has.Count.EqualTo(43));
     var span = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpViewHelpers.StoreSpan.Lines("StoreSpan"))}\n\n}}\n";
     Assert.That(GeneratedCSharp.ComplaintsFor(span, "netstandard2.1", "8"), Is.Empty, span);
     var big = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpBigIntegerHelpers.BigToDouble.Lines("BigToDouble"))}\n\n}}\n";

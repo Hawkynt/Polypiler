@@ -58,6 +58,8 @@ public static class IrTree {
     IrUnionValue value => [value.Value],
     // The body of a block value is statements: Nodes walks them, as the body of a lambda.
     IrBlockValue value => [value.Value],
+    // Only the chosen part is evaluated, but a walk that asks what is read must see the original as well (ADR 0400).
+    IrAlternative alternative => [alternative.Chosen, alternative.Original],
     // The place itself: a pass that counts the reads of a variable or the uses of a global sees it, and one that
     // replaced it by a value would leave a reference to no place, which the verifier refuses.
     IrRef reference => [reference.Place],
@@ -91,7 +93,7 @@ public static class IrTree {
     IrYieldFrom delegated => [delegated.Sequence],
     IrForEachSequence loop => [loop.Sequence],
     IrRefStore store => [store.Value],
-    IrDeclare or IrReturn or IrBlock or IrBreak or IrContinue or IrRethrow or IrYieldBreak => [],
+    IrDeclare or IrReturn or IrBlock or IrBreak or IrContinue or IrRethrow or IrYieldBreak or IrAlternativeStmt => [],
     _ => throw Unknown(statement)
   };
 
@@ -110,6 +112,7 @@ public static class IrTree {
     IrUsing scope => [scope.Body],
     IrForEachCollection loop => [loop.Body],
     IrForEachSequence loop => [loop.Body],
+    IrAlternativeStmt alternative => [alternative.Chosen, alternative.Original],
     IrDeclare or IrAssign or IrGlobalAssign or IrStore or IrFieldStore or IrExprStmt or IrWriteLine or IrReturn or IrThrow or IrRethrow
       or IrBreak or IrContinue or IrYield or IrYieldBreak or IrYieldFrom or IrRefStore => [],
     _ => throw Unknown(statement)
@@ -173,6 +176,7 @@ public static class IrTree {
     IrUnionValue value => new IrUnionValue(operands[0], value.Member) { IsTested = value.IsTested },
     IrBlockValue value => new IrBlockValue(value.Body, operands[0]),
     IrRef => new IrRef(operands[0]),
+    IrAlternative => new IrAlternative(operands[0], operands[1]),
     IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrFunctionRef or IrLambda or IrNone or IrNull or IrStructDefault or IrLastError or IrBoundMethod or IrVariantOf or IrRefLoad => expression,
     _ => throw Unknown(expression)
   };
@@ -231,6 +235,8 @@ public static class IrTree {
         return loop with { Sequence = expressions[0], Body = blocks[0] };
       case IrRefStore store:
         return store with { Value = expressions[0] };
+      case IrAlternativeStmt alternative:
+        return alternative with { Chosen = blocks[0], Original = blocks[1] };
       case IrDeclare or IrReturn or IrBlock or IrBreak or IrContinue or IrRethrow or IrYieldBreak:
         return statement;
       default:

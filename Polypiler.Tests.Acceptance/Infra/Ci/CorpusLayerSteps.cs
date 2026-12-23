@@ -87,7 +87,8 @@ public sealed class CorpusLayerSteps(ScenarioWorkspace workspace, CommandLog log
     var text = File.ReadAllText(Path.Combine(Root, WorkflowFile.RepositoryPath));
     var job = text[text.IndexOf("\n  layer-corpus:", StringComparison.Ordinal)..];
     job = job[..job.IndexOf("\n  # The Kotlin/Java layer", StringComparison.Ordinal)];
-    Assert.That(job.Split('\n').Count(line => line.Trim() == "if: always()"), Is.EqualTo(1), "only the upload runs after a failed step");
+    var always = job.Split("\n      - ").Skip(1).Where(step => step.Split('\n').Any(line => line.Trim() == "if: always()")).Select(step => step.Split('\n')[0].Trim());
+    Assert.That(always, Is.EqualTo(new[] { "name: describe run", "uses: actions/upload-artifact@v4" }), "only the run's description and the upload run after a failed step");
   }
 
   [Given(@"^a matrix entry whose harness prints ""Demo\\t0\\tfail\\t01\\t02"" and ""1 vectors, 1 failed"" and exits with 1$")]

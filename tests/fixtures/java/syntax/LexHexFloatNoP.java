@@ -1,0 +1,1 @@
+class LexHexFloatNoP { double x = 0x1.0; }

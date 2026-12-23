@@ -71,7 +71,7 @@ public sealed class TypeSpecTests {
 
   [Test]
   public void TheDataFiles_AreNoSpecDocuments() {
-    Assert.That(SpecTree.DataPaths, Is.EqualTo(new[] { "types/aliases.yaml", "types/builtin.yaml", "types/families.yaml" }));
+    Assert.That(SpecTree.DataPaths, Is.EqualTo(new[] { "catalog/reserved-words.yaml", "types/aliases.yaml", "types/builtin.yaml", "types/families.yaml" }));
     var tree = SpecTree.Load(Path.Combine(PrototypeFixture.RepositoryRoot, "spec"));
     var paths = tree.Documents.Select(document => document.Path).ToList();
     Assert.Multiple(() => {

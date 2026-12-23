@@ -2,7 +2,7 @@
 
 Area: foundation
 
-**Status:** accepted · **Date:** 2026-11-17 · **Supersedes in part:** [ADR 0001](0001-ir-stage-invariants.md) · **Index:** [decision records](README.md)
+**Status:** accepted; superseded in part by [ADR 0015](0015-ir-levels.md) — decisions 1 (the tree is the only storage form) and 4 (SSA only as a derived view) are replaced: the tree is the storage form of the semantic level and a persistent data-flow IR (DIR) is a second one; decisions 2, 3, 5 and 6 stay · **Date:** 2026-11-17 · **Supersedes in part:** [ADR 0001](0001-ir-stage-invariants.md) · **Index:** [decision records](README.md)
 
 **Decides:** [PRD §4.2](../prd/02-core-architecture.md#s4-2) and [§4.3](../prd/02-core-architecture.md#s4-3) "minimum mandatory core IR", [§17.2](../prd/05-semantics-and-recovery.md#s17-2) "effects are data dependencies", and the storage form ADR 0001 assumed. Background: [IR and analysis contracts](../architecture/IR.md), [compilation pipeline](../architecture/PIPELINE.md).
 

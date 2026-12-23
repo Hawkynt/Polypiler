@@ -212,7 +212,8 @@ public sealed class O0003ConstantPropagation : IIrPass {
     /// A variable declared as a copy of another, where neither is written again, a lambda names
     /// neither and the variable is declared once, is the other one: every read of it reads the other.
     /// A copy that only changes the logical type (ADR 0011), such as an <c>i64</c> of an
-    /// <c>i64'Currency</c>, reads the other retagged.
+    /// <c>i64'Currency</c>, or the signedness of an integer, such as an <c>i64</c> of a <c>u64</c>,
+    /// reads the other converted.
     /// </summary>
     private IrBlock Copies(IrBlock body) {
       var writes = IrPassSupport.Writes(body);
@@ -220,7 +221,7 @@ public sealed class O0003ConstantPropagation : IIrPass {
       var parameters = function.Parameters.ToHashSet();
       var copies = new Dictionary<IrLocal, IrLocal>();
       foreach (var declare in IrPassSupport.Statements(body).OfType<IrDeclare>())
-        if (Copied(declare.Initializer) is { } source && source.Type.Representation == declare.Local.Type.Representation
+        if (Copied(declare.Initializer) is { } source && SameBits(source.Type, declare.Local.Type)
             && !writes.ContainsKey(declare.Local) && !writes.ContainsKey(source) && declarations.GetValueOrDefault(declare.Local) == 1
             && (parameters.Contains(source) || declarations.GetValueOrDefault(source) == 1)
             && !this._shared.Contains(declare.Local) && !this._shared.Contains(source) && !parameters.Contains(declare.Local))
@@ -237,12 +238,19 @@ public sealed class O0003ConstantPropagation : IIrPass {
         expression => IrShape.Map(expression, node => node is IrLocalRef reference && copies.ContainsKey(reference.Local) ? Read(reference.Local) : null));
     }
 
-    /// <summary>The variable an initializer copies: a read of it, or a read of it as another logical type of its representation.</summary>
+    /// <summary>
+    /// The variable an initializer copies: a read of it, or a read of it as another logical type of its
+    /// representation, or as the integer of the other signedness of its width, which keeps every bit.
+    /// </summary>
     private static IrLocal? Copied(IrExpr? initializer) => initializer switch {
       IrLocalRef reference => reference.Local,
-      IrConvert { Operand: IrLocalRef reference } retag when retag.Type.Representation == reference.Type.Representation => reference.Local,
+      IrConvert { Contract: IrConversion.Wrap, Operand: IrLocalRef reference } retag when SameBits(retag.Type, reference.Type) => reference.Local,
       _ => null
     };
+
+    /// <summary>Whether two types hold the same bits: one representation, or two integers of one width.</summary>
+    private static bool SameBits(IrType left, IrType right)
+      => left.Representation == right.Representation || (left.IsInteger && right.IsInteger && left.Bits == right.Bits);
 
     /// <summary>A block with every statement kept or dropped and every expression mapped, the blocks within included.</summary>
     private IrBlock Rewrite(IrBlock block, Func<IrStmt, IrStmt?> keep, Func<IrExpr, IrExpr> expression) {

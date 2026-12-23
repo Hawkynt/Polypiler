@@ -49,22 +49,51 @@ public sealed record ProjectFile(string Name, IReadOnlyList<string> References) 
   }
 
   /// <summary>
-  /// Reads every project file below a directory. Build output (<c>bin</c>, <c>obj</c>), directories
-  /// whose name starts with a dot and the fixture tree <c>tests/fixtures</c> are not searched: what
-  /// lies there is data, not a project of the repository.
+  /// The directories <see cref="Discover"/> does not enter: build output (<c>bin</c>, <c>obj</c>),
+  /// the evidence and packages the tests and the build leave (<c>artifacts</c>) and the test results
+  /// (<c>TestResults</c>). None of them holds a project of the repository, and the tests that run
+  /// beside a walk create and delete directories there (#2180).
+  /// </summary>
+  public static readonly IReadOnlySet<string> SkippedDirectories = new HashSet<string>(["artifacts", "bin", "obj", "TestResults"], StringComparer.Ordinal);
+
+  /// <summary>
+  /// Reads every project file below a directory. The <see cref="SkippedDirectories"/>, directories
+  /// whose name starts with a dot, the fixture tree <c>tests/fixtures</c> and the harness sources of
+  /// <c>tests/support</c> are not searched: what lies there is data, not a project of the repository. A directory that vanishes while the walk
+  /// runs is passed over, so the verdict depends only on the projects that stay (#2180): one that is
+  /// gone, and one whose listing is denied while it is being deleted - Windows answers "access denied"
+  /// for a directory whose delete is pending, and no longer reports it as existing (#2306). A directory
+  /// that is denied and still exists is genuinely unreadable, and the walk fails on it.
   /// </summary>
   /// <param name="root">The directory to search.</param>
-  public static IReadOnlyList<ProjectFile> Discover(string root) {
-    var fixtures = Path.GetFullPath(Path.Combine(root, "tests", "fixtures"));
+  /// <param name="entering">Called with each directory just before the walk lists it; lets a test remove one in that window.</param>
+  /// <exception cref="UnauthorizedAccessException">A directory that still exists cannot be listed.</exception>
+  public static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering = null)
+    => Discover(root, entering, directory => (Directory.GetFiles(directory, "*.csproj"), Directory.GetDirectories(directory)));
+
+  /// <summary>The walk of <see cref="Discover(string, Action{string}?)"/> over a listing a test can replace, to reproduce what one operating system answers on all of them.</summary>
+  /// <param name="root">The directory to search.</param>
+  /// <param name="entering">Called with each directory just before the walk lists it.</param>
+  /// <param name="list">The project files and the subdirectories of a directory.</param>
+  internal static IReadOnlyList<ProjectFile> Discover(string root, Action<string>? entering, Func<string, (string[] Files, string[] Children)> list) {
+    string[] outside = [Path.GetFullPath(Path.Combine(root, "tests", "fixtures")), Path.GetFullPath(Path.Combine(root, "tests", "support"))];
     var found = new List<ProjectFile>();
     var pending = new Stack<string>();
     pending.Push(Path.GetFullPath(root));
     while (pending.Count > 0) {
       var directory = pending.Pop();
-      found.AddRange(Directory.GetFiles(directory, "*.csproj").Select(Read));
-      foreach (var child in Directory.GetDirectories(directory)) {
+      entering?.Invoke(directory);
+      string[] files, children;
+      try {
+        (files, children) = list(directory);
+      } catch (Exception exception) when (exception is DirectoryNotFoundException || (exception is UnauthorizedAccessException && !Directory.Exists(directory))) {
+        continue;
+      }
+
+      found.AddRange(files.Select(Read));
+      foreach (var child in children) {
         var name = Path.GetFileName(child);
-        if (!name.StartsWith('.') && name is not ("bin" or "obj") && child != fixtures)
+        if (!name.StartsWith('.') && !SkippedDirectories.Contains(name) && !outside.Contains(child))
           pending.Push(child);
       }
     }

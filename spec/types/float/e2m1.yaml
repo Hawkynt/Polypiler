@@ -1,0 +1,29 @@
+id: TYPES.e2m1
+title: OCP 4-bit floating point E2M1 (FP4)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "OCP Microscaling Formats (MX) Specification v1.0: 1/2/1, bias 1, neither infinity nor NaN; 0xF is -6"
+spec:
+  family: float
+  parameters: []
+  bits: 4
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: none
+  subnormals: true
+  layout: {sizeBytes: 1, alignment: 1, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x0", value: "0"}
+    - {bits: "0x8", value: "-0"}
+    - {bits: "0x1", value: "0.5"}
+    - {bits: "0x2", value: "1"}
+    - {bits: "0xA", value: "-1"}
+    - {bits: "0x7", value: "6"}
+    - {bits: "0xF", value: "-6"}

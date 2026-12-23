@@ -58,6 +58,35 @@ dotnet test Polypiler.Tests.Acceptance -c Release \
   --filter 'FullyQualifiedName~RecoverADOSCOMProcessStatusToPythonFeature|FullyQualifiedName~DosComExitNativeTests'
 ```
 
+### A Perl process status emitted as a DOS COM program
+
+`DosComExitEmitter.Emit(module, "Run")` emits the declared status of a parameterless entry as the
+five bytes `MOV AX,4Cxxh` and `INT 21h` of a COM program, `program.com`, with no header and no
+relocation. The Perl input [`RUN.PL`](../../tests/fixtures/retro/x86-16/exit-emit/RUN.PL) under the
+contract `Run.return: i32`, imported through the Perl frontend,
+
+```perl
+use strict; use warnings; sub Run { return 42; }
+```
+
+is emitted as `B8 2A 4C CD 21`, the bytes NASM assembles from
+[`EXIT.ASM`](../../tests/fixtures/retro/x86-16/exit-emit/EXIT.ASM) with `-DSTATUS=42`. The typed
+decoder and NDISASM both read them as
+
+```text
+mov ax,0x4c2a
+int byte 0x21
+```
+
+and DOS ends the process with status 42. An entry outside the profile - absent, with parameters, a
+result other than `i32`, a status computed at run time or outside 0 to 255, a reachable side effect -
+is `PLY3648`, and no file is written.
+
+```bash
+dotnet test Polypiler.Tests.Acceptance -c Release \
+  --filter 'FullyQualifiedName~EmitAPerlProcessStatusAsAn8086DOSCOMProgramFeature|FullyQualifiedName~DosComExitEmitOracleTests'
+```
+
 ## Linux ELF with one translation command
 
 The linked ELF target accepts a C# kernel with a parameterless Int32 `Run`. It produces a static
@@ -305,3 +334,25 @@ cp recovered/RecoveredElf.cs readback-app/
 printf 'System.Console.WriteLine(RecoveredElf.Run());\n' > readback-app/Program.cs
 dotnet run --project readback-app --configuration Release
 ```
+
+## Read back a Linux i386 ELF function
+
+The same command reads a static ELF32 for i386 whose functions pass their Int32 arguments on the
+cdecl stack. The fixture is the linked writer's image of `NativeSample.cs` for `linux-i386`:
+`polypiler_run` calls `ply_kernel::run()`, which stores 20 and 22 at `[esp]` and `[esp+4]` and
+calls `ply_kernel::add(int, int)`, which reads them from `[ebp+8]` and `[ebp+12]`.
+[Fixture and build commands](../../tests/fixtures/native/elf-i386-scalar/README.md)
+
+```bash
+polypiler translate tests/fixtures/native/elf-i386-scalar/native-sample.elf \
+  --from elf --export polypiler_run --to csharp --opt none --output recovered
+```
+
+`RecoveredElf.Run()` returns `42`, the exit status of the native process. The x86 decoder supplies
+the instructions; the lifter admits `push ebp; mov ebp, esp` frames, the eight-byte outgoing area
+of a caller (`sub esp, 8` … `add esp, 8`), up to two parameters, and straight-line `mov`, wrapping
+`add` and direct `call` on EAX, ECX, EDX and those stack dwords. Any other access, such as the
+saved EBP, the return address, a third argument or a misaligned dword, is refused with `PLY4091`
+and the native address, and no C# file is written. The full-width fixture `cdecl-values.elf`
+returns `-33` and `Int32.MinValue` from its two entries in both the native process and the
+recovered C#.

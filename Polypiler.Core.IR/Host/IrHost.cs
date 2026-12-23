@@ -119,7 +119,20 @@ public enum IrHostOp {
   /// The abbreviation of the type of the host's zone in force at the instant of its one <c>i64</c>
   /// operand, as <see cref="LocalOffset"/> takes it, a string (#2077): <c>CEST</c>, <c>IST</c>, <c>+04</c>.
   /// </summary>
-  LocalAbbreviation
+  LocalAbbreviation,
+
+  /// <summary>
+  /// A random number (#2574): an <c>f64</c> drawn from [0, 1) with an approximately uniform distribution, without operands,
+  /// as ECMA-262's <c>Math.random</c> gives it. It moves the state of the host's source, so it is never merged, hoisted or folded.
+  /// </summary>
+  Random,
+
+  /// <summary>
+  /// Bytes of the host's cryptographically secure source (#2687): a new <c>u8[]</c> of as many bytes as its one <c>i32</c>
+  /// operand says, as Web Crypto's <c>getRandomValues</c> fills a view; a negative count traps with an integer overflow, as
+  /// an array of that length does. Like <see cref="Random"/> it moves the state of the source, so it is never merged or folded.
+  /// </summary>
+  SecureRandomBytes
 
 }
 
@@ -164,9 +177,10 @@ public static class IrHostOperations {
   /// <returns>Its type; a text file for <see cref="IrHostOp.Open"/>, a string for a read.</returns>
   public static IrType TypeOf(IrHostOp op) => op switch {
     IrHostOp.Arguments or IrHostOp.List => IrType.List(IrType.String),
-    IrHostOp.Size => IrType.F64,
+    IrHostOp.Size or IrHostOp.Random => IrType.F64,
     IrHostOp.Environment or IrHostOp.Platform or IrHostOp.Program or IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.LocalAbbreviation => IrType.String,
     IrHostOp.Exists or IrHostOp.LocalIsDst => IrType.Bool,
+    IrHostOp.SecureRandomBytes => IrType.Array(IrType.U8),
     IrHostOp.WallClock or IrHostOp.LocalOffset or IrHostOp.MonotonicClock => IrType.I64,
     IrHostOp.Open or IrHostOp.Input => IrHostFiles.TextFileType,
     _ => IrType.Void
@@ -199,9 +213,9 @@ public static class IrHostOperations {
   /// <param name="op">The operation.</param>
   /// <returns>Their types, in order; a text file for an operation on a file.</returns>
   public static IReadOnlyList<IrType> OperandsOf(IrHostOp op) => op switch {
-    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.Program or IrHostOp.WallClock or IrHostOp.MonotonicClock => [],
+    IrHostOp.Arguments or IrHostOp.Platform or IrHostOp.Input or IrHostOp.Program or IrHostOp.WallClock or IrHostOp.MonotonicClock or IrHostOp.Random => [],
     IrHostOp.LocalOffset or IrHostOp.Sleep or IrHostOp.LocalIsDst or IrHostOp.LocalAbbreviation => [IrType.I64],
-    IrHostOp.Exit => [IrType.I32],
+    IrHostOp.Exit or IrHostOp.SecureRandomBytes => [IrType.I32],
     IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.Close => [IrHostFiles.TextFileType],
     IrHostOp.WriteFile => [IrHostFiles.TextFileType, IrType.String],
     _ => [IrType.String]

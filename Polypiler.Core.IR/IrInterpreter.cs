@@ -262,6 +262,9 @@ public static partial class IrInterpreter {
     if (type.IsOptional)
       return AcceptedOptional(type, value);
 
+    if (type.IsStream)
+      return AcceptedStream(type, value);
+
     if (type.IsVariant)
       return AcceptedVariant(value);
 
@@ -345,7 +348,7 @@ public static partial class IrInterpreter {
 
   /// <summary>A .NET value as the interpreter carries it: every integer as a <see cref="long"/>.</summary>
   private static object Internal(object value) => value switch {
-    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference or Tagged or Held => value,
+    Array or bool or float or double or BigInteger or Record or string or Instance or Closure or FunctionReference or BoundMethod or NullReference or Absent or ListValue or TableValue or Tagged or Held => value,
     ulong large => (long)large,
     char unit => (long)unit,
     _ => Convert.ToInt64(value, CultureInfo.InvariantCulture)
@@ -373,7 +376,7 @@ public static partial class IrInterpreter {
     View view => ToArray(view),
     Record record => record.Fields.Select((field, index) => ToHost(type.StructType!.Fields[index].Type, field)).ToArray(),
     NullReference => null,
-    null or Array or bool or Instance or Strings.IrText => value,
+    null or Array or bool or Instance or Strings.IrText or IrStreamModel => value,
     _ => External(HostType(type), value)
   };
 
@@ -511,6 +514,13 @@ public static partial class IrInterpreter {
         case IrFieldStore store when store.Target.Type.IsObject:
           this.StoreObjectField(store, frame);
           return Flow.Next;
+        case IrFieldStore store when store.Target.Type.StructType?.Overlay is not null:
+          var union = (Record)this.Place(store.Target, frame);
+          OverlayStore(union, store.Field, store.Target.Type, this.Evaluate(store.Value, frame));
+          return Flow.Next;
+        case IrFieldStore store when store.Target.Type.StructType?.Packing is not null:
+          PackedFieldStore((Record)this.Place(store.Target, frame), store.Field, store.Target.Type, this.Evaluate(store.Value, frame));
+          return Flow.Next;
         case IrFieldStore store:
           var place = (Record)this.Place(store.Target, frame);
           place.Fields[Position(store.Field, store.Target.Type)] = this.Evaluate(store.Value, frame);
@@ -568,6 +578,8 @@ public static partial class IrInterpreter {
           return Flow.Return;
         case IrUsing scope:
           return this.Using(scope, frame);
+        case IrAlternativeStmt alternative:
+          return this.Alternative(alternative, frame);
         default:
           return this.ExceptionStatement(statement, frame) ?? this.SequenceStatement(statement, frame) ?? throw IrTree.Unknown(statement);
       }
@@ -579,8 +591,12 @@ public static partial class IrInterpreter {
           return Constant(constant.Type, constant.Value);
         case IrConstRef reference:
           return program.Constants[reference.Constant];
+        case IrIntrinsic { Op: IrIntrinsicOp.PackedLoad or IrIntrinsicOp.PackedStore or IrIntrinsicOp.PackedStoreChecked } intrinsic:
+          return this.Packed(intrinsic, frame)!;
         case IrIntrinsic intrinsic when IrPointers.IsPointerNode(intrinsic):
           return this.Pointer(intrinsic, frame)!;
+        case IrIntrinsic { Op: IrIntrinsicOp.BitCast or IrIntrinsicOp.BitCastValidated or IrIntrinsicOp.PointerReinterpret } intrinsic:
+          return this.Overlay(intrinsic, frame);
         case IrIntrinsic { Op: IrIntrinsicOp.StableSort or IrIntrinsicOp.RangeCount } intrinsic:
           return this.SequenceIntrinsic(intrinsic, frame);
         case IrIntrinsic intrinsic:
@@ -599,6 +615,8 @@ public static partial class IrInterpreter {
           return Copied(Through(load.Reference, frame).Value);
         case IrStrConst text:
           return text.Value;
+        case IrAlternative alternative:
+          return this.Alternative(alternative, frame);
         case IrBigConst big:
           return big.Value;
         case IrUnary unary:
@@ -638,6 +656,8 @@ public static partial class IrInterpreter {
               created.SetValue(Default(element), index);
           else if (creation.Type.Element.IsFunction)
             Array.Fill((object[])created, NullReference.Value);
+          else if (creation.Type.Element.IsOptional)
+            Array.Fill((object[])created, Absent.Default(creation.Type.Element));
           else if (creation.Type.Element.IsVariant)
             Array.Fill((object[])created, EmptyVariant);
 
@@ -648,6 +668,10 @@ public static partial class IrInterpreter {
           return Default(value.Type.StructType!);
         case IrFieldLoad load when load.Target.Type.IsObject:
           return this.ObjectField(load, frame);
+        case IrFieldLoad load when load.Target.Type.StructType?.Overlay is not null:
+          return OverlayField((Record)this.Place(load.Target, frame), load.Field, load.Target.Type);
+        case IrFieldLoad load when load.Target.Type.StructType?.Packing is not null:
+          return PackedFieldOf((Record)this.Place(load.Target, frame), load.Field, load.Target.Type);
         case IrFieldLoad load:
           return Copied(((Record)this.Place(load.Target, frame)).Fields[Position(load.Field, load.Target.Type)]);
         case IrStructEquals equality:
@@ -725,6 +749,8 @@ public static partial class IrInterpreter {
       // A null array or string traps; an element of a new array of function values may be null.
       if (intrinsic.Op != IrIntrinsicOp.ArrayOf)
         Array.ForEach(arguments, argument => NotNull(argument));
+      if (IrStreams.Operations.Contains(intrinsic.Op))
+        return Streams(intrinsic, arguments);
       if (IsView(intrinsic))
         return Views(intrinsic, arguments);
 
@@ -750,6 +776,8 @@ public static partial class IrInterpreter {
             return Strings.StringEvaluators.Evaluate(intrinsic, arguments);
           if (StringOperations.IsString(intrinsic.Op))
             return StringOperations.Evaluate(intrinsic, arguments);
+          if (UncheckedStringOperations.IsUnchecked(intrinsic.Op))
+            return UncheckedStringOperations.Evaluate(intrinsic, arguments);
           if (NumberTextOperations.IsNumberText(intrinsic.Op))
             return NumberTextOperations.Evaluate(intrinsic, arguments);
           if (intrinsic.Op == IrIntrinsicOp.EnumValues)
@@ -1120,10 +1148,26 @@ public static partial class IrInterpreter {
     /// <summary>The cursor the body of an iterator function runs for, which its yields hand their values to; <see langword="null"/> in any other function.</summary>
     public BodyCursor? Cursor { get; init; }
 
-    public object Get(IrLocal local) => this.Locals[local].Value!;
+    /// <summary>
+    /// The variables the two parts of an alternative left with different values (<see cref="CheckAlternatives"/>),
+    /// with how they differ: a read of one before it is written again is a mismatch; <see langword="null"/> while none is.
+    /// </summary>
+    public Dictionary<IrLocal, string>? Disputed { get; set; }
+
+    public object Get(IrLocal local) {
+      this.Touch(local);
+      return this.Locals[local].Value!;
+    }
+
+    /// <summary>Fails when the variable is disputed: the parts of an alternative left it different and the code reads it.</summary>
+    public void Touch(IrLocal local) {
+      if (this.Disputed is { } disputed && disputed.TryGetValue(local, out var difference))
+        throw new AlternativeMismatchException(difference);
+    }
 
     /// <summary>Writes a variable: the cell it has, or a new one for a variable that has none yet.</summary>
     public void Set(IrLocal local, object value) {
+      this.Disputed?.Remove(local);
       if (this.Locals.TryGetValue(local, out var cell))
         cell.Value = value;
       else
@@ -1131,7 +1175,10 @@ public static partial class IrInterpreter {
     }
 
     /// <summary>A new variable, in a cell of its own.</summary>
-    public void Declare(IrLocal local, object? value) => this.Locals[local] = new Cell(value);
+    public void Declare(IrLocal local, object? value) {
+      this.Disputed?.Remove(local);
+      this.Locals[local] = new Cell(value);
+    }
 
     /// <summary>Gives each variable a new cell that starts with the value of its old one, which a closure made before keeps.</summary>
     public void Renew(IReadOnlyList<IrLocal> variables) {

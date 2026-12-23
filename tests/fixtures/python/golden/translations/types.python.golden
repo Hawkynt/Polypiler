@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 14
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.py",
-      "sha256": "5a26235608a0dd0eccf83a30f9f999d1536d04b9aa049cf44451541adab62c04",
+      "sha256": "10705515a9df97968804863be0452c881944e0c934d37f756460176032cab5c8",
       "role": "source"
     }
   ],
@@ -182,7 +182,382 @@
       "signature": "i32 raised_object(bigint n)"
     }
   ],
+  "functions": [
+    {
+      "name": "point",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "dataclass_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "plain_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "frozen",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "identity",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "counter",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "grid",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "money",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_bump",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sharing",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "named_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_compare",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_iteration",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "int_enum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_truth",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_arithmetic",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "none_attribute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raises",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "catches",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "handlers",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "lookup",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "else_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "user_errors",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "reraise",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deeper",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deep",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_try",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "uncaught",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "loop_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bare_except",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raise_in_handler",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "not_implemented",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "instance_check",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raised_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.norm1",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.mean",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "Counter.twice",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__setitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__repr__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._as_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._make",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._asdict",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__iter__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__hash__",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "MyError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "DeepError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Identity.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._fields",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "AttributeError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "LookupError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "NotImplementedError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyFloatOfInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyListOf2_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumOf_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumName_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrLength",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumOf_Method",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTruthOptional_i64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_i64_InvalidCastException",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_Point_AttributeError",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyAbsInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyZeroBytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesGet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyByteArraySet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Tuple1.__init__",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
+    "INTRINSICS.ArrayOf",
     "INTRINSICS.FloatBits",
     "INTRINSICS.FormatEcma",
     "INTRINSICS.StrConcat",
@@ -352,6 +727,38 @@
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate types.py --from python --to python --output .",
     "run": null
@@ -370,7 +777,7 @@ import struct
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "Tuple1", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
+__all__ = ["Color", "Counter", "DeepError", "Frozen", "Grid", "Identity", "Method", "Money", "MyError", "Pair", "Point", "Tuple1", "Tuple2", "bare_except", "catches", "counter", "dataclass_equality", "else_finally", "enum_compare", "enum_iteration", "enum_value", "frozen", "grid", "handlers", "identity", "instance_check", "int_enum", "lookup", "loop_finally", "maybe", "money", "named_tuple", "nested_try", "none_attribute", "not_implemented", "optional_arithmetic", "optional_object", "optional_truth", "optional_value", "plain_equality", "point", "raise_in_handler", "raised_object", "raises", "reraise", "sharing", "uncaught", "user_errors"]
 
 
 def _ply_checked(value: int, low: int, high: int) -> int:
@@ -474,15 +881,23 @@ class Method(enum.IntEnum):
 
 
 @dataclass(eq=False, frozen=True)
-class Tuple1:
+class Tuple2:
     item0: int = 0
     item1: int = 0
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, Tuple1) and self.item0 == other.item0 and self.item1 == other.item1
+        return isinstance(other, Tuple2) and self.item0 == other.item0 and self.item1 == other.item1
 
     def __hash__(self) -> int:
         return hash((self.item0, self.item1))
+
+
+class Tuple1:
+    def __init__(self, item0: str, item1: str) -> None:
+        self.item0 = None
+        self.item1 = None
+        self.item0 = item0
+        self.item1 = item1
 
 
 class Point:
@@ -578,8 +993,8 @@ class Pair:
     def len(self) -> int:
         return 2
 
-    def as_tuple(self) -> Tuple1:
-        return Tuple1(self.left, self.right)
+    def as_tuple(self) -> Tuple2:
+        return Tuple2(self.left, self.right)
 
     @staticmethod
     def make(values: list[int]) -> Pair:
@@ -602,7 +1017,10 @@ class Pair:
         yield self.right
 
     def hash(self) -> int:
-        return _py_hash_tuple_tuple_int__int(Tuple1(self.left, self.right))
+        return _py_hash_tuple_tuple_int__int(Tuple2(self.left, self.right))
+
+    def fields(self) -> Tuple1:
+        return Tuple1("left", "right")
 
     def eq(self, other: Pair) -> bool:
         return self is other or True and self.left == other.left and self.right == other.right
@@ -786,7 +1204,7 @@ def catches(a: int, b: int) -> int:
 
 def handlers(n: int) -> int:
     try:
-        return _py_list_get_list_bigint(_py_list_of3_list_bigint(1, 2, 3), _ply_checked(n, -9223372036854775808, 9223372036854775807)) * _py_floor_divide_int(10, n - 1)
+        return _py_list_get_list_bigint(list([1, 2, 3]), _ply_checked(n, -9223372036854775808, 9223372036854775807)) * _py_floor_divide_int(10, n - 1)
     except IndexError:
         return -1
     except KeyError:
@@ -797,7 +1215,7 @@ def handlers(n: int) -> int:
 
 def lookup(n: int) -> int:
     try:
-        return _py_list_get_list_bigint(_py_list_of2_list_bigint(1, 2), _ply_checked(n, -9223372036854775808, 9223372036854775807))
+        return _py_list_get_list_bigint(list([1, 2]), _ply_checked(n, -9223372036854775808, 9223372036854775807))
     except LookupError:
         return -2
     except IndexError:
@@ -979,12 +1397,12 @@ def _py_hash_int(x: int) -> int:
     return m
 
 
-def _py_hash_tuple_tuple_int__int(t: Tuple1) -> int:
-    acc: int = (2870177450012600261 + (((_py_hash_int(t.item0) & 0xFFFF_FFFF_FFFF_FFFF) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
+def _py_hash_tuple_tuple_int__int(t: Tuple2) -> int:
+    acc: int = (2870177450012600261 + _py_hash_int(t.item0) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF
     value: int = acc
     acc = ((value << 31) & 0xFFFF_FFFF_FFFF_FFFF) | (value >> 33)
     acc = (acc * 11400714785074694791) & 0xFFFF_FFFF_FFFF_FFFF
-    acc = (acc + (((_py_hash_int(t.item1) & 0xFFFF_FFFF_FFFF_FFFF) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
+    acc = (acc + _py_hash_int(t.item1) * 14029467366897019727) & 0xFFFF_FFFF_FFFF_FFFF
     value2: int = acc
     acc = ((value2 << 31) & 0xFFFF_FFFF_FFFF_FFFF) | (value2 >> 33)
     acc = (acc * 11400714785074694791) & 0xFFFF_FFFF_FFFF_FFFF
@@ -1065,27 +1483,12 @@ def _py_floor_divide_int(a: int, b: int) -> int:
     return _ply_big_div(a, b)
 
 
-def _py_list_of3_list_bigint(v0: int, v1: int, v2: int) -> list[int]:
-    list_: list[int] = []
-    list_.append(v0)
-    list_.append(v1)
-    list_.append(v2)
-    return list_
-
-
 def _py_list_get_list_bigint(list_: list[int], index: int) -> int:
     if index < 0:
         index = (((index + len(list_)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     if index < 0 or index >= len(list_):
         raise IndexError("list index out of range")
     return _ply_list_get(list_, ((index & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
-
-
-def _py_list_of2_list_bigint(v0: int, v1: int) -> list[int]:
-    list_: list[int] = []
-    list_.append(v0)
-    list_.append(v1)
-    return list_
 
 
 def _py_abs_int(a: int) -> int:
@@ -1125,8 +1528,8 @@ def _py_true_divide_int(a: int, b: int) -> float:
             sticky = sticky or q != 0
             q = 0
         else:
-            sticky = sticky or q & (((((((1 << ((((s & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) != 0
-            q = q >> ((((s & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)
+            sticky = sticky or q & (((((1 << (s & 63)) - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) != 0
+            q = q >> (s & 63)
         e = -1076
     mantissa: int = q >> 2
     rest: int = q & 3
@@ -1194,17 +1597,17 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 260,
+    "places": 256,
     "levels": {
-      "exact": 179,
-      "nominal": 71,
+      "exact": 172,
+      "nominal": 74,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 260,
+      "proven": 256,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2643,6 +3046,28 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
       "variants": []
     },
     {
+      "name": "Pair._fields",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "Pair.__init__",
       "counts": {
         "places": 3,
@@ -3017,28 +3442,6 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
       "variants": []
     },
     {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -3052,28 +3455,6 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -3184,6 +3565,28 @@ _color_members: list[Color] = [Color.RED, Color.GREEN, Color.BLUE]
         },
         "certainty": {
           "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Tuple1.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

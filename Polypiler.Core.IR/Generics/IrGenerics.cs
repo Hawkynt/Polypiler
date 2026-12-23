@@ -336,6 +336,7 @@ public static class IrGenerics {
         IrTypeKind.Set => IrType.Set(Type(element), type.Order),
         IrTypeKind.Sequence => IrType.Sequence(Type(element), type.Restartable),
         IrTypeKind.Cursor => IrType.Cursor(Type(element)),
+        IrTypeKind.Stream => IrType.Stream(Type(element), type.Capabilities),
         _ => IrType.Array(Type(element))
       } : type;
 
@@ -497,6 +498,7 @@ public static class IrGenerics {
       IrYieldFrom delegated => new IrYieldFrom(this.Expression(delegated.Sequence)),
       IrForEachSequence loop => new IrForEachSequence(this.Local(loop.Element), this.Expression(loop.Sequence), this.Block(loop.Body)),
       IrRefStore store => new IrRefStore(this.Local(store.Reference), this.Expression(store.Value)),
+      IrAlternativeStmt alternative => new IrAlternativeStmt(this.Block(alternative.Chosen), this.Block(alternative.Original)),
       _ => statement
     };
 
@@ -558,6 +560,9 @@ public static class IrGenerics {
         IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },
         IrRef reference => new IrRef(this.Expression(reference.Place)),
         IrRefLoad through => new IrRefLoad(this.Local(through.Reference)),
+        IrAlternative alternative => new IrAlternative(this.Expression(alternative.Chosen), this.Expression(alternative.Original)),
+        // The statements of a value computed by a block are the function's too: their calls renamed and their locals mapped (#2477).
+        IrBlockValue block => new IrBlockValue(this.Block(block.Body), this.Expression(block.Value)),
         _ => expression
       };
       var result = special(expression) is { } replaced ? replaced : rebuilt;

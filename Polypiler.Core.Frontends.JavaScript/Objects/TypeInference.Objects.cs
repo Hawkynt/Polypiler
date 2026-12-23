@@ -13,6 +13,95 @@ internal sealed partial class TypeInference {
   /// method's parameters what is passed. A view stored into a field escapes, and so does the view in the
   /// variable it is read or cut from: both are memories. Says whether a type changed.
   /// </summary>
+  /// <summary>
+  /// The field a store adds to the objects of a class outside its constructor, <c>tests[i].key = k</c> (#2378): a
+  /// field that holds undefined from the constructor on, as the objects that never get the property read it.
+  /// The field belongs to the nearest class of the lineage with a constructor, which starts it. <see langword="null"/>
+  /// for a compound store, where the key is a member, private, of a frozen object or a typedef, or no class of the
+  /// lineage has a constructor.
+  /// </summary>
+  private ClassField? Added(ClassModel owner, string key, AssignmentExpression store) {
+    // __proto__ is no property of its own: a store into it changes the prototype.
+    if (Binder.Compound(store.Operator) is not null || key.StartsWith('#') || key == "__proto__" || owner.HasInstanceMember(key) || owner.Frozen is not null || owner.IsTypedef)
+      return null;
+
+    if (owner.Lineage.FirstOrDefault(type => type.Constructor is not null) is not { } starting)
+      return null;
+
+    // The name an error gives itself, this.name = '…', is dropped, as every backend names the class it writes.
+    if (key == "name" && store.Right is StringLiteral && owner.Lineage.Any(type => type.IsLibrary))
+      return null;
+
+    var field = new ClassField(key, new Variable(ClassModel.IrName(key), store.Left, false), null) {
+      Undefined = new Identifier("undefined") { Range = store.Range, Location = store.Location }
+    };
+    starting.Fields.Add(field);
+    this.Reach(field.Variable, JsType.UndefinedValue, store);
+    // A derived class whose getter and setter of the key no base class has makes the field a virtual property, as at
+    // a field its constructor starts (#1402): the store runs the setter of the object's class (#2412).
+    foreach (var derived in this.Classes.Values.Distinct().Where(type => type.Base?.Lineage.Contains(starting) == true)) {
+      var accessors = derived.Members.Where(member => member.Key == key && !member.IsStatic && member.Member is MemberKind.Getter or MemberKind.Setter && member.Overrides is null).ToList();
+      if (accessors.Count == 0)
+        continue;
+
+      if (accessors.Count != 2 || accessors[0].Member == accessors[1].Member) {
+        derived.Problem ??= accessors[0].Member == MemberKind.Getter ? $"a getter of {key} without a setter over a field of its base class" : $"a setter of {key} without a getter over a field of its base class";
+        continue;
+      }
+
+      foreach (var accessor in accessors) {
+        accessor.OverridesField = field;
+        field.Accessors.Add(accessor);
+      }
+    }
+
+    this._known.Clear();
+    return field;
+  }
+
+  /// <summary>Every value a function of the file stores into a field, and the value of its declaration (#2482).</summary>
+  private readonly Dictionary<ClassField, HashSet<Node>> _made = new(ReferenceEqualityComparer.Instance);
+
+  private HashSet<Node> Made(ClassField field) {
+    if (!this._made.TryGetValue(field, out var made)) {
+      this._made[field] = made = new(ReferenceEqualityComparer.Instance);
+      if (field.Initializer is { } initializer)
+        made.Add(initializer);
+    }
+
+    return made;
+  }
+
+  /// <summary>
+  /// Whether a store into an element of the Array a field holds stays inside its length (#2482): proven as for an Array a function
+  /// makes, over every value the file stores into the field; the length a loop runs to is the field's own where it reads the field.
+  /// A field written past its length is a list, as a variable is. The length is the field's own only where the loop reads it of
+  /// the object the store writes: <c>this</c>, or the same variable. A field the file only ever makes with elements is filled in
+  /// place - a table <c>new Array(256)</c> whose entries a key schedule swaps - and stays an array where an index nothing bounds
+  /// writes it; a literal index past every length it is made with, or any write of a field once made empty, grows it.
+  /// </summary>
+  private bool Inside(FunctionModel model, ClassField field, AssignmentExpression store, MemberExpression held)
+    => (!this.Made(field).Any(Empty) && store.Left is MemberExpression { Property: not NumericLiteral })
+      || Bounds.Inside(model, [.. this.Made(field)], store, measured => measured is MemberExpression { Computed: false } read && Binder.KeyOf(read) == field.Key
+      && (read.Object, held.Object) switch {
+        (ThisExpression, ThisExpression) => true,
+        (Identifier reader, Identifier holder) => model.Bindings.GetValueOrDefault(reader) is Variable variable && model.Bindings.GetValueOrDefault(holder) == variable,
+        _ => false
+      });
+
+  /// <summary>
+  /// What a value stored into a field is made as: where it is a local of the function, every value the local is given, so that
+  /// <c>const a = []; this.v = a</c> makes the field empty as <c>this.v = []</c> does (#2634); any other value as it stands.
+  /// </summary>
+  private static IEnumerable<Node> Making(FunctionModel model, Expression value)
+    => value is Identifier name && model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: false } local
+      && model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == local).Select(flow => flow.Node).ToList() is { Count: > 0 } given
+      ? given : [value];
+
+  /// <summary>Whether an expression makes an Array of no elements: <c>[]</c>, <c>new Array()</c> or <c>new Array(0)</c>.</summary>
+  private static bool Empty(Node made)
+    => made is ArrayExpression { Elements.Count: 0 } or NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] };
+
   private bool ApplyMember(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.FieldStore:
@@ -22,16 +111,22 @@ internal sealed partial class TypeInference {
           return false;
 
         var value = Binder.Compound(store.Operator) is null ? this.Of(store.Right) : this.Combined(store);
-        if (owner.Field(key) is { } field) {
+        if ((owner.Field(key) ?? Added(owner, key, store)) is { } field) {
           value = Fresh(field.Variable.Type, store.Right, value);
+          if (Binder.Compound(store.Operator) is null)
+            this.Made(field).UnionWith(Making(model, store.Right));
+
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source
             && this.Reach(source, value.Stored(), store.Right);
-          return this.Reach(field.Variable, value.Stored(), store.Right) | origin | this.Fit(model, store.Right, field.Variable.Type);
+          // An array stored into a field that is a list is that list where it comes from as well (#2372).
+          return this.Reach(field.Variable, value.Stored(), store.Right) | origin | this.Fit(model, store.Right, field.Variable.Type)
+            | this.Alias(model, store.Right, field.Variable.Type);
         }
 
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
-          && (parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right));
+          && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
+            | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
         var stepped = (MemberExpression)step.Argument;
@@ -39,12 +134,22 @@ internal sealed partial class TypeInference {
       default:
         var call = (CallExpression)flow.Source!;
         var callee = (MemberExpression)call.Callee;
-        if (this.CallbackCall(call) is not null)
+        // The parameters a call of a method leaves out take undefined, as those of a function do (#2495, #2521).
+        if (flow.Missing)
+          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called) is { } omitting
+            && this.ModelOf(omitting).Parameters.Skip(flow.Index).Where(parameter => parameter.Default is null || !IsLiteral(parameter.Default))
+              .Aggregate(false, (changed, parameter) => changed | (parameter.Declared is null ? this.Pass(parameter, JsType.UndefinedValue, flow.Node)
+                : !this.ModelOf(omitting).IsPublic && this.Absent(parameter)));
+
+        if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 
-        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && type.Member(MemberKind.Method, name) is { } method
+        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
-          && (argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node));
+          && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
+            | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
+            | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
+            | this.Alias(model, flow.Node, argument.Type));
     }
   }
 
@@ -56,7 +161,11 @@ internal sealed partial class TypeInference {
   private static JsType Fresh(JsType? place, Node made, JsType value)
     => IsFresh(made) && value is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Number } given } && (given.IsInteger || given.IsWhole)
       && place is { Kind: JsKind.Array, IsView: false, Element: { AdmitsWhole: true } element } && JsType.Join(element, given) == element
-      ? JsType.ArrayOf(element, true) : value;
+      ? JsType.ArrayOf(element, true)
+      // An object literal of keys a typedef declares, where JSDoc states the typedef, is an object of its class, as it is lowered (#1409).
+      : place is { Kind: JsKind.Object, Class: { IsTypedef: true } typedef } && value.Kind == JsKind.Record && made is ObjectExpression literal
+        && literal.Properties.All(property => property is Property { Computed: false, Key: Identifier { Name: var key } } && typedef.OwnField(key) is not null)
+      ? place.Present : value;
 
   /// <summary>Whether an expression makes a new Array: a literal, <c>new Array(…)</c>, or the <c>fill</c> of one.</summary>
   private static bool IsFresh(Node made) => made switch {
@@ -70,6 +179,36 @@ internal sealed partial class TypeInference {
   private static Expression Origin(Expression view)
     => view is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "subarray" } } part } ? Origin(part.Object) : view;
 
+  /// <summary>
+  /// The one class nearest below a class that declares a method the class does not have, or <see langword="null"/> (#2619):
+  /// JavaScript calls the method of the object, <c>prf.ComputeMac(m)</c> of the instance an algorithm creates, which the class it is
+  /// known as cannot name. The call reaches it through a cast, which traps where the object has no such method and JavaScript
+  /// throws its TypeError.
+  /// </summary>
+  public ClassModel? DeclaringMethod(ClassModel owner, string key) {
+    if (owner.Member(MemberKind.Method, key) is not null || owner.Field(key) is not null)
+      return null;
+
+    var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner) && type.OwnMember(MemberKind.Method, key) is not null).ToList();
+    return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
+  }
+
+  /// <summary>The method a call of an object of a class calls: its own or an inherited one, else that of the class below it that declares it (#2619).</summary>
+  public Candidate? MethodOf(ClassModel owner, string key)
+    => owner.Member(MemberKind.Method, key) ?? this.DeclaringMethod(owner, key)?.Member(MemberKind.Method, key);
+
+  /// <summary>
+  /// The class below a class that declares a property the class itself lacks (#2437): the nearest one, from which every other class
+  /// that declares it derives; <see langword="null"/> where none does or two unrelated ones do. An object of the class read
+  /// for the property is one of that class - <c>this.algorithm.LC</c> of the instance of an algorithm whose field states
+  /// the framework's base class - and an object of no such class, which JavaScript reads undefined of, traps.
+  /// </summary>
+  public ClassModel? Declaring(ClassModel owner, string key) {
+    var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner)
+      && (type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null)).ToList();
+    return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
+  }
+
   /// <summary>The type of a property read of an object: a field, or the result of a getter; nothing for anything else.</summary>
   private JsType MemberType(ClassModel owner, MemberExpression member) {
     if (Binder.KeyOf(member) is not { } key)
@@ -78,7 +217,10 @@ internal sealed partial class TypeInference {
     if (owner.Field(key) is { } field)
       return field.Variable.Type;
 
-    return owner.Member(MemberKind.Getter, key) is { } getter ? this.ResultOf(this.ModelOf(getter)) : JsType.Unknown;
+    if (owner.Member(MemberKind.Getter, key) is { } getter)
+      return this.ResultOf(this.ModelOf(getter));
+
+    return this.Declaring(owner, key) is { } below ? this.MemberType(below, member) : JsType.Unknown;
   }
 
   /// <summary>
@@ -154,8 +296,10 @@ internal sealed partial class TypeInference {
         changed = true;
       }
 
+      // The type JSDoc states for a setter's value is a hint the property's values widen (#2570), but where it is a contract.
       foreach (var parameter in setters.Where(parameter => parameter.Entry != type))
-        changed |= parameter.Declared is null ? this.Pass(parameter, type, parameter.Declaration) : parameter.Declared.IsStated && this.Shape(parameter, type, parameter.Declaration);
+        changed |= parameter.Declared is null || (!this.Contracts && !parameter.Declared.IsStated) ? this.Pass(parameter, type, parameter.Declaration)
+          : parameter.Declared.IsStated && this.Shape(parameter, type, parameter.Declaration);
     }
 
     return changed;
@@ -165,6 +309,8 @@ internal sealed partial class TypeInference {
   private JsType ResultOf(FunctionModel model)
     // A whole double stays one: its range is what the IR type of a double does not say (#1413).
     => model.Result.IsWhole && model.ReturnType == Polypiler.Core.IR.IrType.F64 ? model.Result
+    // Only null returned where a reference type is stated: a value of that type, which is null (#2526).
+    : model.Result.Kind == JsKind.Null && model.StatedResult is { Ir.IsNullable: true } stated ? JsType.Join(stated, model.Result)
     : model.Result.Kind is JsKind.Unknown or JsKind.Array or JsKind.Record or JsKind.Conflict or JsKind.Object or JsKind.Function or JsKind.Sequence || model.Result.Ir is null ? model.Result : JsType.Of(model.ReturnType).AbsentAs(model.Result);
 
 }

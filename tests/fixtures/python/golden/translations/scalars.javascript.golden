@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 14
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "scalars.mjs",
-      "sha256": "a115088fe9d7cbda5868d9c697a50e30df2730ee7a933ee759b3e03e11bdc728",
+      "sha256": "1003001fc53198ea6095b7200ce7877fe9cdb42373a72ac69ecee6f0204a9aa5",
       "role": "source"
     }
   ],
@@ -278,6 +278,304 @@
       "signature": "bigint precedence(bigint a)"
     }
   ],
+  "functions": [
+    {
+      "name": "add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sub",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mul",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "true_div",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "floor_div",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mod",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "power",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "power_negative",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "shift_left",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "shift_right",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "shift_right_by_3",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bit_and",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bit_or",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bit_xor",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "invert",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "negate",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "plus",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fadd",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fsub",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fmul",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fdiv",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "ffloor_div",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "fmod",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "fpow",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "fnegate",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mixed_add",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "mixed_floor_div",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "mixed_mod",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "bool_add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_and",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_or",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_xor",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bool_invert",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "less",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "less_equal",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "equal_int_float",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "less_int_float",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "greater_float_int",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "not_equal_float_int",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "chained",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "logical_not",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "float_truth",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "first_true",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "first_false",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "both",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "either",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "choose",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "to_int",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "to_float",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "to_bool",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "absolute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fabsolute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "rounded",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "pow_builtin",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "quotient_and_remainder",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "literals",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "hash_step",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "masked_sum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "precedence",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyModuloInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyPowerInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloatOfInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPowerFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyShiftLeft",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyShiftRight",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideFloat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloorDivideFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyModuloFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyCompareIntFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyCompareFloatInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyIntOfFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyAbsInt",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
     "INTRINSICS.Abs",
     "INTRINSICS.ArrayOf",
@@ -347,7 +645,7 @@
       "symbol": "$get",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 414,
+      "callSites": 447,
       "size": 151,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -357,7 +655,7 @@
       "symbol": "$len",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 15,
+      "callSites": 19,
       "size": 106,
       "dependsOn": [
         "OverflowError"
@@ -367,7 +665,7 @@
       "symbol": "$set",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 162,
+      "callSites": 175,
       "size": 159,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -440,14 +738,14 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Arithmetic.cs",
       "callSites": 26,
-      "size": 3658,
+      "size": 3226,
       "dependsOn": [
         "$bits64",
         "FloatFusedExponent",
         "FloatFusedSignificand",
         "FloatMultiplyHigh",
         "FloatScaleB",
-        "LeadingZeroCount32"
+        "LeadingZeroCount64"
       ]
     },
     {
@@ -510,7 +808,7 @@
       "symbol": "FloatPowAccumulate",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
-      "callSites": 2,
+      "callSites": 9,
       "size": 291,
       "dependsOn": [
         "$get",
@@ -522,13 +820,13 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 16,
-      "size": 3129,
+      "size": 3327,
       "dependsOn": [
         "$get",
+        "$len",
         "$set",
         "FloatPowCompareDintAbs",
         "FloatPowShiftLeftHigh",
-        "LeadingZeroCount32",
         "LeadingZeroCount64"
       ]
     },
@@ -537,11 +835,11 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 5,
-      "size": 1454,
+      "size": 1016,
       "dependsOn": [
         "$get",
         "$set",
-        "LeadingZeroCount32"
+        "LeadingZeroCount64"
       ]
     },
     {
@@ -549,7 +847,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 23,
-      "size": 3596,
+      "size": 4200,
       "dependsOn": [
         "$get",
         "$len",
@@ -609,10 +907,10 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 4,
-      "size": 708,
+      "size": 506,
       "dependsOn": [
         "$bits64",
-        "LeadingZeroCount32"
+        "LeadingZeroCount64"
       ]
     },
     {
@@ -620,7 +918,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.cs",
       "callSites": 1,
-      "size": 4317,
+      "size": 4102,
       "dependsOn": [
         "$bits64",
         "$f2l",
@@ -630,7 +928,7 @@
         "FloatPowAddDint",
         "FloatPowCompareDintAbs",
         "FloatPowScaleByPowerOfTwo",
-        "LeadingZeroCount32",
+        "LeadingZeroCount64",
         "TrailingZeroCount32"
       ]
     },
@@ -702,7 +1000,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.cs",
       "callSites": 1,
-      "size": 4362,
+      "size": 3930,
       "dependsOn": [
         "$bits64",
         "$div64",
@@ -710,7 +1008,7 @@
         "$get",
         "FloatPowIsInteger",
         "FromDoubleChecked32",
-        "LeadingZeroCount32",
+        "LeadingZeroCount64",
         "TrailingZeroCount32"
       ]
     },
@@ -727,10 +1025,10 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 2,
-      "size": 1156,
+      "size": 318,
       "dependsOn": [
         "$get",
-        "LeadingZeroCount32"
+        "LeadingZeroCount64"
       ]
     },
     {
@@ -738,14 +1036,14 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.cs",
       "callSites": 1,
-      "size": 2298,
+      "size": 2086,
       "dependsOn": [
         "$bits64",
         "$float64",
         "$get",
         "$set",
         "FloatFusedMultiplyAdd",
-        "LeadingZeroCount32"
+        "LeadingZeroCount64"
       ]
     },
     {
@@ -879,14 +1177,15 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 2,
-      "size": 3788,
+      "size": 1534,
       "dependsOn": [
         "$get",
         "$len",
         "$set",
         "FloatMultiplyHigh",
+        "FloatPowAccumulate",
         "FloatPowShiftLeft256",
-        "LeadingZeroCount32"
+        "LeadingZeroCount64"
       ]
     },
     {
@@ -1044,7 +1343,7 @@
       "symbol": "LeadingZeroCount32",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Counts.cs",
-      "callSites": 34,
+      "callSites": 2,
       "size": 512,
       "dependsOn": []
     },
@@ -1052,7 +1351,7 @@
       "symbol": "LeadingZeroCount64",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Counts.cs",
-      "callSites": 3,
+      "callSites": 19,
       "size": 213,
       "dependsOn": [
         "LeadingZeroCount32"
@@ -1136,6 +1435,38 @@
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate scalars.py --from python --to javascript --output .",
     "run": null
@@ -2927,10 +3258,7 @@ function FloatPowLog1(x, result) {
     m = BigInt.asUintN(64, m + 4503599627370496n);
     e = BigInt.asIntN(64, e - 1023n);
   } else {
-    let value = m;
-    let high = Number(BigInt.asUintN(32, value >> 32n));
-    let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value)))) | 0);
-    let k = (leadingZeroCount64 - 11) | 0;
+    let k = (LeadingZeroCount64(m) - 11) | 0;
     e = BigInt(((-1022) - k) | 0);
     m = BigInt.asUintN(64, m << BigInt(k & 63));
     t = m | 4607182418800017408n;
@@ -3043,16 +3371,10 @@ function FloatFusedMultiplyAdd(x, y, z) {
   }
   if (nonzero) {
     e = (e + 64) | 0;
-    let value = rhi;
-    let high = Number(BigInt.asUintN(32, value >> 32n));
-    let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value)))) | 0);
-    d = (leadingZeroCount64 - 1) | 0;
+    d = (LeadingZeroCount64(rhi) - 1) | 0;
     rhi = (BigInt.asUintN(64, rhi << BigInt(d & 63)) | (rlo >> BigInt(((64 - d) | 0) & 63))) | ((BigInt.asUintN(64, rlo << BigInt(d & 63)) !== 0n) ? 1n : 0n);
   } else if (rlo !== 0n) {
-    let value2 = rlo;
-    let high2 = Number(BigInt.asUintN(32, value2 >> 32n));
-    let leadingZeroCount642 = (high2 !== 0) ? LeadingZeroCount32(high2) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value2)))) | 0);
-    d = (leadingZeroCount642 - 1) | 0;
+    d = (LeadingZeroCount64(rlo) - 1) | 0;
     rhi = (d < 0) ? ((rlo >> 1n) | (rlo & 1n)) : BigInt.asUintN(64, rlo << BigInt(d & 63));
   } else {
     return (x * y) + z;
@@ -3165,10 +3487,7 @@ function FloatPowIsExact(x, y) {
     if (m > $get(FloatpowExactMaximum, saturateToInt32)) {
       return false;
     }
-    let value3 = m;
-    let high2 = Number(BigInt.asUintN(32, value3 >> 32n));
-    let leadingZeroCount64 = (high2 !== 0) ? LeadingZeroCount32(high2) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value3)))) | 0);
-    t = (64 - leadingZeroCount64) | 0;
+    t = (64 - LeadingZeroCount64(m)) | 0;
     let ez = BigInt.asIntN(64, BigInt.asIntN(64, e * BigInt(saturateToInt32)) + BigInt(t));
     if ((ez <= (-1074n)) || (1024n < ez)) {
       return false;
@@ -3182,9 +3501,9 @@ function FloatPowIsExact(x, y) {
   } else {
     f = BigInt.asIntN(64, f + 1n);
   }
-  let value4 = n;
-  let low3 = Number(BigInt.asUintN(32, value4));
-  let trailingZeroCount642 = (low3 !== 0) ? TrailingZeroCount32(low3) : ((32 + TrailingZeroCount32(Number(BigInt.asUintN(32, value4 >> 32n)))) | 0);
+  let value3 = n;
+  let low3 = Number(BigInt.asUintN(32, value3));
+  let trailingZeroCount642 = (low3 !== 0) ? TrailingZeroCount32(low3) : ((32 + TrailingZeroCount32(Number(BigInt.asUintN(32, value3 >> 32n)))) | 0);
   t = trailingZeroCount642;
   n = n >> BigInt(t & 63);
   f = BigInt.asIntN(64, f + BigInt(t));
@@ -3196,9 +3515,9 @@ function FloatPowIsExact(x, y) {
     if (f >= 0n) {
       ez = (f < 12n) ? BigInt.asIntN(64, BigInt.asUintN(64, BigInt.asUintN(64, BigInt.asUintN(64, 0n - n) * BigInt.asUintN(64, e)) << BigInt(Number(BigInt.asIntN(32, f)) & 63))) : 1024n;
     } else {
-      let value5 = BigInt.asUintN(64, e);
-      let low4 = Number(BigInt.asUintN(32, value5));
-      let trailingZeroCount643 = (low4 !== 0) ? TrailingZeroCount32(low4) : ((32 + TrailingZeroCount32(Number(BigInt.asUintN(32, value5 >> 32n)))) | 0);
+      let value4 = BigInt.asUintN(64, e);
+      let low4 = Number(BigInt.asUintN(32, value4));
+      let trailingZeroCount643 = (low4 !== 0) ? TrailingZeroCount32(low4) : ((32 + TrailingZeroCount32(Number(BigInt.asUintN(32, value4 >> 32n)))) | 0);
       t = trailingZeroCount643;
       if (BigInt.asIntN(64, -f) > BigInt(t)) {
         return false;
@@ -3213,8 +3532,8 @@ function FloatPowIsExact(x, y) {
     }
     e = $div64(e, 2n);
     let dm = Number(m);
-    let value6 = Math.sqrt(dm);
-    let roundAway = (value6 < 0) ? (-Math.round(-value6)) : Math.round(value6);
+    let value5 = Math.sqrt(dm);
+    let roundAway = (value5 < 0) ? (-Math.round(-value5)) : Math.round(value5);
     if ((roundAway * roundAway) !== dm) {
       return false;
     }
@@ -3233,10 +3552,7 @@ function FloatPowIsExact(x, y) {
   while (($p = n0, n0 = BigInt.asUintN(64, $p - 1n), $p) > 1n) {
     my = BigInt.asUintN(64, my * m);
   }
-  let value7 = my;
-  let high3 = Number(BigInt.asUintN(32, value7 >> 32n));
-  let leadingZeroCount642 = (high3 !== 0) ? LeadingZeroCount32(high3) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value7)))) | 0);
-  t = (64 - leadingZeroCount642) | 0;
+  t = (64 - LeadingZeroCount64(my)) | 0;
   return ((-1074n) <= BigInt.asIntN(64, e * BigInt(Number(BigInt.asIntN(32, n))))) && (BigInt.asIntN(64, BigInt.asIntN(64, e * BigInt(Number(BigInt.asIntN(32, n)))) + BigInt(t)) <= 1024n);
 }
 
@@ -3245,9 +3561,8 @@ function FloatPowDintFromDouble(b) {
   let bits = BigInt.asUintN(64, $bits64(b));
   let e = BigInt.asIntN(64, (bits >> 52n) & 2047n);
   let m = BigInt.asUintN(64, (bits & 4503599627370495n) + ((e !== 0n) ? 4503599627370496n : 0n));
-  let high = Number(BigInt.asUintN(32, m >> 32n));
-  let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, m)))) | 0);
-  let floatPowDint = new BigUint64Array([BigInt.asUintN(64, m << BigInt(leadingZeroCount64 & 63)), 0n, BigInt.asUintN(64, BigInt.asIntN(64, BigInt.asIntN(64, e - 1023n) - BigInt((leadingZeroCount64 > 11) ? ((leadingZeroCount64 - 12) | 0) : 0))), (b < 0) ? 1n : 0n]);
+  let t = LeadingZeroCount64(m);
+  let floatPowDint = new BigUint64Array([BigInt.asUintN(64, m << BigInt(t & 63)), 0n, BigInt.asUintN(64, BigInt.asIntN(64, BigInt.asIntN(64, e - 1023n) - BigInt((t > 11) ? ((t - 12) | 0) : 0))), (b < 0) ? 1n : 0n]);
   return floatPowDint;
 }
 
@@ -3380,11 +3695,9 @@ function FloatPowExactPower(x, y, z, exact) {
     let bigG = BigInt.asIntN(64, BigInt.asIntN(64, $get(z, 2)) - 53n);
     let k = BigInt.asIntN(64, BigInt.asUintN(64, ($get(z, 0) >> 10n) + (($get(z, 0) >> 9n) & 1n)));
     if (!exact) {
-      let value4 = BigInt.asUintN(64, k);
-      let high = Number(BigInt.asUintN(32, value4 >> 32n));
-      let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value4)))) | 0);
-      let hi = BigInt.asUintN(64, BigInt.asUintN(64, k) << BigInt(leadingZeroCount64 & 63));
-      let ex = BigInt.asIntN(64, BigInt.asIntN(64, bigG + 63n) - BigInt(leadingZeroCount64));
+      let cnt = LeadingZeroCount64(BigInt.asUintN(64, k));
+      let hi = BigInt.asUintN(64, BigInt.asUintN(64, k) << BigInt(cnt & 63));
+      let ex = BigInt.asIntN(64, BigInt.asIntN(64, bigG + 63n) - BigInt(cnt));
       let sgn = BigInt.asUintN(64, 1n - $get(z, 3));
       let floatPowDint = new BigUint64Array([hi, 0n, BigInt.asUintN(64, ex), sgn]);
       FloatPowAddDint(floatPowDint, z, floatPowDint);
@@ -3678,11 +3991,10 @@ function FloatPowMultiplyDint11(r, a, b) {
 // FloatPowAddDint(r: BigUint64Array, a: BigUint64Array, b: BigUint64Array): void
 function FloatPowAddDint(r, a, b) {
   if (($get(a, 0) | $get(a, 1)) === 0n) {
-    let a2 = b;
-    $set(r, 0, $get(a2, 0));
-    $set(r, 1, $get(a2, 1));
-    $set(r, 2, $get(a2, 2));
-    $set(r, 3, $get(a2, 3));
+    $set(r, 0, $get(b, 0));
+    $set(r, 1, $get(b, 1));
+    $set(r, 2, $get(b, 2));
+    $set(r, 3, $get(b, 3));
     return;
   }
   let order = FloatPowCompareDintAbs(a, b);
@@ -3693,16 +4005,21 @@ function FloatPowAddDint(r, a, b) {
     $set(r, 3, 0n);
     return;
   }
-  if (order < 0) {
-    let swap = a;
-    a = b;
-    b = swap;
-  }
-  let ah = $get(a, 0);
-  let al = $get(a, 1);
-  let bh = $get(b, 0);
-  let bl = $get(b, 1);
-  let k = BigInt.asUintN(64, $get(a, 2) - $get(b, 2));
+  let x = new BigUint64Array($len(4));
+  let y = new BigUint64Array($len(4));
+  $set(x, 0, (order < 0) ? $get(b, 0) : $get(a, 0));
+  $set(y, 0, (order < 0) ? $get(a, 0) : $get(b, 0));
+  $set(x, 1, (order < 0) ? $get(b, 1) : $get(a, 1));
+  $set(y, 1, (order < 0) ? $get(a, 1) : $get(b, 1));
+  $set(x, 2, (order < 0) ? $get(b, 2) : $get(a, 2));
+  $set(y, 2, (order < 0) ? $get(a, 2) : $get(b, 2));
+  $set(x, 3, (order < 0) ? $get(b, 3) : $get(a, 3));
+  $set(y, 3, (order < 0) ? $get(a, 3) : $get(b, 3));
+  let ah = $get(x, 0);
+  let al = $get(x, 1);
+  let bh = $get(y, 0);
+  let bl = $get(y, 1);
+  let k = BigInt.asUintN(64, $get(x, 2) - $get(y, 2));
   if (k > 0n) {
     if (k < 128n) {
       let h = bh;
@@ -3717,11 +4034,11 @@ function FloatPowAddDint(r, a, b) {
       bl = 0n;
     }
   }
-  let sgn = $get(a, 3);
-  let ex = BigInt.asIntN(64, $get(a, 2));
+  let sgn = $get(x, 3);
+  let ex = BigInt.asIntN(64, $get(x, 2));
   let ch;
   let cl;
-  if (($get(a, 3) ^ $get(b, 3)) !== 0n) {
+  if (($get(x, 3) ^ $get(y, 3)) !== 0n) {
     cl = BigInt.asUintN(64, al - bl);
     ch = BigInt.asUintN(64, BigInt.asUintN(64, ah - bh) - ((al < bl) ? 1n : 0n));
     let shift = (ch !== 0n) ? LeadingZeroCount64(ch) : ((64 + LeadingZeroCount64(cl)) | 0);
@@ -3732,8 +4049,8 @@ function FloatPowAddDint(r, a, b) {
       let th;
       let tl;
       if (k === 1n) {
-        th = FloatPowShiftLeftHigh($get(b, 0), $get(b, 1), (shift - 1) | 0);
-        let l3 = $get(b, 1);
+        th = FloatPowShiftLeftHigh($get(y, 0), $get(y, 1), (shift - 1) | 0);
+        let l3 = $get(y, 1);
         let k5 = (shift - 1) | 0;
         tl = (k5 < 64) ? BigInt.asUintN(64, l3 << BigInt(k5 & 63)) : 0n;
       } else {
@@ -3745,10 +4062,7 @@ function FloatPowAddDint(r, a, b) {
       cl = BigInt.asUintN(64, sl - tl);
       ch = BigInt.asUintN(64, BigInt.asUintN(64, sh - th) - ((sl < tl) ? 1n : 0n));
       ex = BigInt.asIntN(64, ex - BigInt(shift));
-      let value = ch;
-      let high = Number(BigInt.asUintN(32, value >> 32n));
-      let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value)))) | 0);
-      shift = leadingZeroCount64;
+      shift = LeadingZeroCount64(ch);
     }
     ch = FloatPowShiftLeftHigh(ch, cl, shift);
     let l5 = cl;
@@ -3993,23 +4307,21 @@ function FloatPowQintAt(table, index) {
 // FloatPowAddQint(r: BigUint64Array, a: BigUint64Array, b: BigUint64Array): void
 function FloatPowAddQint(r, a, b) {
   if (((($get(a, 0) | $get(a, 1)) | $get(a, 2)) | $get(a, 3)) === 0n) {
-    let a2 = b;
-    $set(r, 0, $get(a2, 0));
-    $set(r, 1, $get(a2, 1));
-    $set(r, 2, $get(a2, 2));
-    $set(r, 3, $get(a2, 3));
-    $set(r, 4, $get(a2, 4));
-    $set(r, 5, $get(a2, 5));
+    $set(r, 0, $get(b, 0));
+    $set(r, 1, $get(b, 1));
+    $set(r, 2, $get(b, 2));
+    $set(r, 3, $get(b, 3));
+    $set(r, 4, $get(b, 4));
+    $set(r, 5, $get(b, 5));
     return;
   }
   if (((($get(b, 0) | $get(b, 1)) | $get(b, 2)) | $get(b, 3)) === 0n) {
-    let a3 = a;
-    $set(r, 0, $get(a3, 0));
-    $set(r, 1, $get(a3, 1));
-    $set(r, 2, $get(a3, 2));
-    $set(r, 3, $get(a3, 3));
-    $set(r, 4, $get(a3, 4));
-    $set(r, 5, $get(a3, 5));
+    $set(r, 0, $get(a, 0));
+    $set(r, 1, $get(a, 1));
+    $set(r, 2, $get(a, 2));
+    $set(r, 3, $get(a, 3));
+    $set(r, 4, $get(a, 4));
+    $set(r, 5, $get(a, 5));
     return;
   }
   let order = FloatPowCompareQint(a, b, 4);
@@ -4022,14 +4334,23 @@ function FloatPowAddQint(r, a, b) {
     $set(r, 5, 0n);
     return;
   }
-  if (order < 0) {
-    let swap = a;
-    a = b;
-    b = swap;
-  }
-  let bigA = new BigUint64Array([$get(a, 0), $get(a, 1), $get(a, 2), $get(a, 3)]);
-  let bigB = new BigUint64Array([$get(b, 0), $get(b, 1), $get(b, 2), $get(b, 3)]);
-  let k = BigInt.asIntN(64, BigInt.asIntN(64, $get(a, 4)) - BigInt.asIntN(64, $get(b, 4)));
+  let x = new BigUint64Array($len(6));
+  let y = new BigUint64Array($len(6));
+  $set(x, 0, (order < 0) ? $get(b, 0) : $get(a, 0));
+  $set(y, 0, (order < 0) ? $get(a, 0) : $get(b, 0));
+  $set(x, 1, (order < 0) ? $get(b, 1) : $get(a, 1));
+  $set(y, 1, (order < 0) ? $get(a, 1) : $get(b, 1));
+  $set(x, 2, (order < 0) ? $get(b, 2) : $get(a, 2));
+  $set(y, 2, (order < 0) ? $get(a, 2) : $get(b, 2));
+  $set(x, 3, (order < 0) ? $get(b, 3) : $get(a, 3));
+  $set(y, 3, (order < 0) ? $get(a, 3) : $get(b, 3));
+  $set(x, 4, (order < 0) ? $get(b, 4) : $get(a, 4));
+  $set(y, 4, (order < 0) ? $get(a, 4) : $get(b, 4));
+  $set(x, 5, (order < 0) ? $get(b, 5) : $get(a, 5));
+  $set(y, 5, (order < 0) ? $get(a, 5) : $get(b, 5));
+  let bigA = new BigUint64Array([$get(x, 0), $get(x, 1), $get(x, 2), $get(x, 3)]);
+  let bigB = new BigUint64Array([$get(y, 0), $get(y, 1), $get(y, 2), $get(y, 3)]);
+  let k = BigInt.asIntN(64, BigInt.asIntN(64, $get(x, 4)) - BigInt.asIntN(64, $get(y, 4)));
   if (k >= 256n) {
     $set(bigB, 0, 0n);
     $set(bigB, 1, 0n);
@@ -4038,18 +4359,18 @@ function FloatPowAddQint(r, a, b) {
   } else if (k > 0n) {
     FloatPowShiftRight256(bigB, Number(BigInt.asIntN(32, k)));
   }
-  let sgn = $get(a, 5);
-  let ex = BigInt.asIntN(64, $get(a, 4));
+  let sgn = $get(x, 5);
+  let ex = BigInt.asIntN(64, $get(x, 4));
   let c = new BigUint64Array($len(4));
-  if (($get(a, 5) ^ $get(b, 5)) !== 0n) {
+  if (($get(x, 5) ^ $get(y, 5)) !== 0n) {
     FloatPowSubtract256(c, bigA, bigB);
     let shift = FloatPowLeadingZeros256(c);
     if (shift > 0) {
       FloatPowShiftLeft256(bigA, shift);
-      $set(bigB, 0, $get(b, 0));
-      $set(bigB, 1, $get(b, 1));
-      $set(bigB, 2, $get(b, 2));
-      $set(bigB, 3, $get(b, 3));
+      $set(bigB, 0, $get(y, 0));
+      $set(bigB, 1, $get(y, 1));
+      $set(bigB, 2, $get(y, 2));
+      $set(bigB, 3, $get(y, 3));
       let sh = BigInt.asIntN(64, BigInt(shift) - k);
       if (sh >= 0n) {
         FloatPowShiftLeft256(bigB, Number(BigInt.asIntN(32, sh)));
@@ -4129,101 +4450,18 @@ function FloatPowMultiplyQintByInteger(r, b, a) {
     $set(r, 5, sgn);
     return;
   }
-  let value = c;
-  let high = Number(BigInt.asUintN(32, value >> 32n));
-  let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value)))) | 0);
-  c = BigInt.asUintN(64, c << BigInt(leadingZeroCount64 & 63));
-  let ex = BigInt.asIntN(64, BigInt.asIntN(64, BigInt.asIntN(64, $get(a, 4)) + 64n) - BigInt(leadingZeroCount64));
+  let k = LeadingZeroCount64(c);
+  c = BigInt.asUintN(64, c << BigInt(k & 63));
+  let ex = BigInt.asIntN(64, BigInt.asIntN(64, BigInt.asIntN(64, $get(a, 4)) + 64n) - BigInt(k));
   let acc = new BigUint64Array($len(4));
-  {
-    let value7 = BigInt.asUintN(64, $get(a, 0) * c);
-    let carry5 = value7;
-    {
-      let i7 = 1;
-      while ((i7 >= 0) && (carry5 !== 0n)) {
-        let sum5 = BigInt.asUintN(64, $get(acc, i7) + carry5);
-        carry5 = (sum5 < carry5) ? 1n : 0n;
-        $set(acc, i7, sum5);
-        i7 = (i7 - 1) | 0;
-      }
-    }
-    let value3 = FloatMultiplyHigh($get(a, 0), c);
-    let carry = value3;
-    {
-      let i3 = 0;
-      while ((i3 >= 0) && (carry !== 0n)) {
-        let sum = BigInt.asUintN(64, $get(acc, i3) + carry);
-        carry = (sum < carry) ? 1n : 0n;
-        $set(acc, i3, sum);
-        i3 = (i3 - 1) | 0;
-      }
-    }
-  }
-  {
-    let value8 = BigInt.asUintN(64, $get(a, 1) * c);
-    let carry6 = value8;
-    {
-      let i8 = 2;
-      while ((i8 >= 0) && (carry6 !== 0n)) {
-        let sum6 = BigInt.asUintN(64, $get(acc, i8) + carry6);
-        carry6 = (sum6 < carry6) ? 1n : 0n;
-        $set(acc, i8, sum6);
-        i8 = (i8 - 1) | 0;
-      }
-    }
-    let value4 = FloatMultiplyHigh($get(a, 1), c);
-    let carry2 = value4;
-    {
-      let i4 = 1;
-      while ((i4 >= 0) && (carry2 !== 0n)) {
-        let sum2 = BigInt.asUintN(64, $get(acc, i4) + carry2);
-        carry2 = (sum2 < carry2) ? 1n : 0n;
-        $set(acc, i4, sum2);
-        i4 = (i4 - 1) | 0;
-      }
-    }
-  }
-  {
-    let value9 = BigInt.asUintN(64, $get(a, 2) * c);
-    let carry7 = value9;
-    {
-      let i9 = 3;
-      while ((i9 >= 0) && (carry7 !== 0n)) {
-        let sum7 = BigInt.asUintN(64, $get(acc, i9) + carry7);
-        carry7 = (sum7 < carry7) ? 1n : 0n;
-        $set(acc, i9, sum7);
-        i9 = (i9 - 1) | 0;
-      }
-    }
-    let value5 = FloatMultiplyHigh($get(a, 2), c);
-    let carry3 = value5;
-    {
-      let i5 = 2;
-      while ((i5 >= 0) && (carry3 !== 0n)) {
-        let sum3 = BigInt.asUintN(64, $get(acc, i5) + carry3);
-        carry3 = (sum3 < carry3) ? 1n : 0n;
-        $set(acc, i5, sum3);
-        i5 = (i5 - 1) | 0;
-      }
-    }
-  }
-  {
-    let value6 = FloatMultiplyHigh($get(a, 3), c);
-    let carry4 = value6;
-    {
-      let i6 = 3;
-      while ((i6 >= 0) && (carry4 !== 0n)) {
-        let sum4 = BigInt.asUintN(64, $get(acc, i6) + carry4);
-        carry4 = (sum4 < carry4) ? 1n : 0n;
-        $set(acc, i6, sum4);
-        i6 = (i6 - 1) | 0;
-      }
-    }
-  }
-  let value2 = $get(acc, 0);
-  let high2 = Number(BigInt.asUintN(32, value2 >> 32n));
-  let leadingZeroCount642 = (high2 !== 0) ? LeadingZeroCount32(high2) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value2)))) | 0);
-  if (leadingZeroCount642 !== 0) {
+  FloatPowAccumulate(acc, 1, BigInt.asUintN(64, $get(a, 0) * c));
+  FloatPowAccumulate(acc, 0, FloatMultiplyHigh($get(a, 0), c));
+  FloatPowAccumulate(acc, 2, BigInt.asUintN(64, $get(a, 1) * c));
+  FloatPowAccumulate(acc, 1, FloatMultiplyHigh($get(a, 1), c));
+  FloatPowAccumulate(acc, 3, BigInt.asUintN(64, $get(a, 2) * c));
+  FloatPowAccumulate(acc, 2, FloatMultiplyHigh($get(a, 2), c));
+  FloatPowAccumulate(acc, 3, FloatMultiplyHigh($get(a, 3), c));
+  if (LeadingZeroCount64($get(acc, 0)) !== 0) {
     FloatPowShiftLeft256(acc, 1);
     ex = BigInt.asIntN(64, ex - 1n);
   }
@@ -4446,17 +4684,11 @@ function FloatPowAddDint11(r, a, b) {
   let c;
   if (($get(a, 3) ^ $get(b, 3)) !== 0n) {
     c = BigInt.asUintN(64, bigA - bigB);
-    let value = c;
-    let high = Number(BigInt.asUintN(32, value >> 32n));
-    let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value)))) | 0);
-    let shift = leadingZeroCount64;
+    let shift = LeadingZeroCount64(c);
     if (shift > 0) {
       c = BigInt.asUintN(64, BigInt.asUintN(64, bigA << BigInt(shift & 63)) - BigInt.asUintN(64, bigB << BigInt(shift & 63)));
       ex = BigInt.asIntN(64, ex - BigInt(shift));
-      let value2 = c;
-      let high2 = Number(BigInt.asUintN(32, value2 >> 32n));
-      let leadingZeroCount642 = (high2 !== 0) ? LeadingZeroCount32(high2) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value2)))) | 0);
-      shift = leadingZeroCount642;
+      shift = LeadingZeroCount64(c);
     }
     c = BigInt.asUintN(64, c << BigInt(shift & 63));
     ex = BigInt.asIntN(64, ex - BigInt(shift));
@@ -4546,19 +4778,11 @@ function FloatPowSubtract256(r, x, y) {
 
 // FloatPowLeadingZeros256(v: BigUint64Array): number
 function FloatPowLeadingZeros256(v) {
-  let value = $get(v, 0);
-  let high = Number(BigInt.asUintN(32, value >> 32n));
-  let leadingZeroCount64 = (high !== 0) ? LeadingZeroCount32(high) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value)))) | 0);
-  let value2 = $get(v, 1);
-  let high2 = Number(BigInt.asUintN(32, value2 >> 32n));
-  let leadingZeroCount642 = (high2 !== 0) ? LeadingZeroCount32(high2) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value2)))) | 0);
-  let value3 = $get(v, 2);
-  let high3 = Number(BigInt.asUintN(32, value3 >> 32n));
-  let leadingZeroCount643 = (high3 !== 0) ? LeadingZeroCount32(high3) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value3)))) | 0);
-  let value4 = $get(v, 3);
-  let high4 = Number(BigInt.asUintN(32, value4 >> 32n));
-  let leadingZeroCount644 = (high4 !== 0) ? LeadingZeroCount32(high4) : ((32 + LeadingZeroCount32(Number(BigInt.asUintN(32, value4)))) | 0);
-  return (leadingZeroCount64 + Math.imul(leadingZeroCount64 >> 6, (leadingZeroCount642 + Math.imul(leadingZeroCount642 >> 6, (leadingZeroCount643 + Math.imul(leadingZeroCount643 >> 6, leadingZeroCount644)) | 0)) | 0)) | 0;
+  let n0 = LeadingZeroCount64($get(v, 0));
+  let n1 = LeadingZeroCount64($get(v, 1));
+  let n2 = LeadingZeroCount64($get(v, 2));
+  let n3 = LeadingZeroCount64($get(v, 3));
+  return (n0 + Math.imul(n0 >> 6, (n1 + Math.imul(n1 >> 6, (n2 + Math.imul(n2 >> 6, n3)) | 0)) | 0)) | 0;
 }
 
 // FloatPowAccumulate(acc: BigUint64Array, index: number, value: bigint): void

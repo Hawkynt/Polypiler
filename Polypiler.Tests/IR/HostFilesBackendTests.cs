@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Python;
@@ -81,7 +82,7 @@ public sealed class HostFilesBackendTests {
 
   [Test]
   public void JavaScript_OnNode_WritesTheFilesOfFs() {
-    var text = JavaScriptEmitter.Emit(Every(), JavaScriptProfile.Default).Single().Content;
+    var text = LegalizedJavaScript.Emit(Every(), JavaScriptProfile.Default).Single().Content;
     Assert.That(text, Does.Contain("process.getBuiltinModule(\"fs\")").And.Contain("class IoError extends Error").And.Contain("this.kind = kind")
       .And.Contain("$fileOpen(\"t.txt\", 1, false, 4, 3)").And.Contain("new Uint8Array(read)")
       .And.Contain("$dirMake(\"d\")").And.Contain("$dirList(\"d\")").And.Contain("$fileSize(\"t.txt\")").And.Contain("$dirRemove(\"d\")"));
@@ -89,7 +90,7 @@ public sealed class HostFilesBackendTests {
 
   [Test]
   public void JavaScript_OfEcmaScript5_WritesTheFilesWithoutClasses() {
-    var text = JavaScriptEmitter.Emit(Every(), JavaScriptProfile.Parse("es5", "cjs")).Single().Content;
+    var text = LegalizedJavaScript.Emit(Every(), JavaScriptProfile.Parse("es5", "cjs")).Single().Content;
     Assert.That(text, Does.Contain("function IoError(message, kind, path)").And.Contain("Array.prototype.slice.call(read)").And.Not.Contain("class "));
   }
 

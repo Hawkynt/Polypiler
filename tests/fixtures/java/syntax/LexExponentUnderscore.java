@@ -1,0 +1,1 @@
+class LexExponentUnderscore { double x = 1e_2; }

@@ -241,7 +241,7 @@ public sealed class IrModuleFormatTests {
   }
 
   // The numbers of the layout, as IrModuleFormat writes them.
-  internal const byte Null = 0, Shared = 1, Const = 2, LocalRef = 4, Unary = 5, FieldLoad = 16, GlobalRef = 19, StrConst = 20, New = 21, MethodCall = 23, Block = 43, ExprStmt = 48, Try = 60, ForEachCollection = 62, ForEachSequence = 67, Sequence = 68, Await = 69, Async = 70, ForeignCall = 71, LastError = 72, BigConst = 73, WriteLine = 74, VariantValue = 77, UnionValue = 80, Host = 81, IsMissing = 84, BlockValue = 85, Cursor = 86, Ref = 87, RefLoad = 88, RefStore = 89;
+  internal const byte Null = 0, Shared = 1, Const = 2, LocalRef = 4, Unary = 5, FieldLoad = 16, GlobalRef = 19, StrConst = 20, New = 21, MethodCall = 23, Block = 43, ExprStmt = 48, Try = 60, ForEachCollection = 62, ForEachSequence = 67, Sequence = 68, Await = 69, Async = 70, ForeignCall = 71, LastError = 72, BigConst = 73, WriteLine = 74, VariantValue = 77, UnionValue = 80, Host = 81, IsMissing = 84, BlockValue = 85, Cursor = 86, Ref = 87, RefLoad = 88, RefStore = 89, Alternative = 90, AlternativeStmt = 91;
 
   internal const byte I32 = (byte)IrTypeKind.I32;
 
@@ -268,9 +268,11 @@ public sealed class IrModuleFormatTests {
     NoForeignFunctions(writer);
   });
 
-  /// <summary>What ends a function that is no instantiation: its absent value and no origin.</summary>
+  /// <summary>What ends a function that is no instantiation: its absent value, no defaults, no function it is an overload of and no origin.</summary>
   internal static void NoOrigin(BinaryWriter writer) {
     writer.Write7BitEncodedInt(0);
+    writer.Write7BitEncodedInt(0);
+    writer.Write("");
     writer.Write(false);
   }
 
@@ -301,7 +303,7 @@ public sealed class IrModuleFormatTests {
   }
 
   private static object[] Malformed() => [
-    new TestCaseData(Expression(writer => writer.Write((byte)(RefStore + 1))), "is no kind of node").SetName("A node of no kind"),
+    new TestCaseData(Expression(writer => writer.Write((byte)(AlternativeStmt + 1))), "is no kind of node").SetName("A node of no kind"),
     new TestCaseData(Expression(writer => { writer.Write(GlobalRef); writer.Write(I32); writer.Write7BitEncodedInt(0); }), "global 0 does not exist").SetName("A global that does not exist"),
     new TestCaseData(Expression(writer => { writer.Write(Const); writer.Write((byte)99); }), "is no kind of type").SetName("A type of no kind"),
     new TestCaseData(Expression(writer => { writer.Write(Const); writer.Write((byte)IrTypeKind.Struct); writer.Write7BitEncodedInt(1); }), "struct 0 does not exist").SetName("A struct that does not exist"),
@@ -357,6 +359,8 @@ public sealed class IrModuleFormatTests {
     writer.Write7BitEncodedInt(0);
     writer.Write("D");
     declaration(writer);
+    // The declaration is nested in nothing (#2601).
+    writer.Write(false);
     writer.Write7BitEncodedInt(0);
     writer.Write7BitEncodedInt(0);
     writer.Write7BitEncodedInt(0);

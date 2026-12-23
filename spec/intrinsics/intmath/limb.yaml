@@ -1,0 +1,31 @@
+id: INTRINSICS.Limb
+title: Narrow limb of an integer
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#2233"
+tests: []
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: Limb
+  group: IntMath
+  typeParameters: [{name: T, constraint: unsigned}]
+  parameters: [{name: value, type: T}, {name: position, type: TYPES.i32}, {name: width, type: TYPES.i32}]
+  returns: [{name: limb, type: TYPES.u8}]
+  legality: []
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "(value >> position) & ((1 << width) - 1) on the bit pattern of value for 0 <= position < the width of T and 1 <= width <= 8, bits above the type reading 0; 0 otherwise. T is u32 or u64"
+    source: "docs/adr/0303-batch-runtime-primitives.md"
+  mustSurviveUntil: IR.stage.legalized-target
+  vectors:
+    - {types: {T: TYPES.u32}, inputs: ["0x12345678", 8, 8], outputs: ["0x56"]}
+    - {types: {T: TYPES.u32}, inputs: ["0x12345678", 4, 4], outputs: [7]}
+    - {types: {T: TYPES.u32}, inputs: ["0x12345678", 28, 8], outputs: [1]}
+    - {types: {T: TYPES.u32}, inputs: ["0x12345678", 32, 8], outputs: [0]}
+    - {types: {T: TYPES.u64}, inputs: ["0x123456789ABCDEF0", 60, 4], outputs: [1]}
+    - {types: {T: TYPES.u64}, inputs: ["0x123456789ABCDEF0", 0, 9], outputs: [0]}

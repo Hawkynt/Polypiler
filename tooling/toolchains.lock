@@ -46,6 +46,10 @@
 #               release installed with pip into a virtual environment, whose folder PY65_HOME names; the
 #               probe is that environment's python3, which also runs the oracle's driver. Installed by
 #               the job layer-pyperl.
+#   mpmath      the arbitrary-precision oracle that re-derives the reference vectors of tests/vectors/float
+#               independently of MPFR (tests/vectors/float/generate/crosscheck.py, #650): the PyPI release
+#               installed with pip into a virtual environment, whose folder MPMATH_HOME names; the probe
+#               is that environment's python3, which runs the script. Installed by the job layer-pyperl.
 #   pcbasic     the GW-BASIC oracle (Polypiler.Core.Verification.Emulators.PcBasic): the PyPI release
 #               installed with pip into a virtual environment, whose folder PCBASIC_HOME names. Used
 #               only as an external process; none of its GPL code enters the repository.
@@ -66,9 +70,11 @@
 #               the components miri and rust-src; RUST_MIRI_HOME names its sysroot, whose folder name
 #               under rustup's toolchains carries the channel. The probe runs miri, so a nightly
 #               without the miri component is not installed (PLY0021).
-#   jdk, kotlinc, typescript, python, perl
+#   jdk, kotlinc, typescript, python, perl, ruby
 #               the versions the JVM, JS/TS and Python/Perl layers (tooling/ci/layers) install and
 #               probe in their jobs.
+#   minitest    the test library of a generated Ruby package (#733): the bundled gem of the pinned
+#               ruby (gems/bundled_gems of the tag v3_4_10), which the Ruby runner's RunTests loads.
 #   junit       the JUnit Platform Console Standalone jar from Maven Central (sha1
 #               bb65bef57072d36433e8a863016163858c926113), which the Java runner (#713) runs JUnit 5
 #               tests with. The JVM layer puts it in $JUNIT_HOME beside bin/junit, a launcher that runs
@@ -90,9 +96,20 @@
 #               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
 #               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
 #               an external process.
-#   others      no test runs them yet. Installed on the development host: read from the tool
-#               (ruby). Not installed: the latest stable upstream release (aflplusplus, fbc,
-#               fpc, ilspy-cli, ilverify, nasm, php, qemu-user, wabt, wasmtime, z3).
+#   netfx       the .NET Framework of the windows-latest runner (windows-2025-vs2026 image 20261207.335.1:
+#               4.8.9363.0), as Windows PowerShell's RuntimeInformation.FrameworkDescription names it. The
+#               workflow cost-bench.yml runs the net2.0 cost harness on it, standing in for CLR 2.0 (#2201).
+#   ilverify    the IL verifier of the MSIL backend (#2050) and of the CLR oracle (#867): the dotnet tool
+#               dotnet-ilverify, which the core layer installs with `dotnet tool install` at this version.
+#               Used only as an external process.
+#   testfloat   Berkeley TestFloat 3e (BSD-3-Clause) at the pinned commit, built with make in
+#               build/Linux-x86_64-GCC against SoftFloat 3e at 7ba7965422693f5f45b41378481f25916673d3b1.
+#               Its testfloat_gen made the binary16, binary128 and f80 vectors of
+#               tests/fixtures/types/halfquad/testfloat (#384) and tests/fixtures/types/f80/testfloat
+#               (#131); only the full f80 sweep runs it, when POLYPILER_TESTFLOAT_GEN names it. testfloat_gen prints no
+#               version, so the probe is a wrapper that answers --version with the commit.
+#   others      no test runs them yet. Not installed: the latest stable upstream release
+#               (aflplusplus, fbc, fpc, ilspy-cli, nasm, php, qemu-user, wabt, wasmtime, z3).
 schema: 1
 toolchains:
   acornima:
@@ -287,6 +304,15 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: MIT
     source: https://www.nuget.org/packages/Microsoft.Z3
+  minitest:
+    version: "5.25.4"
+    kind: package
+    requires: ruby
+    probe: [ruby, -rminitest, -e, "puts Minitest::VERSION"]
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://rubygems.org/gems/minitest/versions/5.25.4
   mpfr:
     version: "4.2.2"
     kind: package
@@ -296,6 +322,15 @@ toolchains:
     platforms: [linux]
     licence: LGPL-3.0-or-later
     source: https://www.mpfr.org/
+    oracleOnly: true
+  mpmath:
+    version: "1.4.1"
+    probe: [python3, -c, "import mpmath; print('mpmath', mpmath.__version__)"]
+    versionPattern: '^mpmath (?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://pypi.org/project/mpmath/
+    home: MPMATH_HOME
     oracleOnly: true
   mtools:
     version: "4.0.50"
@@ -312,6 +347,13 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: BSD-2-Clause
     source: https://www.nasm.us/pub/nasm/releasebuilds/
+  netfx:
+    version: "4.8.9363.0"
+    probe: [powershell, -NoProfile, -Command, "[System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription"]
+    versionPattern: '^\.NET Framework (?<version>\d+(?:\.\d+)+)$'
+    platforms: [windows]
+    licence: LicenseRef-Microsoft-Windows
+    source: https://dotnet.microsoft.com/download/dotnet-framework/net48
   node:
     version: "24.22.2"
     probe: [node, --version]
@@ -320,7 +362,7 @@ toolchains:
     licence: MIT
     source: https://nodejs.org/dist/
   pb-compiler:
-    version: "0d73acbea185a2597357d53f7ce9acb44758ba76"
+    version: "8e2e306416a9cc53b55e049126cdb5bb4563e66e"
     probe: [pbc, --version]
     versionPattern: '(?<version>[0-9a-f]{40})'
     platforms: [linux, windows, macos]
@@ -513,6 +555,15 @@ toolchains:
     source: https://static.rust-lang.org/dist/2026-11-01/channel-rust-nightly.toml
     home: RUST_MIRI_HOME
     roots: [RUST_MIRI_HOME]
+  testfloat:
+    version: "a9c849f1b0eb0264b626d9686ffae167d996e3be"
+    kind: external
+    probe: [testfloat_gen, --version]
+    versionPattern: '(?<version>[0-9a-f]{40})'
+    platforms: [linux]
+    licence: BSD-3-Clause
+    source: https://github.com/ucb-bar/berkeley-testfloat-3
+    oracleOnly: true
   typescript:
     version: "7.0.2"
     probe: [tsc, --version]

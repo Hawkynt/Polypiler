@@ -102,29 +102,35 @@ internal static class AliasSpecialization {
     };
   }
 
-  /// <summary>A block with every expression in it rewritten bottom-up; the block itself where nothing changed.</summary>
-  internal static IrBlock Rewrite(IrBlock block, Func<IrExpr, IrExpr> rewrite) {
-    var statements = block.Statements.Select(statement => Rewrite(statement, rewrite)).ToList();
+  /// <summary>
+  /// A block with every expression in it rewritten bottom-up, with the bodies of its lambdas where <paramref name="lambdas"/>
+  /// says so; the block itself where nothing changed.
+  /// </summary>
+  internal static IrBlock Rewrite(IrBlock block, Func<IrExpr, IrExpr> rewrite, bool lambdas = false) {
+    var statements = block.Statements.Select(statement => Rewrite(statement, rewrite, lambdas)).ToList();
     return statements.SequenceEqual(block.Statements, ReferenceEqualityComparer.Instance) ? block : new IrBlock(statements);
   }
 
-  private static IrStmt Rewrite(IrStmt statement, Func<IrExpr, IrExpr> rewrite) {
+  private static IrStmt Rewrite(IrStmt statement, Func<IrExpr, IrExpr> rewrite, bool lambdas) {
     if (statement is IrBlock block)
-      return Rewrite(block, rewrite);
+      return Rewrite(block, rewrite, lambdas);
 
     var expressions = IrTree.Expressions(statement);
     var blocks = IrTree.Blocks(statement);
-    var newExpressions = expressions.Select(expression => Rewrite(expression, rewrite)).ToList();
-    var newBlocks = blocks.Select(inner => Rewrite(inner, rewrite)).ToList();
+    var newExpressions = expressions.Select(expression => Rewrite(expression, rewrite, lambdas)).ToList();
+    var newBlocks = blocks.Select(inner => Rewrite(inner, rewrite, lambdas)).ToList();
     return newExpressions.SequenceEqual(expressions, ReferenceEqualityComparer.Instance) && newBlocks.SequenceEqual(blocks, ReferenceEqualityComparer.Instance)
       ? statement
       : IrTree.With(statement, newExpressions, newBlocks);
   }
 
-  private static IrExpr Rewrite(IrExpr expression, Func<IrExpr, IrExpr> rewrite) {
+  private static IrExpr Rewrite(IrExpr expression, Func<IrExpr, IrExpr> rewrite, bool lambdas) {
     var operands = IrTree.Operands(expression);
-    var newOperands = operands.Select(operand => Rewrite(operand, rewrite)).ToList();
+    var newOperands = operands.Select(operand => Rewrite(operand, rewrite, lambdas)).ToList();
     var rebuilt = newOperands.SequenceEqual(operands, ReferenceEqualityComparer.Instance) ? expression : IrTree.With(expression, newOperands);
+    if (lambdas && rebuilt is IrLambda lambda && Rewrite(lambda.Body, rewrite, lambdas) is var body && !ReferenceEquals(body, lambda.Body))
+      rebuilt = lambda with { Body = body };
+
     return rewrite(rebuilt);
   }
 

@@ -32,27 +32,33 @@ public sealed class JvmCommands {
   /// </summary>
   public const string Java = "java";
 
+  /// <summary>
+  /// The class file disassembler of the JDK (#843). Like <see cref="Java"/> it is not a key of the lock;
+  /// <see cref="Toolchains"/> finds it beside the JDK's <c>javac</c>.
+  /// </summary>
+  public const string Javap = "javap";
+
   /// <summary>The directory <c>javac</c> writes the classes to.</summary>
   public const string ClassDirectory = "out";
 
   /// <summary>The runnable jar <c>kotlinc</c> writes, the Kotlin runtime included.</summary>
   public const string Jar = "out.jar";
 
-  /// <summary>Finds <see cref="Java"/> beside the JDK's <c>javac</c> and every other toolchain in the lock.</summary>
+  /// <summary>Finds <see cref="Java"/> and <see cref="Javap"/> beside the JDK's <c>javac</c> and every other toolchain in the lock.</summary>
   private sealed class JvmResolver(JvmCommands commands, IToolchainResolver inner) : IToolchainResolver {
 
     public ToolchainResolution Resolve(string toolchain) {
-      if (toolchain != Java)
+      if (toolchain is not (Java or Javap))
         return inner.Resolve(toolchain);
 
       var jdk = inner.Resolve(Jdk);
       if (jdk.Executable is null)
         return jdk;
 
-      var java = Path.Combine(commands.JdkHome!, "bin", Java + Path.GetExtension(jdk.Executable));
-      return File.Exists(java)
-        ? ToolchainResolution.Found(java)
-        : ToolchainResolution.Failed(Diagnostic.Create(ToolchainDiagnostic.NotInstalledDescriptor, null, $"toolchain '{Java}' is not installed (probe: {java}): the JDK at {commands.JdkHome} has no java launcher"));
+      var tool = Path.Combine(commands.JdkHome!, "bin", toolchain + Path.GetExtension(jdk.Executable));
+      return File.Exists(tool)
+        ? ToolchainResolution.Found(tool)
+        : ToolchainResolution.Failed(Diagnostic.Create(ToolchainDiagnostic.NotInstalledDescriptor, null, $"toolchain '{toolchain}' is not installed (probe: {tool}): the JDK at {commands.JdkHome} has no {toolchain} launcher"));
     }
 
   }

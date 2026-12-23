@@ -11,7 +11,7 @@
     <ProjectReference Include="..\Polypiler.Core.MachineSemantics\Polypiler.Core.MachineSemantics.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Recognize\Polypiler.Core.Recognize.csproj" />
     <ProjectReference Include="..\Polypiler.Permutation\Polypiler.Permutation.csproj" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="JsonSchema.Net" Version="8.0.5" />
     <PackageReference Include="Microsoft.Z3" Version="4.11.2" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" />
@@ -28,6 +28,14 @@
     <EmbeddedResource Include="Emulators\Resources\drive.py" LogicalName="Polypiler.Core.Verification.Emulators.drive.py" />
     <EmbeddedResource Include="Runners\Node\images.mjs.txt" LogicalName="Polypiler.Core.Verification.Runners.Node.images.mjs.txt" />
     <EmbeddedResource Include="Runners\Perl\driver.txt" LogicalName="Polypiler.Core.Verification.Runners.Perl.driver.txt" />
+    <EmbeddedResource Include="Runners\Ruby\driver.txt" LogicalName="Polypiler.Core.Verification.Runners.Ruby.driver.txt" />
+    <EmbeddedResource Include="..\tests\support\JvmHarness\JvmHarness.java" LogicalName="Polypiler.Core.Verification.Oracles.Jvm.Harness.JvmHarness.java" Link="Oracles\Jvm\Harness\JvmHarness.java" />
+  </ItemGroup>
+
+  <!-- The CLR oracle's harness (#867) is built in the sandbox from the sources it travels with. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\tests\support\MsilHarness\MsilHarness.csproj" LogicalName="Polypiler.Core.Verification.Oracles.Msil.Harness.MsilHarness.csproj" Link="Oracles\Msil\Harness\MsilHarness.csproj" />
+    <EmbeddedResource Include="..\tests\support\MsilHarness\Program.cs" LogicalName="Polypiler.Core.Verification.Oracles.Msil.Harness.Program.cs" Link="Oracles\Msil\Harness\Program.cs" />
   </ItemGroup>
 
   <!-- The manifest schema and the sub-schemas of its sections travel with the validator. -->

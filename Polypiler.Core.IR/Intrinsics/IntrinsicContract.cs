@@ -77,7 +77,18 @@ public sealed record IntrinsicValue(string Name, string Type, bool IsArray);
 /// <param name="Type">The ID of its type, such as <c>TYPES.i32</c>.</param>
 /// <param name="Low">The least value admitted.</param>
 /// <param name="High">The greatest value admitted.</param>
-public sealed record IntrinsicAttribute(string Name, string Type, long Low, long High);
+public sealed record IntrinsicAttribute(string Name, string Type, long Low, long High) {
+
+  /// <summary>
+  /// The parameter whose width, divided by <see cref="Parts"/>, the value has to divide, such as the
+  /// group size of an interleave; <see langword="null"/> when the range alone bounds it.
+  /// </summary>
+  public string? Divides { get; init; }
+
+  /// <summary>The parts the width of <see cref="Divides"/> is split into first: 2 where the attribute divides a half.</summary>
+  public int Parts { get; init; } = 1;
+
+}
 
 /// <summary>Whether an intrinsic has one result on every target, or one within a tolerance policy.</summary>
 public enum IntrinsicExactness {
@@ -216,7 +227,7 @@ public sealed record IntrinsicContract {
       var argument = node.Arguments[index];
       if (index >= arity || (index < this.Parameters.Count && !this.Binds(this.Parameters[index], argument.Type, bound)))
         return IntrinsicDiagnostics.NotAdmitted.At(IntrinsicDiagnostics.NotAdmittedText(this.Id, argument.Type.ToString(), $"operand {index}"));
-      if (index >= this.Parameters.Count && this.Attribute(this.Attributes[index - this.Parameters.Count], argument) is { } outside)
+      if (index >= this.Parameters.Count && this.Attribute(this.Attributes[index - this.Parameters.Count], argument, node) is { } outside)
         return outside;
     }
 
@@ -250,13 +261,23 @@ public sealed record IntrinsicContract {
     return true;
   }
 
-  /// <summary><c>PLY0252</c> for an attribute operand of another type or not constant, <c>PLY0255</c> for one outside its range.</summary>
-  private Diagnostic? Attribute(IntrinsicAttribute attribute, IrExpr argument) {
+  /// <summary>
+  /// <c>PLY0252</c> for an attribute operand of another type or not constant, <c>PLY0255</c> for one
+  /// outside its range or, where it has to divide the width of a parameter, no divisor of it.
+  /// </summary>
+  private Diagnostic? Attribute(IntrinsicAttribute attribute, IrExpr argument, IrIntrinsic node) {
     if (argument is not IrConst constant || constant.Type != ContractTypes.Scalar(attribute.Type))
       return IntrinsicDiagnostics.NotAdmitted.At(IntrinsicDiagnostics.NotAdmittedText(this.Id, argument is IrConst ? argument.Type.ToString() : $"a non-constant {argument.Type}", $"attribute '{attribute.Name}'"));
 
-    return constant.Value < attribute.Low || constant.Value > attribute.High
-      ? IntrinsicDiagnostics.OutsideRange.At($"intrinsic '{this.Id}': attribute '{attribute.Name}' = {constant.Value} is outside [{attribute.Low}, {attribute.High}]")
+    if (constant.Value < attribute.Low || constant.Value > attribute.High)
+      return IntrinsicDiagnostics.OutsideRange.At($"intrinsic '{this.Id}': attribute '{attribute.Name}' = {constant.Value} is outside [{attribute.Low}, {attribute.High}]");
+
+    if (attribute.Divides is not { } divided)
+      return null;
+
+    var width = node.Arguments[this.Parameters.Select(parameter => parameter.Name).ToList().IndexOf(divided)].Type.Bits / attribute.Parts;
+    return constant.Value <= 0 || width % constant.Value != 0 || constant.Value > width
+      ? IntrinsicDiagnostics.OutsideRange.At($"intrinsic '{this.Id}': attribute '{attribute.Name}' = {constant.Value} is outside the divisors of {width}")
       : null;
   }
 

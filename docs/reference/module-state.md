@@ -15,9 +15,10 @@ Related: [repository README](../../README.md) · [IR and analysis](../architectu
   thread.
 - **Static initializers.** An initializer is a constant, operators on constants and on globals
   declared before it, a new array of such a length, an array of listed values, an operation of
-  strings, or a call of a
+  strings, a call of a
   function of the module that is *pure*: it reads and writes no global, directly or through the
-  functions it calls. So an initializer never observes a global that is not initialised yet, and the
+  functions it calls - or the element or the count of a list a global declared before it holds
+  (#2377), which no function has changed yet. An element of an array global is not such a read. So an initializer never observes a global that is not initialised yet, and the
   order in which a language runs the initializers of its module - .NET's `beforefieldinit` class
   initialisation, ECMA-262 §16.2's evaluation of a module - cannot be told apart.
 - **Default.** A global without an initializer starts as zero or false; an array global and a
@@ -30,6 +31,11 @@ Related: [repository README](../../README.md) · [IR and analysis](../architectu
 - **References.** A global may hold an object, a list, a map or a set (#1365); without an
   initializer it starts as `null`, and a new empty collection - or one of static elements - is a
   static initializer.
+- **Mutability.** `IrGlobal.Mutability` (#2601) says that nothing writes a global after its
+  initializer (`ReadOnly`), or that it is moreover a constant number, truth value or string that a
+  caller may copy (`Constant`); the verifier refuses either without an initializer, a constant whose
+  initializer is no constant, and an assignment of either. `IrGlobal.Visibility` is who may name a
+  static field of a class. Neither changes what the IR computes.
 - **The initializer of the module.** `IrModule.Initializer` names a private function of the module
   that takes and gives nothing and that nothing calls: the module runs it once, when it is loaded,
   after every global has its value - the statements at the top level of a JavaScript module, which
@@ -73,12 +79,14 @@ function and in its initializer.
 | --- | --- | --- |
 | `let`/`var` at the top level of the module, with or without an initializer | a global | supported |
 | `const` at the top level holding a typed array or an array literal whose elements the file writes | an array global | supported; one only read stays a constant table |
-| `const K = Ops.Hex32ToDWords('428a2f98' + …)`, `const S = 'a' + 'b'`: a `const` at the top level whose value is a call, an operation, a template or a key of another value, and that a function of the file reads (#1410) | a read-only global, its initializer computing it once, in source order | supported; one only the top level reads stays a local of the module's initializer, a literal one a constant |
+| `const K = Ops.Hex32ToDWords('428a2f98' + …)`, `const S = 'a' + 'b'`: a `const` at the top level whose value is a call, an operation, a template or a key of another value, and that a function of the file reads (#1410) | a read-only global, its initializer computing it once, in source order | supported; one only the top level reads stays a local of the module's initializer, a literal one a constant; a string or a list of strings written as `+` of literals and templates without substitutions is a constant too (#2377), so a function reading it is pure, and `const SBOX = build(TABLES[7])` reads an element of a list computed before it |
+| `const LEVELS = [new Level(24), …]`, `const N = T.length`, `const P = [T[0], N]`: a variable a function reads whose initializer the IR does not take as static, and one whose initializer reads such a variable (#2641) | a global that starts empty (zero, the empty string, an empty list, a new array of the listed length) and that the module's initializer assigns in front of the first statement of the top level after its declaration; a listed array is filled element by element | supported; the initializer `initialize` is made for a module without one. An array computed otherwise, `T.slice(0, 2)` or `[...T]`, starts as a new array of the length it has whatever the module ran before - its value calls no function and reads only constants and `const` variables with static values, so the length is computed at translation - and the module's initializer copies the computed elements into it (#2660); one of any other length, `T.slice(0, n)` of a `let n`, is `PLY1102` ("an array in the variable S of the module that is computed when the module loads"): an array global is never replaced |
 | a statement of the module's initializer that reads a variable declared after it - itself, or through the functions it calls, the overrides of the methods it calls and the functions it makes values of | — | `PLY1102` ("K, read before the module computes it"): JavaScript finds the variable not yet given its value, the IR gives every variable its value before the initializer runs |
 | `let x;` read by a function before that function can have assigned it | — | `PLY1106`, as for a local |
 | `export let`, `export var`, `export { x }`, `export default x` | — | `PLY1102` ("the exported variable x") |
 | a statement other than a declaration at the top level of a module whose functions use its variables - a call, an assignment, an `if`, a loop, a `const` of an object | the initializer of the module, a function `initialize` (`initialize1`, … where the name is taken) whose locals those `const`s are | supported (#1365); a module without such variables ignores its top level, as before. An immediately invoked function that is no wrapper of the file, a TypeScript-style enum among them, stays `PLY1102` |
-| initializer that reads a later variable (temporal dead zone) or calls a function that reads or writes one | — | `PLY1102` |
+| `const T = buildTTables()`: an initializer that calls a function of the file reading or writing variables of the module declared before it, directly or through the functions it calls by name (#2652) | a global the module's initializer assigns in source order, as above | supported; an array of fixed length computed so stays `PLY1102`, as an array global is never replaced |
+| initializer that reads a later variable (temporal dead zone) or calls a function that reads or writes one, or the variable itself | — | `PLY1102` |
 | a variable holding an object literal; a string variable declared without an initializer | — | `PLY1102` |
 
 A function an initializer calls is imported with the module.
@@ -87,7 +95,8 @@ A function an initializer calls is imported with the module.
 
 The same form in every profile from `net2.0` to `net10.0`: a private static field of the generated
 class, initialised in its declaration, with no static constructor, so that the class keeps
-`beforefieldinit`. An array global is `readonly`. A global without an initializer is given its zero
+`beforefieldinit`. An array global is `readonly`, as is a global nothing writes; a constant one is a
+`const` (#2601). A global without an initializer is given its zero
 all the same, because the compiler warns about a field nothing assigns (CS0649). An initializer that
 wraps around stands in `unchecked(...)`. A name that is a keyword is written with `@`; a local named
 like a global is renamed, the global keeps its name.

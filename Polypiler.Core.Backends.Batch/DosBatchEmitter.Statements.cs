@@ -78,11 +78,20 @@ public static partial class DosBatchEmitter {
           RegLocal(c);
       foreach (var p in function.Parameters)
         RegLocal(p);
-      foreach (var l in function.Locals)
-        RegLocal(l);
-      CollectDeclaredLocals(function.Body, RegLocal);
+      if (this._frame is not null && Scoped(function.Body)) {
+        var declared = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance);
+        CollectDeclaredLocals(function.Body, local => declared.Add(local));
+        foreach (var l in function.Locals)
+          if (!declared.Contains(l))
+            RegLocal(l);
+        this.AllocateScoped(function.Body, RegLocal);
+      } else {
+        foreach (var l in function.Locals)
+          RegLocal(l);
+        CollectDeclaredLocals(function.Body, RegLocal);
+      }
 
-      var baseTemp = this._nextTempSlot;
+      var baseTemp = this._frame is null ? this._nextTempSlot : this.FrameTempBase;
       var bodyLines = new List<string>();
       var prevOut = this._activeOut;
       this._activeOut = bodyLines;
@@ -91,11 +100,14 @@ public static partial class DosBatchEmitter {
       ctx.EmitBlock(function.Body, new(null, null, 0));
 
       var tempEnd = Math.Max(baseTemp, ctx.MaxTempUsed);
-      this._nextTempSlot = tempEnd;
+      if (this._frame is null)
+        this._nextTempSlot = tempEnd;
+      else
+        this.EndFrameTemps(tempEnd);
 
       // Now assemble prologue + body + epilogue into prevOut.
       this._activeOut = prevOut;
-      var retReg = RetReg(fnId);
+      var retReg = this._frameReturn ?? RetReg(fnId);
       this.ReserveVar(retReg, 8);
 
       // Determine all 32-bit slots owned by this function (for recursive save/restore).
@@ -268,8 +280,11 @@ public static partial class DosBatchEmitter {
     }
 
     private static void CollectCapturedAndAddressTaken(IrBlock block, HashSet<IrLocal> captured, HashSet<IrLocal> addrTaken) {
+      var inline = InlineLambdas(block);
       foreach (var node in IrTree.Nodes(block)) {
-        if (node is IrLambda lambda) {
+        if (node is IrLambda direct && inline.Contains(direct)) {
+          CollectCapturedAndAddressTaken(direct.Body, captured, addrTaken);
+        } else if (node is IrLambda lambda) {
           captured.UnionWith(lambda.Captures);
           CollectCapturedAndAddressTaken(lambda.Body, captured, addrTaken);
         } else if (node is IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [IrLocalRef lr] }) {
@@ -617,13 +632,6 @@ public static partial class DosBatchEmitter {
 
           if (value is IrLocalRef lr && !this._captured.Contains(lr.Local) && !this._addrTaken.Contains(lr.Local)) {
             this._w.EmitCopySlot32(dst, this._locals[lr.Local].Lo);
-            return;
-          }
-
-          if (value is IrBinary { Op: IrBinaryOp.Add } addBin) {
-            var left = this.EmitExpr(addBin.Left, 0);
-            var right = this.EmitExpr(addBin.Right, 1);
-            this.EmitInlineAdd32(dst, left.Lo, right.Lo);
             return;
           }
         }
@@ -1043,6 +1051,13 @@ public static partial class DosBatchEmitter {
         => IrSequences.Statements(block).Any(s => s is IrRethrow);
 
       private void EmitThrow(IrExpr exception) {
+        // A helper of the library raises the trap of its exception as the program's own operations
+        // raise it, without an object: what it throws is one of the classes of the IR's traps.
+        if (this._w.IsCopied(this._fn.Name) && exception is IrNew { Type.ClassType: { } thrown } && TrapName(thrown) is { } trap) {
+          this.EmitTrap(thrown, trap);
+          return;
+        }
+
         this._w.RequireExceptions();
         this._w.RequireMemory();
         var obj = this.EmitExpr(exception, 0);

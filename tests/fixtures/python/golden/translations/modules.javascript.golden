@@ -133,7 +133,7 @@ export function call_kinds(n) {
 export function order(n) {
   let log = [];
   let note = null;
-  log = PyListOf1_list_bigint(0n);
+  log = Array.prototype.slice.call([0n]);
   note = (v) => {
     log.push(v);
     return v;
@@ -221,7 +221,7 @@ export function lambdas(n) {
   let values = [];
   let v = 0n;
   let evens = [];
-  values = PyListOf4_list_bigint(3n, -1n, n, 2n);
+  values = Array.prototype.slice.call([3n, -1n, n, 2n]);
   let total = 0n;
   for (const item of lambdas$Select(PyListIterator_list_bigint(values), (x) => x * 2n)) {
     v = item;
@@ -240,7 +240,7 @@ export function lambdas(n) {
 
 // map_function(n: bigint): bigint
 export function map_function(n) {
-  return PySum_seq_bigint__single_pass(map_function$Select(PyOnce_seq_bigint(PyRange(0n, n, 1n)), square), 0n) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(PyListOf3_list_bigint(n, -n, 2n)));
+  return PySum_seq_bigint__single_pass(map_function$Select(PyOnce_seq_bigint(PyRange(0n, n, 1n)), square), 0n) + PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(Array.prototype.slice.call([n, -n, 2n])));
 }
 
 // module_table(i: bigint): bigint
@@ -293,7 +293,7 @@ export function walrus(n) {
   let k = 0n;
   let y = 0n;
   total = 0n;
-  values = PyListOf3_list_bigint(n, n + 1n, n + 2n);
+  values = Array.prototype.slice.call([n, n + 1n, n + 2n]);
   if ((k = BigInt(values.length)) > 2n) {
     total = k;
   }
@@ -321,7 +321,7 @@ function* _evens(n) {
     }
     yield i;
   }
-  yield* PyListIterator_list_bigint(PyListOf2_list_bigint(100n, 200n));
+  yield* PyListIterator_list_bigint(Array.prototype.slice.call([100n, 200n]));
 }
 
 // generators(n: bigint): bigint
@@ -374,13 +374,6 @@ function* PyOnce_seq_bigint(sequence) {
   }
 }
 
-// PyListOf1_list_bigint(v0: bigint): Array<bigint>
-function PyListOf1_list_bigint(v0) {
-  let list = [];
-  list.push(v0);
-  return list;
-}
-
 // PyListGet_list_bigint(list: Array<bigint>, index: bigint): bigint
 function PyListGet_list_bigint(list, index) {
   if (index < 0n) {
@@ -390,16 +383,6 @@ function PyListGet_list_bigint(list, index) {
     throw new IndexOutOfRangeError("list index out of range");
   }
   return $lget(list, Number(BigInt.asIntN(32, index)));
-}
-
-// PyListOf4_list_bigint(v0: bigint, v1: bigint, v2: bigint, v3: bigint): Array<bigint>
-function PyListOf4_list_bigint(v0, v1, v2, v3) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  list.push(v3);
-  return list;
 }
 
 // PyListIterator_list_bigint(list: Array<bigint>): Iterable<bigint>
@@ -425,15 +408,6 @@ function PySum_seq_bigint__single_pass(sequence, total) {
     total = total + item;
   }
   return total;
-}
-
-// PyListOf3_list_bigint(v0: bigint, v1: bigint, v2: bigint): Array<bigint>
-function PyListOf3_list_bigint(v0, v1, v2) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  return list;
 }
 
 // PyTableGet_i64(table: BigInt64Array, index: bigint): bigint
@@ -506,14 +480,6 @@ function PyISqrt(n) {
     y = (x + $udiv64(n, x)) >> 1n;
   }
   return x;
-}
-
-// PyListOf2_list_bigint(v0: bigint, v1: bigint): Array<bigint>
-function PyListOf2_list_bigint(v0, v1) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  return list;
 }
 
 // lambdas$Select(source: Iterable<bigint>, select: function): Iterable<bigint>
@@ -602,7 +568,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 14
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -634,7 +600,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "outputs": [
     {
       "path": "modules.mjs",
-      "sha256": "e1f2e4d9b8271f35553b6afb801b450608bf8f3d4932c972157b103fbd0783d0",
+      "sha256": "52683fdeca873e70763c18c2604313e848b8c2bc9804659763f752a261873b7f",
       "role": "source"
     }
   ],
@@ -728,8 +694,203 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
       "signature": "bigint imported(bigint n)"
     }
   ],
+  "functions": [
+    {
+      "name": "helpers_lib_scale",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "helpers_lib_Limits.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_with_default",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "defaults",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_kinds",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "call_kinds",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "order",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "closure",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "late_binding",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "counter_closure",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "two_levels",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "recursive_nested",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "square",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "lambdas",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "map_function",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "module_table",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "weights",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "_add_count",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "global_counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "math_calls",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "math_ints",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "math_sqrt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "integer_math",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "walrus",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_countdown",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_evens",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generators",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generator_early",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "imported",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRange",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyOnce_seq_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListIterator_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyAbsInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySum_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTableGet_i64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloatOfInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PySqrt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyIntOfFloat",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyGcd",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyISqrt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "lambdas$Select",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "lambdas$Select2",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "map_function$Select",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "walrus$Select",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generators$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMin_bigint_By_bigint_seq_bigint__single_pass_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
     "INTRINSICS.Abs",
+    "INTRINSICS.ArrayOf",
     "INTRINSICS.BitsFloat",
     "INTRINSICS.Ceiling",
     "INTRINSICS.FloatBits",
@@ -964,6 +1125,38 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate modules.py --from python --to javascript --output .",
     "run": null
@@ -975,9 +1168,9 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "schemaVersion": 1,
   "module": "modules",
   "summary": {
-    "places": 166,
+    "places": 148,
     "levels": {
-      "exact": 165,
+      "exact": 147,
       "nominal": 1,
       "shape": 0,
       "optional": 0,
@@ -985,7 +1178,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
       "variant": 0
     },
     "certainty": {
-      "proven": 166,
+      "proven": 148,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -1676,28 +1869,6 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
       "variants": []
     },
     {
-      "name": "PyListOf1_list_bigint",
-      "counts": {
-        "places": 3,
-        "levels": {
-          "exact": 3,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -1711,28 +1882,6 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf4_list_bigint",
-      "counts": {
-        "places": 6,
-        "levels": {
-          "exact": 6,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 6,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -1821,28 +1970,6 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
         },
         "certainty": {
           "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -1941,28 +2068,6 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
     },
     {
       "name": "PyISqrt",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
       "counts": {
         "places": 4,
         "levels": {

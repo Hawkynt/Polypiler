@@ -22,6 +22,13 @@ internal static class X86Diagnostics {
   internal static readonly DiagnosticDescriptor Mode = new("PLY3704", DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct,
     "mode '{0}' is not a mode of ISA 'x86'", "isa.x86.mode");
 
+  [Diagnostic]
+  internal static readonly DiagnosticDescriptor FeatureRequired = new("PLY3705", DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct,
+    "'{0}' at {1} requires CPU feature '{2}', which the profile does not enable", "isa.x86.feature");
+
+  internal static readonly DiagnosticDescriptor UnknownFeature = new(FeatureRequired.Code, FeatureRequired.Severity, FeatureRequired.ExitCode,
+    "'{0}' is not an x86 CPU feature known to the decoder (known: {1})", FeatureRequired.Rule);
+
   internal static readonly DiagnosticDescriptor WrongMode = new(Mode.Code, Mode.Severity, Mode.ExitCode,
     "'{0}' is not valid in mode {1}", Mode.Rule);
 

@@ -177,13 +177,17 @@ public sealed class VolatileEffectTests {
     Assert.That(() => VolatileContract.MayReorder(Pure, null!), Throws.ArgumentNullException);
   }
 
-  /// <summary>Every device stands behind the device of any name; two named devices are apart.</summary>
+  /// <summary>
+  /// Every device stands behind the device of any name; two named devices are apart as storage, but a write of each is an
+  /// observable event, and two events keep their order (ADR 0016 §2).
+  /// </summary>
   [Test]
   public void AnyDevice_OverlapsEveryDevice() {
     static IrEffects Writing(string device) => new() { Writes = new HashSet<IrPlace> { IrResources.Of(IrResourceKind.Device, device) } };
     Assert.That(Writing(IrResources.AnyDevice).Commutes(Writing("mmio.vga")), Is.False);
     Assert.That(Writing("mmio.vga").Commutes(Writing(IrResources.AnyDevice)), Is.False);
-    Assert.That(Writing("mmio.vga").Commutes(Writing("keyboard")), Is.True);
+    Assert.That(IrResources.Overlaps(IrResources.Of(IrResourceKind.Device, "mmio.vga"), IrResources.Of(IrResourceKind.Device, "keyboard")), Is.False);
+    Assert.That(Writing("mmio.vga").Commutes(Writing("keyboard")), Is.False);
     Assert.That(Writing("mmio.vga").Commutes(new IrEffects { Writes = new HashSet<IrPlace> { IrResources.Of(IrResourceKind.Memory, "ram") } }), Is.True);
     Assert.That(new IrEffects { Writes = new HashSet<IrPlace> { IrResources.Of(IrResourceKind.Environment) } }.Commutes(new IrEffects { Writes = new HashSet<IrPlace> { IrResources.Of(IrResourceKind.Process) } }), Is.False);
   }

@@ -1,0 +1,14 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexIgnorableInId"
+    (Modifiers 1:1)
+    (Body 1:24
+      (Field 1:26
+        (Modifiers 1:26)
+        (PrimitiveType 1:26 "int")
+        (Variable 1:30 "a\u0001b"
+          (Literal 1:36 "1")
+        )
+      )
+    )
+  )
+)

@@ -94,14 +94,14 @@ public sealed class JavaScriptListImportTests {
 
   /// <summary>Test design 11: what lists do not take is refused by name.</summary>
   [TestCase("export function f() { const a = [1]; a.length = 3; return 0; }", "a.length = 3, a length other than 0")]
-  [TestCase("export function f() { const a = [1]; a.splice(0, 2); return 0; }", "a.splice(0, 2) on a list")]
-  [TestCase("export function f() { const a = [1]; a.push(...a); return 0; }", "a spread argument")]
+  [TestCase("export function f() { const a = [1]; a.splice(0, 1, 2, 3); return 0; }", "a.splice(0, 1, 2, 3) on a list")]
+  [TestCase("export function f() { const a = [1]; a.unshift(...a); return 0; }", "a spread argument")]
   [TestCase("export function f() { const a = [1]; return a.push(2); }", "the value of a.push(2)")]
-  [TestCase("export function f() { const a = [\"x\"]; a.push(\"y\"); return a.pop(); }", "a string that may be undefined")]
+  [TestCase("export function f() { const a = [\"x\", null]; a.push(\"y\"); return a.pop(); }", "the value of pop of a list of string")]
   [TestCase("export function f() { const a = [1]; a.push(2); return a.join(\",\"); }", "a.join of a list")]
   [TestCase("export function f() { const a = [{ x: 1 }]; a.push({ x: 2 }); return a.indexOf(a[0]); }", "indexOf of a list of records, which compares them by identity")]
   [TestCase("export function f() { const a = [1]; a.push(2); a.y = 3; return 0; }", "a.y")]
-  [TestCase("export function f() { const a = new Int32Array(2); let b = [1]; b.push(2); b = a; return 0; }", "'b' holds both")]
+  [TestCase("export function f() { const a = new Int32Array(2); let b = [1]; b.push(2); b = a; return 0; }", "'b.push(2) of a list that may be a typed array, whose length is fixed'")]
   [TestCase("export function f() { const m = new Map(); m.set(1, 2); const b = [...m]; b.push(3); return b.length; }", "a spread of a Map of")]
   [TestCase("export function f() { const a = []; a.push(new Map()); const m = a.pop(); return 0; }", "the value of pop of a list of Map<float64, float64>")]
   [TestCase("class K { constructor() { this.v = 1; } } export function f() { const a = []; a.push(new K()); const b = [...a]; b.push(new K()); return b.length; }", "of which the IR has no array")]

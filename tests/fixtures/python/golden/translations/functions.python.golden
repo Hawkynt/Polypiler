@@ -149,8 +149,8 @@ def _py_true_divide_int(a: int, b: int) -> float:
             sticky = sticky or q != 0
             q = 0
         else:
-            sticky = sticky or q & (((((((1 << ((((s & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) != 0
-            q = q >> ((((s & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000) & 63)
+            sticky = sticky or q & (((((1 << (s & 63)) - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000) != 0
+            q = q >> (s & 63)
         e = -1076
     mantissa: int = q >> 2
     rest: int = q & 3
@@ -193,7 +193,7 @@ def _float_is_finite(x: float) -> bool:
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 14
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -225,7 +225,7 @@ def _float_is_finite(x: float) -> bool:
   "outputs": [
     {
       "path": "functions.py",
-      "sha256": "9556adfcb7b9769409a3026c645041b1784409faec93feb4c9433ca2d67c45c1",
+      "sha256": "3f9a28d581345ae391adee75ede740980cd1e721b119f9b5ac30e2108069dec9",
       "role": "source"
     }
   ],
@@ -277,6 +277,76 @@ def _float_is_finite(x: float) -> bool:
     {
       "name": "adler32_step",
       "signature": "bigint adler32_step(bigint a, bigint b, bigint byte)"
+    }
+  ],
+  "functions": [
+    {
+      "name": "_square",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_half",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "sum_of_squares",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "hypotenuse_squared",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "halves",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "factorial",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "fibonacci",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "is_even",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "is_odd",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "ackermann",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "count_down",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "uses_none_function",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "mean",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "adler32_step",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyTrueDivideFloat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyModuloInt",
+      "fallbackRung": "native"
     }
   ],
   "intrinsics": [
@@ -372,6 +442,38 @@ def _float_is_finite(x: float) -> bool:
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate functions.py --from python --to python --output .",
     "run": null

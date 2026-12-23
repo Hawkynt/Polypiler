@@ -43,13 +43,13 @@ public sealed class IrStringTests {
   public void Type_IsAStorableReferenceToCodeUnits() {
     Assert.That((_str.ToString(), _str.IsString, _str.IsStorable, _str.IsNumeric, IrType.Array(_str).IsStorable, IrType.Array(_str).ToString()),
       Is.EqualTo(("str", true, true, false, true, "str[]")));
-    Assert.That(IrType.Array(IrType.Array(_str)).IsStorable, Is.False);
+    Assert.That(IrType.Array(IrType.Array(_str)).IsStorable, Is.True);
   }
 
   [Test]
   public void Operations_AreTheStrMembersOfTheEnumeration() {
-    // The operations only the encoded strings of #379 have are theirs (Polypiler.Tests/IR/StringTests.cs).
-    var named = Enum.GetValues<IrIntrinsicOp>().Where(op => op.ToString().StartsWith("Str", StringComparison.Ordinal)).Except(Core.IR.Strings.StringOpcodes.Operations);
+    // The operations only the encoded strings of #379 have are theirs (Polypiler.Tests/IR/StringTests.cs), and those of the streams of #378 share the prefix.
+    var named = Enum.GetValues<IrIntrinsicOp>().Where(op => op.ToString().StartsWith("Str", StringComparison.Ordinal)).Except(Core.IR.Strings.StringOpcodes.Operations).Except(IrStreams.Operations);
     Assert.That(StringOperations.Operations, Is.EquivalentTo(named));
     Assert.That(StringOperations.Operations.All(StringOperations.IsString), Is.True);
     Assert.That(StringOperations.IsString(IrIntrinsicOp.Abs), Is.False);

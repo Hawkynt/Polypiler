@@ -332,6 +332,28 @@ as an object reference.
 | `die`, `eval`, `try`/`catch`/`finally` | exceptions |
 | a script's top-level code; `print`, `say` to `STDOUT` and `STDERR` | the function `main`; line writes and the host's writes |
 | blessed-hash, inside-out and Moose classes and roles | classes and interfaces |
+| Moose's `new` with `key => value` pairs or one hash reference, an attribute's constant `default` (also `sub { … }` of a constant) or `undef` where none is given (#1896) | the class's constructor with each field's value |
+| `s///`, `s///g`, `s///r` with a constant pattern; `$&` and `$1`..`$9` in the replacement (#1975) | functions of the module compiled from the pattern, a loop over the positions |
+
+## Substitutions
+
+`s/PATTERN/REPLACEMENT/` with the flags `g` and `r` (#1975). The pattern must be a constant. It is read by
+the subset of perlre that `PerlRegex` parses: literals and escapes, `.`, `\d \D \w \W \s \S` (ASCII),
+bracketed classes with ranges, `^ $ \A \z \Z \b \B`, capturing and `(?: )` groups, alternation, the
+quantifiers `* + ? {n} {n,} {n,m}` greedy and lazy, `(?= )`, `(?! )` and `\K`. It becomes functions of
+the module, one per continuation, that backtrack as perl's engine does: leftmost first, alternatives
+left to right, a greedy quantifier giving back one at a time. A group's capture is its last pass. With
+`/g` an empty match moves on by one, as perl does. The replacement is an interpolated string, read
+once per match, that sees `$&` and `$1`..`$9` (`undef` for a group that took no part). Without `/r` the
+target is a scalar variable or an element. The value is the count of matches, or the empty string where
+there was none. With `/r` the value is the new string, and the source stays as it was. Refused with
+`PLY1722`, naming what they are:
+- the other flags (`/e`, `/i`, `/m`, `/s`, `/x`, …);
+- a pattern built at run time;
+- the empty pattern, which reuses the last successful match;
+- backreferences, named captures, lookbehind;
+- possessive and nested quantifiers, POSIX classes and the other escapes;
+- `!~`, and `s///` of `$_`.
 
 ## Diagnostics
 

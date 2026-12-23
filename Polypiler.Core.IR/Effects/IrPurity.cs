@@ -60,6 +60,9 @@ public static class IrPurity {
     IrUnionTagOf tag => [tag.Value],
     IrUnionValue value => [value.Value],
     IrRef reference => [reference.Place],
+    IrHost operation => operation.Arguments,
+    // A walk that asks what is read sees both parts of an alternative (ADR 0400).
+    IrAlternative alternative => [alternative.Chosen, alternative.Original],
     _ => []
   };
 
@@ -98,13 +101,16 @@ public static class IrPurity {
     IrCall or IrStep or IrNewArray or IrGlobalRef or IrNew or IrMethodCall or IrBind or IrThrowExpression or IrInvoke or IrLambda or IrBoundMethod or IrSequence or IrCursor or IrAwait or IrAsync => false,
     // A block value runs statements, which may write anything (#1994).
     IrForeignCall or IrLastError or IrBlockValue => false,
+    // A host operation reads or moves the state of the process, its files, its clocks or its random source (#2574): two of them never merge.
+    IrHost => false,
     // A reference binds a place a call may write, and a read through one depends on every write of the program (ADR 0013).
     IrRef or IrRefLoad => false,
     IrFieldLoad load => !load.Target.Type.IsObject,
     // A load through a volatile view or pointer is an event of its own (#146): it never merges, moves or goes.
     IrArrayLoad load => !load.Array.Type.IsVolatile,
+    // An operation on a stream reads or moves the stream, whose state every other operation on it sees (#378).
     IrIntrinsic intrinsic => intrinsic.Type.Representation != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf
-      && !intrinsic.Arguments.Any(argument => argument.Type.IsVolatile),
+      && !intrinsic.Arguments.Any(argument => argument.Type.IsVolatile) && !IrStreams.Touches(intrinsic),
     _ => true
   };
 
@@ -165,7 +171,8 @@ public static class IrPurity {
     IrConditional or IrVariantOf or IrVariantTagOf or IrUnionOf or IrUnionTagOf => true,
     IrVariantValue value => value.IsTested,
     IrUnionValue value => value.IsTested,
-    IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 } => true,
+    // A bit cast keeps every bit and has a result for every operand (#375); its validated form traps.
+    IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 or IrIntrinsicOp.BitCast } => true,
     IrIntrinsic { Op: IrIntrinsicOp.TestBit or IrIntrinsicOp.SetBit or IrIntrinsicOp.ClearBit or IrIntrinsicOp.ToggleBit, Arguments: [{ Type.IsInteger: true } value, var position] }
       => IsPosition(position, value.Type.Bits),
     IrIntrinsic intrinsic => intrinsic.Arguments.Count > 0 && intrinsic.Arguments[0].Type.IsInteger && _total.Contains(intrinsic.Op),
@@ -196,7 +203,8 @@ public static class IrPurity {
   private static readonly HashSet<IrIntrinsicOp> _total = [
     IrIntrinsicOp.RotateLeft, IrIntrinsicOp.RotateRight, IrIntrinsicOp.PopCount, IrIntrinsicOp.LeadingZeroCount, IrIntrinsicOp.TrailingZeroCount,
     IrIntrinsicOp.Parity, IrIntrinsicOp.ByteSwap, IrIntrinsicOp.BitReverse, IrIntrinsicOp.Min, IrIntrinsicOp.Max, IrIntrinsicOp.AbsWrap, IrIntrinsicOp.MulHigh,
-    IrIntrinsicOp.Sign, IrIntrinsicOp.Log2, IrIntrinsicOp.IsolateLowestSet, IrIntrinsicOp.ClearLowestSet, IrIntrinsicOp.MaskToLowestSet
+    IrIntrinsicOp.Sign, IrIntrinsicOp.Log2, IrIntrinsicOp.IsolateLowestSet, IrIntrinsicOp.ClearLowestSet, IrIntrinsicOp.MaskToLowestSet,
+    IrIntrinsicOp.HighWord, IrIntrinsicOp.JoinWords, IrIntrinsicOp.Limb, IrIntrinsicOp.WithLimb
   ];
 
   /// <summary>

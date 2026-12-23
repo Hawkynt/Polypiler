@@ -334,8 +334,13 @@ internal static class ScopeResolver {
   }
 
   private static void Lambda(FunctionModel? function, PyNode lambda, IDictionary<PyNode, Variable> bound, Dictionary<string, Variable> outer) {
+    // A default is evaluated where the lambda is made, in the scope around it (#2065).
+    var parameters = lambda.Node("args")!;
+    foreach (var value in parameters.Nodes("defaults"))
+      Inner(function, value, bound, outer);
+
     var scope = new Dictionary<string, Variable>(outer);
-    foreach (var argument in lambda.Node("args")!.Nodes("args")) {
+    foreach (var argument in parameters.Nodes("args").Concat([parameters.Node("vararg"), parameters.Node("kwarg")]).OfType<PyNode>()) {
       var variable = new Variable(argument.Text("arg")!, argument);
       scope[variable.Name] = variable;
       bound[argument] = variable;

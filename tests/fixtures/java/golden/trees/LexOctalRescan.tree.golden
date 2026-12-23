@@ -1,0 +1,17 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexOctalRescan"
+    (Modifiers 1:1)
+    (Body 1:22
+      (Field 1:24
+        (Modifiers 1:24)
+        (PrimitiveType 1:24 "int")
+        (Variable 1:28 "x"
+          (Literal 1:32 "0_7_1")
+        )
+        (Variable 1:39 "y"
+          (Literal 1:43 "0777")
+        )
+      )
+    )
+  )
+)

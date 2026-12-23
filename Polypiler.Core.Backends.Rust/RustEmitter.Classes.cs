@@ -123,6 +123,10 @@ public static partial class RustEmitter {
 
       var self = function.Parameters[0];
       var nodes = ArrayOwnership.Statements(function.Body).SelectMany(statement => IrTree.Expressions(statement)).SelectMany(IrTree.Nodes).ToList();
+      // A closure that captures the object holds an Rc of its own.
+      if (nodes.Any(node => node is IrLambda lambda && lambda.Captures.Contains(self)))
+        return true;
+
       var uses = nodes.Count(node => node is IrLocalRef reference && reference.Local == self);
       var plain = nodes.Count(node => node is IrFieldLoad { Target: IrLocalRef target } && target.Local == self
         || node is IrCall { Arguments: [IrLocalRef receiver, ..] } call && receiver.Local == self && this._members.TryGetValue(call.Function, out var member)
@@ -184,9 +188,10 @@ public static partial class RustEmitter {
       switch (value) {
         case IrNull:
           return (new RsPath("None") { Type = value.Type }, Held.Null);
-        case IrLocalRef reference when this.CurrentMember is { Kind: MemberKind.Instance } && this._function.Parameters[0] == reference.Local && !this.IsKept(reference.Local):
+        case IrLocalRef reference when this.CurrentMember is { Kind: MemberKind.Instance } && this._function.Parameters[0] == reference.Local && !this.IsKept(reference.Local) && !this._owned.Contains(reference.Local):
           return (new RsPath("self") { Type = value.Type }, this._sharedSelf.Contains(this._function.Name) ? Held.Reference : Held.Self);
-        case IrLocalRef reference when this._free.ContainsKey(this._function.Name) && this._function.Parameters[0] == reference.Local:
+        // The object a closure captured is the Rc the closure owns, a place of its own.
+        case IrLocalRef reference when this._free.ContainsKey(this._function.Name) && this._function.Parameters[0] == reference.Local && !this._owned.Contains(reference.Local):
           return (new RsPath(this._locals[reference.Local]) { Type = value.Type }, this._rcFree.Contains(this._function.Name) ? Held.Reference : Held.Borrowed);
         case IrCast cast:
           return this.Conversion(cast.Value, cast.Type, true);
@@ -285,6 +290,8 @@ public static partial class RustEmitter {
       return held switch {
         Held.Value or Held.Plain => Some(expression),
         Held.Place => Some(this.Cloned(new RsReference(false, expression))),
+        // The object of a function of a hierarchy is the Rc of a type of its own: Rc::<T>::clone, which the place's trait takes.
+        Held.Reference when this.IsSharedSelf(value) => Some(new RsCall(new RsPath("Rc::<T>::clone"), [expression]) { Type = value.Type }),
         Held.Reference => Some(this.Cloned(expression)),
         Held.OptionalValue => optional ? expression : this.NullReference(expression),
         Held.OptionalPlace => optional ? new RsMethodCall(expression, "clone", []) { Type = value.Type } : this.NullReference(new RsMethodCall(expression, "clone", [])),
@@ -292,6 +299,10 @@ public static partial class RustEmitter {
         _ => this.Refuse("the object of a method that is no Rc")
       };
     }
+
+    /// <summary>Whether a value is the object of a function of a class something derives from that takes the <c>Rc</c> of a type of its own, <c>this: &amp;Rc&lt;T&gt;</c>.</summary>
+    private bool IsSharedSelf(IrExpr value)
+      => value is IrLocalRef reference && this.TakesSizedSelf(this._function.Name) && this._function.Parameters[0] == reference.Local && !this._owned.Contains(reference.Local);
 
     /// <summary>A value of a class type as a reference to its <c>Rc</c>, for a parameter that is never null.</summary>
     private RsExpression ObjectBorrow(IrExpr value) {
@@ -312,6 +323,11 @@ public static partial class RustEmitter {
     /// a function rather than <c>x.as_ref().expect(..)</c> in place, which clippy's
     /// <c>unnecessary_unwrap</c> flags after a test of the variable it cannot see the reason for.
     /// </summary>
+    /// <summary>The value of an <c>Option</c> to write through, a null one trapping: <c>ply_non_null_mut(&amp;mut o)</c>.</summary>
+    private RsExpression NonNullMut(RsExpression optional) => this.Results
+      ? this.Checked(new RsMethodCall(this.Operand(optional, 15), "as_mut", []) { Type = optional.Type }, IrTrap.NullReference)
+      : new RsCall(new RsPath(this.StringHelper("ply_non_null_mut")), [new RsReference(true, optional)]) { Type = optional.Type };
+
     private RsExpression NonNull(RsExpression optional) => this.Results
       ? this.Checked(new RsMethodCall(this.Operand(optional, 15), "as_ref", []) { Type = optional.Type }, IrTrap.NullReference)
       : new RsCall(new RsPath(this.StringHelper("ply_non_null")), [new RsReference(false, optional)]) { Type = optional.Type };
@@ -425,6 +441,8 @@ public static partial class RustEmitter {
         { IsArray: true } when this._arrayNulls.MayBeNull(field) => $"RefCell<Option<Vec<{this.ElementType(field.Type)}>>>",
         { IsArray: true } => $"RefCell<Vec<{this.ElementType(field.Type)}>>",
         _ when this.IsSharedCollection(field.Type) => $"RefCell<{this.SharedCollectionType(field.Type)}>",
+        { IsFunction: true } => $"RefCell<{this.FunctionType(field.Type)}>",
+        { IsBigInt: true } => $"RefCell<{this.BigType()}>",
         _ => $"RefCell<{((RsPath)this.Refuse($"a field of the type {field.Type}")).Name}>"
       };
     }
@@ -460,6 +478,8 @@ public static partial class RustEmitter {
         : store.Field.Type.IsArray && this._arrayNulls.MayBeNull(store.Field) ? this.NullableArray(store.Value, false)
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)
         : store.Field.Type.IsCollection ? this.CollectionValue(store.Value)
+        : store.Field.Type.IsFunction ? this.FunctionValue(store.Value)
+        : store.Field.Type.IsBigInt ? this.Expression(store.Value)
         : this._stringNulls.MayBeNull(store.Field) ? this.NullableStringValue(store.Value)
         : this.StringValue(store.Value);
       if (IrTree.Nodes(store.Value).Any(node => node is IrFieldLoad or IrCall)) {
@@ -489,12 +509,11 @@ public static partial class RustEmitter {
 
     /// <summary>A call of a member of a class: <c>Name::new(..)</c>, <c>Name::f(..)</c>, <c>object.f(..)</c>.</summary>
     private RsExpression MemberCall(IrCall call, Member member) {
-      var arguments = this.Arguments(call);
       if (member.Kind != MemberKind.Instance)
-        return new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), arguments) { Type = call.Type };
+        return this.RowSettledCall(call, settled => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), settled) { Type = call.Type });
 
       var receiver = this._sharedSelf.Contains(call.Function) ? this.Receiver(SelfBorrowed(this.ObjectBorrow(call.Arguments[0]))) : this.ObjectReceiver(call.Arguments[0]);
-      return new RsMethodCall(receiver, member.Name, [.. arguments.Skip(1)]) { Type = call.Type };
+      return this.RowSettledCall(call, arguments => new RsMethodCall(receiver, member.Name, [.. arguments.Skip(1)]) { Type = call.Type });
     }
 
     /// <summary>The receiver of a method that takes <c>self: &amp;Rc&lt;Self&gt;</c>, which the call borrows itself: <c>counter.f()</c> for <c>(&amp;counter).f()</c> (clippy's <c>needless_borrow</c>).</summary>
@@ -517,7 +536,8 @@ public static partial class RustEmitter {
 
       var name = this._types[type];
 
-      var fields = this.KeptFields(type).Select(field => new RsFieldDeclaration(this.FieldName(field), "", this.ClassFieldType(field))).ToList();
+      // A public field is part of the class's interface, as in the source, which code outside the module may set (#2563).
+      var fields = this.KeptFields(type).Select(field => new RsFieldDeclaration(this.FieldName(field), field.Visibility == IrVisibility.Private ? "" : "pub", this.ClassFieldType(field))).ToList();
       var derives = new List<string> { "Default" };
       var floats = this.KeptFields(type).Any(field => field.Type.IsFloat || field.Type.StructType is { } nested && HasFloat(nested));
       if (type.IsRecord && !floats)
@@ -544,6 +564,13 @@ public static partial class RustEmitter {
       RsExpression empty = this.KeptFields(member.Class).Count == 0 ? new RsPath("Self") : new RsCall(new RsPath("Self::default"), []);
       var make = new RsLet("this", false, null, new RsCall(new RsPath("Rc::new"), [empty]));
       var arguments = written.Parameters.Select(parameter => (RsExpression)new RsPath(parameter.Name)).ToList();
+      // An array the constructor takes as one that may be null, which the maker's callers never give null: Some of it.
+      var constructor = this._module.Functions.First(function => function.Name == member.Constructor!.Function);
+      var maker = this._module.Functions.First(function => function.Name == ObjectLowering.NewPrefix + constructor.Name);
+      for (var index = 0; index < arguments.Count; ++index)
+        if (maker.Parameters[index].Type.IsArray && !this._arrayNulls.MayBeNull(maker.Name, maker.Parameters[index])
+            && this._arrayNulls.MayBeNull(constructor.Name, constructor.Parameters[index + 1]))
+          arguments[index] = new RsCall(new RsPath("Some"), [arguments[index]]);
       RsStatement run;
       if (this._free.TryGetValue(member.Constructor!.Function, out var owner)) {
         // The constructor of a hierarchy is a function of the module, generic over the class's trait where it has one.
@@ -588,7 +615,7 @@ public static partial class RustEmitter {
         }
 
         this._uses.Add("std::sync::atomic::" + atomic);
-        var initial = global.Initializer switch {
+        var initial = this.FirstValue(global) switch {
           null => global.Type.Representation == IrType.Bool ? new RsLiteral("false") : new RsLiteral("0"),
           IrConst constant => Literal(constant),
           _ => this.Refuse("a global with a computed first value")

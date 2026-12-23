@@ -24,7 +24,7 @@
     <PackageReference Include="NUnit" Version="4.3.2" />
     <PackageReference Include="NUnit.Analyzers" Version="4.7.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="JsonSchema.Net" Version="8.0.5" />
   </ItemGroup>
 
@@ -52,6 +52,7 @@
     <Compile Include="..\tests\shared\Properties\*.cs" LinkBase="Properties" />
     <Compile Include="..\tests\shared\Cli\*.cs" LinkBase="Cli\Support" />
     <Compile Include="..\tests\shared\Backends\*.cs" LinkBase="Backends\Legalized" />
+    <Compile Include="..\tests\shared\DataFlow\*.cs" LinkBase="DataFlow\Support" />
   </ItemGroup>
 
   <ItemGroup>
@@ -60,18 +61,22 @@
     <ProjectReference Include="..\Polypiler.Cli\Polypiler.Cli.csproj" />
     <ProjectReference Include="..\Polypiler.Core\Polypiler.Core.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Analysis\Polypiler.Core.Analysis.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.DataFlow\Polypiler.Core.DataFlow.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Batch\Polypiler.Core.Backends.Batch.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.DosCom\Polypiler.Core.Backends.DosCom.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Cpp\Polypiler.Core.Backends.Cpp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.CSharp\Polypiler.Core.Backends.CSharp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.JavaScript\Polypiler.Core.Backends.JavaScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Kotlin\Polypiler.Core.Backends.Kotlin.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Jvm\Polypiler.Core.Backends.Jvm.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.Mos6502\Polypiler.Core.Backends.Mos6502.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Msil\Polypiler.Core.Backends.Msil.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Perl\Polypiler.Core.Backends.Perl.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Python\Polypiler.Core.Backends.Python.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Rust\Polypiler.Core.Backends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.VBScript\Polypiler.Core.Backends.VBScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.VisualBasic\Polypiler.Core.Backends.VisualBasic.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Backends.PowerBasic\Polypiler.Core.Backends.PowerBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Backends.Go\Polypiler.Core.Backends.Go.csproj" />
     <ProjectReference Include="..\Polypiler.Core.BinaryFormats\Polypiler.Core.BinaryFormats.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Batch\Polypiler.Core.Frontends.Batch.csproj" />
@@ -83,14 +88,18 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.Jvm\Polypiler.Core.Frontends.Jvm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Msil\Polypiler.Core.Frontends.Msil.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Perl\Polypiler.Core.Frontends.Perl.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.PowerBasic\Polypiler.Core.Frontends.PowerBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Python\Polypiler.Core.Frontends.Python.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Rust\Polypiler.Core.Frontends.Rust.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.VBScript\Polypiler.Core.Frontends.VBScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.VisualBasic\Polypiler.Core.Frontends.VisualBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Languages.VisualBasic\Polypiler.Core.Languages.VisualBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Java\Polypiler.Core.Frontends.Java.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Legalize\Polypiler.Core.Legalize.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.AArch64\Polypiler.Core.Frontends.AArch64.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Arm32\Polypiler.Core.Frontends.Arm32.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.X86\Polypiler.Core.Frontends.X86.csproj" />
     <ProjectReference Include="..\Polypiler.Core.MachineSemantics\Polypiler.Core.MachineSemantics.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Optimize\Polypiler.Core.Optimize.csproj" />

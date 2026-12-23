@@ -118,6 +118,10 @@ library is installed or ABI-compatible. See [foreign calls](../reference/foreign
 The writer builds `CsCompilationUnit`; `CSharpPrinter` is where it becomes text. The syntax reader
 uses Roslyn to read printed output back. Names escape C# keywords, and BCL references use qualified
 names so a declaration of the translated module cannot hide the intended API.
+A field named like a property, a method or a static field of its class takes a `_` suffix
+(`pin_`), and the member keeps the source's name (#1897). A private field of a class that nothing
+reads is not declared, and a store to it keeps only the effects of its value, so C# does not warn
+CS0414 under warnings as errors.
 
 The shared [helper library](BACKENDS.md#helpers-one-library-in-the-ir) supplies operations missing
 from a profile. Required functions and dependencies enter the IR before target writing. Target

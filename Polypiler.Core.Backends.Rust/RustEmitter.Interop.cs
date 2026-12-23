@@ -63,30 +63,74 @@ public static partial class RustEmitter {
     /// the empty string, <c>println!("{}", "...")</c> for a literal without lone surrogates, and
     /// <c>String::from_utf16_lossy</c> for any other UTF-16 string (mapping <c>None</c> to <c>""</c>).
     /// </summary>
-    private void WriteLine(IrWriteLine write, List<RsStatement> into) {
-      switch (write.Value) {
+    private void WriteLine(IrWriteLine write, List<RsStatement> into) => this.Write(write.Value, "println", into);
+
+    /// <summary>
+    /// A draw or a clock of the host (#2584): <c>Random</c> an <c>f64</c> in [0, 1) as <c>Math.random</c>
+    /// gives, <c>MonotonicClock</c> the nanoseconds since the first reading, <c>WallClock</c> those since
+    /// 1970 - each a helper of the standard library alone, where the profile's Rust has what it needs;
+    /// refused by name where it has not.
+    /// </summary>
+    private RsExpression HostValue(IrHostOp op) {
+      var (capability, helper, type) = op switch {
+        IrHostOp.Random => (RustCapabilities.HostRandom, "ply_random", IrType.F64),
+        IrHostOp.MonotonicClock => (RustCapabilities.HostMonotonicClock, "ply_monotonic_clock", IrType.I64),
+        _ => (RustCapabilities.HostWallClock, "ply_wall_clock", IrType.I64)
+      };
+      if (!this.Has(capability))
+        return this.Refuse("Host");
+
+      // The state of the draw and the start of the monotonic clock, one static each that the helper names.
+      if (op == IrHostOp.Random)
+        this._hostStatics.TryAdd("PLY_RANDOM_STATE", new RsConst("PLY_RANDOM_STATE", "", "std::sync::atomic::AtomicU64", new RsCall(new RsPath("std::sync::atomic::AtomicU64::new"), [new RsLiteral("0")])) { IsStatic = true });
+      else if (op == IrHostOp.MonotonicClock)
+        this._hostStatics.TryAdd("PLY_MONOTONIC_START", new RsConst("PLY_MONOTONIC_START", "", "std::sync::OnceLock<std::time::Instant>", new RsCall(new RsPath("std::sync::OnceLock::new"), [])) { IsStatic = true });
+
+      return new RsCall(new RsPath(this.StringHelper(helper)), []) { Type = type };
+    }
+
+    /// <summary>The statics the helpers of the host operations name, by name.</summary>
+    private readonly SortedDictionary<string, RsConst> _hostStatics = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Writes a string to standard output or standard error without a line terminator (<see cref="IrHostOp.WriteOutput"/>,
+    /// <see cref="IrHostOp.WriteError"/>): <c>print!</c> or <c>eprint!</c> as <see cref="WriteLine"/> writes a line; null
+    /// or the empty string writes nothing.
+    /// </summary>
+    private void HostWrite(IrHost host, List<RsStatement> into) {
+      if (host.Arguments[0] is IrNull or IrStrConst { Value.Length: 0 }) {
+        // Nothing is written, but what the operand is made of is still evaluated: a literal is made of nothing.
+        return;
+      }
+
+      this.Write(host.Arguments[0], host.Op == IrHostOp.WriteError ? "eprint" : "print", into);
+    }
+
+    /// <summary>A string written by a macro of the standard library: <c>println!</c>, <c>print!</c> or <c>eprint!</c>.</summary>
+    private void Write(IrExpr value, string macro, List<RsStatement> into) {
+      switch (value) {
         case IrNull:
         case IrStrConst { Value.Length: 0 }:
-          into.Add(new RsExpressionStatement(new RsMacro("println", [])));
+          into.Add(new RsExpressionStatement(new RsMacro(macro, [])));
           return;
         case IrStrConst constant when !HasLoneSurrogate(constant.Value):
-          into.Add(new RsExpressionStatement(new RsMacro("println", [new RsString("{}"), new RsString(constant.Value)])));
+          into.Add(new RsExpressionStatement(new RsMacro(macro, [new RsString("{}"), new RsString(constant.Value)])));
           return;
       }
 
       RsExpression formatted;
-      if (this.IsNullableString(write.Value)) {
-        var option = this.NullableStringPlace(write.Value) ?? this.NullableStringValue(write.Value);
+      if (this.IsNullableString(value)) {
+        var option = this.NullableStringPlace(value) ?? this.NullableStringValue(value);
         var mapped = new RsMethodCall(
           new RsMethodCall(this.Receiver(option), "as_ref", []),
           "map",
           [new RsClosure(false, [new RsParameter("s", "")], new RsCall(new RsPath("String::from_utf16_lossy"), [new RsPath("s")]))]);
         formatted = new RsMethodCall(mapped, "unwrap_or_default", []);
       } else {
-        formatted = new RsCall(new RsPath("String::from_utf16_lossy"), [this.StringArgument(write.Value)]);
+        formatted = new RsCall(new RsPath("String::from_utf16_lossy"), [this.StringArgument(value)]);
       }
 
-      into.Add(new RsExpressionStatement(new RsMacro("println", [new RsString("{}"), formatted])));
+      into.Add(new RsExpressionStatement(new RsMacro(macro, [new RsString("{}"), formatted])));
     }
 
     /// <summary>

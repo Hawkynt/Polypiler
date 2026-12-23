@@ -24,6 +24,55 @@ public sealed class FunctionEmissionTests {
 
   private static IrFunction Private(IrFunction function) => function with { IsPublic = false };
 
+  /// <summary>#2444: a block value of assignments under <c>and</c> is a tuple of assignment expressions whose last element is its value; a cell is written through its helper.</summary>
+  [Test]
+  public void BlockValueOfAssignments_IsATupleOfAssignmentExpressions() {
+    var (flag, x, t, n, c, d, e) = (L("flag", IrType.Bool), L("x", IrType.I32), L("t", IrType.I32), L("n", IrType.I32), L("c", IrType.I32), L("d", IrType.I32), L("e", IrType.I32));
+    var m = L("m", IrType.I32);
+    IrExpr Address(IrLocal local) => new IrIntrinsic(IrIntrinsicOp.AddressOf, IrType.Pointer(IrType.I32), [R(local)]);
+    var step = new IrBlockValue(new IrBlock([new IrDeclare(t, R(x)), new IrAssign(x, Bin(IrBinaryOp.Add, R(x), I(1)))]), R(t));
+    var cells = new IrBlockValue(new IrBlock([
+      new IrDeclare(n, null),
+      new IrBlock([new IrAssign(n, I(3))]),
+      new IrAssign(c, Bin(IrBinaryOp.Add, R(c), I(1))),
+      new IrDeclare(d, R(c)),
+      new IrDeclare(e, null),
+      new IrExprStmt(IrHost.Of(IrHostOp.WriteError, new IrStrConst("x"))),
+      new IrExprStmt(Address(d)),
+      new IrExprStmt(Address(e))
+    ]), Bin(IrBinaryOp.Add, R(n), R(d)));
+    var bare = new IrBlockValue(new IrBlock([new IrDeclare(m, null)]), I(9));
+    var module = new IrModule("Steps", [
+      new IrFunction("F", true, IrType.I32, [flag], [x, t, n, c, d, e, m], new IrBlock([
+        new IrDeclare(x, I(5)),
+        new IrDeclare(c, I(1)),
+        new IrExprStmt(Address(c)),
+        new IrIf(Bin(IrBinaryOp.LogicalAnd, R(flag), Bin(IrBinaryOp.Greater, step, I(2))), new IrBlock([new IrReturn(new IrConditional(Bin(IrBinaryOp.LogicalAnd, R(flag), Bin(IrBinaryOp.Greater, cells, bare)), I(1), I(0)))]), null),
+        new IrReturn(R(x))
+      ]))
+    ]);
+    var content = PythonEmitter.Emit(module).Single().Content;
+    Assert.That(content, Does.Contain("((t := x), (x := ").And.Contain(", t)[2] > 2"));
+    Assert.That(content, Does.Contain("(n := 3), _ply_put(c, ").And.Contain("(d := [c[0]]), (e := [0]), _ply_write(sys.stderr, \"x\"), ").And.Contain("n + d[0]").And.Contain(")[7]"));
+    Assert.That(content, Does.Contain(" > 9 "), "a body that only names a variable is its value alone");
+  }
+
+  [Test]
+  public void WritesToTheStreams_AreHelperCallsOnSys_AndAnotherHostOperationIsRefused() {
+    var text = L("text", IrType.String);
+    var module = new IrModule("Log", [
+      Function("Log", IrType.Void, [text],
+        new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, R(text))),
+        new IrExprStmt(IrHost.Of(IrHostOp.WriteError, new IrStrConst("warning\n"))),
+        new IrReturn(null))
+    ]);
+    var content = PythonEmitter.Emit(module).Single().Content;
+    Assert.That(content, Does.Contain("\nimport sys\n").And.Contain("    _ply_write(sys.stdout, text)\n    _ply_write(sys.stderr, \"warning\\n\")\n"));
+    Assert.That(content, Does.Contain("def _ply_write(stream: object, text: str) -> None:\n    if text is not None:\n        stream.write(text)\n"));
+    var exit = new IrModule("Quit", [Function("Quit", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.Exit, I(3))), new IrReturn(null))]);
+    Assert.That(() => PythonEmitter.Emit(exit), Throws.ArgumentException.With.Message.Contains("Host"));
+  }
+
   [Test]
   public void Module_IsTyped_AndListsItsPublicFunctionsInAll() {
     var data = L("data", IrType.Array(IrType.U8));
@@ -49,9 +98,20 @@ public sealed class FunctionEmissionTests {
   }
 
   [Test]
-  public void CollidingExports_AreRefused_AndNoFileIsWritten() {
-    var module = new IrModule("M", [Function("compute_checksum", IrType.I32, [], new IrReturn(I(1))), Function("ComputeChecksum", IrType.I32, [], new IrReturn(I(2)))]);
-    Assert.That(Problems(module), Is.EqualTo(new[] { "error PLY1874: exports 'compute_checksum' and 'ComputeChecksum' both map to the Python name 'compute_checksum'" }));
+  public void CollidingExports_KeepTheirSourceNames_WhereThoseAreIdentifiers() {
+    // darkcrypt-e2.js: fFunc and FFunc are both f_func in snake_case, but Python tells the source names apart.
+    var module = new IrModule("M", [Function("fFunc", IrType.I32, [], new IrReturn(I(1))), Function("FFunc", IrType.I32, [], new IrReturn(I(2))), Function("g", IrType.I32, [], new IrReturn(I(3)))]);
+    Assert.That(Problems(module), Is.Empty);
+    Assert.That(PythonEmitter.FunctionNames(module), Is.EqualTo(new Dictionary<string, string> { ["fFunc"] = "fFunc", ["FFunc"] = "FFunc", ["g"] = "g" }));
+    // A keyword among them keeps the underscore it takes: for and For are for_ and For.
+    var keyword = new IrModule("M", [Function("for", IrType.I32, [], new IrReturn(I(1))), Function("For", IrType.I32, [], new IrReturn(I(2)))]);
+    Assert.That(PythonEmitter.FunctionNames(keyword), Is.EqualTo(new Dictionary<string, string> { ["for"] = "for_", ["For"] = "For" }));
+  }
+
+  [Test]
+  public void CollidingExports_WhoseSourceNamesAreNoIdentifiers_AreRefused_AndNoFileIsWritten() {
+    var module = new IrModule("M", [Function("compute-checksum", IrType.I32, [], new IrReturn(I(1))), Function("ComputeChecksum", IrType.I32, [], new IrReturn(I(2)))]);
+    Assert.That(Problems(module), Is.EqualTo(new[] { "error PLY1874: exports 'compute-checksum' and 'ComputeChecksum' both map to the Python name 'compute_checksum'" }));
     Assert.That(() => PythonEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("PLY1874").Or.Message.Contains("compute_checksum"));
     var nameless = new IrModule("M", [Function("$", IrType.I32, [], new IrReturn(I(1)))]);
     Assert.That(Problems(nameless), Is.EqualTo(new[] { "error PLY1874: export '$' has no valid Python name" }));
@@ -245,7 +305,7 @@ public sealed class FunctionEmissionTests {
     Assert.That(result.Body.Select(statement => statement is PyFunctionDef function ? function.Name : statement.GetType().Name), Is.EqualTo(new[] { "_b", "f" }));
     Assert.That(applied, Is.EqualTo(new[] { "removed the helper _a, which nothing calls", "removed the import of math, which nothing uses", "removed the import of struct, which nothing uses" }));
     Assert.That(new PythonUnusedDeclarations().Run(result, PythonProfile.Default, applied.Add), Is.SameAs(result));
-    Assert.That(PythonTargetPasses.Pipeline.Ids, Is.EqualTo(new[] { "O0501" }));
+    Assert.That(PythonTargetPasses.Pipeline.Ids, Is.EqualTo(new[] { "O0502", "O0501" }));
     Assert.That(new PythonUnusedDeclarations().Name, Is.EqualTo("unused declaration removal"));
     Assert.That(() => new PythonUnusedDeclarations().Run(null!, PythonProfile.Default, applied.Add), Throws.ArgumentNullException);
   }

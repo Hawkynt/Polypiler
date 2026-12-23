@@ -295,14 +295,14 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
         var parameter = syntax[index];
-        if (parameter.Modifiers.Count > 0)
+        if (parameter.Modifiers.Count > 0 && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
           throw new UnsupportedException(parameter, parameter.Modifiers[0].Text);
 
         if (parameter.Default is not null)
           throw new UnsupportedException(parameter.Default, "a default parameter value");
       }
 
-      var variable = new IrLocal(parameterSymbol.Name, this.Map(parameterSymbol.Type, index < syntax.Count ? syntax[index] : node));
+      var variable = new IrLocal(parameterSymbol.Name, this.Map(parameterSymbol.Type, index < syntax.Count ? syntax[index] : node)) { Mode = ModeOf(parameterSymbol.RefKind) };
       this._variables[parameterSymbol] = variable;
       parameters.Add(variable);
     }
@@ -820,6 +820,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return (() => reference, value => new IrGlobalAssign(global, value));
       case IdentifierNameSyntax when this.Value(target) is IrLocalRef variable:
         return (() => variable, value => new IrAssign(variable.Local, value));
+      case IdentifierNameSyntax when this.Value(target) is IrRefLoad through:
+        return (() => through, value => new IrRefStore(through.Reference, value));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         var array = this.Written(element.Expression);
         var index = this.Index(element.ArgumentList.Arguments[0].Expression);
@@ -957,7 +959,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case CheckedExpressionSyntax context:
         return this.Value(context.Expression);
       case IdentifierNameSyntax identifier when model.GetSymbolInfo(identifier).Symbol is { } symbol && this._variables.TryGetValue(symbol, out var variable):
-        return new IrLocalRef(variable);
+        // A parameter passed by reference is read through the reference (ADR 0013).
+        return variable.IsReference ? new IrRefLoad(variable) : new IrLocalRef(variable);
       case IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(expression) is { } global:
         return new IrGlobalRef(global);
       case PrefixUnaryExpressionSyntax unary when unary.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression:
@@ -1042,6 +1045,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     IrExpr target = operand switch {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
+      IdentifierNameSyntax when this.Value(operand) is IrRefLoad => throw new UnsupportedException(operand, "a step of a parameter passed by reference whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element
@@ -1178,7 +1182,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return this.Exact(standsFor, type, operands) ?? throw new UnsupportedException(invocation, $"{standsFor} on these operands");
 
     if (SymbolEqualityComparer.Default.Equals(method.ContainingType, this._class))
-      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : method.Name, type, operands.Select(this.Value).ToList());
+      return new IrCall(method.IsGenericMethod ? this.Instance(method, invocation) : method.Name, type, [.. arguments.Select((argument, index) => this.Argument(argument, method.Parameters[index]))]);
 
     return this.Library(method, operands, type)
       ?? throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name}");

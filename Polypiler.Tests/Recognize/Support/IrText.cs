@@ -48,6 +48,13 @@ internal static class IrText {
         text.Append(indent).Append($"while {Of(loop.Condition)}\n");
         Block(text, loop.Body, depth + 1);
         break;
+      case IrAlternativeStmt alternative:
+        text.Append(indent).Append("alternative\n");
+        Block(text, alternative.Chosen, depth + 1);
+        text.Append(indent).Append("original\n");
+        Block(text, alternative.Original, depth + 1);
+        text.Append(indent).Append("end alternative\n");
+        break;
       default:
         text.Append(indent).Append(statement switch {
           IrDeclare declare => $"var {declare.Local.Type} {declare.Local.Name}" + (declare.Initializer is null ? "" : " = " + Of(declare.Initializer)),
@@ -75,6 +82,7 @@ internal static class IrText {
     IrCall call => $"call {call.Function}({string.Join(", ", call.Arguments.Select(Of))})",
     IrIntrinsic intrinsic => $"{intrinsic.Op}<{intrinsic.Type}>({string.Join(", ", intrinsic.Arguments.Select(Of))})",
     IrStep step => $"step({Of(step.Target)})",
+    IrAlternative alternative => $"alternative({Of(alternative.Chosen)}, {Of(alternative.Original)})",
     _ => expression.GetType().Name
   };
 

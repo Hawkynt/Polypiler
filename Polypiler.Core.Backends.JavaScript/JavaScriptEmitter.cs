@@ -6,6 +6,7 @@ using Polypiler.Core.Backends.JavaScript.Passes;
 using Polypiler.Core.Backends.JavaScript.Printing;
 using Polypiler.Core.Backends.JavaScript.Syntax;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.JavaScript;
@@ -117,6 +118,9 @@ public static partial class JavaScriptEmitter {
     var table = capabilities ?? JavaScriptCapabilities.Standard;
     module = SequenceFusion.Run(module);
     var problems = IrVerifier.Verify(module);
+    if (problems.Count == 0)
+      module = ReferenceLegalization.Exported(module);
+
     var writer = new Writer(profile, table, mode) { Naming = problems.Count > 0 ? new([], new HashSet<string>(), true) : Named(module, profile, table, mode) };
     var program = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -154,20 +158,42 @@ public static partial class JavaScriptEmitter {
   /// Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "JavaScript") is { Count: > 0 } alternatives)
+      return alternatives;
+
     module = SequenceFusion.Run(module);
     var problems = IrVerifier.Verify(module);
     if (problems.Count > 0)
       return problems;
 
-    // A typed array's element may be read once for the whole loop: JavaScript has no volatile access yet (#146, #2051).
-    var volatiles = IrVolatileTypes.Of(module);
+    // A volatile access is Atomics.load or Atomics.store on an integer typed array (#2051); where the profile has neither
+    // or the element is no integer, a plain read of a typed array's element might be made once for a whole loop.
+    var table = capabilities ?? JavaScriptCapabilities.Standard;
+    var volatiles = IrVolatileTypes.Of(module).Where(use => !HasVolatileAccess(use.Type, profile, table)).ToList();
     if (volatiles.Count > 0)
       return [.. volatiles.Select(use => InexpressibleDescriptor.At($"'volatile access through {use.Type}' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {use.Function}" })];
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
-    var references = IrReferences.Of(module);
-    if (references.Count > 0)
-      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {function}" })];
+    // JavaScript has no reference to storage: a parameter passed by reference is a box of two closures
+    // (#1997, ADR 0013), which a caller outside the module cannot pass to an exported function.
+    var exported = ReferenceLegalization.UnexportableReferences(module);
+    if (exported.Count > 0)
+      return [.. exported.Select(function => InexpressibleDescriptor.At($"'ref or out parameter of an exported function' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"function {function}" })];
+
+    module = ReferenceLegalization.Exported(module);
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in JavaScript profile '{profile.LevelName}'") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile, capabilities ?? JavaScriptCapabilities.Standard);
     writer.Module(module);
@@ -199,6 +225,16 @@ public static partial class JavaScriptEmitter {
     IrTypeKind.F32 => "Float32Array",
     _ => "Float64Array"
   };
+
+  /// <summary>
+  /// Whether a profile writes the accesses through a volatile view as <c>Atomics.load</c> and <c>Atomics.store</c>
+  /// (#2051): the profile has both and stores the element type in a typed array of integers - up to 32 bits, or
+  /// 64 bits in a <c>BigInt64Array</c> where the profile has one. <c>Atomics</c> takes no floating-point array.
+  /// </summary>
+  internal static bool HasVolatileAccess(IrType view, JavaScriptProfile profile, JavaScriptCapabilities capabilities) {
+    var element = view.Element!.Representation;
+    return element.IsInteger && capabilities.Has("Atomics.load", profile) && capabilities.Has("Atomics.store", profile) && capabilities.Has(Storage(element), profile);
+  }
 
   /// <summary>A declaration of a helper, marked as one so that the target passes may inline or remove it.</summary>
   private static JsStatement AsHelper(JsStatement statement) => statement switch {
@@ -291,6 +327,12 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>Whether a 64-bit integer is a pair of halves, because the profile has no <c>BigInt</c>.</summary>
     private bool Halves => !this.Native("BigInt");
+
+    /// <summary>Whether elements of a type are kept in the typed array of their type: a BigInt of no bound has none, and is kept in an Array (#2383).</summary>
+    private bool TypedStorage(IrType element) => !element.IsBigInt && !Referenced(element) && this.Native(Storage(element));
+
+    /// <summary>Whether an element is a reference - an object, an array, a list or one of them that may be null - which only an Array holds.</summary>
+    private static bool Referenced(IrType element) => IrType.Array(element).IsReferenceArray;
 
     /// <summary>The keyword that declares a variable.</summary>
     private string Let => this.Native("let") ? "let" : "var";
@@ -457,7 +499,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>An array of the given elements: the typed array of the element type, or a plain array where the profile has none.</summary>
     private JsExpression ArrayOf(IrType element, IReadOnlyList<JsExpression> elements, bool tabulated = false) {
       var array = new JsArray(elements) { Tabulated = tabulated };
-      return this.Native(Storage(element)) ? new JsNew(Id(Storage(element)), [array]) : array;
+      return this.TypedStorage(element) ? new JsNew(Id(Storage(element)), [array]) : array;
     }
 
     /// <summary>The zero of an element type, which a new or a cleared array holds.</summary>
@@ -471,7 +513,7 @@ public static partial class JavaScriptEmitter {
         case IrTypeKind.Bool:
           return "boolean";
         case IrTypeKind.Array:
-          return !type.Element!.IsStruct && !type.Element.IsString && !type.Element.IsFunction && !type.Element.IsVariant && this.Native(Storage(type.Element!)) ? Storage(type.Element!) : $"Array<{this.Describe(type.Element!)}>";
+          return !type.Element!.IsStruct && !type.Element.IsString && !type.Element.IsFunction && !type.Element.IsVariant && this.TypedStorage(type.Element!) ? Storage(type.Element!) : $"Array<{this.Describe(type.Element!)}>";
         case IrTypeKind.String:
           return "string";
         case IrTypeKind.Function:
@@ -851,7 +893,8 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>A store into an array element, through the helper that checks the index; a struct is stored as a value.</summary>
     private JsCall Stored(IrStore store)
-      => this.Plain(store.Array) ? this.ViewStore(store) : this.Helper("$set", [this.Text(store.Array), this.Text(store.Index), this.Value(store.Value)]);
+      => store.Array.Type.IsVolatile ? this.Helper("$astore", [this.Text(store.Array), this.Text(store.Index), this.Value(store.Value)])
+        : this.Plain(store.Array) ? this.ViewStore(store) : this.Helper("$set", [this.Text(store.Array), this.Text(store.Index), this.Value(store.Value)]);
 
     private JsCall Helper(string name, IEnumerable<JsExpression> arguments) {
       this._used.Add(name);

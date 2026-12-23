@@ -1,0 +1,31 @@
+id: TYPES.bf16
+title: bfloat16 (brain floating point)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "the top 16 bits of IEEE 754 binary32: 1/8/7, bias 127, IEEE 754 special values"
+spec:
+  family: float
+  parameters: []
+  bits: 16
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 2, alignment: 2, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x0000", value: "0"}
+    - {bits: "0x8000", value: "-0"}
+    - {bits: "0x3F80", value: "1"}
+    - {bits: "0xBF80", value: "-1"}
+    - {bits: "0x0001", value: "0.0000000000000000000000000000000000000000918354961579912115600575419704879435795832466228193376178712270530013483949005603790283203125"}
+    - {bits: "0x7F7F", value: "338953138925153547590470800371487866880"}
+    - {bits: "0x7F80", value: "+Infinity"}
+    - {bits: "0xFF80", value: "-Infinity"}
+    - {bits: "0x7FC0", value: "NaN"}

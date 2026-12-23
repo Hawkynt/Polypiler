@@ -22,6 +22,8 @@ tests/fixtures/perl/sprintf/cases.txt text eol=lf
 # The syntax trees of the Kotlin fixtures (#1643) are sealed golden files; their hashes are over LF bytes.
 tests/fixtures/kotlin/golden/* text eol=lf
 tests/fixtures/kotlin/golden/trees/* text eol=lf
+# kotlinc's recordings of the MediaDroyd corpus files (#2337) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/kotlin/corpus/golden/* text eol=lf
 # The Batch outcomes of the fixtures and probes (#1644) are sealed golden files; their hashes are over LF bytes.
 tests/fixtures/batch/golden/* text eol=lf
 tests/fixtures/batch/golden/ir/* text eol=lf
@@ -76,3 +78,16 @@ tests/fixtures/python/decode/golden/* text eol=lf
 tests/fixtures/python/dictupdate/golden/* text eol=lf
 # CPython's runs of the sys fixture (#1740) are a sealed golden file; its hash is over LF bytes.
 tests/fixtures/python/sys/golden/* text eol=lf
+# The NASM bytes of every DOS COM exit status (#1652) are a sealed golden file; its hash is over LF bytes.
+tests/fixtures/retro/x86-16/exit-emit/golden/* text eol=lf
+# The catalogue index is compared byte for byte with its rebuild (#602), and the store fixtures hold expected indexes and sealed vector files.
+catalog/index.json text eol=lf
+tests/fixtures/catalog/store/** text eol=lf
+# The naming fixture's catalogue is built and checked byte for byte against its committed index (#601).
+tests/fixtures/catalog/naming/** text eol=lf
+# The standard input of the PowerBASIC fixtures is read byte by byte (INPUT$, INKEY$); a carriage return would be a key.
+tests/fixtures/powerbasic/**/*.IN text eol=lf
+# The Java syntax fixtures (#1683) are javac's input byte for byte: their CRs, tabs and control characters are the cases.
+tests/fixtures/java/syntax/** -text
+# The syntax trees of the Java fixtures are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/java/golden/trees/* text eol=lf

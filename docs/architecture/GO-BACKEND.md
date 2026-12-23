@@ -74,15 +74,24 @@ overloading). An invalid `--go-module` is `PLY2173`.
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
 | trap, throw | a panic with the text of the trap |
 | optional of a slice or a function value (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
-| optional of a string | `*string`; some `&[]string{x}[0]`, unwrap `*x` |
+| optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
+| class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is `&T{}`, then the constructor's function on it, `boxCtor(t)`, unless its body is empty; `null` is `nil`, identity `==` |
+| [closed union](../reference/unions.md) of numbers and truth values (#1601) | a struct `{Tag uint8; Value0 …; Value1 …}`; made `T{Tag: 1, Value1: v}`, tag `int32(u.Tag)`, a tested payload `u.Value1`, an untested one `u.As1()`, which panics with `invalid cast`; `==` is Go's |
+| any other closed union (#1601) | an interface with the unexported method `int32OrStringTag() int32`, which marks the members' types and gives the tag, and per member a struct `{Value T}` with that method; made `Int32OrStringString{Value: v}`, a payload `u.(Int32OrStringString).Value`, whose type assertion panics with Go's `interface conversion` error for another member; `==` is Go's, or `plyEqual<U>` where a member is an optional held through a pointer |
 
 Operands are evaluated in the IR's order: Go fixes the order of calls but not of the reads of an
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
 that could see a later one's effect is taken into a temporary first. Nothing is declared that nothing
 reads; a function whose end Go cannot see ends in `panic("unreachable")`.
 
-Refused: classes and interfaces, closures, function values, exceptions with handlers, collections,
-lazy sequences, async (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
+A local of a union written as an interface is declared with its type, `var u Int32OrString = …`, and
+a union made in place is converted to the interface before a type assertion. Every profile writes the
+same forms: Go 1 has interfaces, methods, type assertions and pointers.
+
+Refused: classes with a base, an interface, a method, a property or a static field, interfaces,
+closures, function values, exceptions with handlers, collections, lazy sequences, async, and `==` of a
+union with a struct member or an optional slice or function value (`PLY2150`, `PLY2151`, `PLY2160`,
+`PLY2170`).
 
 ## Checks
 

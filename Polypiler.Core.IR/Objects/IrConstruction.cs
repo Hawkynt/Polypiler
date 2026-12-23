@@ -142,7 +142,8 @@ public static class IrConstruction {
       }
     }
 
-    return written.All(field => below.First(type => type.Fields.Contains(field)).Constructors.All(constructor => functions.TryGetValue(constructor.Function, out var made) && Renews(made, field)));
+    // A field is a record, equal to a field of the same name and type of a sibling class: the class is the one that holds this one (#2635).
+    return written.All(field => below.First(type => type.Fields.Any(held => ReferenceEquals(held, field))).Constructors.All(constructor => functions.TryGetValue(constructor.Function, out var made) && Renews(made, field)));
   }
 
   /// <summary>Whether a method is one of the slot of the method a call names, or implements it.</summary>

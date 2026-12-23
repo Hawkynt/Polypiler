@@ -34,6 +34,10 @@ public sealed class JavaScriptNumberTextImportTests {
     ("n.toString(radix) of a proven integer or a BigInt, radix a literal from 2 to 36",
       "/** @param {int32} n @param {int64} b */ export function f(n, b) { return n.toString(16) + \"|\" + n.toString(2) + \"|\" + b.toString(36) + \"|\" + (255).toString(16); }",
       [(new object[] { -1, long.MinValue }, "-1|-1|-1y2p0ij32e8e8|ff"), (new object[] { 255, 35L }, "ff|11111111|z|ff")]),
+    ("n.toString(radix) of a number that may have a fraction, radix a literal from 2 to 36",
+      "/** @param {number} x */ export function f(x) { return x.toString(16) + \"|\" + x.toString(2) + \"|\" + x.toString(36); }",
+      [(new object[] { 0.1 }, "0.1999999999999a|0.0001100110011001100110011001100110011001100110011001101|0.3lllllllllm"), (new object[] { -255.5 }, "-ff.8|-11111111.1|-73.i"),
+       (new object[] { double.NaN }, "NaN|NaN|NaN")]),
     ("n.toFixed(d), d a literal from 0 to 100", "/** @param {number} x */ export function f(x) { return x.toFixed(2) + \"|\" + x.toFixed(0) + \"|\" + x.toFixed(); }",
       [(new object[] { 0.125 }, "0.13|0|0"), (new object[] { 2.5 }, "2.50|3|3"), (new object[] { -0.0 }, "0.00|0|0"), (new object[] { 1e21 }, "1e+21|1e+21|1e+21")]),
     ("Number(s), +s", "/** @param {string} s */ export function f(s) { return Number(s) + +s; }",
@@ -73,7 +77,6 @@ public sealed class JavaScriptNumberTextImportTests {
   }
 
   /// <summary>Test design 10: every refused construct, by name, with its reason.</summary>
-  [TestCase("/** @param {number} n */ export function f(n) { return n.toString(16); }", "toString with a radix of a number with a fraction")]
   [TestCase("/** @param {int32} n @param {int32} r */ export function f(n, r) { return n.toString(r); }", "Number.prototype.toString with a radix that is no integer literal from 2 to 36")]
   [TestCase("/** @param {int32} n */ export function f(n) { return n.toString(37); }", "Number.prototype.toString with a radix that is no integer literal from 2 to 36")]
   [TestCase("/** @param {number} n @param {int32} d */ export function f(n, d) { return n.toFixed(d); }", "toFixed with digits that are no integer literal from 0 to 100")]

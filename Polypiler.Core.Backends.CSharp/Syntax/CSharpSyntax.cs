@@ -414,6 +414,9 @@ public sealed record CsParameter(CsType ParameterType, string Name, string? Modi
   /// <summary>The attributes, each as it stands between its brackets in front of the parameter, such as <c>global::System.Runtime.InteropServices.In</c>.</summary>
   public IReadOnlyList<string> Attributes { get; init; } = [];
 
+  /// <summary>The value of an optional parameter, <c>T name = value</c> (C# 4), which a caller may leave out; <see langword="null"/> for a parameter every call passes.</summary>
+  public CsExpression? Default { get; init; }
+
 }
 
 /// <summary>A field: <c>modifiers T name = initializer;</c>.</summary>

@@ -1,0 +1,18 @@
+(CompilationUnit 1:1
+  (Class 4:1 "ParAnnotationNoParens"
+    (Modifiers 1:1
+      (Annotation 1:1 "java.lang.Deprecated")
+      (Annotation 2:1 "SuppressWarnings"
+        (ElementValueArray 2:19)
+      )
+      (Annotation 3:1 "SuppressWarnings"
+        (ElementValuePair 3:19 "value"
+          (ElementValueArray 3:27
+            (Literal 3:28 "\"a\"")
+          )
+        )
+      )
+    )
+    (Body 4:29)
+  )
+)

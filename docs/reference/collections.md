@@ -14,7 +14,8 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
 - **Types.** `IrType.List(T)` (`list<T>`), `IrType.Map(K, V, order)` (`map<K, V, order>`) and
   `IrType.Set(T, order)` (`set<T, order>`): references with an identity, never `null`. An element
   or a value is a scalar, a string, a class reference, a struct or a collection; a key or an element
-  of a set is no struct. An optional value is no element yet.
+  of a set is no struct. An element of a list may be an optional number (`list<u8?>`, #2676), which
+  `ListRemoveLast` does not take yet; no other optional value is an element yet.
 - **Order** (`MapOrder`). `Insertion` is JavaScript's: the order keys were first inserted, a removed
   key gone, inserted again last (ECMA-262 §24.1, §24.2). `SlotReuse` is .NET's: entries in the order
   of their slots; a removal frees its slot, the next insertion takes the slot freed last, or else
@@ -88,11 +89,15 @@ in one place are `PLY1105`.
 | --- | --- | --- |
 | `a[i]`, `a[i] = v`, `a[i] op= v`, `a[i]++`, `a.length` | `Get`, `Set`, `Count`; a read or write outside traps (caveat `js-oob-read`) | supported |
 | `push`, `pop`, `splice(i, 1)`, `splice(i, 0, x)`, `a.length = 0`, `a[a.length] = x` | `Add`, `RemoveLast`, `RemoveAt`, `Insert`, `Clear`, `Add` | supported |
+| `push(...a)`, `push(x, ...a, ...b)`, `a.push.apply(a, b)` (#2342) | the arguments into one array, left to right, as an array literal spreads them; then `Add` of each element | supported |
 | `indexOf`, `includes`, `[]`, `new Array()`, `[...a]`, `for…of` | `IndexOfStrict`, `IncludesSameValueZero`, a new list, a copy, `Live` | supported |
+| a new array nothing else holds where a list is expected (#2387): a literal, `new Array(n)`, one filled, a copy (`slice`, `concat`, `map`, `filter`, `Array.from`), `null`, a choice between such, or the result of a function, of a method of `this` or of a function called where it is written whose every `return` is one or a local such an expression starts that the function only indexes, measures, grows, copies, loops over and returns | `ListFromArray` of it, `null` staying `null`; no one else sees the copy | supported |
+| such a new array of integers of another element type where an array or list of integers is expected, every element of a known range the expected element holds (#2391): `new Array(n).fill(0x61)` where bytes are, or an array a function called where it is written builds | a new array of the expected element type the elements are copied into, then `ListFromArray` where a list is; a copy of an array a parameter holds, or of elements of no known range, stays refused | supported |
+| an array another place may hold - a parameter, a field, a local handed to a call or a closure - where a list is expected | - | `PLY1102` |
 | `new Map()`, `new Map([[k, v], …])`, `get` (an optional value), `set`, `has`, `delete`, `clear`, `size` | `Map(Insertion)` | supported |
 | `new Set()`, `new Set([…])`, `new Set(array)`, `add`, `delete`, `has`, `clear`, `size` | `Set(Insertion)` | supported |
 | `for (const [k, v] of m)`, `m.entries()`, `m.keys()`, `m.values()`, `for (const x of s)` | `Live` | supported |
-| another length or splice, the value of `push`, `set`, `add` or `splice`, `pop` or `get` of strings as a value, `indexOf` of records, a `Map` keyed by object literals, `WeakMap`, callbacks (`map`, `filter`, `sort`, `forEach`) | - | `PLY1102` naming it |
+| a spread argument of another method or call, `apply` on another receiver, another length or splice, the value of `push`, `set`, `add` or `splice`, `pop` or `get` of strings as a value, `indexOf` of records, a `Map` keyed by object literals, `WeakMap`, callbacks (`map`, `filter`, `sort`, `forEach`) | - | `PLY1102` naming it |
 
 ## C# backend
 

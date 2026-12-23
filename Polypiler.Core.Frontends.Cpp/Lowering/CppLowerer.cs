@@ -1052,9 +1052,9 @@ internal sealed partial class CppLowerer {
     if (unary.Op is "++" or "--") {
       var target = this.LowerExpr(ctx, unary.Operand, null);
       // A step whose value is read reads and writes its place in one; through a volatile pointer those are two
-      // accesses the IR keeps apart, which only a step on its own as a statement is lowered to (#2047).
-      if (target is IrArrayLoad { Array.Type.IsVolatile: true })
-        throw this.Unsupported(unary.Span, $"'{unary.Op}' through a volatile pointer whose value is used");
+      // accesses the IR keeps apart, so it is a block value that makes them (#2047).
+      if (target is IrArrayLoad { Array.Type.IsVolatile: true } element)
+        return this.VolatileStep(ctx, unary, element);
 
       if (target is IrLocalRef or IrGlobalRef or IrArrayLoad && target.Type.IsNumeric)
         return new IrStep(target, unary.Op == "++", unary.IsPostfix, false);
@@ -1087,6 +1087,38 @@ internal sealed partial class CppLowerer {
 
         throw this.Unsupported(unary.Span, $"dereference of {operand.Type}");
     }
+  }
+
+  /// <summary>
+  /// A step through a volatile pointer whose value is used (#2047), as ISO C++ [expr.post.incr] and
+  /// [expr.pre.incr] define it: one volatile load of the element into a temporary, one volatile store of the
+  /// stepped value, and the old value (postfix) or the new one (prefix) as the value. The index is evaluated
+  /// once: an index that is neither a constant nor a variable is held in a temporary first.
+  /// </summary>
+  private IrBlockValue VolatileStep(FunctionContext ctx, CppUnaryExpr unary, IrArrayLoad element) {
+    var body = new List<IrStmt>();
+    var array = element.Array;
+    if (array is not (IrLocalRef or IrGlobalRef)) {
+      var view = ctx.AllocateTemp(array.Type);
+      body.Add(new IrDeclare(view, array));
+      array = new IrLocalRef(view);
+    }
+
+    var index = element.Index;
+    if (index is not (IrConst or IrLocalRef)) {
+      var held = ctx.AllocateTemp(index.Type);
+      body.Add(new IrDeclare(held, index));
+      index = new IrLocalRef(held);
+    }
+
+    var old = ctx.AllocateTemp(element.Type);
+    body.Add(new IrDeclare(old, new IrArrayLoad(array, index)));
+    var stepped = ctx.AllocateTemp(element.Type);
+    var one = new CppIntLiteral(1, false, 32, unary.Span);
+    var sum = this.BuildBinary(unary.Op == "++" ? "+" : "-", new IrLocalRef(old), this.LowerExpr(ctx, one, element.Type), unary.Span);
+    body.Add(new IrDeclare(stepped, this.ConvertTo(sum, element.Type, unary.Span)));
+    body.Add(new IrStore(array, index, new IrLocalRef(stepped)));
+    return new IrBlockValue(new IrBlock(body), new IrLocalRef(unary.IsPostfix ? old : stepped));
   }
 
   private IrExpr LowerBinary(FunctionContext ctx, CppBinaryExpr bin) {

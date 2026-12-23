@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 
 namespace Polypiler.Core.Backends.Batch;
 
@@ -18,8 +19,30 @@ public static partial class DosBatchEmitter {
   public static readonly DiagnosticDescriptor Unsupported = new("PLY2851", DiagnosticSeverity.Error,
     ExitCode.UnsupportedConstruct, "'{0}' cannot be emitted for the dos622 Batch profile", "batch.backend.dos622");
 
+  /// <summary>The width of a limb of the DOS profile: one hexadecimal digit, the operand of its nibble tables (ADR 0303).</summary>
+  public const int LimbWidth = 4;
+
+  /// <summary>
+  /// The legalization of the DOS profile (ADR 0301, ADR 0303): the chosen part of every alternative, then
+  /// the sequence operations as the loops the profile writes, whose counters and sums are arithmetic too, then
+  /// the integer arithmetic of 32 and 64 bits as calls of the limb library at 4-bit limbs, whose helpers
+  /// compute on values within a byte. The profile keeps what it computes itself: an operation on values
+  /// within a byte, a conversion, the limb access, and the equality of two integers, which compares their
+  /// digits in one <c>IF</c>. Legalizing a legalized module changes nothing.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="implementations">Gives the libraries as one module; asked only when a call needs it.</param>
+  /// <returns>The legalized module.</returns>
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations) {
+    ArgumentNullException.ThrowIfNull(module);
+    ArgumentNullException.ThrowIfNull(implementations);
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(AlternativeSelection.Select(module)), implementations, NarrowIntegerLibrary.Rewrite(LimbWidth, NarrowPrimitives.Equality));
+    return NarrowIntegerLibrary.Specialize(legalized, LimbWidth);
+  }
+
   /// <summary>Checks that a verified module can be emitted under the DOS profile.</summary>
-  public static IReadOnlyList<Diagnostic> Check(IrModule module) => Build(module).Diagnostics;
+  public static IReadOnlyList<Diagnostic> Check(IrModule module)
+    => AlternativeSelection.Refusals(module, "MS-DOS Batch") is { Count: > 0 } alternatives ? alternatives : Build(module).Diagnostics;
 
   /// <summary>Emits one ASCII CRLF batch file for a module accepted by <see cref="Check"/>.</summary>
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module) {
@@ -40,10 +63,24 @@ public static partial class DosBatchEmitter {
     if (volatiles.Count > 0)
       return ([], [.. volatiles.Select(use => Diagnostic.Create(Unsupported, null, $"volatile access through {use.Type} in {use.Function}"))]);
 
-    // No reference to storage is written yet: the C# frontend and the backends take them in step 2 of #1997 (ADR 0013).
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
     var references = IrReferences.Of(module);
     if (references.Count > 0)
       return ([], [.. references.Select(function => Diagnostic.Create(Unsupported, null, $"reference to storage in {function}"))]);
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return ([], [.. overlays.Select(name => Diagnostic.Create(Unsupported, null, $"bit cast or overlay union in {name}"))]);
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return ([], [.. packed.Select(name => Diagnostic.Create(Unsupported, null, $"packed bit field in {name}"))]);
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return ([], [.. streams.Select(name => Diagnostic.Create(Unsupported, null, $"stream in {name}"))]);
 
     try {
       var lowered = SequenceFusion.Run(module);
@@ -147,7 +184,6 @@ public static partial class DosBatchEmitter {
     private bool _needsShiftRight;
     private bool _needsInc;
     private bool _needsDec;
-    private bool _needsPopCountTable;
     private bool _needsMemory;
     private bool _needsStrings;
     private bool _usesTempBatch;
@@ -372,6 +408,9 @@ public static partial class DosBatchEmitter {
     }
 
     private string AllocateLocalWord() {
+      if (this._frame is not null)
+        return this.AllocateFrameWord();
+
       var slot = Slot('V', this._nextLocalSlot++);
       this.ReserveSlotVars(slot);
       return slot;
@@ -402,7 +441,7 @@ public static partial class DosBatchEmitter {
     }
 
     private string TempSlot(int index) {
-      var slot = Slot('T', index);
+      var slot = Slot(this._frame is null ? 'T' : 'W', index);
       this.ReserveSlotVars(slot);
       return slot;
     }
@@ -485,7 +524,6 @@ public static partial class DosBatchEmitter {
     private void RequireShiftRight() { this.RequireL0(); this._needsShiftRight = true; }
     private void RequireInc() { this.RequireL0(); this._needsInc = true; }
     private void RequireDec() { this.RequireL0(); this._needsDec = true; }
-    private void RequirePopCountTable() { this.RequireL0(); this._needsPopCountTable = true; }
 
     private void RequireL1() {
       this.RequireL0();
@@ -499,8 +537,8 @@ public static partial class DosBatchEmitter {
 
     private void RequireHelper(string name) {
       this._usedHelpers.Add(name);
-      if (name is "pdec" or "pdecu" or "pa64" or "ps64" or "pneg64" or "pc64u" or "pc64s" or "pm64" or "pd64u" or "pd64s"
-        or "pshl64" or "pshr64" or "psar64" or "pbit64" or "pdec6" or "pdec6u" or "pstq" or "pstc" or "plfnd" or "pmfnd" or "pmrem" or "pmalc")
+      if (name is "pdec" or "pdecu" or "pneg64" or "pd64u"
+        or "pbit64" or "pdec6" or "pdec6u" or "pstq" or "pstc" or "plfnd" or "pmfnd" or "pmrem" or "pmalc")
         this.RequireL2();
       else
         this.RequireL1();
@@ -603,11 +641,14 @@ public static partial class DosBatchEmitter {
       }
 
       this.ReserveVar(_retAddr, 8);
+      var helpers = this.FramedHelpers();
       foreach (var fn in this._module.Functions) {
-        if (this.IsAbstractOrInterfaceStub(fn))
+        if (this.IsAbstractOrInterfaceStub(fn) || helpers.Contains(fn.Name))
           continue;
         this.EmitUserFunction(fn);
       }
+
+      this.EmitFramedHelpers(helpers);
 
       this.DrainPendingSubroutines();
 
@@ -629,6 +670,7 @@ public static partial class DosBatchEmitter {
       }
 
       this.EmitCliDispatcher();
+      var afterDispatcher = this.Lines.Count;
       this.Lines.AddRange(this._emittedCode);
       this.Lines.AddRange(this._extraSubroutines);
       this.EmitDynamicTrampolines();
@@ -636,7 +678,15 @@ public static partial class DosBatchEmitter {
       this.EmitEnumHelpers();
       if (this._needsInit)
         this.EmitInitRoutine();
+
+      // GOTO searches its label from the top of the script, in DOS as in DOSBox-X, so the tables and
+      // helpers - the targets of most jumps - come right after the dispatcher, whose every path ends
+      // in a jump, and before the program's code.
+      var tablesStart = this.Lines.Count;
       this.EmitTablesAndHelpers();
+      var tables = this.Lines.GetRange(tablesStart, this.Lines.Count - tablesStart);
+      this.Lines.RemoveRange(tablesStart, tables.Count);
+      this.Lines.InsertRange(afterDispatcher, tables);
       if (this._needsExceptions) {
         this.Mark(_trapLabel);
         this.Line("ECHO PLYTRAP=%PLYTR%");
@@ -830,7 +880,8 @@ public static partial class DosBatchEmitter {
     }
 
     private void EmitCliDispatcher() {
-      var publicFns = this._module.Functions.Where(f => f.IsPublic).ToList();
+      var copied = this._module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
+      var publicFns = this._module.Functions.Where(f => f.IsPublic && !copied.Contains(f.Name)).ToList();
       var defaultFn = publicFns.Count == 1 && publicFns[0].Parameters.Count == 0 ? publicFns[0] : null;
       if (defaultFn is not null)
         this.Line($"IF \"%1\"==\"\" GOTO {CliLabel(this._functionIds[defaultFn.Name])}");
@@ -1093,6 +1144,24 @@ public static partial class DosBatchEmitter {
       this.ReserveVar(_output, _digitCount);
       this.Set(_output, PackSlot(this.Reg(0)));
       this.Line($"ECHO PLYRESULT={Read(_output)}");
+    }
+
+    /// <summary>
+    /// Jumps to <paramref name="target"/> unless two words hold the same digits, a missing word all zeros:
+    /// one IF where it fits a command line, else one for each half of the digits.
+    /// </summary>
+    private void EmitJumpUnlessSame(string left, string? right, string target) {
+      var whole = $"IF NOT {PackSlot(left)}=={(right is null ? "00000000" : PackSlot(right))} GOTO {target}";
+      if (whole.Length <= _lineLimit) {
+        this.Line(whole);
+        return;
+      }
+
+      for (var half = 0; half < _digitCount; half += _digitCount / 2) {
+        var digits = Enumerable.Range(half, _digitCount / 2).ToList();
+        var other = right is null ? new string('0', digits.Count) : string.Concat(digits.Select(i => Read(Digit(right, i))));
+        this.Line($"IF NOT {string.Concat(digits.Select(i => Read(Digit(left, i))))}=={other} GOTO {target}");
+      }
     }
 
     private static string PackSlot(string slot) {

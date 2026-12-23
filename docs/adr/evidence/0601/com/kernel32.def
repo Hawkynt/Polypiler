@@ -1,0 +1,10 @@
+LIBRARY kernel32.dll
+EXPORTS
+LoadLibraryA
+GetProcAddress
+GetStdHandle
+WriteFile
+ExitProcess
+HeapAlloc
+HeapFree
+GetProcessHeap

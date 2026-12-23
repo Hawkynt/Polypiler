@@ -73,6 +73,10 @@ public static partial class IrVerifier {
     Disposables(types, functions, diagnostics);
     Pointers(module, diagnostics);
     Volatiles(module, diagnostics);
+    Overlays(module, diagnostics);
+    PackedFields(module, diagnostics);
+    Streams(module, diagnostics);
+    Unchecked(module, bodies, diagnostics);
     Timed(module, diagnostics);
 
     if (diagnostics.Count == 0)
@@ -81,6 +85,14 @@ public static partial class IrVerifier {
 
     diagnostics.AddRange(OriginRule.Check(module, bodies));
     return diagnostics;
+  }
+
+  /// <summary>Every unchecked string operation outside the helpers of the library (#1358, <see cref="UncheckedStringOperations"/>).</summary>
+  private static void Unchecked(IrModule module, IReadOnlySet<string>? bodies, List<Diagnostic> diagnostics) {
+    foreach (var function in module.Functions.Where(function => bodies?.Contains(function.Name) ?? true))
+      foreach (var intrinsic in function.Body.Statements.SelectMany(IrTree.Nodes).OfType<IrIntrinsic>())
+        if (UncheckedStringOperations.Problem(intrinsic, module) is { } problem)
+          diagnostics.Add(Error(function.Name, problem));
   }
 
   /// <summary>What the verifier says of a view that would outlive the stack: in a field, a constant or an array.</summary>
@@ -189,6 +201,12 @@ public static partial class IrVerifier {
       switch (statement) {
         case IrBlock block:
           this.Block(block);
+          break;
+        case IrAlternativeStmt alternative:
+          // Both parts are checked as the code they are; the original holds the code a rule was offered, no alternative (ADR 0400).
+          this.Block(alternative.Chosen);
+          this.Block(alternative.Original);
+          this.Require(!IrAlternatives.Holds(alternative.Original), "nested alternative: the original part of an alternative holds another");
           break;
         case IrDeclare declare:
           this.Require(this._locals.Contains(declare.Local),
@@ -568,6 +586,13 @@ public static partial class IrVerifier {
 
           this.Expression(block.Value);
           this._visible.ExceptWith(declared);
+          break;
+        case IrAlternative alternative:
+          this.Expression(alternative.Chosen);
+          this.Expression(alternative.Original);
+          this.Require(alternative.Chosen.Type == alternative.Original.Type,
+            $"alternative types differ: the chosen part is {alternative.Chosen.Type}, the original part {alternative.Original.Type}");
+          this.Require(!IrAlternatives.Holds(alternative.Original), "nested alternative: the original part of an alternative holds another");
           break;
         default:
           throw IrTree.Unknown(expression);

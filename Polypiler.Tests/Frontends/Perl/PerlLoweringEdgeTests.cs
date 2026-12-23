@@ -71,7 +71,7 @@ public sealed class PerlLoweringEdgeTests {
   [TestCase("sub f { my $x = eval { }; return 1; }", "")]
   [TestCase("sub f { my ($a) = @_; return $a < 1 < 2; }", "PLY1702")]
   [TestCase("sub f { my ($a) = @_; my $r = qr/x/; return 1; }", "PLY1722")]
-  [TestCase("sub f { my ($a) = @_; return $a =~ s/a/b/; }", "PLY1722")]
+  [TestCase("sub f { my ($a) = @_; return $a =~ s/a/b/; }", "")]
   [TestCase("sub f { my ($a) = @_; return $a =~ tr/a/b/; }", "PLY1722")]
   [TestCase("sub f { my ($a) = @_; return $a =~ $a; }", "PLY1722")]
   [TestCase("sub f { my ($a) = @_; my $x = ($a = 1); return 1; }", "")]

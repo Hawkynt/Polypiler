@@ -29,10 +29,11 @@ public static class MachineChannelTargets {
       return new(null, Traps: true);
     if (channel == MachineEffects.UnknownMemory)
       return new(IrResources.Of(IrResourceKind.Memory, IrResources.UnknownMemory));
+    // A register or a flag is state of the machine (ADR 0016 §3): no variable of the lifted function.
     if (After(channel, "Machine.Registers:") is { } register)
-      return new(new IrPlace(IrPlaceKind.Local, register));
+      return new(new IrPlace(IrPlaceKind.Machine, "Registers:" + register));
     if (After(channel, "Machine.Flags:") is { } flag)
-      return new(new IrPlace(IrPlaceKind.Local, flag));
+      return new(new IrPlace(IrPlaceKind.Machine, "Flags:" + flag));
     if (After(channel, "Memory.ExecutableWrite:") is { } code)
       return new(IrResources.Of(IrResourceKind.Memory, code), IsBarrier: true);
     if (After(channel, "Memory:") is { } region)

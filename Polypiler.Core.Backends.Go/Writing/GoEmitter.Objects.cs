@@ -1,0 +1,49 @@
+using System.Linq;
+using Polypiler.Core.Backends.Go.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Backends.Go;
+
+public static partial class GoEmitter {
+
+  private sealed partial class Writer {
+
+    /// <summary>
+    /// Whether a class is one Go writes: a class of fields alone - the record of a shape (#1588) or a
+    /// class like it - with no base class, interface, method, property or static field, which is a
+    /// struct held through a pointer, so that two variables share one object as they do in the IR.
+    /// </summary>
+    private static bool IsPlainClass(IrTypeDeclaration declaration)
+      => declaration is IrClassType { Base: null, Interfaces.Count: 0, Methods.Count: 0, Properties.Count: 0, StaticFields.Count: 0, IsAbstract: false, IsLibrary: false, Builtin: null };
+
+    /// <summary>
+    /// <c>new T(…)</c>: <c>&amp;T{}</c>, whose fields start at their zero values, then the call of the
+    /// constructor's function on it with the arguments; just <c>&amp;T{}</c> where the constructor does nothing.
+    /// </summary>
+    private GoExpr New(IrNew created) {
+      if (created.Type.Declaration is not IrClassType type || !this._types.ContainsKey(type) || !IsPlainClass(type)
+        || !this._byName.TryGetValue(created.Constructor.Function, out var constructor))
+        return this.Inexpressible($"New of {created.Type}");
+
+      var arguments = this.Operands(created.Arguments);
+      var made = new GoUnary("&", new GoComposite(Name(this._types[type]), [])) { Type = created.Type };
+      if (constructor.Body.Statements.Count == 0)
+        return made;
+
+      var target = this.Hoist(made, created.Type);
+      this._prelude.Add(new GoExprStmt(new GoCall(Name(this._functions[constructor.Name]), [target, .. arguments])));
+      return target with { Type = created.Type };
+    }
+
+    /// <summary>The operations of objects of a plain class; <see langword="null"/> for any other expression.</summary>
+    private GoExpr? Objects(IrExpr expression) => expression switch {
+      IrNew created when created.Type.IsObject && !(created.Type.Declaration is IrClassType library && IrExceptionClass.IsLibrary(library)) => this.New(created),
+      IrNull { Type.IsObject: true } => Name("nil") with { Type = expression.Type },
+      IrIsNull { Value.Type.IsObject: true } test => new GoBinary(this.Expression(test.Value), "==", Name("nil")) { Type = IrType.Bool },
+      IrReferenceEquals identity => this.Operands(identity.Left, identity.Right) is var operands ? new GoBinary(operands[0], "==", operands[1]) { Type = IrType.Bool } : null,
+      _ => null
+    };
+
+  }
+
+}

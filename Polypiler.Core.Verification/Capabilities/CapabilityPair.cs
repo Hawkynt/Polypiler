@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Verification.Gates;
+using Polypiler.Core.Verification.Manifests;
 
 namespace Polypiler.Core.Verification.Capabilities;
 
@@ -31,6 +32,18 @@ public sealed record CapabilityTarget(string Language, string Profile);
 /// <param name="Evidence">The gate record, relative to the repository with <c>/</c> between the parts; <see langword="null"/> for a planned pair.</param>
 /// <param name="Limitations">The source profile's <c>diagnosed</c> constructs, in document order.</param>
 public sealed record CapabilityPair(string From, string SourceProfile, string To, string TargetProfile, GateState State, int Fixtures, string? Evidence, IReadOnlyList<CapabilityLimitation> Limitations) {
+
+  /// <summary>
+  /// The weakest fallback rung of the functions of the manifests the record gives as evidence (#2241):
+  /// emulated as soon as one function is; <see langword="null"/> without such a manifest.
+  /// </summary>
+  public FallbackRung? FallbackRung { get; init; }
+
+  /// <summary>
+  /// The weakest evidence class of the verification chains of those manifests: a translation is only
+  /// as strong as its weakest boundary; <see langword="null"/> without such a manifest.
+  /// </summary>
+  public EvidenceClass? EvidenceClass { get; init; }
 
   /// <summary>The pair as the diagnostics name it: <c>&lt;from&gt;/&lt;source profile&gt; -&gt; &lt;to&gt;/&lt;target profile&gt;</c>.</summary>
   public string Name => $"{this.From}/{this.SourceProfile} -> {this.To}/{this.TargetProfile}";

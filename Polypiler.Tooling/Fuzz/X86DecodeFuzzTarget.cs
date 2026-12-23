@@ -5,7 +5,7 @@ using Polypiler.Core.Verification.Fuzzing;
 
 namespace Polypiler.Tooling.Fuzz;
 
-/// <summary>Checks the protected32 decoder's instruction and diagnostic contracts for arbitrary input.</summary>
+/// <summary>Checks the protected32 decoder's instruction and diagnostic contracts for arbitrary input under each of the 32 CPU feature sets.</summary>
 public sealed class X86DecodeFuzzTarget : IFuzzTarget {
 
   private readonly X86Decoder _decoder = new();
@@ -16,8 +16,8 @@ public sealed class X86DecodeFuzzTarget : IFuzzTarget {
   /// <inheritdoc/>
   public void Execute(ReadOnlySpan<byte> input) {
     const ulong Address = 0xFFFFFFF8;
-    var result = this._decoder.Decode(input, Address, X86Mode.Protected32);
-    Check(input, Address, result);
+    for (var features = X86Features.None; features <= (X86Features)31; ++features)
+      Check(input, Address, this._decoder.Decode(input, Address, X86Mode.Protected32, features));
   }
 
   /// <summary>Verifies that a decode result upholds the protected32 decoder contract for the input bytes.</summary>
@@ -34,7 +34,7 @@ public sealed class X86DecodeFuzzTarget : IFuzzTarget {
       if (result.Diagnostics.Any(diagnostic => diagnostic.Code != "PLY3703"))
         throw new InvalidOperationException("The decoder returned an instruction and an unexpected diagnostic.");
       _ = instruction.ToString();
-    } else if (result.Diagnostics.Length != 1 || result.Diagnostics[0].Code is not ("PLY3700" or "PLY3701" or "PLY3702" or "PLY3704"))
+    } else if (result.Diagnostics.Length != 1 || result.Diagnostics[0].Code is not ("PLY3700" or "PLY3701" or "PLY3702" or "PLY3704" or "PLY3705"))
       throw new InvalidOperationException("The decoder refused bytes without an instruction diagnostic.");
   }
 

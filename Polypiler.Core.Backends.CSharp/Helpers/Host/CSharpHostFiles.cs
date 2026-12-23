@@ -25,6 +25,49 @@ public static class CSharpHostFiles {
   /// <summary>The name of <see cref="HostClock"/>.</summary>
   public const string HostClockName = "HostClock";
 
+  /// <summary>The name of <see cref="HostRandom"/>.</summary>
+  public const string HostRandomName = "HostRandom";
+
+  /// <summary>
+  /// The random numbers of the host (#2574): one <c>System.Random</c> seeded from the clock, drawn under the monitor of the source as threads may
+  /// share it, <c>NextDouble</c> in [0, 1) as <c>Math.random</c> gives. C# 2 against .NET Framework 2.0, as every profile has it.
+  /// </summary>
+  public const string HostRandom = """
+    public static class HostRandom {
+
+      private static readonly global::System.Random source = new global::System.Random();
+
+      public static double Next() {
+        global::System.Threading.Monitor.Enter(source);
+        try {
+          return source.NextDouble();
+        } finally {
+          global::System.Threading.Monitor.Exit(source);
+        }
+      }
+
+    }
+    """;
+
+  /// <summary>The name of <see cref="HostSecureRandom"/>.</summary>
+  public const string HostSecureRandomName = "HostSecureRandom";
+
+  /// <summary>
+  /// The secure random bytes of the host (#2687): a new array filled by <c>RandomNumberGenerator</c>, whose <c>Create</c> and
+  /// <c>GetBytes</c> every profile has; a negative count throws the <c>OverflowException</c> of the array. C# 2 against .NET Framework 2.0.
+  /// </summary>
+  public const string HostSecureRandom = """
+    public static class HostSecureRandom {
+
+      public static byte[] Bytes(int count) {
+        byte[] bytes = new byte[count];
+        global::System.Security.Cryptography.RandomNumberGenerator.Create().GetBytes(bytes);
+        return bytes;
+      }
+
+    }
+    """;
+
   /// <summary>
   /// The clock of the host (#2067, #2068) in nanoseconds: the wall clock from <c>DateTime.UtcNow</c>
   /// in ticks of 100 ns since 0001-01-01, less the ticks of 1970-01-01; the offset of the local zone at

@@ -1,0 +1,1 @@
+class LexFloatTooSmall { float a = 1e-46f; }

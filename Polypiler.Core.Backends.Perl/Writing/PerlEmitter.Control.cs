@@ -33,11 +33,14 @@ public static partial class PerlEmitter {
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {
       var pad = Indent(indent);
       switch (statement) {
-        case IrBlock inner:
-          text.Append(pad).Append("{\n");
-          this.EmitBlockStatements(inner, text, indent + 1);
-          text.Append(pad).Append("}\n");
+        case IrBlock inner: {
+          // An empty block is left out: perl reads a bare '{ }' as an anonymous hash in void context.
+          var body = new StringBuilder();
+          this.EmitBlockStatements(inner, body, indent + 1);
+          if (body.Length > 0)
+            text.Append(pad).Append("{\n").Append(body).Append(pad).Append("}\n");
           break;
+        }
 
         case IrDeclare declare: {
           var name = this.LocalName(declare.Local);
@@ -64,6 +67,12 @@ public static partial class PerlEmitter {
 
         case IrFieldStore fieldStore:
           this.EmitFieldStoreStatement(fieldStore, text, indent);
+          break;
+
+        case IrExprStmt { Expression: IrArrayLoad or IrFieldLoad or IrCollection { Op: IrCollectionOp.ListGet } } check:
+          // A load kept only for its check, as a reference local's place form writes it; the empty
+          // list assignment keeps perl from warning of an element in void context.
+          text.Append(pad).Append("() = ").Append(this.EmitExpr(check.Expression)).Append(";\n");
           break;
 
         case IrExprStmt exprStmt:

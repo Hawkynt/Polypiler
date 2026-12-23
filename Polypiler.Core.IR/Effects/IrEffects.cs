@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Polypiler.Core.IR;
 
@@ -27,7 +29,14 @@ public enum IrPlaceKind {
   /// The place a parameter passed by reference names (ADR 0013), by the parameter's name: whatever the caller
   /// passed, so it may be any place of the program. A call puts the place of its argument in its stead.
   /// </summary>
-  Referent
+  Referent,
+
+  /// <summary>
+  /// State of the machine a lifted function runs on (ADR 0016 §3): a root register (<c>Registers:&lt;isa&gt;/&lt;root&gt;</c>) or
+  /// one flag (<c>Flags:&lt;isa&gt;/&lt;flag&gt;</c>). It is no variable of the function, so a summary keeps it across a
+  /// call, and it overlaps only itself.
+  /// </summary>
+  Machine
 
 }
 
@@ -56,7 +65,7 @@ public sealed record IrPlace(IrPlaceKind Kind, string Name) {
 /// The summary is computed bottom-up over the calls of the module, the functions that call each other
 /// together until nothing changes (<see cref="IrEffectQuery.Of(IrModule, string)"/>); recursion counts as possibly
 /// running forever, and so does a loop the analysis finds no bound for. A call through a function value,
-/// a method, an iterator, an async function or an await, a native function, a sequence, a collection, a pointer and a function the module
+/// a method, an iterator, an async function or an await, a native function, a sequence, a collection, a pointer, a stream and a function the module
 /// does not have is the worst case: it may read and write everything, trap and run forever. Summaries
 /// are kept for as long as the list of functions of a module lives; a pass that rewrites a function
 /// makes a new list, and the summaries of the new one are computed again.
@@ -129,14 +138,23 @@ public sealed record IrEffects {
   /// Whether two pieces of code may swap (ADR 0012 decision 2): neither writes what the other reads or
   /// writes. The three console streams count as one target, and a write of the process - its exit - is a
   /// barrier to every access of every resource. A volatile access, which writes what it reads, keeps its
-  /// order with every access of its target and with every other volatile access, whatever its target (#146).
+  /// order with every access of its target (#146). Observable events form one ordered trace (ADR 0016 §2):
+  /// two pieces that each hold one never swap, so a volatile access keeps its order with every other volatile
+  /// access and with every access of a console stream and every write of a file, the process or a device.
   /// </summary>
   /// <param name="other">The summary of the other piece.</param>
   public bool Commutes(IrEffects other) {
     ArgumentNullException.ThrowIfNull(other);
     return !this.WritesWhatIsRead(other) && !other.WritesWhatIsRead(this) && !this.WritesWhatIsWritten(other) && !this.Bars(other) && !other.Bars(this)
-      && (this.Volatile.Count == 0 || other.Volatile.Count == 0);
+      && !(this.HasObservableEvent && other.HasObservableEvent);
   }
+
+  /// <summary>
+  /// Whether the code holds an observable event of ADR 0016 §2: a volatile access, an access of a console stream,
+  /// or a write of the file system, the process or a device.
+  /// </summary>
+  public bool HasObservableEvent
+    => this.Volatile.Count > 0 || this.Reads.Concat(this.Writes).Any(IrResources.IsConsole) || this.Writes.Any(IrResources.IsEventWhenWritten);
 
   private bool WritesWhatIsWritten(IrEffects other)
     => this.WritesAnything && other.WritesAnything && (this.WritesEverything || other.WritesEverything || IrResources.Overlap(this.Writes, other.Writes));
@@ -232,12 +250,15 @@ public static class IrEffectQuery {
 /// <summary>
 /// The effect summaries of the functions of one list, each computed once when it is first asked for:
 /// the functions that call each other (a strongly connected part of the call graph) together, from the
-/// worst-free start until nothing changes, after every function they call.
+/// worst-free start until nothing changes, after every function they call. One table serves everybody
+/// who asks about the same list, from any thread: a summary once made is read without a lock, and
+/// summaries are made by one thread at a time, so a strongly connected part is always made whole.
 /// </summary>
 public sealed class IrEffectTable {
 
   private readonly Dictionary<string, IrFunction> _functions;
-  private readonly Dictionary<string, IrEffects> _done = new(StringComparer.Ordinal);
+  private readonly ConcurrentDictionary<string, IrEffects> _done = new(StringComparer.Ordinal);
+  private readonly Lock _making = new();
   private readonly ConditionalWeakTable<IrExpr, StrongBox<bool>> _purity = [];
 
   internal IrEffectTable(IReadOnlyList<IrFunction> functions) {
@@ -256,7 +277,11 @@ public sealed class IrEffectTable {
     if (!this._functions.ContainsKey(name))
       return IrEffects.Unknown;
 
-    new Components(this).Visit(name);
+    lock (this._making) {
+      if (!this._done.ContainsKey(name))
+        new Components(this).Visit(name);
+    }
+
     return this._done[name];
   }
 
@@ -739,7 +764,9 @@ public sealed class IrEffectTable {
     /// </summary>
     private void Intrinsic(IrIntrinsic intrinsic) {
       this._mayTrap |= !IrPurity.IsTrapFreeNode(intrinsic);
-      if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
+      // A stream (#378) is state outside the analysis: an operation on one is the worst case, as a cursor is.
+      if (intrinsic.Type.Representation == IrType.Void || intrinsic.Type.IsPointer || IrStreams.Touches(intrinsic)
+          || intrinsic.Arguments.Any(argument => argument.Type.IsView || argument.Type.IsMemory || argument.Type.IsPointer)) {
         this.Worst();
         // A load or store through a volatile pointer or view is a volatile access besides (#146).
         foreach (var argument in intrinsic.Arguments.Where(argument => argument.Type.IsVolatile))

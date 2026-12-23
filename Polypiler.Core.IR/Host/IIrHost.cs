@@ -33,6 +33,15 @@ public interface IIrHost {
   /// <summary>The monotonic clock: nanoseconds from an origin of the host's choosing, never decreasing.</summary>
   long MonotonicClock { get; }
 
+  /// <summary>The next random number of the host's source (#2574), in [0, 1).</summary>
+  /// <returns>The number.</returns>
+  double Random();
+
+  /// <summary>Bytes of the host's cryptographically secure source (#2687).</summary>
+  /// <param name="count">How many, 0 or more.</param>
+  /// <returns>The bytes, a new array.</returns>
+  byte[] SecureRandomBytes(int count);
+
   /// <summary>The whole seconds east of UTC the host's zone has at an instant, daylight saving included.</summary>
   /// <param name="utcNanoseconds">The instant, as <see cref="WallClock"/> gives it.</param>
   /// <returns>The offset in seconds.</returns>
@@ -171,6 +180,17 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
 
   /// <summary>The monotonic clock, which a sleep advances; zero unless a test gives another.</summary>
   public long MonotonicClock { get => this._monotonicClock; init => this._monotonicClock = value; }
+
+  private System.Random? _random;
+
+  /// <summary>The seed of the random numbers (#2574), so that a run draws the same ones; 0 unless a test gives another.</summary>
+  public int RandomSeed { get; init; }
+
+  /// <inheritdoc />
+  public double Random() => (this._random ??= new System.Random(this.RandomSeed)).NextDouble();
+
+  /// <inheritdoc />
+  public byte[] SecureRandomBytes(int count) => System.Security.Cryptography.RandomNumberGenerator.GetBytes(count);
 
   /// <summary>
   /// The zone: from each instant on, in nanoseconds since 1970-01-01T00:00Z, the type in force - its

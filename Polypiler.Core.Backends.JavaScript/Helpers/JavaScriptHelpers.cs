@@ -35,13 +35,12 @@ internal static partial class JavaScriptHelpers {
     "$imul", "$f32a", "$fround", "$trunc",
     "$div64", "$rem64", "$udiv64", "$urem64",
     "$f2l", "$f2lc", "$f32", "$bigfit",
-    "$get", "$set", "$new", "$fill",
+    "$get", "$set", "$aload", "$astore", "$new", "$fill",
     "$view", "$bits64", "$bits32", "$float64", "$float32", "$key64",
     "$copy", "$copya", "$step", "$stepi", "$stepf", "$stepck", "$len",
     "$regexExec",
     .. ViewOrder,
     .. PointerOrder,
-    .. StringOrder,
     .. OptionalOrder,
     .. GenericOrder,
     .. ExceptionOrder,
@@ -190,6 +189,9 @@ internal static partial class JavaScriptHelpers {
     // Arrays.
     "$get" => Lines("function $get(array, index) {", OutOfRange, "  return array[index];", "}"),
     "$set" => Lines("function $set(array, index, value) {", OutOfRange, "  array[index] = value;", "}"),
+    // A volatile access (#2051): Atomics.load and Atomics.store after the check of a plain access, never merged or hoisted.
+    "$aload" => Lines("function $aload(array, index) {", OutOfRange, "  return Atomics.load(array, index);", "}"),
+    "$astore" => Lines("function $astore(array, index, value) {", OutOfRange, "  Atomics.store(array, index, value);", "}"),
     "$new" => """
       function $new(length, zero) {
         @const array = [];
@@ -371,7 +373,6 @@ internal static partial class JavaScriptHelpers {
       "}"),
     _ when ViewSource(name, native) is { } view => view,
     _ when PointerSource(name, native) is { } pointer => pointer,
-    _ when StringSource(name, native) is { } text => text,
     _ when OptionalSource(name) is { } optional => optional,
     _ when GenericSource(name) is { } generic => generic,
     _ when ErrorSource(name, native) is { } error => error,

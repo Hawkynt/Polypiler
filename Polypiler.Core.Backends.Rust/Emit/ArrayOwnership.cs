@@ -34,6 +34,12 @@ internal sealed class FunctionArrays {
   /// <summary>Who holds the array the function returns.</summary>
   public ArrayHolder Result { get; set; }
 
+  /// <summary>
+  /// Whether the array the function returns may be a copy of a field's or of a list's element, which the IR
+  /// shares with the field: a caller may read it, and refuses to write it.
+  /// </summary>
+  public bool CopiedResult { get; set; }
+
   /// <summary>The indices of the parameters a borrowed result may borrow from.</summary>
   public SortedSet<int> ResultParameters { get; } = [];
 
@@ -60,7 +66,7 @@ internal sealed class FunctionArrays {
   public string? Problem { get; set; }
 
   /// <summary>The same facts, for the fixed point to compare.</summary>
-  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}";
+  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{this.CopiedResult}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}";
 
 }
 
@@ -189,6 +195,18 @@ internal static class ArrayOwnership {
     }
   }
 
+  /// <summary>What may hold a parameter's own array: the parameter, and whatever is given the array of one that may.</summary>
+  private static HashSet<object> Holders(IrLocal parameter, List<(object Target, object Source)> flows) {
+    var holders = new HashSet<object>(ReferenceEqualityComparer.Instance) { parameter };
+    for (var grown = true; grown;) {
+      grown = false;
+      foreach (var (target, source) in flows)
+        grown |= holders.Contains(source) && holders.Add(target);
+    }
+
+    return holders;
+  }
+
   /// <summary>The variables of a statement that gives one array variable another's array, <c>x = y</c>; nulls for any other statement.</summary>
   internal static (IrLocal? Target, IrLocal? Source) MoveOf(IrStmt statement) => statement switch {
     IrDeclare { Local.Type.IsArray: true, Initializer: IrLocalRef { Local: var from } } declare => (declare.Local, from),
@@ -207,12 +225,19 @@ internal static class ArrayOwnership {
     var problems = new List<string>();
     // The variables given a choice of a field's array and another (#1422): each holds a copy of the field's, as a read of the field as a whole does.
     var copies = new List<object>();
+    // The copies that may be told from what they copy, which nothing may write.
+    var attached = new List<object>();
+    // Who is given whose array, target from source: the variables that may hold a parameter's own array are those it reaches.
+    var flows = new List<(object Target, object Source)>();
+    var reassigned = Statements(function.Body).OfType<IrAssign>().Select(assign => assign.Local).ToHashSet(ReferenceEqualityComparer.Instance);
 
     void Link(object node, IrExpr value) {
       switch (value) {
         case IrLocalRef reference:
           groups.Union(node, reference.Local);
-          if (!(node is IrLocal && current is IrDeclare or IrAssign && Moves.IsLast(function.Body, current, reference.Local)))
+          flows.Add((node, reference.Local));
+          // A variable returned leaves the function with its array: two returned on two paths never hold one at once (#2517).
+          if (!(node is IrLocal && current is IrDeclare or IrAssign && Moves.IsLast(function.Body, current, reference.Local)) && !(node == _result && current is IrReturn))
             shared.Union(node, reference.Local);
           break;
         case IrNewArray:
@@ -225,12 +250,17 @@ internal static class ArrayOwnership {
               Link(node, call.Arguments[index]);
           else
             created.Add(node);
+          if (callee.CopiedResult) {
+            copies.Add(node);
+            attached.Add(node);
+          }
           break;
         case IrConditional choice:
           foreach (var branch in new[] { choice.WhenTrue, choice.WhenFalse }) {
             if (branch is IrFieldLoad { Target.Type.IsObject: true } && node is IrLocal) {
               created.Add(node);
               copies.Add(node);
+              attached.Add(node);
             } else {
               Link(node, branch);
             }
@@ -239,10 +269,35 @@ internal static class ArrayOwnership {
         case IrCollection { Op: IrCollectionOp.ListCopyToArray }:
           created.Add(node);
           break;
-        case IrFieldLoad { Target: { Type.IsObject: true } or IrLocalRef { Type.IsStruct: true } } load when node is IrLocal alias:
-          // A variable that names a field's array, as `var s = this._s;`: it borrows the field's cell.
+        case IrMethodCall method:
+          // A method its object's class selects gives the vector its trait returns.
+          created.Add(node);
+          if (facts.TryGetValue(method.Method.Function, out var slot) && slot.CopiedResult) {
+            copies.Add(node);
+            attached.Add(node);
+          }
+          break;
+        case IrFieldLoad { Target: { Type.IsObject: true } or IrLocalRef { Type.IsStruct: true } } load when node is IrLocal alias && !(load.Target.Type.IsObject && (current is IrAssign || reassigned.Contains(alias))):
+          // A variable that names a field's array, as `var s = this._s;`: it borrows the field's cell. One given it
+          // later, `ad = this._ad;` after `let ad = [];`, holds a copy as the choice of a field's array and another does (#2517),
+          // and so does one declared with a field's array and given another later (#2549).
           if (!result.FieldAliases.TryAdd(alias, load))
             problems.Add($"the variable '{alias.Name}' given the arrays of two fields");
+          break;
+        case IrFieldLoad { Target.Type.IsObject: true }:
+        case IrCollection { Op: IrCollectionOp.ListGet }:
+        case IrGlobalRef:
+          // The field's array, a list's element or a module's table given back or bound as a whole: a copy, as a read of
+          // the field as a whole is, which no one may write - the IR shares it with the field, the list or the module.
+          // One whose object or list is read no more in that part may be written: no one else sees it (#2549).
+          created.Add(node);
+          copies.Add(node);
+          if (!(node is IrLocal && current is IrDeclare or IrAssign && value switch {
+            IrFieldLoad field => DetachedCopies.IsDetached(function, current, field),
+            IrCollection element => DetachedCopies.IsDetached(function, current, element),
+            _ => false
+          }))
+            attached.Add(node);
           break;
         case IrNull:
           // Null holds no array: the variable is an Option, which ArrayNullness finds.
@@ -259,6 +314,7 @@ internal static class ArrayOwnership {
         case IrBind bind:
           Link(bind.Local, bind.Value);
           groups.Union(node, bind.Local);
+          flows.Add((node, bind.Local));
           shared.Union(node, bind.Local);
           break;
         default:
@@ -377,27 +433,34 @@ internal static class ArrayOwnership {
     var owned = created.Select(groups.Find).ToHashSet(ReferenceEqualityComparer.Instance);
     var writtenRoots = written.Select(groups.Find).ToHashSet(ReferenceEqualityComparer.Instance);
     // A copy is the field's array only where neither is written: .NET shares it.
-    if (copies.FirstOrDefault(copy => writtenRoots.Contains(groups.Find(copy))) is IrLocal copied)
+    // Every copy is held by a variable or is the result: a result is written only through a borrowed one, never a copy.
+    if (attached.FirstOrDefault(copy => writtenRoots.Contains(groups.Find(copy))) is IrLocal copied)
       problems.Add($"the variable '{copied.Name}' given a field's array or another one, and written");
+
     for (var index = 0; index < function.Parameters.Count; ++index) {
       var parameter = function.Parameters[index];
       if (!parameter.Type.IsArray)
         continue;
 
       var root = groups.Find(parameter);
-      if (owned.Contains(root) && writtenRoots.Contains(root))
+      // A parameter given a new array, where nothing that may still hold the caller's array is written
+      // (`if (short) { tmp = ...; key = tmp; }`): a copy of it, as one nothing writes is.
+      var callers = owned.Contains(root) && writtenRoots.Contains(root) ? Holders(parameter, flows) : null;
+      if (callers is not null && written.Any(callers.Contains))
         problems.Add($"the parameter '{parameter.Name}' and a new array in one variable");
       else if (owned.Contains(root))
         result.CopiedParameters.Add(index);
-      if (writtenRoots.Contains(root))
+      if (writtenRoots.Contains(root) && callers is null)
         result.MutableParameters.Add(index);
     }
 
+    // A vector the function owns is written where it is shared: one moved on or returned before the writes is not (#2517).
+    var sharedWritten = written.Select(shared.Find).ToHashSet(ReferenceEqualityComparer.Instance);
     foreach (var local in function.Locals.Where(local => local.Type.IsArray)) {
       var root = groups.Find(local);
       var holder = !owned.Contains(root) && function.Parameters.Any(parameter => groups.Find(parameter) == root) ? ArrayHolder.Borrowed : ArrayHolder.Owned;
       result.Locals[local] = result.FieldAliases.ContainsKey(local) || holder == ArrayHolder.Owned && writtenRoots.Contains(root) && BorrowsLocal(function, local) ? ArrayHolder.Borrowed : holder;
-      if (writtenRoots.Contains(root))
+      if (writtenRoots.Contains(root) && (result.Locals[local] != ArrayHolder.Owned || sharedWritten.Contains(shared.Find(local))))
         result.MutableLocals.Add(local);
     }
 
@@ -407,8 +470,9 @@ internal static class ArrayOwnership {
       result.Moves.UnionWith(moves);
 
     // Two owners of one array at once: Rust moves a vector, where the IR shares it. A move hands it from one to the next.
-    var owners = function.Locals.Where(local => result.Locals.GetValueOrDefault(local) == ArrayHolder.Owned).GroupBy(groups.Find)
-      .Where(group => writtenRoots.Contains(group.Key)).SelectMany(group => group.GroupBy(shared.Find))
+    // Grouped by the root itself: two variables of one name and type in two blocks are equal records, yet two arrays.
+    var owners = function.Locals.Where(local => result.Locals.GetValueOrDefault(local) == ArrayHolder.Owned).GroupBy(groups.Find, ReferenceEqualityComparer.Instance)
+      .Where(group => writtenRoots.Contains(group.Key)).SelectMany(group => group.GroupBy(shared.Find, ReferenceEqualityComparer.Instance))
       .FirstOrDefault(group => group.Count() > 1);
     if (owners is not null)
       problems.Add($"one array shared by the variables {string.Join(" and ", owners.Select(local => $"'{local.Name}'"))}");
@@ -421,6 +485,7 @@ internal static class ArrayOwnership {
         var root = groups.Find(_result);
         var borrowed = function.Parameters.Select((parameter, index) => (parameter, index)).Where(pair => pair.parameter.Type.IsArray && groups.Find(pair.parameter) == root).ToList();
         result.Result = !owned.Contains(root) && borrowed.Count > 0 ? ArrayHolder.Borrowed : ArrayHolder.Owned;
+        result.CopiedResult = copies.Any(copy => groups.Find(copy) == root);
         if (result.Result == ArrayHolder.Borrowed)
           foreach (var (_, index) in borrowed)
             result.ResultParameters.Add(index);

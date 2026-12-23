@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Cost;
+using Polypiler.Core.Optimize.Saturation;
 using Polypiler.Core.Recognize;
 
 namespace Polypiler.Core.Optimize;
@@ -40,6 +42,12 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
   /// <summary>Where a stage ended before its fixed point (#157), in the order it happened.</summary>
   public IReadOnlyList<OptimizationStop> Stops { get; init; } = [];
 
+  /// <summary>With <see cref="OptimizerOptions.ValidateRewrites"/>: the verdict on every changed region, in the order the changes happened (#2240).</summary>
+  public IReadOnlyList<RewriteValidation> Validations { get; init; } = [];
+
+  /// <summary>The functions the DataFlow stage converted to DIR (#2212), in module order: those some enabled pass wanted.</summary>
+  public IReadOnlyList<string> Converted { get; init; } = [];
+
 }
 
 /// <summary>
@@ -48,6 +56,14 @@ public sealed record OptimizationResult(IrModule Module, IReadOnlyList<RuleAppli
 /// statement and every expression is offered to the rules once: a block's statements first, from the
 /// first on, then - inside each statement - every expression before its operands, so that the
 /// largest idiom is taken whole. What a rule replaced is looked at again only in the next pass.
+/// <para>
+/// Every application keeps what the rule replaced (ADR 0400): an expression becomes an
+/// <see cref="IrAlternative"/> of the rule's result and the expression offered, statements an
+/// <see cref="IrAlternativeStmt"/>. The rules see the code with every alternative replaced by its chosen
+/// part, its statements spliced into the block, and are never offered an original part. Statements that
+/// declare a local the code after them could read are spliced in without an alternative, as a block part
+/// would end the local's scope.
+/// </para>
 /// </summary>
 public static class Optimizer {
 
@@ -66,6 +82,7 @@ public static class Optimizer {
     var applications = new List<RuleApplication>();
     var notes = new HashSet<string>(StringComparer.Ordinal);
     var remarks = new Remarks();
+    var validations = new List<RewriteValidation>();
     if (options.Level == OptimizationLevel.None)
       return new(module, applications);
 
@@ -92,7 +109,7 @@ public static class Optimizer {
           continue;
         }
 
-        var run = new Pass(module with { Functions = functions }, index, rules, options, applications, notes, remarks);
+        var run = new Pass(module with { Functions = functions }, index, rules, options, applications, notes, remarks, validations);
         functions[index] = run.Run();
         spent[index] += run.Units;
       }
@@ -105,7 +122,47 @@ public static class Optimizer {
     if (changed)
       stops.Add(OptimizationStop.Cap(OptimizationStop.RulesStage, options.PassLimit));
 
-    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops };
+    if (options.Costs is { } costs && !options.Disabled.Contains(O0602EqualitySaturation.Id))
+      Saturate(module, functions, costs, rules, options, applications, notes, remarks, stops);
+
+    if (!options.KeepAlternatives)
+      functions = [.. functions.Select(IrAlternatives.Chosen)];
+
+    var converted = new List<string>();
+    DataFlow.DataFlowStage.Run(module, functions, options, applications, remarks.Add, stops, converted);
+    return new(module with { Functions = functions }, applications) { Notes = [.. notes], Remarks = remarks.All, Stops = stops, Validations = validations, Converted = converted };
+  }
+
+  /// <summary>
+  /// The saturation stage (O0602, ADR 0304): after the rule fixpoint, every function a stage may change
+  /// has its pure expression regions saturated and extracted under the cost model, the rules of the
+  /// table offered as recognizers, within the function's budget.
+  /// </summary>
+  private static void Saturate(IrModule module, List<IrFunction> functions, ICostModel costs, IReadOnlyList<IrRule> rules, OptimizerOptions options,
+    List<RuleApplication> applications, HashSet<string> notes, Remarks remarks, List<OptimizationStop> stops) {
+    for (var index = 0; index < functions.Count; ++index) {
+      var function = functions[index];
+      if (IrBlockValues.Holds(function))
+        continue;
+
+      var result = O0602EqualitySaturation.Run(function, costs, options.Objective, options.Budget.For(function), rules, () => new RuleContext(IrAlternatives.Chosen(function), options.Target) {
+        Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note),
+        Facts = options.Facts.GetValueOrDefault(function.Name) ?? [], Authorised = options.Authorised
+      });
+      if (result.Stopped > 0)
+        stops.Add(OptimizationStop.Budget(OptimizationStop.SaturationStage, function.Name));
+      if (result.Regions.Count == 0)
+        continue;
+
+      foreach (var region in result.Regions) {
+        applications.Add(new(O0602EqualitySaturation.Id, O0602EqualitySaturation.Name, function.Name, region.Position));
+        remarks.Add(new AppliedRemark(O0602EqualitySaturation.Id, new(function.Name, region.Position), region.Proof, region.Detail));
+      }
+
+      functions[index] = result.Function;
+      if (options.Verify && IrVerifier.Verify(module with { Functions = functions }, new HashSet<string>(StringComparer.Ordinal) { function.Name }) is { Count: > 0 } problems)
+        throw new PassVerificationException(O0602EqualitySaturation.Id, function.Name, [.. problems.Select(problem => problem.Message)]);
+    }
   }
 
   /// <summary>The remarks of a run: every application as it happened, and each refusal once, in order.</summary>
@@ -124,10 +181,10 @@ public static class Optimizer {
   }
 
   /// <summary>One pass over one function, on a mirror of its tree that can be changed in place and read back at any time.</summary>
-  private sealed class Pass(IrModule module, int index, IReadOnlyList<IrRule> rules, OptimizerOptions options, List<RuleApplication> applications, HashSet<string> notes, Remarks remarks) {
+  private sealed class Pass(IrModule module, int index, IReadOnlyList<IrRule> rules, OptimizerOptions options, List<RuleApplication> applications, HashSet<string> notes, Remarks remarks, List<RewriteValidation> validations) {
 
     private readonly IrFunction _function = module.Functions[index];
-    private readonly RuleContext _context = new(module.Functions[index], options.Target) {
+    private readonly RuleContext _context = new(IrAlternatives.Chosen(module.Functions[index]), options.Target) {
       Prover = options.Prover, Contract = options.Contract, Note = note => notes.Add(note), Remark = remarks.Add,
       Facts = options.Facts.GetValueOrDefault(module.Functions[index].Name) ?? [], Authorised = options.Authorised
     };
@@ -145,31 +202,55 @@ public static class Optimizer {
     private IrFunction Current() => this._function with { Body = (IrBlock)this._root.Freeze() };
 
     private void Visit(Node node) {
-      if (node.Value is IrBlock)
-        this.Statements(node);
-      else if (node.Value is IrExpr && this.Expression(node))
-        return;
+      switch (node.Value) {
+        case IrAlternative:
+          // The original part is not offered again: only the chosen part is recognized further.
+          this.Visit(node.Children[0]);
+          return;
+        case IrBlock:
+          this.Statements(node);
+          var statements = Flat(node);
+          for (var position = 0; position < statements.Count; ++position) {
+            var child = statements[position];
+            var nested = IrStatements.Blocks((IrStmt)child.Value).Count > 0;
+            if (nested)
+              this._context.Enter(new RuleFrame(Chosen(statements), position));
 
-      for (var position = 0; position < node.Children.Count; ++position) {
-        var child = node.Children[position];
-        var nested = node.Value is IrBlock && IrStatements.Blocks((IrStmt)child.Value).Count > 0;
-        if (nested)
-          this._context.Enter(new RuleFrame(node.Children.Select(statement => (IrStmt)statement.Freeze()).ToList(), position));
+            this.Visit(child);
+            if (nested)
+              this._context.Leave();
+          }
+
+          return;
+        case IrExpr when this.Expression(node):
+          return;
+      }
+
+      var block = 0;
+      foreach (var child in node.Children) {
+        if (node.Value is IrStmt and not IrBlock && child.Value is IrBlock && node.Parent?.Value is IrBlock)
+          // The blocks of a statement are its parts that are blocks, in the order of IrStatements.Blocks.
+          this._context.Descend(block++);
 
         this.Visit(child);
-        if (nested)
-          this._context.Leave();
       }
     }
 
+    /// <summary>The statements of a block as the rules see them: those of the chosen part of an alternative in its place.</summary>
+    private static List<Node> Flat(Node block)
+      => [.. block.Children.SelectMany(child => child.Value is IrAlternativeStmt ? child.Children[0].Children : [child])];
+
+    private static List<IrStmt> Chosen(IEnumerable<Node> statements) => [.. statements.Select(statement => IrAlternatives.Chosen((IrStmt)statement.Freeze()))];
+
     private void Statements(Node block) {
-      for (var position = 0; position < block.Children.Count;) {
+      for (var position = 0; position < Flat(block).Count;) {
         ++this.Units;
-        var statements = block.Children.Select(statement => (IrStmt)statement.Freeze()).ToList();
+        var flat = Flat(block);
+        var statements = Chosen(flat);
         StatementRewrite? rewrite = null;
-        var at = block.Children[position];
+        var at = flat[position];
         var rule = rules.FirstOrDefault(candidate => {
-          this._context.BeginAttempt(() => this.Position(at));
+          this._context.BeginAttempt(() => this.Position(at), candidate.Id);
           return this.Checked(candidate, () => candidate.TryApply(statements, position, this._context, out rewrite))
             && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite!.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions));
         });
@@ -178,23 +259,69 @@ public static class Optimizer {
           continue;
         }
 
-        var where = this.Position(block.Children[position]);
-        block.Children.RemoveRange(position, rewrite.Count);
-        block.Children.InsertRange(position, rewrite.Statements.Select(statement => Node.Of(statement, block)));
+        var where = this.Position(at);
+        var previous = this.Before();
+        Splice(block, position, rewrite);
         block.Invalidate();
-        this.Applied(rule, where);
+        this.Applied(rule, where, previous);
         position += rewrite.Statements.Count;
       }
     }
 
+    /// <summary>
+    /// Puts the statements of a rewrite in place of those it replaced, from a position of the block as
+    /// <see cref="Flat"/> lists it, and keeps what they replaced: within the chosen part of an alternative
+    /// the rewrite takes the place of chosen statements and the original stays; elsewhere the statements
+    /// replaced become the original part of a new alternative, an alternative covered whole by its original
+    /// part. An alternative the rewrite covers only in part is replaced by its chosen part first; so is
+    /// every one it touches when the statements declare a local.
+    /// </summary>
+    private static void Splice(Node block, int position, StatementRewrite rewrite) {
+      if (rewrite.Count < 1)
+        throw new InvalidOperationException("A statement rewrite replaces at least one statement.");
+
+      var window = Flat(block).GetRange(position, rewrite.Count);
+      var declares = rewrite.Statements.Any(statement => statement is IrDeclare) || window.Any(statement => statement.Value is IrDeclare);
+      var owners = window.Select(statement => Owner(block, statement)).Distinct().ToList();
+      if (!declares && owners is [{ Value: IrAlternativeStmt } only]) {
+        var chosen = only.Children[0];
+        var first = chosen.Children.IndexOf(window[0]);
+        chosen.Children.RemoveRange(first, window.Count);
+        chosen.Children.InsertRange(first, rewrite.Statements.Select(statement => Node.Of(statement, chosen)));
+        chosen.Invalidate();
+        return;
+      }
+
+      foreach (var owner in owners.Where(owner => owner.Value is IrAlternativeStmt && (declares || !owner.Children[0].Children.All(window.Contains)))) {
+        var at = block.Children.IndexOf(owner);
+        block.Children.RemoveAt(at);
+        block.Children.InsertRange(at, owner.Children[0].Children.Select(statement => Node.Of(statement.Freeze(), block)));
+      }
+
+      window = Flat(block).GetRange(position, rewrite.Count);
+      owners = [.. window.Select(statement => Owner(block, statement)).Distinct()];
+      var start = block.Children.IndexOf(owners[0]);
+      block.Children.RemoveRange(start, owners.Count);
+      if (declares) {
+        block.Children.InsertRange(start, rewrite.Statements.Select(statement => Node.Of(statement, block)));
+        return;
+      }
+
+      var original = owners.SelectMany(owner => owner.Value is IrAlternativeStmt alternative ? alternative.Original.Statements : [IrAlternatives.Original((IrStmt)owner.Freeze())]);
+      block.Children.Insert(start, Node.Of(new IrAlternativeStmt(new IrBlock(rewrite.Statements), new IrBlock([.. original])), block));
+    }
+
+    /// <summary>The statement of a block a statement of <see cref="Flat"/> stands in: itself, or the alternative whose chosen part holds it.</summary>
+    private static Node Owner(Node block, Node statement) => statement.Parent == block ? statement : statement.Parent!.Parent!;
+
     /// <summary>Offers an expression to the rules before its operands; the first rule that applies replaces it.</summary>
     private bool Expression(Node node) {
       ++this.Units;
-      var expression = (IrExpr)node.Freeze();
+      var expression = IrAlternatives.Chosen((IrExpr)node.Freeze());
       IrExpr? replacement = null;
       // A rule that would put back what is there - its own result, met again - does not apply.
       var rule = rules.FirstOrDefault(candidate => {
-        this._context.BeginAttempt(() => this.Position(node));
+        this._context.BeginAttempt(() => this.Position(node), candidate.Id);
         return this.Checked(candidate, () => candidate.TryApply(expression, this._context, out replacement)) && !IrShape.Same(replacement!, expression)
           && !this._context.Lacks(candidate.Id, [expression], [replacement!]);
       });
@@ -204,8 +331,11 @@ public static class Optimizer {
       if (replacement.Type != expression.Type)
         throw new PassVerificationException(rule.Id, this._function.Name, [$"an expression of the type {expression.Type} replaced by one of the type {replacement.Type}"]);
 
-      node.Replace(replacement);
-      this.Applied(rule, this.Position(node));
+      var previous = this.Before();
+      // Within the chosen part of an alternative the original stays; anywhere else the expression offered becomes one.
+      node.Replace(node.Parent is { Value: IrAlternative } parent && parent.Children[0] == node
+        ? replacement : new IrAlternative(replacement, IrAlternatives.Original((IrExpr)node.Freeze())));
+      this.Applied(rule, this.Position(node), previous);
       return true;
     }
 
@@ -225,10 +355,16 @@ public static class Optimizer {
       }
     }
 
-    private void Applied(IrRule rule, string position) {
+    /// <summary>The function as it is before a rule changes it, when the rewrites are validated; otherwise nothing is built.</summary>
+    // The validator compares the code as the rules see it: every alternative as its chosen part.
+    private IrFunction? Before() => options.ValidateRewrites is null ? null : IrAlternatives.Chosen(this.Current());
+
+    private void Applied(IrRule rule, string position, IrFunction? previous) {
       applications.Add(new(rule.Id, rule.Name, this._function.Name, position));
       var (proof, detail) = this._context.ReportApplication();
       remarks.Add(new AppliedRemark(rule.Id, new(this._function.Name, position), proof, detail));
+      if (options.ValidateRewrites is { } validator && previous is not null)
+        validations.AddRange(validator.Validate(rule.Id, previous, IrAlternatives.Chosen(this.Current()), options.Facts.ContainsKey(this._function.Name)));
       if (!options.Verify)
         return;
 
@@ -243,9 +379,20 @@ public static class Optimizer {
     /// <summary>The path of the statement a node belongs to, 1-based from the body inwards.</summary>
     private string Position(Node node) {
       var path = new List<int>();
-      for (var current = node; current.Parent is { } parent; current = parent)
-        if (parent.Value is IrBlock && current.Value is IrStmt)
-          path.Add(parent.Children.IndexOf(current) + 1);
+      // A statement of the chosen part of an alternative counts in the block of the alternative, as the rules see it.
+      Node? inner = null;
+      for (var current = node; current.Parent is { } parent; current = parent) {
+        if (parent.Value is not IrBlock || current.Value is not IrStmt)
+          continue;
+
+        if (parent.Parent is { Value: IrAlternativeStmt }) {
+          inner = current;
+          continue;
+        }
+
+        path.Add(Flat(parent).IndexOf(current.Value is IrAlternativeStmt ? inner! : current) + 1);
+        inner = null;
+      }
 
       path.Reverse();
       return string.Join('.', path);
@@ -303,6 +450,7 @@ public static class Optimizer {
       IrUsing scope => [scope.Initializer, scope.Body],
       IrForEachCollection loop => [loop.Collection, loop.Body],
       IrForEachSequence loop => [loop.Sequence, loop.Body],
+      IrAlternativeStmt alternative => [alternative.Chosen, alternative.Original],
       IrStmt statement => IrStatements.Expressions(statement),
       _ => []
     };
@@ -331,6 +479,7 @@ public static class Optimizer {
       IrYield => new IrYield((IrExpr)parts[0]),
       IrYieldFrom => new IrYieldFrom((IrExpr)parts[0]),
       IrRefStore store => store with { Value = (IrExpr)parts[0] },
+      IrAlternativeStmt alternative => alternative with { Chosen = (IrBlock)parts[0], Original = (IrBlock)parts[1] },
       _ => value
     };
 

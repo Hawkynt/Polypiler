@@ -87,6 +87,14 @@ public static partial class IrInterpreter {
           return host.LocalAbbreviation((long)operands[0]);
         case IrHostOp.MonotonicClock:
           return host.MonotonicClock;
+        case IrHostOp.Random:
+          return host.Random();
+        case IrHostOp.SecureRandomBytes:
+          var count = System.Convert.ToInt64(operands[0], System.Globalization.CultureInfo.InvariantCulture);
+          if (count < 0)
+            throw new IrTrapException(IrTrap.IntegerOverflow);
+
+          return host.SecureRandomBytes((int)count);
         case IrHostOp.Sleep:
           host.Sleep((long)operands[0]);
           return NullReference.Value;

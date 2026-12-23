@@ -6,13 +6,14 @@ namespace Polypiler.Core.Backends.Perl;
 /// <summary>Emits a standalone <c>Test::More</c> test file (<c>t/&lt;module&gt;.t</c>) for test-role functions.</summary>
 internal static class PerlTestWriter {
 
-  public static string Emit(string package, IReadOnlyList<string> exports, IReadOnlyList<(string Name, string Body)> tests) {
+  public static string Emit(string package, IReadOnlyList<string> exports, IReadOnlyList<(string Name, string Body)> tests, string declarations = "") {
     var text = new StringBuilder();
     text.Append("use strict;\nuse warnings;\nuse Test::More;\n");
     text.Append("use ").Append(package);
     if (exports.Count > 0)
       text.Append(" qw(").AppendJoin(' ', exports).Append(')');
     text.Append(";\n\n");
+    text.Append(declarations);
 
     foreach (var (name, body) in tests) {
       var label = PerlNaming.StringLiteral(name);

@@ -29,8 +29,8 @@ public sealed class MachineChannelTargetTests {
     yield return new TestCaseData("Device:console", false, new MachineChannelTarget(Resource(IrResourceKind.ConsoleOut))).SetName("Row_TheConsoleIsStandardOutput");
     yield return new TestCaseData("Memory.ExecutableWrite:code", false, new MachineChannelTarget(Resource(IrResourceKind.Memory, "code"), IsBarrier: true)).SetName("Row_AWriteIntoCodeIsABarrier");
     yield return new TestCaseData("Runtime.State:dos", false, new MachineChannelTarget(Resource(IrResourceKind.Process))).SetName("Row_RuntimeStateIsTheProcess");
-    yield return new TestCaseData("Machine.Registers:test-m32/r0", false, new MachineChannelTarget(new IrPlace(IrPlaceKind.Local, "test-m32/r0"))).SetName("Row_ARegisterIsALocal");
-    yield return new TestCaseData("Machine.Flags:test-m32/c", false, new MachineChannelTarget(new IrPlace(IrPlaceKind.Local, "test-m32/c"))).SetName("Row_AFlagIsALocal");
+    yield return new TestCaseData("Machine.Registers:test-m32/r0", false, new MachineChannelTarget(new IrPlace(IrPlaceKind.Machine, "Registers:test-m32/r0"))).SetName("Row_ARegisterIsStateOfTheMachine");
+    yield return new TestCaseData("Machine.Flags:test-m32/c", false, new MachineChannelTarget(new IrPlace(IrPlaceKind.Machine, "Flags:test-m32/c"))).SetName("Row_AFlagIsStateOfTheMachine");
     yield return new TestCaseData("Trap", false, new MachineChannelTarget(null, Traps: true)).SetName("Row_ATrapIsNoStorage");
   }
 

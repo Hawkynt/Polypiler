@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_ReferenceArrays.kt.tree.golden: the tree of ReferenceArrays.kt with the class Meter (#2578) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

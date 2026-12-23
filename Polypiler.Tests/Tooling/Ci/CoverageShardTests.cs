@@ -85,7 +85,7 @@ public sealed class CoverageShardTests {
   [Test]
   public void TheGate_ExpectsEveryShard() {
     var gate = (JsonObject)_jobs["coverage-gate"]!;
-    Assert.That(((string)gate["name"]!, (string)gate["needs"]!, (string)gate["if"]!), Is.EqualTo(("coverage gate", "coverage-shard", "${{ !cancelled() }}")));
+    Assert.That(((string)gate["name"]!, (string)gate["needs"]!, (string)gate["if"]!), Is.EqualTo(("coverage gate", "coverage-shard", "${{ !cancelled() && inputs.tier != 'push' }}")));
     Assert.That((string)gate["env"]!["SHARDS"]!, Is.EqualTo(Entries.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     Assert.That(((string)gate["env"]!["MIN_LINE"]!, (string)gate["env"]!["MIN_BRANCH"]!), Is.EqualTo(("95", "95")));
     var steps = ((JsonArray)gate["steps"]!).OfType<JsonObject>().ToArray();

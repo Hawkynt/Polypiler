@@ -152,6 +152,26 @@ source of other elements is widened by a function of the module per pair of elem
 generator or a number as 'a spread of X', a spread into the elements of a typed array, a `Map` or a
 `Set`, and into a literal of a list of objects, arrays or collections, by name.
 
+`Array.from(a)` of an Array, a list or a typed array (#2343) is the copy `[...a]` makes, in the type of
+the place it goes to; of a list in its own type it is the slice of the whole list.
+`Array.from({ length: n }, f)` (#2392) is a new array of `n` elements - none for a negative `n`, as
+`ToLength` makes it - whose element at `i` is `f(undefined, i)`, called in index order before anything
+after it, by a function of the module; the index is a `uint8` below a length of at most 256, a `uint16`
+below one of at most 65536 and an `int32` otherwise, a callback of literals only gives elements of the
+place's type, and where a list is expected it is a list. A length that is no 32-bit integer, a callback
+that reads its first parameter (the `undefined` element), one of more than two parameters, one that is no
+function and a result the place does not hold are refused by name. With a mapping function over an
+array, of any other array-like object or of anything but an array it is refused ('Array.from with 2
+arguments', 'Array.from of number'). `Object.freeze(a)` of an Array is `a`, and as a statement
+nothing: a later write to the frozen Array is made, where JavaScript ignores it or throws a `TypeError`,
+which the `js-frozen` caveat states. Of a typed array (JavaScript throws unless it is empty), of an
+object or with another number of arguments it is refused ('Object.freeze of uint8[]').
+
+A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
+`Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
+of values its elements hold are the same for both, and a store of a value they do not hold widens the
+Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap.
+
 `new Array(n)` is an Array of elements no value has reached yet, which take the element type of the
 place it is stored into (#1406): a field JSDoc states `T[]` of (`/** @type {uint32[]} */ this.state =
 new Array(16)`) is an array of `T` - a list where it grows - and a local the join of what the program
@@ -159,6 +179,16 @@ stores into it (`const W = new Array(64); W[t] = …` of 32-bit words is a `uint
 never stored reads 0 where JavaScript reads undefined, which the `js-oob-read` caveat states. A local
 the program stores values of two kinds into is refused with `PLY1105` ('the elements of 'a' hold both
 string and number').
+
+Its length may be any Number (#2341): a proven 32-bit integer is the length as it is, any other is
+checked as ECMA-262 §23.1.1.1 checks it - a whole double that is never a NaN converts with the overflow
+check, any other Number passes `PlyJsInteger` first. A fraction or a NaN raises the `RangeError` node
+raises (the IR's `ArithmeticException`), a negative length or one of 2^32 or more traps with 'integer
+overflow', an `ArithmeticException` too. Where a list is expected, `new Array(n)` is a list of `n`
+elements: of the value a new array of the element type holds, or for elements no array holds - arrays,
+objects, lists - of the null reference, which one function of the module per list type makes. A
+length that is no Number is refused as 'new Array of a length that is no number', a list of other
+elements as 'new Array of a length where a list of T is expected'.
 
 An Array the program fills with computed numbers is an array of the integers JSDoc states `T[]` of
 where every value it stores is proven one of them (#1413): `x & 0xFF`, a value of a narrower stated

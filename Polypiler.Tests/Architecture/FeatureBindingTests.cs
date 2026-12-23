@@ -125,7 +125,7 @@ public sealed class FeatureBindingTests {
     }));
     Assert.That(cases.Where(scenario => scenario.Row == 0).Select(scenario => scenario.Values), Has.All.Empty);
     Assert.That(cases, Has.Count.EqualTo(9));
-    Assert.That(BindingCheck.CountScenarios(_root, ["tests/features/infra/infra-bdd.feature", "tests/features/infra/infra-modules.feature"]), Is.EqualTo(18));
+    Assert.That(BindingCheck.CountScenarios(_root, ["tests/features/infra/infra-bdd.feature", "tests/features/infra/infra-modules.feature"]), Is.EqualTo(24));
   }
 
   /// <summary><c>And</c> and <c>But</c> take the kind of the step before them; a background runs before every scenario, also inside a rule.</summary>

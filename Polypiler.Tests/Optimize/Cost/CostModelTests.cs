@@ -25,7 +25,7 @@ internal static class CostFixtures {
   /// <summary>A profile whose text is the minimal valid one with <paramref name="extra"/> appended.</summary>
   public static CostModel Inline(string extra) => new(TargetCostProfile.Parse(Minimal + extra, "inline.yaml"));
 
-  public const string Minimal = "profile: inline\nunknownTripCount: 16\ndefault: { latency: 2, size: 2 }\nloop: { overhead: 2 }\n";
+  public const string Minimal = "profile: inline\nunknownTripCount: 16\ndefault: { latency: 2, size: 2 }\nloop: { overhead: 2 }\nsource: { kind: fixture, issue: \"#155\" }\n";
 
 }
 

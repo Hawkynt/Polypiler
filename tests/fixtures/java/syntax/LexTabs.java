@@ -1,0 +1,3 @@
+class LexTabs {
+	int	x =
+}

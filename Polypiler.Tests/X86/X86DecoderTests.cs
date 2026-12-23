@@ -56,7 +56,7 @@ public sealed class X86DecoderTests {
   [TestCase("B8 78 56", "PLY3701")]
   [TestCase("", "PLY3701")]
   [TestCase("0F 01 F8", "PLY3704")]
-  [TestCase("A4", "PLY3700")]
+  [TestCase("0F 38 F0 01", "PLY3705")]
   public void InvalidTruncatedAndWrongModeInstructionsAreRefused(string hex, string code) {
     var result = this._decoder.Decode(Bytes(hex), 0, X86Mode.Protected32);
     Assert.That(result.Instruction, Is.Null);
@@ -83,7 +83,10 @@ public sealed class X86DecoderTests {
   [TestCase("cpuid", "system")]
   [TestCase("fld1", "float-simd")]
   [TestCase("vaddps", "float-simd")]
-  [TestCase("movsb", null)]
+  [TestCase("movsb", "string")]
+  [TestCase("pext", "bmi2")]
+  [TestCase("blcfill", "other-extension")]
+  [TestCase("frobnicate", null)]
   public void NamedGroupsComeFromTheProfileTable(string mnemonic, string? group)
     => Assert.That(X86Groups.Of(new(mnemonic)), Is.EqualTo(group));
 

@@ -10,7 +10,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>
     /// A host operation (ADR 0010) on node: <c>process.argv</c> after the script, a write to
     /// <c>process.stdout</c> or <c>process.stderr</c>, <c>process.exit</c>, <c>process.env</c> and
-    /// <c>process.platform</c>, the script's path in <c>process.argv</c>, and the files through node's <c>fs</c> (#1760). A profile without node's
+    /// <c>process.platform</c>, the script's path in <c>process.argv</c>, <c>Math.random()</c>, and the files through node's <c>fs</c> (#1760). A profile without node's
     /// process refuses it, once per operation. Standard input is file descriptor 0 (#1844). The directories (#1942) are <c>mkdirSync</c>,
     /// <c>rmdirSync</c>, <c>readdirSync</c> sorted by code unit, and <c>statSync</c>'s size.
     /// </summary>
@@ -28,7 +28,12 @@ public static partial class JavaScriptEmitter {
       if (IrHostOperations.IsClock(operation.Op))
         return this.Clock(operation);
 
-      if (!this._capabilities.Has(IrHostOperations.IsFile(operation.Op) ? "process.getBuiltinModule" : "process", this._profile)) {
+      // A random number is the language's own, on every host (#2574).
+      if (operation.Op == IrHostOp.Random)
+        return Invoke("Math.random");
+
+      // Secure random bytes come from node's crypto module (#2687), which process.getBuiltinModule gives as it gives fs.
+      if (!this._capabilities.Has(IrHostOperations.IsFile(operation.Op) || operation.Op == IrHostOp.SecureRandomBytes ? "process.getBuiltinModule" : "process", this._profile)) {
         // A write of the process and one of a file share their name, not their refusal.
         var refusal = IrHostOperations.Refusal(operation.Op, this._profile.LevelName);
         if (this._refused.Add(refusal))
@@ -49,6 +54,7 @@ public static partial class JavaScriptEmitter {
         IrHostOp.Environment => this.Helper("$hostEnv", [this.Text(operation.Arguments[0])]),
         IrHostOp.Platform => this.Helper("$hostPlatform", (IrExpr[])[]),
         IrHostOp.Program => this.Helper("$hostProgram", (IrExpr[])[]),
+        IrHostOp.SecureRandomBytes => this.Helper("$hostSecure", operation.Arguments[0]),
         IrHostOp.Open => this.Helper("$fileOpen", [
           this.Text(operation.Arguments[0]),
           new JsNumber((int)operation.File!.Mode),

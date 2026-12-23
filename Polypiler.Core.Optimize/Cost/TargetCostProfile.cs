@@ -42,6 +42,30 @@ public sealed record ThreadsForm(long Count, long Spawn);
 /// <param name="PerElement">The cost of one unit of work there.</param>
 public sealed record AcceleratorForm(long Transfer, long PerElement);
 
+/// <summary>Where the numbers of a cost profile come from.</summary>
+public enum CostSourceKind {
+
+  /// <summary>A run of the cost harness on a reference machine, whose report the file names.</summary>
+  Measured,
+
+  /// <summary>Made up for the tests of an issue; only a test profile is one.</summary>
+  Fixture
+
+}
+
+/// <summary>
+/// The key <c>source</c> of a cost profile: the benchmark run its numbers were derived from, or the issue whose
+/// tests made them up. A measured source names all four of <paramref name="Report"/>, <paramref name="Run"/>,
+/// <paramref name="Machine"/> and <paramref name="Runtime"/>; a fixture names <paramref name="Issue"/>.
+/// </summary>
+/// <param name="Kind">The kind.</param>
+/// <param name="Report">The repository path of the harness report, or <see langword="null"/> for a fixture.</param>
+/// <param name="Run">The URL of the workflow run that measured it, or <see langword="null"/>.</param>
+/// <param name="Machine">The runner image and CPU model, or <see langword="null"/>.</param>
+/// <param name="Runtime">The runtime as <c>&lt;toolchain key&gt;@&lt;version&gt;</c>, with the stand-in note where there is one, or <see langword="null"/>.</param>
+/// <param name="Issue">The issue of a fixture, or <see langword="null"/> for a measurement.</param>
+public sealed record CostSource(CostSourceKind Kind, string? Report, string? Run, string? Machine, string? Runtime, string? Issue);
+
 /// <summary>
 /// The costs of one target profile, read from <c>spec/targets/&lt;language&gt;/&lt;profile&gt;/cost.yaml</c>
 /// (format: <c>spec/targets/README.md</c>, schema <c>spec/schemas/cost-profile.schema.json</c>). A form the
@@ -55,7 +79,7 @@ public sealed partial class TargetCostProfile {
   public const string FileName = "cost.yaml";
 
   private TargetCostProfile(string path, string name, long unknownTripCount, Cost @default, IReadOnlyDictionary<OperationKey, OperationForms> operations,
-    long loopOverhead, SwarForm? swar, IReadOnlyList<SimdForm> simd, ThreadsForm? threads, AcceleratorForm? gpu, AcceleratorForm? npu, IReadOnlySet<string> forms) {
+    long loopOverhead, SwarForm? swar, IReadOnlyList<SimdForm> simd, ThreadsForm? threads, AcceleratorForm? gpu, AcceleratorForm? npu, IReadOnlySet<string> forms, CostSource source) {
     this.Path = path;
     this.Name = name;
     this.UnknownTripCount = unknownTripCount;
@@ -68,6 +92,7 @@ public sealed partial class TargetCostProfile {
     this.Gpu = gpu;
     this.Npu = npu;
     this.Forms = forms;
+    this.Source = source;
   }
 
   /// <summary>The file the profile was read from, as the caller named it.</summary>
@@ -108,6 +133,9 @@ public sealed partial class TargetCostProfile {
   /// without the key. A pass asks <see cref="ICostModel.IsAvailable"/> instead of reading this set.
   /// </summary>
   public IReadOnlySet<string> Forms { get; }
+
+  /// <summary>The key <c>source</c>: where the numbers come from.</summary>
+  public CostSource Source { get; }
 
   /// <summary>Where the cost profile of a target profile lives: <c>&lt;specRoot&gt;/targets/&lt;language&gt;/&lt;profile&gt;/cost.yaml</c>.</summary>
   /// <param name="specRoot">The spec root, <c>spec</c> in a checkout.</param>
@@ -178,7 +206,7 @@ public sealed partial class TargetCostProfile {
     private static string Join(string prefix, string key) => prefix.Length == 0 ? key : prefix + "." + key;
 
     public TargetCostProfile Profile(YamlNode root) {
-      var keys = this.Mapping(root, "(document)", "profile", "unknownTripCount", "default", "operations", "loop", "swar", "simd", "threads", "gpu", "npu", "forms");
+      var keys = this.Mapping(root, "(document)", "profile", "unknownTripCount", "default", "operations", "loop", "swar", "simd", "threads", "gpu", "npu", "forms", "source");
       var name = this.Name(this.Required(keys, root, "", "profile"), "profile");
       var unknown = this.Number(this.Required(keys, root, "", "unknownTripCount"), "unknownTripCount", 0);
       var @default = this.Cost(this.Required(keys, root, "", "default"), "default");
@@ -191,7 +219,24 @@ public sealed partial class TargetCostProfile {
       var gpu = keys.TryGetValue("gpu", out node) ? this.Accelerator(node, "gpu") : null;
       var npu = keys.TryGetValue("npu", out node) ? this.Accelerator(node, "npu") : null;
       var forms = keys.TryGetValue("forms", out node) ? this.Forms(node) : new HashSet<string>(StringComparer.Ordinal);
-      return new(path, name, unknown, @default, operations, overhead, swar, simd, threads, gpu, npu, forms);
+      // Read last, so that a file of the format before #2201 is refused for what else it lacks first.
+      var source = this.Source(this.Required(keys, root, "", "source"));
+      return new(path, name, unknown, @default, operations, overhead, swar, simd, threads, gpu, npu, forms, source);
+    }
+
+    private CostSource Source(YamlNode node) {
+      var keys = this.Mapping(node, "source", "kind", "report", "run", "machine", "runtime", "issue");
+      var kind = this.Name(this.Required(keys, node, "source", "kind"), "source.kind") switch {
+        "measured" => CostSourceKind.Measured,
+        "fixture" => CostSourceKind.Fixture,
+        _ => throw this.Invalid(keys["kind"].Start, "source.kind", "expected measured or fixture")
+      };
+      string[] own = kind == CostSourceKind.Measured ? ["report", "run", "machine", "runtime"] : ["issue"];
+      foreach (var (name, value) in keys)
+        if (name != "kind" && !own.Contains(name, StringComparer.Ordinal))
+          throw this.Invalid(value.Start, Join("source", name), $"not a key of a {(kind == CostSourceKind.Measured ? "measured" : "fixture")} source");
+      string? Text(string name) => own.Contains(name, StringComparer.Ordinal) ? this.Name(this.Required(keys, node, "source", name), Join("source", name)) : null;
+      return new(kind, Text("report"), Text("run"), Text("machine"), Text("runtime"), Text("issue"));
     }
 
     private HashSet<string> Forms(YamlNode node) {

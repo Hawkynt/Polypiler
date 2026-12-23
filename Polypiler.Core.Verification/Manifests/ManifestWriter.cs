@@ -97,6 +97,9 @@ public static class ManifestWriter {
         ["role"] = RoleName(output.Role)
       }),
       ["api"] = List(manifest.Api, Symbol),
+      ["functions"] = List(manifest.Functions, function => new JsonObject {
+        ["name"] = function.Name, ["fallbackRung"] = EvidenceNames.Name(function.FallbackRung)
+      }),
       ["intrinsics"] = Strings(manifest.Intrinsics.Order(StringComparer.Ordinal))
     };
     if (manifest.FloatingPoint is { } floating)
@@ -144,6 +147,12 @@ public static class ManifestWriter {
     root["warnings"] = List(manifest.Warnings, Message);
     root["toolchains"] = List(manifest.Toolchains.OrderBy(toolchain => toolchain.Key, StringComparer.Ordinal), toolchain => new JsonObject {
       ["key"] = toolchain.Key, ["version"] = toolchain.Version
+    });
+    root["chain"] = List(manifest.Chain, boundary => new JsonObject {
+      ["boundary"] = boundary.Boundary,
+      ["check"] = boundary.Check,
+      ["evidenceClass"] = EvidenceNames.Name(boundary.EvidenceClass),
+      ["bound"] = boundary.Bound
     });
     if (manifest.Build is { } build)
       root["build"] = new JsonObject { ["toolchain"] = build.Toolchain, ["command"] = build.Command, ["exitCode"] = build.ExitCode };

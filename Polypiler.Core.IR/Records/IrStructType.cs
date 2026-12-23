@@ -64,10 +64,38 @@ public abstract class IrTypeDeclaration {
   /// <returns>The field.</returns>
   public IrField? Field(string name) => this.Fields.FirstOrDefault(field => field.Name == name);
 
+  /// <summary>
+  /// Where the source declares the type inside another one (#2601): the name it has there and the
+  /// declaration it stands in; <see langword="null"/> for a type of its own. A target with nested types
+  /// writes it as a member of that declaration under that name, so that a caller names it as the source
+  /// does (<c>Outer.Inner</c>); any other writes it beside the rest under <see cref="Name"/>. The name
+  /// in the IR stays <see cref="Name"/>.
+  /// </summary>
+  public IrNesting? Nesting { get; private set; }
+
+  /// <summary>Places the declaration inside another one, or inside the class of the module, once.</summary>
+  /// <param name="nesting">Where it stands and the name it has there.</param>
+  /// <exception cref="InvalidOperationException">The declaration has been placed before.</exception>
+  public void Nest(IrNesting nesting) {
+    if (this.Nesting is not null)
+      throw new InvalidOperationException($"'{this.Name}' is nested already.");
+
+    this.Nesting = nesting;
+  }
+
   /// <summary>The declaration as the IR writes a type: its name.</summary>
   public override string ToString() => this.Name;
 
 }
+
+/// <summary>
+/// Where a declaration stands in the source (<see cref="IrTypeDeclaration.Nesting"/>, #2601): inside a
+/// class or an interface of the module, or inside the module itself where the source has a class of its
+/// own for the module (a Kotlin <c>object</c> the module is named after).
+/// </summary>
+/// <param name="Name">The name the declaration has inside the other one.</param>
+/// <param name="Outer">The class or interface it stands in; <see langword="null"/> for the class of the module.</param>
+public sealed record IrNesting(string Name, IrTypeDeclaration? Outer);
 
 /// <summary>
 /// A record of named fields with value semantics, as a C# <c>struct</c> or <c>record struct</c> and
@@ -97,15 +125,39 @@ public sealed class IrStructType : IrTypeDeclaration {
 
   /// <summary>
   /// Whether the type has a default value: every field zero, false, or the default of its own
-  /// struct. A field that is an array has none, because the IR has no array that is not there. Asked
-  /// of a struct that contains itself, which the verifier refuses, it does not end.
+  /// struct. A field that is an array has none, because the IR has no array that is not there; an overlay
+  /// union always has one, all its bytes 0. Asked of a struct that contains itself, which the verifier
+  /// refuses, it does not end.
   /// </summary>
-  public bool HasDefault => this.Fields.All(member => member.Type.Declaration is IrStructType nested ? nested.HasDefault : !member.Type.IsArray && !member.Type.IsString);
+  public bool HasDefault => this.Overlay is not null || this.Fields.All(member => member.Type.Declaration is IrStructType nested ? nested.HasDefault : !member.Type.IsArray && !member.Type.IsString);
 
   /// <summary>
   /// The layout the source states for a struct that crosses the boundary of a foreign function (#1332), or
   /// <see langword="null"/> for none: the runtime's own.
   /// </summary>
   public IrStructLayout? Layout { get; init; }
+
+  /// <summary>
+  /// What makes the struct an overlay union (#375), or <see langword="null"/> for a struct: every field then starts
+  /// at the first byte, a store to one changes the bytes every other reads, and the struct is made only by its
+  /// default and written field by field.
+  /// </summary>
+  public IrOverlay? Overlay { get => this._overlay; init => this._overlay = value; }
+
+  private IrOverlay? _overlay;
+
+  /// <summary>Makes the struct an overlay union after it was made, as the reader of the module format finds the overlay after the declarations.</summary>
+  internal void Overlaid(IrOverlay overlay) => this._overlay = overlay;
+
+  /// <summary>
+  /// What makes the struct a record of packed bit fields (#377), or <see langword="null"/> for a struct: its fields
+  /// then lie in storage units of one unsigned type, each at a placement of its own.
+  /// </summary>
+  public IrPacking? Packing { get => this._packing; init => this._packing = value; }
+
+  private IrPacking? _packing;
+
+  /// <summary>Makes the struct a packed record after it was made, as the reader of the module format finds the packing after the declarations.</summary>
+  internal void Packed(IrPacking packing) => this._packing = packing;
 
 }

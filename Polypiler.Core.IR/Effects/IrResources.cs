@@ -84,9 +84,10 @@ public static class IrResources {
     if (left == right)
       return true;
 
-    // The place a parameter passed by reference names may be any storage of the program (ADR 0013).
+    // The place a parameter passed by reference names may be any storage of the program (ADR 0013), but no
+    // resource and no state of the machine, which no reference names (ADR 0016 §3).
     if (left.Kind == IrPlaceKind.Referent || right.Kind == IrPlaceKind.Referent)
-      return left.Kind != IrPlaceKind.Resource && right.Kind != IrPlaceKind.Resource;
+      return left.Kind is not (IrPlaceKind.Resource or IrPlaceKind.Machine) && right.Kind is not (IrPlaceKind.Resource or IrPlaceKind.Machine);
 
     if (left.Kind != IrPlaceKind.Resource || right.Kind != IrPlaceKind.Resource)
       return false;
@@ -106,6 +107,25 @@ public static class IrResources {
 
   /// <summary>Whether any place of one set overlaps one of the other.</summary>
   internal static bool Overlap(IReadOnlySet<IrPlace> left, IReadOnlySet<IrPlace> right) => left.Any(place => right.Any(other => Overlap(place, other)));
+
+  /// <summary>Whether an access of one place orders against an access of the other by ADR 0012's rule; the targets of <see cref="IrEffects.Commutes"/>.</summary>
+  /// <param name="left">One place.</param>
+  /// <param name="right">The other.</param>
+  /// <returns><see langword="true"/> when they may be the same storage.</returns>
+  public static bool Overlaps(IrPlace left, IrPlace right) {
+    ArgumentNullException.ThrowIfNull(left);
+    ArgumentNullException.ThrowIfNull(right);
+    return Overlap(left, right);
+  }
+
+  /// <summary>Whether a place is one of the three console streams, every access of which is an observable event (ADR 0016 §2).</summary>
+  /// <param name="place">The place.</param>
+  public static bool IsConsole(IrPlace place) => place?.Kind == IrPlaceKind.Resource && IsConsole(KindOf(place));
+
+  /// <summary>Whether a write of a place is an observable event (ADR 0016 §2): a write of the file system, the process or a device.</summary>
+  /// <param name="place">The place.</param>
+  public static bool IsEventWhenWritten(IrPlace place)
+    => place?.Kind == IrPlaceKind.Resource && KindOf(place) is IrResourceKind.FileSystem or IrResourceKind.Process or IrResourceKind.Device;
 
   private static bool IsConsole(IrResourceKind kind) => kind is IrResourceKind.ConsoleOut or IrResourceKind.ConsoleErr or IrResourceKind.ConsoleIn;
 

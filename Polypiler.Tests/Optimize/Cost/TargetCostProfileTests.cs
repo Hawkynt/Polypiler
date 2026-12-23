@@ -129,6 +129,37 @@ public sealed class TargetCostProfileTests {
   public void MalformedTopLevel_IsPly0356NamingTheKey(string yaml, string problem)
     => Assert.That(ProblemOf(yaml), Is.EqualTo($"cost profile 'p.yaml': {problem}"));
 
+  // #2201: every profile says where its numbers come from, read after every other key.
+  private const string WithoutSource = "profile: x\nunknownTripCount: 16\ndefault: { latency: 2, size: 2 }\nloop: { overhead: 2 }\n";
+
+  [TestCase("", "source: required")]
+  [TestCase("source: measured\n", "source: a mapping is required")]
+  [TestCase("source: {}\n", "source.kind: required")]
+  [TestCase("source: { kind: estimated, issue: \"#1\" }\n", "source.kind: expected measured or fixture")]
+  [TestCase("source: { kind: [measured] }\n", "source.kind: a name is required")]
+  [TestCase("source: { kind: fixture }\n", "source.issue: required")]
+  [TestCase("source: { kind: fixture, issue: \"\" }\n", "source.issue: a name is required")]
+  [TestCase("source: { kind: fixture, issue: \"#1\", report: r.json }\n", "source.report: not a key of a fixture source")]
+  [TestCase("source: { kind: measured, run: u, machine: m, runtime: r }\n", "source.report: required")]
+  [TestCase("source: { kind: measured, report: r.json, machine: m, runtime: r }\n", "source.run: required")]
+  [TestCase("source: { kind: measured, report: r.json, run: u, runtime: r }\n", "source.machine: required")]
+  [TestCase("source: { kind: measured, report: r.json, run: u, machine: m }\n", "source.runtime: required")]
+  [TestCase("source: { kind: measured, report: r.json, run: u, machine: m, runtime: r, issue: \"#1\" }\n", "source.issue: not a key of a measured source")]
+  [TestCase("source: { kind: fixture, issue: \"#1\", url: u }\n", "source.url: unknown key")]
+  public void MalformedSource_IsPly0356NamingTheKeyPath(string source, string problem)
+    => Assert.That(ProblemOf(WithoutSource + source), Is.EqualTo($"cost profile 'p.yaml': {problem}"));
+
+  [Test]
+  public void MissingSource_IsReportedAfterEveryOtherKey()
+    => Assert.That(ProblemOf("profile: x\nunknownTripCount: 16\ndefault: { latency: 2, size: 2 }\n"), Is.EqualTo("cost profile 'p.yaml': loop: required"));
+
+  [Test]
+  public void Source_IsReadAsWritten() {
+    var measured = TargetCostProfile.Parse(WithoutSource + "source:\n  kind: measured\n  report: docs/r.json\n  run: https://x/1\n  machine: m\n  runtime: node@1, V8\n", "p.yaml");
+    Assert.That(measured.Source, Is.EqualTo(new CostSource(CostSourceKind.Measured, "docs/r.json", "https://x/1", "m", "node@1, V8", null)));
+    Assert.That(TargetCostProfile.Load(CostFixtures.PathOf("wide")).Source, Is.EqualTo(new CostSource(CostSourceKind.Fixture, null, null, null, null, "#155")));
+  }
+
   [TestCase("a: [1\n")]
   [TestCase("a: 1\na: 2\n")]
   public void InvalidYaml_IsPly0356OfTheDocument(string yaml) {

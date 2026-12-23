@@ -1,0 +1,97 @@
+{
+  "format": 1,
+  "language": "csharp",
+  "profile": "net10.0",
+  "machine": "ubuntu26 20261129.15.1, AMD EPYC 9V74 80-Core Processor",
+  "runtime": "dotnet-sdk@10.0.405, Microsoft.NETCore.App 10.0.16",
+  "clr": "10.0.16",
+  "run": "https://github.com/Hawkynt/Polypiler/actions/runs/48838786624",
+  "method": { "launches": 5, "rounds": 15, "targetMs": 10, "unroll": 8, "baseline": "Add.u32", "size": "IL bytes" },
+  "launches": [
+    { "loop": 0.0442, "forms": { "Add.u32": { "native": 0.3518 }, "Subtract.u32": { "native": 0.352 }, "And.u32": { "native": 0.3518 }, "Or.u32": { "native": 0.352 }, "Xor.u32": { "native": 0.352 }, "ShiftLeft.u32": { "native": 0.3521 }, "ShiftRightLogical.u32": { "native": 0.3517 }, "Multiply.u32": { "native": 1.055 }, "Add.u64": { "native": 0.3523 }, "Subtract.u64": { "native": 0.352 }, "And.u64": { "native": 0.3517 }, "Or.u64": { "native": 0.3518 }, "Xor.u64": { "native": 0.3519 }, "ShiftLeft.u64": { "native": 0.3524 }, "ShiftRightLogical.u64": { "native": 0.3518 }, "Multiply.u64": { "native": 1.055 }, "RotateLeft.u32": { "native": 0.3518, "sequence": 0.7255, "helper": 0.7265 }, "RotateRight.u32": { "native": 0.352, "sequence": 0.7253, "helper": 0.7257 }, "PopCount.u32": { "native": 0.3973, "sequence": 4.6417, "helper": 4.6183 }, "LeadingZeroCount.u32": { "native": 0.3964, "sequence": 0.7747, "helper": 0.7712 }, "TrailingZeroCount.u32": { "native": 0.3966, "sequence": 0.783, "helper": 0.77 }, "ByteSwap.u32": { "native": 0.3955, "sequence": 1.8055, "helper": 1.8048 } } },
+    { "loop": 0.0441, "forms": { "Add.u32": { "native": 0.3516 }, "Subtract.u32": { "native": 0.3518 }, "And.u32": { "native": 0.3518 }, "Or.u32": { "native": 0.3517 }, "Xor.u32": { "native": 0.3518 }, "ShiftLeft.u32": { "native": 0.3517 }, "ShiftRightLogical.u32": { "native": 0.3517 }, "Multiply.u32": { "native": 1.0544 }, "Add.u64": { "native": 0.3518 }, "Subtract.u64": { "native": 0.3518 }, "And.u64": { "native": 0.3516 }, "Or.u64": { "native": 0.3517 }, "Xor.u64": { "native": 0.3518 }, "ShiftLeft.u64": { "native": 0.3518 }, "ShiftRightLogical.u64": { "native": 0.3517 }, "Multiply.u64": { "native": 1.0546 }, "RotateLeft.u32": { "native": 0.352, "sequence": 0.7251, "helper": 0.7255 }, "RotateRight.u32": { "native": 0.3522, "sequence": 0.7252, "helper": 0.7257 }, "PopCount.u32": { "native": 0.3962, "sequence": 4.6349, "helper": 4.617 }, "LeadingZeroCount.u32": { "native": 0.3961, "sequence": 0.7752, "helper": 0.7713 }, "TrailingZeroCount.u32": { "native": 0.3969, "sequence": 0.7819, "helper": 0.7699 }, "ByteSwap.u32": { "native": 0.3956, "sequence": 1.8018, "helper": 1.8028 } } },
+    { "loop": 0.0441, "forms": { "Add.u32": { "native": 0.3517 }, "Subtract.u32": { "native": 0.3517 }, "And.u32": { "native": 0.3517 }, "Or.u32": { "native": 0.3517 }, "Xor.u32": { "native": 0.3518 }, "ShiftLeft.u32": { "native": 0.3518 }, "ShiftRightLogical.u32": { "native": 0.3517 }, "Multiply.u32": { "native": 1.0548 }, "Add.u64": { "native": 0.3516 }, "Subtract.u64": { "native": 0.3516 }, "And.u64": { "native": 0.3518 }, "Or.u64": { "native": 0.3516 }, "Xor.u64": { "native": 0.3515 }, "ShiftLeft.u64": { "native": 0.3517 }, "ShiftRightLogical.u64": { "native": 0.3516 }, "Multiply.u64": { "native": 1.0547 }, "RotateLeft.u32": { "native": 0.3521, "sequence": 0.725, "helper": 0.7254 }, "RotateRight.u32": { "native": 0.3518, "sequence": 0.7254, "helper": 0.7256 }, "PopCount.u32": { "native": 0.3964, "sequence": 4.6335, "helper": 4.6132 }, "LeadingZeroCount.u32": { "native": 0.3963, "sequence": 0.7746, "helper": 0.7698 }, "TrailingZeroCount.u32": { "native": 0.3967, "sequence": 0.7816, "helper": 0.7712 }, "ByteSwap.u32": { "native": 0.3957, "sequence": 1.8016, "helper": 1.8037 } } },
+    { "loop": 0.044, "forms": { "Add.u32": { "native": 0.3519 }, "Subtract.u32": { "native": 0.3523 }, "And.u32": { "native": 0.3516 }, "Or.u32": { "native": 0.3518 }, "Xor.u32": { "native": 0.3518 }, "ShiftLeft.u32": { "native": 0.3519 }, "ShiftRightLogical.u32": { "native": 0.3519 }, "Multiply.u32": { "native": 1.0546 }, "Add.u64": { "native": 0.3518 }, "Subtract.u64": { "native": 0.3516 }, "And.u64": { "native": 0.3519 }, "Or.u64": { "native": 0.3522 }, "Xor.u64": { "native": 0.3517 }, "ShiftLeft.u64": { "native": 0.3517 }, "ShiftRightLogical.u64": { "native": 0.3519 }, "Multiply.u64": { "native": 1.0563 }, "RotateLeft.u32": { "native": 0.3523, "sequence": 0.7251, "helper": 0.726 }, "RotateRight.u32": { "native": 0.3522, "sequence": 0.7257, "helper": 0.7259 }, "PopCount.u32": { "native": 0.3967, "sequence": 4.6349, "helper": 4.6143 }, "LeadingZeroCount.u32": { "native": 0.3967, "sequence": 0.7747, "helper": 0.77 }, "TrailingZeroCount.u32": { "native": 0.3967, "sequence": 0.7811, "helper": 0.7706 }, "ByteSwap.u32": { "native": 0.3954, "sequence": 1.802, "helper": 1.8039 } } },
+    { "loop": 0.044, "forms": { "Add.u32": { "native": 0.3518 }, "Subtract.u32": { "native": 0.352 }, "And.u32": { "native": 0.3518 }, "Or.u32": { "native": 0.3519 }, "Xor.u32": { "native": 0.3517 }, "ShiftLeft.u32": { "native": 0.3517 }, "ShiftRightLogical.u32": { "native": 0.3517 }, "Multiply.u32": { "native": 1.0545 }, "Add.u64": { "native": 0.3518 }, "Subtract.u64": { "native": 0.3517 }, "And.u64": { "native": 0.3516 }, "Or.u64": { "native": 0.3518 }, "Xor.u64": { "native": 0.3517 }, "ShiftLeft.u64": { "native": 0.3517 }, "ShiftRightLogical.u64": { "native": 0.3517 }, "Multiply.u64": { "native": 1.0546 }, "RotateLeft.u32": { "native": 0.3519, "sequence": 0.7256, "helper": 0.7254 }, "RotateRight.u32": { "native": 0.3518, "sequence": 0.7255, "helper": 0.7258 }, "PopCount.u32": { "native": 0.3964, "sequence": 4.6351, "helper": 4.6145 }, "LeadingZeroCount.u32": { "native": 0.3965, "sequence": 0.7744, "helper": 0.7709 }, "TrailingZeroCount.u32": { "native": 0.3959, "sequence": 0.7825, "helper": 0.7704 }, "ByteSwap.u32": { "native": 0.3956, "sequence": 1.8012, "helper": 1.8017 } } }
+  ],
+  "forms": {
+    "Add.u32": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0 }
+    },
+    "Subtract.u32": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0013 }
+    },
+    "And.u32": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0016 }
+    },
+    "Or.u32": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.001 }
+    },
+    "Xor.u32": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.001 }
+    },
+    "ShiftLeft.u32": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0013 }
+    },
+    "ShiftRightLogical.u32": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0007 }
+    },
+    "Multiply.u32": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0012 }
+    },
+    "Add.u64": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.002 }
+    },
+    "Subtract.u64": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0016 }
+    },
+    "And.u64": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.001 }
+    },
+    "Or.u64": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0013 }
+    },
+    "Xor.u64": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0013 }
+    },
+    "ShiftLeft.u64": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0026 }
+    },
+    "ShiftRightLogical.u64": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0007 }
+    },
+    "Multiply.u64": {
+      "native": { "size": 4, "allocations": 0, "spread": 0.0014 }
+    },
+    "RotateLeft.u32": {
+      "native": { "size": 8, "allocations": 0, "spread": 0.0013 },
+      "sequence": { "size": 18, "allocations": 0, "spread": 0.0013 },
+      "helper": { "call": { "size": 8, "allocations": 0 }, "body": { "size": 18, "allocations": 0 }, "spread": 0.002 }
+    },
+    "RotateRight.u32": {
+      "native": { "size": 8, "allocations": 0, "spread": 0.0019 },
+      "sequence": { "size": 18, "allocations": 0, "spread": 0.0004 },
+      "helper": { "call": { "size": 8, "allocations": 0 }, "body": { "size": 18, "allocations": 0 }, "spread": 0.0009 }
+    },
+    "PopCount.u32": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0026, "glue": "Xor.u32" },
+      "sequence": { "size": 55, "allocations": 0, "spread": 0.0024, "glue": "Xor.u32" },
+      "helper": { "call": { "size": 7, "allocations": 0 }, "body": { "size": 56, "allocations": 0 }, "spread": 0.0019, "glue": "Xor.u32" }
+    },
+    "LeadingZeroCount.u32": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0007, "glue": "Xor.u32" },
+      "sequence": { "size": 93, "allocations": 0, "spread": 0.0019, "glue": "Xor.u32" },
+      "helper": { "call": { "size": 7, "allocations": 0 }, "body": { "size": 92, "allocations": 0 }, "spread": 0.003, "glue": "Xor.u32" }
+    },
+    "TrailingZeroCount.u32": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0035, "glue": "Xor.u32" },
+      "sequence": { "size": 87, "allocations": 0, "spread": 0.0033, "glue": "Xor.u32" },
+      "helper": { "call": { "size": 7, "allocations": 0 }, "body": { "size": 86, "allocations": 0 }, "spread": 0.0018, "glue": "Xor.u32" }
+    },
+    "ByteSwap.u32": {
+      "native": { "size": 7, "allocations": 0, "spread": 0.0016, "glue": "Xor.u32" },
+      "sequence": { "size": 30, "allocations": 0, "spread": 0.003, "glue": "Xor.u32" },
+      "helper": { "call": { "size": 7, "allocations": 0 }, "body": { "size": 30, "allocations": 0 }, "spread": 0.0023, "glue": "Xor.u32" }
+    }
+  }
+}
