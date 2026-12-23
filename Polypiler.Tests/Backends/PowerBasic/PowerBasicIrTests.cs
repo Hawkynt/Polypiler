@@ -445,6 +445,15 @@ public sealed class PowerBasicIrTests {
   }
 
   [Test]
+  public void NullString_IsItsOwnText_ThatOnlyItselfEquals() {
+    var a = new IrLocal("a", IrType.String);
+    var tested = Emitted(Module(new IrFunction("F", true, IrType.Bool, [a], [], new IrBlock([new IrReturn(new IrIsNull(new IrLocalRef(a)))]))));
+    Assert.That(tested, Does.Contain("F% = a = CHR$(0, 110, 117, 108, 108, 0)"));
+    var made = Emitted(Module(Function(IrType.String, [], new IrReturn(new IrNull(IrType.String)))));
+    Assert.That(made, Does.Contain("= CHR$(0, 110, 117, 108, 108, 0)"));
+  }
+
+  [Test]
   public void StandardError_IsRefusedByName()
     => Assert.That(Problems(Module(Function(IrType.Void, [], new IrExprStmt(new IrHost(IrHostOp.WriteError, IrType.Void, [new IrStrConst("e")]))))), Does.Contain("Host"));
 

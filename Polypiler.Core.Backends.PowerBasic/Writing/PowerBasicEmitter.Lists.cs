@@ -150,6 +150,17 @@ public static partial class PowerBasicEmitter {
           return new PbBinary(operands[0], "=", operands[1]);
         case IrCollection { Op: IrCollectionOp.ListNew } created when this.IsListType(created.Type):
           return new PbCall(new PbName(this.StoreProcedure(this.StoreOf(created.Type), "{New}")), [new PbInteger(0)]);
+        case IrCollection { Op: IrCollectionOp.ListOf } literal when this.IsListType(literal.Type):
+          // A list literal is a new list that takes its elements in order, each evaluated before it is added.
+          var store = this.StoreOf(literal.Type);
+          var built = new PbName(this.Temporary(literal.Type, "list"));
+          this._out.Add(new PbAssign(built, new PbCall(new PbName(this.StoreProcedure(store, "{New}")), [new PbInteger(0)])));
+          foreach (var element in literal.Arguments) {
+            var value = this.Expression(element);
+            this._out.Add(new PbCallStatement(this.StoreProcedure(store, "{Add}"), [built, element.Type.IsArray ? this.Pooled(element, value) : value]));
+          }
+
+          return built;
         case IrCollection { Op: IrCollectionOp.ListFromArray } made when this.IsListType(made.Type) && made.Arguments[0].Type.IsArray:
           // Every array is a variable of the procedure, a new one a temporary.
           var array = (PbName)this.Expression(made.Arguments[0]);
