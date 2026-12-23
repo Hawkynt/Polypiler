@@ -63,6 +63,8 @@ internal static class PerlHelpers {
   public const string BigWrapAdd = "_ply_bi_wrap_add";
   public const string BigWrapSubtract = "_ply_bi_wrap_sub";
   public const string BigWrapMultiply = "_ply_bi_wrap_mul";
+  public const string BigShiftLow = "_ply_big_shift_low";
+  public const string BigCompare = "_ply_bi_cmp";
   public const string RoundHalfUp = "_ply_round_half_up";
   public const string FixedEcma = "_ply_fixed_ecma";
   public const string HostWrite = "_ply_host_write";
@@ -76,9 +78,9 @@ internal static class PerlHelpers {
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
-    BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
+    BigNormal, BigCompare, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
-    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
+    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -556,8 +558,26 @@ internal static class PerlHelpers {
     [BigNormal] = """
       sub _ply_bi_norm {
           my ($value) = @_;
-          return $value if $value->length() > 20 || $value < -9223372036854775807 || $value > 18446744073709551615;
-          return 0 + $value->bstr();
+          # The digits decide, as an overloaded comparison with a plain number would at many times the cost.
+          my $digits = $value->length();
+          return $value if $digits > 20;
+          my $text = $value->bstr();
+          if ($value->is_negative()) {
+              return $value if $digits > 19 || ($digits == 19 && substr($text, 1) gt '9223372036854775807');
+          } elsif ($digits == 20 && $text gt '18446744073709551615') {
+              return $value;
+          }
+          return 0 + $text;
+      }
+      """,
+    [BigCompare] = """
+      sub _ply_bi_cmp {
+          my ($left, $right) = @_;
+          return $left <=> $right unless ref($left) || ref($right);
+          # A Math::BigInt of more than 20 digits lies beyond every plain integer, so its sign decides.
+          return $left->is_negative() ? -1 : 1 if !ref($right) && $left->length() > 20;
+          return $right->is_negative() ? 1 : -1 if !ref($left) && $right->length() > 20;
+          return (ref($left) ? $left : Math::BigInt->new($left))->bcmp(ref($right) ? $right : Math::BigInt->new($right));
       }
       """,
     [BigAdd] = """
@@ -567,7 +587,7 @@ internal static class PerlHelpers {
               my $sum = $left + $right;
               return $sum if $sum > -9223372036854775808 && $sum < 18446744073709549568;
           }
-          return _ply_bi_norm(Math::BigInt->new($left) + $right);
+          return _ply_bi_norm((ref($left) ? $left->copy() : Math::BigInt->new($left))->badd($right));
       }
       """,
     [BigSubtract] = """
@@ -577,7 +597,15 @@ internal static class PerlHelpers {
               my $difference = $left - $right;
               return $difference if $difference > -9223372036854775808 && $difference < 18446744073709549568;
           }
-          return _ply_bi_norm(Math::BigInt->new($left) - $right);
+          return _ply_bi_norm((ref($left) ? $left->copy() : Math::BigInt->new($left))->bsub($right));
+      }
+      """,
+    [BigShiftLow] = """
+      sub _ply_big_shift_low {
+          my ($value, $count, $mask) = @_;
+          # The low bits of a shift to the left: perl's shift of a plain integer keeps the low 64 of them.
+          return ($value << $count) & $mask if !ref($value) && $count >= 0 && $count < 64;
+          return _ply_bi_and(_ply_big_shift($value, $count), $mask);
       }
       """,
     [BigWrapAdd] = """
@@ -617,7 +645,7 @@ internal static class PerlHelpers {
               my $product = $left * $right;
               return $product if $product > -9223372036854775808 && $product < 18446744073709549568;
           }
-          return _ply_bi_norm(Math::BigInt->new($left) * $right);
+          return _ply_bi_norm((ref($left) ? $left->copy() : Math::BigInt->new($left))->bmul($right));
       }
       """,
     [BigAnd] = """
@@ -687,14 +715,16 @@ internal static class PerlHelpers {
     [BigDivide] = """
       sub _ply_big_divide {
           my ($left, $right, $remainder) = @_;
-          die "DivideByZero: division by zero\n" if $right == 0;
+          die "DivideByZero: division by zero\n" if ref($right) ? $right->is_zero() : $right == 0;
           unless (ref($left) || ref($right) || $left > 9223372036854775807 || $right > 9223372036854775807
               || ($left == -9223372036854775808 && $right == -1)) {
               use integer;
               return $remainder ? $left % $right : $left / $right;
           }
-          ($left, $right) = (Math::BigInt->new($left), Math::BigInt->new($right));
-          # Math::BigInt floors; the IR truncates towards zero, as the quotient of the magnitudes does.
+          ($left, $right) = (ref($left) ? $left->copy() : Math::BigInt->new($left), ref($right) ? $right : Math::BigInt->new($right));
+          # btdiv and btmod truncate towards zero, as the IR does, in place on the copy of the dividend (Math::BigInt 1.999717 on).
+          return _ply_bi_norm($remainder ? $left->btmod($right) : $left->btdiv($right)) if $left->can('btmod');
+          # An older Math::BigInt floors; the IR truncates towards zero, as the quotient of the magnitudes does.
           my ($quotient, $rest) = $left->copy()->babs()->bdiv($right->copy()->babs());
           if ($remainder) {
               return _ply_bi_norm($left->is_negative() ? $rest->bneg() : $rest);
@@ -751,6 +781,8 @@ internal static class PerlHelpers {
     [FloatToBig] = """
       sub _ply_float_to_big {
           my ($value) = @_;
+          # Below 2^53 in magnitude int truncates exactly to a plain integer; NaN fails both comparisons.
+          return int($value) if $value > -9007199254740992 && $value < 9007199254740992;
           die "Overflow: conversion outside bigint\n" if $value != $value || $value == 9**9**9 || $value == -9**9**9;
           my $whole = sprintf('%.0f', $value < 0 ? POSIX::ceil($value) : POSIX::floor($value));
           return $value > -9223372036854775808 && $value < 18446744073709551616 ? 0 + $whole : Math::BigInt->new($whole);

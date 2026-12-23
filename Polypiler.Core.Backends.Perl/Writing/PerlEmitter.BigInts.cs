@@ -79,17 +79,87 @@ public static partial class PerlEmitter {
       if (binary is not { Op: IrBinaryOp.And, Type.IsBigInt: true })
         return null;
 
-      var (masked, mask) = binary.Right is IrBigConst right ? (binary.Left, right) : binary.Left is IrBigConst left ? (binary.Right, left) : (null, null);
-      if (masked is not IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply } arithmetic || !IsLowBits(mask!.Value))
+      var (masked, mask) = this.LowBitsMask(binary.Right) is { } right ? (binary.Left, right)
+        : this.LowBitsMask(binary.Left) is { } left ? (binary.Right, left) : (null, null);
+      if (masked is not IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.And or IrBinaryOp.ShiftLeft, Type.IsBigInt: true })
         return null;
 
-      var helper = arithmetic.Op switch {
-        IrBinaryOp.Add => PerlHelpers.BigWrapAdd,
-        IrBinaryOp.Subtract => PerlHelpers.BigWrapSubtract,
-        _ => PerlHelpers.BigWrapMultiply
-      };
-      return $"{this.HelperCall(helper)}({this.EmitExpr(arithmetic.Left)}, {this.EmitExpr(arithmetic.Right)}, {this.BigConstant(mask)})";
+      return this.EmitLowBits(masked, this.BigConstant(new IrBigConst(mask!.Value)));
     }
+
+    /// <summary>
+    /// The low bits of an arbitrary-precision integer that a mask <c>2^k - 1</c>, <c>k</c> at most 64, keeps,
+    /// as a plain perl integer from 0 to the mask. They depend on the low bits of the operands alone where the
+    /// operator is a sum, a difference, a product, a bitwise operator or a shift to the left, so each operand
+    /// is masked in turn and perl's 64-bit arithmetic computes them - a 64-bit rotation, a shift to the left
+    /// and an or, makes no <c>Math::BigInt</c>. Any other operand is computed exactly and masked.
+    /// </summary>
+    private string EmitLowBits(IrExpr expression, string mask) {
+      switch (expression) {
+        case IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.And, Type.IsBigInt: true } bitwise: {
+          var tok = bitwise.Op switch { IrBinaryOp.Or => "|", IrBinaryOp.Xor => "^", _ => "&" };
+          return $"({this.EmitLowBits(bitwise.Left, mask)} {tok} {this.EmitLowBits(bitwise.Right, mask)})";
+        }
+        case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply, Type.IsBigInt: true } arithmetic: {
+          var helper = arithmetic.Op switch {
+            IrBinaryOp.Add => PerlHelpers.BigWrapAdd,
+            IrBinaryOp.Subtract => PerlHelpers.BigWrapSubtract,
+            _ => PerlHelpers.BigWrapMultiply
+          };
+          return $"{this.HelperCall(helper)}({this.EmitExpr(arithmetic.Left)}, {this.EmitExpr(arithmetic.Right)}, {mask})";
+        }
+        case IrBinary { Op: IrBinaryOp.ShiftLeft, Type.IsBigInt: true } shift:
+          return $"{this.HelperCall(PerlHelpers.BigShiftLow)}({this.EmitExpr(shift.Left)}, {this.EmitExpr(shift.Right)}, {mask})";
+        default:
+          return $"{this.HelperCall(PerlHelpers.BigAnd)}({this.EmitExpr(expression)}, {mask})";
+      }
+    }
+
+    /// <summary>
+    /// The mask <c>2^k - 1</c>, <c>k</c> from 1 to 64, an operand holds: a constant, an unsigned integer
+    /// constant made a BigInt, or a variable of the function its declaration gives such a constant and
+    /// nothing assigns. <see langword="null"/> otherwise.
+    /// </summary>
+    private IrBigConst? LowBitsMask(IrExpr operand) {
+      if (operand is IrConvert { Type.IsBigInt: true, Operand: { Type.IsInteger: true, Type.IsSigned: false } unsigned })
+        operand = unsigned;
+      if (ConstantValue(operand) is { } direct)
+        return IsLowBits(direct) ? new IrBigConst(direct) : null;
+      if (operand is not IrLocalRef { Local: var local } || this._currentFunction is not { } function)
+        return null;
+
+      System.Numerics.BigInteger? found = null;
+      foreach (var statement in AllStatements(function.Body)) {
+        if (statement is IrAssign assign && assign.Local.Equals(local))
+          return null;
+        if (statement is IrDeclare declare && declare.Local.Equals(local)) {
+          if (found is not null || declare.Initializer is null || ConstantValue(declare.Initializer) is not { } initial || !IsLowBits(initial))
+            return null;
+          found = initial;
+        }
+      }
+      return found is { } value ? new IrBigConst(value) : null;
+    }
+
+    /// <summary>
+    /// Whether an arbitrary-precision integer is an and with a mask <c>2^k - 1</c> that an integer type holds:
+    /// its value, a plain perl integer from 0 to the mask, is already the conversion to that type.
+    /// </summary>
+    private bool IsMaskedInto(IrExpr expression, IrType target) {
+      if (expression is not IrBinary { Op: IrBinaryOp.And, Type.IsBigInt: true } and || !target.IsInteger)
+        return false;
+      var maximum = (System.Numerics.BigInteger.One << (target.IsSigned ? target.Bits - 1 : target.Bits)) - 1;
+      return (this.LowBitsMask(and.Right) ?? this.LowBitsMask(and.Left)) is { } mask && mask.Value <= maximum;
+    }
+
+    /// <summary>The value of a BigInt constant or of an unsigned integer constant; <see langword="null"/> for any other expression.</summary>
+    private static System.Numerics.BigInteger? ConstantValue(IrExpr expression) => expression switch {
+      IrBigConst big => big.Value,
+      IrConst { Type.IsInteger: true, Type.IsSigned: false } constant => constant.Type.Representation == IrType.U64
+        ? new System.Numerics.BigInteger(unchecked((ulong)constant.Value))
+        : new System.Numerics.BigInteger(constant.Value),
+      _ => null
+    };
 
     /// <summary>Whether a constant is <c>2^k - 1</c> for a <c>k</c> from 1 to 64.</summary>
     private static bool IsLowBits(System.Numerics.BigInteger value)
