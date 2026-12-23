@@ -264,8 +264,8 @@ internal sealed record PbOptionBase(PbExpr Base, PbAt At) : PbStatement(At);
 
 internal sealed record PbErase(IReadOnlyList<PbArrayName> Names, PbAt At) : PbStatement(At);
 
-/// <summary>A metastatement the frontend reads and needs nothing from (<c>$DYNAMIC</c>, <c>$COMPILE</c>, …).</summary>
-internal sealed record PbMeta(string Name, PbAt At) : PbStatement(At);
+/// <summary>A metastatement: its name and the rest of its line, which <c>$ERROR</c> and <c>$STACK</c> are read from and the others (<c>$DYNAMIC</c>, <c>$COMPILE</c>, …) need nothing of.</summary>
+internal sealed record PbMeta(string Name, string Rest, PbAt At) : PbStatement(At);
 
 /// <summary>A statement the frontend recognizes but does not import yet, by its name.</summary>
 internal sealed record PbUnsupported(string Construct, PbAt At) : PbStatement(At);

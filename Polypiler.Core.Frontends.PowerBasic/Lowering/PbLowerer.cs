@@ -231,7 +231,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     this.FindGlobals(main, procedures);
     this.FindAddressed(statements);
     this._usesFiles = OpensFiles(statements);
-    this._traps = HandlesErrors(statements) || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);
+    this.ReadChecks(statements);
+    this._traps = HandlesErrors(statements) || this._checks != PbChecks.None || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);
     this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn) || UsesCursor(statements);
     this._main.Declare(main);
     this.CollectData(statements);
@@ -563,7 +564,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     scope.Declare(signature.Source.Body);
     this._loops.Clear();
-    var body = this.Body(signature.Source.Body, signature);
+    var body = this.Probed(this.Body(signature.Source.Body, signature), signature);
     var returnType = signature.Returns?.Ir ?? IrType.Void;
     return scope.Function(signature.IrName, !this._helper, returnType, parameters, body);
   }

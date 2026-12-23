@@ -317,6 +317,8 @@ internal sealed partial class PbLowerer {
         var arithmetic = op switch { "+" => IrBinaryOp.Add, "-" => IrBinaryOp.Subtract, _ => IrBinaryOp.Multiply };
         if (left.Type.IsFloat || right.Type.IsFloat)
           return new(new IrBinary(arithmetic, AsFloat(left).Expr, AsFloat(right).Expr), SumOf(left.Type, right.Type));
+        if (this.Checked(op, left, right) is { } checkedValue)
+          return checkedValue;
         var wide = WideOf(left, right);
         var (a, b) = (Widen(left, wide.Ir), Widen(right, wide.Ir));
         if (a is IrConst x && b is IrConst y) {
@@ -461,7 +463,7 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>A value converted to the type of a variable it is stored into: a real rounded into an integer, a string padded into a fixed one.</summary>
-  private IrExpr Converted(PbValue value, PbType target, PbAt at) {
+  private IrExpr Converted(PbValue value, PbType target, PbAt at, bool traps = false) {
     target = target.Stored;
     if (target.Kind == PbKind.Record || value.Type.Kind == PbKind.Record)
       throw this.Unresolved(at, $"type mismatch: a {value.Type} is assigned to a {target}");
@@ -498,6 +500,8 @@ internal sealed partial class PbLowerer {
     var integer = AsInteger(value).Expr;
     if (integer.Type == target.Ir)
       return integer;
+    if (traps || value.Type.Traps)
+      return new IrConvert(target.Ir, integer, IrConversion.Trap);
     return integer is IrConst folded ? new IrConst(target.Ir, IrOperators.Wrap(target.Ir, folded.Value)) : new IrConvert(target.Ir, integer);
   }
 

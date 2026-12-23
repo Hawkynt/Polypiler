@@ -92,6 +92,9 @@ internal sealed record PbType(PbKind Kind, IrType Ir) {
   /// </summary>
   public PbKind? Shown { get; init; }
 
+  /// <summary>Whether storing the value into a narrower integer raises error 6 when it does not fit: a product of <c>LONG</c>s under <c>$ERROR OVERFLOW</c>.</summary>
+  public bool Traps { get; init; }
+
   /// <summary>The length of a fixed-length string, or the bytes of an <c>ASCIIZ</c> one.</summary>
   public int Length { get; init; }
 

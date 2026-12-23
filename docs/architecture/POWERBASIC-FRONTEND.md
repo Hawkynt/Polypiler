@@ -173,6 +173,19 @@ at the label, the procedures called since abandoned. A later `EXIT FAR AT` notes
 `EXIT FAR` with no label noted ends the program as an unhandled error does, `Error-32768`; PB-Compiler's
 build crashes there.
 
+`$ERROR NUMERIC`, `OVERFLOW`, `BOUNDS` and `STACK` (#2465) switch on PowerBASIC's run-time checks.
+PowerBASIC wants these metastatements before any statement, so the last one of each check holds for the
+whole program; `$ERROR` without a check, or without `ON` or `OFF`, is refused.
+- `OVERFLOW`: a signed `INTEGER` or `LONG` sum or difference, and a product of two `INTEGER`s, that
+  leaves its type is error 6. A product of a `LONG` is a `DOUBLE` the x87 holds in full: `PRINT`
+  shows all of it, and only a store into a narrower integer is error 6. A `DWORD` wraps.
+- `NUMERIC`: a `FOR` counter that passes the end of its type is error 6.
+- `BOUNDS`: an index out of its array is error 9, as it always is here.
+- `STACK`: every procedure takes its frame from a modelled DOS stack on entry and gives it back however
+  it ends. Error 201 is raised when the stack is used up. The frame is six bytes for the return address
+  and the frame pointer, plus the procedure's parameters and locals; the stack has `$STACK n` bytes,
+  else 32768. Runaway recursion is then error 201 at a depth like PowerBASIC's, not a crash of the host.
+
 ## PRINT USING
 
 `PRINT USING`, `PRINT #n, USING` and `USING$` hand the format to the helpers of `PbUsingHelpers`,

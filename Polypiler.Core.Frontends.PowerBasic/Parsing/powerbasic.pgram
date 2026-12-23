@@ -120,7 +120,7 @@ Statement[PbStatement]:
     | k='READ' f=&&(Target) r=(',' t=&&(Target) { t })* { new PbRead(Gathered(f, r), At(k)) }
     | k='RESTORE' l=LabelRef? { new PbRestore(l?.Text, At(k)) }
     | k='ERASE' f=&&(IDENT) r=(',' n=&&(IDENT) { n })* { new PbErase(Names(f, r), At(k)) }
-    | m=META { new PbMeta(m.Text, At(m)) }
+    | m=META { new PbMeta(m.Text, m.Rest, At(m)) }
     | a=ASM { new PbUnsupported("inline assembler", At(a)) }
     | k='SUB' n=&&(IDENT) p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
     | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }

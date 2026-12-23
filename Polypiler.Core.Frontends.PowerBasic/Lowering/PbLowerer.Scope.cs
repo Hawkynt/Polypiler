@@ -40,6 +40,9 @@ internal sealed partial class PbLowerer {
     public List<IrStmt> Prologue { get; } = [];
 
     private readonly List<IrLocal> _locals = [];
+
+    /// <summary>The locals of the scope made so far: its variables and temporaries.</summary>
+    public IReadOnlyList<IrLocal> Locals => this._locals;
     private readonly HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
     private int _temporaries;
 

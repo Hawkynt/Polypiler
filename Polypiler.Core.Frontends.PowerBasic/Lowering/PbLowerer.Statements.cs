@@ -444,7 +444,8 @@ internal sealed partial class PbLowerer {
         new IrBinary(IrBinaryOp.LogicalAnd, Compare(">=", step, Zero(type.Ir)), Compare("<=", counter.Load(), limit)),
         new IrBinary(IrBinaryOp.LogicalAnd, Compare("<", step, Zero(type.Ir)), Compare(">=", counter.Load(), limit)))
     };
-    var next = this.Converted(this.Operate("+", new(counter.Load(), type), new(step, type), loop.At), type, loop.At);
+    // Under $ERROR NUMERIC a counter that passes the end of its type is error 6, else it wraps.
+    var next = this.Converted(this.Operate("+", new(counter.Load(), type), new(step, type), loop.At), type, loop.At, this.Checks(PbChecks.Numeric) && type.IsInteger);
     return (counter, condition, counter.Store(next));
   }
 
