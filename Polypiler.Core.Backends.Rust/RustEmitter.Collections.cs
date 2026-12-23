@@ -131,16 +131,16 @@ public static partial class RustEmitter {
     private string CollectionType(IrType type) => this.IsSharedCollection(type) ? this.SharedCollectionType(type) : this.VectorType(type);
 
     /// <summary>
-    /// The Rust type of an element of a collection: a value, a string or a <c>bigint</c> as itself, an object as its
+    /// The Rust type of an element of a collection: a value, an optional value (its <c>Option</c>), a string or a <c>bigint</c> as itself, an object as its
     /// <c>Rc</c> (in an <c>Option</c> where the module puts null into such a collection), an array of
-    /// values as a vector, a shared collection as its <c>Rc</c>; any other refused.
+    /// values or strings as a vector, a shared collection as its <c>Rc</c>; any other refused.
     /// </summary>
     private string ElementTypeOf(IrType element, IrType collection) {
-      if (IsValue(element) || element.IsString || element.IsBigInt)
+      if (IsValue(element) || IsOptionalValue(element) || element.IsString || element.IsBigInt)
         return this.Type(element);
       if (element.IsObject && !this.IsPlain(element))
         return this.ObjectType(element, this._nullness.ElementsMayBeNull(collection));
-      if (element.IsArray && element.Element is { } item && (IsValue(item) || item.IsBigInt))
+      if (element.IsArray && element.Element is { } item && (IsValue(item) || item.IsBigInt || item.IsString))
         return this._arrayNulls.ElementsMayBeNull(collection) ? $"Option<Vec<{this.Type(item)}>>" : $"Vec<{this.Type(item)}>";
       if (this.IsSharedCollection(element))
         return this.SharedCollectionType(element);
@@ -421,14 +421,14 @@ public static partial class RustEmitter {
           return this.Cast(new RsMethodCall(new RsMethodCall(new RsMethodCall(place, "iter", []), "flatten", []), "count", []), IrType.I32);
         case IrCollectionOp.ListGet when collection is IrLocalRef or IrFieldLoad or IrGlobalRef || this.IsSharedCollection(collection.Type): {
           RsExpression read = new RsIndex(place, Index(arguments[1], "ply_list_index")) { Type = element };
-          return IsValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element };
+          return IsValue(element) || IsOptionalValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element };
         }
         case IrCollectionOp.ListGet: {
           // A list a call gives is made once, before the position: its length and its element are read from it.
           var held = this.Temporary("list");
           var list = new RsPath(held) { Type = collection.Type };
           RsExpression read = new RsIndex(list, this.Helper("ply_list_index", IrType.U64, this.Expression(arguments[1]), new RsMethodCall(list, "len", []))) { Type = element };
-          return new RsBlockExpression(new RsBlock([new RsLet(held, false, null, place)], IsValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element })) { Type = element };
+          return new RsBlockExpression(new RsBlock([new RsLet(held, false, null, place)], IsValue(element) || IsOptionalValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element })) { Type = element };
         }
         case IrCollectionOp.ListAdd:
           return Call("push", this.Entry(arguments[1], collection.Type));
