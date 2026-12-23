@@ -756,6 +756,9 @@ internal sealed partial class Lowering {
     if (Extra(call.Arguments, target.Parameters.Count))
       throw this.Unsupported(call, $"a call of {callee.Name} with {call.Arguments.Count} arguments for {target.Parameters.Count} parameters");
 
+    if (IsShaped(target))
+      return this.ShapedCall(call, callee.Name, target);
+
     var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
     var arguments = new List<IrExpr>();
     if (call.Arguments is [.., SpreadElement spread]) {
@@ -1092,8 +1095,8 @@ internal sealed partial class Lowering {
   /// reads only under <c>ToInt32</c> or <c>ToUint32</c> any integer of up to 32 bits wrapped into it,
   /// which leaves the low 32 bits those coercions see as they are.
   /// </summary>
-  private IrExpr Argument(Node argument, Variable parameter) {
-    var type = parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
+  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null) {
+    var type = stated ?? parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
     if (parameter.IsCoercedOnly && type.IsWord && types.Of(argument) is { IsWord: true, Enum: null } given && !given.Within(type))
       // A value that may be null is ToInt32's 0 there, as the type says once a test has ruled null out (#2642).
       return new IrConvert(type, this.Present(this.Evaluate(argument), argument).Expr, IrConversion.Wrap);

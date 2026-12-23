@@ -508,7 +508,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
           | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(flow.Callee!), called) && this.Alias(model, flow.Node, called.Type))
-          | (called is { Declared: not null } absent && flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(absent))
+          | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
@@ -645,6 +645,23 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     parameter.Reason = $"@param {{{JsType.Spell(parameter.Declared!.Ir!)}}} as a hint, widened to the class the calls of the file pass";
     this._known.Clear();
     return true;
+  }
+
+  /// <summary>
+  /// A stated parameter a call of the file leaves out: undefined reaches it (#2407). A function called from outside keeps the contract
+  /// it states, so only a function of the file's top level without a default there takes it, and it does so in the copies the lowering
+  /// makes for the calls that leave it out (#2828); anything else stays refused.
+  /// </summary>
+  private bool LeftOut(FunctionModel callee, Variable parameter) {
+    if (callee.IsPublic) {
+      if (callee.Candidate is not { Class: null, IsNested: false } || parameter.Default is not null || parameter.Computed is not null)
+        return false;
+
+      parameter.IsLeftOutByFile = true;
+    }
+
+    parameter.IsLeftOut = true;
+    return this.Absent(parameter);
   }
 
   private bool Absent(Variable parameter) {

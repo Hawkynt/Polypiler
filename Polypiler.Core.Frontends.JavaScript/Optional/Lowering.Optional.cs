@@ -185,7 +185,9 @@ internal sealed partial class Lowering {
   /// one for that null and never folded.
   /// </summary>
   private bool TakenAsNull(Node node)
-    => node is Identifier && this._model.Bindings.GetValueOrDefault(node) is Variable { IsParameter: true, Declared: not null, ComparedWithAbsent: true };
+    => node is Identifier && this._model.Bindings.GetValueOrDefault(node) is Variable { IsParameter: true, Declared: not null, ComparedWithAbsent: true } parameter
+      // Where a call leaves it out, undefined itself reaches it, which a place that holds both absent values tells from null (#2828).
+      && !(parameter.IsLeftOut && parameter.Local is { } local && HoldsBoth(local.Type));
 
   /// <summary>
   /// <c>a === b</c>, <c>a !== b</c>, <c>==</c> and <c>!=</c> of an optional truth value or integer and a value

@@ -68,7 +68,23 @@ internal sealed partial class Lowering(TypeInference types) {
   public HashSet<ModuleConstant> Constants { get; } = [];
 
   /// <summary>Lowers one function, or adds the reason it is refused to the diagnostics.</summary>
-  public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics) {
+  public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics, int? given = null) {
+    // A copy for the calls that leave the last parameters out (#2828) has those as variables of its own, which start undefined;
+    // the function itself keeps the parameters as they were for the calls lowered after it.
+    if (given is { } kept && kept < model.Parameters.Count) {
+      var held = model.Parameters.Select(parameter => (parameter.Parameter, parameter.Local)).ToList();
+      try {
+        return this.Function(model, diagnostics, kept, true);
+      } finally {
+        foreach (var (parameter, (entered, local)) in model.Parameters.Zip(held))
+          (parameter.Parameter, parameter.Local) = (entered, local);
+      }
+    }
+
+    return this.Function(model, diagnostics, model.Parameters.Count, false);
+  }
+
+  private IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics, int given, bool shaped) {
     this._model = model;
     this._locals.Clear();
     this._unassigned.Clear();
@@ -89,8 +105,20 @@ internal sealed partial class Lowering(TypeInference types) {
       // works on a variable of its own that starts with the argument; its name carries a $, which no
       // name of the source can.
       var entry = new List<IrStmt>();
-      foreach (var parameter in model.Parameters) {
-        parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(parameter.Entry, parameter.Declaration));
+      foreach (var (parameter, index) in model.Parameters.Select((parameter, index) => (parameter, index))) {
+        // A parameter the copy leaves out is a variable that starts undefined.
+        if (index >= given) {
+          var held = this.Storable(parameter.Type, parameter.Declaration);
+          parameter.Parameter = null;
+          parameter.Local = new IrLocal(parameter.Name, held);
+          this._locals.Add(parameter.Local);
+          entry.Add(new IrDeclare(parameter.Local, held.IsOptional ? None(held, true) : new IrNull(held)));
+          continue;
+        }
+
+        // One a call of the file leaves out takes what JSDoc states where it is passed (#2828).
+        var entered = parameter.IsLeftOutByFile ? parameter.Declared! : parameter.Entry;
+        parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(entered, parameter.Declaration));
         if (Initializes(parameter))
           continue;
 
@@ -100,7 +128,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
         parameter.Local = new IrLocal(parameter.Name + "$0", type);
         this._locals.Add(parameter.Local);
-        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), parameter.Entry), type, parameter.Declaration)));
+        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), entered), type, parameter.Declaration)));
       }
 
       this._returnType = model.ReturnType;
@@ -126,9 +154,15 @@ internal sealed partial class Lowering(TypeInference types) {
       }
 
       // A member is reached through its class, never by its name from outside the module.
-      List<IrLocal> parameters = [.. receiver is null ? [] : (IrLocal[])[receiver], .. model.Parameters.Select(parameter => parameter.Parameter!)];
-      return new IrFunction(model.Candidate.Name, model.IsPublic && model.Candidate.Class is null, this.Declared(model), parameters, this._locals.ToList(), body) {
-        Absent = this._returnType.IsOptional ? AbsentResult(model) : IrAbsent.Null
+      if (shaped) {
+        (body, var unused) = Settled(body, [.. model.Parameters.Skip(given).Select(parameter => parameter.Local!)]);
+        this._locals.RemoveAll(unused.Contains);
+      }
+
+      List<IrLocal> parameters = [.. receiver is null ? [] : (IrLocal[])[receiver], .. model.Parameters.Take(given).Select(parameter => parameter.Parameter!)];
+      return new IrFunction(shaped ? ShapeName(model, given) : model.Candidate.Name, model.IsPublic && model.Candidate.Class is null, this.Declared(model), parameters, this._locals.ToList(), body) {
+        Absent = this._returnType.IsOptional ? AbsentResult(model) : IrAbsent.Null,
+        OverloadOf = shaped ? model.Candidate.Name : null
       };
     } catch (Refusal refusal) {
       diagnostics.Add(refusal.Diagnostic);

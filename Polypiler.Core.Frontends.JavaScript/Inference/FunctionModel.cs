@@ -193,6 +193,18 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public bool ComparedWithAbsent { get; set; }
 
+  /// <summary>
+  /// Whether the parameter is one JSDoc states of a function called from outside that a call of the file leaves out (#2828): the
+  /// function keeps the contract it states, and the calls that leave it out call a copy for their shape, where it is undefined.
+  /// </summary>
+  public bool IsLeftOutByFile { get; set; }
+
+  /// <summary>
+  /// Whether a call of the file leaves the parameter out (#2407), so that undefined itself reaches it: a test of it for null alone is
+  /// then no test for both absent values, as one of a parameter only null is passed for is (#2818, #2828).
+  /// </summary>
+  public bool IsLeftOut { get; set; }
+
   /// <summary>The variable in the IR, once the function is lowered.</summary>
   public IrLocal? Local { get; set; }
 

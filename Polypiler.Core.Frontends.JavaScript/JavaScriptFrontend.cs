@@ -392,6 +392,12 @@ public static partial class JavaScriptFrontend {
       if (lowering.Function(model, diagnostics) is { } function)
         functions[model.Candidate] = function;
 
+    // The copies of functions called from outside for the calls of the file that leave arguments out, each after its function (#2828).
+    var shapes = new Dictionary<Candidate, List<IrFunction>>();
+    while (lowering.NextShape() is var (shaped, given))
+      if (lowering.Function(shaped, diagnostics, given) is { } copy)
+        (shapes.TryGetValue(shaped.Candidate, out var shapedCopies) ? shapedCopies : shapes[shaped.Candidate] = []).Add(copy);
+
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
@@ -403,7 +409,7 @@ public static partial class JavaScriptFrontend {
         functions[initializer] = assigning;
     }
 
-    var lowered = candidates.Where(functions.ContainsKey).Select(candidate => functions[candidate]).ToList();
+    var lowered = candidates.Where(functions.ContainsKey).SelectMany(candidate => shapes.GetValueOrDefault(candidate, []).Prepend(functions[candidate])).ToList();
     if (initializer is null && assigning is not null)
       lowered.Add(assigning);
 
