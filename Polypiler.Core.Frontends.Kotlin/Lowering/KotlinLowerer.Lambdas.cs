@@ -425,6 +425,9 @@ internal sealed partial class KotlinLowerer {
         return this.Scoping(member, lambda, expected);
       case "use" when others.Count == 0:
         return this.Used(member, lambda);
+      // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
+      case "mapValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed).Kind == IrTypeKind.Map:
+        return this.MapValues(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending":
@@ -438,8 +441,36 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
-    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending"
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues"
   };
+
+  /// <summary>
+  /// <c>m.mapValues { … }</c> (#2798): a new map in the order of insertion, each key of the map in the map's
+  /// order with the lambda's value of its entry, an instance of the module's entry class (<see cref="Entry"/>),
+  /// as the library fills a <c>LinkedHashMap</c> in the source's order.
+  /// </summary>
+  private IrExpr MapValues(KMember member, KCall call, KLambda lambda) {
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var map = this.Value(this.Expression(member.Receiver, null));
+    var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
+    var entryType = IrType.Object(entry.Type!);
+    var produced = this.InferResult(lambda, [entryType], "mapValues");
+    var type = this.Checked(IrType.Map(map.Type.Key!, produced, MapOrder.Insertion), call);
+    var source = this.NewLocal("source", map.Type);
+    var made = this.NewLocal("mapped", type);
+    var key = this.NewLocal("key", map.Type.Key!);
+    var value = this.NewLocal("value", map.Type.Element!);
+    statements.Add(new IrDeclare(source, map));
+    statements.Add(new IrDeclare(made, new IrCollection(IrCollectionOp.MapNew, type, [])));
+    var body = new List<IrStmt>();
+    var target = this.Inline(lambda, "mapValues", [new IrNew(entryType, entry.Type!.Constructors[0], [new IrLocalRef(key), new IrLocalRef(value)])], produced, body)!;
+    body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(made), new IrLocalRef(key), new IrLocalRef(target)])));
+    statements.Add(new IrForEachCollection(new IrLocalRef(source), EnumerationMode.Checked, key, value, new IrBlock(body)));
+    this.Restore(saved, statements);
+    return new IrLocalRef(made);
+  }
 
   /// <summary>The type of the elements a loop of the library runs over: found by a probe of the source.</summary>
   private IrType ElementOf(KExpression source) {

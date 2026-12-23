@@ -29,6 +29,12 @@ internal sealed partial class KotlinLowerer {
 
   private static readonly string[] _components = ["first", "second", "third"];
 
+  /// <summary>The properties of an entry of a map, <see cref="Entry"/>.</summary>
+  private static readonly string[] _entryComponents = ["key", "value"];
+
+  /// <summary>The classes of entries of maps among the tuples (<see cref="Entry"/>).</summary>
+  private readonly HashSet<Container> _entries = [];
+
   #region Types
 
   /// <summary>The name of a type of the standard library without its package.</summary>
@@ -102,30 +108,41 @@ internal sealed partial class KotlinLowerer {
   /// The class of a pair or a triple of the types: a data class of the module with the properties
   /// <c>first</c>, <c>second</c> and <c>third</c>, made once for the types.
   /// </summary>
-  private Container Tuple(IReadOnlyList<IrType> types, KNode at) {
-    var key = string.Join(",", types);
+  private Container Tuple(IReadOnlyList<IrType> types, KNode at, bool entry = false) {
+    var key = (entry ? "entry " : "") + string.Join(",", types);
     if (this._tuples.TryGetValue(key, out var made))
       return made;
 
-    var kind = types.Count == 2 ? "Pair" : "Triple";
+    var kind = entry ? "Entry" : types.Count == 2 ? "Pair" : "Triple";
+    var components = entry ? _entryComponents : _components;
     var container = new Container(kind, this._file);
-    var parameters = types.Select((type, index) => new KClassParameter(_components[index], "val", new KTypeRef("?", [], false) { At = at.At }, null) { At = at.At }).ToList();
+    var parameters = types.Select((type, index) => new KClassParameter(components[index], "val", new KTypeRef("?", [], false) { At = at.At }, null) { At = at.At }).ToList();
     container.Class = new KClass(kind, [], parameters, [], [], []) { At = at.At, Modifiers = ["data"] };
     container.Type = new IrClassType(this.TakeName($"{kind}_{string.Join("_", types.Select(TypeKey))}")) { IsSealed = true };
     for (var index = 0; index < types.Count; ++index)
-      this.AddMember(container, _components[index], types[index], false, false, false, at);
+      this.AddMember(container, components[index], types[index], false, false, false, at);
 
     container.Type.Define(container.Fields);
     var creator = new IrConstructor(this.TakeName(container.Type.Name + ".ctor"));
     container.Type.DefineMembers([creator], [], container.IrProperties, []);
     var self = new IrLocal("this", IrType.Object(container.Type));
-    var values = types.Select((type, index) => new IrLocal(_components[index], type)).ToList();
+    var values = types.Select((type, index) => new IrLocal(components[index], type)).ToList();
     this._tupleConstructors.Add(new IrFunction(creator.Function, true, IrType.Void, [self, .. values], [],
       new IrBlock([.. container.Fields.Select((field, index) => (IrStmt)new IrFieldStore(new IrLocalRef(self), field, new IrLocalRef(values[index])))])));
     this.Register(container);
     this._tuples[key] = container;
+    if (entry)
+      this._entries.Add(container);
+
     return container;
   }
+
+  /// <summary>
+  /// The class of an entry of a map of the types, <c>Map.Entry&lt;K, V&gt;</c>, as a lambda over the map's
+  /// entries takes it (#2798): a data class of the module with the properties <c>key</c> and <c>value</c>,
+  /// destructured to them, written <c>key=value</c> as Kotlin writes an entry.
+  /// </summary>
+  private Container Entry(IrType key, IrType value, KNode at) => this.Tuple([key, value], at, entry: true);
 
   /// <summary>A type as a part of the name of a function or a class of the module.</summary>
   private static string TypeKey(IrType type) => new([.. Spelled(type).Select(character => char.IsAsciiLetterOrDigit(character) ? character : '_')]);
@@ -162,16 +179,17 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The function of the module that writes an instance of a data class, a pair or a triple as Kotlin's generated toString does.</summary>
   private string DataTextFunction(Container data, KNode at) {
     var tuple = this.IsTuple(data);
+    var entry = this._entries.Contains(data);
     return this.Helper($"text {data.Type!.Name}", IrType.String, [new IrLocal("value", IrType.Object(data.Type))], parameters => {
-      IrExpr text = new IrStrConst(tuple ? "(" : data.SimpleName + "(");
+      IrExpr text = new IrStrConst(entry ? "" : tuple ? "(" : data.SimpleName + "(");
       var properties = data.Class!.Constructor!;
       for (var index = 0; index < properties.Count; ++index) {
         var property = data.Members[properties[index].Name];
-        text = Concat(text, new IrStrConst((index > 0 ? ", " : "") + (tuple ? "" : property.Name + "=")));
+        text = Concat(text, new IrStrConst((index == 0 ? "" : entry ? "=" : ", ") + (tuple ? "" : property.Name + "=")));
         text = Concat(text, this.PropertyText(new IrFieldLoad(new IrLocalRef(parameters[0]), property.Field!), at));
       }
 
-      return [new IrReturn(Concat(text, new IrStrConst(")")))];
+      return [new IrReturn(entry ? text : Concat(text, new IrStrConst(")")))];
     });
   }
 
