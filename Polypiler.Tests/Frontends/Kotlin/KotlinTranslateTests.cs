@@ -3,6 +3,7 @@ using System.IO;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core;
+using Polypiler.Core.Frontends.Kotlin;
 
 namespace Polypiler.Tests.Frontends.Kotlin;
 
@@ -48,6 +49,15 @@ public sealed class KotlinTranslateTests {
     Assert.That((exitCode, error), Is.EqualTo(((int)ExitCode.Success, "")));
     Assert.That(output, Does.Contain("Main.cs"));
     Assert.That(File.ReadAllText(Path.Combine(this._out, "Main.cs")), Does.Contain("class Size").And.Contain("LIMIT"));
+  }
+
+  /// <summary>A HashMap of enum keys whose order the file reads keeps the order of insertion, one the JVM allows: the import notes it and the file's header names it (#2777).</summary>
+  [Test]
+  public void TheOrderOfIdentityHashes_IsNoted() {
+    var main = this.Source("Main.kt", "package p\nenum class Color { RED, GREEN }\nfun f(a: Int): Int {\n  val m = HashMap<Color, Int>()\n  m[Color.GREEN] = a\n  var t = 0\n  for (v in m.values) t += v\n  return t\n}");
+    var (exitCode, _, error) = Invoke("translate", main, "--from", "kotlin", "--to", "csharp", "--output", this._out);
+    Assert.That((exitCode, error), Is.EqualTo(((int)ExitCode.Success, $"{main}: note {KotlinFrontend.IdentityHashOrder}: {KotlinFrontend.IdentityHashOrderDescription}" + Environment.NewLine)));
+    Assert.That(File.ReadAllText(Path.Combine(this._out, "Main.cs")), Does.Contain($"// Caveats of the import: {KotlinFrontend.IdentityHashOrder}."));
   }
 
   [Test]

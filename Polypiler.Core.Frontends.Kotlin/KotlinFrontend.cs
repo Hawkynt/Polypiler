@@ -64,6 +64,20 @@ public static class KotlinFrontend {
   /// <summary>The code of the warning that a guarantee of the source is dropped: the lock of <c>@Synchronized</c>.</summary>
   public const string DroppedGuaranteeCode = "PLY1641";
 
+  /// <summary>
+  /// The caveat of a module that reads the order of a <c>HashMap</c> or a <c>HashSet</c> whose keys the
+  /// JVM hashes by their identity (#2777): an enum entry, an instance of a class that does not override
+  /// <c>hashCode</c>. Their order differs from run to run of the JVM; the imported code keeps the order of
+  /// insertion, which is one of the orders the JVM allows, not one a run of it reproduces.
+  /// </summary>
+  public const string IdentityHashOrder = "kt-identity-hash-order";
+
+  /// <summary>What <see cref="IdentityHashOrder"/> says.</summary>
+  public const string IdentityHashOrderDescription =
+    "the iteration order of a HashMap or a HashSet whose keys are enum entries or objects of a class without hashCode follows "
+    + "their identity hashes, which differ from run to run of the JVM; the imported code iterates in the order of insertion, "
+    + "an order the JVM allows, not a reproducible one";
+
   /// <summary>The registered diagnostic of <see cref="SyntaxErrorCode"/>.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor SyntaxError = new(SyntaxErrorCode, DiagnosticSeverity.Error, ExitCode.InvalidSource, "Kotlin syntax error: {0}", "kotlin.frontend.syntax");

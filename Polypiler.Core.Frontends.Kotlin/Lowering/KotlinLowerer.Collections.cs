@@ -403,12 +403,20 @@ internal sealed partial class KotlinLowerer {
   /// JVM's for keys with a Java hash the IR has (strings, truth values, integers); the order of
   /// insertion for keys hashed by their identity - an enum entry, an instance of a class that is no
   /// data class, pair or triple and does not override <c>hashCode</c> - whose hashes differ from run to run of the JVM, so that every
-  /// order is one the JVM may give; any other key is refused.
+  /// order is one the JVM may give, which the caveat <see cref="KotlinFrontend.IdentityHashOrder"/> of
+  /// the module says; any other key is refused.
   /// </summary>
-  private MapOrder HashOrder(IrType key, string name, KNode at)
-    => IrCollections.HasJavaHash(key) ? MapOrder.JavaHash
-      : key.IsEnum || key.ClassType is { } owner && this.IdentityHashed(key, owner) ? MapOrder.Insertion
-      : throw Refuse(KotlinFrontend.Type, at, $"a {name} of keys of the type {Spelled(key)} enumerates in the order of their hashCode, which the translated code does not keep: a LinkedHash{(name.Contains("Map") ? "Map" : "Set")} keeps the order of insertion");
+  private MapOrder HashOrder(IrType key, string name, KNode at) {
+    if (IrCollections.HasJavaHash(key))
+      return MapOrder.JavaHash;
+
+    if (!key.IsEnum && !(key.ClassType is { } owner && this.IdentityHashed(key, owner)))
+      throw Refuse(KotlinFrontend.Type, at, $"a {name} of keys of the type {Spelled(key)} enumerates in the order of their hashCode, which the translated code does not keep: a LinkedHash{(name.Contains("Map") ? "Map" : "Set")} keeps the order of insertion");
+
+    // The order of insertion is one the JVM allows, not one it reproduces: the module says so.
+    this._identityHashOrder = true;
+    return MapOrder.Insertion;
+  }
 
   /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, and no class of its hierarchy overrides <c>hashCode</c>.</summary>
   private bool IdentityHashed(IrType key, IrClassType owner)

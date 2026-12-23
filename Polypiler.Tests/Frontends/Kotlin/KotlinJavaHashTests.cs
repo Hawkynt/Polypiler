@@ -98,9 +98,16 @@ public sealed class KotlinJavaHashTests {
     var module = Import(source);
     Assert.Multiple(() => {
       Assert.That(IrCollections.JavaHashed(module), Is.Empty);
+      Assert.That(module.Caveats, Is.EqualTo(new[] { KotlinFrontend.IdentityHashOrder }));
       Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [a])), Is.EqualTo(expected));
     });
   }
+
+  /// <summary>The JVM's order of hashes it has, and a HashMap of enum keys whose order nothing reads, say nothing of identity hashes.</summary>
+  [TestCase("fun f(a: Int): Int { val m = HashMap<Int, Int>(); m[a] = 1; var t = 0; for (k in m.keys) t += k; return t }")]
+  [TestCase("fun f(a: Int): Int { val m = HashMap<Color, Int>(); m[Color.RED] = a; return m.size }")]
+  public void OtherOrders_HaveNoCaveat(string source)
+    => Assert.That(Import(source).Caveats, Is.Empty);
 
   // Keys with a hashCode of their own the IR has no Java hash for; a load factor; a copy of a collection.
   [TestCase("fun f(a: Int): Int { val m = HashMap<Key, Int>(); m[Key(a)] = 1; var t = 0; for (k in m.keys) t += 1; return t }", "hashCode")]

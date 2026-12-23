@@ -25,6 +25,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The calls making a <c>HashMap</c> or a <c>HashSet</c> and the types naming one whose order the files never read.</summary>
   private readonly HashSet<KNode> _unorderedHashes = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>Whether a <c>HashMap</c> or a <c>HashSet</c> whose order the files read has keys the JVM hashes by their identity (<see cref="KotlinFrontend.IdentityHashOrder"/>).</summary>
+  private bool _identityHashOrder;
+
   private static readonly HashSet<string> _hashMakers = new(StringComparer.Ordinal) { "HashMap", "HashSet", "hashMapOf", "hashSetOf" };
 
   /// <summary>The members that read or write single entries, called on the map or the set.</summary>
