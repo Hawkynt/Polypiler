@@ -143,13 +143,63 @@ public sealed class ExceptionEmitTests {
   public void ReturnOfALambdaInsideAFinallysBody_IsTheLambdas()
     => Assert.That(Problems("static int s; public static int F(int k) { try { System.Func<int, int> g = x => { if (x > 2) return x; return x + 1; }; return g(k); } finally { s = 1; } }"), Is.Empty);
 
-  [TestCase("public static int F(int a, int b) { try { return a / b; } catch (Exception) { return 0; } }", "'a catch of a class a trap belongs to, around code that may trap'")]
+  [TestCase("public static int F(int a, int b) { try { return a / b; } catch (DivideByZeroException) { return 0; } }", "'a catch of a class a trap belongs to, around code that may trap'")]
   [TestCase("public static int F(int a) { try { try { try { throw new X(\"x\"); } finally { a++; } } catch (Y) { a--; } } catch (X e) when (e.Message == \"x\") { return a; } return a; }", "an exception filter that .NET runs before the finally blocks")]
   [TestCase("static int G(int k) { try { if (k > 0) throw new X(\"x\"); return k; } finally { k = 0; } } public static int F(int k) { try { return G(k); } catch (X) when (k > 2) { return 3; } }", "an exception filter that .NET runs before the finally blocks")]
   [TestCase("public static int F(int a) { Func<int> f = () => throw new X(\"x\"); try { return f(); } catch (X) { return a; } }", "'an exception thrown inside a closure'")]
   [TestCase("public static int G(int k) => k < 0 ? throw new X(\"x\") : k; public static int F(int k) { try { return G(k); } catch (X) { return 0; } }", "'a public function that lets an exception out, called inside the module'")]
   public void RegionOutsideTheForm_IsRefusedWithTheCodeOfExceptions(string methods, string construct)
     => Assert.That(Problems(methods), Has.Some.StartsWith(RustEmitter.ExceptionRegion).And.Contain(construct));
+
+  /// <summary>
+  /// A clause that takes every exception around code that may trap, under the trap policy panic (#2563): the body runs in
+  /// <c>catch_unwind</c> and the clause where it panics - its value in place of the panic, a body that may end as an <c>if</c> over
+  /// the panic, a body that may return or end as a match over <c>Some</c> of the value; a clause that names the exception, a jump out
+  /// of the body or a try around stays refused.
+  /// </summary>
+  [TestCase("public static int F(int a, int b) { try { return a / b; } catch (Exception) { return 0; } }",
+    ".unwrap_or(0)", TestName = "ACatchOfEveryExceptionWhoseClauseGivesAValue_UnwrapsTheUnwoundBody")]
+  [TestCase("public static int F(int a, int b) { int r = 0; try { r = a / b; } catch (Exception) { r = -1; } return r; }",
+    "}))\n    .is_err()\n    {\n        r = -1;", TestName = "ACatchOfEveryExceptionAroundABodyThatEnds_RunsTheClauseWhereItPanics")]
+  [TestCase("public static int F(int a, int b) { int r = 0; try { if (b == 1) return 9; r = a / b; } catch (Exception) { r = -1; } return r; }",
+    "Ok(Some(returned)) => return returned,\n        Ok(None) => {}", TestName = "ACatchOfEveryExceptionAroundABodyThatReturnsOrEnds_MatchesTheReturnedValue")]
+  [TestCase("static int s; public static int F(int a, int b) { try { return a / b; } catch (Exception) { s = 1; return 0; } }",
+    "Ok(returned) => returned,", TestName = "ACatchOfEveryExceptionWithStatements_MatchesTheValue")]
+  public void ACatchOfEveryException_AroundCodeThatMayTrap_IsUnwound(string methods, string shape) {
+    Assert.That(Problems(methods), Is.Empty);
+    var text = Emitted(methods);
+    Assert.That(text, Does.Contain("std::panic::catch_unwind(std::panic::AssertUnwindSafe(||"));
+    Assert.That(text, Does.Contain(shape));
+  }
+
+  [TestCase("public static int F(int a, int b) { try { return a / b; } catch (Exception e) { return e.Message.Length; } }", TestName = "ACatchOfEveryExceptionThatNamesIt_IsRefused")]
+  [TestCase("public static int F(int a, int b) { int r = 0; for (int i = 0; i < 3; ++i) { try { if (i == a) break; if (i == b) return 7; r += a / b; } catch (Exception) { r = -1; } } return r; }", TestName = "ACatchOfEveryExceptionAroundABreakAndAReturn_IsRefused")]
+  [TestCase("public static int F(int a, int b) { try { System.Func<int, int> g = x => x / b; return g(a); } catch (Exception) { return 0; } }", TestName = "ACatchOfEveryExceptionAroundAClosure_IsRefused")]
+  [TestCase("public static int F(int a, int b) { try { try { return a / b; } catch (Exception) { return 0; } } catch (X) { return 1; } }", TestName = "ACatchOfEveryExceptionInsideATry_IsRefused")]
+  [TestCase("public static int F(int a, int b) { int r; try { r = a / b; } catch (Exception) { return 0; } return r; }", TestName = "ACatchOfEveryExceptionAroundTheFirstValueOfAVariable_IsRefused")]
+  public void ACatchOfEveryException_ThatCannotBeUnwound_IsRefused(string methods)
+    => Assert.That(Problems(methods), Has.Some.Contain("'a catch of a class a trap belongs to, around code that may trap'"));
+
+  /// <summary>
+  /// A body that breaks or continues the loop around it (#2625): the closure gives back how it ended and the loop does that after
+  /// it; a <c>break</c> in a <c>switch</c> ends only the switch, and one that ends a loop
+  /// of the body stays as it is.
+  /// </summary>
+  [TestCase("public static int F(int a, int b) { int r = 0; for (int i = 0; i < 3; ++i) { try { if (i == a) break; r += a / b; } catch (Exception) { r = -1; } } return r; }",
+    new[] { "Ok(1) => break,", "Ok(_) => {}" }, new[] { "Ok(2) => continue," }, TestName = "ACatchOfEveryExceptionAroundABreakOutOfTheBody_BreaksAfterIt")]
+  [TestCase("public static int F(int a, int b) { int r = 0; for (int i = 0; i < 3; ++i) { try { switch (i) { case 1: r += 1; break; default: break; } if (i == a) continue; r += a / b; } catch (Exception) { r = -1; } } return r; }",
+    new[] { "Ok(2) => continue," }, new[] { "Ok(1) => break," }, TestName = "ACatchOfEveryExceptionAroundASwitchThatBreaks_KeepsTheSwitch")]
+  [TestCase("public static int F(int a, int b) { int r = 0; for (int i = 0; i < 3; ++i) { try { for (int j = 0; j < 3; ++j) { if (j == a) break; } if (i == a) continue; r += a / b; } catch (Exception) { r = -1; } } return r; }",
+    new[] { "Ok(2) => continue,", "break;" }, new[] { "Ok(1) => break," }, TestName = "ACatchOfEveryExceptionAroundALoopOfItsOwn_KeepsTheLoopsBreak")]
+  public void ACatchOfEveryException_AroundAJumpOutOfTheBody_StepsTheLoop(string methods, string[] present, string[] absent) {
+    Assert.That(Problems(methods), Is.Empty);
+    var text = Emitted(methods);
+    Assert.That(text, Does.Contain("std::panic::catch_unwind(std::panic::AssertUnwindSafe(||"));
+    foreach (var shape in present)
+      Assert.That(text, Does.Contain(shape), text);
+    foreach (var shape in absent)
+      Assert.That(text, Does.Not.Contain(shape), text);
+  }
 
   /// <summary>#1414: a jump out of a try with catch clauses only names its loop, which Rust asks for across the labelled block of the body (E0695).</summary>
   [Test]

@@ -160,9 +160,9 @@ public sealed partial class RustCoverageEmitTests {
 
   [TestCase("static int s; public static int F(int k) { try { s = k; if (-k > 3 && !(k < 0) && (k > 1 ? true : false)) throw new X(\"a\"); return checked(k + 1); } catch (OverflowException) { return 3; } }",
     TestName = "CatchOfAClassOfATrap_AroundCheckedArithmetic_IsRefused")]
-  [TestCase("static int G(int k) => k + 1; static int H(int k) => H(k); public static int F(int k) { try { return G(k) + H(k); } catch (Exception) { return 3; } }",
+  [TestCase("static int G(int k) => k + 1; static int H(int k) => H(k); public static int F(int k) { try { return G(k) + H(k); } catch (OverflowException) { return 3; } }",
     TestName = "CatchOfAClassOfATrap_AroundARecursiveCall_IsRefused")]
-  [TestCase("public static int F(int k, int d) { try { return k / d; } catch (Exception) { return 3; } }",
+  [TestCase("public static int F(int k, int d) { try { return k / d; } catch (DivideByZeroException) { return 3; } }",
     TestName = "CatchOfAClassOfATrap_AroundADivisionByAVariable_IsRefused")]
   public void CatchOfAClassOfATrap_AroundCodeThatMayTrap_IsRefused(string methods)
     => Assert.That(ProblemsWithExceptions(methods),

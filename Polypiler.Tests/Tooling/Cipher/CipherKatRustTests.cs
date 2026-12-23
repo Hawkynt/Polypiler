@@ -448,6 +448,55 @@ public sealed class CipherKatRustTests {
   }
 
   /// <summary>
+  /// Happy path and equivalence classes (#2625): an instance the algorithm makes as its own class, not as a trait object,
+  /// sets the public field of that class itself, though another class the conversions of <c>PlyObject</c> name has a field
+  /// of the name; a property the class lacks is none, as the struct is of that class alone (#2671).
+  /// </summary>
+  [Test]
+  public void Test_SetsThePublicFieldOfTheClassTheInstanceIs_NotAnotherClasssField() {
+    var api = Api("""
+      use std::cell::{Cell, RefCell};
+      use std::rc::Rc;
+
+      pub trait PlyObject {
+          fn into_vector(self: Rc<Self>) -> Option<Rc<Vector>>;
+      }
+
+      pub trait Algorithm {
+          fn field_name(&self) -> &RefCell<Vec<u16>>;
+
+          fn create_instance(&self, is_inverse: bool) -> Rc<Haval>;
+      }
+
+      pub fn algorithms() -> Vec<Rc<dyn Algorithm>> {
+          Vec::new()
+      }
+
+      pub struct Haval {
+          pub passes: Cell<i32>,
+      }
+
+      impl Haval {
+          pub fn feed(&self, data: &[u8]) {}
+
+          pub fn result(&self) -> Vec<u8> {
+              Vec::new()
+          }
+      }
+
+      pub struct Vector {
+          pub passes: Cell<i32>,
+          pub bits: Cell<i32>,
+      }
+
+      """);
+    var text = Body(api, Vector(steps: """[{"set":"passes","value":{"t":"number","v":3}},{"set":"bits","value":{"t":"number","v":128}}]"""));
+    Assert.That(text, Does.Contain("instance.passes.set(3);"));
+    Assert.That(text, Does.Not.Contain("Some(concrete) => concrete.passes"), "the class's own field, not the other class's");
+    Assert.That(text, Does.Contain("\"the translation of Haval has no property 'bits' to set\""), "a field the class lacks is none");
+  }
+
+  /// <summary>
   /// Happy path, error paths and equivalence classes (#2563): a step the trait lacks is called on the class the object is,
   /// and an instance a step is given - the block cipher of a mode - is made by the CreateInstance of the algorithm the
   /// translation registers under its name, set as recorded on each class that is the parameter's type and can be set so,

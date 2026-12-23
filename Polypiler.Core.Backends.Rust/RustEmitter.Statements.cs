@@ -173,6 +173,14 @@ public static partial class RustEmitter {
         case IrAssign { Local.Type.IsString: true } assign when !this.IsNullableString(assign.Local) && this.Appended(assign.Local, assign.Value) is { } appended:
           into.AddRange(appended);
           return false;
+        case IrAssign assign when this.BorrowsWhatItAssigns(assign) && this.Assignment(assign.Local, assign.Value) is RsAssign stepped: {
+          // `node = node.next`, `temp = [SBOX[temp[1]], ..]`: the borrow of the field or of the shared vector lives to the end
+          // of the statement, which may not assign the variable it borrows (E0506); the value is bound first.
+          var next = this.Temporary("next");
+          into.Add(new RsLet(next, false, null, stepped.Value));
+          into.Add(new RsExpressionStatement(stepped with { Value = new RsPath(next) { Type = assign.Local.Type } }));
+          return false;
+        }
         case IrAssign assign:
           into.Add(new RsExpressionStatement(this.Assignment(assign.Local, assign.Value)));
           return false;
@@ -295,6 +303,16 @@ public static partial class RustEmitter {
 
     /// <summary>A <c>return</c>: inside the body of a <c>finally</c> the break out of it, in a function that propagates <c>return Ok(v)</c>.</summary>
     private RsExpression Leaving(RsExpression? value) => this.FinallyReturn(value) ?? this.Returned(value);
+
+    /// <summary>
+    /// Whether a variable is given a value that borrows what it holds: an object read through one of its fields,
+    /// <c>node = node.left</c>, or a shared collection read, <c>temp = [SBOX[temp[1]], ..]</c>.
+    /// </summary>
+    private bool BorrowsWhatItAssigns(IrAssign assign) {
+      bool Names(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrLocalRef reference && reference.Local == assign.Local);
+      return assign.Local.Type.IsObject ? IrTree.Nodes(assign.Value).OfType<IrFieldLoad>().Any(load => Names(load.Target))
+        : this.IsSharedCollection(assign.Local.Type) && Names(assign.Value);
+    }
 
     /// <summary>
     /// An assignment; where the value is an operator on the variable itself that Rust has a compound
