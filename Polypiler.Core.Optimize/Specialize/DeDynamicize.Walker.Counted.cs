@@ -82,16 +82,6 @@ public static partial class DeDynamicize {
     /// <summary>Whether a local is tracked and nothing but the walk's own statements write it.</summary>
     private bool Plain(IrLocal local) => this._tracked.Contains(local) && !this._escaping.Contains(local) && !this._closureWritten.Contains(local);
 
-    /// <summary>The locals a statement itself writes other than by an assignment: as <see cref="Written"/> finds them, not in the statements nested in it.</summary>
-    private static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
-      IrDeclare declare => [declare.Local],
-      IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
-      IrForEachSequence loop => [loop.Element],
-      IrUsing scope => [scope.Resource],
-      IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
-      _ => []
-    };
-
     /// <summary>The constant a step is, boxed or not; <see langword="null"/> for every other expression.</summary>
     private static Int128? StepOf(IrExpr value) => value is IrVariantOf { Value: { } payload } ? Constant(payload) : Constant(value);
 
