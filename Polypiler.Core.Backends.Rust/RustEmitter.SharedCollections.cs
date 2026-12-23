@@ -205,7 +205,10 @@ public static partial class RustEmitter {
       // The module's start may fill the table it makes, KD = [E[64], E[65]] of block/darkcrypt-dfc.js (#2668), where it names the
       // table only to store into it or to give it its array: nothing can hold the table before its start has run.
       var start = this._module.Functions.FirstOrDefault(function => function.Name == this._module.Initializer);
-      bool Fills(IrStmt statement) => statement is IrStore store && Itself(store.Array) || statement is IrGlobalAssign assign && assign.Global == global;
+      // A part of another table copied into it, LOW = STREAM.slice(0, 3) of block/darkcrypt-cobra128576.js, fills it too (#2713).
+      bool Fills(IrStmt statement) => statement is IrStore store && Itself(store.Array) || statement is IrGlobalAssign assign && assign.Global == global
+        || statement is IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy, Arguments: [var from, var at, var into, var to, var count] } }
+          && Itself(into) && !new[] { from, at, to, count }.SelectMany(IrTree.Nodes).Any(Itself);
       // No call runs before the last of the fills, which could keep the table half made.
       var statements = start is null ? [] : IrClosures.Within(start.Body).ToList();
       var last = statements.FindLastIndex(Fills);
