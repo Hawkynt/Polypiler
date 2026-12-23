@@ -79,9 +79,9 @@ public sealed class JavaScriptNullDefaultAndTableTests {
   public void TablesClearedToNull_TakeTheFieldsArrays(double k, double node)
     => Assert.That(Run(Imported(Tables), "h", k), Is.EqualTo(node));
 
-  /// <summary>Error path: a list of numbers that holds null has no type of the IR and stays refused.</summary>
-  [Test]
-  public void AListOfNumbersThatHoldsNull_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("nulls.mjs", "/** @param {number} k @returns {number} */\nexport function g(k) { const d = []; d.push(null); d[0] = k & 255; return d[0]; }\n", null)
-      .Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo("'null' is not supported yet"));
+  /// <summary>A list of numbers that holds null is a list of optional numbers (#2676); node gives 44 and 0.</summary>
+  [TestCase(300.0, 44.0)]
+  [TestCase(256.0, 0.0)]
+  public void AListOfNumbersThatHoldsNull_IsAListOfOptionals(double k, double node)
+    => Assert.That(Run(Imported("/** @param {number} k @returns {number} */\nexport function g(k) { const d = []; d.push(null); d[0] = k & 255; return d[0]; }\n"), "g", k), Is.EqualTo(node));
 }
