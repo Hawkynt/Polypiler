@@ -238,8 +238,28 @@ public static partial class RustEmitter {
         return source;
 
       var helper = (operation.Arguments.Count == 2 ? "ply_view_from" : "ply_view") + (mutable ? "_mut" : "");
+      // A writable view borrows its array for the whole call; positions that read the array, the clamp of subarray(begin, end)
+      // that asks for its length (crypto/rfc3211wrap.js, #2845), are bound before it.
+      if (mutable && ViewedLocal(operation) is { } viewed
+          && operation.Arguments.Skip(1).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var named } && named == viewed)) {
+        var statements = new List<RsStatement>();
+        var positions = operation.Arguments.Skip(1).Select((position, index) => {
+          var name = this.Temporary(index == 0 ? "start" : "length");
+          statements.Add(new RsLet(name, false, null, this.Expression(position)));
+          return (RsExpression)new RsPath(name) { Type = position.Type };
+        }).ToList();
+        return new RsBlockExpression(new RsBlock(statements, this.HelperCall(helper, operation.Type, [source, .. positions]))) { Type = operation.Type };
+      }
+
       return this.HelperCall(helper, operation.Type, [source, .. operation.Arguments.Skip(1).Select(this.Expression)]);
     }
+
+    /// <summary>The variable whose array a view, or a view of a view, takes a part of; <see langword="null"/> for any other.</summary>
+    private static IrLocal? ViewedLocal(IrExpr view) => view switch {
+      IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } operation => ViewedLocal(operation.Arguments[0]),
+      IrLocalRef { Local: var local } => local,
+      _ => null
+    };
 
   }
 
