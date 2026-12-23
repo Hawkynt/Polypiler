@@ -26,7 +26,11 @@ internal sealed partial class TypeInference {
         return this.Reach(flow.Target, JsType.SetOf(JsType.Join(set.Element!, this.Of(arguments[0]))), flow.Node);
     }
 
-    if (flow.Target!.Type is not { Kind: JsKind.Array, IsPlain: true } held || flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "set" or "add" } } })
+    if (flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "set" or "add" } } })
+      return false;
+
+    // A typed array has no push, pop, shift, unshift or splice: a T[] JSDoc states that grows is an Array (#2805).
+    if (flow.Target!.Type is not ({ Kind: JsKind.Array, IsPlain: true } or { Kind: JsKind.Array, IsStated: true, IsView: false }) || flow.Target.Type is not { } held)
       return false;
 
     IEnumerable<Node> added = flow.Node switch {
