@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
+using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 
@@ -24,6 +25,26 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The calls making a <c>HashMap</c> or a <c>HashSet</c> and the types naming one whose order the files never read.</summary>
   private readonly HashSet<KNode> _unorderedHashes = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// Where the declared types <c>Map</c>, <c>MutableMap</c>, <c>Set</c> and <c>MutableSet</c> are written that a
+  /// collection in the JVM's order reaches (#2796) - a parameter a <c>HashMap</c> is passed to, a variable, a
+  /// property or a result one is stored in: they take that order. An import lowers the files again with
+  /// the places a lowering found until it finds none (<see cref="FoundJavaOrdered"/>).
+  /// </summary>
+  public HashSet<KPosition> JavaOrdered { get; init; } = [];
+
+  /// <summary>Whether the lowering found a declared type of <see cref="JavaOrdered"/> it did not have.</summary>
+  public bool FoundJavaOrdered { get; private set; }
+
+  /// <summary>The declared types written <c>Map</c>, <c>MutableMap</c>, <c>Set</c> or <c>MutableSet</c> in the order of insertion, each by the reference it was made for.</summary>
+  private readonly Dictionary<IrType, KTypeRef> _declaredCollections = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Notes the declared type a collection in the JVM's order reaches, where it is one written <c>Map</c>, <c>MutableMap</c>, <c>Set</c> or <c>MutableSet</c>.</summary>
+  private void NoteJavaOrdered(IrType value, IrType declared) {
+    if (this._declaredCollections.TryGetValue(declared, out var written) && IrCollections.HasJavaHash(value.Key ?? value.Element!) && this.JavaOrdered.Add(written.At))
+      this.FoundJavaOrdered = true;
+  }
 
   /// <summary>Whether a <c>HashMap</c> or a <c>HashSet</c> whose order the files read has keys the JVM hashes by their identity (<see cref="KotlinFrontend.IdentityHashOrder"/>).</summary>
   private bool _identityHashOrder;

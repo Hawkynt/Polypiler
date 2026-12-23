@@ -58,9 +58,16 @@ internal sealed partial class KotlinLowerer {
     if (value.Type.Signature is not null && type.Signature is not null)
       throw Refuse(KotlinFrontend.Function, at, $"a function value of {value.Type} where one of {type} is expected");
 
-    // A HashMap or HashSet in the JVM's order where a map or set of the order of insertion goes (#2777).
-    if (value.Type.Order == MapOrder.JavaHash && value.Type.IsCollection && type.IsCollection)
+    // A HashMap or HashSet in the JVM's order where a map or set of the order of insertion goes (#2777):
+    // a declared Map, MutableMap, Set or MutableSet takes the order in the next lowering (#2796).
+    if (value.Type.Order == MapOrder.JavaHash && value.Type.IsCollection && type.IsCollection) {
+      this.NoteJavaOrdered(value.Type, type);
       throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(value.Type)} in the JVM's order of hashes where a {Spelled(type)} is expected is outside the imported subset: declare the parameter, the property or the variable a HashMap or a HashSet");
+    }
+
+    // One declared type takes one order: a HashMap at one place and a map of the order of insertion at another (#2796).
+    if (type.Order == MapOrder.JavaHash && value.Type.IsCollection && type.IsCollection)
+      throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(value.Type)} in the order of insertion where a {Spelled(type)} in the JVM's order of hashes is expected, as a HashMap or a HashSet reaches it elsewhere, is outside the imported subset");
 
     throw Refuse(KotlinFrontend.Scalar, at, $"a {value.Type} where a {type} is expected: Kotlin converts numbers only explicitly");
   }

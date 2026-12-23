@@ -58,6 +58,9 @@ internal sealed partial class KotlinLowerer {
 
     IrType? made = (name, type.Arguments.Count) switch {
       ("List" or "MutableList" or "ArrayList" or "Collection" or "MutableCollection" or "Iterable" or "MutableIterable", 1) => IrType.List(Argument(0)),
+      // One a HashMap or a HashSet in the JVM's order reaches keeps that order (#2796).
+      ("Set" or "MutableSet", 1) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Set(Argument(0), MapOrder.JavaHash),
+      ("Map" or "MutableMap", 2) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Map(Argument(0), Argument(1), MapOrder.JavaHash),
       ("Set" or "MutableSet" or "LinkedHashSet", 1) => IrType.Set(Argument(0), MapOrder.Insertion),
       ("Map" or "MutableMap" or "LinkedHashMap", 2) => IrType.Map(Argument(0), Argument(1), MapOrder.Insertion),
       ("Pair", 2) => IrType.Object(this.Tuple([Argument(0), Argument(1)], type).Type!),
@@ -69,6 +72,9 @@ internal sealed partial class KotlinLowerer {
       ("HashSet", 1) => IrType.Set(Argument(0), this.HashOrder(Argument(0), name, type)),
       _ => null
     };
+    if (made is { Order: MapOrder.Insertion } && name is "Map" or "MutableMap" or "Set" or "MutableSet")
+      this._declaredCollections[made] = type;
+
     return made is null ? null : this.Checked(made, type);
   }
 

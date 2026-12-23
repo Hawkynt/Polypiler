@@ -141,8 +141,16 @@ public static class KotlinFrontend {
     if (syntax.Count > 0)
       return new(null, syntax);
 
-    var lowerer = new KotlinLowerer([.. sources.Select(source => source.FileName)], ModuleName(sources[0].FileName));
-    var module = lowerer.Lower(files);
+    // A declared Map or Set a HashMap or a HashSet in the JVM's order reaches takes that order: a refused
+    // lowering that found such a place is lowered again knowing it, until one finds none new (#2796).
+    var ordered = new HashSet<KPosition>();
+    KotlinLowerer lowerer;
+    IrModule module;
+    do {
+      lowerer = new KotlinLowerer([.. sources.Select(source => source.FileName)], ModuleName(sources[0].FileName)) { JavaOrdered = ordered };
+      module = lowerer.Lower(files);
+    } while (lowerer.FoundJavaOrdered && lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+
     if (lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
       return new(null, lowerer.Diagnostics);
 
