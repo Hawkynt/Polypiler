@@ -145,6 +145,10 @@ public static partial class IrInterpreter {
             return NullReference.Value;
           case IrHostOp.WorkingDirectory:
             return host.WorkingDirectory;
+          case IrHostOp.StreamOpen:
+            return new HostReadStreamModel(host.Open((string)NotNull(operands[0]), IrHostMode.Read));
+          case IrHostOp.StreamCreate:
+            return new HostWriteStreamModel(host.Open((string)NotNull(operands[0]), IrHostMode.Write));
         }
 
         var file = (OpenFile)NotNull(operands[0]);

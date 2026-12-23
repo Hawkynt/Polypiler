@@ -210,11 +210,12 @@ internal sealed partial class KotlinLowerer {
     return name;
   }
 
-  /// <summary>The locals a helper's statements declare and its loops over collections take, at any depth.</summary>
+  /// <summary>The locals a helper's statements declare, its loops over collections take and its catches bind, at any depth.</summary>
   private static IEnumerable<IrLocal> HelperLocals(IEnumerable<IrStmt> statements)
     => statements.SelectMany(statement => (statement switch {
       IrDeclare declare => [declare.Local],
       IrForEachCollection loop => (IEnumerable<IrLocal>)[.. loop.Element is { } element ? [element] : (IrLocal[])[], .. loop.Value is { } value ? [value] : (IrLocal[])[]],
+      IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
       _ => []
     }).Concat(IrTree.Blocks(statement).SelectMany(block => HelperLocals(block.Statements))));
 

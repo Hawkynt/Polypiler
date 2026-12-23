@@ -196,6 +196,21 @@ public sealed class CSharpCapabilitiesTests {
     ("iterator (yield)", "C# 2"),
     ("IEnumerable<T>", "net2.0"),
     ("generator object of ECMA-262 as a single-pass IEnumerable<T>", "net2.0"),
+    ("System.IO.Stream", "net2.0"),
+    ("Stream.Read", "net2.0"),
+    ("Stream.Read until the view is full", "net2.0"),
+    ("Stream.Write", "net2.0"),
+    ("Stream.Position set", "net2.0"),
+    ("Stream.Position", "net2.0"),
+    ("Stream.Length", "net2.0"),
+    ("Stream.Flush", "net2.0"),
+    ("Stream.Close", "net2.0"),
+    ("a Stream of fewer capabilities", "net2.0"),
+    ("Stream.Read into an ArraySegment<byte>", "net2.0"),
+    ("Stream.Read until an ArraySegment<byte> is full", "net2.0"),
+    ("Stream.Read until a Span<byte> is full", "netstandard2.1"),
+    ("Stream.Write of an ArraySegment<byte>", "net2.0"),
+    ("Stream.Position set, below 0 refused", "net2.0"),
     ("async/await", "C# 5"),
     ("Task.CompletedTask", "net4.6"),
     ("ValueTask<T>", "netstandard2.1"),
@@ -489,9 +504,9 @@ public sealed class CSharpCapabilitiesTests {
   /// <summary>Every row an operation or a conversion is written by has a function here that uses it.</summary>
   [Test]
   public void EveryWrittenRow_HasAUse() {
-    // The rows of the views and of the pointers have tests of their own (CSharpViewTests, PointerCSharpTests).
+    // The rows of the views, of the pointers and of the streams have tests of their own (CSharpViewTests, PointerCSharpTests, HostStreamTests).
     var written = CSharpCapabilities.Default.Rows.Where(row => (row.Operation is not null || row.Saturates is not null) && !IsIntegerRow(row) && !IsFloating(row) && !IsStringRow(row)
-      && !(row.Operation is { } op && (IrViews.IsViewOperation(op) || IrPointers.IsPointerOperation(op)))).Select(row => row.Name);
+      && !(row.Operation is { } op && (IrViews.IsViewOperation(op) || IrPointers.IsPointerOperation(op) || IrStreams.Operations.Contains(op)))).Select(row => row.Name);
     Assert.That(_uses.Select(use => use.Row).Distinct(), Is.EquivalentTo(written));
   }
 
@@ -549,17 +564,18 @@ public sealed class CSharpCapabilitiesTests {
   /// </summary>
   [Test]
   public void EveryHelper_IsCSharp2ForNetFramework20() {
-    // The store on a span is the one helper only a profile with spans calls; it is C# 8 for .NET Standard 2.1.
+    // The store on a span and the exact read of a stream into one are the helpers only a profile with spans calls; they are C# 8 for .NET Standard 2.1.
     // The conversion of a BigInteger only a profile with the type calls; it is C# 2 for .NET Framework 4.6.
     var helpers = CSharpCapabilities.Default.Rows.Select(row => row.Helper).OfType<CSharpHelper>().Distinct()
-      .Where(helper => helper != CSharpViewHelpers.StoreSpan && helper != CSharpBigIntegerHelpers.BigToDouble).ToList();
+      .Where(helper => helper != CSharpViewHelpers.StoreSpan && helper != CSharpStreamHelpers.ReadExactSpan && helper != CSharpBigIntegerHelpers.BigToDouble).ToList();
     // The helpers of the collections take the nested classes of the collections (#1328), which are C# 2 as well.
     string[] classes = [CSharpCollectionClasses.KeyedSlots, CSharpCollectionClasses.FloatKeys, CSharpCollectionClasses.SingleKeys];
     var text = $"public static class Helpers {{\n\n{string.Join("\n\n", helpers.Select(helper => "  " + string.Join("\n  ", helper.Lines(helper.Name))).Concat(classes))}\n\n}}\n";
     // The operations are helpers of the library now; what stays with the backend is the language and the runtime it stands in for,
-    // the limb access of the narrow test profiles (#2233), four helpers, and the range checks of the copy of an array and the cut of a string (#2600), three.
-    Assert.That(helpers, Has.Count.EqualTo(43));
-    var span = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpViewHelpers.StoreSpan.Lines("StoreSpan"))}\n\n}}\n";
+    // the limb access of the narrow test profiles (#2233), four helpers, the range checks of the copy of an array and the cut of a string (#2600), three,
+    // and the reads, the write and the seek of a stream over a segment (#2745), four.
+    Assert.That(helpers, Has.Count.EqualTo(47));
+    var span = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpViewHelpers.StoreSpan.Lines("StoreSpan"))}\n\n  {string.Join("\n  ", CSharpStreamHelpers.ReadExactSpan.Lines("StreamReadExactSpan"))}\n\n}}\n";
     Assert.That(GeneratedCSharp.ComplaintsFor(span, "netstandard2.1", "8"), Is.Empty, span);
     var big = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpBigIntegerHelpers.BigToDouble.Lines("BigToDouble"))}\n\n}}\n";
     Assert.That(GeneratedCSharp.ComplaintsFor(big, "net4.6", "2"), Is.Empty, big);

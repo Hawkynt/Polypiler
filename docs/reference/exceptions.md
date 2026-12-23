@@ -515,7 +515,7 @@ deepest first, so the first clause whose JVM class matches runs:
 | `Throwable`, `Exception` | every class |
 | `RuntimeException` | every class but `IoError` (#2720) |
 | `IOException` | `IoError` (#2720) |
-| `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream` and `File.readText` throw it for (#2720) |
+| `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream`, `FileOutputStream` and `File.readText` throw it for (#2720, #2745) |
 | `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
 | `IllegalArgumentException` | `ArgumentException`, `FormatException`, not `ArgumentOutOfRangeException` |
 | `NumberFormatException` | `FormatException` |

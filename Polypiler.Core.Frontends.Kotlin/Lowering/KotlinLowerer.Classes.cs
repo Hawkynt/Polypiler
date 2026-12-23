@@ -1254,6 +1254,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
 
+    if (this.IsJavaStream(receiver.Type))
+      return this.JavaStreamProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaStreamMemberRefused(member, this.JavaStreamName(receiver.Type), member.Name);
+
     if (this.IsByteBuffer(receiver.Type) || this.IsByteOrder(receiver.Type))
       return (this.IsByteBuffer(receiver.Type) ? this.ByteBufferProperty(receiver, member) : null) ?? this.ExtensionRead(receiver, member)
         ?? throw JavaNioMemberRefused(member, this.IsByteBuffer(receiver.Type) ? "ByteBuffer" : "ByteOrder", member.Name);
@@ -1361,6 +1364,10 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsByteBuffer(receiver.Type))
       return this.ByteBufferCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteBuffer", member.Name);
+
+    if (this.IsJavaStream(receiver.Type))
+      return (this.IsInputStream(receiver.Type) ? this.InputStreamCall(receiver, member, call) : this.IsOutputStream(receiver.Type) ? this.OutputStreamCall(receiver, member, call) : this.FileChannelCall(receiver, member, call))
+        ?? this.ExtensionCall(receiver, member, call) ?? throw JavaStreamMemberRefused(call, this.JavaStreamName(receiver.Type), member.Name);
 
     if (this.IsByteOrder(receiver.Type))
       return this.ByteOrderCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteOrder", member.Name);

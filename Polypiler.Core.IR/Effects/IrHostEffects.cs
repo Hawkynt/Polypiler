@@ -66,7 +66,10 @@ public static class IrHostEffects {
     [IrHostOp.Modified] = _ => _filesRead with { MayTrap = true },
     [IrHostOp.Rename] = _ => _filesWritten,
     // The working directory is fixed for the run, as no operation of the IR changes it.
-    [IrHostOp.WorkingDirectory] = _ => _environmentRead
+    [IrHostOp.WorkingDirectory] = _ => _environmentRead,
+    // A file opened or created as a stream (#2745) is a new object, as one opened as a handle is.
+    [IrHostOp.StreamOpen] = _ => _filesRead with { MayTrap = true, Allocates = true },
+    [IrHostOp.StreamCreate] = _ => _filesChanged with { Allocates = true }
   };
 
   /// <summary>Whether an operation has its row.</summary>

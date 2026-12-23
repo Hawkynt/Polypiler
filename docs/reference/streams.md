@@ -83,6 +83,17 @@ which has no schema for it.
 ## Module format and backends
 
 A stream type is written as its kind, its element type and its capabilities; a module without streams is
-unchanged. Every backend refuses a function that uses a stream, naming it: none has a target form yet
-(C# `Stream`, Rust `Read`/`Write`, a callback pair in C, a file handle in Perl), which the backends' runtime
-mapping adds.
+unchanged.
+
+The C# backend writes a byte stream, `stream<u8, …>` of any capabilities, as `System.IO.Stream` on every
+profile (#2745): `StreamRead` is `Stream.Read`, `StreamWrite` `Stream.Write`, `StreamSeek` a store of
+`Position`, `StreamPos` and `StreamLen` `Position` and `Length` as `ulong`, `StreamFlush` and `StreamClose`
+`Flush` and `Close`, `StreamRestrict` the stream itself. `StreamReadExact` is a helper that loops over
+short reads and throws `InvalidOperationException` when the data ends first. A view is a span where the
+profile has spans and an `ArraySegment<byte>` where it has none, with helpers for the segment forms. The
+streams it reaches are the host's: `HostStreamOpen(path)` opens a file for reading as a
+`stream<u8, rsl>`, `HostStreamCreate(path)` creates or truncates one for writing as a `stream<u8, w>`
+([ADR 0010](../adr/0010-ir-host-layer.md)). It still refuses a stream of another element type and
+`StreamOver`, which no frontend makes yet, naming the function. Every other backend refuses a function that
+uses a stream, naming it: none has a target form yet (Rust `Read`/`Write`, a callback pair in C, a file
+handle in Perl), which the backends' runtime mapping adds.

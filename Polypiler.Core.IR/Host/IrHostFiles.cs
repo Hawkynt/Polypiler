@@ -125,6 +125,8 @@ public static class IrHostFiles {
     TextFileType = IrType.Object(TextFile);
     BinaryFileType = IrType.Object(BinaryFile);
     Bytes = IrType.Array(IrType.U8);
+    ReadStreamType = IrType.Stream(IrType.U8, IrStreamCapabilities.Read | IrStreamCapabilities.Seek | IrStreamCapabilities.Length);
+    WriteStreamType = IrType.Stream(IrType.U8, IrStreamCapabilities.Write);
   }
 
   /// <summary>The class of an open text file, which is read and written as strings.</summary>
@@ -141,6 +143,12 @@ public static class IrHostFiles {
 
   /// <summary>What a binary file holds, <c>u8[]</c>.</summary>
   public static IrType Bytes { get; }
+
+  /// <summary>The type of a file <see cref="IrHostOp.StreamOpen"/> opens (#2745): <c>stream&lt;u8, rsl&gt;</c>, read, positioned and of a length.</summary>
+  public static IrType ReadStreamType { get; }
+
+  /// <summary>The type of a file <see cref="IrHostOp.StreamCreate"/> creates (#2745): <c>stream&lt;u8, w&gt;</c>, written in order.</summary>
+  public static IrType WriteStreamType { get; }
 
   /// <summary>The type of a file opened as text or as bytes.</summary>
   /// <param name="binary">Whether it is binary.</param>

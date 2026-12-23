@@ -182,6 +182,8 @@ internal sealed partial class KotlinLowerer {
         return this.StringOfCodeUnits(arguments, call);
       case "File" when this.IsJavaFileConstructor(name):
         return this.NewJavaFile(call);
+      case "FileInputStream" or "FileOutputStream" or "ByteArrayInputStream" or "ByteArrayOutputStream" when this.IsJavaStreamConstructor(name):
+        return this.NewJavaStream(name, call)!;
       case "Regex" when arguments.Count is 1 or 2 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)):
         return this.NewRegex(this.Expression(arguments[0], IrType.String), arguments.Count == 2 ? arguments[1] : null, call);
       case "minOf" or "maxOf" when arguments.Count > 2 && arguments.All(argument => argument is not (KNamedArgument or KSpread or KLambda)):
