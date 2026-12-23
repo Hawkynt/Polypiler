@@ -164,6 +164,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
+    this._classNames.UnionWith(ClassNames(program));
     this.ReadInFunctions(program, null, false);
     this.ReadByState(program);
     // A file that exports nothing is a script, whose declarations are all visible to whoever loads it.
@@ -315,7 +316,8 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
       // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
-      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator) && !(declarator.Init is NewExpression && this._readInFunctions.Contains(name)))
+      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator)
+          && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && this._readInFunctions.Contains(name)))
         continue;
 
       // An object a var or let of the top level makes with new, which no function names, is a local of the module's initializer,
@@ -333,6 +335,12 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       });
     }
   }
+
+  /// <summary>The names of the classes the file declares, wherever it declares them (#2752).</summary>
+  private readonly HashSet<string> _classNames = [];
+
+  private static IEnumerable<string> ClassNames(Node node)
+    => (node is ClassDeclaration { Id: { Name: var name } } ? [name] : System.Array.Empty<string>()).Concat(node.ChildNodes.SelectMany(ClassNames));
 
   /// <summary>The names a function of the file reads, which a top-level <c>const</c> of them has to be state of the module for.</summary>
   private readonly HashSet<string> _readInFunctions = [];
