@@ -300,7 +300,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   /// <summary>
   /// Takes the variables a declaration at the top level of the file declares: those of a <c>let</c> or
-  /// a <c>var</c>, and those of a <c>const</c> that holds an array. An exported one is taken as well,
+  /// a <c>var</c>, and those of a <c>const</c> that holds an array, a computed value or an object a function reads. An exported one is taken as well,
   /// so that a function that uses it is refused for it rather than for an unknown name.
   /// </summary>
   private void Global(Statement statement) {
@@ -314,7 +314,8 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
-      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator))
+      // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
+      if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator) && !(declarator.Init is NewExpression && this._readInFunctions.Contains(name)))
         continue;
 
       // An object a var or let of the top level makes with new, which no function names, is a local of the module's initializer,

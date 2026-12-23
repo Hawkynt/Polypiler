@@ -23,8 +23,8 @@ internal sealed partial class Lowering {
   /// diagnostics. It has the type the inference found for it from every value that reaches it, and
   /// the value of its initializer in that type; a variable declared without one starts as zero,
   /// which no function can see: a read that an assignment of the same function does not precede is
-  /// refused, as for a local. The initializer is an expression, which declares no temporary; a
-  /// variable of the module holds no object.
+  /// refused, as for a local. The initializer is an expression, which declares no temporary; an
+  /// object new makes is made when the module loads.
   /// </summary>
   public void Global(Variable global, FunctionModel initializers, List<Diagnostic> diagnostics) {
     this._model = initializers;
@@ -44,10 +44,10 @@ internal sealed partial class Lowering {
       if (type.IsString && global.Initializer is null)
         throw this.Unsupported(global.Declaration, $"a string in the variable {global.Name} of the module without an initializer");
 
-      // An object a function reads that the module makes with new in a variable it may assign again has no initializer of the IR:
-      // that holds no objects (#2506). A const of one is made when the module loads, as a const of a call is.
-      if (global.Initializer is NewExpression made && type.IsObject && !global.IsConstant)
-        throw this.Unsupported(made, $"an object made by new in the variable {global.Name} of the module, which a function reads");
+      // A class declared after the variable is not yet initialized when the module makes the object: JavaScript throws (#2752).
+      if (global.Initializer is NewExpression { Callee: Identifier { Name: var made } } && types.Classes.GetValueOrDefault(made) is { } early
+          && early.Declaration.Start > global.Declaration.Start)
+        throw this.Unsupported(global.Initializer, $"new {made}, a class the module declares after {global.Name}");
 
       var initializer = global.Initializer is null ? null : this.Value(global.Initializer, type);
       // An initializer the IR does not take as static - objects made with new, the length of an array - is assigned by the
@@ -65,6 +65,8 @@ internal sealed partial class Lowering {
           IrTypeKind.Array => new IrNewArray(type, new IrConst(IrType.I32, length.Value)),
           IrTypeKind.String => new IrStrConst(""),
           IrTypeKind.List => new IrCollection(IrCollectionOp.ListNew, type, []),
+          // An object new makes - a parameter set of a class of the file - is null until the module makes it (#2506, #2752).
+          IrTypeKind.Object => new IrNull(type),
           _ => null
         };
         global.Global = new IrGlobal(global.Name, type, placeholder);
