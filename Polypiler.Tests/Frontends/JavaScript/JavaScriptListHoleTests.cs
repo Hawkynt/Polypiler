@@ -112,6 +112,19 @@ public sealed class JavaScriptListHoleTests {
     => Assert.That(RustEmitter.Check(Imported(source), RustProfile.Default).Select(problem => problem.Message), Has.None.Contains("f64?"));
 
   /// <summary>
+  /// Error path of the read-first proof: an element read past the length traps, as every read past the length of a list does, before
+  /// the store that JavaScript would run past it; inside the length the store writes what node writes.
+  /// </summary>
+  [TestCase(1.0, 3.0)]
+  [TestCase(0.0, 2.0)]
+  public void AnElementReadFirst_IsInsideTheLength(double argument, double expected)
+    => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(Imported("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = a[i] ^ 1; return a[0] + a[1] * 2 + a.length - 1; }"), "f", [argument])), Is.EqualTo(expected));
+
+  [Test]
+  public void AnElementReadFirstPastTheLength_Traps()
+    => Assert.That(Assert.Throws<IrTrapException>(() => IrInterpreter.Call(Imported("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = a[i] ^ 1; return a.length; }"), "f", [2.0]))!.Trap, Is.EqualTo(IrTrap.ArgumentOutOfRange));
+
+  /// <summary>
   /// Equivalence classes of the proof: a store a fill proves at or inside the length keeps the elements present, an unproven one
   /// makes them optional; an Array that also grows otherwise, a parameter and a store of a value that is no number leave them as they were.
   /// </summary>
@@ -120,7 +133,7 @@ public sealed class JavaScriptListHoleTests {
   [TestCase("export function f() { const a = new Array(4); for (let i = 0; i < 4; i++) a[i] = i; return a; }", false)]
   [TestCase("export function f() { const a = []; a[a.length] = 1; return a; }", false)]
   [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { if (i === 2) continue; a[i] = i; } return a; }", true)]
-  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { a[i] = i; a[i] = 2; } return a; }", true)]
+  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { a[i] = i; a[i] = 2; } return a; }", false)]
   [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { a[i] = i; i++; } return a; }", true)]
   [TestCase("export function f() { const a = []; for (let i = 1; i < 5; i++) a[i] = i; return a; }", true)]
   [TestCase("export function f() { const a = []; let p = 1; for (let i = 0; i < 5; i++) a[p++] = i; return a; }", true)]
@@ -148,6 +161,13 @@ public sealed class JavaScriptListHoleTests {
   [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[(T[i] + 1) % 5] = i; return a; }", true)]
   [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i] % 9] = i; return a; }", false)]
   [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) { const b = (T[i] + 1) % 4; a[b] = i; } return a; }", false)]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = a[i] ^ 1; return a; }", false)]
+  [TestCase("/** @param {number} i @param {number} j */ export function f(i, j) { const a = [1, 2, 3]; const t = a[i]; a[i] = a[j]; a[j] = t; return a; }", false)]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = i > 0 ? a[i] : 1; return a; }", true)]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; const t = a[i]; i++; a[i] = t; return a; }", true)]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; if (i > 0) { a[0] = a[i]; } a[i] = 1; return a; }", true)]
+  [TestCase("/** @param {number} n */ export function f(n) { const a = []; for (let i = 0; i < 4; i++) a[i] = 0; let p = 0; for (let k = 0; k < n; k++) { a[p++] = k; a[p++] = 1; } return a; }", false)]
+  [TestCase("/** @param {number} n */ export function f(n) { const a = []; let p = 0; for (let k = 0; k < n; k++) { a[p++] = k; p++; } return a; }", true)]
   public void TheProof_DecidesWhetherTheElementsAreOptional(string source, bool optional)
     => Assert.That(ElementOf(source)?.IsOptional, Is.EqualTo(optional));
 
