@@ -161,7 +161,11 @@ internal sealed partial class TypeInference {
   private static JsType Fresh(JsType? place, Node made, JsType value)
     => IsFresh(made) && value is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Number } given } && (given.IsInteger || given.IsWhole)
       && place is { Kind: JsKind.Array, IsView: false, Element: { AdmitsWhole: true } element } && JsType.Join(element, given) == element
-      ? JsType.ArrayOf(element, true) : value;
+      ? JsType.ArrayOf(element, true)
+      // An object literal of keys a typedef declares, where JSDoc states the typedef, is an object of its class, as it is lowered (#1409).
+      : place is { Kind: JsKind.Object, Class: { IsTypedef: true } typedef } && value.Kind == JsKind.Record && made is ObjectExpression literal
+        && literal.Properties.All(property => property is Property { Computed: false, Key: Identifier { Name: var key } } && typedef.OwnField(key) is not null)
+      ? place.Present : value;
 
   /// <summary>Whether an expression makes a new Array: a literal, <c>new Array(…)</c>, or the <c>fill</c> of one.</summary>
   private static bool IsFresh(Node made) => made switch {
