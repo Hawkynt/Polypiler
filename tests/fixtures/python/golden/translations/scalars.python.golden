@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "scalars.py",
-      "sha256": "eb1e46722d70e1193dec49731912828393157b129e929874b2f22f11e2ed3c8c",
+      "sha256": "50a81f15a9c4079367b167aeb048afa96f0f7f568586c1eab2c1b04e871fa26d",
       "role": "source"
     }
   ],
@@ -735,7 +735,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 1,
-      "size": 398,
+      "size": 546,
       "dependsOn": []
     },
     {
@@ -1301,6 +1301,10 @@
       },
       {
         "id": "O0006",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0380",
         "proofClass": "unproven"
       },
       {
@@ -4270,9 +4274,14 @@ def _float_pow_add_dint11(r: list[int], a: list[int], b: list[int]) -> None:
 def _float_pow_compare_qint(a: list[int], b: list[int], limbs: int) -> int:
     if a[4] != b[4]:
         return 1 if ((a[4] & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 > ((b[4] & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 else -1
-    for i in range(limbs):
-        if a[i] != b[i]:
-            return 1 if a[i] > b[i] else -1
+    if a[0] != b[0]:
+        return 1 if a[0] > b[0] else -1
+    if a[1] != b[1]:
+        return 1 if a[1] > b[1] else -1
+    if a[2] != b[2]:
+        return 1 if a[2] > b[2] else -1
+    if a[3] != b[3]:
+        return 1 if a[3] > b[3] else -1
     return 0
 
 

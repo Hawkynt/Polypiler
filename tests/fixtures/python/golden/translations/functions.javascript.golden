@@ -212,10 +212,7 @@ function PyTrueDivideInt(a, b) {
 
 // PyTrueDivideFloat(a: number, b: number): number
 function PyTrueDivideFloat(a, b) {
-  if (b === 0) {
-    throw new DivideByZeroError("division by zero");
-  }
-  return a / b;
+  return a / 3;
 }
 
 // PyModuloInt(a: bigint, b: bigint): bigint
@@ -267,7 +264,7 @@ function PyModuloInt(a, b) {
   "outputs": [
     {
       "path": "functions.mjs",
-      "sha256": "a68b15b7f1c44e33a42928957f1364b73261c9f2ba73dcf6a66adac649611acf",
+      "sha256": "ef49d0b2027faceb3ad8a5d680bfbdcf0737e04da0ec7d53e61e998613869af9",
       "role": "source"
     }
   ],
@@ -449,7 +446,7 @@ function PyModuloInt(a, b) {
       "symbol": "DivideByZeroError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 7,
+      "callSites": 6,
       "size": 0,
       "dependsOn": []
     },
@@ -492,7 +489,15 @@ function PyModuloInt(a, b) {
         "proofClass": "unproven"
       },
       {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       },
       {

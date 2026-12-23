@@ -268,7 +268,7 @@ export function global_counter(n) {
 
 // math_calls(x: number): number
 export function math_calls(x) {
-  return (((((PySqrt(Math.abs(x)) + Math.abs(x)) + $float64(($bits64(1) & 9223372036854775807n) | ($bits64(x) & (-9223372036854775808n)))) + (($bits64(x) & 9223372036854775807n) > 9218868437227405312n ? 1 : 0)) + (($bits64(x) & 9223372036854775807n) === 9218868437227405312n ? 2 : 0)) + (($bits64(x) & 9223372036854775807n) < 9218868437227405312n ? 4 : 0)) + 3.141592653589793;
+  return (((((PySqrt(Math.abs(x)) + Math.abs(x)) + $float64(4607182418800017408n | ($bits64(x) & (-9223372036854775808n)))) + (($bits64(x) & 9223372036854775807n) > 9218868437227405312n ? 1 : 0)) + (($bits64(x) & 9223372036854775807n) === 9218868437227405312n ? 2 : 0)) + (($bits64(x) & 9223372036854775807n) < 9218868437227405312n ? 4 : 0)) + 3.141592653589793;
 }
 
 // math_ints(x: number): bigint
@@ -501,7 +501,7 @@ function* lambdas$Select2(source, select) {
 // map_function$Select(source: Iterable<bigint>, select: function): Iterable<bigint>
 function* map_function$Select(source, select) {
   for (const x of source) {
-    let y = select(x);
+    let y = square(x);
     yield y;
   }
 }
@@ -600,7 +600,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
   "outputs": [
     {
       "path": "modules.mjs",
-      "sha256": "52683fdeca873e70763c18c2604313e848b8c2bc9804659763f752a261873b7f",
+      "sha256": "637bd060797c7a6e3fb3909b791bd8d99fd7749e0bc6e65c030f3e322d9df0ee",
       "role": "source"
     }
   ],
@@ -917,7 +917,7 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
       "symbol": "$bits64",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 8,
+      "callSites": 7,
       "size": 89,
       "dependsOn": [
         "$view"
@@ -1103,7 +1103,15 @@ function PyMax_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence) {
         "proofClass": "unproven"
       },
       {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       },
       {

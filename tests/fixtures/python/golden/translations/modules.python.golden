@@ -468,7 +468,7 @@ def _map_function_select(
     _cursor = source
     try:
         for x in _cursor:
-            y: int = select(x)
+            y: int = square(x)
             yield y
     finally:
         _cursor.close()
@@ -501,7 +501,7 @@ def _generators_to_list(source: Iterable[int]) -> list[int]:
 
 
 def _float_copy_sign(x: float, y: float) -> float:
-    return struct.unpack("<d", struct.pack("<q", (struct.unpack("<q", struct.pack("<d", x))[0] & 9223372036854775807) | (struct.unpack("<q", struct.pack("<d", y))[0] & -9223372036854775808)))[0]
+    return struct.unpack("<d", struct.pack("<q", 4607182418800017408 | (struct.unpack("<q", struct.pack("<d", y))[0] & -9223372036854775808)))[0]
 
 
 def _float_is_na_n(x: float) -> bool:
@@ -598,7 +598,7 @@ _count: int = 0
   "outputs": [
     {
       "path": "modules.py",
-      "sha256": "277417f58f561883b2fe9447f3f75b6f98db4fb0e3fbb5f1009c35db3c83f177",
+      "sha256": "2eab9f07c846d5379000aa8c3f21128596ea4715b48ea47bba2b0bcb9c5edd07",
       "role": "source"
     }
   ],
@@ -902,7 +902,7 @@ _count: int = 0
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/SignAndMagnitude.cs",
       "callSites": 1,
-      "size": 246,
+      "size": 197,
       "dependsOn": []
     },
     {
@@ -1049,7 +1049,15 @@ _count: int = 0
         "proofClass": "unproven"
       },
       {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       },
       {

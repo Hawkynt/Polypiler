@@ -919,53 +919,40 @@ public static class @memory {
 
   private static byte[] PySlice_u8(byte[] sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
     unchecked {
-      if (!hasStep) {
-        step = 1;
-      }
-      if (step == 0L) {
-        throw new global::System.ArgumentException("slice step cannot be zero");
-      }
-      if (step < -9223372036854775807L) {
-        step = -9223372036854775807;
-      }
+      step = 1;
       if (!hasStart) {
-        start = (step < 0L) ? 9223372036854775807L : 0L;
+        start = 0;
       }
       if (!hasStop) {
-        stop = (step < 0L) ? -9223372036854775808L : 9223372036854775807L;
+        stop = 9223372036854775807;
       }
       var length = (long)sequence.Length;
-      long at = 0;
-      {
+      if (start < 0L) {
+        start = start + length;
         if (start < 0L) {
-          start = start + length;
-          if (start < 0L) {
-            start = (step < 0L) ? -1L : 0L;
-          }
-        }
-        if (start >= length) {
-          start = (step < 0L) ? (length - 1L) : length;
+          start = 0;
         }
       }
-      {
+      if (start >= length) {
+        start = length;
+      }
+      if (stop < 0L) {
+        stop = stop + length;
         if (stop < 0L) {
-          stop = stop + length;
-          if (stop < 0L) {
-            stop = (step < 0L) ? -1L : 0L;
-          }
-        }
-        if (stop >= length) {
-          stop = (step < 0L) ? (length - 1L) : length;
+          stop = 0;
         }
       }
-      var count = (step < 0L) ? ((stop < start) ? ((((start - stop) - 1L) / (0L - step)) + 1L) : 0L) : ((start < stop) ? ((((stop - start) - 1L) / step) + 1L) : 0L);
+      if (stop >= length) {
+        stop = length;
+      }
+      var count = (start < stop) ? ((((stop - start) - 1L) / 1L) + 1L) : 0L;
       long k = 0;
-      at = start;
+      var at = start;
       var result = new byte[(int)count];
       while (k < count) {
         result[(int)k] = sequence[(int)at];
         k = k + 1L;
-        at = at + step;
+        at = at + 1L;
       }
       return result;
     }
@@ -1181,30 +1168,13 @@ public static class @memory {
 
   private static byte[] PyToBytesLittleSigned(long value, long length) {
     unchecked {
-      if (length < 0L) {
-        throw new global::System.ArgumentException("length argument must be non-negative");
+      if ((value < -32768L) || (value >= 32768L)) {
+        throw new global::System.OverflowException("int too big to convert");
       }
-      if (length > 2147483647L) {
-        throw new global::System.OverflowException("cannot fit 'int' into an index-sized integer");
-      }
-      {
-      }
-      if (length == 0L) {
-        {
-          if (value != 0L) {
-            throw new global::System.OverflowException("int too big to convert");
-          }
-        }
-      }
-      if ((length > 0L) && (length < 8L)) {
-        if ((value < (0L - (1L << (int)((length * 8L) - 1L)))) || (value >= (1L << (int)((length * 8L) - 1L)))) {
-          throw new global::System.OverflowException("int too big to convert");
-        }
-      }
-      var result = new byte[(int)length];
+      var result = new byte[2];
       long k = 0;
       long octet = 0;
-      for (; k < length; k = k + 1L) {
+      for (; k < 2L; k = k + 1L) {
         octet = (k < 8L) ? ((value >> (int)(k * 8L)) & 255L) : ((value < 0L) ? 255L : 0L);
         result[(int)k] = (byte)octet;
       }
@@ -1214,33 +1184,18 @@ public static class @memory {
 
   private static byte[] PyToBytesBig(long value, long length) {
     unchecked {
-      if (length < 0L) {
-        throw new global::System.ArgumentException("length argument must be non-negative");
-      }
-      if (length > 2147483647L) {
-        throw new global::System.OverflowException("cannot fit 'int' into an index-sized integer");
-      }
       if (value < 0L) {
         throw new global::System.OverflowException("can't convert negative int to unsigned");
       }
-      if (length == 0L) {
-        {
-          if (value != 0L) {
-            throw new global::System.OverflowException("int too big to convert");
-          }
-        }
+      if (value >= 4294967296L) {
+        throw new global::System.OverflowException("int too big to convert");
       }
-      if ((length > 0L) && (length < 8L)) {
-        if (value >= (1L << (int)(length * 8L))) {
-          throw new global::System.OverflowException("int too big to convert");
-        }
-      }
-      var result = new byte[(int)length];
+      var result = new byte[4];
       long k = 0;
       long octet = 0;
-      for (; k < length; k = k + 1L) {
+      for (; k < 4L; k = k + 1L) {
         octet = (k < 8L) ? ((value >> (int)(k * 8L)) & 255L) : ((value < 0L) ? 255L : 0L);
-        result[(int)((length - 1L) - k)] = (byte)octet;
+        result[(int)(3L - k)] = (byte)octet;
       }
       return result;
     }
@@ -1251,16 +1206,10 @@ public static class @memory {
       if ((v0 < 0L) || (v0 > 65535L)) {
         throw new StructError("'H' format requires 0 <= number <= 65535");
       }
-      if ((v1 < -128L) || (v1 > 127L)) {
-        throw new StructError("'b' format requires -128 <= number <= 127");
-      }
-      if ((v2 < 0L) || (v2 > 4294967295L)) {
-        throw new StructError("'I' format requires 0 <= number <= 4294967295");
-      }
       var result = new byte[7];
       Store32(result, 0, (uint)(ushort)v0, 2, true);
-      result[2] = (byte)v1;
-      Store32(result, 3, (uint)v2, 4, true);
+      result[2] = 254;
+      Store32(result, 3, 70000, 4, true);
       return result;
     }
   }
@@ -1281,12 +1230,9 @@ public static class @memory {
       if ((v0 < -32768L) || (v0 > 32767L)) {
         throw new StructError("'h' format requires -32768 <= number <= 32767");
       }
-      if ((v1 < 0L) || (v1 > 9223372036854775807L)) {
-        throw new StructError("'Q' format requires 0 <= number <= 18446744073709551615");
-      }
       var result = new byte[10];
       Store32(result, 0, (uint)(short)v0, 2, false);
-      Store64(result, 2, (ulong)v1, false);
+      Store64(result, 2, 1099511627776, false);
       return result;
     }
   }
@@ -1439,21 +1385,7 @@ public static class @memory {
 
   private static string PySlice_str(string sequence, bool hasStart, long start, bool hasStop, long stop, bool hasStep, long step) {
     unchecked {
-      if (!hasStep) {
-        step = 1;
-      }
-      if (step == 0L) {
-        throw new global::System.ArgumentException("slice step cannot be zero");
-      }
-      if (step < -9223372036854775807L) {
-        step = -9223372036854775807;
-      }
-      if (!hasStart) {
-        start = (step < 0L) ? 9223372036854775807L : 0L;
-      }
-      if (!hasStop) {
-        stop = (step < 0L) ? -9223372036854775808L : 9223372036854775807L;
-      }
+      step = 1;
       var length = PyStrLength(sequence);
       var offsets = new int[(int)length + 1];
       int i = 0;
@@ -1463,36 +1395,32 @@ public static class @memory {
         at = at + (long)(char.IsSurrogatePair(sequence, ((int)at)) ? 2 : 1);
       }
       offsets[(int)length] = (int)at;
-      {
+      if (start < 0L) {
+        start = start + length;
         if (start < 0L) {
-          start = start + length;
-          if (start < 0L) {
-            start = (step < 0L) ? -1L : 0L;
-          }
-        }
-        if (start >= length) {
-          start = (step < 0L) ? (length - 1L) : length;
+          start = 0;
         }
       }
-      {
+      if (start >= length) {
+        start = length;
+      }
+      if (stop < 0L) {
+        stop = stop + length;
         if (stop < 0L) {
-          stop = stop + length;
-          if (stop < 0L) {
-            stop = (step < 0L) ? -1L : 0L;
-          }
-        }
-        if (stop >= length) {
-          stop = (step < 0L) ? (length - 1L) : length;
+          stop = 0;
         }
       }
-      var count = (step < 0L) ? ((stop < start) ? ((((start - stop) - 1L) / (0L - step)) + 1L) : 0L) : ((start < stop) ? ((((stop - start) - 1L) / step) + 1L) : 0L);
+      if (stop >= length) {
+        stop = length;
+      }
+      var count = (start < stop) ? ((((stop - start) - 1L) / 1L) + 1L) : 0L;
       long k = 0;
       at = start;
       var result = "";
       while (k < count) {
         result = string.Concat(result, CheckedSubstring(sequence, offsets[(int)at], offsets[(int)at + 1] - offsets[(int)at]));
         k = k + 1L;
-        at = at + step;
+        at = at + 1L;
       }
       return result;
     }
@@ -1836,7 +1764,7 @@ public static class @memory {
           j = middle;
           k = low;
           while (k < high) {
-            if ((j < high) && ((i >= middle) || (reverse ? (keys[order[i]] < keys[order[j]]) : (keys[order[j]] < keys[order[i]])))) {
+            if ((j < high) && ((i >= middle) || (keys[order[j]] < keys[order[i]]))) {
               buffer[k] = order[j];
               j = j + 1;
             } else {
@@ -1953,7 +1881,7 @@ public static class @memory {
   "outputs": [
     {
       "path": "memory.cs",
-      "sha256": "8aadbd1dbff4f7682e1d5a6b7b2b3a4be628946485d9a1f59dc10f0711d5f5f9",
+      "sha256": "7280b8c30fa28673043177f72a934a5fa9c9744b0b4d196f6f56371c7eb2f345",
       "role": "source"
     }
   ],
@@ -2810,7 +2738,15 @@ public static class @memory {
         "proofClass": "unproven"
       },
       {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       },
       {
@@ -2819,10 +2755,6 @@ public static class @memory {
       },
       {
         "id": "O0023",
-        "proofClass": "unproven"
-      },
-      {
-        "id": "O0001",
         "proofClass": "unproven"
       }
     ]

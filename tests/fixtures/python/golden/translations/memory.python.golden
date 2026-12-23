@@ -1071,40 +1071,34 @@ def _py_slice_u8(
     has_step: bool,
     step: int,
 ) -> list[int]:
-    if not has_step:
-        step = 1
-    if step == 0:
-        raise ValueError("slice step cannot be zero")
-    if step < -9223372036854775807:
-        step = -9223372036854775807
+    step = 1
     if not has_start:
-        start = 9223372036854775807 if step < 0 else 0
+        start = 0
     if not has_stop:
-        stop = -9223372036854775808 if step < 0 else 9223372036854775807
+        stop = 9223372036854775807
     length: int = len(sequence)
-    at: int = 0
     if start < 0:
         start = (((start + length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
         if start < 0:
-            start = -1 if step < 0 else 0
+            start = 0
     if start >= length:
-        start = (((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if step < 0 else length
+        start = length
     if stop < 0:
         stop = (((stop + length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
         if stop < 0:
-            stop = -1 if step < 0 else 0
+            stop = 0
     if stop >= length:
-        stop = (((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if step < 0 else length
-    count: int = ((((_ply_sdiv((((start - stop - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv((((stop - start - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
+        stop = length
+    count: int = (((_ply_sdiv((((stop - start - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, 1, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
     k: int = 0
-    at = start
+    at: int = start
     result: list[int] = [0] * _ply_length(((count & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
     while k < count:
         _t1 = result
         _t2 = ((k & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
         _t1[_ply_index(_t2)] = sequence[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
-        at = (((at + step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+        at = (((at + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
 
 
@@ -1264,20 +1258,12 @@ def _py_from_bytes_big_signed(bytes_: list[int]) -> int:
 
 
 def _py_to_bytes_little_signed(value: int, length: int) -> list[int]:
-    if length < 0:
-        raise ValueError("length argument must be non-negative")
-    if length > 2147483647:
-        raise OverflowError("cannot fit 'int' into an index-sized integer")
-    if length == 0:
-        if value != 0:
-            raise OverflowError("int too big to convert")
-    if length > 0 and length < 8:
-        if value < (((0 - (1 << ((length * 8 - 1) & 63))) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 or value >= (((1 << ((length * 8 - 1) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000:
-            raise OverflowError("int too big to convert")
-    result: list[int] = [0] * _ply_length(((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+    if value < -32768 or value >= 32768:
+        raise OverflowError("int too big to convert")
+    result: list[int] = [0] * 2
     k: int = 0
     octet: int = 0
-    while k < length:
+    while k < 2:
         octet = (value >> ((k * 8) & 63)) & 255 if k < 8 else 255 if value < 0 else 0
         result[_ply_index(((k & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] = octet & 0xFF
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
@@ -1285,24 +1271,16 @@ def _py_to_bytes_little_signed(value: int, length: int) -> list[int]:
 
 
 def _py_to_bytes_big(value: int, length: int) -> list[int]:
-    if length < 0:
-        raise ValueError("length argument must be non-negative")
-    if length > 2147483647:
-        raise OverflowError("cannot fit 'int' into an index-sized integer")
     if value < 0:
         raise OverflowError("can't convert negative int to unsigned")
-    if length == 0:
-        if value != 0:
-            raise OverflowError("int too big to convert")
-    if length > 0 and length < 8:
-        if value >= (((1 << ((length * 8) & 63)) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000:
-            raise OverflowError("int too big to convert")
-    result: list[int] = [0] * _ply_length(((length & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
+    if value >= 4294967296:
+        raise OverflowError("int too big to convert")
+    result: list[int] = [0] * 4
     k: int = 0
     octet: int = 0
-    while k < length:
+    while k < 4:
         octet = (value >> ((k * 8) & 63)) & 255 if k < 8 else 255 if value < 0 else 0
-        result[_ply_index((((length - 1 - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] = octet & 0xFF
+        result[_ply_index((((3 - k) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] = octet & 0xFF
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
 
@@ -1310,14 +1288,10 @@ def _py_to_bytes_big(value: int, length: int) -> list[int]:
 def _py_pack_little_hsbi(v0: int, v1: int, v2: int) -> list[int]:
     if v0 < 0 or v0 > 65535:
         raise struct.error("'H' format requires 0 <= number <= 65535")
-    if v1 < -128 or v1 > 127:
-        raise struct.error("'b' format requires -128 <= number <= 127")
-    if v2 < 0 or v2 > 4294967295:
-        raise struct.error("'I' format requires 0 <= number <= 4294967295")
     result: list[int] = [0] * 7
     _ply_put_bytes(result, 0, (v0 & 0xFFFF).to_bytes(2, "little"))
-    result[2] = v1 & 0xFF
-    _ply_put_bytes(result, 3, (v2 & 0xFFFFFFFF).to_bytes(4, "little"))
+    result[2] = 254
+    _ply_put_bytes(result, 3, (70000).to_bytes(4, "little"))
     return result
 
 
@@ -1332,11 +1306,9 @@ def _py_unpack_little_hsbi(buffer: list[int]) -> Tuple1:
 def _py_pack_big_shq(v0: int, v1: int) -> list[int]:
     if v0 < -32768 or v0 > 32767:
         raise struct.error("'h' format requires -32768 <= number <= 32767")
-    if v1 < 0 or v1 > 9223372036854775807:
-        raise struct.error("'Q' format requires 0 <= number <= 18446744073709551615")
     result: list[int] = [0] * 10
     _ply_put_bytes(result, 0, (((v0 & 0xFFFF) ^ 0x8000) - 0x8000).to_bytes(2, "big", signed=True))
-    _ply_put_bytes(result, 2, (v1 & 0xFFFF_FFFF_FFFF_FFFF).to_bytes(8, "big"))
+    _ply_put_bytes(result, 2, (1099511627776).to_bytes(8, "big"))
     return result
 
 
@@ -1460,16 +1432,7 @@ def _py_slice_str(
     has_step: bool,
     step: int,
 ) -> str:
-    if not has_step:
-        step = 1
-    if step == 0:
-        raise ValueError("slice step cannot be zero")
-    if step < -9223372036854775807:
-        step = -9223372036854775807
-    if not has_start:
-        start = 9223372036854775807 if step < 0 else 0
-    if not has_stop:
-        stop = -9223372036854775808 if step < 0 else 9223372036854775807
+    step = 1
     length: int = _py_str_length(sequence)
     offsets: list[int] = [0] * _ply_length((((length + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
     i: int = 0
@@ -1482,23 +1445,23 @@ def _py_slice_str(
     if start < 0:
         start = (((start + length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
         if start < 0:
-            start = -1 if step < 0 else 0
+            start = 0
     if start >= length:
-        start = (((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if step < 0 else length
+        start = length
     if stop < 0:
         stop = (((stop + length) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
         if stop < 0:
-            stop = -1 if step < 0 else 0
+            stop = 0
     if stop >= length:
-        stop = (((length - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if step < 0 else length
-    count: int = ((((_ply_sdiv((((start - stop - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, (((0 - step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if stop < start else 0) if step < 0 else (((_ply_sdiv((((stop - start - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, step, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
+        stop = length
+    count: int = (((_ply_sdiv((((stop - start - 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000, 1, -9223372036854775808) + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000 if start < stop else 0
     k: int = 0
     at = start
     result: str = ""
     while k < count:
         result = result + _ply_substring(sequence, offsets[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)], (((offsets[_ply_index((((at + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)] - offsets[_ply_index(((at & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)]) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000)
         k = (((k + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
-        at = (((at + step) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
+        at = (((at + 1) & 0xFFFF_FFFF_FFFF_FFFF) ^ 0x8000_0000_0000_0000) - 0x8000_0000_0000_0000
     return result
 
 
@@ -1773,7 +1736,7 @@ def _py_sorted_bigint_by_bigint_seq_bigint__single_pass_bound(
             j = middle
             k = low
             while k < high:
-                if j < high and (i >= middle or (_ply_list_get(keys, order[_ply_index(i)]) < _ply_list_get(keys, order[_ply_index(j)]) if reverse else _ply_list_get(keys, order[_ply_index(j)]) < _ply_list_get(keys, order[_ply_index(i)]))):
+                if j < high and (i >= middle or _ply_list_get(keys, order[_ply_index(j)]) < _ply_list_get(keys, order[_ply_index(i)])):
                     buffer[_ply_index(k)] = order[_ply_index(j)]
                     j = (((j + 1) & 0xFFFFFFFF) ^ 0x80000000) - 0x80000000
                 else:
@@ -1873,7 +1836,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
   "outputs": [
     {
       "path": "memory.py",
-      "sha256": "c7476ee6b4aa66fdf16aa2ba37e93ab76892b27ff42044a0abc9e8ba066beb4b",
+      "sha256": "44d242d9bfff7a208da5909431508ad31a54d20492beb9c0fe991463236dfa29",
       "role": "source"
     }
   ],
@@ -2728,7 +2691,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "symbol": "_ply_index",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 60,
+      "callSites": 58,
       "size": 117,
       "dependsOn": []
     },
@@ -2736,7 +2699,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "symbol": "_ply_length",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 13,
+      "callSites": 11,
       "size": 122,
       "dependsOn": []
     },
@@ -2744,7 +2707,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "symbol": "_ply_list_get",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 41,
+      "callSites": 39,
       "size": 182,
       "dependsOn": []
     },
@@ -2803,7 +2766,7 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
       "symbol": "_ply_sdiv",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.Python/Helpers",
-      "callSites": 11,
+      "callSites": 9,
       "size": 268,
       "dependsOn": []
     },
@@ -2865,7 +2828,15 @@ def _generator_any_all_bound(source: Iterable[int]) -> bool:
         "proofClass": "unproven"
       },
       {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       },
       {

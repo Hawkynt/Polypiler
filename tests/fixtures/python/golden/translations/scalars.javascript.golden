@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "scalars.mjs",
-      "sha256": "1003001fc53198ea6095b7200ce7877fe9cdb42373a72ac69ecee6f0204a9aa5",
+      "sha256": "4a685156044cef470d08625f4c2f10cd3ce261062b5a4bb273942726e75674eb",
       "role": "source"
     }
   ],
@@ -645,7 +645,7 @@
       "symbol": "$get",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 447,
+      "callSites": 459,
       "size": 151,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -887,7 +887,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Float/Operations/Power.Extended.cs",
       "callSites": 1,
-      "size": 360,
+      "size": 536,
       "dependsOn": [
         "$get"
       ]
@@ -1326,7 +1326,7 @@
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Traps.cs",
       "callSites": 1,
-      "size": 203,
+      "size": 219,
       "dependsOn": [
         "OverflowError"
       ]
@@ -1402,6 +1402,10 @@
       },
       {
         "id": "O0006",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0380",
         "proofClass": "unproven"
       },
       {
@@ -4644,7 +4648,7 @@ function TrailingZeroCount32(value) {
 // FromDoubleChecked32(value: number, low: number, high: number): number
 function FromDoubleChecked32(value, low, high) {
   let whole = Math.trunc(value);
-  if (!((whole >= low) && (whole <= high))) {
+  if (!((whole >= (-2147483648)) && (whole <= 2147483647))) {
     throw new OverflowError("integer overflow");
   }
   return whole | 0;
@@ -4705,14 +4709,17 @@ function FloatPowCompareQint(a, b, limbs) {
   if ($get(a, 4) !== $get(b, 4)) {
     return (BigInt.asIntN(64, $get(a, 4)) > BigInt.asIntN(64, $get(b, 4))) ? 1 : (-1);
   }
-  {
-    let i = 0;
-    while (i < limbs) {
-      if ($get(a, i) !== $get(b, i)) {
-        return ($get(a, i) > $get(b, i)) ? 1 : (-1);
-      }
-      i = (i + 1) | 0;
-    }
+  if ($get(a, 0) !== $get(b, 0)) {
+    return ($get(a, 0) > $get(b, 0)) ? 1 : (-1);
+  }
+  if ($get(a, 1) !== $get(b, 1)) {
+    return ($get(a, 1) > $get(b, 1)) ? 1 : (-1);
+  }
+  if ($get(a, 2) !== $get(b, 2)) {
+    return ($get(a, 2) > $get(b, 2)) ? 1 : (-1);
+  }
+  if ($get(a, 3) !== $get(b, 3)) {
+    return ($get(a, 3) > $get(b, 3)) ? 1 : (-1);
   }
   return 0;
 }

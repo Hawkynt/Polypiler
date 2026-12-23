@@ -1084,50 +1084,37 @@ function PyBytesGet(bytes, index) {
 
 // PySlice_u8(sequence: Uint8Array, hasStart: boolean, start: bigint, hasStop: boolean, stop: bigint, hasStep: boolean, step: bigint): Uint8Array
 function PySlice_u8(sequence, hasStart, start, hasStop, stop, hasStep, step) {
-  if (!hasStep) {
-    step = 1n;
-  }
-  if (step === 0n) {
-    throw new ArgumentError("slice step cannot be zero");
-  }
-  if (step < (-9223372036854775807n)) {
-    step = -9223372036854775807n;
-  }
+  step = 1n;
   if (!hasStart) {
-    start = (step < 0n) ? 9223372036854775807n : 0n;
+    start = 0n;
   }
   if (!hasStop) {
-    stop = (step < 0n) ? (-9223372036854775808n) : 9223372036854775807n;
+    stop = 9223372036854775807n;
   }
   let length = BigInt(sequence.length);
-  let at = 0n;
-  {
+  if (start < 0n) {
+    start = BigInt.asIntN(64, start + length);
     if (start < 0n) {
-      start = BigInt.asIntN(64, start + length);
-      if (start < 0n) {
-        start = (step < 0n) ? (-1n) : 0n;
-      }
-    }
-    if (start >= length) {
-      start = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+      start = 0n;
     }
   }
-  {
+  if (start >= length) {
+    start = length;
+  }
+  if (stop < 0n) {
+    stop = BigInt.asIntN(64, stop + length);
     if (stop < 0n) {
-      stop = BigInt.asIntN(64, stop + length);
-      if (stop < 0n) {
-        stop = (step < 0n) ? (-1n) : 0n;
-      }
-    }
-    if (stop >= length) {
-      stop = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+      stop = 0n;
     }
   }
-  let count = (step < 0n) ? ((stop < start) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, start - stop) - 1n), BigInt.asIntN(64, 0n - step)) + 1n) : 0n) : ((start < stop) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, stop - start) - 1n), step) + 1n) : 0n);
+  if (stop >= length) {
+    stop = length;
+  }
+  let count = (start < stop) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, stop - start) - 1n), 1n) + 1n) : 0n;
   let k = 0n;
-  at = start;
+  let at = start;
   let result = new Uint8Array($len(Number(BigInt.asIntN(32, count))));
-  for (; k < count; k = BigInt.asIntN(64, k + 1n), at = BigInt.asIntN(64, at + step)) {
+  for (; k < count; k = BigInt.asIntN(64, k + 1n), at = BigInt.asIntN(64, at + 1n)) {
     $set(result, Number(BigInt.asIntN(32, k)), $get(sequence, Number(BigInt.asIntN(32, at))));
   }
   return result;
@@ -1333,30 +1320,13 @@ function PyFromBytesBigSigned(bytes) {
 
 // PyToBytesLittleSigned(value: bigint, length: bigint): Uint8Array
 function PyToBytesLittleSigned(value, length) {
-  if (length < 0n) {
-    throw new ArgumentError("length argument must be non-negative");
+  if ((value < (-32768n)) || (value >= 32768n)) {
+    throw new OverflowError("int too big to convert");
   }
-  if (length > 2147483647n) {
-    throw new OverflowError("cannot fit 'int' into an index-sized integer");
-  }
-  {
-  }
-  if (length === 0n) {
-    {
-      if (value !== 0n) {
-        throw new OverflowError("int too big to convert");
-      }
-    }
-  }
-  if ((length > 0n) && (length < 8n)) {
-    if ((value < BigInt.asIntN(64, 0n - BigInt.asIntN(64, 1n << BigInt(Number(BigInt.asIntN(32, BigInt.asIntN(64, BigInt.asIntN(64, length * 8n) - 1n))) & 63)))) || (value >= BigInt.asIntN(64, 1n << BigInt(Number(BigInt.asIntN(32, BigInt.asIntN(64, BigInt.asIntN(64, length * 8n) - 1n))) & 63)))) {
-      throw new OverflowError("int too big to convert");
-    }
-  }
-  let result = new Uint8Array($len(Number(BigInt.asIntN(32, length))));
+  let result = new Uint8Array($len(2));
   let k = 0n;
   let octet = 0n;
-  for (; k < length; k = BigInt.asIntN(64, k + 1n)) {
+  for (; k < 2n; k = BigInt.asIntN(64, k + 1n)) {
     octet = (k < 8n) ? ((value >> BigInt(Number(BigInt.asIntN(32, BigInt.asIntN(64, k * 8n))) & 63)) & 255n) : ((value < 0n) ? 255n : 0n);
     $set(result, Number(BigInt.asIntN(32, k)), Number(BigInt.asUintN(8, octet)));
   }
@@ -1365,33 +1335,18 @@ function PyToBytesLittleSigned(value, length) {
 
 // PyToBytesBig(value: bigint, length: bigint): Uint8Array
 function PyToBytesBig(value, length) {
-  if (length < 0n) {
-    throw new ArgumentError("length argument must be non-negative");
-  }
-  if (length > 2147483647n) {
-    throw new OverflowError("cannot fit 'int' into an index-sized integer");
-  }
   if (value < 0n) {
     throw new OverflowError("can't convert negative int to unsigned");
   }
-  if (length === 0n) {
-    {
-      if (value !== 0n) {
-        throw new OverflowError("int too big to convert");
-      }
-    }
+  if (value >= 4294967296n) {
+    throw new OverflowError("int too big to convert");
   }
-  if ((length > 0n) && (length < 8n)) {
-    if (value >= BigInt.asIntN(64, 1n << BigInt(Number(BigInt.asIntN(32, BigInt.asIntN(64, length * 8n))) & 63))) {
-      throw new OverflowError("int too big to convert");
-    }
-  }
-  let result = new Uint8Array($len(Number(BigInt.asIntN(32, length))));
+  let result = new Uint8Array($len(4));
   let k = 0n;
   let octet = 0n;
-  for (; k < length; k = BigInt.asIntN(64, k + 1n)) {
+  for (; k < 4n; k = BigInt.asIntN(64, k + 1n)) {
     octet = (k < 8n) ? ((value >> BigInt(Number(BigInt.asIntN(32, BigInt.asIntN(64, k * 8n))) & 63)) & 255n) : ((value < 0n) ? 255n : 0n);
-    $set(result, Number(BigInt.asIntN(32, BigInt.asIntN(64, BigInt.asIntN(64, length - 1n) - k))), Number(BigInt.asUintN(8, octet)));
+    $set(result, Number(BigInt.asIntN(32, BigInt.asIntN(64, 3n - k))), Number(BigInt.asUintN(8, octet)));
   }
   return result;
 }
@@ -1401,16 +1356,10 @@ function PyPack_LittleHSBI(v0, v1, v2) {
   if ((v0 < 0n) || (v0 > 65535n)) {
     throw new StructError("'H' format requires 0 <= number <= 65535");
   }
-  if ((v1 < (-128n)) || (v1 > 127n)) {
-    throw new StructError("'b' format requires -128 <= number <= 127");
-  }
-  if ((v2 < 0n) || (v2 > 4294967295n)) {
-    throw new StructError("'I' format requires 0 <= number <= 4294967295");
-  }
   let result = new Uint8Array($len(7));
   Store32(result, 0, Number(BigInt.asUintN(16, v0)), 2, true);
-  $set(result, 2, Number(BigInt.asUintN(8, v1)));
-  Store32(result, 3, Number(BigInt.asUintN(32, v2)), 4, true);
+  $set(result, 2, 254);
+  Store32(result, 3, 70000, 4, true);
   return result;
 }
 
@@ -1429,12 +1378,9 @@ function PyPack_BigSHQ(v0, v1) {
   if ((v0 < (-32768n)) || (v0 > 32767n)) {
     throw new StructError("'h' format requires -32768 <= number <= 32767");
   }
-  if ((v1 < 0n) || (v1 > 9223372036854775807n)) {
-    throw new StructError("'Q' format requires 0 <= number <= 18446744073709551615");
-  }
   let result = new Uint8Array($len(10));
   Store32(result, 0, Number(BigInt.asIntN(16, v0)) >>> 0, 2, false);
-  Store64(result, 2, BigInt.asUintN(64, v1), false);
+  Store64(result, 2, 1099511627776n, false);
   return result;
 }
 
@@ -1583,21 +1529,7 @@ function PyStrLength(text) {
 
 // PySlice_str(sequence: string, hasStart: boolean, start: bigint, hasStop: boolean, stop: bigint, hasStep: boolean, step: bigint): string
 function PySlice_str(sequence, hasStart, start, hasStop, stop, hasStep, step) {
-  if (!hasStep) {
-    step = 1n;
-  }
-  if (step === 0n) {
-    throw new ArgumentError("slice step cannot be zero");
-  }
-  if (step < (-9223372036854775807n)) {
-    step = -9223372036854775807n;
-  }
-  if (!hasStart) {
-    start = (step < 0n) ? 9223372036854775807n : 0n;
-  }
-  if (!hasStop) {
-    stop = (step < 0n) ? (-9223372036854775808n) : 9223372036854775807n;
-  }
+  step = 1n;
   let length = PyStrLength(sequence);
   let offsets = new Int32Array($len((Number(BigInt.asIntN(32, length)) + 1) | 0));
   let i = 0;
@@ -1610,26 +1542,26 @@ function PySlice_str(sequence, hasStart, start, hasStop, stop, hasStep, step) {
   if (start < 0n) {
     start = BigInt.asIntN(64, start + length);
     if (start < 0n) {
-      start = (step < 0n) ? (-1n) : 0n;
+      start = 0n;
     }
   }
   if (start >= length) {
-    start = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+    start = length;
   }
   if (stop < 0n) {
     stop = BigInt.asIntN(64, stop + length);
     if (stop < 0n) {
-      stop = (step < 0n) ? (-1n) : 0n;
+      stop = 0n;
     }
   }
   if (stop >= length) {
-    stop = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+    stop = length;
   }
-  let count = (step < 0n) ? ((stop < start) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, start - stop) - 1n), BigInt.asIntN(64, 0n - step)) + 1n) : 0n) : ((start < stop) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, stop - start) - 1n), step) + 1n) : 0n);
+  let count = (start < stop) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, stop - start) - 1n), 1n) + 1n) : 0n;
   let k = 0n;
   at = start;
   let result = "";
-  for (; k < count; k = BigInt.asIntN(64, k + 1n), at = BigInt.asIntN(64, at + step)) {
+  for (; k < count; k = BigInt.asIntN(64, k + 1n), at = BigInt.asIntN(64, at + 1n)) {
     let start2 = $get(offsets, Number(BigInt.asIntN(32, at)));
     let length2 = ($get(offsets, (Number(BigInt.asIntN(32, at)) + 1) | 0) - $get(offsets, Number(BigInt.asIntN(32, at)))) | 0;
     if (((start2 < 0) || (length2 < 0)) || (start2 > ((sequence.length - length2) | 0))) {
@@ -1958,8 +1890,7 @@ function Load64(array, index, little) {
   if ((index < 0) || (index > ((array.length - 8) | 0))) {
     throw new IndexOutOfRangeError("index out of range");
   }
-  let value = 0n;
-  value = BigInt($get(array, (index + (little ? 7 : 0)) | 0));
+  let value = BigInt($get(array, (index + (little ? 7 : 0)) | 0));
   value = BigInt.asUintN(64, value << 8n) | BigInt($get(array, (index + (little ? 6 : 1)) | 0));
   value = BigInt.asUintN(64, value << 8n) | BigInt($get(array, (index + (little ? 5 : 2)) | 0));
   value = BigInt.asUintN(64, value << 8n) | BigInt($get(array, (index + (little ? 4 : 3)) | 0));
@@ -2055,7 +1986,7 @@ function PySorted_bigint_By_bigint_seq_bigint__single_pass_Bound(sequence, rever
       j = middle;
       k = low;
       while (k < high) {
-        if ((j < high) && ((i >= middle) || (reverse ? ($lget(keys, $get(order, i)) < $lget(keys, $get(order, j))) : ($lget(keys, $get(order, j)) < $lget(keys, $get(order, i)))))) {
+        if ((j < high) && ((i >= middle) || ($lget(keys, $get(order, j)) < $lget(keys, $get(order, i))))) {
           $set(buffer, k, $get(order, j));
           j = (j + 1) | 0;
         } else {
@@ -2156,7 +2087,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "8c136f60873737fc9faa471d28d087f5e433a1207b964d23b2e527e39ac6872e",
+      "sha256": "d62df960108ad973382686c48f6b005ecf3bf81f80ffdbf76a02cf57a9dbf1a0",
       "role": "source"
     }
   ],
@@ -2956,7 +2887,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$div64",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 11,
+      "callSites": 9,
       "size": 198,
       "dependsOn": [
         "DivideByZeroError",
@@ -2987,7 +2918,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$get",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 55,
+      "callSites": 53,
       "size": 151,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -3007,7 +2938,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$lget",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 41,
+      "callSites": 39,
       "size": 155,
       "dependsOn": [
         "ArgumentOutOfRangeError"
@@ -3075,7 +3006,7 @@ function generator_any$All_Bound(source) {
       "symbol": "ArgumentError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 16,
+      "callSites": 12,
       "size": 0,
       "dependsOn": []
     },
@@ -3145,7 +3076,7 @@ function generator_any$All_Bound(source) {
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
       "callSites": 3,
-      "size": 939,
+      "size": 925,
       "dependsOn": [
         "$get",
         "IndexOutOfRangeError"
@@ -3155,7 +3086,7 @@ function generator_any$All_Bound(source) {
       "symbol": "OverflowError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 28,
+      "callSites": 24,
       "size": 0,
       "dependsOn": []
     },
@@ -3251,7 +3182,15 @@ function generator_any$All_Bound(source) {
         "proofClass": "unproven"
       },
       {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       },
       {
@@ -3260,10 +3199,6 @@ function generator_any$All_Bound(source) {
       },
       {
         "id": "O0023",
-        "proofClass": "unproven"
-      },
-      {
-        "id": "O0001",
         "proofClass": "unproven"
       }
     ]
