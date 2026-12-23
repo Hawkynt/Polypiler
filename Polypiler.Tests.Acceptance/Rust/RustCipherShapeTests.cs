@@ -385,4 +385,79 @@ public sealed class RustCipherShapeTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// Cells a call's arguments read while the call writes them (#2749): an element of a list handed to the call as well
+  /// (block/threefish.js), an element of a field the call replaces (classical/solitaire.js), one field given as the array a call
+  /// reads and the one it writes (mac/pelican.js) and a variable of a field's array inside a block (stream/darkcrypt-dicing.js).
+  /// </summary>
+  private const string Cells = """
+    /** @param {uint32[]} w @param {int32} i @param {uint32} b */
+    function addTo(w, i, b) { w[i] = (w[i] + b) >>> 0; }
+    /** @param {uint32[]} w @param {int32} i @param {uint32} b @returns {uint32} */
+    function peek(w, i, b) { return (w[i] + b) >>> 0; }
+    /** @param {int32} k @returns {uint32} */
+    export function added(k) {
+      /** @type {uint32[]} */
+      const x = [1, 2, 3, 4];
+      for (let n = 0; n < k; n++) addTo(x, n & 3, x[(n + 1) & 3]);
+      return x[0] + x[1] + x[2] + x[3];
+    }
+    /** @param {int32} k @returns {uint32} */
+    export function peeked(k) {
+      /** @type {uint32[]} */
+      const x = [1, 2, 3, 4];
+      let s = 0;
+      for (let n = 0; n < k; n++) s = (s + peek(x, n & 3, x[(n + 1) & 3])) >>> 0;
+      return s;
+    }
+    class D {
+      constructor() { /** @type {uint32[]} */ this.deck = [5, 6, 7]; }
+      /** @param {uint32} c @returns {uint32} */
+      value(c) { return c + 1; }
+      /** @param {uint32} n */
+      cut(n) { /** @type {uint32[]} */ const r = []; for (let i = 0; i < this.deck.length; i++) r.push(this.deck[i] + n); this.deck = r; }
+      step() { this.cut(this.value(this.deck[this.deck.length - 1])); }
+    }
+    /** @param {int32} k @returns {uint32} */
+    export function cut(k) { const d = new D(); for (let i = 0; i < k; i++) d.step(); return d.deck[0]; }
+    class P {
+      constructor() { /** @type {uint8[]} */ this.state = [1, 2, 3, 4]; }
+      /** @param {uint8[]} input @param {uint8[]} output */
+      enc(input, output) { for (let i = 0; i < 4; i++) output[i] = (input[3 - i] + 1) & 0xFF; }
+      init() { this.enc(this.state, this.state); }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function inPlace(k) { const p = new P(); for (let i = 0; i < k; i++) p.init(); return p.state[0] * 1000 + p.state[3]; }
+    class K {
+      constructor() { /** @type {uint32[]} */ this.a = [1, 2]; /** @type {uint32[]} */ this.b = [3, 4]; }
+      turn() {
+        {
+          /** @type {uint32[]} */
+          const c = this.a;
+          const t = c[0];
+          c[0] = c[1]; c[1] = t;
+        }
+        for (let i = 0; i < 2; i++) this.b[i] = (this.b[i] + this.a[i]) >>> 0;
+      }
+    }
+    /** @param {int32} k @returns {uint32} */
+    export function turned(k) { const o = new K(); for (let i = 0; i < k; i++) o.turn(); return o.b[0] * 100 + o.b[1]; }
+    /** @param {int32} k @returns {uint32} */
+    export function cutShared(k) { const d = new D(); const e = d; for (let i = 0; i < k; i++) (i % 2 === 0 ? d : e).step(); return d.deck[0]; }
+    /** @param {int32} k @returns {int32} */
+    export function inPlaceShared(k) { const p = new P(); const q = p; for (let i = 0; i < k; i++) (i % 2 === 0 ? p : q).init(); return p.state[0] * 1000 + p.state[3]; }
+    /** @param {int32} k @returns {uint32} */
+    export function turnedShared(k) { const o = new K(); const w = o; for (let i = 0; i < k; i++) (i % 2 === 0 ? o : w).turn(); return o.b[0] * 100 + o.b[1]; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task TheCellsACallsArgumentsRead_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("cells.mjs", Cells).Module!;
+    PrototypeCall[] calls = [new("added", [0]), new("added", [5]), new("peeked", [0]), new("peeked", [5]), new("cut", [0]), new("cut", [3]), new("inPlace", [0]), new("inPlace", [1]), new("inPlace", [2]), new("turned", [0]), new("turned", [1]), new("turned", [3]), new("cutShared", [3]), new("inPlaceShared", [2]), new("turnedShared", [3])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "10", "27", "0", "23", "5", "61", "1004", "5006", "7008", "304", "505", "808", "61", "7008", "808" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
 }
