@@ -513,7 +513,12 @@ internal sealed record JsType {
     // An absent value joins any value to that value, which may then be absent as well (#1322).
     if (first.IsAbsent || second.IsAbsent) {
       var present = first.Kind == JsKind.Null ? second.Present : second.Kind == JsKind.Null ? first.Present : Join(first.Present, second.Present);
-      return Absent(present, first.MayBeNull || second.MayBeNull, first.MayBeUndefined || second.MayBeUndefined);
+      var isNull = first.MayBeNull || second.MayBeNull;
+      // A record that null reaches is an object of a class made for its keys, which may be null as a struct may not (#2793).
+      if (isNull && present is { Kind: JsKind.Record, Shape: { } shape } && shape.Registry.Classes.Alone(shape) is { } made)
+        present = Object(made);
+
+      return Absent(present, isNull, first.MayBeUndefined || second.MayBeUndefined);
     }
 
     if (first.Kind != second.Kind)
@@ -598,7 +603,7 @@ internal sealed record JsType {
           return Conflict(first, second);
 
         if (!partial)
-          return Record(new RecordShape(a.Registry, keys, joined));
+          return Record(new RecordShape(a.Registry, keys, joined) { Origin = a.Origin ?? b.Origin });
 
         // A partial shape keeps the shapes it joins, those of the same keys joined into one (#2406).
         var parts = new List<RecordShape>();

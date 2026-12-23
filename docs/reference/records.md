@@ -87,6 +87,7 @@ differently.
 | `Object.keys(p)` of such a record, whose keys differ between its values | — | `PLY1102` |
 | one variable reached by two shapes whose common key holds values of two kinds | — | `PLY1105` |
 | a literal whose shape reaches a place that objects of a class reach (#1388) | an object of a class made for the shape - see below | supported |
+| a literal whose shape `null` reaches, as `let cache = null` later set to one (#2793) | an object of a class `Literal` made for the keys, of no base class: its fields are the keys, read-only, and the place may be null as a struct may not. A copy shares the object, as in JavaScript, so `===` compares identity. C# writes a class compared with null, Rust `Option<Rc<Literal>>`, Python `None`, Perl `undef` | supported; a shape only `undefined` reaches, a partial shape, and one that also meets objects of a class stay refused |
 
 Each distinct shape - the keys in source order and the IR type of each value - is one struct, named
 after the first variable or parameter in source order that holds it, in PascalCase (`point` becomes
