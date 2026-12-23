@@ -335,6 +335,11 @@ internal sealed partial class PbLowerer {
     if (this.Poke(call, into))
       return;
 
+    if (call.Name.Equals("CHAIN", StringComparison.OrdinalIgnoreCase)) {
+      this.Chain(call, into);
+      return;
+    }
+
     if (this.ProcedureOf(call.Name) is not { } procedure)
       throw _unimportedStatements.Contains(call.Name) ? this.Unsupported(call.At, call.Name.ToUpperInvariant()) : this.Unresolved(call.At, $"the SUB '{call.Name}' is not defined");
     var after = new List<IrStmt>();
@@ -348,7 +353,7 @@ internal sealed partial class PbLowerer {
   private static readonly HashSet<string> _unimportedStatements = new(StringComparer.OrdinalIgnoreCase) {
     "CLS", "COLOR", "LOCATE", "BEEP", "SOUND", "PLAY", "SCREEN", "WIDTH", "VIEW", "WINDOW", "PALETTE", "PSET", "PRESET", "CIRCLE",
     "DRAW", "PAINT", "KEY", "DELAY", "SLEEP", "OUT", "WAIT", "SHELL", "CHDIR", "MKDIR", "RMDIR", "NAME", "FILES", "RANDOMIZE",
-    "MTIMER", "PCOPY", "BLOAD", "BSAVE", "CHAIN", "RUN", "LPRINT", "TRON", "TROFF", "ARRAY", "STRIG", "PEN", "COM", "TIMER"
+    "MTIMER", "PCOPY", "BLOAD", "BSAVE", "RUN", "LPRINT", "TRON", "TROFF", "ARRAY", "STRIG", "PEN", "COM", "TIMER"
   };
 
   /// <summary>An <c>IF</c> from one of its branches on: the condition's statements, then an if whose else holds the branches after it.</summary>

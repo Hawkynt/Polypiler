@@ -344,6 +344,7 @@ internal sealed partial class PbLowerer {
       "PLYEXISTS" => new(new IrConditional(IrHost.Of(IrHostOp.Exists, Argument(0)), Int32(-1), Int32(0)), PbType.Long),
       "PLYLOAD$" => new(new IrCall(this.HostFunction("PlyHostLoad"), IrType.String, [Argument(0)]), PbType.String),
       "PLYINPUT$" => new(IrHost.Of(IrHostOp.Read, IrHost.Of(IrHostOp.Input)), PbType.String),
+      "PLYPROGRAM$" => new(IrHost.Of(IrHostOp.Program), PbType.String),
       "PLYREPLACE$" => new(Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, Argument(0), Argument(1), Argument(2)), PbType.String),
       "PLYLAST" => new(Intrinsic(IrIntrinsicOp.StrLastIndexOf, IrType.I32, Argument(0), Argument(1)), PbType.Long),
       _ => null

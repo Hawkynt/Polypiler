@@ -248,6 +248,24 @@ internal static class PbRuntimeHelpers {
           PLYTREG&(0) = PLYTREG&(0) OR 1
       END SELECT
     END SUB
+
+    ' CHAIN: the program a target names is the one that runs when the two names agree without their
+    ' directories and extensions, which the next pass of Main starts; any other is error 53
+    SUB PlyChain(BYVAL target AS STRING)
+      IF PlyProgramName$(target) <> PlyProgramName$(PLYPROGRAM$) THEN PlyError 53
+      PLYGCHAIN% = 1
+    END SUB
+
+    FUNCTION PlyProgramName$(BYVAL p AS STRING)
+      DIM i AS LONG, j AS LONG
+      p = UCASE$(p)
+      i = PLYLAST(p, "\")
+      j = PLYLAST(p, "/") : IF j > i THEN i = j
+      j = PLYLAST(p, ":") : IF j > i THEN i = j
+      p = MID$(p, i + 2)
+      i = PLYLAST(p, ".") : IF i >= 0 THEN p = LEFT$(p, i)
+      PlyProgramName$ = p
+    END FUNCTION
     """;
 
 }

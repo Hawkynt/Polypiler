@@ -77,8 +77,8 @@ Statement[PbStatement]:
     | k='STATIC' v=&&(VariableList) { Dim(k, PbDeclareKind.Static, false, false, v) }
     | k='LOCAL' v=&&(VariableList) { Dim(k, PbDeclareKind.Local, false, false, v) }
     | k='SHARED' v=&&(VariableList) { Dim(k, PbDeclareKind.Shared, true, false, v) }
-    # COMMON keeps variables for a program CHAIN runs, which a translated program has none of: it declares them as DIM does
-    | k='COMMON' s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v) }
+    # COMMON declares its variables as DIM does and keeps them for the program CHAIN runs
+    | k='COMMON' s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v, common: true) }
     | e=EQUATE &&'=' v=&&(Expression) { new PbEquate(e.Text, v, At(e)) }
     | k='IF' c=&&(Expression) r=&&(IfForm) { this.If(k, c, r) }
     | k='SELECT' &&'CASE' v=&&(Expression) &&(EndStatement) Blanks? r=&&(SelectArms) { this.Select(k, v, r) }

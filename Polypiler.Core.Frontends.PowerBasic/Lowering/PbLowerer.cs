@@ -128,6 +128,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     var statements = program.Statements;
     this._main = new PbScope(this, null, isMain: true);
     var main = this.ModuleName("Main");
+    this._chains = Chains(statements);
+    var pass = this._chains ? this.ModuleName("PlyMainPass") : main;
     try {
       this.Collect(statements);
     } catch (PbRefusal refusal) {
@@ -145,7 +147,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     }
 
     try {
-      functions.Insert(0, this.LowerMain(statements, main));
+      functions.Insert(0, this.LowerMain(statements, pass));
     } catch (PbRefusal refusal) {
       this.Report(refusal);
     }
@@ -158,6 +160,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (this._newStrings is { } newStrings)
       functions.Add(this.NewStringsFunction(newStrings));
     functions.AddRange(this._hostFunctions.Values);
+    if (this._chains)
+      functions.Insert(0, this.Passes(main, pass));
     var types = this.HoldArrays(functions);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
     return new IrModule(name, functions, constants) {
@@ -255,9 +259,13 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The main program's variables and arrays that live in globals: declared <c>SHARED</c>, named by a procedure's <c>SHARED</c>, or named in a <c>DEF FN</c>.</summary>
   private void FindGlobals(List<PbStatement> main, List<PbProcedure> procedures) {
     void Add(Parsing.PbVariable variable, bool array) => this._globalKeys.Add((array ? "()" : "") + this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At));
-    foreach (var dim in Walk(main).OfType<PbDim>())
-      foreach (var variable in dim.Variables.Where(variable => dim.Shared || variable.Shared))
+    foreach (var dim in Walk(main).OfType<PbDim>()) {
+      // COMMON variables live in globals, which a CHAIN to the program keeps
+      if (dim.Common)
+        this._common.AddRange(dim.Variables);
+      foreach (var variable in dim.Variables.Where(variable => dim.Shared || variable.Shared || dim.Common))
         Add(variable, variable.IsArray || dim.Kind == PbDeclareKind.ReDim);
+    }
     foreach (var procedure in procedures) {
       foreach (var dim in Walk(procedure.Body).OfType<PbDim>().Where(dim => dim.Kind == PbDeclareKind.Shared))
         foreach (var variable in dim.Variables)
@@ -544,7 +552,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (!NeedsMachine(body))
       lowered.AddRange(this.CloseAll());
     this._main.Prologue.AddRange(this._mainPrologue);
-    return this._main.Function(name, true, IrType.Void, [], this.Unhandled(lowered));
+    return this._main.Function(name, !this._chains, IrType.Void, [], this.Unhandled(lowered));
   }
 
   private IrFunction LowerProcedure(PbSignature signature) {
