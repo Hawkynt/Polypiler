@@ -127,6 +127,7 @@ operator that reads it unchecked sees a NaN where it is undefined.
 | Construct | IR | Status |
 | --- | --- | --- |
 | `f({ blockSize: 64, lengthBytes: 8 })` where `@param {Name}` | `IrNew` of the typedef's class, none for each optional key left out | supported |
+| `/** @type {Name} */ const k = { … }; this._k = k;` into a field of `@type {Name\|null}` (block/3des.js `TripleDESSubKeys`) | the local an object of the typedef's class from its literal on, as the field it is stored into | supported |
 | `options \|\| {}` of an object that is never absent | `options`: an object counts as true, `{}` is never evaluated | supported |
 | `options \|\| {}` of `@param {Name\|null}` | the object, or one of every key `undefined` | supported |
 | `s.key === undefined ? d : s.key`, `!==`, `==`, `!=`, `null` | the branch reads the value present (`IrUnwrap`) | supported |

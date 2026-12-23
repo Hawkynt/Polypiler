@@ -96,6 +96,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           local.Stated = stated;
           local.Type = JsType.Join(local.Type, stated);
           local.Reason = $"@type {{{local.Spelling}}}";
+        } else if (JsDoc.Stated(local.Spelling!, this.Named) is { Kind: JsKind.Object, Class.IsTypedef: true } typedef) {
+          // So does a typedef: the object literal it is given is an object of its class (#1409).
+          local.Stated = typedef;
+          local.Type = JsType.Join(local.Type, typedef);
+          local.Reason = $"@type {{{local.Spelling}}}";
         }
     }
 
