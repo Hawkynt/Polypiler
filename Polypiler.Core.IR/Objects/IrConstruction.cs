@@ -117,10 +117,15 @@ public static class IrConstruction {
     var fields = below.SelectMany(type => type.Fields).ToHashSet(ReferenceEqualityComparer.Instance);
     var written = new HashSet<IrField>(ReferenceEqualityComparer.Instance);
     var visited = new HashSet<(string, int)>();
-    var pending = new Stack<(string Function, int Parameter)>(below.SelectMany(type => type.Methods).Where(method => Implements(method, call)).Select(method => (method.Function, 0)));
+    var implementations = below.SelectMany(type => type.Methods).Where(method => Implements(method, call)).Select(method => method.Function).ToHashSet();
+    var pending = new Stack<(string Function, int Parameter)>(implementations.Select(implementation => (implementation, 0)));
     while (pending.TryPop(out var next)) {
       if (!visited.Add(next) || !functions.TryGetValue(next.Function, out var function) || next.Parameter >= function.Parameters.Count)
         continue;
+
+      // An implementation the call reaches runs only the branches the constants it passes choose (#2827).
+      if (next.Parameter == 0 && implementations.Contains(next.Function))
+        function = Reaching(function, call);
 
       var holders = Holders(function, function.Parameters[next.Parameter]);
       bool Holds(IrExpr expression) => expression switch {
@@ -144,6 +149,52 @@ public static class IrConstruction {
 
     // A field is a record, equal to a field of the same name and type of a sibling class: the class is the one that holds this one (#2635).
     return written.All(field => below.First(type => type.Fields.Any(held => ReferenceEquals(held, field))).Constructors.All(constructor => functions.TryGetValue(constructor.Function, out var made) && Renews(made, field)));
+  }
+
+  /// <summary>
+  /// A function as a call reaches it (#2827): where the call passes a constant for a parameter the function never assigns, an
+  /// <c>if</c> whose condition compares that parameter with a constant by <c>==</c> or <c>!=</c> runs only the branch the two
+  /// constants choose - <c>set tagSize(size) { if (size !== 0) { ...this.sizes... } }</c>, which a base constructor's
+  /// <c>this.tagSize = 0</c> reaches, reads no field below. Any other statement stays as it is.
+  /// </summary>
+  private static IrFunction Reaching(IrFunction function, IrMethodCall call) {
+    var known = new Dictionary<IrLocal, IrConst>();
+    for (var index = 0; index < call.Arguments.Count && index + 1 < function.Parameters.Count; ++index) {
+      var parameter = function.Parameters[index + 1];
+      if (call.Arguments[index] is IrConst constant && !Statements(function.Body).Any(statement => statement is IrAssign assign && assign.Local == parameter))
+        known[parameter] = constant;
+    }
+
+    return known.Count == 0 ? function : function with { Body = Pruned(function.Body, known) };
+  }
+
+  private static IrBlock Pruned(IrBlock block, Dictionary<IrLocal, IrConst> known)
+    => new([.. block.Statements.Select(statement => statement switch {
+      IrIf branch when Decided(branch.Condition, known) is { } taken => taken ? Pruned(branch.Then, known) : branch.Else is { } otherwise ? Pruned(otherwise, known) : new IrBlock([]),
+      IrIf branch => branch with { Then = Pruned(branch.Then, known), Else = branch.Else is { } otherwise ? Pruned(otherwise, known) : null },
+      IrBlock inner => Pruned(inner, known),
+      _ => statement
+    })]);
+
+  /// <summary>The value of a comparison of a known parameter with a constant, or <see langword="null"/> where it is no such comparison.</summary>
+  private static bool? Decided(IrExpr condition, Dictionary<IrLocal, IrConst> known) {
+    IrConst? Value(IrExpr operand) => operand switch {
+      IrConst constant => constant,
+      IrLocalRef reference => known.GetValueOrDefault(reference.Local),
+      _ => null
+    };
+
+    if (condition is IrUnary { Op: IrUnaryOp.LogicalNot, Operand: var negated })
+      return !Decided(negated, known);
+
+    if (condition is not IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual } compared || Value(compared.Left) is not { } left || Value(compared.Right) is not { } right
+        || left.Type != right.Type)
+      return null;
+
+    var equal = left.Type == IrType.F64 ? System.BitConverter.Int64BitsToDouble(left.Value) == System.BitConverter.Int64BitsToDouble(right.Value)
+      : left.Type == IrType.F32 ? System.BitConverter.Int32BitsToSingle((int)left.Value) == System.BitConverter.Int32BitsToSingle((int)right.Value)
+      : left.Value == right.Value;
+    return compared.Op == IrBinaryOp.Equal ? equal : !equal;
   }
 
   /// <summary>Whether a method is one of the slot of the method a call names, or implements it.</summary>
