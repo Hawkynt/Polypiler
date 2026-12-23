@@ -279,6 +279,11 @@ public static partial class VisualBasicEmitter {
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
     if (profile.IsNet) {
       var net = new VbNetWriter(profile, VbNetCapabilities.Standard, FloatMode.Accurate);
       net.Module(module);

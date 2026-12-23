@@ -111,6 +111,11 @@ public static partial class JvmEmitter {
     if (streams.Count > 0)
       return [.. streams.Select(name => UnsupportedConstruct.At($"a stream in '{name}' is not supported by the JVM backend"))];
 
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => UnsupportedConstruct.At($"a map or a set in the JVM's order in '{name}' is not supported by the JVM backend"))];
+
     var emitter = new ModuleEmitter(module, profile ?? JvmProfile.Default, JvmEmitOptions.Default);
     var unsupported = emitter.CheckOnly();
     if (unsupported.Count > 0)

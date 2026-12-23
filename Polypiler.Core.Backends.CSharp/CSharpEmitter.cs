@@ -756,7 +756,7 @@ public static partial class CSharpEmitter {
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       this.NestTypes();
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
         [.. this._taken, .. this._typeNames.Values, .. this._nestedNames.Values.Select(name => name.TrimStart('@'))]);
     }
 

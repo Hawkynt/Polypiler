@@ -20,6 +20,16 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   key gone, inserted again last (ECMA-262 §24.1, §24.2). `SlotReuse` is .NET's: entries in the order
   of their slots; a removal frees its slot, the next insertion takes the slot freed last, or else
   the next unused one; `Clear` frees every slot and forgets the freed ones.
+  `JavaHash` is the JVM's `java.util.HashMap` and `HashSet` (#2777): the buckets of a table in index
+  order, and in a bucket the keys in the order they arrived. `MapNew` and `SetNew` of this order take
+  the initial capacity, an `i32`; the table, `tableSizeFor` of it, is allocated at the first
+  insertion and doubles when the count passes three quarters of it, each bucket splitting into its
+  low and high half in order; `Clear` keeps its size. A key's bucket is `h ^ (h >>> 16)` masked to
+  the table, of Java's hash code: `String.hashCode`, an integer of 32 bits or fewer itself, a 64-bit
+  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237; no other key has this order. A ninth key
+  in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
+  with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
+  interpreter and the C# backend keep this order; every other backend refuses a module that has it.
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
   unit, class references by identity, floating-point numbers by `Equals` - every NaN equals every
   NaN, `+0` equals `-0`. Inserting a key equal to a present one keeps the **present key** and
@@ -113,6 +123,7 @@ in one place are `PLY1105`.
 | `Map(SlotReuse)` | `Dictionary<K, V>`; the nested `KeyedSlots<K, V>` where a checked loop's body may change a map or a set (.NET Framework refuses a removal there) | same | `Dictionary<K, V>` |
 | `Set(SlotReuse)` | `KeyedSlots<T, bool>` (no `HashSet<T>`) | `HashSet<T>`; `KeyedSlots` as for the map | `HashSet<T>` |
 | `Map`/`Set(Insertion)` | `Dictionary`/`HashSet` where no removal is reachable and no live loop's body may change one - then the slots are in the order of insertion; otherwise `KeyedSlots` without reuse | same | same |
+| `Map`/`Set(JavaHash)` | the nested `JavaSlots<K, V>`: the JVM's table over slots, a treeified bucket a `NotSupportedException` | same | same |
 | floating-point keys | the nested comparer `FloatKeys`/`SingleKeys` (.NET Framework hashes NaNs and zeros apart) | same | `EqualityComparer<T>.Default` |
 | `TryAdd`; `TryGet` | helper `TryAdd`; helpers `FindValue`, `FindReference` (`FindSlotValue`, `FindSlotReference` on the slots) | same | `Dictionary.TryAdd` |
 

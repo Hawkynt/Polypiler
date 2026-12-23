@@ -9,7 +9,7 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 
 /// <summary>
 /// <c>HashMap</c> and <c>HashSet</c> whose order nothing reads (#2727): an insertion-ordered map or set
-/// of the IR, as no use can tell the orders apart; any use that could is refused. The outcomes are those
+/// of the IR, as no use can tell the orders apart; any use that could keeps the JVM's order (#2777). The outcomes are those
 /// of <c>kotlinc</c> 2.4.21; the fixture <c>HashOrder.kt</c> holds the behavior against it and the
 /// compiled C#.
 /// </summary>
@@ -50,30 +50,44 @@ public sealed class KotlinHashOrderTests {
     Assert.That(field.Type, Is.EqualTo(IrType.Map(IrType.I32, IrType.I32, MapOrder.Insertion)));
   }
 
-  // Each use that reads the order, or could: an iteration, keys, values, an argument, a template, a reference, a var, a safe call, the map returned, a public property used elsewhere, a capacity.
+  // Each use that reads the order, or could, keeps the JVM's order (#2777): an iteration, a template, a var, a safe call, the map returned, a capacity.
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  var t = 0\n  for (k in m.keys) t += k\n  return t\n}")]
-  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  return m.values.sum()\n}")]
   [TestCase("fun f(a: Int): Int {\n  val s = hashSetOf<Int>()\n  s.add(a)\n  var t = 0\n  for (k in s) t += k\n  return t\n}")]
-  [TestCase("fun g(m: Map<Int, Int>): Int = m.size\nfun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  return g(m)\n}")]
   [TestCase("fun f(a: Int): String {\n  val m = HashMap<Int, Int>()\n  return \"$m\"\n}")]
-  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val r = m::get\n  return a\n}")]
   [TestCase("fun f(a: Int): Int {\n  var m = HashMap<Int, Int>()\n  m[a] = 1\n  return m.size\n}")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  return m?.size ?: 0\n}")]
   [TestCase("fun f(a: Int): HashMap<Int, Int> {\n  val m = HashMap<Int, Int>()\n  return m\n}")]
-  [TestCase("class C {\n  val m = HashMap<Int, Int>()\n}\nfun f(a: Int): Int = C().m.keys.size")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>(16)\n  return m.size\n}")]
-  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m.forEach { (k, v) -> }\n  return a\n}")]
-  // The map as an index, as the left side of in, an entry member that is not called.
-  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val o = mapOf(1 to m)\n  return listOf(1)[m.size] + (o[1]?.size ?: 0)\n}\nfun g(o: Map<HashMap<Int, Int>, Int>, m: HashMap<Int, Int>): Int = o[m] ?: 0")]
+  // The map as the left side of in.
   [TestCase("fun f(a: Int): Boolean {\n  val m = HashMap<Int, Int>()\n  return m in listOf(m)\n}")]
+  public void AMapWhoseOrderCouldBeRead_KeepsTheOrderOfTheJvm(string source) {
+    var result = KotlinFrontend.Import("Snippet.kt", source);
+    Assert.That(result.Module is { } module && IrCollections.JavaHashed(module).Count > 0, Is.True, string.Join(Environment.NewLine, result.Diagnostics));
+  }
+
+  // Uses outside the subset for reasons of their own: values and keys outside a loop, an argument where a Map is declared, a reference, a lambda over a map, a map as a key, a member that is not called.
+  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  return m.values.sum()\n}")]
+  [TestCase("fun g(m: Map<Int, Int>): Int = m.size\nfun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  return g(m)\n}")]
+  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val r = m::get\n  return a\n}")]
+  [TestCase("class C {\n  val m = HashMap<Int, Int>()\n}\nfun f(a: Int): Int = C().m.keys.size")]
+  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m.forEach { (k, v) -> }\n  return a\n}")]
+  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val o = mapOf(1 to m)\n  return listOf(1)[m.size] + (o[1]?.size ?: 0)\n}\nfun g(o: Map<HashMap<Int, Int>, Int>, m: HashMap<Int, Int>): Int = o[m] ?: 0")]
   [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  val r = listOf(m.isEmpty)\n  return a\n}")]
-  // Another variable of the name in the block, a function of the name taking the map.
-  [TestCase("fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  run {\n    val n = m\n  }\n  return a\n}")]
-  public void AMapWhoseOrderCouldBeRead_IsRefused(string source) {
+  public void AnOrderedUseOutsideTheSubset_IsRefusedForWhatItIs(string source) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {
       Assert.That(result.Module, Is.Null);
-      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain("PLY1640"), string.Join(Environment.NewLine, result.Diagnostics));
+      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.None.Contains("LinkedHash"), string.Join(Environment.NewLine, result.Diagnostics));
+    });
+  }
+
+  /// <summary>Another variable of the name in the block: the map is no insertion-ordered one, and the run around it is refused (PLY1630).</summary>
+  [Test]
+  public void AMapSeenByAnotherVariable_IsNoInsertionOrderedOne() {
+    var result = KotlinFrontend.Import("Snippet.kt", "fun f(a: Int): Int {\n  val m = HashMap<Int, Int>()\n  m[a] = 1\n  run {\n    val n = m\n  }\n  return a\n}");
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain("PLY1630"), string.Join(Environment.NewLine, result.Diagnostics));
     });
   }
 

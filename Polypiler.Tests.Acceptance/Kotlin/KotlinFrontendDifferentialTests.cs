@@ -47,7 +47,8 @@ public sealed class KotlinFrontendDifferentialTests {
 
   /// <summary>
   /// The Kotlin and the C# emitted from the imported IR do what <c>kotlinc</c> recorded, call by call;
-  /// a fixture with classes only the C#, as the Kotlin backend emits no classes yet.
+  /// a fixture with classes only the C#, as the Kotlin backend emits no classes yet, and so one with
+  /// a map or a set in the JVM's order, which only the C# backend keeps (#2777).
   /// </summary>
   [TestCaseSource(nameof(Fixtures))]
   public async Task EmittedKotlinAndCSharp_DoWhatKotlincDoes(string fixture) {
@@ -56,7 +57,7 @@ public sealed class KotlinFrontendDifferentialTests {
     var recorded = KotlinFixture.RecordedLines(fixture);
 
     IReadOnlyList<string>? roundTrip = null;
-    if (!KotlinFixture.HasClasses(module)) {
+    if (!KotlinFixture.HasClasses(module) && IrCollections.JavaHashed(module).Count == 0) {
       var kotlin = KotlinFixtures.Translate(module);
       Assert.That(kotlin.Problems, Is.Empty);
       var jar = await KotlinDriver.BuildAsync([new KotlinUnit(kotlin.Source!, kotlin.Package!, kotlin.Module!, kotlin.Names!)]);
