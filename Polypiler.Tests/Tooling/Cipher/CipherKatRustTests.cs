@@ -450,7 +450,7 @@ public sealed class CipherKatRustTests {
   /// <summary>
   /// Happy path and equivalence classes (#2625): an instance the algorithm makes as its own class, not as a trait object,
   /// sets the public field of that class itself, though another class the conversions of <c>PlyObject</c> name has a field
-  /// of the name; a property the class lacks is still set through those conversions, the class that has it.
+  /// of the name; a property the class lacks is none, as the struct is of that class alone (#2671).
   /// </summary>
   [Test]
   public void Test_SetsThePublicFieldOfTheClassTheInstanceIs_NotAnotherClasssField() {
@@ -493,7 +493,7 @@ public sealed class CipherKatRustTests {
     var text = Body(api, Vector(steps: """[{"set":"passes","value":{"t":"number","v":3}},{"set":"bits","value":{"t":"number","v":128}}]"""));
     Assert.That(text, Does.Contain("instance.passes.set(3);"));
     Assert.That(text, Does.Not.Contain("Some(concrete) => concrete.passes"), "the class's own field, not the other class's");
-    Assert.That(text, Does.Contain("Some(concrete) => concrete.bits.set(128),"), "a field the class lacks goes through the conversions");
+    Assert.That(text, Does.Contain("\"the translation of Haval has no property 'bits' to set\""), "a field the class lacks is none");
   }
 
   /// <summary>

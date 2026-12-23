@@ -535,9 +535,8 @@ public static partial class KatRustCrate {
     // A trait object whose classes have the property, not the trait: set on the class the object is, which the
     // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class. An instance
     // create_instance gives as its struct is of that class alone: a class beside it with the property is no way to it,
-    // as the key of a test case is not the key of a SipHashInstance (#2671). One that is a class, not a trait object,
-    // with the public field sets that field itself: another class's field of the name is none of its own (#2625).
-    if (holder == "instance" && !api.IsStruct(type) && api.Field(type, RustNames.Snake(name, api.Edition)) is null && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
+    // as the key of a test case is not the key of a SipHashInstance (#2671).
+    if (holder == "instance" && !api.IsStruct(type) && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
       return converted;
 
     // The accessor of a field of a trait, else the public field of the class itself, concrete.iv1 (#2563).
