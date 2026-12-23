@@ -27,6 +27,9 @@ internal sealed partial class KotlinLowerer {
 
     public string? Label { get; } = label;
 
+    /// <summary>Whether it is the body of a local function of a member, whose plain <c>return</c> returns from it (#2709).</summary>
+    public bool LocalFunction { get; init; }
+
     public IrType Result { get; } = result;
 
     public bool Inline { get; } = inline;
@@ -53,7 +56,8 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>(A, B) -&gt; R</c>: the IR's function type; <c>Unit</c> is a result of nothing.</summary>
   private IrType FunctionType(KTypeRef type) {
-    var parameters = type.Arguments.Take(type.Arguments.Count - 1).Select(parameter => {
+    // A receiver is the first parameter, R.(A) -> T the function (R, A) -> T, as Kotlin lets either be the other.
+    var parameters = (type.Receiver is { } receiver ? type.Arguments.SkipLast(1).Prepend(receiver) : type.Arguments.SkipLast(1)).Select(parameter => {
       var lowered = this.TypeOf(parameter);
       return lowered == IrType.Void ? throw Refuse(KotlinFrontend.Type, parameter, "a parameter of the type Unit is outside the imported subset") : lowered;
     }).ToList();
@@ -69,8 +73,11 @@ internal sealed partial class KotlinLowerer {
   /// A lambda as a value: the parameters of the function type it is expected as - one unnamed one is
   /// <c>it</c> - or the types it declares, and the last expression of its body as the result.
   /// </summary>
-  private IrExpr LambdaValue(KLambda lambda, IrType? expected) {
-    var signature = SignatureOf(expected);
+  private IrExpr LambdaValue(KLambda lambda, IrType? expected, bool localFunction = false) {
+    var full = SignatureOf(expected);
+    // A lambda with a receiver takes it first, as this; its own parameters are the others.
+    var receiver = lambda.WithReceiver && full is { Parameters: [var first, ..] } ? first : null;
+    var signature = receiver is null ? full : new IrFunctionType([.. full!.Parameters.Skip(1)], full.Result);
     var types = this.ParameterTypes(lambda, signature);
     var result = signature?.Result ?? this.InferResult(lambda, types);
     var (locals, flags, loops, pending) = (this._locals.ToList(), this._flags.ToList(), this._loops.ToList(), this._pending.ToList());
@@ -78,11 +85,16 @@ internal sealed partial class KotlinLowerer {
     this._flags.Clear();
     this._loops.Clear();
     this._pending.Clear();
-    var frame = new LambdaFrame(lambda.Label, result, inline: false);
+    var frame = new LambdaFrame(lambda.Label, result, inline: false) { LocalFunction = localFunction };
     this._lambdas.Add(frame);
     try {
       return this.Scoped(() => {
+        var self = receiver is null ? null : this.NewLocal("receiver", receiver, declare: false);
+        using var seen = this.Receiving(self);
         var parameters = this.BindParameters(lambda, types, declare: false);
+        if (self is not null)
+          parameters.Insert(0, self);
+
         var body = new List<IrStmt>();
         this.LambdaBody(lambda, frame, body, value => {
           if (result == IrType.Void) {
@@ -108,6 +120,29 @@ internal sealed partial class KotlinLowerer {
       this._loops.AddRange(loops);
       this._pending.AddRange(pending);
     }
+  }
+
+  /// <summary>
+  /// The receiver of a lambda with one as the <c>this</c> of its body, until disposed: its members are
+  /// seen without a receiver, as those of an extension's are, after the locals around the lambda,
+  /// which win over them as kotlinc lets them. Nothing changes where there is no receiver.
+  /// </summary>
+  private Receiver Receiving(IrLocal? self) {
+    var saved = new Receiver(this, this._this, this._extending, this._extended);
+    if (self is not null) {
+      this._this = self;
+      this._extending = true;
+      this._extended = this.ContainerOf(self.Type);
+    }
+
+    return saved;
+  }
+
+  /// <summary>The receiver of the body around a lambda with one, restored when it ends.</summary>
+  private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended) : IDisposable {
+
+    public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended) = (self, extending, extended);
+
   }
 
   /// <summary>The types of a lambda's parameters: those of the signature it is expected with, or those it declares.</summary>
@@ -145,9 +180,15 @@ internal sealed partial class KotlinLowerer {
     return locals;
   }
 
-  /// <summary>The type of the result of a lambda: that of the last expression of its body, lowered to find out.</summary>
-  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null) => this.Probe(() => this.Scoped(() => {
-    this.BindParameters(lambda, types, declare: true);
+  /// <summary>
+  /// The type of the result of a lambda: that of the last expression of its body, lowered to find out;
+  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string.
+  /// </summary>
+  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false) => this.Probe(() => this.Scoped(() => {
+    var parameters = this.BindParameters(lambda, types, declare: true);
+    if (charElement && parameters.Count > 0)
+      this._charLocals.Add(parameters[^1]);
+
     var (loops, flags) = (this._loops.Count, this._flags.Count);
     var frame = new LambdaFrame(lambda.Label ?? name, IrType.Void, inline: true);
     this._lambdas.Add(frame);
@@ -200,7 +241,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private void Returned(KReturn result, List<IrStmt> into) {
     if (result.Label is null || this._lambdas.All(frame => frame.Label != result.Label) && result.Label == this._function?.Name) {
-      if (result.Label is null && this._lambdas.Any(frame => !frame.Inline))
+      if (result.Label is null && this._lambdas.LastOrDefault(frame => !frame.Inline) is { LocalFunction: false })
         throw Refuse(KotlinFrontend.Function, result, "a return inside a lambda that is no argument of an inline function: Kotlin takes return@label there");
 
       this.PlainReturn(result, into);
@@ -365,6 +406,10 @@ internal sealed partial class KotlinLowerer {
     if (call.Trailing is null && call.Arguments.LastOrDefault() is KReference { Name: not "class" } reference && _higherOrder.Contains(member.Name))
       call = call with { Arguments = [.. call.Arguments.SkipLast(1), this.ReferenceLambda(reference, null).Lambda] };
 
+    // joinToString without a transform joins the elements as they are: the lambda { it } (#2698).
+    if (member.Name == "joinToString" && call.Trailing is null && call.Arguments.Count <= 1 && call.Arguments.All(argument => argument is not (KLambda or KNamedArgument or KSpread)))
+      call = call with { Trailing = new KLambda([], [new KExpressionStatement(new KName("it") { At = call.At }) { At = call.At }]) { At = call.At } };
+
     if (LambdaOf(call) is not { } lambda)
       return null;
 
@@ -423,7 +468,7 @@ internal sealed partial class KotlinLowerer {
 
     IrExpr Argument(IrExpr value) => value;
     IReadOnlyList<IrExpr> Arguments(IrExpr value) => indexed ? [new IrLocalRef(index!), value] : [Argument(value)];
-    IrType Result(IReadOnlyList<IrType> types) => this.InferResult(lambda, types, name);
+    IrType Result(IReadOnlyList<IrType> types) => this.InferResult(lambda, types, name, isChar);
     void Step(List<IrStmt> body) {
       if (index is not null)
         body.Add(new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1))));

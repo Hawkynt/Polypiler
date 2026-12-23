@@ -1,0 +1,120 @@
+plus(0) => 1
+plus(1) => 2
+plus(-1) => 0
+plus(2) => 3
+plus(7) => 8
+plus(-7) => -6
+plus(31) => 32
+plus(32) => 33
+plus(33) => 34
+plus(65521) => 65522
+plus(2147483647) => -2147483648
+plus(-2147483648) => -2147483647
+doubled(0) => 0
+doubled(1) => 2
+doubled(-1) => -2
+doubled(2) => 4
+doubled(7) => 14
+doubled(-7) => -14
+doubled(31) => 62
+doubled(32) => 64
+doubled(33) => 66
+doubled(65521) => 42
+doubled(2147483647) => 294
+doubled(-2147483648) => -296
+listed(0) => [Volume(key=a, volume=0), Volume(key=a, volume=1)]truetrue2
+listed(1) => [Volume(key=a, volume=1), Volume(key=a, volume=1)]truefalse2
+listed(-1) => [Volume(key=a, volume=-1), Volume(key=a, volume=1)]truefalse2
+listed(2) => [Volume(key=a, volume=2), Volume(key=a, volume=1)]truefalse2
+listed(7) => [Volume(key=a, volume=7), Volume(key=a, volume=1)]truefalse2
+listed(-7) => [Volume(key=a, volume=-7), Volume(key=a, volume=1)]truefalse2
+listed(31) => [Volume(key=a, volume=31), Volume(key=a, volume=1)]truefalse2
+listed(32) => [Volume(key=a, volume=32), Volume(key=a, volume=1)]truefalse2
+listed(33) => [Volume(key=a, volume=33), Volume(key=a, volume=1)]truefalse2
+listed(65521) => [Volume(key=a, volume=65521), Volume(key=a, volume=1)]truefalse2
+listed(2147483647) => [Volume(key=a, volume=2147483647), Volume(key=a, volume=1)]truefalse2
+listed(-2147483648) => [Volume(key=a, volume=-2147483648), Volume(key=a, volume=1)]truefalse2
+linked(0) => 1
+linked(1) => 2
+linked(-1) => 0
+linked(2) => 3
+linked(7) => 8
+linked(-7) => -6
+linked(31) => 32
+linked(32) => 33
+linked(33) => 34
+linked(65521) => 22
+linked(2147483647) => 48
+linked(-2147483648) => -47
+blocked(0) => 0
+blocked(1) => 2
+blocked(-1) => 0
+blocked(2) => 4
+blocked(7) => 14
+blocked(-7) => 0
+blocked(31) => 62
+blocked(32) => 64
+blocked(33) => 66
+blocked(65521) => 1042
+blocked(2147483647) => 1294
+blocked(-2147483648) => 0
+lambdas(0) => 4
+lambdas(1) => 5
+lambdas(-1) => 3
+lambdas(2) => 6
+lambdas(7) => 11
+lambdas(-7) => -3
+lambdas(31) => 35
+lambdas(32) => 36
+lambdas(33) => 37
+lambdas(65521) => 525
+lambdas(2147483647) => 651
+lambdas(-2147483648) => -644
+locals(0) => 0
+locals(1) => 3
+locals(-1) => -3
+locals(2) => 6
+locals(7) => 21
+locals(-7) => -21
+locals(31) => 93
+locals(32) => 96
+locals(33) => 99
+locals(65521) => 1563
+locals(2147483647) => 1941
+locals(-2147483648) => -1944
+objects(0) => x0010
+objects(1) => x1111
+objects(-1) => x-1-19
+objects(2) => x2212
+objects(7) => x7717
+objects(-7) => x-7-73
+objects(31) => x313141
+objects(32) => x323242
+objects(33) => x333343
+objects(65521) => x6552165521531
+objects(2147483647) => x21474836472147483647657
+objects(-2147483648) => x-2147483648-2147483648-638
+first(0) => 0
+first(1) => 1
+first(-1) => -1
+first(2) => 2
+first(7) => 7
+first(-7) => -7
+first(31) => 31
+first(32) => 32
+first(33) => 33
+first(65521) => 521
+first(2147483647) => 647
+first(-2147483648) => -648
+second(0) => 1
+second(1) => 2
+second(-1) => 0
+second(2) => 3
+second(7) => 8
+second(-7) => -6
+second(31) => 32
+second(32) => 33
+second(33) => 34
+second(65521) => 522
+second(2147483647) => 648
+second(-2147483648) => -647

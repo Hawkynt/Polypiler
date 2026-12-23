@@ -35,6 +35,8 @@ internal sealed partial class KotlinLowerer {
       case KBlock block:
         this.Block(block, into);
         break;
+      case KVariable { Delegate: not null } delegated:
+        throw Refuse(KotlinFrontend.Function, delegated, $"the local delegated property '{delegated.Name}' is outside the imported subset");
       case KVariable variable:
         this.Declare(variable, into);
         break;
@@ -65,8 +67,11 @@ internal sealed partial class KotlinLowerer {
       case Spliced spliced:
         spliced.Emit(into);
         break;
+      case KLocalClass:
+        // Declared with the classes of the file, before any body is lowered.
+        break;
       default:
-        this.DeclareLocalFunction(((KLocalFunction)statement).Function);
+        this.DeclareLocalFunction(((KLocalFunction)statement).Function, into);
         break;
     }
   }
@@ -322,7 +327,7 @@ internal sealed partial class KotlinLowerer {
       case KCall { Callee: KName { Name: "println" or "print" } } call:
         this.Print(call, into);
         return;
-      case KCall { Callee: KName { Name: "require" or "check" } } call when call.Arguments.Count == 1:
+      case KCall { Callee: KName { Name: ("require" or "check") and var named } } call when call.Arguments.Count == 1 && !this.DeclaresFunction(named):
         this.Requirement(call, into);
         return;
       case KCall { Callee: KName { Name: "repeat" }, Trailing: { } body } call when call.Arguments.Count == 1:

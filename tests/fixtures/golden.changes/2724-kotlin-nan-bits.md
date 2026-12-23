@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Fidelity.kt.tree.golden: the tree of Fidelity.kt with the function reading the bits of NaNs (#2724) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

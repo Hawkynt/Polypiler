@@ -56,6 +56,8 @@ internal sealed partial class KotlinLowerer {
       ("Map" or "MutableMap" or "LinkedHashMap", 2) => IrType.Map(Argument(0), Argument(1), MapOrder.Insertion),
       ("Pair", 2) => IrType.Object(this.Tuple([Argument(0), Argument(1)], type).Type!),
       ("Triple", 3) => IrType.Object(this.Tuple([Argument(0), Argument(1), Argument(2)], type).Type!),
+      ("HashMap", 2) when this._unorderedHashes.Contains(type) => IrType.Map(Argument(0), Argument(1), MapOrder.Insertion),
+      ("HashSet", 1) when this._unorderedHashes.Contains(type) => IrType.Set(Argument(0), MapOrder.Insertion),
       ("HashMap" or "HashSet", _) => throw Refuse(KotlinFrontend.Type, type, $"a {name} enumerates in the JVM's order of hashes, which the translated code does not keep: a LinkedHash{name[4..]} keeps the order of insertion"),
       _ => null
     };
@@ -499,6 +501,9 @@ internal sealed partial class KotlinLowerer {
         var type = this.Checked(IrType.Map(keyType, valueType, MapOrder.Insertion), call);
         return keys.Count == 0 ? new IrCollection(IrCollectionOp.MapNew, type, []) : this.MapOf(type, keys, values);
       }
+      // One whose order nothing reads is an insertion-ordered one (#2727).
+      case "HashMap" or "HashSet" or "hashMapOf" or "hashSetOf" when this._unorderedHashes.Contains(call):
+        return this.LibraryCall(name switch { "HashMap" => "LinkedHashMap", "HashSet" => "LinkedHashSet", "hashMapOf" => "mutableMapOf", _ => "mutableSetOf" }, call, expected);
       case "HashMap" or "HashSet" or "hashMapOf" or "hashSetOf":
         throw Refuse(KotlinFrontend.Type, call, $"a {name} enumerates in the JVM's order of hashes, which the translated code does not keep: a LinkedHashMap or a LinkedHashSet keeps the order of insertion");
       case "ArrayList" or "LinkedHashSet" or "LinkedHashMap" when arguments.Count <= 1: {
@@ -580,6 +585,8 @@ internal sealed partial class KotlinLowerer {
           return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));
         case ("indexOf", 1):
           return this.IndexOf(receiver, Argument(0, element));
+        case ("count", 0) when call.Trailing is null:
+          return Count(receiver);
         case ("first" or "last", 0): {
           var list = this.Once(receiver, "list");
           IrExpr at = name == "first" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Count(list), Integer(1));

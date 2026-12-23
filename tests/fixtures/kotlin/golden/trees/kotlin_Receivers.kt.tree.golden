@@ -1,0 +1,95 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Members: [
+    KProperty(At: 9:5, Initializer: KInteger(At: 9:15, Value: 0), Mutable: true, Name: "sum")
+    KFunction(At: 11:5, Body: KBlock(At: 11:35, Statements: [
+      KAssignment(At: 12:9, Operator: "=", Target: KName(At: 12:9, Name: "sum"), Value: KBinary(At: 12:37, Left: KBinary(At: 12:23, Left: KBinary(At: 12:19, Left: KName(At: 12:15, Name: "sum"), Operator: "*", Right: KInteger(At: 12:21, Value: 3)), Operator: "+", Right: KMember(At: 12:29, Name: "length", Receiver: KName(At: 12:25, Name: "name"))), Operator: "+", Right: KName(At: 12:39, Name: "v")))]), Name: "set", Parameters: [
+      KParameter(At: 11:13, Name: "name", Type: KTypeRef(At: 11:19, Name: "String"))
+      KParameter(At: 11:27, Name: "v", Type: KTypeRef(At: 11:30, Name: "Int"))])], Name: "Uniforms")
+  KObject(At: 16:1, Members: [
+    KClass(At: 17:5, Constructor: [
+      KClassParameter(At: 17:18, Binding: "var", Name: "luma", Type: KTypeRef(At: 17:28, Name: "Int"))
+      KClassParameter(At: 17:33, Binding: "var", Name: "chroma", Type: KTypeRef(At: 17:45, Name: "Int"))], Name: "Planes")], Name: "Passes")
+  KFunction(At: 20:1, Body: KBlock(At: 20:70, Statements: [
+    KVariable(At: 21:5, Initializer: KCall(At: 21:21, Callee: KName(At: 21:13, Name: "Uniforms")), Name: "u")
+    KExpressionStatement(At: 22:5, Expression: KCall(Arguments: [
+      KString(At: 22:11, Value: "seed")
+      KBinary(At: 22:24, Left: KName(At: 22:19, Name: "seed"), Operator: "%", Right: KInteger(At: 22:26, Value: 1000))], At: 22:10, Callee: KMember(At: 22:6, Name: "set", Receiver: KName(At: 22:5, Name: "u"))))
+    KExpressionStatement(At: 23:5, Expression: KCall(At: 23:15, Callee: KMember(At: 23:6, Name: "uniforms", Receiver: KName(At: 23:5, Name: "u"))))
+    KReturn(At: 24:5, Value: KMember(At: 24:13, Name: "sum", Receiver: KName(At: 24:12, Name: "u")))]), Modifiers: [
+    "private"], Name: "draw", Parameters: [
+    KParameter(At: 20:18, Name: "seed", Type: KTypeRef(At: 20:24, Name: "Int"))
+    KParameter(At: 20:29, Default: KLambda(At: 20:61, WithReceiver: true), Name: "uniforms", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 20:54, Name: "Unit")], At: 20:39, IsFunction: true, Name: "->", Receiver: KTypeRef(At: 20:39, Name: "Uniforms")))], Result: KTypeRef(At: 20:66, Name: "Int"))
+  KFunction(At: 27:1, Body: KBlock(At: 27:55, Statements: [
+    KVariable(At: 28:5, Initializer: KCall(At: 28:21, Callee: KName(At: 28:13, Name: "Uniforms")), Name: "u")
+    KExpressionStatement(At: 29:5, Expression: KCall(Arguments: [
+      KName(At: 29:14, Name: "u")], At: 29:13, Callee: KName(At: 29:5, Name: "uniforms")))
+    KExpressionStatement(At: 30:5, Expression: KCall(Arguments: [
+      KName(At: 30:21, Name: "u")], At: 30:20, Callee: KMember(At: 30:13, Name: "invoke", Receiver: KName(At: 30:5, Name: "uniforms"))))
+    KReturn(At: 31:5, Value: KMember(At: 31:13, Name: "sum", Receiver: KName(At: 31:12, Name: "u")))]), Modifiers: [
+    "private"], Name: "twice", Parameters: [
+    KParameter(At: 27:19, Name: "uniforms", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 27:44, Name: "Unit")], At: 27:29, IsFunction: true, Name: "->", Receiver: KTypeRef(At: 27:29, Name: "Uniforms")))], Result: KTypeRef(At: 27:51, Name: "Int"))
+  KFunction(At: 34:1, Expression: KBinary(At: 34:71, Left: KBinary(At: 34:61, Left: KCall(Arguments: [
+    KName(At: 34:32, Name: "a")], At: 34:31, Callee: KName(At: 34:27, Name: "draw"), Trailing: KLambda(At: 34:35, Body: [
+    KExpressionStatement(At: 34:37, Expression: KCall(Arguments: [
+      KString(At: 34:41, Value: "uSize")
+      KBinary(At: 34:52, Left: KName(At: 34:50, Name: "a"), Operator: "%", Right: KInteger(At: 34:54, Value: 100))], At: 34:40, Callee: KName(At: 34:37, Name: "set")))])), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 34:68, Name: "a")], At: 34:67, Callee: KName(At: 34:63, Name: "draw"))), Operator: "+", Right: KCall(At: 34:79, Callee: KName(At: 34:73, Name: "twice"), Trailing: KLambda(At: 34:79, Body: [
+    KExpressionStatement(At: 34:81, Expression: KCall(Arguments: [
+      KString(At: 34:85, Value: "x")
+      KInteger(At: 34:90, Value: 1)], At: 34:84, Callee: KName(At: 34:81, Name: "set")))]))), Name: "passed", Parameters: [
+    KParameter(At: 34:12, Name: "a", Type: KTypeRef(At: 34:15, Name: "Int"))], Result: KTypeRef(At: 34:21, Name: "Int"))
+  KFunction(At: 36:1, Body: KBlock(At: 36:29, Statements: [
+    KVariable(At: 37:5, Initializer: KLambda(At: 37:41, Body: [
+      KExpressionStatement(At: 37:48, Expression: KCall(Arguments: [
+        KString(At: 37:52, Value: "k")
+        KName(At: 37:57, Name: "k")], At: 37:51, Callee: KName(At: 37:48, Name: "set")))
+      KExpressionStatement(At: 37:61, Expression: KBinary(At: 37:65, Left: KName(At: 37:61, Name: "sum"), Operator: "*", Right: KInteger(At: 37:67, Value: 2)))], Parameters: [
+      KParameter(At: 37:43, Name: "k")], WithReceiver: true), Name: "scaled", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 37:27, Name: "Int")
+      KTypeRef(At: 37:35, Name: "Int")], At: 37:17, IsFunction: true, Name: "->", Receiver: KTypeRef(At: 37:17, Name: "Uniforms")))
+    KVariable(At: 38:5, Initializer: KLambda(At: 38:39, Body: [
+      KExpressionStatement(At: 38:41, Expression: KCall(Arguments: [
+        KString(At: 38:45, Value: "i")
+        KName(At: 38:50, Name: "it")], At: 38:44, Callee: KName(At: 38:41, Name: "set")))
+      KExpressionStatement(At: 38:55, Expression: KName(At: 38:55, Name: "sum"))], WithReceiver: true), Name: "each", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 38:25, Name: "Int")
+      KTypeRef(At: 38:33, Name: "Int")], At: 38:15, IsFunction: true, Name: "->", Receiver: KTypeRef(At: 38:15, Name: "Uniforms")))
+    KReturn(At: 39:5, Value: KBinary(At: 39:39, Left: KCall(Arguments: [
+      KBinary(At: 39:32, Left: KName(At: 39:30, Name: "a"), Operator: "%", Right: KInteger(At: 39:34, Value: 100))], At: 39:29, Callee: KMember(At: 39:22, Name: "scaled", Receiver: KCall(At: 39:20, Callee: KName(At: 39:12, Name: "Uniforms")))), Operator: "+", Right: KCall(Arguments: [
+      KInteger(At: 39:57, Value: 3)], At: 39:56, Callee: KMember(At: 39:51, Name: "each", Receiver: KCall(At: 39:49, Callee: KName(At: 39:41, Name: "Uniforms"))))))]), Name: "parameters", Parameters: [
+    KParameter(At: 36:16, Name: "a", Type: KTypeRef(At: 36:19, Name: "Int"))], Result: KTypeRef(At: 36:25, Name: "Int"))
+  KFunction(At: 42:1, Expression: KBinary(At: 42:39, Left: KName(At: 42:34, Name: "luma"), Operator: "+", Right: KName(At: 42:41, Name: "chroma")), Name: "total", Receiver: KTypeRef(At: 42:5, Name: "Passes.Planes"), Result: KTypeRef(At: 42:28, Name: "Int"))
+  KProperty(At: 44:1, Getter: KAccessor(At: 44:29, Expression: KBinary(At: 44:42, Left: KName(At: 44:37, Name: "luma"), Operator: "/", Right: KInteger(At: 44:44, Value: 2)), Kind: "get"), Name: "half", Receiver: KTypeRef(At: 44:5, Name: "Passes.Planes"), Type: KTypeRef(At: 44:25, Name: "Int"))
+  KFunction(At: 46:1, Body: KBlock(At: 46:25, Statements: [
+    KVariable(At: 47:5, Initializer: KCall(Arguments: [
+      KBinary(At: 47:34, Left: KName(At: 47:32, Name: "a"), Operator: "%", Right: KInteger(At: 47:36, Value: 1000))
+      KInteger(At: 47:42, Value: 3)], At: 47:31, Callee: KMember(At: 47:24, Name: "Planes", Receiver: KName(At: 47:18, Name: "Passes"))), Name: "planes")
+    KVariable(At: 48:5, Initializer: KLambda(At: 48:42, Body: [
+      KAssignment(At: 48:44, Operator: "+=", Target: KName(At: 48:44, Name: "luma"), Value: KInteger(At: 48:52, Value: 1))
+      KAssignment(At: 48:55, Operator: "=", Target: KName(At: 48:55, Name: "chroma"), Value: KCall(At: 48:69, Callee: KName(At: 48:64, Name: "total")))], WithReceiver: true), Name: "bump", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 48:35, Name: "Unit")], At: 48:15, IsFunction: true, Name: "->", Receiver: KTypeRef(At: 48:15, Name: "Passes.Planes")))
+    KExpressionStatement(At: 49:5, Expression: KCall(At: 49:16, Callee: KMember(At: 49:11, Name: "bump", Receiver: KName(At: 49:5, Name: "planes"))))
+    KReturn(At: 50:5, Value: KBinary(At: 50:32, Left: KBinary(At: 50:27, Left: KCall(At: 50:24, Callee: KMember(At: 50:18, Name: "total", Receiver: KName(At: 50:12, Name: "planes"))), Operator: "*", Right: KInteger(At: 50:29, Value: 10)), Operator: "+", Right: KMember(At: 50:40, Name: "half", Receiver: KName(At: 50:34, Name: "planes"))))]), Name: "nested", Parameters: [
+    KParameter(At: 46:12, Name: "a", Type: KTypeRef(At: 46:15, Name: "Int"))], Result: KTypeRef(At: 46:21, Name: "Int"))
+  KFunction(At: 53:1, Body: KBlock(At: 53:27, Statements: [
+    KVariable(At: 54:5, Initializer: KInteger(At: 54:15, Value: 5), Name: "sum")
+    KVariable(At: 55:5, Initializer: KLambda(At: 55:36, Body: [
+      KExpressionStatement(At: 55:38, Expression: KCall(Arguments: [
+        KString(At: 55:42, Value: "s")
+        KBinary(At: 55:49, Left: KName(At: 55:47, Name: "a"), Operator: "%", Right: KInteger(At: 55:51, Value: 10))], At: 55:41, Callee: KName(At: 55:38, Name: "set")))
+      KExpressionStatement(At: 55:56, Expression: KName(At: 55:56, Name: "sum"))], WithReceiver: true), Name: "read", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 55:30, Name: "Int")], At: 55:15, IsFunction: true, Name: "->", Receiver: KTypeRef(At: 55:15, Name: "Uniforms")))
+    KReturn(At: 56:5, Value: KCall(At: 56:27, Callee: KMember(At: 56:22, Name: "read", Receiver: KCall(At: 56:20, Callee: KName(At: 56:12, Name: "Uniforms")))))]), Name: "shadowed", Parameters: [
+    KParameter(At: 53:14, Name: "a", Type: KTypeRef(At: 53:17, Name: "Int"))], Result: KTypeRef(At: 53:23, Name: "Int"))
+  KFunction(At: 59:1, Body: KBlock(At: 59:26, Statements: [
+    KVariable(At: 60:5, Initializer: KInteger(At: 60:15, Value: 40), Name: "set")
+    KVariable(At: 61:5, Initializer: KLambda(At: 61:37, Body: [
+      KExpressionStatement(At: 61:39, Expression: KCall(Arguments: [
+        KString(At: 61:43, Value: "m")
+        KBinary(At: 61:50, Left: KName(At: 61:48, Name: "a"), Operator: "%", Right: KInteger(At: 61:52, Value: 10))], At: 61:42, Callee: KName(At: 61:39, Name: "set")))
+      KExpressionStatement(At: 61:57, Expression: KBinary(At: 61:61, Left: KName(At: 61:57, Name: "sum"), Operator: "+", Right: KName(At: 61:63, Name: "set")))], WithReceiver: true), Name: "write", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 61:31, Name: "Int")], At: 61:16, IsFunction: true, Name: "->", Receiver: KTypeRef(At: 61:16, Name: "Uniforms")))
+    KReturn(At: 62:5, Value: KCall(At: 62:28, Callee: KMember(At: 62:22, Name: "write", Receiver: KCall(At: 62:20, Callee: KName(At: 62:12, Name: "Uniforms")))))]), Name: "members", Parameters: [
+    KParameter(At: 59:13, Name: "a", Type: KTypeRef(At: 59:16, Name: "Int"))], Result: KTypeRef(At: 59:22, Name: "Int"))], Package: "receivers")

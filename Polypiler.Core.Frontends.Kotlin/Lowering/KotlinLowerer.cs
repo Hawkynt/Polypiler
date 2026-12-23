@@ -107,7 +107,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
-    parsed = Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]);
+    parsed = this.Innered(Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]));
+    this.FindUnorderedHashes(parsed);
     var kotlin = parsed.Count == 1 ? parsed[0]
       : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
@@ -121,6 +122,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this._reserved.TryAdd(property, this.TakeName(property.Name));
 
     this.DeclareTypes(kotlin.Declarations, this._file);
+    this.DeclareLocalClasses(kotlin.Declarations, this._file);
     this.Inherit(this._file);
     foreach (var declaration in kotlin.Declarations.Where(declaration => declaration is not (KClass or KObject)))
       this.Guard(declaration, () => this.Declare(declaration));
@@ -134,8 +136,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations) {
-      if (declaration is KProperty { Receiver: null } property)
+      if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
         this.Guard(declaration, () => this.LowerProperty(property, this._file));
       else if (declaration is KClass or KObject && this._file.Nested.GetValueOrDefault(declaration is KClass type ? type.Name : ((KObject)declaration).Name ?? "") is { } container)
         this.LowerStatics(container);
@@ -155,8 +158,10 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.Guard(overload.Of.Declaration, () => this._lowered.Add(this.LowerOverload(overload)));
 
     this.DefineValues();
+    this.PublishEnumProperties();
     var initializer = this.ModuleInitializer();
-    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors, .. initializer is null ? [] : (IrFunction[])[initializer]], this._constants) {
+    var (casing, tables) = this.CaseMappingPart();
+    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. casing, .. this._tupleConstructors, .. initializer is null ? [] : (IrFunction[])[initializer]], [.. this._constants, .. tables]) {
       Globals = this._globals, Types = this._types, Initializer = initializer?.Name
     };
   }
@@ -237,6 +242,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       : IrGlobalMutability.ReadOnly;
     var visibility = isPrivate || this._privateStatics.Contains(property) ? IrVisibility.Private : IrVisibility.Public;
     var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility };
+    if (property.Modifiers.Contains("const"))
+      this._constantGlobals.Add(global);
+
     this._globals.Add(global);
     container.StaticFields.Add(global);
     container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
@@ -306,6 +314,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   private IrFunction LowerFunction(Signature signature) {
     var function = signature.Declaration;
     var (parameters, own) = this.BindFunction(signature);
+    var copied = this._copies.ToList();
     var body = new List<IrStmt>();
     if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
       // The signature of an abstract member, which nothing calls: its body is empty.
@@ -323,12 +332,21 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
         throw Refuse(KotlinFrontend.Control, function, $"the function '{function.Name}' can reach its end without a return");
     }
 
+    if (copied.Count > 0) {
+      // The copies of the values taken by reference, written back on every way out of the body.
+      var attempt = new IrTry(new IrBlock([.. body]), [], new IrBlock([.. copied.Select(pair => (IrStmt)new IrRefStore(pair.Reference, new IrLocalRef(pair.Copy)))]));
+      body = [.. copied.Select(pair => (IrStmt)new IrDeclare(pair.Copy, new IrRefLoad(pair.Reference))), attempt];
+    }
+
     body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
     var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
     return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body)) {
       Defaults = isPublic ? this._constantDefaults.GetValueOrDefault(signature) ?? [] : []
     };
   }
+
+  /// <summary>The parameters of the function being lowered taken by reference, each with the local the body works on (#2695).</summary>
+  private readonly List<(IrLocal Reference, IrLocal Copy)> _copies = [];
 
   /// <summary>The functions whose result is being inferred, outermost first: one met again is a recursion.</summary>
   private readonly List<Signature> _inferring = [];
@@ -348,13 +366,22 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       IrType type = IrType.Void;
       this.Aside(() => {
         this.BindFunction(signature);
-        type = this.Probe(() => this.Expression(function.Expression!, null).Type);
+        type = this.Probe(() => {
+          var value = this.Expression(function.Expression!, null);
+          if (this.IsChar(value))
+            this._charResults.Add(signature);
+
+          return value.Type;
+        });
       });
       return type;
     } finally {
       this._inferring.RemoveAt(this._inferring.Count - 1);
     }
   }
+
+  /// <summary>The functions without a declared result type whose expression body is a <c>Char</c>.</summary>
+  private readonly HashSet<Signature> _charResults = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Starts a function: the receiver and the parameters in scope, all of them and its own.</summary>
   private (List<IrLocal> Parameters, List<IrLocal> Own) BindFunction(Signature signature) {
@@ -376,9 +403,24 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     }
 
     var own = new List<IrLocal>();
+    this._copies.Clear();
+    var byReference = this._referenceParameters.GetValueOrDefault(signature);
     for (var index = 0; index < function.Parameters.Count; ++index) {
       var parameter = function.Parameters[index];
+      if (byReference?.Contains(parameter.Name) == true) {
+        // A value of the function around that a local function assigns: the variable by reference, the body on a copy.
+        var reference = this.NewLocal(parameter.Name + "Ref", signature.Parameters[index], declare: false) with { Mode = IrLocalMode.Ref };
+        var copy = this.NewLocal(parameter.Name, signature.Parameters[index]);
+        this.MarkChar(copy, parameter.Type);
+        this._copies.Add((reference, copy));
+        this.Scope.Add(parameter.Name, new Variable(copy, true));
+        own.Add(reference);
+        continue;
+      }
+
       var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
+      // A parameter declared Char is a character, whose distance to another is an Int (#2703).
+      this.MarkChar(local, parameter.Type);
       this.Scope.Add(parameter.Name, new Variable(local, false));
       own.Add(local);
     }

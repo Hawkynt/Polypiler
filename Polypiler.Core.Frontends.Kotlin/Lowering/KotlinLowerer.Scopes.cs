@@ -39,6 +39,9 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The local functions declared before it that it calls, which it passes the values they read.</summary>
     public IReadOnlyList<LocalFunction> Calls { get; init; } = [];
 
+    /// <summary>The values of its function it assigns, itself or through a local function it calls, which it takes by reference (#2695).</summary>
+    public IReadOnlySet<string> ByReference { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
   }
 
   /// <summary>A loop the statements are inside of: its Kotlin label, and the flags a labelled jump from an inner loop sets.</summary>
@@ -174,7 +177,7 @@ internal sealed partial class KotlinLowerer {
       return IrType.Array(IrType.U16);
 
     if (name == "BooleanArray")
-      throw Refuse(KotlinFrontend.Memory, type, "a BooleanArray is outside the imported subset: the IR has no array of truth values");
+      return IrType.Array(IrType.Bool);
 
     if (name.EndsWith("Array", StringComparison.Ordinal) && name != "Array" && Scalar(name[..^5]) is { } element)
       return element.IsInteger && !element.IsSigned
@@ -196,6 +199,9 @@ internal sealed partial class KotlinLowerer {
 
     if (IsProgressionName(type.Name) && type.Arguments.Count == 0)
       return this.ProgressionType(type);
+
+    if (this.RegexTypeNamed(type, type) is { } regex)
+      return regex;
 
     if (this.LibraryType(type) is { } library)
       return library;

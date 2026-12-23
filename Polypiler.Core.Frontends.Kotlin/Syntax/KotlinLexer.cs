@@ -160,7 +160,7 @@ public static class KotlinLexer {
         token = Number(text, ref at, position, newline);
         column += at - start;
       } else if (text.AsSpan(at).StartsWith("\"\"\"")) {
-        var end = text.IndexOf("\"\"\"", at + 3, StringComparison.Ordinal);
+        var end = RawEnd(text, at);
         if (end < 0)
           throw new KotlinSyntaxException("an unterminated raw string", position);
 
@@ -193,30 +193,96 @@ public static class KotlinLexer {
     return tokens;
   }
 
-  /// <summary>The index of the quote that ends a string literal, its templates' braces skipped.</summary>
+  /// <summary>The index of the quote that ends a string literal, its templates skipped whole.</summary>
   private static int StringEnd(string text, int at, KPosition position) {
-    var depth = 0;
+    var end = QuotedEnd(text, at);
+    return end >= 0 ? end : throw new KotlinSyntaxException("an unterminated string", position);
+  }
+
+  /// <summary>
+  /// The index of the quote that ends the string literal whose opening quote is at <paramref name="at"/>,
+  /// or -1 where it is unterminated: a line break outside its templates ends it unterminated, and each
+  /// <c>${…}</c> is skipped whole, strings nested in it included.
+  /// </summary>
+  private static int QuotedEnd(string text, int at) {
     for (var index = at + 1; index < text.Length; ++index) {
-      var character = text[index];
-      if (character == '\n' && depth == 0)
-        break;
+      switch (text[index]) {
+        case '\n':
+          return -1;
+        case '\\':
+          ++index;
+          break;
+        case '$' when index + 1 < text.Length && text[index + 1] == '{':
+          index = TemplateEnd(text, index + 1);
+          if (index < 0)
+            return -1;
 
-      if (character == '\\') {
-        ++index;
-        continue;
+          break;
+        case '"':
+          return index;
       }
+    }
 
-      if (character == '$' && index + 1 < text.Length && text[index + 1] == '{') {
-        ++depth;
-        ++index;
-      } else if (character == '}' && depth > 0) {
-        --depth;
-      } else if (character == '"' && depth == 0) {
+    return -1;
+  }
+
+  /// <summary>The index of the first quote of the three that end the raw string at <paramref name="at"/>, or -1; each <c>${…}</c> is skipped whole.</summary>
+  private static int RawEnd(string text, int at) {
+    for (var index = at + 3; index < text.Length; ++index) {
+      if (text[index] == '$' && index + 1 < text.Length && text[index + 1] == '{') {
+        index = TemplateEnd(text, index + 1);
+        if (index < 0)
+          return -1;
+      } else if (text.AsSpan(index).StartsWith("\"\"\"")) {
         return index;
       }
     }
 
-    throw new KotlinSyntaxException("an unterminated string", position);
+    return -1;
+  }
+
+  /// <summary>
+  /// The index of the brace that closes the one at <paramref name="open"/>, which opens the expression
+  /// of a template, or -1 where none does: the braces of its lambdas counted, and the string and
+  /// character literals in it skipped, so that a quote or a brace inside them closes nothing.
+  /// </summary>
+  /// <param name="text">The text.</param>
+  /// <param name="open">The index of the opening brace.</param>
+  /// <returns>The index of the closing brace, or -1.</returns>
+  public static int TemplateEnd(string text, int open) {
+    ArgumentNullException.ThrowIfNull(text);
+    var depth = 0;
+    for (var index = open; index < text.Length; ++index) {
+      var skipped = text[index] switch {
+        '"' when text.AsSpan(index).StartsWith("\"\"\"") => RawEnd(text, index) is var raw and >= 0 ? raw + 2 : -1,
+        '"' => QuotedEnd(text, index),
+        '\'' => CharacterEnd(text, index),
+        _ => index
+      };
+      if (skipped < 0)
+        return -1;
+
+      if (text[index] == '{')
+        ++depth;
+      else if (text[index] == '}' && --depth == 0)
+        return index;
+
+      index = skipped;
+    }
+
+    return -1;
+  }
+
+  /// <summary>The index of the quote that ends the character literal at <paramref name="at"/>, or -1.</summary>
+  private static int CharacterEnd(string text, int at) {
+    for (var index = at + 1; index < text.Length && text[index] != '\n'; ++index) {
+      if (text[index] == '\\')
+        ++index;
+      else if (text[index] == '\'')
+        return index;
+    }
+
+    return -1;
   }
 
   /// <summary>Reads an escape sequence at <paramref name="at"/>, the backslash; gives the code unit and the length.</summary>

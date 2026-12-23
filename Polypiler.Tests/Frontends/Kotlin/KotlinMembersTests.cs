@@ -150,7 +150,7 @@ public sealed class KotlinMembersTests {
   public void ExtremesSumsListsAndContents(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  [TestCase("fun f(s: String): String = s.lowercase()", "PLY1620")]
+  [TestCase("fun f(s: String): String = s.lowercase(java.util.Locale.ROOT)", "PLY1620")]
   [TestCase("fun f(s: String): String = s.trim { it == 'x' }", "PLY1620")]
   [TestCase("fun f(s: String): String = s.removePrefix(1)", "PLY1620")]
   [TestCase("fun f(s: String): String = s.substringBefore(1)", "PLY1620")]

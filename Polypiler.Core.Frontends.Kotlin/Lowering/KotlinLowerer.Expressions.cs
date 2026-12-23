@@ -55,6 +55,9 @@ internal sealed partial class KotlinLowerer {
     if (value is IrConst constant && constant.Type.IsInteger && type.IsInteger && Fits(IrOperators.Number(constant.Type, constant.Value), type))
       return new IrConst(type, IrOperators.Wrap(type, (long)IrOperators.Number(constant.Type, constant.Value)));
 
+    if (value.Type.Signature is not null && type.Signature is not null)
+      throw Refuse(KotlinFrontend.Function, at, $"a function value of {value.Type} where one of {type} is expected");
+
     throw Refuse(KotlinFrontend.Scalar, at, $"a {value.Type} where a {type} is expected: Kotlin converts numbers only explicitly");
   }
 
@@ -155,6 +158,9 @@ internal sealed partial class KotlinLowerer {
     if (name.Name == "this" && this._this is { } self)
       return new IrLocalRef(self);
 
+    if (name.Name.StartsWith("this@", StringComparison.Ordinal))
+      return this.LabeledThis(name);
+
     if (this.PropertyName(name) is { } property)
       return property;
 
@@ -247,9 +253,12 @@ internal sealed partial class KotlinLowerer {
       };
     }
 
+    // Java's NaN, whose sign is clear, as toRawBits reads it (#2724); .NET's double.NaN has it set.
+    if (type.IsFloat && member.Name == "NaN")
+      return new IrConst(type, type == IrType.F32 ? JavaFloatNaN : JavaDoubleNaN);
+
     if (type.IsFloat) {
       var value = member.Name switch {
-        "NaN" => double.NaN,
         "POSITIVE_INFINITY" => double.PositiveInfinity,
         "NEGATIVE_INFINITY" => double.NegativeInfinity,
         "MAX_VALUE" => type == IrType.F32 ? float.MaxValue : double.MaxValue,

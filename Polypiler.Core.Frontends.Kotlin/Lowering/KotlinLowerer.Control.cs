@@ -103,6 +103,15 @@ internal sealed partial class KotlinLowerer {
     if (this._pending.Count > 0)
       throw Refuse(KotlinFrontend.Control, loop.Condition, "the condition of a do-while loop that needs statements is outside the imported subset");
 
+    // Kotlin's condition sees the variables of the body: those it reads are declared before the loop
+    // and assigned where the body declared them (#2709).
+    var read = IrTree.Nodes(condition).OfType<IrLocalRef>().Select(reference => reference.Local).ToHashSet();
+    for (var index = 0; index < statements.Count; ++index)
+      if (statements[index] is IrDeclare declare && read.Contains(declare.Local)) {
+        into.Add(new IrDeclare(declare.Local, null));
+        statements[index] = declare.Initializer is { } initializer ? new IrAssign(declare.Local, initializer) : new IrBlock([]);
+      }
+
     return (IrStmt)new IrDoWhile(new IrBlock(statements), condition);
   }));
 
