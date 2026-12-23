@@ -502,15 +502,32 @@ public sealed class RustCipherShapeTests {
     export function chosen(k) { const f = new F(k); f.reset(); return f.state[2]; }
     /** @param {int32} k @returns {number} */
     export function defaulted(k) { const f = new F(k); f.again(); return f.state[2]; }
+    const BASE = [3, 5, 7, 9];
+    /** @type {uint32[]} */
+    const ROT = new Uint32Array(4);
+    for (let i = 0; i < 4; ++i) ROT[i] = OpRot(BASE[i]);
+    /** @param {number} v @returns {number} */
+    function OpRot(v) { return ((v << 1) | (v >>> 31)) >>> 0; }
+    /** @type {uint8[]} */
+    const PAD = new Array(4);
+    PAD.fill(2);
+    /** @param {uint32[]} t @param {uint8[]} p @returns {number} */
+    function mix(t, p) { return t[1] + t[3] + p[2] + p.length; }
+    /** @type {uint32[]} */
+    const BUF = new Uint32Array(4);
+    /** @param {int32} k @returns {number} */
+    export function tables(k) { return mix(ROT, PAD) + k; }
+    /** @param {int32} k @returns {number} */
+    export function scratch(k) { BUF[2] = k; const s = BUF[2]; BUF.fill(k >>> 1); const t = BUF[0]; BUF.fill(0); return s + t + BUF[3]; }
     """;
 
   [TestCase(OverflowChecks.Panic)]
   [TestCase(OverflowChecks.Wrap)]
   public async Task TheGlobalArraysUsedAsAWhole_RunAsTheInterpreterDoes(OverflowChecks checks) {
     var module = JavaScriptFrontend.Import("whole.mjs", Whole).Module!;
-    PrototypeCall[] calls = [new("spread", [1]), new("spread", [9]), new("head", [1]), new("head", [9]), new("sliced", [1]), new("sliced", [9]), new("chosen", [1]), new("chosen", [9]), new("defaulted", [1]), new("defaulted", [9])];
+    PrototypeCall[] calls = [new("spread", [1]), new("spread", [9]), new("head", [1]), new("head", [9]), new("sliced", [1]), new("sliced", [9]), new("chosen", [1]), new("chosen", [9]), new("defaulted", [1]), new("defaulted", [9]), new("tables", [1]), new("scratch", [6])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
-    Assert.That(expected, Is.EqualTo(new[] { "12", "20", "3", "11", "3", "11", "3", "7", "4", "8" }));
+    Assert.That(expected, Is.EqualTo(new[] { "12", "20", "3", "11", "3", "11", "3", "7", "4", "8", "35", "9" }));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 

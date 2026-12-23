@@ -203,17 +203,28 @@ public static partial class RustEmitter {
       // is written where it is named or nowhere; any other may be written through any array of its type that is
       // not made where it is written: a variable, a field, a row of a list, an element of an array of arrays (#2609).
       // The module's start may fill the table it makes, KD = [E[64], E[65]] of block/darkcrypt-dfc.js (#2668), where it names the
-      // table only to store into it or to give it its array: nothing can hold the table before its start has run.
+      // table only to store into it, to fill it (PAD.fill(0) of block/darkcrypt-ideanxt.js) or to give it its array: nothing can hold
+      // the table before its start has run.
       var start = this._module.Functions.FirstOrDefault(function => function.Name == this._module.Initializer);
       // A part of another table copied into it, LOW = STREAM.slice(0, 3) of block/darkcrypt-cobra128576.js, fills it too (#2713).
       bool Fills(IrStmt statement) => statement is IrStore store && Itself(store.Array) || statement is IrGlobalAssign assign && assign.Global == global
+        || statement is IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ViewFill, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] }, var value] } } && Itself(whole) && !IrTree.Nodes(value).Any(Itself)
         || statement is IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy, Arguments: [var from, var at, var into, var to, var count] } }
           && Itself(into) && !new[] { from, at, to, count }.SelectMany(IrTree.Nodes).Any(Itself);
-      // No call runs before the last of the fills, which could keep the table half made.
+      // No call that may reach the table runs before the last of the fills, which could keep the table half made: a call of a
+      // function that names it, itself or through the functions it calls, or of a function value. The functions a fill calls
+      // to make its values, OpCodes.RotL32 of hash/echo.js, reach no table (#2668).
       var statements = start is null ? [] : IrClosures.Within(start.Body).ToList();
       var last = statements.FindLastIndex(Fills);
-      var filled = start is not null && statements.All(statement => Fills(statement) || !IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(Itself))
-        && !statements.Take(last + 1).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).Any(node => node is IrCall or IrMethodCall or IrInvoke);
+      var reaching = start is null ? [] : this.Reaching(global);
+      // The length it is asked for elsewhere, the guard of an index the frontend puts round a store, is the length it is made with.
+      bool Measures(IrStmt statement) {
+        var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
+        return nodes.Count(Itself) == nodes.Count(node => node is IrArrayLength { Array: var measured } && Itself(measured));
+      }
+
+      var filled = start is not null && statements.All(statement => Fills(statement) || Measures(statement))
+        && !statements.Take(last + 1).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).Any(node => node is IrMethodCall or IrInvoke || node is IrCall call && reaching.Contains(call.Function));
       IReadOnlyList<IrFunction> functions = filled ? [.. this._module.Functions.Where(function => !ReferenceEquals(function, start))] : this._module.Functions;
       var read = this.OnlyRead(Itself, functions, []);
       bool Shares(IrExpr target) => Itself(target) || !read && target.Type == global.Type && target is not (IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf });
@@ -229,6 +240,20 @@ public static partial class RustEmitter {
           IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => !copied.Contains(view) && Shares(view.Arguments[0]),
           _ => false
         });
+    }
+
+    /// <summary>The functions of the module that name a global, themselves or through a function they call; a call of a function value reaches any.</summary>
+    private HashSet<string> Reaching(IrGlobal global) {
+      var calls = this._module.Functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).ToList(), StringComparer.Ordinal);
+      var reaching = calls.Where(pair => pair.Value.Any(node => node is IrGlobalRef { Global: var other } && other == global)).Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+      for (var changed = true; changed;) {
+        changed = false;
+        foreach (var (name, nodes) in calls)
+          if (!reaching.Contains(name) && nodes.Any(node => node is IrInvoke || node is IrCall call && reaching.Contains(call.Function)))
+            changed |= reaching.Add(name);
+      }
+
+      return reaching;
     }
 
     /// <summary>
