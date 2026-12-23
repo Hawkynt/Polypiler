@@ -274,7 +274,7 @@ public static partial class JavaScriptFrontend {
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
 
     // The probes of the host are decided as node decides them (#2687).
-    var program = HostProbes.Rewrite(ArrayCalls.Rewrite(parsed));
+    var program = Tuples.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed)));
 
     if (exports is { Count: 0 })
       exports = null;
