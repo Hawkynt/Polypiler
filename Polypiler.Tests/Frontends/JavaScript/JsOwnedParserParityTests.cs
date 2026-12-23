@@ -13,10 +13,13 @@ using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.JavaScript;
 
-/// <summary>Temporary: measures the owned parser against the sealed golden trees (#1679).</summary>
+/// <summary>
+/// The owned parser (generated from <c>js.pgram</c>) against the sealed golden trees Acornima
+/// recorded (#1679): every JavaScript fixture and every probe gives the same tree - node types,
+/// ranges and scalar properties - or the same syntax error at the same place.
+/// </summary>
 [TestFixture]
-[Explicit("temp-parity")]
-internal static class TempOwnedParity1679 {
+public static class JsOwnedParserParityTests {
 
   private static readonly string Fixtures = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures");
 
@@ -28,120 +31,48 @@ internal static class TempOwnedParity1679 {
 
   private const char Newline = '\n';
 
-  [Test]
-  public static void AllFixturesAgainstGoldens() {
-    var report = new List<string>();
-    var mismatches = 0;
-    foreach (var name in Directory.EnumerateFiles(Fixtures, "*.js", SearchOption.AllDirectories)
-      .Select(path => Path.GetRelativePath(Fixtures, path).Replace('\\', '/')).Order(StringComparer.Ordinal)) {
-      var source = File.ReadAllText(Path.Combine(Fixtures, name));
-      string outcome;
-      try {
-        outcome = OwnedOutcome(source);
-      } catch (Exception exception) {
-        outcome = "CRASH: " + exception.GetType().Name + " " + exception.Message.Split('\n')[0];
-      }
+  private static IEnumerable<TestCaseData> FixtureNames()
+    => Directory.EnumerateFiles(Fixtures, "*.js", SearchOption.AllDirectories)
+      .Select(path => Path.GetRelativePath(Fixtures, path).Replace('\\', '/'))
+      .Order(StringComparer.Ordinal)
+      .Select(name => new TestCaseData(name).SetArgDisplayNames(name));
 
-      var recorded = File.ReadAllText(Path.Combine(Trees, name.Replace('/', '_') + ".tree.golden")).ReplaceLineEndings("\n");
-      if (outcome == recorded) {
-        report.Add("OK   " + name);
-        continue;
-      }
-
-      ++mismatches;
-      report.Add("FAIL " + name);
-      var owned = outcome.Split('\n');
-      var golden = recorded.Split('\n');
-      for (var line = 0; line < Math.Max(owned.Length, golden.Length); ++line) {
-        var a = line < owned.Length ? owned[line] : "<ends>";
-        var b = line < golden.Length ? golden[line] : "<ends>";
-        if (a != b) {
-          report.Add($"     line {line + 1}");
-          report.Add("     owned : " + a);
-          report.Add("     golden: " + b);
-          break;
-        }
-      }
-    }
-
-    File.WriteAllLines("/home/hawky/tmp/js1679/parity.txt", report);
-    var details = new List<string>();
-    foreach (var name in Directory.EnumerateFiles(Fixtures, "*.js", SearchOption.AllDirectories)
-      .Select(path => Path.GetRelativePath(Fixtures, path).Replace('\\', '/')).Order(StringComparer.Ordinal)) {
-      var source = File.ReadAllText(Path.Combine(Fixtures, name));
-      string outcome;
-      try {
-        outcome = OwnedOutcome(source);
-      } catch (Exception exception) {
-        outcome = "CRASH: " + exception.GetType().Name + " " + exception.Message.Split('\n')[0];
-      }
-
-      var recorded = File.ReadAllText(Path.Combine(Trees, name.Replace('/', '_') + ".tree.golden")).ReplaceLineEndings("\n");
-      if (outcome == recorded)
-        continue;
-
-      details.Add("======== " + name);
-      var owned = outcome.Split('\n');
-      var golden = recorded.Split('\n');
-      var hunks = 0;
-      for (var a = 0; a < owned.Length && a < golden.Length; ++a) {
-        if (owned[a] == golden[a])
-          continue;
-
-        details.Add($"  at {a + 1}:");
-        for (var b = Math.Max(0, a - 3); b < Math.Min(owned.Length, a + 4); ++b)
-          details.Add((b == a ? "> " : "  ") + b + " O " + owned[b]);
-        for (var b = Math.Max(0, a - 3); b < Math.Min(golden.Length, a + 4); ++b)
-          details.Add((b == a ? "> " : "  ") + b + " G " + golden[b]);
-        if (++hunks >= 3)
-          break;
-      }
-    }
-
-    File.WriteAllLines("/home/hawky/tmp/js1679/parity-diff.txt", details);
-    TestContext.Progress.WriteLine($"fixtures mismatches={mismatches}");
-  }
-
-  [Test]
-  public static void AllProbesAgainstGolden() {
-    var path = Path.Combine(Trees, "..", "probes.golden");
-    var lines = File.ReadAllLines(path);
-    var report = new List<string>();
-    var mismatches = 0;
+  private static IEnumerable<TestCaseData> Probes() {
+    var lines = File.ReadAllLines(Path.Combine(Trees, "..", "probes.golden"));
     var index = 0;
     while (index < lines.Length) {
       var source = ReadSection(lines, index + 1, out var after);
       var recorded = ReadSection(lines, after + 1, out after);
       index = after;
-      string outcome;
-      try {
-        outcome = OwnedOutcome(source);
-      } catch (Exception exception) {
-        outcome = "CRASH: " + exception.GetType().Name + " " + exception.Message.Split('\n')[0];
-      }
-
-      if (outcome == recorded) {
-        continue;
-      }
-
-      ++mismatches;
-      report.Add("FAIL " + source.Split('\n')[0]);
-      var owned = outcome.Split('\n');
-      var golden = recorded.Split('\n');
-      for (var line = 0; line < Math.Max(owned.Length, golden.Length); ++line) {
-        var a = line < owned.Length ? owned[line] : "<ends>";
-        var b = line < golden.Length ? golden[line] : "<ends>";
-        if (a != b) {
-          report.Add("     line " + (line + 1));
-          report.Add("     owned : " + a);
-          report.Add("     golden: " + b);
-          break;
-        }
-      }
+      yield return new TestCaseData(source, recorded).SetArgDisplayNames(source.Split('\n')[0]);
     }
+  }
 
-    File.WriteAllLines("/home/hawky/tmp/js1679/probes.txt", report);
-    TestContext.Progress.WriteLine($"probe mismatches={mismatches}");
+  [TestCaseSource(nameof(FixtureNames))]
+  public static void Fixture_GivenItsGoldenTree_WhenParsedByTheOwnedParser_ThenTheTreesAreIdentical(string name) {
+    var source = File.ReadAllText(Path.Combine(Fixtures, name));
+    var recorded = File.ReadAllText(Path.Combine(Trees, name.Replace('/', '_') + ".tree.golden")).ReplaceLineEndings("\n");
+
+    AssertSameTree(OwnedOutcome(source), recorded);
+  }
+
+  [TestCaseSource(nameof(Probes))]
+  public static void Probe_GivenItsGoldenTree_WhenParsedByTheOwnedParser_ThenTheTreesAreIdentical(string source, string recorded)
+    => AssertSameTree(OwnedOutcome(source), recorded);
+
+  /// <summary>Equal texts, or a failure naming the first line that differs.</summary>
+  private static void AssertSameTree(string owned, string golden) {
+    if (owned == golden)
+      return;
+
+    var ownedLines = owned.Split('\n');
+    var goldenLines = golden.Split('\n');
+    for (var line = 0; line < Math.Max(ownedLines.Length, goldenLines.Length); ++line) {
+      var a = line < ownedLines.Length ? ownedLines[line] : "<ends>";
+      var b = line < goldenLines.Length ? goldenLines[line] : "<ends>";
+      if (a != b)
+        Assert.Fail($"line {line + 1}\n  owned : {a}\n  golden: {b}");
+    }
   }
 
   private static string ReadSection(string[] lines, int from, out int next) {
@@ -152,17 +83,6 @@ internal static class TempOwnedParity1679 {
 
     next = index;
     return text.ToString();
-  }
-
-  [Test]
-  public static void DumpForOf() {
-    var text = string.Join("\n---\n", new[] {
-      "a?.b;",
-      "a?.b = c;",
-      "(a, b) => ({ c: a });",
-      "class A { [c](){ } }",
-    }.Select(OwnedOutcome));
-    File.WriteAllText("/home/hawky/tmp/js1679/forof.txt", text);
   }
 
   private static string OwnedOutcome(string source) {
