@@ -64,10 +64,38 @@ public abstract class IrTypeDeclaration {
   /// <returns>The field.</returns>
   public IrField? Field(string name) => this.Fields.FirstOrDefault(field => field.Name == name);
 
+  /// <summary>
+  /// Where the source declares the type inside another one (#2601): the name it has there and the
+  /// declaration it stands in; <see langword="null"/> for a type of its own. A target with nested types
+  /// writes it as a member of that declaration under that name, so that a caller names it as the source
+  /// does (<c>Outer.Inner</c>); any other writes it beside the rest under <see cref="Name"/>. The name
+  /// in the IR stays <see cref="Name"/>.
+  /// </summary>
+  public IrNesting? Nesting { get; private set; }
+
+  /// <summary>Places the declaration inside another one, or inside the class of the module, once.</summary>
+  /// <param name="nesting">Where it stands and the name it has there.</param>
+  /// <exception cref="InvalidOperationException">The declaration has been placed before.</exception>
+  public void Nest(IrNesting nesting) {
+    if (this.Nesting is not null)
+      throw new InvalidOperationException($"'{this.Name}' is nested already.");
+
+    this.Nesting = nesting;
+  }
+
   /// <summary>The declaration as the IR writes a type: its name.</summary>
   public override string ToString() => this.Name;
 
 }
+
+/// <summary>
+/// Where a declaration stands in the source (<see cref="IrTypeDeclaration.Nesting"/>, #2601): inside a
+/// class or an interface of the module, or inside the module itself where the source has a class of its
+/// own for the module (a Kotlin <c>object</c> the module is named after).
+/// </summary>
+/// <param name="Name">The name the declaration has inside the other one.</param>
+/// <param name="Outer">The class or interface it stands in; <see langword="null"/> for the class of the module.</param>
+public sealed record IrNesting(string Name, IrTypeDeclaration? Outer);
 
 /// <summary>
 /// A record of named fields with value semantics, as a C# <c>struct</c> or <c>record struct</c> and

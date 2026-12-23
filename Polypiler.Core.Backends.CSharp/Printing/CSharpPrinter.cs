@@ -273,6 +273,10 @@ public static class CSharpPrinter {
           this._text.Append(parameter.ParameterType.Name).Append(' ');
 
         this._text.Append(parameter.Name);
+        if (parameter.Default is { } value) {
+          this._text.Append(" = ");
+          this.Expression(value, 0);
+        }
       }
 
       this._text.Append(')');

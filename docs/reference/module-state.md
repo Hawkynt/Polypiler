@@ -31,6 +31,11 @@ Related: [repository README](../../README.md) · [IR and analysis](../architectu
 - **References.** A global may hold an object, a list, a map or a set (#1365); without an
   initializer it starts as `null`, and a new empty collection - or one of static elements - is a
   static initializer.
+- **Mutability.** `IrGlobal.Mutability` (#2601) says that nothing writes a global after its
+  initializer (`ReadOnly`), or that it is moreover a constant number, truth value or string that a
+  caller may copy (`Constant`); the verifier refuses either without an initializer, a constant whose
+  initializer is no constant, and an assignment of either. `IrGlobal.Visibility` is who may name a
+  static field of a class. Neither changes what the IR computes.
 - **The initializer of the module.** `IrModule.Initializer` names a private function of the module
   that takes and gives nothing and that nothing calls: the module runs it once, when it is loaded,
   after every global has its value - the statements at the top level of a JavaScript module, which
@@ -90,7 +95,8 @@ A function an initializer calls is imported with the module.
 
 The same form in every profile from `net2.0` to `net10.0`: a private static field of the generated
 class, initialised in its declaration, with no static constructor, so that the class keeps
-`beforefieldinit`. An array global is `readonly`. A global without an initializer is given its zero
+`beforefieldinit`. An array global is `readonly`, as is a global nothing writes; a constant one is a
+`const` (#2601). A global without an initializer is given its zero
 all the same, because the compiler warns about a field nothing assigns (CS0649). An initializer that
 wraps around stands in `unchecked(...)`. A name that is a keyword is written with `@`; a local named
 like a global is renamed, the global keeps its name.

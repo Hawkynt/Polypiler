@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 14
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.cs",
-      "sha256": "538f6089783d649611cfc99b4712a80f3644bf9b0ea8da40b4edee194d06bb99",
+      "sha256": "e0d2554a35a4104b236753111c9b892a2dec5b3bf19cab7a7bf0f4da25be2004",
       "role": "source"
     }
   ],
@@ -876,7 +876,7 @@ public sealed class NotImplementedError : global::System.InvalidOperationExcepti
 
 public static class @types {
 
-  internal static readonly Color[] ColorMembers = new Color[] { Color.RED, Color.GREEN, Color.BLUE };
+  private static readonly Color[] ColorMembers = new Color[] { Color.RED, Color.GREEN, Color.BLUE };
 
   public static global::System.Numerics.BigInteger point(global::System.Numerics.BigInteger x, global::System.Numerics.BigInteger y) {
     unchecked {
@@ -926,7 +926,7 @@ public static class @types {
 
   public static bool money(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyRich_types_Money_types_Money_Eq(new Money(a), new Money(b));
 
-  internal static void _bump(Counter c, global::System.Numerics.BigInteger n) {
+  private static void _bump(Counter c, global::System.Numerics.BigInteger n) {
     c.add(n);
   }
 
@@ -1015,7 +1015,7 @@ public static class @types {
     return PyUnwrap_Point_AttributeError(p, "'NoneType' object has no attribute 'x'").x;
   }
 
-  internal static long? _maybe(global::System.Numerics.BigInteger n) {
+  private static long? _maybe(global::System.Numerics.BigInteger n) {
     if (n > (global::System.Numerics.BigInteger)0L) {
       return checked((long)n);
     }
@@ -1134,7 +1134,7 @@ public static class @types {
     }
   }
 
-  internal static global::System.Numerics.BigInteger _deeper(global::System.Numerics.BigInteger n) {
+  private static global::System.Numerics.BigInteger _deeper(global::System.Numerics.BigInteger n) {
     if (n == (global::System.Numerics.BigInteger)1L) {
       throw new global::System.IndexOutOfRangeException("i");
     }
@@ -1149,7 +1149,7 @@ public static class @types {
     return n;
   }
 
-  internal static global::System.Numerics.BigInteger _deep(global::System.Numerics.BigInteger n) => _deeper(n);
+  private static global::System.Numerics.BigInteger _deep(global::System.Numerics.BigInteger n) => _deeper(n);
 
   public static global::System.Numerics.BigInteger nested_try(global::System.Numerics.BigInteger n) {
     try {
@@ -1253,7 +1253,7 @@ public static class @types {
     }
   }
 
-  internal static bool PyRich_types_Money_types_Money_Eq(Money v, Money w) => v.__eq__(w);
+  private static bool PyRich_types_Money_types_Money_Eq(Money v, Money w) => v.__eq__(w);
 
   internal static long PyHashInt(global::System.Numerics.BigInteger x) {
     unchecked {
@@ -1279,7 +1279,7 @@ public static class @types {
     }
   }
 
-  internal static double PyFloatOfInt(global::System.Numerics.BigInteger a) {
+  private static double PyFloatOfInt(global::System.Numerics.BigInteger a) {
     var result = BigToDouble(a);
     if (global::System.Double.IsInfinity(result)) {
       throw new global::System.OverflowException("int too large to convert to float");
@@ -1287,14 +1287,14 @@ public static class @types {
     return result;
   }
 
-  internal static global::System.Collections.Generic.List<Counter> PyListOf2_list_Counter(Counter v0, Counter v1) {
+  private static global::System.Collections.Generic.List<Counter> PyListOf2_list_Counter(Counter v0, Counter v1) {
     var list = new global::System.Collections.Generic.List<Counter>();
     list.Add(v0);
     list.Add(v1);
     return list;
   }
 
-  internal static Counter PyListGet_list_Counter(global::System.Collections.Generic.List<Counter> list, long index) {
+  private static Counter PyListGet_list_Counter(global::System.Collections.Generic.List<Counter> list, long index) {
     unchecked {
       if (index < 0L) {
         index = index + (long)list.Count;
@@ -1306,16 +1306,16 @@ public static class @types {
     }
   }
 
-  internal static Color PyEnumOf_Color(long value) {
+  private static Color PyEnumOf_Color(long value) {
     if (!(((false || (value == 1L)) || (value == 2L)) || (value == 4L))) {
       throw new global::System.ArgumentException("the value is not a valid Color");
     }
     return (Color)value;
   }
 
-  internal static string PyEnumName_Color(Color member) => ((long)member == 1L) ? "RED" : (((long)member == 2L) ? "GREEN" : "BLUE");
+  private static string PyEnumName_Color(Color member) => ((long)member == 1L) ? "RED" : (((long)member == 2L) ? "GREEN" : "BLUE");
 
-  internal static long PyStrLength(string text) {
+  private static long PyStrLength(string text) {
     unchecked {
       int at = 0;
       long count = 0;
@@ -1327,30 +1327,30 @@ public static class @types {
     }
   }
 
-  internal static Method PyEnumOf_Method(long value) {
+  private static Method PyEnumOf_Method(long value) {
     if (!(((false || (value == 0L)) || (value == 1L)) || (value == 2L))) {
       throw new global::System.ArgumentException("the value is not a valid Method");
     }
     return (Method)value;
   }
 
-  internal static bool PyTruthOptional_i64(long? value) => !(value == null) && (value.Value != 0L);
+  private static bool PyTruthOptional_i64(long? value) => !(value == null) && (value.Value != 0L);
 
-  internal static long PyUnwrap_i64_InvalidCastException(long? value, string message) {
+  private static long PyUnwrap_i64_InvalidCastException(long? value, string message) {
     if (value == null) {
       throw new global::System.InvalidCastException(message);
     }
     return value.Value;
   }
 
-  internal static Point PyUnwrap_Point_AttributeError(Point value, string message) {
+  private static Point PyUnwrap_Point_AttributeError(Point value, string message) {
     if (value == null) {
       throw new AttributeError(message);
     }
     return value;
   }
 
-  internal static global::System.Numerics.BigInteger PyFloorDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+  private static global::System.Numerics.BigInteger PyFloorDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
     if (b == (global::System.Numerics.BigInteger)0L) {
       throw new global::System.DivideByZeroException("division by zero");
     }

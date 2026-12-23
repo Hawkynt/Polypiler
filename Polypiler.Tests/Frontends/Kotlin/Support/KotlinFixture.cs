@@ -52,10 +52,10 @@ internal static class KotlinFixture {
 
   private static string Qualified(string module, string name) => _objectFunctions.TryGetValue(module, out var names) && names.Contains(name) ? module + "." + name : name;
 
-  /// <summary>The public functions of a module the calls are made of: those of the module itself, not the members of its classes, whose values are all ones a call can write and read - no enum and no object.</summary>
+  /// <summary>The public functions of a module the calls are made of: those of the module itself, not the members of its classes nor the overloads that stand for omitted defaults, whose values are all ones a call can write and read - no enum and no object.</summary>
   public static IEnumerable<IrFunction> Callable(IrModule module) {
     var members = module.Types.OfType<IrClassType>().SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
-    return module.Functions.Where(function => function.IsPublic && !members.Contains(function.Name)
+    return module.Functions.Where(function => function.IsPublic && function.OverloadOf is null && !members.Contains(function.Name)
       && !function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType).Any(type => type.IsEnum || type.IsObject));
   }
 

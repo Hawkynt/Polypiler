@@ -33,7 +33,7 @@ internal sealed partial class KotlinLowerer {
   /// by its static initializer with the length of the array the value makes, which the initializer copies
   /// in; any other starts at its default.
   /// </summary>
-  private IrGlobal InitializedGlobal(string name, IrType type, IrExpr value, KProperty property) {
+  private IrGlobal InitializedGlobal(string name, IrType type, IrExpr value, KProperty property, IrVisibility visibility = IrVisibility.Public) {
     var statements = new List<IrStmt>();
     this.Flush(statements);
     IrGlobal global;
@@ -42,11 +42,11 @@ internal sealed partial class KotlinLowerer {
         || created.Type.Element is not { IsNumeric: true })
         throw Refuse(KotlinFrontend.Function, property, $"the initializer of the property '{property.Name}' makes an array whose length is no constant, which the module's initializer cannot copy into its global");
 
-      global = new IrGlobal(name, type, created);
+      global = new IrGlobal(name, type, created) { Visibility = visibility };
       statements.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void,
         [value, new IrConst(IrType.I32, 0), new IrGlobalRef(global), new IrConst(IrType.I32, 0), new IrArrayLength(value)])));
     } else {
-      global = new IrGlobal(name, type, type.IsString ? new IrStrConst("") : null);
+      global = new IrGlobal(name, type, type.IsString ? new IrStrConst("") : null) { Visibility = visibility };
       statements.Add(new IrGlobalAssign(global, value));
     }
 

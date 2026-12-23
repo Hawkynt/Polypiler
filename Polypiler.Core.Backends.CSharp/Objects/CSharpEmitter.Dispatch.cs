@@ -45,6 +45,7 @@ public static partial class CSharpEmitter {
       foreach (var method in type.Methods.Where(method => method.Kind == IrMethodKind.Method)) {
         var function = functions[method.Function];
         var parameters = function.Parameters.Skip(1).Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), Names([parameter.Name], [])[parameter.Name])).ToList();
+        parameters = this.WithDefaults(function, parameters);
         members.Add(new CsMethod([], new CsType(this.TypeName(function.ReturnType)), this.InterfaceMemberName(method), [], parameters, null, null));
       }
 

@@ -15,8 +15,11 @@ internal sealed partial class KotlinLowerer {
   /// of the IR's library it selects and those it leaves alone (<c>docs/reference/exceptions.md</c>,
   /// "Kotlin"). A class selects an exception of the IR whose class derives from one of the first and from
   /// none of the second: an <c>IllegalArgumentException</c> is also a <c>NumberFormatException</c>, which
-  /// the IR's <c>FormatException</c> is, but not the bounds of a string, which Kotlin reports as a
-  /// <c>StringIndexOutOfBoundsException</c> and the IR as an <c>ArgumentOutOfRangeException</c>.
+  /// the IR's <c>FormatException</c> is, but not an argument out of range, which an index of the IR's
+  /// collections throws and Kotlin reports as an <c>IndexOutOfBoundsException</c>. A class that shares its
+  /// IR class with another - <c>ArrayIndexOutOfBoundsException</c>, <c>StringIndexOutOfBoundsException</c>,
+  /// <c>ConcurrentModificationException</c> - has no row: its catch would catch the other's exceptions
+  /// (<c>docs/architecture/KOTLIN-FRONTEND.md</c>, "Exceptions as .NET types", #2600).
   /// </summary>
   private static readonly Dictionary<string, (IrClassType[] Selects, IrClassType[] Except)> _catchable = new(StringComparer.Ordinal) {
     ["Throwable"] = ([IrExceptionClass.Exception], []),

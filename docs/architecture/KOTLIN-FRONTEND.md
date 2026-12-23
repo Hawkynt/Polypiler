@@ -79,7 +79,7 @@ properties and the bodies - with Kotlin's meaning:
 | `IntArray(n) { i -> … }` | a new array and a loop before the statement |
 | `Array<T>`, `arrayOf(…)`, `arrayOf<T>(…)`, `emptyArray<T>()`, `arrayOfNulls<T>(n)`, `Array(n) { i -> … }` | an IR array of the element type (#2568): of arrays, objects, enums, strings or nullable references (`T?` of a reference), the element type from the type arguments, the expected type, else the elements or the initializer's value; `Array(n)` a new array and a loop before the statement, one of strings a list filled in index order and copied to an array; `arrayOfNulls` a new array of nulls. `Array<Int?>` and other arrays of nullable numbers are refused (PLY1640) |
 | `object O { … }`, a nested object | a sealed class of the IR (`Outer_Inner` for a nested one) whose properties are static fields and whose functions static methods; `O.x`, `O.f()`, `O.x = …` and `O.x += …` reach them, a private member only from inside |
-| `object O : I { … }`, `data object R : P`, `object U : Shape(4) { … }`, nested in a class or an interface | a class of the IR deriving from the supertypes, with one instance that the module's initializer makes first (#2579, #2580) into a global `O_INSTANCE`; `O` as a value, a receiver (`O.m()`, `O.x`) or a `when` branch is that instance, its members the instance's and a `const val` a `val` of it; `==` and `===` with a value of a supertype compare identity, and a `when` over a sealed hierarchy needs no `else` where its objects are named by value. A supertype of the standard library (`Comparator`) and a companion with a supertype are PLY1640 |
+| `object O : I { … }`, `data object R : P`, `object U : Shape(4) { … }`, nested in a class or an interface | a class of the IR deriving from the supertypes, with one instance that the module's initializer makes first (#2579, #2580) into a global `O_INSTANCE`, the class's `Instance` (#2598), which the C# backend writes as a sealed class with a private constructor and its `public static readonly O Instance`, as visible as the object, so no caller makes a second instance; `O` as a value, a receiver (`O.m()`, `O.x`) or a `when` branch is that instance, a data object's text its name (`"$O"`, and its `ToString()` in C#, #2599), its members the instance's and a `const val` a `val` of it; `==` and `===` with a value of a supertype compare identity, and a `when` over a sealed hierarchy needs no `else` where its objects are named by value. A supertype of the standard library (`Comparator`) and a companion with a supertype are PLY1640 |
 | `class R : AutoCloseable { override fun close() { … } }`, `interface Sink : AutoCloseable`, `x.use { r -> … }` | where the files name `AutoCloseable` as a supertype and declare none, the module declares `interface AutoCloseable { fun close() }` itself (#2588); `use` holds the resource in a local and inlines the block in a `try` whose `finally` calls `close()` on every way out (the end, `return`, `break`, `continue`), whose handler calls it, drops what it throws and rethrows the block's exception, as Kotlin's `closeFinally` keeps that one and adds the other as suppressed (the IR has no suppressed exceptions); `?.use`, `use` of a value that is no class of the module and `java.io.Closeable` are refused |
 | the object named as the file (`object LoadBudget` in `LoadBudget.kt`) | the module itself: its constants, globals and functions are the module's |
 | `class C(val a: Int, var b: Int = 1, c: Int) { … }` | a sealed class of the IR: a `val`/`var` parameter and a property with an initializer a field (read-only for `val`, private for `private`) with its property, a plain parameter only seen by the initializers; one constructor that stores the parameters, then runs the initializers and `init` blocks in the order they stand in |
@@ -94,7 +94,7 @@ properties and the bodies - with Kotlin's meaning:
 | `E.A`, `E.entries`, `E.values()`, `E.valueOf(s)`, `.name`, `.ordinal`, `"$e"` | the enum value, an array of every entry, a lookup by name that throws `IllegalArgumentException` for an unknown one, the entry's name, its ordinal, its name in text |
 | `enum class E(val k: Int) { A(1); val v: Boolean get() = this == A; val w = k * 2; val s get() = "$k" }` | a function of the entry for each `val` of the body, which every read calls: a getter's expression or block, or an initializer over the entry's constructor properties and constants, its type declared or inferred; a `var`, an extension property, an initializer that calls a function or makes a lambda, and a getter beside an initializer are refused (#2544) |
 | `==`, `<`, `>=` of entries, `when (e) { E.A -> … }` | ordinals compared; a `when` that names every entry needs no `else` |
-| `data class P(val x: Int, var y: Double) { … }` | a class as above with `componentN()`, `copy(…)` (named arguments, each defaulting to the property) and `==`/`!=` over the constructor's properties: `Double`/`Float` as `equals` compares them (NaN equals NaN, -0.0 differs from 0.0), strings by their characters, entries by ordinal, data classes by their own equality, other classes and arrays by identity |
+| `data class P(val x: Int, var y: Double) { … }` | a class as above with `componentN()`, `copy(…)` (named arguments, each defaulting to the property) and `==`/`!=` over the constructor's properties: `Double`/`Float` as `equals` compares them (NaN equals NaN, -0.0 differs from 0.0), strings by their characters, entries by ordinal, data classes by their own equality, other classes and arrays by identity. The class names that equality and its text as its value (#2599), which the C# backend makes `Equals(P)`, `Equals(object)`, `GetHashCode()` of the properties (not of a collection, which Kotlin compares by contents) and `ToString()` as Kotlin writes it (`P(x=1, y=0.5)`, a `Float` or `Double` as the JVM writes it, `1.0E10`, `-0.0`, `4.9E-324`); `==` in C# stays identity. Where no property is nullable, `copy`'s parameters are nullable and `null` keeps the property, so C# 4 and later call `p.copy(y: 2.5)` with the rest left out; a class with a nullable property, and C# 2 and 3, pass every argument. A class that declares `equals` or `toString` keeps C#'s own, and so does the text of a class with an array property, which the JVM writes as no translation can; on .NET Framework two NaNs of different bits are equal but may hash apart |
 | `T?` of a number, `Boolean`, `Char`, `String`, an array, a class or an enum; `null` | the IR's optional type of `T` (#2363), `IrNone` |
 | a nullable value where its value is needed: an operand, a receiver, an argument of a parameter that is not nullable, a condition | the value it holds (`IrUnwrap`): kotlinc compiled the source, so a smart cast proved it holds one there |
 | `x == null`, `x != null`, `==` of nullable values | a test for none; two nones are equal, a none differs from a value, two values compare as their type does; both operands are evaluated, left first |
@@ -111,7 +111,7 @@ properties and the bodies - with Kotlin's meaning:
 | `for ((a, b) in c)`, `for ((i, x) in xs.withIndex())`, `for ((k, v) in m)` | over a collection, the loop of one hidden variable whose body starts with `val (a, b) = variable`, so each name is its iteration's `val`; over `withIndex()` of a list, an array or a string, a counted loop over the indices of a copy of the receiver taken before the loop, as Kotlin iterates the object it called `withIndex()` on; over a map, the IR's loop over its entries with a key and a value variable, in the map's order. `_` skips a component; more names than components is PLY1630, `withIndex()` of a set or a map PLY1610 |
 | `{ (a, b), c -> … }` | a lambda whose destructured parameter has a hidden name and whose body starts with `val (a, b) = parameter`; the types come from the function type the lambda is given for, as for any lambda parameter |
 | `==` of collections, `"$c"`, `c.toString()` | contents compared as Kotlin does: lists element by element, sets and maps whatever their order; the text `[a, b]` and `{k=v}` |
-| `Pair<A, B>`, `Triple<A, B, C>`, `a to b`, `Pair(a, b)` | a data class of the module for each combination of types (`Pair_Int_Float`), with `first`, `second`, `third`, destructuring, equality and the text `(a, b)` |
+| `Pair<A, B>`, `Triple<A, B, C>`, `a to b`, `Pair(a, b)` | a data class of the module for each combination of types (`Pair_Int_Float`), with `first`, `second`, `third`, destructuring, equality and the text `(a, b)`, which are its value in C# as a data class's (#2599) |
 | several files, `polypiler translate A.kt --kotlin-with B.kt --kotlin-with C.kt` | one module, named after the first file, of the declarations of all of them, as if they were one file; a diagnostic names the file it is in |
 | `(A, B) -> R`, `() -> Unit`, `((A) -> R)?` | the IR's function type of the parameters and the result, `Unit` a result of nothing (#2365); a nullable one the optional of it |
 | `{ a, b -> … }`, `{ it … }`, `{ _ -> … }`, `{ x: Int -> … }`, `f(x) { … }`, `f { … }` | an `IrLambda` where it is a value - stored, passed to a function of the module, returned - capturing the variables it uses by reference, so that a `var` it changes changes for the function; its last expression is its result |
@@ -139,7 +139,70 @@ properties and the bodies - with Kotlin's meaning:
 | `kotlin.math`: `PI`, `E`, `pow`, `exp`, `expm1`, `ln`, `ln1p`, `log10`, `log2`, `sin` … `tanh`, `asin`, `acos`, `atan`, `cbrt`, `hypot`, `atan2`, `min`, `max`, `roundToInt`, `roundToLong` | the IR's operations in `f64`, a `Float` widened and narrowed back; `min`/`max` order -0 before +0 and keep NaN as the JVM does; `roundToInt`/`roundToLong` round half up and saturate, and a NaN throws `IllegalArgumentException` |
 | `coerceIn` of integers with bounds out of order | throws `IllegalArgumentException`, as Kotlin does; bounds that are constants in order need no test |
 | annotations | `@JvmStatic`, `@JvmField`, `@JvmOverloads`, `@JvmName`, `@JvmSynthetic`, `@Suppress`, `@Deprecated`, `@Volatile`, `@OptIn`, `@Throws`, `@PublishedApi`, `@Strictfp`, `@SinceKotlin` and the lint annotations of AndroidX (`@Keep`, `@VisibleForTesting`, `@RequiresApi`, `@MainThread` …) pass, as they change nothing a program computes in the single-threaded IR; `@Synchronized` passes with the warning [PLY1641](../errors/PLY1641.md) that its lock is dropped (#2361; the IR monitor of #2362 will carry it); any other annotation (`@Serializable`, `@Inject`, one of the program) passes with the same warning that what it means is dropped, so a member it would generate is missing and a call of one refused (#2581); `@file:` annotations belong to the file, any other annotation to the declaration after it |
-| string templates, `+` with a string, `println` | concatenation of the text of each value: integers in decimal, truth values `true`/`false`, characters their code unit; a floating-point number's text is the JVM's, which the IR has no operation of, and is refused |
+| string templates, `+` with a string, `println` | concatenation of the text of each value: integers in decimal, truth values `true`/`false`, characters their code unit; a floating-point number's text is the JVM's, which the IR has no operation of, and is refused, but as a property of a data class, which writes it as the JVM does (#2599) |
+
+### Exceptions as .NET types
+
+Every Kotlin exception the subset throws, by `throw` or by a failing operation, is one fixed class
+of the IR's library, which the C# backend throws as one fixed .NET type (#2600), so that a C# caller
+sees the type the table names and a `catch` of the source catches in C# what it catches on the JVM.
+The first column is the class `kotlinc` 2.4.21 throws; `KotlinExceptionTypesTests` holds the
+interpreter and the compiled C# to the last one.
+
+| Kotlin throws | from | IR class | .NET type |
+| --- | --- | --- | --- |
+| `IndexOutOfBoundsException` | `throw`; `l[i]`, `l[i] = v`, `removeAt` of a list | `IndexOutOfRangeException` | `System.IndexOutOfRangeException` |
+| `ArrayIndexOutOfBoundsException` | `throw`; `a[i]`; `System.arraycopy` and `copyInto` with a range outside either array | `IndexOutOfRangeException` | `System.IndexOutOfRangeException` |
+| `StringIndexOutOfBoundsException` | `s[i]`, `substring` outside the string | `IndexOutOfRangeException` | `System.IndexOutOfRangeException` |
+| `IllegalArgumentException` | `throw`, `require`, a negative count, `coerceIn` with bounds out of order, a step that is not positive, `valueOf` of an unknown name | `ArgumentException` | `System.ArgumentException` |
+| `NumberFormatException` | `throw` | `FormatException` | `System.FormatException` |
+| `IllegalStateException` | `throw`, `check`, `error` | `InvalidOperationException` | `System.InvalidOperationException` |
+| `ConcurrentModificationException` | a change of a collection inside a `for` over it | `InvalidOperationException` (`CollectionModified`) | `System.InvalidOperationException` |
+| `ArithmeticException` | `throw` | `ArithmeticException` | `System.ArithmeticException` |
+| `ArithmeticException` | `/` and `%` by zero | `DivideByZeroException` | `System.DivideByZeroException` |
+| `NegativeArraySizeException` | an array of a negative length | `OverflowException` (`IntegerOverflow`) | `System.OverflowException` |
+| `NullPointerException` | `throw`, `x!!` of `null` | `NullReferenceException` | `System.NullReferenceException` |
+| `ClassCastException` | `throw`, `as` of another class | `InvalidCastException` | `System.InvalidCastException` |
+| `UnsupportedOperationException` | `throw` | `NotSupportedException` | `System.NotSupportedException` |
+| `NoSuchElementException` | `throw`, `first()` and `last()` of nothing, `getValue` of an absent key | `KeyNotFoundException` | `System.Collections.Generic.KeyNotFoundException` |
+| `RuntimeException`, `Exception`, `Throwable` | `throw` | `Exception` | `System.Exception` |
+
+`NoSuchElementException` is `KeyNotFoundException`, not .NET's `InvalidOperationException` of an
+empty sequence: that one is `IllegalStateException` already, and a `catch` of one of the two would
+catch the other. The C# backend checks the ranges of `ArrayCopy` and `StrSubstring` itself, where
+.NET's `Array.Copy` and `Substring` throw an `ArgumentException` or an `ArgumentOutOfRangeException`
+([exceptions](../reference/exceptions.md#traps)).
+
+A `catch` selects the IR classes of the Kotlin class and of every class derived from it
+(`try`/`catch` above): `IndexOutOfBoundsException` `IndexOutOfRangeException` and
+`ArgumentOutOfRangeException`, `IllegalArgumentException` `ArgumentException` and `FormatException`,
+`RuntimeException`, `Exception` and `Throwable` every class. Where two Kotlin classes share an IR class the narrower one cannot be told apart, and its
+`catch` is refused (PLY1640) rather than catching the other's cases: `ArrayIndexOutOfBoundsException`
+(an index of a list or a string is no array index), `StringIndexOutOfBoundsException` and
+`ConcurrentModificationException`. Two cases are caught where the JVM would not: a `catch` of
+`IllegalStateException` also catches a concurrent modification, and a `catch` of
+`ArithmeticException` an array of a negative length.
+
+### The API in C#
+
+A file's API in C# reads like its Kotlin API (#2601), so that a caller ports with the names, defaults
+and visibility it knows. Kotlin's own calls still pass every argument, so none of it changes what the
+module computes; `KotlinCSharpApiTests` compiles each case and calls it from C#.
+
+| Kotlin | IR | C# |
+| --- | --- | --- |
+| `fun f(a: Int, b: Int = 2)`, the last defaults constants | `IrFunction.Defaults`, from the last parameter back while each lowers to a constant (a number, `Long.MIN_VALUE`, a string, `true`, `null` …) | `int b = 2` from C# 4; before, an overload `f(int a) { return f(a, 2); }` per default, a constructor `: this(x, 4)` |
+| `fun g(a: Int, b: Int = a + 1)`, a default before them computed | an overload of the function's own name without the parameter and those after it (`IrFunction.OverloadOf`), which computes their defaults in order, with the parameters before them and `this`, and calls the function | `g(int a)`, which computes `b` at every call |
+| `const val K = 3` of the file or an object | a constant of the module, or a static field that is a constant (`IrGlobal.Mutability`) | `public const int K = 3;` |
+| `val V = 4` of a constant | a constant that is a value (`IrModuleConst.IsValue`), or a read-only static field | `public static readonly int V = 4;` |
+| `private` member of a class, an object or a private companion | a private method, function, constant or static field | `private`, `internal` only where code outside its class reaches it, as a helper of the static class that a class beside it calls |
+| `object Cdef { data class Params(…) }`, `class S { sealed interface Probe { data class Frame(…) : Probe } }` | `IrTypeDeclaration.Nesting`: inside the class of the module for the object the module is named after, else inside the class or interface | `Cdef.Params`, `S.Probe.Frame` (a type in an interface from C# 8, before it beside the interface) |
+
+The defaults apply to the public functions, methods, extensions and constructors outside private
+classes; a method of an interface and a constructor get the constant ones only, a vararg ends them, and
+an overload a caller could not tell from another function of the name is left out. Pairs and triples
+stay classes of the module (`Pair_i32_i32`), as the IR has no generic data class; a top-level `val`
+or `var` of the file that is no constant stays private to the module's class.
 
 ## Refusals
 

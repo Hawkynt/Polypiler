@@ -108,9 +108,17 @@ public static class ModuleReachability {
       };
       foreach (var member in members)
         Mark(member, "type " + type.Name);
-      if (type is IrClassType owner)
+      if (type is IrClassType owner) {
         foreach (var field in owner.StaticFields)
           MarkGlobal(field, "type " + owner.Name);
+
+        if (owner.Instance is { } instance)
+          MarkGlobal(instance, "type " + owner.Name);
+
+        // A target may make the value functions the class's own equality and text, which callers outside the module reach.
+        foreach (var function in new[] { owner.Equality, owner.Text }.OfType<string>())
+          Mark(function, "type " + owner.Name);
+      }
     }
 
     var effects = IrEffectQuery.Of(module);

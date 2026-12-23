@@ -106,6 +106,12 @@ public enum CSharpFeature {
   /// <summary>A using declaration <c>using var r = e;</c> (C# 8; CS8370 at C# 7.3); below, a using statement around the rest of the block.</summary>
   UsingDeclaration,
 
+  /// <summary>An optional parameter, <c>int x = 0</c>, which a call may leave out (C# 4; CS0241 at C# 3); below, an overload without it passes its value (#2601).</summary>
+  OptionalParameter,
+
+  /// <summary>A type declared inside an interface, <c>interface I { class C : I { } }</c> (C# 8; CS8652 before); below, the type stands beside the interface (#2601).</summary>
+  NestedTypeInInterface,
+
   /// <summary>An anonymous method, <c>delegate (int x) { … }</c> (C# 2).</summary>
   AnonymousMethod,
 
@@ -449,6 +455,8 @@ public sealed class CSharpCapabilities {
     CSharpCapability.OfLanguage("exception filter", CSharpFeature.ExceptionFilter, new Version(6, 0)),
     CSharpCapability.OfLanguage("throw expression", CSharpFeature.ThrowExpression, new Version(7, 0), CSharpEmitter.ThrowHelper),
     CSharpCapability.OfLanguage("using declaration", CSharpFeature.UsingDeclaration, new Version(8, 0)),
+    CSharpCapability.OfLanguage("optional parameter", CSharpFeature.OptionalParameter, new Version(4, 0)),
+    CSharpCapability.OfLanguage("nested type in an interface", CSharpFeature.NestedTypeInInterface, new Version(8, 0)),
 
     // The equality members of a struct written out where the language has no record struct.
     CSharpCapability.OfApi("IEquatable<T>", CSharpProfile.Net20),
@@ -469,8 +477,9 @@ public sealed class CSharpCapabilities {
     // plain one costs on a runtime without the defect, so every profile gets it (docs/reference/known-runtime-defects.md).
     CSharpCapability.OfRuntimeDefect("RyuJIT rotation of (x << y) ^ (x >> (w - y)), also at y = 0", CSharpRuntimeDefect.ShiftXorRotation, CSharpProfile.Net20),
 
-    // Arrays.
-    Call("Array.Copy(Array, int, Array, int, int)", CSharpProfile.Net20, IrIntrinsicOp.ArrayCopy, _any, "Array.Copy"),
+    // Arrays. Array.Copy throws an ArgumentException for a range outside its array, where the IR traps with an
+    // index out of range: the helper checks first in every profile (#2600).
+    CSharpCapability.OfOperation("Array.Copy(Array, int, Array, int, int) after the range check of the IR", null, IrIntrinsicOp.ArrayCopy, _any, null, new CSharpForm(null), CSharpHelpers.ArrayCopy),
     Call("Array.Fill<T>(T[], T)", CSharpProfile.NetStandard21, IrIntrinsicOp.ArrayFill, _any, "Array.Fill", CSharpHelpers.Fill),
     Call("Array.Clear(Array)", CSharpProfile.Net80, IrIntrinsicOp.ArrayClear, _any, "Array.Clear", CSharpHelpers.Clear),
     CSharpCapability.OfApi("Array.Empty<T>()", CSharpProfile.Net46),
