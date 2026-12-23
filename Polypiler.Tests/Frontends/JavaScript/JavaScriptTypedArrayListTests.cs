@@ -139,15 +139,21 @@ public sealed class JavaScriptTypedArrayListTests {
     Assert.That(module.Functions.Count(function => function.Name.StartsWith("fill", System.StringComparison.Ordinal)), Is.EqualTo(2));
   }
 
-  /// <summary>Error paths: the typed array another holder sees - through its buffer, a view of it, or the local writing it after - stays refused.</summary>
+  /// <summary>
+  /// Error paths: the typed array another holder sees - through its buffer, a view of it, or the local writing it, reading it or handing
+  /// it on after - stays refused; a read after would not see what the list's holder writes.
+  /// </summary>
   [TestCase("const w = new Uint32Array(copy.buffer); w[0] = 1;", "", "copy.buffer")]
   [TestCase("const v = copy.subarray(0, 1);", "v[0] = 5;", "uint8[] another place may hold where a list is expected")]
   [TestCase("", "copy[0] = 5;", "uint8[] another place may hold where a list is expected")]
+  [TestCase("", "this.size = copy[0];", "uint8[] another place may hold where a list is expected")]
+  [TestCase("", "this.size = total(copy);", "uint8[] another place may hold where a list is expected")]
   [TestCase("keep(copy);", "", "uint8[] another place may hold where a list is expected")]
   public void ATypedArrayAnotherHolds_IsRefused(string before, string after, string refusal) {
     var text = Refused($$"""
       let kept = null;
       function keep(a) { kept = a; }
+      function total(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; }
       class Holder { constructor() { this._key = null; this.size = 0; } set key(k) { this._key = k; this.size = k.length; } get key() { return this._key; } }
       class Typed extends Holder { set key(k) { const copy = new Uint8Array(k.length); {{before}} this._key = copy; {{after}} } get key() { return this._key; } }
       export function run() { const h = new Holder(); h.key = [1]; const t = new Typed(); t.key = [2]; return t.key[0] + h.key[0]; }

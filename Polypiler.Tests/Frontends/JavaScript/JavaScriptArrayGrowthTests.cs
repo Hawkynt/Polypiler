@@ -105,8 +105,8 @@ public sealed class JavaScriptArrayGrowthTests {
   }
 
   /// <summary>
-  /// Error path: a parameter both a list and a typed array reach is refused where the function writes an element of it, hands it
-  /// on or calls a method of it - a copy would hide the write, or tell the two apart.
+  /// Error path: a parameter both a list and a typed array the caller keeps reach is refused where the function writes an element of
+  /// it, hands it on or calls a method of it - the copy would hide the write from the caller, which reads the typed array after.
   /// </summary>
   [TestCase("lengths[0] = 0; return lengths.length;")]
   [TestCase("lengths[0]++; return 0;")]
@@ -117,7 +117,17 @@ public sealed class JavaScriptArrayGrowthTests {
   [TestCase("[lengths[0]] = [1]; return 0;")]
   [TestCase("return lengths.byteLength;")]
   public void ListAndTypedArrayIntoAParameterNotOnlyRead_AreRefused(string body)
-    => Assert.That(Errors(body), Has.Some.Contains("'lengths' holds both"));
+    => Assert.That(Errors(body, true), Has.Some.Contains("int32[] another place may hold where a list is expected"));
+
+  /// <summary>
+  /// Equivalence class of the typed arrays: a new one nothing else holds may be copied into the list the parameter is, whatever the
+  /// function does with it, since nobody is left to see the copy differ.
+  /// </summary>
+  [TestCase("lengths[0] = 0; return lengths.length;")]
+  [TestCase("return other(lengths);")]
+  [TestCase("return lengths.indexOf(1);")]
+  public void ListAndANewTypedArrayIntoAParameterNotOnlyRead_AreAList(string body)
+    => Assert.That(Errors(body), Is.Empty);
 
   /// <summary>
   /// Equivalence classes of reads: an element, the length, and the name as a key or a property of something else, or
@@ -129,14 +139,17 @@ public sealed class JavaScriptArrayGrowthTests {
   public void ListAndTypedArrayIntoAParameterOnlyRead_AreAList(string body)
     => Assert.That(Errors(body), Is.Empty);
 
-  private static string[] Errors(string body) {
+  private static string[] Errors(string body, bool kept = false) {
+    var caller = kept
+      ? "export function run(n) { const t = new Int32Array(2); const r = used(t); return used(grown(n)) + r + t[0]; }"
+      : "export function run(n) { return used(grown(n)) + used(new Int32Array(2)); }";
     var source = $$"""
       /** @param {int32[]} values */
       function other(values) { return values.length; }
       /** @param {int32[]} lengths */
       function used(lengths) { {{body}} }
       function grown(n) { const a = new Array(2); a[n] = 1; return a; }
-      export function run(n) { return used(grown(n)) + used(new Int32Array(2)); }
+      {{caller}}
       """;
     var imported = JavaScriptFrontend.Import("copied.mjs", source);
     return [.. imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message)];
