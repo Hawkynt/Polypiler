@@ -8,3 +8,23 @@ toolchains: [dotnet-sdk, node, cmd, ilverify]
 os: [ubuntu-latest, windows-2025]
 paths: ["**"]
 always: true
+# The push tier (smoke.yml) does not run the whole layer: it runs `dotnet format` and the focused selection of
+# `polypiler-tooling test focus --layer core` - the tests of the changed areas, and always the structural
+# tests below, which break a train when nobody ran them: module rules, the documents and decision records,
+# the diagnostics registry and the error catalogue, the golden files, the CI layers and their audit.
+push: focus
+focus:
+  - FullyQualifiedName~Polypiler.Tests.Architecture.
+  - FullyQualifiedName~Polypiler.Tests.ArchitectureRecordsTests
+  - FullyQualifiedName~Polypiler.Tests.DecisionRecordContentTests
+  - FullyQualifiedName~Polypiler.Tests.DocumentationStructureTests
+  - FullyQualifiedName~Polypiler.Tests.IssueReadinessDocumentationTests
+  - FullyQualifiedName~Polypiler.Tests.Documentation.
+  - FullyQualifiedName~Polypiler.Tests.Diagnostics.
+  - FullyQualifiedName~Polypiler.Tests.Tooling.Ci.
+  - FullyQualifiedName~Polypiler.Tests.Tooling.Integrity.
+  - FullyQualifiedName~Polypiler.Tests.Tooling.Report.ErrorCatalogueWriterTests
+  - FullyQualifiedName~Polypiler.Tests.Acceptance.Features.Infra.ModuleProjectsAndDependencyDirectionFeature
+  - FullyQualifiedName~Polypiler.Tests.Acceptance.Features.Infra.ErrorCatalogueGeneratedFromTheDiagnosticsRegistryFeature
+  - FullyQualifiedName~Polypiler.Tests.Acceptance.Features.Infra.GoldenVectorsAreRead_OnlyAndIndependentlySourcedFeature
+  - FullyQualifiedName~Polypiler.Tests.Acceptance.Features.Infra.CoreCILayerFeature

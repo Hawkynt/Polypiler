@@ -4,15 +4,43 @@ name: CI
 # (train.yml) dispatches it on the `merge-train` branch, once for a whole batch of pull requests that
 # each passed smoke.yml, and merges the batch when it is green. `workflow_call` stays, because
 # release.yml runs this as its own first gate. See the template's CONTRIBUTING.md, "The merge train".
+#
+# smoke.yml calls it too, as the push tier (CONTRIBUTING.md, "The three tiers"): `tier: push` with the
+# layers `polypiler-tooling ci matrix --tier push` selects for the branch. Then only those layer jobs,
+# core-focus in place of layer-core, and the cheap structural jobs (generated documents, licence fence,
+# golden integrity) run. Without the inputs - the train's dispatch, release.yml - every job runs as
+# before: each guard below is true for `tier: full` and an empty `layers`.
 on:
-  workflow_call: {}
-  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      tier:
+        description: "'full' (the default): the whole battery. 'push': the push tier of smoke.yml."
+        required: false
+        type: string
+        default: full
+      layers:
+        description: 'A JSON array of the layers to run, such as ["core","jvm"]; empty runs every layer.'
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: "'full' (the default): the whole battery. 'push': the push tier of smoke.yml."
+        required: false
+        type: string
+        default: full
+      layers:
+        description: 'A JSON array of the layers to run, such as ["core","jvm"]; empty runs every layer.'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   # The `if:` guard keeps this from running in RepositoryTemplate itself, which has no solution to
   # build. It is harmless in generated repos: their name never equals the template's.
   ci:
-    if: ${{ github.repository != 'Hawkynt/RepositoryTemplate' }}
+    if: ${{ github.repository != 'Hawkynt/RepositoryTemplate' && inputs.tier != 'push' }}
     uses: Hawkynt/RepositoryTemplate/.github/workflows/dotnet-ci.yml@v1
     with:
       solution: Polypiler.slnx
@@ -95,6 +123,7 @@ jobs:
   # 47298693774 (Backends 633 s, Recognize 609 s, Frontends and Verification 312 s, the rest 450 s).
   coverage-shard:
     name: coverage shard ${{ matrix.shard }}
+    if: ${{ inputs.tier != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -156,7 +185,7 @@ jobs:
   coverage-gate:
     name: coverage gate
     needs: coverage-shard
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.tier != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -211,6 +240,7 @@ jobs:
   layer-core:
     # Keep the Windows check names required by main's branch protection.
     name: layer-core ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }} ${{ matrix.part }}
+    if: ${{ inputs.tier != 'push' && (inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'core')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -303,6 +333,87 @@ jobs:
           path: '**/TestResults/*.trx'
           if-no-files-found: ignore
 
+  # The core layer in the push tier (tier: push, from smoke.yml; CONTRIBUTING.md, "The three tiers"): on
+  # the runners of the layer, the build with warnings as errors, the format check, spec validation and
+  # the CI audit as in layer-core, then instead of the whole layer the focused selection that
+  # `polypiler-tooling test focus --layer core` makes of the branch: the tests of the changed areas,
+  # slow ones included, and always the structural tests that tooling/ci/layers/core.yaml names.
+  core-focus:
+    name: core focus ${{ matrix.os == 'windows-2025' && 'windows-latest' || matrix.os }}
+    if: ${{ inputs.tier == 'push' && contains(fromJSON(inputs.layers || '[]'), 'core') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      POLYPILER_REQUIRE_TOOLCHAINS: '1'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      # global.json holds every later dotnet to the SDK the lock pins, as in layer-core.
+      - name: ci env
+        id: env
+        run: |
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -warnaserror
+          $TOOLING ci env --layer core > "$RUNNER_TEMP/toolchains.env"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/toolchains.env"
+          sdk=$(sed -n 's/^dotnet-sdk=//p' "$RUNNER_TEMP/toolchains.env")
+          printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$sdk" > global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.env.outputs.node }}
+      - name: ilverify
+        run: |
+          dotnet tool install --global dotnet-ilverify --version "${{ steps.env.outputs.ilverify }}"
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: toolchains
+        run: |
+          $TOOLING toolchains validate
+          $TOOLING toolchains probe --only dotnet-sdk,node,cmd,ilverify
+      - name: build
+        run: dotnet build Polypiler.slnx -c Release -warnaserror
+      - name: format
+        if: runner.os == 'Linux'
+        run: dotnet format Polypiler.slnx --verify-no-changes --no-restore --exclude tests/fixtures
+      - name: focus
+        run: |
+          $TOOLING test focus --base origin/main --layer core --print-filter > "$RUNNER_TEMP/filter.txt"
+          echo "filter: $(cat "$RUNNER_TEMP/filter.txt")"
+      - name: test
+        run: dotnet test Polypiler.slnx -c Release --no-build --filter "$(cat "$RUNNER_TEMP/filter.txt")" --logger "trx;LogFileName=tests.trx"
+      - name: spec validate
+        if: runner.os == 'Linux'
+        run: $TOOLING spec validate
+      - name: spec feature-names --check
+        if: runner.os == 'Linux'
+        run: $TOOLING spec feature-names --check
+      - name: ci audit
+        if: runner.os == 'Linux'
+        run: $TOOLING ci audit
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-core-focus-${{ matrix.os }}
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
+
   # The full target sweep (category Sweep): every fixture in every profile, module format and float
   # mode of both backends, compared byte for byte with its golden output and parsed back by Roslyn and
   # Acornima. What differs per OS shows in its representative slice, which the layer jobs run on each
@@ -313,6 +424,7 @@ jobs:
   # The acceptance part runs 13 to 20 minutes depending on the runner; the budget is twice that (#2765).
   target-sweep:
     name: target sweep ${{ matrix.part }}
+    if: ${{ inputs.tier != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -386,6 +498,7 @@ jobs:
   # or is no longer produced; the wall time of the export is printed for the record, not gated.
   bitperm-drift:
     name: bitperm fixture drift
+    if: ${{ inputs.tier != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -414,6 +527,7 @@ jobs:
   # over all 933 files is the manual command of docs/corpus/cipher.md.
   cipher-kat:
     name: cipher kat sample
+    if: ${{ inputs.tier != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -458,6 +572,7 @@ jobs:
   # uploaded artifacts.
   layer-basic:
     name: layer-basic ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'basic') }}
     strategy:
       fail-fast: false
       matrix:
@@ -529,6 +644,7 @@ jobs:
   # scripts disabled, and the native checker of its platform package goes on PATH as `tsc`.
   layer-js:
     name: layer-js ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'js') }}
     strategy:
       fail-fast: false
       matrix:
@@ -604,6 +720,7 @@ jobs:
   # nothing this run did not show. The job stops at the first failing step and still uploads artifacts/.
   layer-corpus:
     name: layer-corpus ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'corpus') }}
     strategy:
       fail-fast: false
       matrix:
@@ -689,6 +806,7 @@ jobs:
   # so does the JUnit console launcher, with bin/junit to start it on that JDK (JUNIT_HOME).
   layer-jvm:
     name: layer-jvm ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'jvm') }}
     strategy:
       fail-fast: false
       matrix:
@@ -762,6 +880,7 @@ jobs:
   # take clang from the LLVM release of the pinned version, Windows with its lld-link (NativeFlags).
   layer-native:
     name: layer-native ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'native') }}
     strategy:
       fail-fast: false
       matrix:
@@ -967,6 +1086,7 @@ jobs:
   # library at every version of the frontend and on every string of Lib/test, which takes some minutes.
   layer-pyperl:
     name: layer-pyperl ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'pyperl') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1045,6 +1165,7 @@ jobs:
   # does not run here. The tests marked Linux-only ignore themselves on Windows.
   python-interop-windows:
     name: python interop windows-latest
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'pyperl') }}
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -1092,6 +1213,7 @@ jobs:
   # the Go backend writes and the helper of the Go frontend, offline (GOPROXY=off, GOTOOLCHAIN=local).
   layer-go:
     name: layer-go ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'go') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1141,6 +1263,7 @@ jobs:
   # tests run cargo offline (CARGO_NET_OFFLINE) and show each tool rejecting its negative crate.
   layer-rust:
     name: layer-rust ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'rust') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1207,6 +1330,7 @@ jobs:
   # in layer-core, build and run the Visual Basic .NET of the frontend and the backend.
   layer-visualbasic:
     name: layer-visualbasic ${{ matrix.os }}
+    if: ${{ inputs.layers == '' || contains(fromJSON(inputs.layers || '[]'), 'visualbasic') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1266,6 +1390,7 @@ jobs:
   # is the build-path independence of #29, not run-to-run determinism.
   rebuild-check:
     name: deterministic rebuild
+    if: ${{ inputs.tier != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -1304,6 +1429,7 @@ jobs:
   # measured locally and recorded in docs/benchmarks.
   parser-bench:
     name: parser bench
+    if: ${{ inputs.tier != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
