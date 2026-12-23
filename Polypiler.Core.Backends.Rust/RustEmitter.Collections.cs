@@ -78,7 +78,7 @@ public static partial class RustEmitter {
       }
     }
 
-    /// <summary>Whether statements change a collection variable: an operation that writes it, or a call that changes the parameter it is passed as.</summary>
+    /// <summary>Whether statements change a collection variable: an operation that writes it, a call that changes the parameter it is passed as, or one that writes an array it holds.</summary>
     private bool ChangesCollection(IrBlock body, IrLocal local) {
       bool Names(IrExpr expression) => expression is IrLocalRef reference && reference.Local == local;
       // An array the list holds, written in place: an element stored or stepped.
@@ -87,7 +87,9 @@ public static partial class RustEmitter {
         || IrTree.Nodes(body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Holds(stepped.Array)
         || node is IrCollection operation && !IrCollections.Constructs(operation.Op) && IrCollections.Mutates(operation.Op) && Names(operation.Arguments[0])
         || node is IrCall call && this._changedCollections.TryGetValue(call.Function, out var changed) && changed.Any(position => position < call.Arguments.Count && Names(call.Arguments[position])
-          && this._movedCollections.GetValueOrDefault(call.Function)?.Contains(position) != true));
+          && this._movedCollections.GetValueOrDefault(call.Function)?.Contains(position) != true)
+        // An array the list holds, given to a function that writes it (#2785).
+        || node is IrCall writer && this._arrays.TryGetValue(writer.Function, out var arrays) && arrays.MutableParameters.Any(position => position < writer.Arguments.Count && Holds(writer.Arguments[position])));
     }
 
     /// <summary>Whether the function being written changes a collection variable of its own, itself or through a variable that borrows it.</summary>
