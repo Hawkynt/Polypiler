@@ -87,7 +87,7 @@ public static partial class CSharpEmitter {
       if (conditional.Else is null)
         return new CsIf(condition, then, null);
 
-      return new CsIf(condition, then, conditional.Else.Statements is [IrIf chained] ? this.If(chained) : new CsBlock(this.Statements(conditional.Else)));
+      return new CsIf(condition, then, this.Otherwise(conditional.Else));
     }
 
   }

@@ -136,13 +136,13 @@ public sealed class JavaScriptWrittenArrayCopiesTests {
 
 
   /// <summary>
-  /// Expected to fail until #2624: a list nothing absent reaches is never null in the IR, so <c>data == null</c> is the constant false,
-  /// and the C# backend writes <c>if (false)</c>, which the compiler warns of (CS0162). Turn this round once the branch is dropped.
+  /// A list nothing absent reaches is never null in the IR, so <c>data == null</c> is the constant false; the C# backend writes
+  /// only the branch it takes (#2624), not an <c>if (false)</c> the compiler warns of (CS0162).
   /// </summary>
   [Test]
-  public void ANeverNullListTestedForNull_WarnsCS0162() {
+  public void ANeverNullListTestedForNull_CompilesWithoutCS0162() {
     var module = Imported(NeverNull, null);
     Assert.That(IrInterpreter.Call(module, "f", [3.0]), Is.EqualTo(3.0));
-    Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false), Throws.InvalidOperationException.With.Message.Contains("CS0162"));
+    Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false), Throws.Nothing);
   }
 }

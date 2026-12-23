@@ -1042,6 +1042,11 @@ public static partial class CSharpEmitter {
           var writeLine = CSharpFragments.Expression(Base + "Console.WriteLine");
           statements.Add(new CsExpressionStatement(new CsInvocation(writeLine, [this.Text(write.Value)])));
           break;
+        case IrIf { Condition: IrConst constant } decided:
+          // A constant condition decides the branch here: written as a test, C# reports the other branch as unreachable code (CS0162, #2624).
+          if (Taken(decided, constant) is { Statements.Count: > 0 } taken)
+            statements.Add(new CsBlock(this.Statements(taken)));
+          break;
         case IrIf conditional when this.CoalescingAssignment(conditional) is { } assigned:
           statements.Add(new CsExpressionStatement(assigned));
           break;
@@ -1219,8 +1224,21 @@ public static partial class CSharpEmitter {
       if (conditional.Else is null)
         return new CsIf(condition, then, null);
 
-      return new CsIf(condition, then, conditional.Else.Statements is [IrIf chained] ? this.If(chained) : new CsBlock(this.Statements(conditional.Else)));
+      return new CsIf(condition, then, this.Otherwise(conditional.Else));
     }
+
+    /// <summary>
+    /// The else of an <c>if</c>: an <c>if</c> alone in it as the next link of an <c>else if</c> chain, one on a
+    /// constant condition as the branch it takes, or nothing where it takes none (#2624), any other block as it stands.
+    /// </summary>
+    private CsStatement? Otherwise(IrBlock otherwise) => otherwise.Statements switch {
+      [IrIf { Condition: IrConst condition } decided] => Taken(decided, condition) is { Statements.Count: > 0 } taken ? new CsBlock(this.Statements(taken)) : null,
+      [IrIf chained] => this.If(chained),
+      _ => new CsBlock(this.Statements(otherwise))
+    };
+
+    /// <summary>The branch an <c>if</c> on a constant condition runs; <see langword="null"/> for a false one without <c>else</c>.</summary>
+    private static IrBlock? Taken(IrIf conditional, IrConst condition) => condition.Value != 0 ? conditional.Then : conditional.Else;
 
     /// <summary>The expression as it stands on its own: a condition, an argument of the base library or the operand of nothing.</summary>
     private CsExpression Text(IrExpr expression) => this.Expression(expression).Node;
@@ -1393,6 +1411,9 @@ public static partial class CSharpEmitter {
           return this.Binary(binary);
         case IrConvert conversion:
           return this.Convert(conversion);
+        case IrConditional { Condition: IrConst decided } choice:
+          // As for an if (#2624): a constant condition leaves one operand, which is all that runs.
+          return this.Expression(decided.Value != 0 ? choice.WhenTrue : choice.WhenFalse);
         case IrConditional choice:
           var condition = this.Operand(choice.Condition, Unary);
           var whenTrue = this.Operand(choice.WhenTrue, Unary);
