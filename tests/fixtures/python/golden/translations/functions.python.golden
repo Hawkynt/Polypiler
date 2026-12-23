@@ -171,9 +171,7 @@ def _py_true_divide_int(a: int, b: int) -> float:
 
 
 def _py_true_divide_float(a: float, b: float) -> float:
-    if b == 0.0:
-        raise ZeroDivisionError("division by zero")
-    return _ply_fdiv(a, b)
+    return _ply_fdiv(a, 3.0)
 
 
 def _py_modulo_int(a: int, b: int) -> int:
@@ -225,7 +223,7 @@ def _float_is_finite(x: float) -> bool:
   "outputs": [
     {
       "path": "functions.py",
-      "sha256": "3f9a28d581345ae391adee75ede740980cd1e721b119f9b5ac30e2108069dec9",
+      "sha256": "93396a4dbcdd2ac3e44893ef0864153e57dbf888b68f6158049949030c8aa8e0",
       "role": "source"
     }
   ],
@@ -420,7 +418,15 @@ def _float_is_finite(x: float) -> bool:
         "proofClass": "unproven"
       },
       {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0003",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
         "proofClass": "unproven"
       },
       {

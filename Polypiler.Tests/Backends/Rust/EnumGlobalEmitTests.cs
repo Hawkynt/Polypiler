@@ -32,14 +32,14 @@ public sealed class EnumGlobalEmitTests {
 
   [Test]
   public void EnumGlobal_WithoutAFirstValue_HoldsZero() {
-    var text = Emitted(Color + "public static class S { static Color current; public static int F(int c) { current = (Color)c; return (int)current; } }");
+    var text = Emitted(Color + "public static class S { static Color current; public static int F(int c) { current = (Color)c; return (int)current; } public static Color Current() => current; }");
     Assert.That(text, Does.Contain("static CURRENT: Mutex<Color> = Mutex::new(Color(0));"));
   }
 
   [Test]
   public void EnumGlobal_OfAClosedEnum_HoldsAVariant() {
     var text = Emitted("public enum Mode { Off, On, Auto } public static class S { static Mode mode = Mode.On; "
-      + "public static int F(bool on) { mode = on ? Mode.Auto : Mode.Off; return mode == Mode.Auto ? 1 : 0; } }");
+      + "public static int F(bool on) { mode = on ? Mode.Auto : Mode.Off; return mode == Mode.Auto ? 1 : 0; } public static bool IsOn() => mode == Mode.On; }");
     Assert.That(text, Does.Contain("pub enum Mode {"));
     Assert.That(text, Does.Contain("static MODE: Mutex<Mode> = Mutex::new(Mode::On);"));
   }

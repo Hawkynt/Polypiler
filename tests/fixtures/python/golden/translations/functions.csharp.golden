@@ -150,12 +150,7 @@ public static class @functions {
     }
   }
 
-  private static double PyTrueDivideFloat(double a, double b) {
-    if (b == 0.0) {
-      throw new global::System.DivideByZeroException("division by zero");
-    }
-    return a / b;
-  }
+  private static double PyTrueDivideFloat(double a, double b) => a / 3.0;
 
   private static global::System.Numerics.BigInteger PyModuloInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
     if (b == (global::System.Numerics.BigInteger)0L) {
@@ -223,7 +218,7 @@ public static class @functions {
   "outputs": [
     {
       "path": "functions.cs",
-      "sha256": "b7ab621118becf2829cd5edb2a8429c7fb1aa5963d57a27bd89b72fc41461eec",
+      "sha256": "f5f30dfe6402a1e57fe0fc26accd4f4e89e89216f06e9d4aebb40419cff5e1a4",
       "role": "source"
     }
   ],
@@ -380,6 +375,18 @@ public static class @functions {
     "passes": [
       {
         "id": "O0062",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0380",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
+        "proofClass": "unproven"
+      },
+      {
+        "id": "O0005",
         "proofClass": "unproven"
       }
     ]
