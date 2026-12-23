@@ -110,6 +110,26 @@ public sealed class JavaScriptListHoleTests {
   [TestCase("export function f() { const a = []; let p = 0; for (let i = 0; i < 5; i++) { a[p++] = i; p++; } return a; }", true)]
   [TestCase("export function f() { const a = [1]; a.push(2); a[1] = 3; return a; }", false)]
   [TestCase("export function f() { const a = new Array(2); a[3] = 1; return a; }", false)]
+  [TestCase("export function f() { const T = [3, 1, 2, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", false)]
+  [TestCase("export function f() { const T = [2, 1, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 3; ++i) a[T[i]] = i; return a; }", false)]
+  [TestCase("export function f() { const T = [4, 1, 2, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
+  [TestCase("export function f() { const T = [3, 1, 2, 0]; const a = [0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
   public void TheProof_DecidesWhetherTheElementsAreOptional(string source, bool optional)
     => Assert.That(ElementOf(source)?.IsOptional, Is.EqualTo(optional));
+
+  /// <summary>
+  /// Boundary of the range proof against node: indices of a table whose largest is the last position of the literal keep its elements
+  /// present; one past it leaves holes, which read undefined.
+  /// </summary>
+  [TestCase("inside", 4001.0)]
+  [TestCase("past", 500.0)]
+  public void ATableOfPositions_StoresWhatNodeStores(string function, double expected) {
+    var module = JavaScriptFrontend.Import("positions.mjs", """
+      const T = [3, 1, 2, 0];
+      const U = [4, 1, 2, 0];
+      export function inside() { const out = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) out[T[i]] = i + 1; return out[0] * 1000 + out[3]; }
+      export function past() { const out = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) out[U[i]] = i + 1; return out.length * 100 + (out[3] === undefined ? 7 : 0); }
+      """).Module!;
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, function, [])), Is.EqualTo(expected));
+  }
 }
