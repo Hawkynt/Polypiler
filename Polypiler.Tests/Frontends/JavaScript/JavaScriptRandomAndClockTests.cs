@@ -358,7 +358,7 @@ public sealed class JavaScriptRandomAndClockTests {
         print join(' ', (grep { $_ < 0 || $_ >= 1 } @draws) ? 0 : 1, keys(%seen) > 1 ? 1 : 0, {{package}}::elapsed() >= 0 ? 1 : 0, {{package}}::now() >= 0 ? 1 : 0), "\n";
         print join(' ', abs({{package}}::wall() - Time::HiRes::time() * 1000) < 1000 ? 1 : 0, {{package}}::waste(), {{package}}::same() ? 1 : 0), "\n";
         """;
-      var start = new ProcessStartInfo("perl", ["-e", script]) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+      var start = new ProcessStartInfo(Polypiler.Tests.Backends.Perl.PerlTool.Executable, ["-e", script]) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
       using var process = Process.Start(start)!;
       var error = process.StandardError.ReadToEndAsync();
       var output = process.StandardOutput.ReadToEnd();
