@@ -12,9 +12,11 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 /// <c>pop</c>, <c>splice</c> or write of its length, so that it never shrinks - and makes empty or of known elements, holds
 /// <c>undefined</c> as well where a store into it is not proven at or inside its length; the lowering grows it with holes there.
 /// Proven at or inside are a store inside the length the Array is made with (<see cref="Bounds"/>), one at <c>a.length</c>, one at an
-/// integer index whose range lies inside the shortest literal it is made as, the only store into the Array at the counter of a loop
-/// from 0 that its body runs before anything may leave the pass, and stores at <c>p++</c> of a counter from 0 that steps nowhere
-/// else, as every store into the Array is. An Array
+/// integer index whose range lies inside the shortest literal it is made as, a store at the counter (or the counter plus a steady
+/// offset) of a loop counting up by one that its body runs before anything may leave the pass, when the loop starts at 0 or at the
+/// length the statement before it reached, a store at the length the statement before it reached - <c>y+1</c> after a store at
+/// <c>y</c>, the bound of a fill loop without <c>break</c> - and stores at <c>p++</c> of a counter from 0 that steps nowhere else,
+/// as every store into the Array is. An Array
 /// <c>new Array(n)</c> makes, whose own holes read as the zeros of its elements, keeps the write that traps past its length.
 /// </summary>
 internal sealed partial class TypeInference {
@@ -69,7 +71,7 @@ internal sealed partial class TypeInference {
   /// <param name="grown">Whether anything but a store changes the length of the Array.</param>
   /// <param name="isArray">Whether an expression reads the Array.</param>
   /// <param name="of">The type of an expression.</param>
-  private static bool MayLeaveHoles(FunctionModel model, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray, Func<Expression, JsType> of) {
+  private bool MayLeaveHoles(FunctionModel model, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray, Func<Expression, JsType> of) {
     if (grown || made.Count == 0 || store.Operator != Operator.Assignment || of(store.Right) is not { Kind: JsKind.Number, IsAbsent: false } || store.Left is not MemberExpression { Computed: true, Property: var index })
       return false;
 
@@ -87,32 +89,109 @@ internal sealed partial class TypeInference {
     if (range.Kind == JsKind.Unknown || (range is { IsInteger: true, IsUnbounded: false } && range.Low >= 0 && range.High < shortest))
       return false;
 
-    // A counter from 0 that steps by one past every store never runs ahead of the length, whatever the literal starts it at.
-    return !(Counted(model, store, index, stores) || Appended(model, index, stores));
+    // A counter from 0 that steps by one past every store never runs ahead of the length, whatever the literal starts it at; nor
+    // does a store right after statements that fill the Array up to its index.
+    return !(this.Filled(model, store, index, isArray) || Appended(model, index, stores));
   }
 
-  /// <summary>Whether the store, the only one into the Array, is at the counter of a loop from 0 whose body runs it before anything may leave the pass.</summary>
-  private static bool Counted(FunctionModel model, AssignmentExpression store, Expression index, List<AssignmentExpression> stores) {
-    if (stores.Count != 1 || index is not Identifier counted || model.Bindings.GetValueOrDefault(counted) is not Variable counter)
-      return false;
+  /// <summary>
+  /// Whether the store is proven by what runs before it: it is the store of a loop that fills the Array from a position its length
+  /// has reached (<see cref="Fill"/>), or the statement before it leaves the Array at least as long as its index.
+  /// </summary>
+  private bool Filled(FunctionModel model, AssignmentExpression store, Expression index, Func<Expression, bool> isArray) {
+    foreach (var loop in Nodes(model.Candidate.Function.Body).OfType<ForStatement>())
+      if (this.Fill(model, loop, isArray) is { } fill && fill.Store == store && this.Started(model, loop, fill.Start, isArray))
+        return true;
 
-    foreach (var (update, loop) in model.Counters) {
-      if (update.Argument is not Identifier stepped || model.Bindings.GetValueOrDefault(stepped) != counter || update.Operator != Operator.Increment
-          || loop is not { Up: true, Start: NumericLiteral { Value: 0 } } || Loop(model, update) is not { } statement || Writes(model, statement.Body, counter))
-        continue;
+    return Nodes(model.Candidate.Function.Body).OfType<ExpressionStatement>().FirstOrDefault(statement => statement.Expression == store) is { } stored
+      && Previous(model, stored) is { } before && this.Reaches(model, before, isArray) == this.Compact(index);
+  }
 
-      IEnumerable<Statement> body = statement.Body is BlockStatement block ? block.Body : [statement.Body];
-      foreach (var part in body) {
-        if (part is ExpressionStatement { Expression: var expression } && expression == store)
-          return true;
+  /// <summary>Whether the length of the Array has reached the first position a loop fills when the loop starts.</summary>
+  private bool Started(FunctionModel model, ForStatement loop, string start, Func<Expression, bool> isArray)
+    => start == "0" || (Previous(model, loop) is { } before && this.Reaches(model, before, isArray) == start);
 
-        if (Nodes(part).Any(node => node == store || node is ContinueStatement or BreakStatement or ReturnStatement or ThrowStatement))
-          break;
+  /// <summary>
+  /// The length the Array has at least once a statement has run, as the text of an expression without spaces: <c>y+1</c> after a
+  /// store <c>a[y] = v</c>, the bound of a loop that fills it from a position its length has reached; <see langword="null"/> for
+  /// any other statement.
+  /// </summary>
+  private string? Reaches(FunctionModel model, Statement statement, Func<Expression, bool> isArray) {
+    if (statement is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: true, Object: var target, Property: var at } } assignment }
+        && isArray(target) && this.Steady(model, assignment.Right, at))
+      return $"{this.Compact(at)}+1";
+
+    return statement is ForStatement loop && this.Fill(model, loop, isArray) is { End: { } end } fill
+      && !Nodes(loop.Body).Any(node => node is BreakStatement) && this.Started(model, loop, fill.Start, isArray) ? end : null;
+  }
+
+  /// <summary>
+  /// What a loop that counts up by one fills: its first statement that may not leave the pass stores into the Array at the counter,
+  /// or at the counter plus a number or a variable the body does not write. The positions are texts without spaces: the first, and
+  /// the one past the last for a loop of <c>i &lt; n</c> the body leaves <c>n</c> alone.
+  /// </summary>
+  private (string Start, string? End, AssignmentExpression Store)? Fill(FunctionModel model, ForStatement loop, Func<Expression, bool> isArray) {
+    // The loop's own start, test and step: a counter a var declares may be written by other loops, but not while this one runs.
+    if (loop.Update is not UpdateExpression { Operator: Operator.Increment, Argument: Identifier stepped }
+        || model.Bindings.GetValueOrDefault(stepped) is not Variable variable || Writes(model, loop.Body, variable)
+        || loop.Test is not BinaryExpression { Operator: Operator.LessThan or Operator.LessThanOrEqual, Left: Identifier tested, Right: var bound } test
+        || model.Bindings.GetValueOrDefault(tested) != variable)
+      return null;
+
+    Expression? first = loop.Init switch {
+      VariableDeclaration { Declarations: [{ Id: Identifier declared, Init: { } value }] } when model.Bindings.GetValueOrDefault(declared) == variable => value,
+      AssignmentExpression { Operator: Operator.Assignment, Left: Identifier assigned, Right: var value } when model.Bindings.GetValueOrDefault(assigned) == variable => value,
+      _ => null
+    };
+    if (first is null)
+      return null;
+
+    IEnumerable<Statement> body = loop.Body is BlockStatement block ? block.Body : [loop.Body];
+    foreach (var part in body) {
+      if (part is ExpressionStatement { Expression: AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: true, Object: var target, Property: var at } } store }
+          && isArray(target) && Offset(model, at, variable) is var (indexed, offset) && indexed && (offset is null || this.Steady(model, loop.Body, offset))) {
+        var shift = offset is null ? null : this.Compact(offset);
+        var start = first is NumericLiteral { Value: 0 } ? shift ?? "0" : shift is null ? this.Compact(first) : $"{shift}+{this.Compact(first)}";
+        var end = test.Operator == Operator.LessThanOrEqual || !this.Steady(model, loop.Body, bound) ? null
+          : shift is null ? this.Compact(bound) : $"{shift}+{this.Compact(bound)}";
+        return (start, end, store);
       }
+
+      if (Nodes(part).Any(node => node is ContinueStatement or BreakStatement or ReturnStatement or ThrowStatement || (node is AssignmentExpression { Left: MemberExpression { Object: var written } } && isArray(written))))
+        return null;
     }
 
-    return false;
+    return null;
   }
+
+  /// <summary>Whether an index is the counter, or the counter plus another expression, which it gives.</summary>
+  private static (bool Indexed, Expression? Offset) Offset(FunctionModel model, Expression index, Variable counter) {
+    bool Counter(Expression expression) => expression is Identifier name && model.Bindings.GetValueOrDefault(name) == counter;
+    return index switch {
+      _ when Counter(index) => (true, null),
+      BinaryExpression { Operator: Operator.Addition, Left: var left, Right: var right } when Counter(right) && left is NumericLiteral or Identifier => (true, left),
+      BinaryExpression { Operator: Operator.Addition, Left: var left, Right: var right } when Counter(left) && right is NumericLiteral or Identifier => (true, right),
+      _ => (false, null)
+    };
+  }
+
+  /// <summary>Whether a statement writes none of the variables an expression reads.</summary>
+  private bool Steady(FunctionModel model, Node statement, Expression expression)
+    => Nodes(expression).OfType<Identifier>().All(name => model.Bindings.GetValueOrDefault(name) is not Variable variable || !Writes(model, statement, variable));
+
+  /// <summary>The statement before one in the block that holds it, or <see langword="null"/>.</summary>
+  private static Statement? Previous(FunctionModel model, Statement statement) {
+    foreach (var block in Nodes(model.Candidate.Function.Body).OfType<BlockStatement>()) {
+      var at = block.Body.ToList().IndexOf(statement);
+      if (at >= 0)
+        return at > 0 ? block.Body[at - 1] : null;
+    }
+
+    return null;
+  }
+
+  /// <summary>The text of an expression without spaces, which compares two positions as written.</summary>
+  private string Compact(Node node) => this.Text(node).Replace(" ", "", StringComparison.Ordinal);
 
   /// <summary>Whether every store into the Array is at <c>p++</c> of one counter from 0 that nothing else writes.</summary>
   private static bool Appended(FunctionModel model, Expression index, List<AssignmentExpression> stores) {
@@ -135,10 +214,6 @@ internal sealed partial class TypeInference {
       _ => false
     });
   }
-
-  /// <summary>The <c>for</c> loop of a function whose update is the one given.</summary>
-  private static ForStatement? Loop(FunctionModel model, UpdateExpression update)
-    => Nodes(model.Candidate.Function.Body).OfType<ForStatement>().FirstOrDefault(loop => loop.Update == update);
 
   /// <summary>Whether a statement assigns or steps a variable.</summary>
   private static bool Writes(FunctionModel model, Node statement, Variable variable)
