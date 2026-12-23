@@ -116,6 +116,47 @@ internal sealed partial class Lowering {
     return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
   }
 
+  /// <summary>
+  /// A literal with spread elements of a list of what no array holds (ECMA-262 §13.2.4.1, ArrayAccumulation): a new list, to which
+  /// each value and each element of a list or array spread is added, left to right; a spread of the list's own elements reads
+  /// them before the literal adds any, as it is a new list. A spread of elements of another type is refused.
+  /// </summary>
+  private IrBlockValue SpreadList(ArrayExpression literal, IrType list) {
+    var element = list.Element!;
+    var into = new List<IrStmt>();
+    IrLocal Local(IrType type) {
+      var local = new IrLocal($"$t{this._locals.Count}", type);
+      this._locals.Add(local);
+      return local;
+    }
+
+    var made = Local(list);
+    into.Add(new IrDeclare(made, ListOp(IrCollectionOp.ListNew, list)));
+    foreach (var item in literal.Elements) {
+      if (item is not SpreadElement spread) {
+        into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(made), this.Value(item!, element))));
+        continue;
+      }
+
+      var source = this.Expression(spread.Argument);
+      if (!(source.Type.IsList || source.Type.IsArray) || source.Type.Element != element)
+        throw this.Unsupported(spread, $"a spread of {types.Of(spread.Argument).Describe()} in a literal of a list of {types.Of(literal).Element!.Describe()}");
+
+      var held = Local(source.Type);
+      var at = Local(IrType.I32);
+      into.Add(new IrDeclare(held, source));
+      into.Add(new IrDeclare(at, I32(0)));
+      IrExpr length = source.Type.IsList ? ListOp(IrCollectionOp.ListCount, source.Type, new IrLocalRef(held)) : new IrArrayLength(new IrLocalRef(held));
+      IrExpr read = source.Type.IsList ? ListOp(IrCollectionOp.ListGet, source.Type, new IrLocalRef(held), new IrLocalRef(at)) : new IrArrayLoad(new IrLocalRef(held), new IrLocalRef(at));
+      into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), length), new IrBlock([
+        new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(made), read)),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+      ])));
+    }
+
+    return new IrBlockValue(new IrBlock(into), new IrLocalRef(made));
+  }
+
   /// <summary>A literal as a new list: its elements and the elements of the arrays it spreads, in order.</summary>
   private IrExpr ListLiteral(ArrayExpression literal, IrType list) {
     var element = list.Element!;
@@ -128,7 +169,7 @@ internal sealed partial class Lowering {
         throw this.Unsupported(literal, "an array literal with a hole");
 
       if (literal.Elements.Any(item => item is SpreadElement))
-        throw this.Unsupported(literal, $"a spread in a literal of a list of {types.Of(literal).Element!.Describe()}, of which the IR has no array");
+        return this.SpreadList(literal, list);
 
       return new IrCollection(IrCollectionOp.ListOf, list, [.. literal.Elements.Select(item => this.Value(item!, element))]);
     }
@@ -207,6 +248,17 @@ internal sealed partial class Lowering {
     // push(...a, x): every value the arguments spread, in order, then each pushed (ECMA-262 §13.3.8.1, ArgumentListEvaluation).
     if (method == "push" && arguments.Any(argument => argument is SpreadElement)) {
       this.PushAll(member.Object, list, [.. arguments], into);
+      return;
+    }
+
+    // splice(s, d, ...b, x): the receiver, the start, the count and every value the rest give, spread ones element by element, in
+    // order; then the elements splice(s, d) removes go and the values come in at the start (ECMA-262 §23.1.3.31).
+    if (method == "splice" && arguments.Count > 2 && arguments.Skip(2).Any(argument => argument is SpreadElement) && arguments.Take(2).All(argument => argument is not SpreadElement)) {
+      var receiver = this.Once(this.Expression(member.Object), into);
+      var start = this.Once(this.SlicePosition(call, 0, 0), into);
+      var removed = this.Once(this.SlicePosition(call, 1, int.MaxValue), into);
+      var values = this.Once(this.Spread([.. arguments.Skip(2)], list.Element!, false), into);
+      into.Add(new IrExprStmt(new IrCall(this.SplicedIn(list), IrType.Void, [receiver, start, removed, values])));
       return;
     }
 
