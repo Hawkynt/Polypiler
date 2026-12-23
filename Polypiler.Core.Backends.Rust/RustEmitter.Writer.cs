@@ -21,6 +21,9 @@ public static partial class RustEmitter {
     private readonly Dictionary<string, string> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _constants = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, RsFunction> _spellings = new(StringComparer.Ordinal);
+
+    /// <summary>The statics of each thread the helpers of the host keep their state in (#2584), by name.</summary>
+    private readonly SortedDictionary<string, RsConst> _hostState = new(StringComparer.Ordinal);
     private IrModule _module = new("module", []);
     private string _construct = "the module";
 
@@ -133,6 +136,7 @@ public static partial class RustEmitter {
       items.AddRange(this._whitespace.Values);
       items.AddRange(this._regexTables);
       items.AddRange(this.BigItems());
+      items.AddRange(this._hostState.Values);
       items.AddRange(this._spellings.Values);
       items.AddRange(this._iteratorItems);
       items.AddRange(functions);

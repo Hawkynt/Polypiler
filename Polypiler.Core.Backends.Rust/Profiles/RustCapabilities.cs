@@ -50,11 +50,26 @@ public sealed class RustCapabilities {
   /// <summary>A static of each thread whose value is a constant, <c>thread_local! { static X: T = const { v }; }</c> (Rust 1.59).</summary>
   public const string ConstThreadLocal = "const_thread_local";
 
+  /// <summary>
+  /// A random number of the host, <see cref="Polypiler.Core.IR.IrHostOp.Random"/>: SplitMix64 seeded once a thread from
+  /// <c>std::collections::hash_map::RandomState</c>, whose keys the standard library draws from the system (Rust 1.7).
+  /// </summary>
+  public const string HostRandom = "HostRandom";
+
+  /// <summary>The monotonic clock of the host, <c>std::time::Instant</c> (Rust 1.8).</summary>
+  public const string HostMonotonicClock = "HostMonotonicClock";
+
+  /// <summary>The wall clock of the host, <c>std::time::SystemTime</c> and <c>UNIX_EPOCH</c> (Rust 1.8).</summary>
+  public const string HostWallClock = "HostWallClock";
+
   /// <summary>The key <c>rust-version</c> of <c>Cargo.toml</c>, which Cargo reads from Rust 1.56.</summary>
   public const string RustVersionKey = "rust-version";
 
   /// <summary>The table of the standard library and the language as released.</summary>
   public static RustCapabilities Default { get; } = new(new Dictionary<string, Version?>(StringComparer.Ordinal) {
+    [HostRandom] = new(1, 7),
+    [HostMonotonicClock] = new(1, 8),
+    [HostWallClock] = new(1, 8),
     [CheckedAbs] = new(1, 13),
     [FloatBits] = new(1, 20),
     [TryFrom] = new(1, 34),

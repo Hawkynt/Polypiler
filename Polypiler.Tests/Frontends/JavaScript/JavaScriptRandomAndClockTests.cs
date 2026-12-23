@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -14,6 +16,7 @@ using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
+using Polypiler.Core.Optimize.Target;
 using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.JavaScript;
@@ -24,7 +27,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// <c>performance.now</c> is the monotonic clock in milliseconds and <c>Date.now</c> the wall clock in
 /// whole milliseconds since 1970 (ECMA-262 21.3.2.27 and 21.4.3.1, W3C High Resolution Time). C# and
 /// JavaScript write them, Python as <c>random.random()</c>, <c>time.perf_counter_ns()</c> and <c>time.time_ns()</c>
-/// (#2585); a backend without the host refuses them by a diagnostic.
+/// (#2585), Rust by helpers of the standard library alone (#2584); a backend without the host refuses them by a diagnostic.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptRandomAndClockTests {
@@ -220,13 +223,111 @@ public sealed class JavaScriptRandomAndClockTests {
     Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("True True True True\nTrue 1 False\n"), script);
   }
 
+  private static IReadOnlyList<GeneratedFile> Rust(RustProfile profile, RustCapabilities? capabilities = null) {
+    var module = RustEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, profile, capabilities);
+    Assert.That(RustEmitter.Check(module, profile, capabilities), Is.Empty, profile.Name);
+    return RustEmitter.Emit(module, profile, capabilities, TargetPassOptions.Default, null).Files;
+  }
+
+  private static string RustModule(IReadOnlyList<GeneratedFile> files) => files.Single(file => file.Path == "src/random.rs").Content;
+
+  /// <summary>
+  /// #2584: Rust draws with SplitMix64 over a static of the thread and reads <c>Instant</c> and <c>SystemTime</c>, each
+  /// a helper written once, without a crate: the manifest keeps no dependencies and every profile has the three rows.
+  /// </summary>
+  [Test]
+  public void Rust_DrawsWithSplitMix_AndReadsTheClocksOfStdTime() {
+    var files = Rust(RustProfile.Rust2024);
+    var text = RustModule(files);
+    Assert.That(text, Does.Contain("fn ply_host_random()").And.Contain("fn ply_host_monotonic()").And.Contain("fn ply_host_wall()"));
+    Assert.That(text, Does.Contain("thread_local!").And.Contain("const { std::cell::Cell::new(0) }").And.Contain("std::time::Instant::now()"));
+    Assert.That(text, Does.Contain("0x9E37_79B9_7F4A_7C15").IgnoreCase.Or.Contain("0x9e3779b97f4a7c15").IgnoreCase);
+    Assert.That(text.Split("fn ply_host_random()").Length - 1, Is.EqualTo(1));
+    Assert.That(text.Split("ply_host_random()").Length - 1, Is.EqualTo(5), "the helper, draw, both of same, waste");
+    Assert.That(files.Single(file => file.Path == "Cargo.toml").Content, Does.Not.Contain("[dependencies]"));
+    foreach (var name in new[] { RustCapabilities.HostRandom, RustCapabilities.HostMonotonicClock, RustCapabilities.HostWallClock })
+      Assert.That(RustProfile.All.All(profile => RustCapabilities.Default.Has(name, profile)), Is.True, name);
+  }
+
+  /// <summary>A module without a draw keeps no state of the random source; one without the monotonic clock no origin.</summary>
+  [Test]
+  public void Rust_KeepsOnlyTheStateItUses() {
+    var module = RustEmitter.Legalize(Imported("export function wall() { return Date.now(); }"), () => PrecomputedImplementations.Module, RustProfile.Rust2024);
+    var text = RustModule(RustEmitter.Emit(module, RustProfile.Rust2024, null, TargetPassOptions.Default, null).Files);
+    Assert.That(text, Does.Contain("fn ply_host_wall()").And.Not.Contain("thread_local!").And.Not.Contain("PLY_HOST"));
+  }
+
+  /// <summary>Boundary of the row of <c>const</c> initializers: without it the cell is set up by an ordinary initializer.</summary>
+  [Test]
+  public void Rust_WithoutConstThreadLocals_InitializesTheCellAtItsFirstUse() {
+    var text = RustModule(Rust(RustProfile.Rust2024, RustCapabilities.Default.With(RustCapabilities.ConstThreadLocal, null)));
+    Assert.That(text, Does.Contain("std::cell::Cell::new(0)").And.Not.Contain("const {"));
+  }
+
+  /// <summary>Error path: a table without one of the rows refuses the module by the name of the row, never by an internal error.</summary>
+  [TestCase(RustCapabilities.HostRandom)]
+  [TestCase(RustCapabilities.HostMonotonicClock)]
+  [TestCase(RustCapabilities.HostWallClock)]
+  public void Rust_ATableWithoutTheOperation_RefusesByName(string missing) {
+    var table = RustCapabilities.Default.With(missing, null);
+    var module = RustEmitter.Legalize(Imported(), () => PrecomputedImplementations.Module, RustProfile.Rust2024, table);
+    var problems = RustEmitter.Check(module, RustProfile.Rust2024, table);
+    Assert.That(problems.Select(problem => problem.Code), Has.None.EqualTo("PLY0001"));
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains(missing));
+  }
+
+  /// <summary>The crate <c>rustc</c> builds on every edition: a thousand draws in [0, 1), the monotonic clock in order, the wall clock within a second.</summary>
+  [Test, Category("EndToEnd")]
+  public void Rust_TheProgram_DrawsAndReadsAsJavaScriptDoes() {
+    foreach (var profile in RustProfile.All) {
+      var files = Rust(profile);
+      var dir = Path.Combine(Path.GetTempPath(), "ply-rs-random-" + Guid.NewGuid().ToString("N"));
+      Directory.CreateDirectory(Path.Combine(dir, "src"));
+      try {
+        foreach (var file in files.Where(file => file.Path.StartsWith("src/", StringComparison.Ordinal)))
+          File.WriteAllText(Path.Combine(dir, file.Path), file.Content);
+        File.WriteAllText(Path.Combine(dir, "main.rs"), """
+          fn main() {
+              use crate_under_test::random::*;
+              let draws: Vec<f64> = (0..1000).map(|_| draw() as f64).collect();
+              let inside = draws.iter().all(|value| *value >= 0.0 && *value < 1.0);
+              let differ = draws.iter().any(|value| *value != draws[0]);
+              let host = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+              println!("{} {} {} {}", inside, differ, elapsed() as f64 >= 0.0, now() as f64 >= 0.0);
+              println!("{} {} {}", (wall() as f64 - host).abs() < 1000.0, waste(), same());
+          }
+          """);
+        var library = Path.Combine(dir, "libcrate_under_test.rlib");
+        RustC(dir, $"--edition {profile.Edition} --crate-type lib --crate-name crate_under_test -D warnings -o \"{library}\" src/lib.rs", files);
+        RustC(dir, $"--edition {profile.Edition} --extern crate_under_test=\"{library}\" -D warnings -o driver main.rs", files);
+        var (exit, output, error) = Started(Path.Combine(dir, "driver"), "", dir);
+        Assert.That(exit, Is.Zero, error);
+        Assert.That(output.ReplaceLineEndings("\n"), Is.EqualTo("true true true true\ntrue 1 false\n"), profile.Name);
+      } finally {
+        Directory.Delete(dir, true);
+      }
+    }
+  }
+
+  private static void RustC(string dir, string arguments, IReadOnlyList<GeneratedFile> files) {
+    var (exit, _, error) = Started("rustc", arguments, dir);
+    Assert.That(exit, Is.Zero, error + "\n" + string.Join("\n", files.Select(file => "--- " + file.Path + " ---\n" + file.Content)));
+  }
+
+  private static (int Exit, string Output, string Error) Started(string program, string arguments, string dir) {
+    using var process = Process.Start(new ProcessStartInfo(program, arguments) { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true })!;
+    var output = process.StandardOutput.ReadToEnd();
+    var error = process.StandardError.ReadToEnd();
+    process.WaitForExit();
+    return (process.ExitCode, output, error);
+  }
+
   private static IrModule DrawOnly() => Imported("export function draw() { return Math.random(); }");
 
   /// <summary>Error path: a backend without the host refuses the draw by a diagnostic, never by an internal error.</summary>
   [Test]
   public void OtherBackends_RefuseTheDrawByADiagnostic() {
     var refusals = new Dictionary<string, IReadOnlyList<Diagnostic>> {
-      ["rust"] = RustEmitter.Check(DrawOnly(), RustProfile.Default),
       ["perl"] = PerlEmitter.Check(DrawOnly()),
       ["powerbasic"] = PowerBasicEmitter.Check(DrawOnly(), PowerBasicProfile.Default)
     };

@@ -17,6 +17,46 @@ internal static partial class Strings {
 
   /// <summary>Every helper by name: its source, and the helpers it calls.</summary>
   private static readonly Dictionary<string, (string Source, string[] Calls)> _helpers = new(StringComparer.Ordinal) {
+    // SplitMix64 (Steele, Lea and Flood, "Fast splittable pseudorandom number generators", 2014; constants as in
+    // Vigna's public-domain splitmix64.c), its top 53 bits a double in [0, 1) as ECMA-262's Math.random gives one.
+    ["ply_host_random"] = ("""
+      fn ply_host_random() -> f64 {
+          PLY_HOST_RANDOM.with(|state| {
+              let mut seed = state.get();
+              if seed == 0 {
+                  let mut hasher = std::hash::BuildHasher::build_hasher(&std::collections::hash_map::RandomState::new());
+                  std::hash::Hasher::write_i64(&mut hasher, ply_host_wall());
+                  seed = std::hash::Hasher::finish(&hasher) | 1;
+              }
+              seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+              state.set(seed);
+              let mut z = seed;
+              z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+              z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+              z ^= z >> 31;
+              (z >> 11) as f64 / 9_007_199_254_740_992.0
+          })
+      }
+      """, ["ply_host_wall"]),
+    ["ply_host_monotonic"] = ("""
+      fn ply_host_monotonic() -> i64 {
+          PLY_HOST_ORIGIN.with(|origin| {
+              let elapsed = origin.elapsed();
+              elapsed.as_secs() as i64 * 1_000_000_000 + i64::from(elapsed.subsec_nanos())
+          })
+      }
+      """, []),
+    ["ply_host_wall"] = ("""
+      fn ply_host_wall() -> i64 {
+          match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+              Ok(after) => after.as_secs() as i64 * 1_000_000_000 + i64::from(after.subsec_nanos()),
+              Err(before) => {
+                  let before = before.duration();
+                  -(before.as_secs() as i64 * 1_000_000_000 + i64::from(before.subsec_nanos()))
+              }
+          }
+      }
+      """, []),
     ["ply_utf16"] = ("""
       fn ply_utf16(text: &str) -> Vec<u16> {
           text.encode_utf16().collect()

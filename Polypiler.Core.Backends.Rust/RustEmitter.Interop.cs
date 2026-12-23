@@ -66,6 +66,29 @@ public static partial class RustEmitter {
     private void WriteLine(IrWriteLine write, List<RsStatement> into) => this.Write(write.Value, "println", into);
 
     /// <summary>
+    /// A draw or a reading of a clock of the host (#2584): <c>Math.random</c> as <c>ply_host_random()</c>, an <c>f64</c>
+    /// in [0, 1) of SplitMix64 whose state a static of the thread keeps, seeded on the first draw; <c>performance.now</c>'s
+    /// monotonic clock as <c>ply_host_monotonic()</c>, the nanoseconds since an <c>Instant</c> the thread takes on its
+    /// first reading; and <c>Date.now</c>'s wall clock as <c>ply_host_wall()</c>, the nanoseconds since 1970. Each is a
+    /// helper of the standard library alone; a profile whose table lacks its row refuses it by name.
+    /// </summary>
+    private RsExpression HostValue(IrHost host) {
+      var (capability, helper) = host.Op switch {
+        IrHostOp.Random => (RustCapabilities.HostRandom, "ply_host_random"),
+        IrHostOp.MonotonicClock => (RustCapabilities.HostMonotonicClock, "ply_host_monotonic"),
+        _ => (RustCapabilities.HostWallClock, "ply_host_wall")
+      };
+      if (!this.Has(capability))
+        return this.Refuse(capability);
+
+      if (host.Op == IrHostOp.Random)
+        this._hostState.TryAdd("PLY_HOST_RANDOM", new RsConst("PLY_HOST_RANDOM", "", "std::cell::Cell<u64>", new RsCall(new RsPath("std::cell::Cell::new"), [new RsLiteral("0")])) { IsStatic = true, IsThreadLocal = true, IsConstInitialized = this.Has(RustCapabilities.ConstThreadLocal) });
+      else if (host.Op == IrHostOp.MonotonicClock)
+        this._hostState.TryAdd("PLY_HOST_ORIGIN", new RsConst("PLY_HOST_ORIGIN", "", "std::time::Instant", new RsCall(new RsPath("std::time::Instant::now"), [])) { IsStatic = true, IsThreadLocal = true });
+      return new RsCall(new RsPath(this.StringHelper(helper)), []) { Type = host.Type };
+    }
+
+    /// <summary>
     /// Writes a string to standard output or standard error without a line terminator (<see cref="IrHostOp.WriteOutput"/>,
     /// <see cref="IrHostOp.WriteError"/>): <c>print!</c> or <c>eprint!</c> as <see cref="WriteLine"/> writes a line; null
     /// or the empty string writes nothing.

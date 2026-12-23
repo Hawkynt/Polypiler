@@ -190,6 +190,7 @@ public static partial class RustEmitter {
       IrAwait awaited => this.Await(awaited),
       IrForeignCall call => this.ForeignCall(call),
       IrLastError => this.Refuse("LastError"),
+      IrHost { Op: IrHostOp.Random or IrHostOp.MonotonicClock or IrHostOp.WallClock } host => this.HostValue(host),
       _ => this.Refuse(expression.GetType().Name[2..])
     };
 
