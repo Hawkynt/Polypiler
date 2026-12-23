@@ -604,20 +604,19 @@ public sealed class VBScriptFrontendTests {
   [TestCase("Function F()\n  Dim x\n  x = a.\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]
   [TestCase("Class C\n  Property Bad P()\n  End Property\nEnd Class", VBScriptFrontend.SyntaxErrorCode, null)]
   // PLY2601: Unsupported constructs
-  [TestCase("Sub S()\n  With x\n  End With\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  x = .y\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Erase a, b\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Execute \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  ExecuteGlobal \"x=1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Eval \"1+1\"\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  On Error GoTo Handler\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
-  [TestCase("Sub S()\n  Dim a(2, 3)\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
-  [TestCase("Function F()\n  F = CreateObject(\"Scripting.Dictionary\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Function F()\n  F = CreateObject(\"WScript.Shell\")\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Exit For\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Const BAD = Foo()", VBScriptFrontend.SyntaxErrorCode, null)]
   [TestCase("Const BAD = Empty", VBScriptFrontend.UnsupportedConstructCode, null)]
   // PLY2602: Unsupported calls
   [TestCase("Function F()\n  F = UnknownHelper(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
-  [TestCase("Sub S()\n  WScript.Quit 1\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
+  [TestCase("Sub S()\n  WScript.Sleep 1\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Function F()\n  F = Abs(1, 2)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Function F()\n  F = Err.Source\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   // PLY2603: Unresolved symbols
@@ -640,7 +639,8 @@ public sealed class VBScriptFrontendTests {
   [TestCase("Function F(a, b)\n  F = a + b\nEnd Function\nFunction G()\n  G = F(1)\nEnd Function", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Function F()\n  Dim a(2) : F = a(0, 1)\nEnd Function", VBScriptFrontend.UnsupportedConstructCode, null)]
   [TestCase("Sub S()\n  Dim a(2) : a(0, 1) = 5\nEnd Sub", VBScriptFrontend.UnsupportedConstructCode, null)]
-  [TestCase("Option Explicit\nSub S()\n  ReDim missing(3)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
+  // A ReDim declares a name nothing declared (#1891); one of a constant of the script stays unresolved.
+  [TestCase("Option Explicit\nConst c = 1\nSub S()\n  ReDim c(3)\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Sub S()\n  Exit Do\nEnd Sub", VBScriptFrontend.UnresolvedSymbolCode, null)]
   [TestCase("Const BAD = -\"str\"", VBScriptFrontend.SyntaxErrorCode, null)]
   [TestCase("Function F()\n  F = 1 2\nEnd Function", VBScriptFrontend.SyntaxErrorCode, null)]

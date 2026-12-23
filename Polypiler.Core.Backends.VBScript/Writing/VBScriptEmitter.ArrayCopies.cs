@@ -71,10 +71,10 @@ public static partial class VBScriptEmitter {
       foreach (var node in IrTree.Nodes(statement))
         if (node is IrLocalRef reference)
           Count(reference.Local, 1, 0);
-        else if (node is IrArrayLoad { Array: IrLocalRef indexed })
-          Count(indexed.Local, 0, 1);
-        else if (node is IrArrayLength { Array: IrLocalRef measured })
-          Count(measured.Local, 0, 1);
+        else if (node is IrArrayLoad { Array: var indexed } && ArrayOf(indexed) is IrLocalRef indexedLocal)
+          Count(indexedLocal.Local, 0, 1);
+        else if (node is IrArrayLength { Array: var measured } && ArrayOf(measured) is IrLocalRef measuredLocal)
+          Count(measuredLocal.Local, 0, 1);
 
       return uses;
     }
@@ -107,12 +107,29 @@ public static partial class VBScriptEmitter {
 
     /// <summary>The value a statement stores, or <see langword="null"/>: a collection's element is one (#1784).</summary>
     private static IrExpr? CopiedFrom(IrStmt statement) => statement switch {
-      IrDeclare declare => declare.Initializer,
-      IrAssign assign => assign.Value,
-      IrFieldStore store => store.Value,
-      IrExprStmt { Expression: IrCollection collection } when Stored(collection) is [var value] => value,
+      IrDeclare { Initializer: { } value } => ArrayOf(value),
+      IrAssign assign => ArrayOf(assign.Value),
+      IrFieldStore store => ArrayOf(store.Value),
+      IrExprStmt { Expression: IrCollection collection } when Stored(collection) is [var value] => ArrayOf(value),
       _ => null
     };
+
+    /// <summary>
+    /// The array an optional holds, or the value itself (#1798). An optional of an array is the array
+    /// in VBScript, or <c>Null</c> for none, so wrapping it or unwrapping it hands over the same array,
+    /// and the copy rules check it as they check the array.
+    /// </summary>
+    private static IrExpr ArrayOf(IrExpr value) => value switch {
+      IrSome some => ArrayOf(some.Value),
+      IrUnwrap unwrap => ArrayOf(unwrap.Value),
+      _ => value
+    };
+
+    /// <summary>Whether a value of a type is an array, or an optional that holds one.</summary>
+    private static bool HoldsArray(IrType type) => type.IsArray || IsOptionalArray(type);
+
+    /// <summary>Whether a type is an optional of an array: its places hold a VBScript array of their own, or <c>Null</c>.</summary>
+    private static bool IsOptionalArray(IrType type) => type.IsOptional && type.Underlying!.IsArray;
 
     /// <summary>The values a collection operation stores into its collection.</summary>
     private static IReadOnlyList<IrExpr> Stored(IrCollection collection) => collection.Op switch {
@@ -200,6 +217,21 @@ public static partial class VBScriptEmitter {
     private void Visit(IrExpr expression, ArrayUse use, IrStmt statement, Dictionary<IrLocal, (int All, int Reads)> total) {
       switch (expression) {
         case IrLambda:
+          return;
+        case IrSome or IrUnwrap or IrCoalesce when use is ArrayUse.Parameter { OnlyRead: false } parameter && HoldsArray(expression.Type):
+          // What an optional holds, or ?? gives, reaches a parameter as a copy: the parameter is ByVal, or the value a temporary (#1798).
+          foreach (var source in Alternatives(expression) ?? [expression])
+            if (IsHolder(ArrayOf(source)))
+              this.ReportConstruct($"the array {SourceName(ArrayOf(source))} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
+          foreach (var operand in IrTree.Operands(expression))
+            this.Visit(operand, new ArrayUse.Read(), statement, total);
+          return;
+        case IrSome or IrUnwrap:
+          this.Visit(IrTree.Operands(expression)[0], use, statement, total);
+          return;
+        case IrCoalesce coalesce:
+          this.Visit(coalesce.Value, use, statement, total);
+          this.Visit(coalesce.Fallback, use, statement, total);
           return;
         case IrConditional conditional:
           this.Visit(conditional.Condition, new ArrayUse.Read(), statement, total);
@@ -294,11 +326,19 @@ public static partial class VBScriptEmitter {
     /// </summary>
     private void RefuseArrayCopy(IrStmt? statement, IrExpr value, string target, object? targetSlot) {
       this.RefuseSharedCopy(value, target, targetSlot);
-      if (!value.Type.IsArray || (statement is not null && this._unobservableCopies.Contains(statement)))
+      value = ArrayOf(value);
+      if (!HoldsArray(value.Type) || (statement is not null && this._unobservableCopies.Contains(statement)))
         return;
       if (value is IrConditional conditional) {
         this.RefuseArrayCopy(null, conditional.WhenTrue, target, targetSlot);
         this.RefuseArrayCopy(null, conditional.WhenFalse, target, targetSlot);
+        return;
+      }
+
+      // ?? joins no class (#1798): each side is a copy of its own, a shared one refused as well.
+      if (value is IrCoalesce coalesce) {
+        this.RefuseArrayCopy(null, coalesce.Value, target, null);
+        this.RefuseArrayCopy(null, coalesce.Fallback, target, null);
         return;
       }
 
@@ -321,6 +361,7 @@ public static partial class VBScriptEmitter {
     /// function no lambda captures is handed over, for nothing reaches it after the return.
     /// </summary>
     private void RefuseArrayReturn(IrExpr value) {
+      value = ArrayOf(value);
       if (value is IrConditional conditional) {
         this.RefuseArrayReturn(conditional.WhenTrue);
         this.RefuseArrayReturn(conditional.WhenFalse);
@@ -333,6 +374,13 @@ public static partial class VBScriptEmitter {
       }
       this.RefuseArrayCopy(null, value, "the result", this._resultSlot);
     }
+
+    /// <summary>The values an expression gives one of: a conditional's two or <c>??</c>'s two; otherwise <see langword="null"/>.</summary>
+    private static IrExpr[]? Alternatives(IrExpr value) => value switch {
+      IrConditional conditional => [conditional.WhenTrue, conditional.WhenFalse],
+      IrCoalesce coalesce => [coalesce.Value, coalesce.Fallback],
+      _ => null
+    };
 
   }
 

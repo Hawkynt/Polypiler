@@ -83,19 +83,19 @@ notes are published only after the optimizer commits the replacement.
 ## When it must not fire
 
 - `|` or `^` in place of `+`: `(x << 3) | (x << 1)` is 42 for `x = 5`, not 50:
-  `O0125 not applied: combiner is not Add or Sub`.
+  `O0125 not applied (shape): 'F' statement 1: combiner is not Add or Sub`.
 - A checked addition, subtraction, negation or multiplication: the product would
   trap on other inputs than the chain does:
-  `O0125 not applied: non-wrapping arithmetic`. The work order's
+  `O0125 not applied (trap-order): 'F' statement 1: non-wrapping arithmetic`. The work order's
   undefined-overflow (C profile) addition has no counterpart in the tree IR,
   whose arithmetic either wraps or carries the checked contract.
 - Two values with at least two scaled terms, `(x << 3) + (y << 1)`:
-  `O0125 not applied: more than one variable`.
+  `O0125 not applied (shape): 'F' statement 1: more than one variable`.
 - A shift by a variable amount, `(x << n) + x`:
-  `O0125 not applied: non-constant shift amount`.
+  `O0125 not applied (shape): 'F' statement 1: non-constant shift amount`.
 - A coefficient of 0, 1 or a power of two, `(x << 1) - x`, `x - x`,
-  `(x << 1) + (x << 1)`: `O0125 not applied: coefficient is trivial`.
-- A value that may trap or act: `O0125 not applied: operand may trap or have effects`.
+  `(x << 1) + (x << 1)`: `O0125 not applied (profitability): 'F' statement 1: coefficient is trivial`.
+- A value that may trap or act: `O0125 not applied (effects): 'F' statement 1: operand may trap or have effects`.
 - Silent: a single shift or multiplication, a right shift or mask in the chain
   (not linear), an additive constant, `| ` or `^` between unscaled values, and
   two values with fewer than two scaled terms (`x + y`, `(hi << 16) | lo`).

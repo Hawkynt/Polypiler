@@ -53,7 +53,7 @@ internal sealed partial class Lowering {
       case SpecialType.System_String when format is null:
         return this.Natural(expression, IrType.String);
       case SpecialType.System_Char when format is null:
-        return Text(this.Natural(expression, IrType.U16));
+        return Text(this.Natural(expression, CharType));
       case SpecialType.System_Boolean:
         return this.Text(this.Own(expression), format, expression, "string + bool");
       case var _ when this.EnumOf(type) is not null:
@@ -244,7 +244,7 @@ internal sealed partial class Lowering {
         var filler = operands.Count == 1 ? new IrStrConst(" ") : Text(Operand(1));
         return Str(method.Name == "PadLeft" ? IrIntrinsicOp.StrPadStart : IrIntrinsicOp.StrPadEnd, IrType.String, Receiver(), Operand(0), filler);
       case ("ToCharArray", false, 0):
-        return Str(IrIntrinsicOp.StrToCodeUnits, IrType.Array(IrType.U16), Receiver());
+        return Str(IrIntrinsicOp.StrToCodeUnits, IrType.Array(CharType), Receiver());
       case ("ToUpper" or "ToLower" or "ToUpperInvariant" or "ToLowerInvariant", _, _):
         throw new UnsupportedException(invocation, $"string.{Signature(method)}, which is case mapping");
       default:

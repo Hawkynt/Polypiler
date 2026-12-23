@@ -183,7 +183,15 @@ Statement[VbaStatement]:
     | k='Erase' f=&&(Target) r=(',' t=&&(Target) { t })* { new VbaErase(Gathered(f, r), k.Line) }
     | k='Error' !'.' e=&&(Expression) { new VbaError(e, k.Line) }
     | k='Call' c=&&(Postfix) { CallStatement(c, k) }
+    | d='Debug' '.' p='Print' i=PrintItem* { Print(d, p, i) }
     | &&(Subject) t=&&(CallTail) { this.Finish(t) }
+
+# Debug.Print's output list (MS-VBAL 5.4.5.8): expressions, Spc(n) and Tab[(n)] among them, separated
+# by ';', ',' or nothing, which acts as ';'.
+PrintItem[VbaExpr]:
+    | s=';' { new VbaPrintSeparator(false, s.Line) }
+    | s=',' { new VbaPrintSeparator(true, s.Line) }
+    | ?more e=Expression { e }
 
 ExitWord[VbaToken]: NAME
 LabelName[VbaToken]: INTEGER | &&(IDENT)

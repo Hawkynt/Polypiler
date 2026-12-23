@@ -27,7 +27,7 @@ const SEED = 0xB17BE9n;
 const RANDOM_INPUTS = 256;
 const NOTICE = 'THIRD-PARTY-NOTICE.BitPerm.txt';
 
-class ExportError extends Error {}
+export class ExportError extends Error {}
 
 const fail = reason => { throw new ExportError(reason); };
 
@@ -70,12 +70,15 @@ const markerLine = (lines, marker, from = 0) => {
 
 /**
  * The engine region as a script: the CPU declarations on the first line, the region after it with
- * those lines left empty, so line n of the script is line n + offset of the page.
+ * those lines left empty, so line n of the script is line n + offset of the page. With hoist false
+ * the region is the script as the page writes it, which standard ECMAScript refuses to run.
  */
-export const engineScript = lines => {
+export const engineScript = (lines, { hoist = true } = {}) => {
   const start = markerLine(lines, START_MARKER);
   const end = markerLine(lines, END_MARKER, start + 1);
   const region = lines.slice(start, end);
+  if (!hoist)
+    return { code: region.join('\n'), lineOffset: start, start, end };
   const declaration = /^const CPU_\w+ = .*;\s*$/;
   const moved = region.filter(line => declaration.test(line));
   if (moved.length !== CPU_DECLARATIONS)
@@ -86,7 +89,7 @@ export const engineScript = lines => {
 };
 
 /** Runs the engine region in a fresh context and returns the context. */
-const loadEngine = (lines, script) => {
+export const loadEngine = (lines, script) => {
   const quiet = () => {};
   const context = createContext({ console: { log: quiet, warn: quiet, error: quiet, info: quiet } });
   new Script(script.code, { filename: PAGE_NAME, lineOffset: script.lineOffset }).runInContext(context);

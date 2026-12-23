@@ -62,7 +62,7 @@ parametric rule with checked preconditions. No intermediate may wrap: this follo
 budget, otherwise `validated-rule+differential` (schema proven at `h = 4` exhaustively and `h = 8` by
 SMT, plus the differential run with forced boundary operands). The report names which of the two
 applied. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
-reports `not applied: proof work limit` or the failing precondition.
+reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

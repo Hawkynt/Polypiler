@@ -147,7 +147,7 @@ internal sealed partial class MsilMethodCompiler {
         compiler._il.LoadConstantI4(4); // StringComparison.Ordinal
         compiler._il.Call(compiler.GetStringComparisonStaticRef("Equals", IrType.Bool));
         compiler._il.Branch(ILOpCode.Brfalse, falseLabel);
-      } else if (field.Type == IrType.F32) {
+      } else if (field.Type.Representation == IrType.F32) {
         compiler._il.LoadArgument(0);
         compiler._il.OpCode(ILOpCode.Ldflda);
         compiler._il.Token(token);
@@ -156,7 +156,7 @@ internal sealed partial class MsilMethodCompiler {
         compiler._il.Token(token);
         compiler._il.Call(ctx.GetInstanceMethodRef("System", "Single", "Equals", IrType.Bool, IrType.F32));
         compiler._il.Branch(ILOpCode.Brfalse, falseLabel);
-      } else if (field.Type == IrType.F64) {
+      } else if (field.Type.Representation == IrType.F64) {
         compiler._il.LoadArgument(0);
         compiler._il.OpCode(ILOpCode.Ldflda);
         compiler._il.Token(token);
@@ -220,7 +220,7 @@ internal sealed partial class MsilMethodCompiler {
       if (candidate.Parameters.Count == 1)
         compiler._il.LoadArgument(0);
       compiler._il.Call(ctx.FunctionHandles[candidate.Name]);
-      if (candidate.ReturnType == IrType.Void)
+      if (candidate.ReturnType.Representation == IrType.Void)
         compiler._il.LoadConstantI4(0);
       else if (candidate.ReturnType.IsLong)
         compiler._il.OpCode(ILOpCode.Conv_i4);
@@ -267,10 +267,10 @@ internal sealed partial class MsilMethodCompiler {
   private void EmitEpilogue() {
     if (this._hasReturnLabel) {
       this._il.MarkLabel(this._returnLabel);
-      if (this._returnType != IrType.Void)
+      if (this._returnType.Representation != IrType.Void)
         this._il.LoadLocal(this._returnSlot);
       this._il.OpCode(ILOpCode.Ret);
-    } else if (this._returnType == IrType.Void) {
+    } else if (this._returnType.Representation == IrType.Void) {
       this._il.OpCode(ILOpCode.Ret);
     } else {
       this.EmitDefaultValue(this._returnType);
@@ -296,12 +296,12 @@ internal sealed partial class MsilMethodCompiler {
 
     this._hasReturnLabel = true;
     this._returnLabel = this._il.DefineLabel();
-    if (this._returnType != IrType.Void)
+    if (this._returnType.Representation != IrType.Void)
       this._returnSlot = this.AllocTemp(this._returnType);
   }
 
   private void EmitModuleConstValue(IrModuleConst constant) {
-    if (constant.Type == IrType.String) {
+    if (constant.Type.Representation == IrType.String) {
       this.EmitStringLiteral(constant.Strings[0]);
       return;
     }
@@ -312,14 +312,14 @@ internal sealed partial class MsilMethodCompiler {
     }
 
     var elemType = constant.Type.Element!;
-    var count = elemType == IrType.String ? constant.Strings.Count : constant.Values.Count;
+    var count = elemType.Representation == IrType.String ? constant.Strings.Count : constant.Values.Count;
     this._il.LoadConstantI4(count);
     this._il.OpCode(ILOpCode.Newarr);
     this._il.Token(this._ctx.GetTypeToken(elemType));
     for (var i = 0; i < count; i++) {
       this._il.OpCode(ILOpCode.Dup);
       this._il.LoadConstantI4(i);
-      if (elemType == IrType.String)
+      if (elemType.Representation == IrType.String)
         this.EmitStringLiteral(constant.Strings[i]);
       else
         this.EmitConstValue(elemType, constant.Values[i]);
@@ -382,7 +382,7 @@ internal sealed partial class MsilMethodCompiler {
 
       case IrExprStmt exprStmt:
         this.EmitExpr(exprStmt.Expression);
-        if (exprStmt.Expression.Type != IrType.Void)
+        if (exprStmt.Expression.Type.Representation != IrType.Void)
           this._il.OpCode(ILOpCode.Pop);
         break;
 
@@ -435,7 +435,7 @@ internal sealed partial class MsilMethodCompiler {
 
       case IrReturn ret:
         if (this._isAsyncMethod) {
-          if (this._returnType.Element == IrType.Void) {
+          if (this._returnType.Element?.Representation == IrType.Void) {
             this._il.Call(this._ctx.GetTaskCompletedTask());
           } else {
             this.EmitExpr(ret.Value!);
@@ -1025,14 +1025,14 @@ internal sealed partial class MsilMethodCompiler {
       this.EmitExpr(left);
       this.EmitExpr(right);
       this._il.Call(this._ctx.RecordEqualsHandles[recCls]);
-    } else if (t == IrType.F32) {
+    } else if (t.Representation == IrType.F32) {
       var slot = this.AllocTemp(IrType.F32);
       this.EmitExpr(left);
       this._il.StoreLocal(slot);
       this._il.LoadLocalAddress(slot);
       this.EmitExpr(right);
       this._il.Call(this._ctx.GetInstanceMethodRef("System", "Single", "Equals", IrType.Bool, IrType.F32));
-    } else if (t == IrType.F64) {
+    } else if (t.Representation == IrType.F64) {
       var slot = this.AllocTemp(IrType.F64);
       this.EmitExpr(left);
       this._il.StoreLocal(slot);
@@ -1131,17 +1131,17 @@ internal sealed partial class MsilMethodCompiler {
     switch (binary.Op) {
       case IrBinaryOp.Add:
         this._il.OpCode(ILOpCode.Add);
-        if (opType == IrType.F32)
+        if (opType.Representation == IrType.F32)
           this._il.OpCode(ILOpCode.Conv_r4);
         break;
       case IrBinaryOp.Subtract:
         this._il.OpCode(ILOpCode.Sub);
-        if (opType == IrType.F32)
+        if (opType.Representation == IrType.F32)
           this._il.OpCode(ILOpCode.Conv_r4);
         break;
       case IrBinaryOp.Multiply:
         this._il.OpCode(ILOpCode.Mul);
-        if (opType == IrType.F32)
+        if (opType.Representation == IrType.F32)
           this._il.OpCode(ILOpCode.Conv_r4);
         break;
       case IrBinaryOp.AddChecked:
@@ -1155,12 +1155,12 @@ internal sealed partial class MsilMethodCompiler {
         break;
       case IrBinaryOp.Divide:
         this._il.OpCode(unsigned ? ILOpCode.Div_un : ILOpCode.Div);
-        if (opType == IrType.F32)
+        if (opType.Representation == IrType.F32)
           this._il.OpCode(ILOpCode.Conv_r4);
         break;
       case IrBinaryOp.Remainder:
         this._il.OpCode(unsigned ? ILOpCode.Rem_un : ILOpCode.Rem);
-        if (opType == IrType.F32)
+        if (opType.Representation == IrType.F32)
           this._il.OpCode(ILOpCode.Conv_r4);
         break;
       case IrBinaryOp.And:
@@ -1408,14 +1408,14 @@ internal sealed partial class MsilMethodCompiler {
 
   private void EmitStepCompute(IrType type, int oldSlot, bool increment, bool trap) {
     this._il.LoadLocal(oldSlot);
-    if (type == IrType.F32) {
+    if (type.Representation == IrType.F32) {
       this._il.LoadConstantR4(1.0f);
       this._il.OpCode(increment ? ILOpCode.Add : ILOpCode.Sub);
       this._il.OpCode(ILOpCode.Conv_r4);
       return;
     }
 
-    if (type == IrType.F64) {
+    if (type.Representation == IrType.F64) {
       this._il.LoadConstantR8(1.0);
       this._il.OpCode(increment ? ILOpCode.Add : ILOpCode.Sub);
       return;
@@ -1480,7 +1480,7 @@ internal sealed partial class MsilMethodCompiler {
           () => { loadLeftAddr(); this._il.OpCode(ILOpCode.Ldflda); this._il.Token(token); },
           () => { loadRightAddr(); this._il.OpCode(ILOpCode.Ldflda); this._il.Token(token); },
           falseLabel);
-      } else if (field.Type == IrType.F32) {
+      } else if (field.Type.Representation == IrType.F32) {
         loadLeftAddr();
         this._il.OpCode(ILOpCode.Ldflda);
         this._il.Token(token);
@@ -1489,7 +1489,7 @@ internal sealed partial class MsilMethodCompiler {
         this._il.Token(token);
         this._il.Call(this._ctx.GetInstanceMethodRef("System", "Single", "Equals", IrType.Bool, IrType.F32));
         this._il.Branch(ILOpCode.Brfalse, falseLabel);
-      } else if (field.Type == IrType.F64) {
+      } else if (field.Type.Representation == IrType.F64) {
         loadLeftAddr();
         this._il.OpCode(ILOpCode.Ldflda);
         this._il.Token(token);
@@ -1616,7 +1616,7 @@ internal sealed partial class MsilMethodCompiler {
         this.EmitExpr(args[0]);
         if (t.IsInteger && !t.IsSigned)
           break;
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, "Abs", t, t));
         break;
       }
@@ -1625,7 +1625,7 @@ internal sealed partial class MsilMethodCompiler {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
         this.EmitExpr(args[1]);
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, intrinsic.Op.ToString(), t, t, t));
         break;
       }
@@ -1641,7 +1641,7 @@ internal sealed partial class MsilMethodCompiler {
           this._il.OpCode(ILOpCode.Cgt_un);
           break;
         }
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, "Sign", IrType.I32, t));
         break;
       }
@@ -1649,7 +1649,7 @@ internal sealed partial class MsilMethodCompiler {
       case IrIntrinsicOp.Sqrt or IrIntrinsicOp.Floor or IrIntrinsicOp.Ceiling or IrIntrinsicOp.Truncate: {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, intrinsic.Op.ToString(), t, t));
         break;
       }
@@ -1657,7 +1657,7 @@ internal sealed partial class MsilMethodCompiler {
       case IrIntrinsicOp.RoundEven: {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, "Round", t, t));
         break;
       }
@@ -1666,7 +1666,7 @@ internal sealed partial class MsilMethodCompiler {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
         this._il.LoadConstantI4(1); // MidpointRounding.AwayFromZero
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetMemberRef(
           $"stat:System.{mathType}::Round({t},MidpointRounding)",
           this._ctx.GetBclType("System", mathType),
@@ -1682,7 +1682,7 @@ internal sealed partial class MsilMethodCompiler {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
         this.EmitExpr(args[1]);
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, "CopySign", t, t, t));
         break;
       }
@@ -1691,7 +1691,7 @@ internal sealed partial class MsilMethodCompiler {
         or IrIntrinsicOp.IsNormal or IrIntrinsicOp.IsSubnormal or IrIntrinsicOp.IsNegative: {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
-        var floatType = t == IrType.F32 ? "Single" : "Double";
+        var floatType = t.Representation == IrType.F32 ? "Single" : "Double";
         this._il.Call(this._ctx.GetStaticMethodRef("System", floatType, intrinsic.Op.ToString(), IrType.Bool, t));
         break;
       }
@@ -1699,7 +1699,7 @@ internal sealed partial class MsilMethodCompiler {
       case IrIntrinsicOp.FloatBits: {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
-        var method = t == IrType.F32 ? "SingleToInt32Bits" : "DoubleToInt64Bits";
+        var method = t.Representation == IrType.F32 ? "SingleToInt32Bits" : "DoubleToInt64Bits";
         this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", method, intrinsic.Type, t));
         break;
       }
@@ -1707,7 +1707,7 @@ internal sealed partial class MsilMethodCompiler {
       case IrIntrinsicOp.BitsFloat: {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
-        var method = t == IrType.I32 ? "Int32BitsToSingle" : "Int64BitsToDouble";
+        var method = t.Representation == IrType.I32 ? "Int32BitsToSingle" : "Int64BitsToDouble";
         this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", method, intrinsic.Type, t));
         break;
       }
@@ -1790,7 +1790,7 @@ internal sealed partial class MsilMethodCompiler {
         };
         this.EmitExpr(args[0]);
         this.EmitExpr(args[1]);
-        if (args[1].Type == IrType.U16) {
+        if (args[1].Type.Representation == IrType.U16) {
           this._il.OpCode(ILOpCode.Callvirt);
           this._il.Token(this.GetStringCharInstanceRef(name, IrType.Bool, withStartIndex: false));
         } else {
@@ -1807,7 +1807,7 @@ internal sealed partial class MsilMethodCompiler {
         this.EmitExpr(args[1]);
         if (withStart)
           this.EmitExpr(args[2]);
-        if (args[1].Type == IrType.U16) {
+        if (args[1].Type.Representation == IrType.U16) {
           this._il.OpCode(ILOpCode.Callvirt);
           this._il.Token(this.GetStringCharInstanceRef("IndexOf", IrType.I32, withStart));
         } else {
@@ -1859,7 +1859,7 @@ internal sealed partial class MsilMethodCompiler {
     }
 
     this._il.Call(this._ctx.ForeignHandles[call.Function]);
-    if (foreign.ReturnType != IrType.Void && (foreign.Result.Kind == IrMarshalKind.Handle || foreign.Result.NativeSize))
+    if (foreign.ReturnType.Representation != IrType.Void && (foreign.Result.Kind == IrMarshalKind.Handle || foreign.Result.NativeSize))
       this._il.OpCode(foreign.ReturnType.IsSigned ? ILOpCode.Conv_i8 : ILOpCode.Conv_u8);
   }
 
@@ -1992,11 +1992,11 @@ internal sealed partial class MsilMethodCompiler {
       }
     }
 
-    if (resultType == IrType.I16)
+    if (resultType.Representation == IrType.I16)
       this._il.OpCode(ILOpCode.Conv_i2);
-    else if (resultType == IrType.F32)
+    else if (resultType.Representation == IrType.F32)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "Int32BitsToSingle", IrType.F32, IrType.I32));
-    else if (resultType == IrType.F64)
+    else if (resultType.Representation == IrType.F64)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "Int64BitsToDouble", IrType.F64, IrType.I64));
   }
 
@@ -2014,9 +2014,9 @@ internal sealed partial class MsilMethodCompiler {
     this.EmitExpr(indexExpr);
     this._il.StoreLocal(idxSlot);
     this.EmitExpr(valueExpr);
-    if (valueType == IrType.F32)
+    if (valueType.Representation == IrType.F32)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "SingleToInt32Bits", IrType.I32, IrType.F32));
-    else if (valueType == IrType.F64)
+    else if (valueType.Representation == IrType.F64)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "DoubleToInt64Bits", IrType.I64, IrType.F64));
     this._il.StoreLocal(bitsSlot);
 

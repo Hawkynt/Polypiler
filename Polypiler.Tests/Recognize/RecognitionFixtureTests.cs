@@ -67,7 +67,8 @@ public sealed class RecognitionFixtureTests {
   public void OptimizedFunction_ComputesWhatTheOriginalComputes(string file, string function, int part, int parts) {
     var (original, optimized) = _optimized.GetOrAdd(file, key => new(() => {
       var imported = RecognitionFixtures.Imported(key);
-      return (imported, Optimizer.Run(imported, RecognitionFixtures.Options).Module);
+      // Every alternative is kept, so that the interpreter runs both of its parts (#2194).
+      return (imported, Optimizer.Run(imported, RecognitionFixtures.Options with { KeepAlternatives = true }).Module);
     })).Value;
     var cases = 0;
     var mismatches = new List<string>();

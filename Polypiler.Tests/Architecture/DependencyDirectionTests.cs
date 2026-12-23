@@ -25,7 +25,9 @@ public sealed class DependencyDirectionTests {
     "A reference from a lower to a higher layer is refused",
     "The documented same-layer exception is allowed",
     "A project the rules do not know is refused",
-    "A reference cycle is reported once"
+    "A reference cycle is reported once",
+    "Build output and test evidence are not scanned",
+    "The verdict is stable while evidence directories come and go"
   ];
 
   private static readonly string[] _projects = [
@@ -38,30 +40,40 @@ public sealed class DependencyDirectionTests {
     "Polypiler.Core.Backends.Batch",
     "Polypiler.Core.Backends.CSharp",
     "Polypiler.Core.Backends.Cpp",
+    "Polypiler.Core.Backends.DosCom",
     "Polypiler.Core.Backends.Go",
     "Polypiler.Core.Backends.JavaScript",
     "Polypiler.Core.Backends.Jvm",
     "Polypiler.Core.Backends.Kotlin",
+    "Polypiler.Core.Backends.Mos6502",
     "Polypiler.Core.Backends.Msil",
     "Polypiler.Core.Backends.Perl",
+    "Polypiler.Core.Backends.PowerBasic",
     "Polypiler.Core.Backends.Python",
     "Polypiler.Core.Backends.Rust",
     "Polypiler.Core.Backends.VBScript",
     "Polypiler.Core.Backends.VisualBasic",
     "Polypiler.Core.BinaryFormats",
+    "Polypiler.Core.DataFlow",
+    "Polypiler.Core.Frontends.AArch64",
+    "Polypiler.Core.Frontends.Arm32",
     "Polypiler.Core.Frontends.Batch",
     "Polypiler.Core.Frontends.CSharp",
     "Polypiler.Core.Frontends.Cpp",
+    "Polypiler.Core.Frontends.Elf",
     "Polypiler.Core.Frontends.Go",
+    "Polypiler.Core.Frontends.Java",
     "Polypiler.Core.Frontends.JavaScript",
     "Polypiler.Core.Frontends.Jvm",
     "Polypiler.Core.Frontends.Kotlin",
     "Polypiler.Core.Frontends.Msil",
     "Polypiler.Core.Frontends.Perl",
+    "Polypiler.Core.Frontends.PowerBasic",
     "Polypiler.Core.Frontends.Python",
     "Polypiler.Core.Frontends.Rust",
     "Polypiler.Core.Frontends.VBScript",
     "Polypiler.Core.Frontends.VisualBasic",
+    "Polypiler.Core.Frontends.X86",
     "Polypiler.Core.IR",
     "Polypiler.Core.Languages.VisualBasic",
     "Polypiler.Core.Legalize",
@@ -333,17 +345,193 @@ public sealed class DependencyDirectionTests {
       @"PLY0038: Polypiler.Core.Analysis references ..\Missing\Missing.csproj: reference target not found"));
   }
 
-  /// <summary>Project references are read with either path separator; fixtures and build output are not searched.</summary>
+  /// <summary>Project references are read with either path separator; fixtures, harness sources and build output are not searched.</summary>
   [Test]
   public void Discover_ReadsTheRepositoryProjects() {
     var projects = ProjectFile.Discover(_root).ToDictionary(project => project.Name);
     Assert.That(projects["Polypiler.Core"].References, Is.Empty);
     Assert.That(projects["Polypiler.Tests.Acceptance"].References,
-      Is.EquivalentTo(new[] { "Polypiler.Cli", "Polypiler.Core.Analysis", "Polypiler.Core.Backends.Cpp", "Polypiler.Core.Backends.CSharp", "Polypiler.Core.Backends.Jvm", "Polypiler.Core.Backends.Msil", "Polypiler.Core.Backends.Perl", "Polypiler.Core.BinaryFormats", "Polypiler.Core.MachineSemantics", "Polypiler.Core.Types", "Polypiler.Core.Backends.Rust", "Polypiler.Core.Backends.VBScript", "Polypiler.Core.Backends.VisualBasic", "Polypiler.Core.Backends.Go", "Polypiler.Core.Backends.Kotlin", "Polypiler.Core.Frontends.Cpp", "Polypiler.Core.Frontends.CSharp", "Polypiler.Core.Frontends.JavaScript", "Polypiler.Core.Frontends.Jvm", "Polypiler.Core.Frontends.Msil", "Polypiler.Core.Frontends.Perl", "Polypiler.Core.Frontends.Python", "Polypiler.Core.Frontends.Rust", "Polypiler.Core.Frontends.VBScript", "Polypiler.Core.Frontends.VisualBasic", "Polypiler.Core.Frontends.Go", "Polypiler.Core.Frontends.Kotlin", "Polypiler.Core.IR", "Polypiler.Core.Optimize", "Polypiler.Core.Verification", "Polypiler.Permutation", "Polypiler.Tooling", "Polypiler.Tests.Probe", "Polypiler.Tests.Generator" }));
+      Is.EquivalentTo(new[] { "Polypiler.Cli", "Polypiler.Core.Analysis", "Polypiler.Core.DataFlow", "Polypiler.Core.Backends.Cpp", "Polypiler.Core.Backends.CSharp", "Polypiler.Core.Backends.Jvm", "Polypiler.Core.Backends.Msil", "Polypiler.Core.Backends.Perl", "Polypiler.Core.BinaryFormats", "Polypiler.Core.MachineSemantics", "Polypiler.Core.Recovery", "Polypiler.Core.Types", "Polypiler.Core.Backends.Rust", "Polypiler.Core.Backends.VBScript", "Polypiler.Core.Backends.VisualBasic", "Polypiler.Core.Backends.Go", "Polypiler.Core.Backends.Kotlin", "Polypiler.Core.Backends.PowerBasic", "Polypiler.Core.Backends.DosCom", "Polypiler.Core.Backends.Mos6502", "Polypiler.Core.Frontends.Cpp", "Polypiler.Core.Frontends.CSharp", "Polypiler.Core.Frontends.JavaScript", "Polypiler.Core.Frontends.Jvm", "Polypiler.Core.Frontends.Msil", "Polypiler.Core.Frontends.Perl", "Polypiler.Core.Frontends.Python", "Polypiler.Core.Frontends.Rust", "Polypiler.Core.Frontends.VBScript", "Polypiler.Core.Frontends.VisualBasic", "Polypiler.Core.Frontends.X86", "Polypiler.Core.Frontends.AArch64", "Polypiler.Core.Frontends.Arm32", "Polypiler.Core.Frontends.Go", "Polypiler.Core.Frontends.Kotlin", "Polypiler.Core.Frontends.PowerBasic", "Polypiler.Core.IR", "Polypiler.Core.Optimize", "Polypiler.Core.Verification", "Polypiler.Permutation", "Polypiler.Tooling", "Polypiler.Tests.Probe", "Polypiler.Tests.Generator" }));
     Assert.That(projects["Polypiler.Tests"].References,
       Is.EquivalentTo(_projects.Except(["Polypiler.Tests", "Polypiler.Tests.Acceptance", "Polypiler.Benchmarks", "Polypiler.Tests.Generator"])));
     Assert.That(projects.Values.SelectMany(project => project.MissingReferences), Is.Empty);
     Assert.That(projects.Keys, Has.None.EqualTo("Polypiler.A"));
+    // tests/support/MsilHarness/MsilHarness.csproj is the source of the CLR oracle's harness (#867), built alone in the sandbox.
+    Assert.That(File.Exists(Path.Combine(_root, "tests", "support", "MsilHarness", "MsilHarness.csproj")), Is.True);
+    Assert.That(projects.Keys, Has.None.EqualTo("MsilHarness"));
+  }
+
+  /// <summary>
+  /// Build output, test evidence and test results are not searched; a source directory of the same
+  /// tree is, and so is a directory whose name only resembles a skipped one (#2180).
+  /// </summary>
+  [TestCase("obj", false)]
+  [TestCase("bin", false)]
+  [TestCase("artifacts", false)]
+  [TestCase("artifacts/evidence/scenario", false, TestName = "A project deep inside a skipped directory is not read")]
+  [TestCase("TestResults", false)]
+  [TestCase("Polypiler.Tests/TestResults", false, TestName = "TestResults below a project is not read")]
+  [TestCase("src", true)]
+  [TestCase("objects", true, TestName = "A name that starts like a skipped one is read")]
+  [TestCase("Artifacts", true, TestName = "Skipped names are case-sensitive")]
+  public void Discover_SkipsBuildOutputAndEvidence(string directory, bool read) {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, directory), "Polypiler.Core.Types", "../Polypiler.Core.IR.csproj");
+      var names = ProjectFile.Discover(tree).Select(project => project.Name);
+      Assert.That(names, Is.EqualTo(read ? new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" } : new[] { "Polypiler.Core.IR" }));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>An untracked project under <c>obj</c> that breaks a rule does not change the verdict; the same project in a source directory still fails with PLY0038.</summary>
+  [TestCase("obj", 0)]
+  [TestCase("src", 1)]
+  public void Discover_VerdictDependsOnTheSourceProjectsOnly(string directory, int violations) {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, directory), "Polypiler.Core.Types", "../Polypiler.Core.IR.csproj");
+      var found = Rules().Check(ProjectFile.Discover(tree));
+      Assert.That(found, Has.Count.EqualTo(violations));
+      Assert.That(found.Select(violation => violation.Message), Has.All.StartWith(ModuleRules.Code + ": Polypiler.Core.Types must not reference Polypiler.Core.IR"));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>A directory deleted after the walk found it and before the walk lists it is passed over (#2180).</summary>
+  [Test]
+  public void Discover_PassesOverADirectoryThatVanishes() {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, "kept"), "Polypiler.Core.Types");
+      var vanishing = Path.Combine(tree, "vanishing");
+      WriteProject(Path.Combine(vanishing, "deeper"), "Polypiler.Core.Analysis");
+      var entered = new List<string>();
+      var projects = ProjectFile.Discover(tree, directory => {
+        entered.Add(Path.GetFileName(directory));
+        if (directory == vanishing)
+          Directory.Delete(directory, true);
+      });
+      Assert.That(projects.Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
+      Assert.That(entered, Does.Contain("vanishing"));
+      Assert.That(entered, Does.Not.Contain("deeper"));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>
+  /// A directory whose listing is denied while it is being deleted is passed over like one that is gone:
+  /// the listing answers "access denied" as Windows does for a delete-pending directory, and the
+  /// directory no longer exists afterwards (#2306).
+  /// </summary>
+  [Test]
+  public void Discover_PassesOverADirectoryDeniedWhileItIsDeleted() {
+    var tree = TemporaryTree();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, "kept"), "Polypiler.Core.Types");
+      var deleting = Path.Combine(tree, "deleting");
+      WriteProject(Path.Combine(deleting, "deeper"), "Polypiler.Core.Analysis");
+      var projects = ProjectFile.Discover(tree, null, directory => {
+        if (directory != deleting)
+          return (Directory.GetFiles(directory, "*.csproj"), Directory.GetDirectories(directory));
+
+        Directory.Delete(directory, true);
+        throw new UnauthorizedAccessException($"Access to the path '{directory}' is denied.");
+      });
+      Assert.That(projects.Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>A directory that is denied and still exists is genuinely unreadable: the walk fails loudly instead of dropping its projects (#2306).</summary>
+  [Test]
+  public void Discover_FailsOnADeniedDirectoryThatStillExists() {
+    var tree = TemporaryTree();
+    try {
+      var locked = Path.Combine(tree, "locked");
+      WriteProject(locked, "Polypiler.Core.Analysis");
+      var error = Assert.Throws<UnauthorizedAccessException>(() => ProjectFile.Discover(tree, null, directory => directory == locked
+        ? throw new UnauthorizedAccessException($"Access to the path '{directory}' is denied.")
+        : (Directory.GetFiles(directory, "*.csproj"), Directory.GetDirectories(directory))))!;
+      Assert.That(error.Message, Does.Contain(locked));
+    } finally {
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>
+  /// The same on a real file system: a directory the walk may not list fails it while the directory is
+  /// there, and is passed over once its parent hides it, which is how it looks while it is going away.
+  /// Unix only, for the permission bits; root reads every directory.
+  /// </summary>
+  [Test, Platform(Exclude = "Win"), System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+  public void Discover_OnUnix_FailsOnAnUnreadableDirectory_AndPassesOverAHiddenOne() {
+    if (Environment.UserName == "root")
+      Assert.Ignore("root may list every directory");
+
+    var tree = TemporaryTree();
+    var locked = Path.Combine(tree, "parent", "locked");
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(locked, "Polypiler.Core.Analysis");
+      File.SetUnixFileMode(locked, UnixFileMode.None);
+      Assert.Throws<UnauthorizedAccessException>(() => ProjectFile.Discover(tree));
+
+      File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+      var parent = Path.GetDirectoryName(locked)!;
+      var projects = ProjectFile.Discover(tree, directory => {
+        if (directory == parent)
+          File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+      });
+      Assert.That(projects.Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR" }));
+    } finally {
+      foreach (var directory in new[] { Path.GetDirectoryName(locked)!, locked }.Where(Directory.Exists))
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+      Directory.Delete(tree, true);
+    }
+  }
+
+  /// <summary>A root that is gone holds no project.</summary>
+  [Test]
+  public void Discover_OfAMissingRootIsEmpty()
+    => Assert.That(ProjectFile.Discover(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())), Is.Empty);
+
+  /// <summary>
+  /// The walk gives the same projects while another thread keeps creating and deleting evidence
+  /// directories inside the tree, the way the command-line scenarios do (#2180).
+  /// </summary>
+  [Test]
+  public void Discover_IsStableWhileEvidenceDirectoriesComeAndGo() {
+    var tree = TemporaryTree();
+    using var stop = new System.Threading.CancellationTokenSource();
+    try {
+      WriteProject(tree, "Polypiler.Core.IR");
+      WriteProject(Path.Combine(tree, "src"), "Polypiler.Core.Types");
+      var churn = System.Threading.Tasks.Task.Run(() => {
+        for (var round = 0; !stop.IsCancellationRequested; ++round) {
+          foreach (var parent in new[] { Path.Combine(tree, "artifacts", "evidence"), Path.Combine(tree, "src", "scratch") }) {
+            var directory = Path.Combine(parent, "run-" + round, "step");
+            Directory.CreateDirectory(directory);
+            Directory.Delete(Path.Combine(parent, "run-" + round), true);
+          }
+        }
+      });
+      for (var run = 0; run < 20; ++run)
+        Assert.That(ProjectFile.Discover(tree).Select(project => project.Name), Is.EqualTo(new[] { "Polypiler.Core.IR", "Polypiler.Core.Types" }));
+      stop.Cancel();
+      churn.GetAwaiter().GetResult();
+    } finally {
+      stop.Cancel();
+      Directory.Delete(tree, true);
+    }
   }
 
   /// <summary>A rule file that does not exist (test design 16).</summary>
@@ -405,6 +593,18 @@ public sealed class DependencyDirectionTests {
     } finally {
       File.Delete(path);
     }
+  }
+
+  private static string TemporaryTree() {
+    var tree = Path.Combine(Path.GetTempPath(), "polypiler-modules-" + Path.GetRandomFileName());
+    Directory.CreateDirectory(tree);
+    return tree;
+  }
+
+  private static void WriteProject(string directory, string name, params string[] references) {
+    Directory.CreateDirectory(directory);
+    var items = string.Concat(references.Select(reference => $"<ProjectReference Include=\"{reference}\" />"));
+    File.WriteAllText(Path.Combine(directory, name + ".csproj"), $"<Project><ItemGroup>{items}</ItemGroup></Project>");
   }
 
   private static ModuleRules Rules() => ModuleRules.Load(Path.Combine(_root, RuleFile));

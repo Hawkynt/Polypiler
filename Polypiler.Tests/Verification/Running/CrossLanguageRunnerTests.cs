@@ -263,7 +263,7 @@ public sealed class CrossLanguageRunnerTests {
   [Test]
   public async Task ABuildStepThatPrintsNothing_SaysSo() {
     var result = await Run(Host, ProbePlan(Probe("echo"), null, TrustLevel.Trusted, Probe("exit", "4")));
-    Assert.That(result.Diagnostics.Single().Cause, Is.EqualTo("the step printed nothing"));
+    Assert.That(result.Diagnostics.Single().Cause, Does.Match(@"^the step printed nothing; it ran \d+ ms \(\d+ ms of processor time\) and exited with 4$"));
   }
 
   [Test]
@@ -302,14 +302,45 @@ public sealed class CrossLanguageRunnerTests {
     Assert.That(asked, Is.EqualTo(new[] { DotNet }), "a built program is not a toolchain of the lock");
   }
 
+  /// <summary>
+  /// A program an earlier run built and collected is started again from a plan's files, which carry
+  /// only bytes: the runner makes it executable, as a language runner's driver needs.
+  /// </summary>
+  [Test]
+  public async Task ABuiltProgramStagedAgain_IsMadeExecutable() {
+    var dotnet = Toolchains.Resolve(DotNet).Executable!;
+    var root = Path.GetDirectoryName(File.ResolveLinkTarget(dotnet, true)?.FullName ?? dotnet)!;
+    var launcher = ProcessSpec.Built(OperatingSystem.IsWindows() ? @"out\hello.exe" : "out/hello") with {
+      Environment = new Dictionary<string, string> { ["DOTNET_ROOT"] = root }
+    };
+    var build = new RunPlan(FixtureFiles("hello"), [new ProcessSpec(DotNet, "build", "-c", "Release", "-o", "out")], new ProcessSpec(DotNet, "--version"), RunLimits.Default, TrustLevel.Trusted) { Collect = ["out"] };
+    var built = await Run(Host, build);
+    Assert.That(built.Outcome, Is.EqualTo(RunOutcome.Completed), string.Join("\n", built.Diagnostics.Select(diagnostic => diagnostic.Cause)));
+
+    var result = await Run(Host, new RunPlan(built.Collected, [], launcher, RunLimits.Default, TrustLevel.Trusted));
+    Assert.That((result.Outcome, Encoding.UTF8.GetString(result.Stdout.Span)), Is.EqualTo((RunOutcome.Completed, "hello 42\n")), Encoding.UTF8.GetString(result.Stderr.Span));
+  }
+
   /// <summary>Test design 13: the SDK writes its errors to standard output, which becomes the cause.</summary>
   [Test]
   public async Task TheBrokenProject_FailsToBuild() {
     var plan = new RunPlan(FixtureFiles("broken"), [new ProcessSpec(DotNet, "build", "-c", "Release", "-o", "out")], new ProcessSpec(DotNet, "out/broken.dll"), RunLimits.Default, TrustLevel.Trusted);
     var result = await Run(Host, plan);
+    var diagnostic = result.Diagnostics.Single();
     Assert.That(result.Outcome, Is.EqualTo(RunOutcome.BuildFailed));
-    Assert.That(result.Diagnostics.Single().Cause, Does.Contain("CS1002"));
+    Assert.That(diagnostic.Cause, Does.Contain("CS1002"), $"{diagnostic.Message}; the build took {result.BuildTime.TotalMilliseconds:F0} ms");
   }
+
+  /// <summary>The cause of a silent failure: a small exit code in decimal, every other one as the hexadecimal status it is (#2075).</summary>
+  [TestCase(4, "exited with 4")]
+  [TestCase(0, "exited with 0")]
+  [TestCase(255, "exited with 255")]
+  [TestCase(256, "exited with 0x00000100")]
+  [TestCase(-1, "exited with 0xFFFFFFFF")]
+  [TestCase(-1073741502, "exited with 0xC0000142")]
+  public void ASilentStep_SaysHowLongItRanAndHowItEnded(int exitCode, string ending)
+    => Assert.That(CrossLanguageRunner.SilentCause(exitCode, TimeSpan.FromMilliseconds(1500.7), TimeSpan.FromMilliseconds(20)),
+      Is.EqualTo("the step printed nothing; it ran 1500 ms (20 ms of processor time) and " + ending));
 
   /// <summary>Test design 19: no process starts and no directory is made.</summary>
   [Test]

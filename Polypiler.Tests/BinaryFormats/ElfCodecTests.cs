@@ -116,6 +116,25 @@ public sealed class ElfCodecTests {
     Refuses(data, "PLY4062", "string table");
   }
 
+  [TestCase(2U)] // PT_DYNAMIC
+  [TestCase(3U)] // PT_INTERP
+  public void PreservesTheDynamicLoaderRequirement(uint segmentKind) {
+    const uint headerSize = 64;
+    const int recordSize = 56;
+    var data = Header(wide: true, length: (int)headerSize + recordSize + 16);
+    BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(32), headerSize);
+    Put16(data, 54, recordSize);
+    Put16(data, 56, 1);
+    BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan((int)headerSize), segmentKind);
+    BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan((int)headerSize + 8), headerSize + recordSize);
+    BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan((int)headerSize + 32), 16);
+    BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan((int)headerSize + 40), 16);
+    var result = Read(data);
+    Assert.That(result.Problems, Is.Empty);
+    Assert.That(result.Value!.RequiresRuntimeLoader, Is.True);
+    Assert.That(result.Value!.Imports, Is.Empty);
+  }
+
   [TestCase(31)]
   [TestCase(33)]
   public void RejectsUnexpectedProgramHeaderWidths(int width) {

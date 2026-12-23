@@ -13,7 +13,7 @@ public static partial class IrVerifier {
   private static void Disposables(TypeTable types, Dictionary<string, IrFunction> functions, List<Diagnostic> diagnostics) {
     foreach (var contract in types.Interfaces.Where(contract => contract.IsDisposable))
       if (!(contract.Methods is [{ Name: IrDisposable.Method, Kind: IrMethodKind.Method } dispose] && contract.Properties.Count == 0 && contract.BaseInterfaces.Count == 0
-          && functions.TryGetValue(dispose.Function, out var signature) && signature.Parameters.Count == 1 && signature.ReturnType == IrType.Void))
+          && functions.TryGetValue(dispose.Function, out var signature) && signature.Parameters.Count == 1 && signature.ReturnType.Representation == IrType.Void))
         diagnostics.Add(Error(contract.Name, "an interface of cleanup has another member than the method Dispose(), which returns nothing"));
   }
 

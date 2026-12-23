@@ -93,7 +93,7 @@ internal sealed partial class VbaLowerer {
       IsPublic = false,
       Parameters = parameters,
       Returns = result,
-      ResultTags = this.KindsOf(typing.Returned.Certainty == Certainty.Dynamic ? DynamicType.Variant : typing.Returned.Type, VbaTags.None)
+      ResultTags = this.KindsOf(typing.Returned.Certainty == Certainty.Dynamic ? DynamicType.Variant : typing.Returned.Type, this.Outside & VbaTags.ArrayFrom0)
     };
   }
 
@@ -121,7 +121,7 @@ internal sealed partial class VbaLowerer {
     }
 
     var root = callee.Signature is null ? callee : this.RootTyping(callee.Function)!;
-    return this.Narrowed(signature) with { ResultTags = signature.DeclaredVariantResult ? this.KindsOf(root.Returned.Certainty == Certainty.Dynamic ? DynamicType.Variant : root.Returned.Type, VbaTags.None) : signature.ResultTags };
+    return this.Narrowed(signature) with { ResultTags = signature.DeclaredVariantResult ? this.KindsOf(root.Returned.Certainty == Certainty.Dynamic ? DynamicType.Variant : root.Returned.Type, this.Outside & VbaTags.ArrayFrom0) : signature.ResultTags };
   }
 
   /// <summary>

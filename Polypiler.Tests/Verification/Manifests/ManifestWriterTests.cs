@@ -65,7 +65,27 @@ public sealed class ManifestWriterTests {
   [Test]
   public void AbsentSections_AreLeftOut_NotWrittenAsNull() {
     var keys = JsonNode.Parse(ManifestWriter.Serialize(ManifestFixtures.Minimal))!.AsObject().Select(member => member.Key);
-    Assert.That(keys.Intersect(["floatingPoint", "build", "execution", "verification", "benchmarks", "assumptions", "resources", "objectModel", "profile", "budget"]), Is.Empty);
+    Assert.That(keys.Intersect(["floatingPoint", "compatibility", "build", "execution", "verification", "benchmarks", "assumptions", "resources", "objectModel", "profile", "budget"]), Is.Empty);
+  }
+
+  /// <summary>The compatibility contract (ADR 0014) follows the optimization, validates and reads back as written.</summary>
+  [Test]
+  public void TheCompatibilityContract_FollowsTheOptimization_AndReadsBack() {
+    var manifest = ManifestFixtures.Minimal with { Compatibility = new("hardware", "strict", ["results", "accessWidths"]) };
+    var text = ManifestWriter.Serialize(manifest);
+    var keys = JsonNode.Parse(text)!.AsObject().Select(member => member.Key).ToList();
+    Assert.That(keys[keys.IndexOf("optimization") + 1], Is.EqualTo("compatibility"));
+    Assert.That(text, Does.Contain("\"compatibility\": {\n    \"level\": \"hardware\",\n    \"floatingPoint\": \"strict\",\n    \"kept\": [\n      \"results\",\n      \"accessWidths\"\n    ]\n  }"));
+    var read = ManifestFixtures.Parse(text);
+    Assert.That(read.Diagnostics, Is.Empty);
+    Assert.That(read.Manifest!.Compatibility, Is.EqualTo(manifest.Compatibility).Using<ManifestCompatibility>((left, right) => left.Level == right.Level && left.FloatingPoint == right.FloatingPoint && left.Kept.SequenceEqual(right.Kept)));
+    Assert.That(ManifestWriter.Serialize(read.Manifest), Is.EqualTo(text));
+  }
+
+  [Test]
+  public void AnUnknownCompatibilityLevel_FailsTheSchema() {
+    var text = ManifestWriter.Serialize(ManifestFixtures.Minimal with { Compatibility = new("loose", "accurate", []) });
+    Assert.That(ManifestFixtures.Parse(text).Diagnostics, Is.Not.Empty);
   }
 
   [Test]

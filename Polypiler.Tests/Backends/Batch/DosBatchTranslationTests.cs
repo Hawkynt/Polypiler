@@ -38,10 +38,13 @@ public sealed class DosBatchTranslationTests {
     Assert.That(lines.Count(line => line.StartsWith("ECHO PLYRESULT=", StringComparison.Ordinal)), Is.EqualTo(1));
     foreach (var line in lines) {
       Assert.That(line, Does.StartWith(":").Or.EqualTo("@ECHO OFF").Or.StartWith("SET ")
-        .Or.StartWith("IF ").Or.StartWith("GOTO ").Or.StartWith("ECHO PLYRESULT="));
+        .Or.StartWith("IF ").Or.StartWith("GOTO ").Or.StartWith("FOR ").Or.StartWith("ECHO PLYRESULT=")
+        .Or.EqualTo("ECHO PLYERR=UnknownEntryPoint").Or.EqualTo("SHIFT"));
       Assert.That(line.Length, Is.LessThanOrEqualTo(127));
       Assert.That(line.IndexOfAny(['\r', '\n']), Is.EqualTo(-1));
     }
+    // The addition is AddLimbs32 of the limb library, unrolled over its eight digits (#2234, ADR 0303).
+    Assert.That(lines.Length, Is.LessThan(3000), "Compacted DosWrap should not emit a 512-label adder table.");
 
     var sim = Dos622Simulator.Run(script);
     Assert.That(sim.ResultHex, Is.EqualTo("80000000"));
@@ -76,19 +79,19 @@ public sealed class DosBatchTranslationTests {
   }
 
   [Test]
-  public void ReportIsSharedAndAdderCoversEveryDigitAndCarry() {
+  public void ReportIsSharedAndCompactCrumbAdderCoversEveryCrumbAndCarry() {
     var (_, _, output, _) = Translate("public static class Kernel { public static int Run() { int x = 42; return x + 1; } }");
     Assert.That(output, Is.Not.Null);
     var lines = Encoding.ASCII.GetString(output!).Split("\r\n");
     var table = lines.Select((line, index) => (line, index))
-      .Where(entry => entry.line.StartsWith(":A", StringComparison.Ordinal)).ToDictionary(entry => entry.line, entry => entry.index);
-    Assert.That(table.Count, Is.EqualTo(512));
-    for (var left = 0; left < 16; ++left)
-      for (var right = 0; right < 16; ++right)
+      .Where(entry => entry.line.StartsWith(":CA", StringComparison.Ordinal)).ToDictionary(entry => entry.line, entry => entry.index);
+    Assert.That(table.Count, Is.EqualTo(32));
+    for (var left = 0; left < 4; ++left)
+      for (var right = 0; right < 4; ++right)
         for (var carry = 0; carry <= 1; ++carry) {
-          var index = table[$":A{left:X}{right:X}{carry}"];
-          var quotient = Math.DivRem(left + right + carry, 16, out var remainder);
-          Assert.That(lines[(index + 1)..(index + 4)], Is.EqualTo(new[] { $"SET PLYD={remainder:X}", $"SET PLYC={quotient}", "GOTO %PLYN%" }));
+          var index = table[$":CA{left}{right}{carry}"];
+          var quotient = Math.DivRem(left + right + carry, 4, out var remainder);
+          Assert.That(lines[(index + 1)..(index + 4)], Is.EqualTo(new[] { $"SET PLYD={remainder}", $"SET PLYC={quotient}", "GOTO %ZU%" }));
         }
   }
 
@@ -418,6 +421,35 @@ public sealed class DosBatchTranslationTests {
   }
 
   [Test]
+  public void MultipliesThroughTheLimbLibraryWithoutAHelperOfItsOwn() {
+    var script = EmitCSharp("public static class K { public static uint M(uint a, uint b) => a * b; public static long N(long a, long b) => checked(a * b); }");
+    Assert.That(script.Split("\r\n"), Has.None.EqualTo(":PMUL").And.None.EqualTo(":PM64"));
+    Assert.That(Dos622Simulator.Run(script, $"M {HexArg(65537u)} {HexArg(65537u)}").ResultU32, Is.EqualTo(131073u));
+    Assert.That(Dos622Simulator.Run(script, $"N {HexArg64(-3L)} {HexArg64(1L << 20)}").ResultI64, Is.EqualTo(-3L << 20));
+    Assert.That(Dos622Simulator.Run(script, $"N {HexArg64(1L << 40)} {HexArg64(1L << 30)}").Trap, Is.EqualTo("IntegerOverflow"));
+  }
+
+  [Test]
+  public void TheTablesComeBeforeTheProgramsCode_AsGotoSearchesFromTheTop() {
+    var script = EmitCSharp("public static class K { public static uint M(uint a, uint b) => a * b; }");
+    var lines = script.Split("\r\n").ToList();
+    var table = lines.IndexOf(":PLMB");
+    Assert.That(table, Is.Positive);
+    Assert.That(table, Is.LessThan(lines.IndexOf(":F000")));
+    Assert.That(lines[table - 1], Does.StartWith("GOTO "), "nothing falls through into the tables");
+    Assert.That(lines[lines.IndexOf(":F000") - 1], Does.StartWith("GOTO "), "nothing falls through out of the tables");
+    Assert.That(Dos622Simulator.Run(script, $"M {HexArg(65537u)} {HexArg(65537u)}").ResultU32, Is.EqualTo(131073u));
+  }
+
+  [Test]
+  public void AddsWrappingAndTrapsADivisionByZeroThroughTheLimbLibrary() {
+    var script = EmitCSharp("public static class K { public static uint A(uint a, uint b) => a + b; public static int D(int a, int b) => a / b; }");
+    Assert.That(Dos622Simulator.Run(script, $"A {HexArg(0xFFFFFFFFu)} {HexArg(1u)}").ResultU32, Is.Zero);
+    Assert.That(Dos622Simulator.Run(script, $"D {HexArg(-7)} {HexArg(2)}").ResultI32, Is.EqualTo(-3));
+    Assert.That(Dos622Simulator.Run(script, $"D {HexArg(5)} {HexArg(0)}").Trap, Is.EqualTo("DivideByZero"));
+  }
+
+  [Test]
   public void ExecutesCraftedIrConstructsInPureDos622() {
     var pIter = new IrLocal("i", IrType.I32);
     var capLam = IrLambda.Of([], IrType.I32, [], new([new IrReturn(new IrLocalRef(pIter))]));
@@ -469,7 +501,7 @@ public sealed class DosBatchTranslationTests {
       Globals = [globalInit],
       Initializer = "__init"
     };
-    var files = DosBatchEmitter.Emit(crafted);
+    var files = DosBatchEmitter.Emit(DosBatchEmitter.Legalize(crafted, () => PrecomputedImplementations.Module));
     var res = Dos622Simulator.Run(files[0].Content, "Exercise");
     Assert.That(res.Trap, Is.Null);
     Assert.That(res.RawResult, Is.EqualTo("hi"));
@@ -544,18 +576,6 @@ public sealed class DosBatchTranslationTests {
           int[] sa = [1];
           int saStep = sa[0]++;
 
-          uint cu1 = checked((uint)p1);
-          byte cb1 = checked((byte)p1);
-          sbyte csb1 = checked((sbyte)p1);
-          short cs1 = checked((short)p1);
-          ushort cus1 = checked((ushort)p1);
-          uint cul1 = checked((uint)l);
-          ulong cul2 = checked((ulong)l);
-          int cui = checked((int)u);
-          int cuul = checked((int)ul);
-          long clu = checked((long)u);
-          int ui = unchecked((int)l);
-
           int? oi = p1;
           int uoi = oi.Value;
           long? ol = l;
@@ -584,7 +604,6 @@ public sealed class DosBatchTranslationTests {
           int mv = 0;
           if (imap.TryGetValue(1, out var found)) mv = found;
           int rcnt = Enumerable.Range(1, 4).Count();
-          int b64 = BitOperations.PopCount(ul) + BitOperations.LeadingZeroCount(ul) + BitOperations.TrailingZeroCount(ul);
 
           UninitPair up = default;
           int finLoops = 0;
@@ -608,8 +627,8 @@ public sealed class DosBatchTranslationTests {
           _g64 += 1L;
           _gUninit = 1;
           return capParam() + p2 + (int)fCap64() + (int)addr64 + inv32 + s1 + s2 + s3 + s4 + (int)ls1 + (int)ls2 + saStep
-            + (int)cu1 + cb1 + csb1 + cs1 + cus1 + (int)cul1 + (int)cul2 + cui + cuul + (int)clu + ui + uoi + (int)uol1 + (int)uol2
-            + (int)lv + r0 + ibound() + sref(3) + lg + mv + rcnt + b64 + up.X + finLoops + (int)seqSum + (int)rf + _gUninit
+            + uoi + (int)uol1 + (int)uol2
+            + (int)lv + r0 + ibound() + sref(3) + lg + mv + rcnt + up.X + finLoops + (int)seqSum + (int)rf + _gUninit
             + (nf || ne || eq || uc || l64eq || peq ? 1 : 0);
         }
 
@@ -626,6 +645,33 @@ public sealed class DosBatchTranslationTests {
     var r2 = Dos622Simulator.Run(script, $"TakeWideArgs {HexArg64(10L)} {HexArg(1)} {HexArg64(20L)} hello {HexArg(5)} {HexArg64(30L)} {HexArg(4)}");
     Assert.That(r2.Trap, Is.Null);
     Assert.That(r2.ResultI64, Is.EqualTo(69L));
+
+    // The checked conversions and the bit counts take helpers of the library of their own: a program of
+    // their own keeps each within the environment.
+    const string conversions = """
+      using System.Numerics;
+      public static class ConversionCoverage {
+        public static int Convert(int p1, long l, ulong ul, uint u) {
+          uint cu1 = checked((uint)p1);
+          byte cb1 = checked((byte)p1);
+          sbyte csb1 = checked((sbyte)p1);
+          short cs1 = checked((short)p1);
+          ushort cus1 = checked((ushort)p1);
+          uint cul1 = checked((uint)l);
+          ulong cul2 = checked((ulong)l);
+          int cui = checked((int)u);
+          int cuul = checked((int)ul);
+          long clu = checked((long)u);
+          int ui = unchecked((int)l);
+          int b64 = BitOperations.PopCount(ul) + BitOperations.LeadingZeroCount(ul) + BitOperations.TrailingZeroCount(ul);
+          return (int)cu1 + cb1 + csb1 + cs1 + cus1 + (int)cul1 + (int)cul2 + cui + cuul + (int)clu + ui + b64;
+        }
+      }
+      """;
+    var converted = Dos622Simulator.Run(EmitCSharp(conversions), $"Convert {HexArg(5)} {HexArg64(4L)} {HexArg64(7L)} {HexArg(9u)}");
+    Assert.That(converted.Trap, Is.Null);
+    Assert.That(converted.ResultI32, Is.EqualTo(5 + 5 + 5 + 5 + 5 + 4 + 4 + 9 + 7 + 9 + 4 + 3 + 61 + 0));
+    Assert.That(Dos622Simulator.Run(EmitCSharp(conversions), $"Convert {HexArg(300)} {HexArg64(4L)} {HexArg64(7L)} {HexArg(9u)}").Trap, Is.EqualTo("IntegerOverflow"));
 
     const string smallExtras = """
       using System;
@@ -672,6 +718,42 @@ public sealed class DosBatchTranslationTests {
     Assert.That(Dos622Simulator.Run(kScript).ResultI32, Is.EqualTo(42));
   }
 
+  [Test]
+  public void CompactsRepeatingTablesRecursionAndMemoryAccessAndCleansUpOnTrap() {
+    var s01 = EmitShowcase("01-operators-and-checked.cs");
+    var s02 = EmitShowcase("02-recursion.cs");
+    var s12 = EmitShowcase("12-collections.cs");
+
+    var lines01 = s01.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+    var lines02 = s02.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+    var lines12 = s12.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+    // The integer arithmetic is the limb library's (#2234, ADR 0303): its helpers, unoptimized here, are most of each script.
+    Assert.That(lines01.Length, Is.LessThan(9500), $"01-operators-and-checked grew to {lines01.Length} lines.");
+    Assert.That(lines02.Length, Is.LessThan(6000), $"02-recursion grew to {lines02.Length} lines.");
+    Assert.That(lines12.Length, Is.LessThan(7800), $"12-collections grew to {lines12.Length} lines.");
+
+    Assert.That(s12, Does.Contain(":MR\r\n").And.Contain(":MW\r\n").And.Contain(":DC\r\n").And.Contain(":A\r\n")
+      .And.Contain("CALL _PLY.BAT\r\n").And.Contain("IF EXIST _PLY.BAT DEL _PLY.BAT\r\n"));
+    Assert.That(s12, Does.Not.Contain(":MR01\r\n").And.Not.Contain(":MW01\r\n").And.Not.Contain(":DC00\r\n").And.Not.Contain(":A000\r\n"));
+    Assert.That(s02, Does.Contain(":QS00\r\n").And.Contain(":QR00\r\n").And.Not.Contain(":QS001\r\n").And.Not.Contain(":QR001\r\n"));
+
+    // Verify temporary helper batch file is cleaned up even when a heap/array program traps.
+    const string trapKernel = """
+      public static class TrapKernel {
+        public static int Run() {
+          int[] a = new int[2];
+          a[0] = 7;
+          int v = a[0];
+          return a[v];
+        }
+      }
+      """;
+    var trapScript = EmitCSharp(trapKernel);
+    var trapRun = Dos622Simulator.Run(trapScript);
+    Assert.That(trapRun.Trap, Is.EqualTo("IndexOutOfRange"));
+  }
+
   private static string EmitShowcase(string fileName) {
     var path = Path.Combine(PrototypeFixture.RepositoryRoot, "docs", "showcase", fileName);
     return EmitCSharp(File.ReadAllText(path));
@@ -680,9 +762,10 @@ public sealed class DosBatchTranslationTests {
   private static string EmitCSharp(string source) {
     var imported = CSharpFrontend.Import("Test.cs", source);
     Assert.That(imported.Diagnostics, Is.Empty, () => string.Join("\n", imported.Diagnostics.Select(d => d.Message)));
-    var checks = DosBatchEmitter.Check(imported.Module!);
+    var legalized = DosBatchEmitter.Legalize(imported.Module!, () => PrecomputedImplementations.Module);
+    var checks = DosBatchEmitter.Check(legalized);
     Assert.That(checks, Is.Empty, () => string.Join("\n", checks.Select(d => d.Message)));
-    var files = DosBatchEmitter.Emit(imported.Module!);
+    var files = DosBatchEmitter.Emit(legalized);
     Assert.That(files, Has.Count.EqualTo(1));
     Assert.That(files[0].Path, Is.EqualTo("kernel.bat"));
     return files[0].Content;
@@ -731,7 +814,7 @@ public sealed class DosBatchTranslationTests {
 
     private static readonly string[] _forbiddenTokens = [
       "SETLOCAL", "ENDLOCAL", "SET /A", "CALL :", "GOTO :", "EXIT /B", "%~",
-      " ELSE ", " EQU ", " NEQ ", " LSS ", " LEQ ", " GTR ", " GEQ ", "SET \""
+      "FOR /", " ELSE ", " EQU ", " NEQ ", " LSS ", " LEQ ", " GTR ", " GEQ ", "SET \""
     ];
 
     public static RunResult Run(string script, string arguments = "") {
@@ -749,6 +832,8 @@ public sealed class DosBatchTranslationTests {
         Assert.That(
           line.StartsWith(':') || line == "@ECHO OFF" || line.StartsWith("SET ", StringComparison.Ordinal)
           || line.StartsWith("IF ", StringComparison.Ordinal) || line.StartsWith("GOTO ", StringComparison.Ordinal)
+          || line.StartsWith("FOR ", StringComparison.Ordinal) || line.StartsWith("CALL ", StringComparison.Ordinal)
+          || line.StartsWith("DEL ", StringComparison.Ordinal)
           || line.StartsWith("ECHO", StringComparison.Ordinal) || line == "SHIFT"
           || line.StartsWith("REM ", StringComparison.Ordinal),
           Is.True, $"Line {i + 1} violates DOS 6.22 allowed commands: {line}");
@@ -756,7 +841,14 @@ public sealed class DosBatchTranslationTests {
         var upper = line.ToUpperInvariant();
         foreach (var bad in _forbiddenTokens)
           Assert.That(upper, Does.Not.Contain(bad), $"Line {i + 1} contains cmd.exe extension '{bad}': {line}");
-        Assert.That(line.IndexOfAny(['&', '(', ')', '!']), Is.EqualTo(-1), $"Line {i + 1} contains forbidden char: {line}");
+        Assert.That(line.IndexOfAny(['&', '!']), Is.EqualTo(-1), $"Line {i + 1} contains forbidden char: {line}");
+        if (line.StartsWith("FOR ", StringComparison.Ordinal)) {
+          var doIdx = line.IndexOf(") DO ", StringComparison.Ordinal);
+          Assert.That(doIdx, Is.GreaterThan(0), $"Malformed DOS FOR on line {i + 1}: {line}");
+          Assert.That(line[(doIdx + 5)..].IndexOfAny(['(', ')']), Is.EqualTo(-1), $"FOR body uses cmd.exe grouping on line {i + 1}: {line}");
+        } else {
+          Assert.That(line.IndexOfAny(['(', ')']), Is.EqualTo(-1), $"Line {i + 1} contains forbidden grouping char: {line}");
+        }
 
         if (line.StartsWith(':')) {
           var label = line[1..];
@@ -766,13 +858,14 @@ public sealed class DosBatchTranslationTests {
       }
 
       var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+      var files = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
       var args = TokenizeDosArgs(arguments);
       var output = new List<string>();
       var pc = 0;
       var steps = 0;
       var envBytes = 1025;
       var peakEnv = 1025;
-      const int maxSteps = 5_000_000;
+      const int maxSteps = 10_000_000;
 
       while (pc < lines.Length) {
         if (++steps > maxSteps)
@@ -785,9 +878,11 @@ public sealed class DosBatchTranslationTests {
         var expanded = Expand(raw, env, args);
         Assert.That(expanded.Length, Is.LessThanOrEqualTo(127), $"Expanded line > 127 bytes ({expanded.Length}): {expanded}");
 
-        if (!Execute(expanded, env, args, labels, output, ref pc, ref envBytes, ref peakEnv))
+        if (!Execute(expanded, env, files, args, labels, output, ref pc, ref envBytes, ref peakEnv))
           break;
       }
+
+      Assert.That(files, Is.Empty, "Temporary helper batch files must be cleaned up before exit.");
 
       string? result = null;
       string? trap = null;
@@ -861,15 +956,58 @@ public sealed class DosBatchTranslationTests {
     private static bool Execute(
       string cmd,
       Dictionary<string, string> env,
+      Dictionary<string, List<string>> files,
       List<string> args,
       Dictionary<string, int> labels,
       List<string> output,
       ref int pc,
       ref int envBytes,
       ref int peakEnv) {
+      if (cmd.StartsWith('@'))
+        cmd = cmd[1..];
+
       if (cmd == "SHIFT") {
         if (args.Count > 0)
           args.RemoveAt(0);
+        return true;
+      }
+
+      if (cmd.StartsWith("FOR %", StringComparison.Ordinal)) {
+        Assert.That(cmd.Length, Is.GreaterThan(12), $"Malformed FOR: {cmd}");
+        var loopVar = "%" + cmd[5];
+        var inIdx = cmd.IndexOf(" IN (", 6, StringComparison.Ordinal);
+        var closeIdx = cmd.IndexOf(") DO ", inIdx + 5, StringComparison.Ordinal);
+        Assert.That(inIdx, Is.GreaterThan(0), $"Malformed FOR IN: {cmd}");
+        Assert.That(closeIdx, Is.GreaterThan(inIdx), $"Malformed FOR DO: {cmd}");
+        var items = cmd[(inIdx + 5)..closeIdx].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var bodyTemplate = cmd[(closeIdx + 5)..];
+        foreach (var item in items) {
+          var inst = bodyTemplate.Replace(loopVar, item, StringComparison.Ordinal);
+          Assert.That(inst.Length, Is.LessThanOrEqualTo(127), $"Expanded FOR body > 127 bytes: {inst}");
+          if (!Execute(inst, env, files, args, labels, output, ref pc, ref envBytes, ref peakEnv))
+            return false;
+        }
+        return true;
+      }
+
+      if (cmd.StartsWith("CALL ", StringComparison.Ordinal)) {
+        var target = cmd[5..].Trim();
+        Assert.That(target, Does.Not.StartWith(":"), $"cmd.exe CALL :label forbidden: {cmd}");
+        Assert.That(files.TryGetValue(target, out var subLines), Is.True, $"CALL target '{target}' does not exist.");
+        var subCopy = subLines!.ToList();
+        var dummyPc = 0;
+        var emptyLabels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawLine in subCopy) {
+          var subExpanded = Expand(rawLine, env, args);
+          Assert.That(subExpanded.Length, Is.LessThanOrEqualTo(127), $"Expanded CALL line > 127 bytes: {subExpanded}");
+          Execute(subExpanded, env, files, args, emptyLabels, output, ref dummyPc, ref envBytes, ref peakEnv);
+        }
+        return true;
+      }
+
+      if (cmd.StartsWith("DEL ", StringComparison.Ordinal)) {
+        var target = cmd[4..].Trim();
+        files.Remove(target);
         return true;
       }
 
@@ -879,7 +1017,30 @@ public sealed class DosBatchTranslationTests {
       }
 
       if (cmd.StartsWith("ECHO ", StringComparison.Ordinal)) {
-        output.Add(cmd[5..]);
+        var payload = cmd[5..];
+        var appendIdx = payload.LastIndexOf(">>", StringComparison.Ordinal);
+        if (appendIdx >= 0) {
+          var text = payload[..appendIdx];
+          var fileName = payload[(appendIdx + 2)..].Trim();
+          Assert.That(fileName.Length, Is.InRange(1, 12), $"Invalid DOS filename: {fileName}");
+          if (!files.TryGetValue(fileName, out var list)) {
+            list = [];
+            files[fileName] = list;
+          }
+          list.Add(text);
+          return true;
+        }
+
+        var writeIdx = payload.LastIndexOf('>');
+        if (writeIdx >= 0) {
+          var text = payload[..writeIdx];
+          var fileName = payload[(writeIdx + 1)..].Trim();
+          Assert.That(fileName.Length, Is.InRange(1, 12), $"Invalid DOS filename: {fileName}");
+          files[fileName] = [text];
+          return true;
+        }
+
+        output.Add(payload);
         return true;
       }
 
@@ -918,6 +1079,18 @@ public sealed class DosBatchTranslationTests {
           rest = rest[4..];
         }
 
+        if (rest.StartsWith("EXIST ", StringComparison.Ordinal)) {
+          var afterExist = rest[6..];
+          var sp = afterExist.IndexOf(' ');
+          Assert.That(sp, Is.GreaterThan(0), $"Malformed IF EXIST: {cmd}");
+          var fileName = afterExist[..sp];
+          var body = afterExist[(sp + 1)..].TrimStart();
+          var exists = files.ContainsKey(fileName);
+          if (negate ? !exists : exists)
+            return Execute(body, env, files, args, labels, output, ref pc, ref envBytes, ref peakEnv);
+          return true;
+        }
+
         var eqIdx = rest.IndexOf("==", StringComparison.Ordinal);
         Assert.That(eqIdx, Is.GreaterThan(0), $"Malformed IF: {cmd}");
         var left = rest[..eqIdx];
@@ -932,10 +1105,10 @@ public sealed class DosBatchTranslationTests {
 
         Assert.That(spIdx, Is.GreaterThan(0), $"Missing IF body: {cmd}");
         var right = afterEq[..spIdx];
-        var body = afterEq[(spIdx + 1)..].TrimStart();
+        var ifBody = afterEq[(spIdx + 1)..].TrimStart();
         var match = string.Equals(left, right, StringComparison.Ordinal);
         if (negate ? !match : match)
-          return Execute(body, env, args, labels, output, ref pc, ref envBytes, ref peakEnv);
+          return Execute(ifBody, env, files, args, labels, output, ref pc, ref envBytes, ref peakEnv);
         return true;
       }
 

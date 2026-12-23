@@ -44,6 +44,10 @@ public sealed class VBScriptReDimTests {
     new object?[] { "Function G(c)\n  Dim x, y : x = 1\n  If c Then ReDim x(1) : x(0) = 4\n  y = x\n  If IsArray(y) Then y(0) = 9 : G = x(0) & y(0) Else G = y + 0\nEnd Function\nFunction F()\n  F = G(True) & \",\" & G(False)\nEnd Function\n", "49,1", null },
     new object?[] { "Function G(c)\n  Dim x : x = 1\n  If c Then ReDim x(2)\n  On Error Resume Next\n  G = x * 2\n  G = G & \"|\" & Err.Number\nEnd Function\nFunction F()\n  F = G(True) & \",\" & G(False)\nEnd Function\n", "|13,2|0", "|458,2|0" },
     new object?[] { "Function G(c)\n  Dim x : x = 1\n  If c Then ReDim x(2) : x(2) = 6\n  ReDim Preserve x(3)\n  G = UBound(x) & x(2)\nEnd Function\nFunction F()\n  On Error Resume Next\n  F = G(True) & \",\"\n  F = F & G(False)\n  F = F & Err.Number\nEnd Function\n", "36,13", "36,-2147467259" },
+    // A Variant that may hold an array leaves its procedure as an argument, a result, or through a ByRef parameter (#1822).
+    new object?[] { "Function H(v)\n  H = 1\nEnd Function\nFunction G(c)\n  Dim x : x = 1\n  If c Then ReDim x(2)\n  G = H(x)\nEnd Function\nFunction F()\n  F = G(True) & G(False)\nEnd Function\n", "11", null },
+    new object?[] { "Function G(c)\n  Dim x : x = 1\n  If c Then ReDim x(2)\n  G = x\nEnd Function\nFunction F()\n  Dim r : r = G(True)\n  F = UBound(r) & \",\" & G(False)\nEnd Function\n", "2,1", null },
+    new object?[] { "Sub S(a)\n  a = 3\nEnd Sub\nFunction F()\n  Dim x : ReDim x(1)\n  S x\n  F = VarType(x)\nEnd Function\n", "2", null },
     // ReDim Preserve of a variable that holds a scalar, or Empty: error 13, a hypothesis the Windows job's cscript settles.
     new object?[] { "Function F()\n  Dim x : x = 1\n  On Error Resume Next\n  ReDim Preserve x(2)\n  F = Err.Number & \"|\" & VarType(x)\nEnd Function\n", "13|2", "-2147467259|2" },
     new object?[] { "Function F()\n  Dim x\n  On Error Resume Next\n  ReDim Preserve x(2)\n  F = Err.Number & \"|\" & VarType(x)\nEnd Function\n", "13|0", "-2147467259|0" }
@@ -110,15 +114,6 @@ public sealed class VBScriptReDimTests {
   [TestCase("Function F()\n  Dim x : x = 1\n  Select Case x\n    Case 1, 2\n      ReDim x(1)\n    Case Else\n      x = 2\n  End Select\n  F = VarType(x)\nEnd Function\n", "8204")]
   public void AWebTheAnalysisJoins_RunsAsCScriptRunsIt(string program, string cscript)
     => Assert.That(Text(Call(Imported(program), "F")), Is.EqualTo(cscript));
-
-  /// <summary>A Variant that may hold an array stays in the locals of its procedure: passed to another, or returned, it is refused.</summary>
-  [TestCase("Function H(v)\n  H = 1\nEnd Function\nFunction F(c)\n  Dim x : x = 1\n  If c Then ReDim x(2)\n  F = H(x)\nEnd Function\n")]
-  [TestCase("Function F(c)\n  Dim x : x = 1\n  If c Then ReDim x(2)\n  F = x\nEnd Function\n")]
-  [TestCase("Sub S(a)\n  a = 3\nEnd Sub\nFunction F()\n  Dim x : ReDim x(1)\n  S x\n  F = VarType(x)\nEnd Function\n")]
-  public void AVariantThatMayHoldAnArray_LeavingItsProcedure_IsRefused(string program) {
-    var result = VBScriptFrontend.Import("t.vbs", program);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("a Variant that may hold an array"));
-  }
 
   /// <summary>A procedure the analysis does not take - a jump, a handler, a name reached by Execute - keeps its variable whole.</summary>
   [TestCase("Function F()\n  Dim x : x = 1\n  On Error GoTo 0\n  ReDim x(2)\n  F = VarType(x)\nEnd Function\n", "8204")]

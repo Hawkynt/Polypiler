@@ -98,16 +98,16 @@ without a host prover.
 ## When it must not fire
 
 - An off-by-one magic, `(x * 0xCCCCCCCC) >> 35`: `x = 10` gives 0.
-  `O0126 not applied: reciprocal is not exact for the operand range`.
+  `O0126 not applied (bounds): 'F' statement 1: reciprocal is not exact for the operand range`.
 - A 16-bit trick on a 32-bit value, `(x * 0xCCCD) >> 19` with `x = 81920`, wraps to 0; the same trick
-  in C#'s signed `int` arithmetic on a `ushort` wraps too. `O0126 not applied: multiplication may wrap`.
+  in C#'s signed `int` arithmetic on a `ushort` wraps too. `O0126 not applied (bounds): 'F' statement 1: multiplication may wrap`.
 - A derived divisor above half the range, where only quotients 0 and 1 remain:
-  `O0126 not applied: divisor out of range`.
+  `O0126 not applied (bounds): 'F' statement 1: divisor out of range`.
 - The signed sequence without its correction: `x = -17` gives −2, not −1.
-  `O0126 not applied: missing sign correction` — also reported for a quotient held in a variable that
+  `O0126 not applied (shape): 'F' statement 1: missing sign correction` — also reported for a quotient held in a variable that
   is corrected in a later statement, since each expression is judged alone.
-- `x - q * 9` after `q = x / 10`: `O0126 not applied: remainder uses another divisor`.
-- An operand that may trap or act: `O0126 not applied: operand may trap or have effects`.
+- `x - q * 9` after `q = x / 10`: `O0126 not applied (shape): 'F' statement 1: remainder uses another divisor`.
+- An operand that may trap or act: `O0126 not applied (effects): 'F' statement 1: operand may trap or have effects`.
 - A multiplier that is not near a reciprocal (`|e| > d`), or a bare high product shifted by exactly the
   dividend's width — the add-back's `t` — is not reported at all.
 - Out of scope: a division by a power of two written as shifts with its signed fix-up, exact division

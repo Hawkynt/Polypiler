@@ -39,12 +39,12 @@ public sealed class O0104ZeroCountDeBruijn : ExpressionRule {
     var (candidate, intrinsic, reason) = Lookup(load);
     if (candidate is null) {
       if (reason is not null)
-        context.Note?.Invoke($"O0104 not applied: {reason}");
+        context.Refuse("O0104", reason);
       return null;
     }
 
     if (!IrShape.IsTrapFree(load)) {
-      context.Note?.Invoke("O0104 not applied: operand may trap or have effects");
+      context.Refuse("O0104", "operand may trap or have effects");
       return null;
     }
 

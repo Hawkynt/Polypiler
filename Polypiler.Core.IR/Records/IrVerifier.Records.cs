@@ -63,9 +63,10 @@ public static partial class IrVerifier {
 
   /// <summary>
   /// The fields of a declaration, each named once and of a type a field can have: a truth value, a
-  /// number, a struct, an array of numbers, and in a class also a reference to an object, and in a class
+  /// number, a struct, an array of numbers, a truth value or number that may be absent (#1972), which
+  /// compares alike in every target, and in a class also a reference to an object, and in a class
   /// that is no record a memory, a string, an array of anything an array holds, a collection (#1365) and
-  /// a function value (#1408) and a <c>Variant</c> (#1592), which a record could not compare as both languages do.
+  /// a function value (#1408), a <c>Variant</c> (#1592) and a <c>bigint</c> (#2383), which a record could not compare as both languages do.
   /// </summary>
   private static void Fields(IrTypeDeclaration type, bool references, System.Action<bool, string> require) {
     var fields = new HashSet<string>();
@@ -74,8 +75,9 @@ public static partial class IrVerifier {
       require(fields.Add(field.Name), $"the field '{field.Name}' is declared twice");
       var element = field.Type.Element;
       require(!field.Type.IsView && !OnHeap(field.Type), Stored);
-      require(field.Type.IsStruct || (references && field.Type.IsObject) || field.Type == IrType.Bool || field.Type.IsNumeric || (element is { IsNumeric: true } && !field.Type.IsMemory)
-        || (plain && (field.Type.IsMemory || field.Type.IsString || field.Type.IsCollection || field.Type.IsArray || field.Type.IsOptional || field.Type.IsFunction || field.Type.IsVariant) && field.Type.IsStorable),
+      require(field.Type.IsStruct || (references && field.Type.IsObject) || field.Type.Representation == IrType.Bool || field.Type.IsNumeric || (element is { IsNumeric: true } && !field.Type.IsMemory)
+        || (field.Type.IsOptional && field.Type.Underlying is { } held && (held == IrType.Bool || held.IsNumeric))
+        || (plain && (field.Type.IsBigInt || field.Type.IsMemory || field.Type.IsString || field.Type.IsCollection || field.Type.IsArray || field.Type.IsOptional || field.Type.IsFunction || field.Type.IsVariant) && field.Type.IsStorable),
         $"the field '{field.Name}' has the type {field.Type}");
     }
   }
@@ -130,12 +132,15 @@ public static partial class IrVerifier {
       return false;
     }
 
-    /// <summary>Whether no struct a value of a struct consists of, itself included, has a field of an array type.</summary>
+    /// <summary>
+    /// Whether no struct a value of a struct consists of, itself included, has a field of an array type; an overlay
+    /// union keeps its arrays in its own bytes, all 0 by default.
+    /// </summary>
     public bool HasDefault(IrStructType type) {
       var seen = new HashSet<IrStructType>(ReferenceEqualityComparer.Instance) { type };
       var pending = new Stack<IrStructType>([type]);
       while (pending.TryPop(out var current))
-        foreach (var field in current.Fields) {
+        foreach (var field in current.Overlay is null ? current.Fields : []) {
           if (field.Type.IsArray || field.Type.IsString)
             return false;
 

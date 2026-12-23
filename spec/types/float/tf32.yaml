@@ -1,0 +1,28 @@
+id: TYPES.tf32
+title: NVIDIA TensorFloat-32 (19 bits in 32)
+version: 1
+status: draft
+owner: Hawkynt
+issue: TYPE-AIFLOAT
+tests: []
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "NVIDIA TensorFloat-32 as Hawkynt/C--FrameworkExtensions TF32 stores it: the top 19 bits of a binary32 word (1/8/10, bias 127), the low 13 bits zero"
+spec:
+  family: float
+  parameters: []
+  bits: 32
+  signedness: signed
+  rounding: [nearest-even, nearest-away, toward-zero, toward-positive, toward-negative]
+  nan: quiet-and-signaling
+  subnormals: true
+  layout: {sizeBytes: 4, alignment: 4, byteOrder: target}
+  distinctFrom: []
+  values:
+    - {bits: "0x00000000", value: "0"}
+    - {bits: "0x80000000", value: "-0"}
+    - {bits: "0x3F800000", value: "1"}
+    - {bits: "0x7F7FE000", value: "340116213421465348979261631549233168384"}
+    - {bits: "0x7F800000", value: "+Infinity"}
+    - {bits: "0x7FC00000", value: "NaN"}

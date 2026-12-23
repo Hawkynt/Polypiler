@@ -1,0 +1,106 @@
+{
+  "python": "3.14.10",
+  "runs": [
+    {
+      "arguments": [],
+      "output": "program sys_tool.py\narguments 0\n0 0: \nwritten\nplatform known True\nmaxsize 9223372036854775807 True\nversion True 3\ncaught 0\ncaught as a BaseException\nfinally,handler\n\n",
+      "error": "wrote 8\nsys_tool: no words\nusage: sys_tool [--count N] [--upper] [--sep S] [--exit CODE] WORD...\n",
+      "status": 1
+    },
+    {
+      "arguments": [
+        "--count",
+        "3",
+        "x"
+      ],
+      "output": "program sys_tool.py\narguments 3\n0 1: x\n1 1: x\n2 1: x\n1/120\nwritten\nplatform known True\nmaxsize 9223372036854775807 True\nversion True 3\ncaught 1\ncaught as a BaseException\nfinally,handler\n\n",
+      "error": "wrote 8\n",
+      "status": 0
+    },
+    {
+      "arguments": [
+        "--upper",
+        "hello world",
+        "gr\u00fc\u00dfe",
+        "--sep",
+        "|",
+        "a"
+      ],
+      "output": "program sys_tool.py\narguments 6\n0|3: HELLO WORLD|<5/697>|A\n11/796\n7/388\n1/65\nwritten\nplatform known True\nmaxsize 9223372036854775807 True\nversion True 3\ncaught 3\ncaught as a BaseException\nfinally,handler\n\n",
+      "error": "wrote 8\n",
+      "status": 0
+    },
+    {
+      "arguments": [
+        "--exit",
+        "bad"
+      ],
+      "output": "program sys_tool.py\narguments 2\nexiting with bad\n",
+      "error": "bad\n",
+      "status": 1
+    },
+    {
+      "arguments": [
+        "--exit",
+        "0"
+      ],
+      "output": "program sys_tool.py\narguments 2\nexiting with 0\n",
+      "error": "",
+      "status": 0
+    },
+    {
+      "arguments": [
+        "--exit",
+        "none"
+      ],
+      "output": "program sys_tool.py\narguments 2\nexiting with none\n",
+      "error": "",
+      "status": 0
+    },
+    {
+      "arguments": [
+        "--exit",
+        "bare"
+      ],
+      "output": "program sys_tool.py\narguments 2\nexiting with bare\n",
+      "error": "",
+      "status": 0
+    },
+    {
+      "arguments": [
+        "--exit",
+        "3"
+      ],
+      "output": "program sys_tool.py\narguments 2\nexiting with 3\n",
+      "error": "",
+      "status": 3
+    },
+    {
+      "arguments": [
+        "--count"
+      ],
+      "output": "program sys_tool.py\narguments 1\n",
+      "error": "sys_tool: --count needs a value\nusage: sys_tool [--count N] [--upper] [--sep S] [--exit CODE] WORD...\n",
+      "status": 2
+    },
+    {
+      "arguments": [
+        "--count",
+        "x"
+      ],
+      "output": "program sys_tool.py\narguments 2\n",
+      "error": "sys_tool: --count needs a number\nusage: sys_tool [--count N] [--upper] [--sep S] [--exit CODE] WORD...\n",
+      "status": 2
+    },
+    {
+      "arguments": [
+        "a",
+        "--exit",
+        "7"
+      ],
+      "output": "program sys_tool.py\narguments 3\nexiting with 7\n",
+      "error": "",
+      "status": 7
+    }
+  ]
+}

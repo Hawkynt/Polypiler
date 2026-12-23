@@ -43,7 +43,7 @@ public sealed class O0102PopCountSwar : ExpressionRule {
       : width is not (16 or 32 or 64) || !variables[0].Type.IsInteger ? "unsupported width"
       : null;
     if (reason is not null) {
-      context.Note?.Invoke($"O0102 not applied: {reason}");
+      context.Refuse("O0102", reason);
       return null;
     }
 

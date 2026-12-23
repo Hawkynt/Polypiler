@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "fixture": "runner-powerbasic-add16",
+  "provenance": { "kind": "published", "source": "PB-Compiler docs/DIALECTS.md, INTEGER", "detail": "Add16(2, 3) = 5 and Add16(-7, 7) = 0, 16-bit integer addition, written by hand", "generatedBy": "hand" },
+  "export": "Add16",
+  "signature": { "parameters": [{ "name": "a", "type": "i16" }, { "name": "b", "type": "i16" }], "result": "i16" },
+  "vectors": [
+    { "name": "Add16(2, 3)", "input": { "hex": "02000300" }, "expected": { "hex": "0500" } },
+    { "name": "Add16(-7, 7)", "input": { "hex": "f9ff0700" }, "expected": { "hex": "0000" } }
+  ]
+}

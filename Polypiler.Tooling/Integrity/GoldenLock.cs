@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
+using Polypiler.Core;
 
 namespace Polypiler.Tooling.Integrity;
 
@@ -21,14 +20,19 @@ public sealed record GoldenLockEntry(string Path, string Sha256, long Bytes) {
 }
 
 /// <summary>
-/// <c>tests/fixtures/golden.lock.json</c>: the SHA-256 and length of every golden file. Written only by
-/// <c>polypiler-tooling integrity seal</c>: entries sorted by path (ordinal), two-space indent, LF line
-/// ends and a trailing line break, so the same files always give the same bytes.
+/// The golden lock: the SHA-256 and length of every golden file, each in a file of its own below
+/// <see cref="Folder"/>, at the golden's own path with <see cref="Extension"/> appended, holding
+/// <c>&lt;sha256&gt; &lt;bytes&gt;</c> and a line break (#2085). Two pull requests that change different
+/// golden files therefore change different lock files and never conflict; only two changes of one golden
+/// file meet in its lock file. Written only by <c>polypiler-tooling integrity seal</c>.
 /// </summary>
 public sealed class GoldenLock {
 
-  /// <summary>The lock's path below the repository root.</summary>
-  public const string RepositoryPath = "tests/fixtures/golden.lock.json";
+  /// <summary>The folder, below the repository root, that holds the lock file of every golden file.</summary>
+  public const string Folder = "tests/fixtures/golden.lock";
+
+  /// <summary>What a lock file's name adds to the name of its golden file.</summary>
+  public const string Extension = ".sha256";
 
   /// <summary>
   /// The change log of the golden changes before #1793, frozen: a line added to it is no entry, as two
@@ -42,8 +46,7 @@ public sealed class GoldenLock {
   /// </summary>
   public const string ChangeFolder = "tests/fixtures/golden.changes";
 
-  private static readonly Regex _sha256 = new("^[0-9a-f]{64}$", RegexOptions.CultureInvariant);
-  private static readonly string[] _fields = ["path", "sha256", "bytes"];
+  private static readonly Regex _text = new("^(?<sha256>[0-9a-f]{64}) (?<bytes>0|[1-9][0-9]{0,18})\\n\\z", RegexOptions.CultureInvariant);
 
   /// <summary>Creates a lock of entries, which it sorts.</summary>
   public GoldenLock(IEnumerable<GoldenLockEntry> entries) => this.Entries = [.. entries.OrderBy(entry => entry.Path, StringComparer.Ordinal)];
@@ -54,91 +57,73 @@ public sealed class GoldenLock {
   /// <summary>The entry of a path, or <see langword="null"/>.</summary>
   public GoldenLockEntry? Find(string path) => this.Entries.FirstOrDefault(entry => entry.Path == path);
 
-  /// <summary>The lock with the entries of some paths replaced: a path given an entry gets it, a path given <see langword="null"/> loses its entry; every other entry stays.</summary>
-  public GoldenLock With(IReadOnlyDictionary<string, GoldenLockEntry?> changes)
-    => new(this.Entries.Where(entry => !changes.ContainsKey(entry.Path)).Concat(changes.Values.OfType<GoldenLockEntry>()));
+  /// <summary>The lock file, below the repository root, of a golden file's path.</summary>
+  public static string PathOf(string golden) => $"{Folder}/{golden}{Extension}";
 
-  /// <summary>Reads a lock file; a file that does not exist is an empty lock.</summary>
-  /// <exception cref="IntegrityException">The file cannot be read or is not a valid lock (<c>PLY0027</c>).</exception>
-  public static GoldenLock Load(string file) {
-    string text;
-    try {
-      text = File.ReadAllText(file);
-    } catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) {
+  /// <summary>The text of an entry's lock file: <c>&lt;sha256&gt; &lt;bytes&gt;</c> and a line break.</summary>
+  public static string Text(GoldenLockEntry entry) => $"{entry.Sha256} {entry.Bytes}\n";
+
+  /// <summary>Reads the entry of a golden file from the text of its lock file.</summary>
+  /// <param name="golden">The golden file's path below the repository root.</param>
+  /// <param name="text">The lock file's text.</param>
+  /// <exception cref="IntegrityException">The text is not <c>&lt;sha256&gt; &lt;bytes&gt;</c> and a line break (<c>PLY0027</c>).</exception>
+  public static GoldenLockEntry Parse(string golden, string text) {
+    var match = _text.Match(text);
+    if (!match.Success || !long.TryParse(match.Groups["bytes"].ValueSpan, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var bytes))
+      throw new IntegrityException([Invalid(PathOf(golden), "not '<sha256> <bytes>' and a line break")]);
+    return new(golden, match.Groups["sha256"].Value, bytes);
+  }
+
+  /// <summary>Reads every lock file below a repository root; without the folder the lock is empty.</summary>
+  /// <exception cref="IntegrityException">A file of the folder cannot be read, is not named for a golden file or is not a valid entry (<c>PLY0027</c>); every such file is named.</exception>
+  public static GoldenLock Load(string root) {
+    var folder = Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar));
+    if (!Directory.Exists(folder))
       return new([]);
-    } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
-      throw Invalid($"cannot be read: {exception.Message}");
-    }
 
-    return Parse(text);
-  }
-
-  /// <summary>Checks the text of a lock.</summary>
-  /// <exception cref="IntegrityException">The text is not a valid lock (<c>PLY0027</c>).</exception>
-  public static GoldenLock Parse(string text) {
-    JsonDocument document;
-    try {
-      document = JsonDocument.Parse(text);
-    } catch (JsonException exception) {
-      throw Invalid($"not JSON: {exception.Message}");
-    }
-
-    using (document) {
-      var root = document.RootElement;
-      if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Select(property => property.Name).ToArray() is not ["schema", "files"])
-        throw Invalid("the lock must be an object of exactly 'schema' and 'files'");
-      if (root.GetProperty("schema").GetRawText() != "1")
-        throw Invalid($"unsupported lock schema {root.GetProperty("schema").GetRawText()}");
-      if (root.GetProperty("files") is not { ValueKind: JsonValueKind.Array } files)
-        throw Invalid("'files' of the lock must be an array");
-
-      var entries = new List<GoldenLockEntry>();
-      foreach (var item in files.EnumerateArray()) {
-        var entry = Entry(item) ?? throw Invalid($"lock entry {entries.Count + 1} is malformed: {item.GetRawText()}");
-        if (entries.Any(other => other.Path == entry.Path))
-          throw Invalid($"lock entry '{entry.Path}' is listed twice");
-        entries.Add(entry);
+    var entries = new List<GoldenLockEntry>();
+    var problems = new List<Diagnostic>();
+    foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)) {
+      var path = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+      if (!path.EndsWith(Extension, StringComparison.Ordinal) || path.Length == Folder.Length + 1 + Extension.Length) {
+        problems.Add(Invalid(path, $"not named '<golden file>{Extension}'"));
+        continue;
       }
 
-      return new(entries);
+      try {
+        entries.Add(Parse(path[(Folder.Length + 1)..^Extension.Length], File.ReadAllText(file)));
+      } catch (IntegrityException exception) {
+        problems.AddRange(exception.Diagnostics);
+      } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
+        problems.Add(Invalid(path, $"cannot be read: {exception.Message}"));
+      }
     }
+
+    return problems.Count > 0 ? throw new IntegrityException(problems) : new(entries);
   }
 
-  private static GoldenLockEntry? Entry(JsonElement item) {
-    if (item.ValueKind != JsonValueKind.Object || !item.EnumerateObject().Select(property => property.Name).SequenceEqual(_fields))
-      return null;
-    if (item.GetProperty("path") is not { ValueKind: JsonValueKind.String } path || path.GetString()!.Length == 0)
-      return null;
-    if (item.GetProperty("sha256") is not { ValueKind: JsonValueKind.String } sha256 || !_sha256.IsMatch(sha256.GetString()!))
-      return null;
-    if (item.GetProperty("bytes") is not { ValueKind: JsonValueKind.Number } bytes || !bytes.TryGetInt64(out var length) || length < 0)
-      return null;
-    return new(path.GetString()!, sha256.GetString()!, length);
-  }
-
-  private static IntegrityException Invalid(string reason) => new([IntegrityDiagnostics.Modified(RepositoryPath, $"not a valid golden lock: {reason}")]);
-
-  /// <summary>The lock as its canonical text.</summary>
-  public string ToJson() {
-    using var buffer = new MemoryStream();
-    using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, IndentSize = 2, NewLine = "\n" })) {
-      writer.WriteStartObject();
-      writer.WriteNumber("schema", 1);
-      writer.WriteStartArray("files");
-      foreach (var entry in this.Entries) {
-        writer.WriteStartObject();
-        writer.WriteString("path", entry.Path);
-        writer.WriteString("sha256", entry.Sha256);
-        writer.WriteNumber("bytes", entry.Bytes);
-        writer.WriteEndObject();
+  /// <summary>
+  /// Writes the lock files of some golden paths below a repository root: a path given an entry gets its
+  /// file, a path given <see langword="null"/> loses it together with the folders that leaves empty;
+  /// every other lock file stays as it is.
+  /// </summary>
+  public static void Write(string root, IReadOnlyDictionary<string, GoldenLockEntry?> changes) {
+    var folder = Path.GetFullPath(Path.Combine(root, Folder.Replace('/', Path.DirectorySeparatorChar)));
+    foreach (var (golden, entry) in changes) {
+      var file = Path.Combine(root, PathOf(golden).Replace('/', Path.DirectorySeparatorChar));
+      if (entry is not null) {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, Text(entry));
+        continue;
       }
 
-      writer.WriteEndArray();
-      writer.WriteEndObject();
+      File.Delete(file);
+      for (var directory = Path.GetDirectoryName(Path.GetFullPath(file)); directory is not null && directory.Length > folder.Length && Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any(); directory = Path.GetDirectoryName(directory))
+        Directory.Delete(directory);
     }
-
-    return Encoding.UTF8.GetString(buffer.ToArray()) + "\n";
   }
+
+  private static Diagnostic Invalid(string path, string reason) => IntegrityDiagnostics.Modified(path, $"not a valid golden lock file: {reason}");
 
 }
 
@@ -185,7 +170,7 @@ public sealed class GoldenCoverage {
 
   /// <summary>Whether a path below the repository root is golden, whether or not the file exists.</summary>
   public bool Covers(string path) {
-    if (path is GoldenLock.RepositoryPath or GoldenLock.ChangeLogPath || path.StartsWith(GoldenLock.ChangeFolder + "/", StringComparison.Ordinal)
+    if (path == GoldenLock.ChangeLogPath || path.StartsWith(GoldenLock.ChangeFolder + "/", StringComparison.Ordinal) || path.StartsWith(GoldenLock.Folder + "/", StringComparison.Ordinal)
       || !Roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal)))
       return false;
 

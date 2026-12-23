@@ -1,9 +1,13 @@
 // The Polypiler driver of one export on node: the value images of the image codec (little-endian,
 // counts as u32), decoded into the JavaScript values of the runner's image-type table and encoded
 // back with its acceptance rules; one line per call on standard output, the output image in
-// lower-case hexadecimal or "!<trap class> <native name>". Exit code 2 is a protocol error, 3 an
-// export that does not exist; a module that throws while loading ends with node's own exit code.
-// The generator puts ENTRY, COMMONJS, EXPORT and SIGNATURE in front of this text.
+// lower-case hexadecimal or "!<trap class> <native name>". Exit code PROTOCOL_EXIT is a protocol
+// error, MISSING_EXIT an export that does not exist; a module that throws while loading ends with
+// node's own exit code. The generator puts ENTRY, COMMONJS, EXPORT, SIGNATURE, PROTOCOL_EXIT,
+// MISSING_EXIT and CLASSIFY (the language's own trap table, or null for the one below) in front of
+// this text. A sequence type may name the constructor of its values in "a": "Array" for a plain
+// array, or a typed array such as "Uint8ClampedArray"; without it a numeric element is a typed array.
+// An optional type with "u" passes an absent value as undefined rather than null.
 
 import { readFileSync, writeSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,7 +35,7 @@ function describe(value) {
 
 const protocol = (reason) => {
   process.stderr.write(reason + '\n');
-  process.exit(2);
+  process.exit(PROTOCOL_EXIT);
 };
 
 const TYPED = {
@@ -40,6 +44,9 @@ const TYPED = {
 };
 
 const typedOf = (type) => type.k === 'int' || type.k === 'float' ? TYPED[type.n] : undefined;
+
+/** The constructor of a sequence's values: the one the type names, else the typed array of its element, else undefined for a plain array. */
+const constructorOf = (type) => type.a === undefined ? typedOf(type.e) : type.a === 'Array' ? undefined : globalThis[type.a];
 
 class Reader {
   constructor(bytes) {
@@ -114,7 +121,7 @@ class Reader {
       }
       case 'seq': {
         const count = this.count();
-        const Typed = typedOf(type.e);
+        const Typed = constructorOf(type);
         const values = Typed ? new Typed(count) : new Array(count);
         for (let index = 0; index < count; ++index)
           values[index] = this.value(type.e);
@@ -124,7 +131,7 @@ class Reader {
         const present = this.bytes[this.take(1)];
         if (present > 1)
           throw new ProtocolError('a presence byte is 00 or 01');
-        return present === 1 ? this.value(type.e) : null;
+        return present === 1 ? this.value(type.e) : type.u === true ? undefined : null;
       }
       case 'record': {
         const record = {};
@@ -252,7 +259,7 @@ class Writer {
           this.raw(2, (view) => view.setUint16(0, value.charCodeAt(index), true));
         return;
       case 'seq': {
-        const Typed = typedOf(type.e);
+        const Typed = constructorOf(type);
         if (Typed) {
           const clamped = type.e.n === 'u8' && value instanceof Uint8ClampedArray;
           if (!(value instanceof Typed) && !clamped)
@@ -355,7 +362,7 @@ async function main() {
   }
   if (typeof target !== 'function') {
     process.stderr.write("the export '" + EXPORT + "' does not exist in " + ENTRY + ' or is not a function\n');
-    process.exit(3);
+    process.exit(MISSING_EXIT);
   }
 
   const input = readFileSync(0, 'utf8');
@@ -394,7 +401,7 @@ async function main() {
     try {
       result = target.apply(owner, values);
     } catch (thrown) {
-      answer = trap(thrown);
+      answer = CLASSIFY === null ? trap(thrown) : CLASSIFY(thrown);
     } finally {
       process.stdout.write = write;
       Object.entries(log).forEach(([method, original]) => { console[method] = original; });

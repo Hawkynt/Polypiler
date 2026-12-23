@@ -49,7 +49,7 @@ For a loop `L` and loads `A` (the *leading* load) and `B` (the *trailing* load):
 
 ## How it is proven
 
-`scev-facts+alias-facts+effect-facts`, plus `exhaustive-16bit+smt-bitvector` for form 2 (`W' = Or(LShr(W, 8), Shl(ZeroExtend(b), 8k-8))` for `LoadLE`, `W' = Or(Shl(W, 8), ZeroExtend(b))` for `LoadBE`). Running out of the solver's work budget per obligation leaves the loop unchanged and reports `not applied: proof work limit`.
+`scev-facts+alias-facts+effect-facts`, plus `exhaustive-16bit+smt-bitvector` for form 2 (`W' = Or(LShr(W, 8), Shl(ZeroExtend(b), 8k-8))` for `LoadLE`, `W' = Or(Shl(W, 8), ZeroExtend(b))` for `LoadBE`). Running out of the solver's work budget per obligation leaves the loop unchanged and reports a `not applied (proof)` remark with the detail `proof work limit`.
 
 ## When it must not fire
 

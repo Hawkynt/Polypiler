@@ -173,6 +173,16 @@ internal sealed class JvmCodeBuilder {
     this.Push(VType.Object(this._pool.AddClass("java/lang/String")));
   }
 
+  /// <summary>Emits <c>ldc</c>/<c>ldc_w</c> of a class literal, such as <c>int[].class</c> for the descriptor <c>[I</c>.</summary>
+  /// <param name="internalName">The internal name of the class, or the descriptor of an array class.</param>
+  public void EmitConstClass(string internalName) {
+    if (!this._reachable)
+      return;
+
+    this.EmitLdcIndex(this._pool.AddClass(internalName));
+    this.Push(VType.Object(this._pool.AddClass("java/lang/Class")));
+  }
+
   /// <summary>Emits <c>aconst_null</c>.</summary>
   public void EmitNull() {
     if (!this._reachable)

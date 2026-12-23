@@ -205,7 +205,7 @@ public static partial class DosBatchEmitter {
         }
 
         var d32 = this.GetTemp(slot, false);
-        var val = integral == IrType.Bool ? (c.Value == 0 ? 0 : 1) : unchecked((int)IrOperators.Wrap(integral, c.Value));
+        var val = integral.Representation == IrType.Bool ? (c.Value == 0 ? 0 : 1) : unchecked((int)IrOperators.Wrap(integral, c.Value));
         this._w.EmitLoadConst32(d32.Lo, val);
         return d32;
       }
@@ -263,7 +263,7 @@ public static partial class DosBatchEmitter {
       }
 
       private void EmitBranch(IrExpr condition, string yes, string no, int slot) {
-        if (condition is IrConst c && c.Type == IrType.Bool) {
+        if (condition is IrConst c && c.Type.Representation == IrType.Bool) {
           this._w.Jump(c.Value == 0 ? no : yes);
           return;
         }
@@ -289,6 +289,9 @@ public static partial class DosBatchEmitter {
           return;
         }
 
+        if (this.EmitByteBranch(condition, yes, no, slot))
+          return;
+
         // Fast zero-helper path for 32-bit Equal/NotEqual (keeps simple kernels tiny & exact!).
         if (condition is IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual } eqBin && !eqBin.Left.Type.Integral.IsLong) {
           var (same, diff) = eqBin.Op == IrBinaryOp.Equal ? (yes, no) : (no, yes);
@@ -305,81 +308,28 @@ public static partial class DosBatchEmitter {
         this._w.Jump(no);
       }
 
-      private void EmitInlineAdd32(string dst, string left, string right) {
-        this._w.RequireAdder();
-        this._w.Set(_carry, "0");
-        for (var d = _digitCount - 1; d >= 0; --d) {
-          var resume = this._w.Label();
-          this._w.Set(_continuation, resume);
-          this._w.Jump($"A{Read(Digit(left, d))}{Read(Digit(right, d))}{Read(_carry)}");
-          this._w.Mark(resume);
-          this._w.Set(Digit(dst, d), Read(_digitResult));
-        }
-      }
+      // The integer arithmetic of 32 and 64 bits is the limb library's (ADR 0303): legalization leaves
+      // the operations on bytes, which are written on their two digits, and equality, the one operation
+      // on wider integers the profile keeps, as it compares the digits at once.
 
       private SlotRef EmitUnary(IrUnary unary, int slot) {
+        if (this.EmitByteUnary(unary, slot) is { } onBytes)
+          return onBytes;
+
+        if (unary.Op != IrUnaryOp.LogicalNot)
+          throw new Refusal($"{unary.Op} on {unary.Type} outside a byte, which legalization computes by the limb library");
+
         var operand = this.EmitExpr(unary.Operand, slot);
-        var integral = unary.Type.Integral;
-        if (unary.Op == IrUnaryOp.LogicalNot) {
-          var dst = this.GetTemp(slot, false);
-          var setOne = this._w.Label();
-          var dn = this._w.Label();
-          this._w.Line($"IF {Read(Digit(operand.Lo, 7))}==0 GOTO {setOne}");
-          this._w.EmitLoadConst32(dst.Lo, 0);
-          this._w.Jump(dn);
-          this._w.Mark(setOne);
-          this._w.EmitLoadConst32(dst.Lo, 1);
-          this._w.Mark(dn);
-          return dst;
-        }
-
-        if (integral.IsLong) {
-          var dst = this.GetTemp(slot, true);
-          this._w.EmitCopySlot32(this._w.Reg(0), operand.Hi!);
-          this._w.EmitCopySlot32(this._w.Reg(1), operand.Lo);
-          if (unary.Op == IrUnaryOp.BitNot) {
-            this._w.ReserveVar("PLYX", 1);
-            this._w.Set("PLYX", "N");
-            this._w.CallL2("pbit64");
-          } else {
-            if (unary.Op == IrUnaryOp.NegateChecked) {
-              var ok = this._w.Label();
-              this._w.Line($"IF NOT %R00%==8 GOTO {ok}");
-              for (var d = 1; d < 8; ++d)
-                this._w.Line($"IF NOT {Read(Digit("R0", d))}==0 GOTO {ok}");
-              for (var d = 0; d < 8; ++d)
-                this._w.Line($"IF NOT {Read(Digit("R1", d))}==0 GOTO {ok}");
-              this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-              this._w.Mark(ok);
-            }
-
-            this._w.CallL2("pneg64");
-          }
-
-          this._w.EmitCopySlot32(dst.Hi!, "R0");
-          this._w.EmitCopySlot32(dst.Lo, "R1");
-          return dst;
-        }
-
-        var d32 = this.GetTemp(slot, false);
-        this._w.EmitCopySlot32(this._w.Reg(0), operand.Lo);
-        if (unary.Op == IrUnaryOp.BitNot) {
-          this._w.CallL1("pnot");
-        } else {
-          if (unary.Op == IrUnaryOp.NegateChecked) {
-            var ok = this._w.Label();
-            this._w.Line($"IF NOT %R00%==8 GOTO {ok}");
-            for (var d = 1; d < 8; ++d)
-              this._w.Line($"IF NOT {Read(Digit("R0", d))}==0 GOTO {ok}");
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok);
-          }
-
-          this._w.CallL1("pneg");
-        }
-
-        this._w.EmitCopySlot32(d32.Lo, "R0");
-        return d32;
+        var dst = this.GetTemp(slot, false);
+        var setOne = this._w.Label();
+        var dn = this._w.Label();
+        this._w.Line($"IF {Read(Digit(operand.Lo, 7))}==0 GOTO {setOne}");
+        this._w.EmitLoadConst32(dst.Lo, 0);
+        this._w.Jump(dn);
+        this._w.Mark(setOne);
+        this._w.EmitLoadConst32(dst.Lo, 1);
+        this._w.Mark(dn);
+        return dst;
       }
 
       private SlotRef EmitBinary(IrBinary binary, int slot) {
@@ -398,205 +348,34 @@ public static partial class DosBatchEmitter {
           return dst;
         }
 
-        var opType = binary.Left.Type.Integral;
-        if (opType.IsLong)
-          return this.EmitBinary64(binary, opType.IsSigned, slot);
+        if (this.EmitByteBinary(binary, slot) is { } onBytes)
+          return onBytes;
 
-        // Fast inline Add for simple 32-bit wrapping Add (zero R0/R1/PLYN1 overhead!).
-        if (binary.Op == IrBinaryOp.Add) {
-          var l = this.EmitExpr(binary.Left, slot);
-          var r = this.EmitExpr(binary.Right, slot + 1);
-          var dst = this.GetTemp(slot, false);
-          this.EmitInlineAdd32(dst.Lo, l.Lo, r.Lo);
-          return dst;
-        }
+        if (binary.Op is not (IrBinaryOp.Equal or IrBinaryOp.NotEqual))
+          throw new Refusal($"{binary.Op} on {binary.Left.Type} outside a byte, which legalization computes by the limb library");
 
+        return this.EmitEquality(binary, slot);
+      }
+
+      /// <summary>Equality and inequality of two integers of 32 or 64 bits: their digits compared in one IF a word.</summary>
+      private SlotRef EmitEquality(IrBinary binary, int slot) {
+        var isLong = binary.Left.Type.Integral.IsLong;
         var lhs = this.EmitExpr(binary.Left, slot);
-        var lSaved = this.GetTemp(slot, false);
-        this._w.EmitCopySlot32(lSaved.Lo, lhs.Lo);
-        var rhs = this.EmitExpr(binary.Right, slot + 1);
-        var d32 = this.GetTemp(slot, false);
-
-        this._w.EmitCopySlot32(this._w.Reg(0), lSaved.Lo);
-        this._w.EmitCopySlot32(this._w.Reg(1), rhs.Lo);
-
-        switch (binary.Op) {
-          case IrBinaryOp.Subtract:
-            this._w.CallL1("psub");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.AddChecked:
-            this.EmitCheckedAddSub32(isSub: false, opType.IsSigned, d32.Lo);
-            break;
-          case IrBinaryOp.SubtractChecked:
-            this.EmitCheckedAddSub32(isSub: true, opType.IsSigned, d32.Lo);
-            break;
-          case IrBinaryOp.Multiply:
-            this._w.CallL1("pmul");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.MultiplyChecked:
-            this.EmitCheckedMul32(opType.IsSigned, d32.Lo);
-            break;
-          case IrBinaryOp.Divide:
-          case IrBinaryOp.Remainder:
-            this._w.CallL1(opType.IsSigned ? "psdiv" : "pudiv");
-            this.CheckUnwind();
-            this._w.EmitCopySlot32(d32.Lo, binary.Op == IrBinaryOp.Remainder ? "R1" : "R0");
-            break;
-          case IrBinaryOp.And:
-            this._w.CallL1("pand");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.Or:
-            this._w.CallL1("por");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.Xor:
-            this._w.CallL1("pxor");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.ShiftLeft:
-            this._w.CallL1("pshl");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.ShiftRight when opType.IsSigned:
-            this._w.CallL1("psar");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.ShiftRight:
-          case IrBinaryOp.ShiftRightLogical:
-            this._w.CallL1("pshr");
-            this._w.EmitCopySlot32(d32.Lo, "R0");
-            break;
-          case IrBinaryOp.Equal:
-          case IrBinaryOp.NotEqual: {
-            var neq = this._w.Label();
-            var dn = this._w.Label();
-            for (var d = 0; d < _digitCount; ++d)
-              this._w.Line($"IF NOT {Read(Digit("R0", d))}=={Read(Digit("R1", d))} GOTO {neq}");
-            this._w.EmitLoadConst32(d32.Lo, binary.Op == IrBinaryOp.Equal ? 1 : 0);
-            this._w.Jump(dn);
-            this._w.Mark(neq);
-            this._w.EmitLoadConst32(d32.Lo, binary.Op == IrBinaryOp.Equal ? 0 : 1);
-            this._w.Mark(dn);
-            break;
-          }
-          default:
-            this._w.CallL1(opType.IsSigned ? "pcmps" : "pcmpu");
-            this.EmitCompareFlagToBool(binary.Op, d32.Lo);
-            break;
-        }
-
-        return d32;
-      }
-
-      private void EmitCheckedAddSub32(bool isSub, bool isSigned, string dst) {
-        if (!isSigned) {
-          this._w.CallL1(isSub ? "psub" : "padd");
-          var ok = this._w.Label();
-          this._w.Line($"IF %PLYC%=={(isSub ? "1" : "0")} GOTO {ok}");
-          this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-          this._w.Mark(ok);
-          this._w.EmitCopySlot32(dst, "R0");
-          return;
-        }
-
-        // Signed overflow: save sign bits of R0 (PLYX), R1 (PLYY); after op compare against sign of result (PLYK).
-        this._w.ReserveVar("PLYX", 1);
-        this._w.ReserveVar("PLYY", 1);
-        this._w.ReserveVar("PLYK", 1);
-        this._w.Set("PLYX", "0");
-        this._w.Set("PLYY", "0");
-        foreach (var hi in "89ABCDEF") {
-          this._w.Line($"IF %R00%=={hi} SET PLYX=1");
-          this._w.Line($"IF %R10%=={hi} SET PLYY=1");
-        }
-
-        this._w.CallL1(isSub ? "psub" : "padd");
-        this._w.Set("PLYK", "0");
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF %R00%=={hi} SET PLYK=1");
-        var okLbl = this._w.Label();
-        if (isSub) {
-          // Overflow iff PLYX != PLYY and PLYK != PLYX.
-          this._w.Line($"IF %PLYX%==%PLYY% GOTO {okLbl}");
-          this._w.Line($"IF %PLYK%==%PLYX% GOTO {okLbl}");
-        } else {
-          // Overflow iff PLYX == PLYY and PLYK != PLYX.
-          this._w.Line($"IF NOT %PLYX%==%PLYY% GOTO {okLbl}");
-          this._w.Line($"IF %PLYK%==%PLYX% GOTO {okLbl}");
-        }
-
-        this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-        this._w.Mark(okLbl);
-        this._w.EmitCopySlot32(dst, "R0");
-      }
-
-      private void EmitCheckedMul32(bool isSigned, string dst) {
-        if (!isSigned) {
-          this._w.CallL1("pmulw");
-          var ok = this._w.Label();
-          this._w.EmitJumpIfZero32("R2", ok);
-          this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-          this._w.Mark(ok);
-          this._w.EmitCopySlot32(dst, "R0");
-          return;
-        }
-
-        // Signed 32x32 checked: compute |a|*|b| into (R2, R0), check range.
-        this._w.ReserveVar("PLYX", 1);
-        this._w.ReserveVar("PLYY", 1);
-        this._w.Set("PLYX", "0");
-        this._w.Set("PLYY", "0");
-        foreach (var hi in "89ABCDEF") {
-          this._w.Line($"IF %R00%=={hi} SET PLYX=1");
-          this._w.Line($"IF %R10%=={hi} SET PLYY=1");
-        }
-
-        var p1 = this._w.Label();
-        this._w.Line($"IF %PLYX%==0 GOTO {p1}");
-        this._w.CallL1("pneg");
-        this._w.Mark(p1);
-        var p2 = this._w.Label();
-        this._w.Line($"IF %PLYY%==0 GOTO {p2}");
-        var sv = this._w.Reg(6);
-        this._w.EmitCopySlot32(sv, "R0");
-        this._w.EmitCopySlot32("R0", "R1");
-        this._w.CallL1("pneg");
-        this._w.EmitCopySlot32("R1", "R0");
-        this._w.EmitCopySlot32("R0", sv);
-        this._w.Mark(p2);
-
-        this._w.CallL1("pmulw");
-        var hiOk = this._w.Label();
-        this._w.EmitJumpIfZero32("R2", hiOk);
-        this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-        this._w.Mark(hiOk);
-
-        // Result is positive if PLYX == PLYY (must be <= 7FFFFFFF), negative if PLYX != PLYY (must be <= 80000000).
-        var negRes = this._w.Label();
+        var saved = this.GetTemp(slot, isLong);
+        this._w.EmitCopyValue(saved, lhs);
+        var rhs = this.EmitExpr(binary.Right, slot + (isLong ? 2 : 1));
+        var truth = this.GetTemp(slot, false);
+        var differ = this._w.Label();
         var done = this._w.Label();
-        this._w.Line($"IF NOT %PLYX%==%PLYY% GOTO {negRes}");
-        // Positive: R00 must be 0..7.
-        var posBad = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF %R00%=={hi} GOTO {posBad}");
+        this._w.EmitJumpUnlessSame(saved.Lo, rhs.Lo, differ);
+        if (isLong)
+          this._w.EmitJumpUnlessSame(saved.Hi!, rhs.Hi, differ);
+        this._w.EmitLoadConst32(truth.Lo, binary.Op == IrBinaryOp.Equal ? 1 : 0);
         this._w.Jump(done);
-        this._w.Mark(posBad);
-        this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-
-        this._w.Mark(negRes);
-        // Negative: R0 <= 0x80000000 (unsigned).
-        this._w.EmitLoadConst32("R1", unchecked((int)0x80000000u));
-        this._w.CallL1("pcmpu");
-        var negOk = this._w.Label();
-        this._w.Line($"IF NOT %PLYF%==G GOTO {negOk}");
-        this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-        this._w.Mark(negOk);
-        this._w.CallL1("pneg");
+        this._w.Mark(differ);
+        this._w.EmitLoadConst32(truth.Lo, binary.Op == IrBinaryOp.Equal ? 0 : 1);
         this._w.Mark(done);
-        this._w.EmitCopySlot32(dst, "R0");
+        return truth;
       }
 
       private void EmitCompareFlagToBool(IrBinaryOp op, string dst) {
@@ -616,188 +395,24 @@ public static partial class DosBatchEmitter {
         this._w.Mark(dn);
       }
 
-      private SlotRef EmitBinary64(IrBinary binary, bool isSigned, int slot) {
-        var lhs = this.EmitExpr(binary.Left, slot);
-        var lSaved = this.GetTemp(slot, true);
-        this._w.EmitCopyValue(lSaved, lhs);
-        var rhs = this.EmitExpr(binary.Right, slot + 2);
-        var rIs64 = binary.Right.Type.Integral.IsLong;
-        this._w.EmitCopySlot32(this._w.Reg(0), lSaved.Hi!);
-        this._w.EmitCopySlot32(this._w.Reg(1), lSaved.Lo);
-        if (rIs64) {
-          this._w.EmitCopySlot32(this._w.Reg(2), rhs.Hi!);
-          this._w.EmitCopySlot32(this._w.Reg(3), rhs.Lo);
-        } else {
-          this._w.EmitCopySlot32(this._w.Reg(2), rhs.Lo);
-        }
-
-        if (binary.Op >= IrBinaryOp.Equal) {
-          var bDst = this.GetTemp(slot, false);
-          if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
-            var neq = this._w.Label();
-            var dn = this._w.Label();
-            for (var d = 0; d < _digitCount; ++d) {
-              this._w.Line($"IF NOT {Read(Digit("R0", d))}=={Read(Digit("R2", d))} GOTO {neq}");
-              this._w.Line($"IF NOT {Read(Digit("R1", d))}=={Read(Digit("R3", d))} GOTO {neq}");
-            }
-
-            this._w.EmitLoadConst32(bDst.Lo, binary.Op == IrBinaryOp.Equal ? 1 : 0);
-            this._w.Jump(dn);
-            this._w.Mark(neq);
-            this._w.EmitLoadConst32(bDst.Lo, binary.Op == IrBinaryOp.Equal ? 0 : 1);
-            this._w.Mark(dn);
-            return bDst;
-          }
-
-          this._w.CallL2(isSigned ? "pc64s" : "pc64u");
-          this.EmitCompareFlagToBool(binary.Op, bDst.Lo);
-          return bDst;
-        }
-
-        var d64 = this.GetTemp(slot, true);
-        switch (binary.Op) {
-          case IrBinaryOp.Add:
-            this._w.CallL2("pa64");
-            break;
-          case IrBinaryOp.Subtract:
-            this._w.CallL2("ps64");
-            break;
-          case IrBinaryOp.AddChecked:
-          case IrBinaryOp.SubtractChecked: {
-            var isSub = binary.Op == IrBinaryOp.SubtractChecked;
-            if (!isSigned) {
-              this._w.CallL2(isSub ? "ps64" : "pa64");
-              var ok = this._w.Label();
-              this._w.Line($"IF %PLYC%=={(isSub ? "1" : "0")} GOTO {ok}");
-              this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-              this._w.Mark(ok);
-            } else {
-              this._w.ReserveVar("PLYX", 1);
-              this._w.ReserveVar("PLYY", 1);
-              this._w.ReserveVar("PLYK", 1);
-              this._w.Set("PLYX", "0");
-              this._w.Set("PLYY", "0");
-              foreach (var hi in "89ABCDEF") {
-                this._w.Line($"IF %R00%=={hi} SET PLYX=1");
-                this._w.Line($"IF %R20%=={hi} SET PLYY=1");
-              }
-
-              this._w.CallL2(isSub ? "ps64" : "pa64");
-              this._w.Set("PLYK", "0");
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF %R00%=={hi} SET PLYK=1");
-              var ok = this._w.Label();
-              if (isSub) {
-                this._w.Line($"IF %PLYX%==%PLYY% GOTO {ok}");
-                this._w.Line($"IF %PLYK%==%PLYX% GOTO {ok}");
-              } else {
-                this._w.Line($"IF NOT %PLYX%==%PLYY% GOTO {ok}");
-                this._w.Line($"IF %PLYK%==%PLYX% GOTO {ok}");
-              }
-
-              this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-              this._w.Mark(ok);
-            }
-
-            break;
-          }
-          case IrBinaryOp.Multiply:
-            this._w.CallL2("pm64");
-            break;
-          case IrBinaryOp.MultiplyChecked: {
-            var rSaved = this.GetTemp(slot + 2, true);
-            var prod = this.GetTemp(slot + 4, true);
-            this._w.EmitCopySlot32(rSaved.Hi!, "R2");
-            this._w.EmitCopySlot32(rSaved.Lo, "R3");
-            this._w.CallL2("pm64");
-            this._w.EmitCopySlot32(prod.Hi!, "R0");
-            this._w.EmitCopySlot32(prod.Lo, "R1");
-            var ok = this._w.Label();
-            var lNz = this._w.Label();
-            this._w.EmitJumpIfNonZero32(lSaved.Hi!, lNz);
-            this._w.EmitJumpIfZero32(lSaved.Lo, ok);
-            this._w.Mark(lNz);
-            var rNz = this._w.Label();
-            this._w.EmitJumpIfNonZero32(rSaved.Hi!, rNz);
-            this._w.EmitJumpIfZero32(rSaved.Lo, ok);
-            this._w.Mark(rNz);
-            this._w.EmitCopySlot32("R0", prod.Hi!);
-            this._w.EmitCopySlot32("R1", prod.Lo);
-            this._w.EmitCopySlot32("R2", lSaved.Hi!);
-            this._w.EmitCopySlot32("R3", lSaved.Lo);
-            this._w.CallL2(isSigned ? "pd64s" : "pd64u");
-            this.CheckUnwind();
-            var bad = this._w.Label();
-            for (var d = 0; d < _digitCount; ++d) {
-              this._w.Line($"IF NOT {Read(Digit("R0", d))}=={Read(Digit(rSaved.Hi!, d))} GOTO {bad}");
-              this._w.Line($"IF NOT {Read(Digit("R1", d))}=={Read(Digit(rSaved.Lo, d))} GOTO {bad}");
-            }
-
-            this._w.Jump(ok);
-            this._w.Mark(bad);
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok);
-            this._w.EmitCopyValue(d64, prod);
-            return d64;
-          }
-          case IrBinaryOp.Divide:
-          case IrBinaryOp.Remainder:
-            this._w.CallL2(isSigned ? "pd64s" : "pd64u");
-            this.CheckUnwind();
-            if (binary.Op == IrBinaryOp.Remainder) {
-              this._w.EmitCopySlot32(d64.Hi!, "R2");
-              this._w.EmitCopySlot32(d64.Lo, "R3");
-              return d64;
-            }
-
-            break;
-          case IrBinaryOp.And:
-          case IrBinaryOp.Or:
-          case IrBinaryOp.Xor:
-            this._w.ReserveVar("PLYX", 1);
-            this._w.Set("PLYX", binary.Op == IrBinaryOp.And ? "B" : binary.Op == IrBinaryOp.Or ? "O" : "X");
-            this._w.CallL2("pbit64");
-            break;
-          case IrBinaryOp.ShiftLeft:
-            this._w.CallL2("pshl64");
-            break;
-          case IrBinaryOp.ShiftRight when isSigned:
-            this._w.CallL2("psar64");
-            break;
-          case IrBinaryOp.ShiftRight:
-          case IrBinaryOp.ShiftRightLogical:
-            this._w.CallL2("pshr64");
-            break;
-        }
-
-        this._w.EmitCopySlot32(d64.Hi!, "R0");
-        this._w.EmitCopySlot32(d64.Lo, "R1");
-        return d64;
-      }
-
       private SlotRef EmitConvert(IrConvert convert, int slot) {
+        // A checked conversion between integers is the range check of the library (TrapLibrary).
+        if (convert.Contract == IrConversion.Trap && convert.Type.IsInteger && convert.Operand.Type.IsInteger)
+          throw new Refusal($"a checked conversion from {convert.Operand.Type} to {convert.Type}, which legalization computes by the library");
+
         var operand = this.EmitExpr(convert.Operand, slot);
         var src = convert.Operand.Type.Integral;
         var dst = convert.Type.Integral;
         if (src == dst)
           return operand;
 
-        var trap = convert.Contract == IrConversion.Trap;
         if (!src.IsLong && dst.IsLong) {
           var d64 = this.GetTemp(slot, true);
           this._w.EmitCopySlot32(d64.Lo, operand.Lo);
           if (src.IsSigned) {
-            if (trap && !dst.IsSigned) {
-              var ok = this._w.Label();
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF {Read(Digit(d64.Lo, 0))}=={hi} GOTO {this.EmitInlineOverflowJump()}");
-              this._w.Mark(ok);
-            }
-
             var isNeg = this._w.Label();
             var done = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(d64.Lo, 0))}=={hi} GOTO {isNeg}");
+            this._w.EmitJumpIfHighBit(Read(Digit(d64.Lo, 0)), isNeg);
             this._w.EmitLoadConst32(d64.Hi!, 0);
             this._w.Jump(done);
             this._w.Mark(isNeg);
@@ -811,35 +426,8 @@ public static partial class DosBatchEmitter {
         }
 
         if (src.IsLong && !dst.IsLong) {
-          var s64 = this.GetTemp(slot, true);
-          this._w.EmitCopyValue(s64, operand);
-          if (trap) {
-            var max = (long)IrOperators.Maximum(dst);
-            var cmp = src.IsSigned ? "pc64s" : "pc64u";
-            this._w.EmitCopySlot32(this._w.Reg(0), s64.Hi!);
-            this._w.EmitCopySlot32(this._w.Reg(1), s64.Lo);
-            if (src.IsSigned) {
-              var min = (long)IrOperators.Minimum(dst);
-              this._w.EmitLoadConst32(this._w.Reg(2), unchecked((int)((ulong)min >> 32)));
-              this._w.EmitLoadConst32(this._w.Reg(3), unchecked((int)(ulong)min));
-              this._w.CallL2(cmp);
-              var ok1 = this._w.Label();
-              this._w.Line($"IF NOT %PLYF%==L GOTO {ok1}");
-              this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-              this._w.Mark(ok1);
-            }
-
-            this._w.EmitLoadConst32(this._w.Reg(2), unchecked((int)((ulong)max >> 32)));
-            this._w.EmitLoadConst32(this._w.Reg(3), unchecked((int)(ulong)max));
-            this._w.CallL2(cmp);
-            var ok2 = this._w.Label();
-            this._w.Line($"IF NOT %PLYF%==G GOTO {ok2}");
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok2);
-          }
-
           var d32 = this.GetTemp(slot, false);
-          this._w.EmitCopySlot32(d32.Lo, s64.Lo);
+          this._w.EmitCopySlot32(d32.Lo, operand.Lo);
           this.EmitNarrowMask(dst, d32.Lo);
           return d32;
         }
@@ -847,62 +435,14 @@ public static partial class DosBatchEmitter {
         if (src.IsLong && dst.IsLong) {
           var d64 = this.GetTemp(slot, true);
           this._w.EmitCopyValue(d64, operand);
-          if (trap && src.IsSigned != dst.IsSigned) {
-            var bad = this._w.Label();
-            var ok = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(d64.Hi!, 0))}=={hi} GOTO {bad}");
-            this._w.Jump(ok);
-            this._w.Mark(bad);
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok);
-          }
-
           return d64;
         }
 
         // 32-bit or narrower -> 32-bit or narrower.
         var res32 = this.GetTemp(slot, false);
         this._w.EmitCopySlot32(res32.Lo, operand.Lo);
-        if (trap && !IrOperators.Contains(dst, src)) {
-          this._w.EmitCopySlot32(this._w.Reg(0), res32.Lo);
-          if (src == IrType.U32) {
-            this._w.EmitLoadConst32(this._w.Reg(1), unchecked((int)(long)IrOperators.Maximum(dst)));
-            this._w.CallL1("pcmpu");
-            var ok = this._w.Label();
-            this._w.Line($"IF NOT %PLYF%==G GOTO {ok}");
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok);
-          } else {
-            var min = (int)IrOperators.Minimum(dst);
-            var max = dst == IrType.U32 ? int.MaxValue : (int)IrOperators.Maximum(dst);
-            this._w.EmitLoadConst32(this._w.Reg(1), min);
-            this._w.CallL1("pcmps");
-            var ok1 = this._w.Label();
-            this._w.Line($"IF NOT %PLYF%==L GOTO {ok1}");
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok1);
-            this._w.EmitLoadConst32("R1", max);
-            this._w.CallL1("pcmps");
-            var ok2 = this._w.Label();
-            this._w.Line($"IF NOT %PLYF%==G GOTO {ok2}");
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok2);
-          }
-        }
-
         this.EmitNarrowMask(dst, res32.Lo);
         return res32;
-      }
-
-      private string EmitInlineOverflowJump() {
-        var trapHere = this._w.Label();
-        var skip = this._w.Label();
-        this._w.Jump(skip);
-        this._w.Mark(trapHere);
-        this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-        this._w.Mark(skip);
-        return trapHere;
       }
 
       private void EmitNarrowMask(IrType integral, string slot) {
@@ -914,12 +454,11 @@ public static partial class DosBatchEmitter {
           case IrTypeKind.I8: {
             var neg = this._w.Label();
             var dn = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(slot, 6))}=={hi} GOTO {neg}");
-            for (var d = 0; d < 6; ++d) this._w.Set(Digit(slot, d), "0");
+            this._w.EmitJumpIfHighBit(Read(Digit(slot, 6)), neg);
+            this._w.Line($"FOR %%D IN (0 1 2 3 4 5) DO SET {slot}%%D=0");
             this._w.Jump(dn);
             this._w.Mark(neg);
-            for (var d = 0; d < 6; ++d) this._w.Set(Digit(slot, d), "F");
+            this._w.Line($"FOR %%D IN (0 1 2 3 4 5) DO SET {slot}%%D=F");
             this._w.Mark(dn);
             break;
           }
@@ -930,12 +469,11 @@ public static partial class DosBatchEmitter {
           case IrTypeKind.I16: {
             var neg = this._w.Label();
             var dn = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(slot, 4))}=={hi} GOTO {neg}");
-            for (var d = 0; d < 4; ++d) this._w.Set(Digit(slot, d), "0");
+            this._w.EmitJumpIfHighBit(Read(Digit(slot, 4)), neg);
+            this._w.Line($"FOR %%D IN (0 1 2 3) DO SET {slot}%%D=0");
             this._w.Jump(dn);
             this._w.Mark(neg);
-            for (var d = 0; d < 4; ++d) this._w.Set(Digit(slot, d), "F");
+            this._w.Line($"FOR %%D IN (0 1 2 3) DO SET {slot}%%D=F");
             this._w.Mark(dn);
             break;
           }
@@ -943,6 +481,11 @@ public static partial class DosBatchEmitter {
       }
 
       private SlotRef EmitStep(IrStep step, int slot) {
+        // A step of an integer of 32 or 64 bits is the sum or difference of the library; one of a
+        // narrower integer is a sum on its digits, cut back to its width.
+        if ((step.Type.IsWideInteger && !step.Type.IsEnum) || step.Type.Integral.IsLong)
+          throw new Refusal($"a step of {step.Type}, which legalization computes by the limb library");
+
         var integral = step.Type.Integral;
         var isLong = integral.IsLong;
         var oldSlot = this.GetTemp(slot, isLong);
@@ -975,31 +518,6 @@ public static partial class DosBatchEmitter {
       }
 
       private void EmitComputeStep(SlotRef oldSlot, SlotRef newSlot, IrType integral, bool inc, bool trap) {
-        if (integral.IsLong) {
-          if (trap) {
-            var limit = inc ? (ulong)IrOperators.Maximum(integral) : (ulong)IrOperators.Minimum(integral);
-            var hi = unchecked((uint)(limit >> 32)).ToString("X8", CultureInfo.InvariantCulture);
-            var lo = unchecked((uint)limit).ToString("X8", CultureInfo.InvariantCulture);
-            var ok = this._w.Label();
-            for (var d = 0; d < _digitCount; ++d) {
-              this._w.Line($"IF NOT {Read(Digit(oldSlot.Hi!, d))}=={hi[d]} GOTO {ok}");
-              this._w.Line($"IF NOT {Read(Digit(oldSlot.Lo, d))}=={lo[d]} GOTO {ok}");
-            }
-
-            this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-            this._w.Mark(ok);
-          }
-
-          this._w.EmitCopySlot32(this._w.Reg(0), oldSlot.Hi!);
-          this._w.EmitCopySlot32(this._w.Reg(1), oldSlot.Lo);
-          this._w.EmitLoadConst32(this._w.Reg(2), 0);
-          this._w.EmitLoadConst32(this._w.Reg(3), 1);
-          this._w.CallL2(inc ? "pa64" : "ps64");
-          this._w.EmitCopySlot32(newSlot.Hi!, "R0");
-          this._w.EmitCopySlot32(newSlot.Lo, "R1");
-          return;
-        }
-
         if (trap) {
           var limit = unchecked((uint)(inc ? (int)IrOperators.Maximum(integral) : (int)IrOperators.Minimum(integral)))
             .ToString("X8", CultureInfo.InvariantCulture);
@@ -1025,8 +543,7 @@ public static partial class DosBatchEmitter {
         // Negative length traps OverflowException.
         var ok = this._w.Label();
         var bad = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF {Read(Digit(lenTmp.Lo, 0))}=={hi} GOTO {bad}");
+        this._w.EmitJumpIfHighBit(Read(Digit(lenTmp.Lo, 0)), bad);
         this._w.Jump(ok);
         this._w.Mark(bad);
         this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
@@ -1393,7 +910,7 @@ public static partial class DosBatchEmitter {
         this._w.Jump(targetLabel);
         this._w.Mark(res);
         this.CheckUnwind();
-        if (call.Type == IrType.Void)
+        if (call.Type.Representation == IrType.Void)
           return new("R0");
         var dst = this.GetTemp(slot, call.Type.Integral.IsLong);
         if (dst.Is64) {
@@ -1524,7 +1041,7 @@ public static partial class DosBatchEmitter {
         this._w.Mark(res);
         this.CheckUnwind();
         var retType = call.Type.IsAsync ? call.Type.Element! : call.Type;
-        if (retType == IrType.Void)
+        if (retType.Representation == IrType.Void)
           return new("R0");
         var dst = this.GetTemp(slot, retType.Integral.IsLong);
         if (dst.Is64) {
@@ -1621,6 +1138,9 @@ public static partial class DosBatchEmitter {
       }
 
       private SlotRef EmitInvoke(IrInvoke invoke, int slot) {
+        if (InlineLambda(invoke) is { } inline)
+          return this.EmitInlineLambda(inline, slot);
+
         this._w.RequireMemory();
         var callee = this.EmitExpr(invoke.Callee, slot);
         var calleeTmp = this.GetTemp(slot, false);
@@ -1653,7 +1173,7 @@ public static partial class DosBatchEmitter {
         this._w.Jump("PDDIS");
         this._w.Mark(res);
         this.CheckUnwind();
-        if (invoke.Type == IrType.Void)
+        if (invoke.Type.Representation == IrType.Void)
           return new("R0");
         var dst = this.GetTemp(slot, invoke.Type.Integral.IsLong);
         if (dst.Is64) {
@@ -1694,17 +1214,14 @@ public static partial class DosBatchEmitter {
         var r = this.EmitExpr(cmp.Right, slot + (l.Is64 ? 2 : 1));
         var dst = this.GetTemp(slot, false);
 
-        if (type.IsLong) {
-          this._w.EmitCopySlot32(this._w.Reg(0), lTmp.Hi!);
-          this._w.EmitCopySlot32(this._w.Reg(1), lTmp.Lo);
-          this._w.EmitCopySlot32(this._w.Reg(2), r.Hi!);
-          this._w.EmitCopySlot32(this._w.Reg(3), r.Lo);
-          this._w.CallL2(type.IsSigned ? "pc64s" : "pc64u");
-        } else {
-          this._w.EmitCopySlot32(this._w.Reg(0), lTmp.Lo);
-          this._w.EmitCopySlot32(this._w.Reg(1), r.Lo);
-          this._w.CallL1(type.IsSigned ? "pcmps" : "pcmpu");
-        }
+        // The order of integers of 64 bits is the library's; legalization leaves that of enumerations
+        // of 32 bits or fewer, which the comparison of the representation decides.
+        if (type.IsLong)
+          throw new Refusal($"the order of {cmp.Left.Type}, which legalization computes by the library");
+
+        this._w.EmitCopySlot32(this._w.Reg(0), lTmp.Lo);
+        this._w.EmitCopySlot32(this._w.Reg(1), r.Lo);
+        this._w.CallL1(type.IsSigned ? "pcmps" : "pcmpu");
 
         var isL = this._w.Label();
         var isG = this._w.Label();
@@ -2303,7 +1820,7 @@ public static partial class DosBatchEmitter {
             return this.EmitExpr(asyncExpr.Arguments[0], slot);
           case IrAsyncOp.WhenAll: {
             var count = asyncExpr.Arguments.Count;
-            var isVoid = asyncExpr.Type.Element == IrType.Void;
+            var isVoid = asyncExpr.Type.Element?.Representation == IrType.Void;
             var results = new SlotRef[count];
             var nextSlot = slot;
             for (var i = 0; i < count; ++i) {
@@ -2474,220 +1991,24 @@ public static partial class DosBatchEmitter {
             this._w.Mark(dn);
             return dst32;
           }
-          case IrIntrinsicOp.RotateLeft:
-          case IrIntrinsicOp.RotateRight: {
-            var isLeft = intrinsic.Op == IrIntrinsicOp.RotateLeft;
-            if (is64) {
-              // rot64(v, c) = (v << c) | (v >>> (64 - c))
-              this._w.EmitCopySlot32(this._w.Reg(0), args[0].Hi!);
-              this._w.EmitCopySlot32(this._w.Reg(1), args[0].Lo);
-              this._w.EmitCopySlot32(this._w.Reg(2), args[1].Lo);
-              this._w.CallL2(isLeft ? "pshl64" : "pshr64");
-              var p1 = this.GetTemp(nextSlot, true);
-              this._w.EmitCopySlot32(p1.Hi!, "R0");
-              this._w.EmitCopySlot32(p1.Lo, "R1");
-              // ic = (64 - (c & 63)) & 63
-              this._w.EmitLoadConst32("R0", 64);
-              this._w.EmitCopySlot32("R1", args[1].Lo);
-              this._w.CallL1("psub");
-              var ic = this.GetTemp(nextSlot + 2, false);
-              this._w.EmitCopySlot32(ic.Lo, "R0");
-              this._w.EmitCopySlot32("R0", args[0].Hi!);
-              this._w.EmitCopySlot32("R1", args[0].Lo);
-              this._w.EmitCopySlot32("R2", ic.Lo);
-              this._w.CallL2(isLeft ? "pshr64" : "pshl64");
-              this._w.EmitCopySlot32("R2", p1.Hi!);
-              this._w.EmitCopySlot32("R3", p1.Lo);
-              this._w.ReserveVar("PLYX", 1);
-              this._w.Set("PLYX", "O");
-              this._w.CallL2("pbit64");
-              this._w.EmitCopySlot32(dst32.Hi!, "R0");
-              this._w.EmitCopySlot32(dst32.Lo, "R1");
-              return dst32;
-            }
-
-            this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
-            this._w.EmitCopySlot32(this._w.Reg(1), args[1].Lo);
-            this._w.CallL1(isLeft ? "prol" : "pror");
-            this._w.EmitCopySlot32(dst32.Lo, "R0");
-            return dst32;
-          }
-          case IrIntrinsicOp.ParallelBitExtract:
-          case IrIntrinsicOp.ParallelBitDeposit:
-            this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
-            this._w.EmitCopySlot32(this._w.Reg(1), args[1].Lo);
-            this._w.CallL1(intrinsic.Op == IrIntrinsicOp.ParallelBitExtract ? "ppex" : "ppdp");
-            this._w.EmitCopySlot32(dst32.Lo, "R0");
-            this.EmitNarrowMask(intrinsic.Type.Integral, dst32.Lo);
-            return dst32;
-          case IrIntrinsicOp.PopCount:
-            this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
-            this._w.CallL1("ppcn");
-            this._w.EmitCopySlot32(dst32.Lo, "R0");
-            return dst32;
-          case IrIntrinsicOp.LeadingZeroCount:
-            this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
-            this._w.CallL1("pclz");
-            this._w.EmitCopySlot32(dst32.Lo, "R0");
-            return dst32;
-          case IrIntrinsicOp.TrailingZeroCount:
-            this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
-            this._w.CallL1("pctz");
-            this._w.EmitCopySlot32(dst32.Lo, "R0");
-            return dst32;
-          case IrIntrinsicOp.Abs:
-          case IrIntrinsicOp.AbsWrap: {
-            var trap = intrinsic.Op == IrIntrinsicOp.Abs;
-            this._w.EmitCopyValue(dst32, args[0]);
-            if (!intrinsic.Type.Integral.IsSigned) return dst32;
-            if (is64) {
-              var pos = this._w.Label();
-              var neg = this._w.Label();
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF {Read(Digit(dst32.Hi!, 0))}=={hi} GOTO {neg}");
-              this._w.Jump(pos);
-              this._w.Mark(neg);
-              if (trap) {
-                var ok = this._w.Label();
-                this._w.Line($"IF NOT {Read(Digit(dst32.Hi!, 0))}==8 GOTO {ok}");
-                for (var d = 1; d < 8; ++d) this._w.Line($"IF NOT {Read(Digit(dst32.Hi!, d))}==0 GOTO {ok}");
-                for (var d = 0; d < 8; ++d) this._w.Line($"IF NOT {Read(Digit(dst32.Lo, d))}==0 GOTO {ok}");
-                this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-                this._w.Mark(ok);
-              }
-
-              this._w.EmitCopySlot32("R0", dst32.Hi!);
-              this._w.EmitCopySlot32("R1", dst32.Lo);
-              this._w.CallL2("pneg64");
-              this._w.EmitCopySlot32(dst32.Hi!, "R0");
-              this._w.EmitCopySlot32(dst32.Lo, "R1");
-              this._w.Mark(pos);
-            } else {
-              var pos = this._w.Label();
-              var neg = this._w.Label();
-              foreach (var hi in "89ABCDEF")
-                this._w.Line($"IF {Read(Digit(dst32.Lo, 0))}=={hi} GOTO {neg}");
-              this._w.Jump(pos);
-              this._w.Mark(neg);
-              if (trap) {
-                var ok = this._w.Label();
-                var minBits = unchecked((uint)(int)IrOperators.Minimum(intrinsic.Type.Integral)).ToString("X8", CultureInfo.InvariantCulture);
-                for (var d = 0; d < 8; ++d) this._w.Line($"IF NOT {Read(Digit(dst32.Lo, d))}=={minBits[d]} GOTO {ok}");
-                this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
-                this._w.Mark(ok);
-              }
-
-              this._w.EmitCopySlot32(this._w.Reg(0), dst32.Lo);
-              this._w.CallL1("pneg");
-              this._w.EmitCopySlot32(dst32.Lo, "R0");
-              this._w.Mark(pos);
-            }
-
-            return dst32;
-          }
           case IrIntrinsicOp.Min:
           case IrIntrinsicOp.Max: {
             var isMin = intrinsic.Op == IrIntrinsicOp.Min;
             var isSigned = intrinsic.Type.Integral.IsSigned;
             this._w.EmitCopyValue(dst32, args[0]);
-            if (is64) {
-              this._w.EmitCopySlot32(this._w.Reg(0), args[0].Hi!);
-              this._w.EmitCopySlot32(this._w.Reg(1), args[0].Lo);
-              this._w.EmitCopySlot32(this._w.Reg(2), args[1].Hi!);
-              this._w.EmitCopySlot32(this._w.Reg(3), args[1].Lo);
-              this._w.CallL2(isSigned ? "pc64s" : "pc64u");
-            } else {
-              this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
-              this._w.EmitCopySlot32(this._w.Reg(1), args[1].Lo);
-              this._w.CallL1(isSigned ? "pcmps" : "pcmpu");
-            }
+            // The minimum and maximum of 64 bits come from the library; those of 32 bits the
+            // legalization keeps, and the comparison of the representation decides them.
+            if (is64)
+              throw new Refusal($"{intrinsic.Op} of 64 bits, which legalization computes by the library");
+
+            this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
+            this._w.EmitCopySlot32(this._w.Reg(1), args[1].Lo);
+            this._w.CallL1(isSigned ? "pcmps" : "pcmpu");
 
             var keep = this._w.Label();
             this._w.Line($"IF NOT %PLYF%=={(isMin ? "G" : "L")} GOTO {keep}");
             this._w.EmitCopyValue(dst32, args[1]);
             this._w.Mark(keep);
-            return dst32;
-          }
-          case IrIntrinsicOp.Sign: {
-            var argType = intrinsic.Arguments[0].Type.Integral;
-            if (argType.IsLong) {
-              this._w.EmitCopySlot32(this._w.Reg(0), args[0].Hi!);
-              this._w.EmitCopySlot32(this._w.Reg(1), args[0].Lo);
-              this._w.EmitLoadConst32(this._w.Reg(2), 0);
-              this._w.EmitLoadConst32(this._w.Reg(3), 0);
-              this._w.CallL2(argType.IsSigned ? "pc64s" : "pc64u");
-            } else {
-              this._w.EmitCopySlot32(this._w.Reg(0), args[0].Lo);
-              this._w.EmitLoadConst32(this._w.Reg(1), 0);
-              this._w.CallL1(argType.IsSigned ? "pcmps" : "pcmpu");
-            }
-
-            var isL = this._w.Label();
-            var isG = this._w.Label();
-            var dn = this._w.Label();
-            this._w.Line($"IF %PLYF%==L GOTO {isL}");
-            this._w.Line($"IF %PLYF%==G GOTO {isG}");
-            this._w.EmitLoadConst32(dst32.Lo, 0);
-            this._w.Jump(dn);
-            this._w.Mark(isL);
-            this._w.EmitLoadConst32(dst32.Lo, -1);
-            this._w.Jump(dn);
-            this._w.Mark(isG);
-            this._w.EmitLoadConst32(dst32.Lo, 1);
-            this._w.Mark(dn);
-            return dst32;
-          }
-          case IrIntrinsicOp.Clamp: {
-            var isSigned = intrinsic.Type.Integral.IsSigned;
-            if (is64) {
-              this._w.EmitCopySlot32(this._w.Reg(0), args[1].Hi!);
-              this._w.EmitCopySlot32(this._w.Reg(1), args[1].Lo);
-              this._w.EmitCopySlot32(this._w.Reg(2), args[2].Hi!);
-              this._w.EmitCopySlot32(this._w.Reg(3), args[2].Lo);
-              this._w.CallL2(isSigned ? "pc64s" : "pc64u");
-            } else {
-              this._w.EmitCopySlot32(this._w.Reg(0), args[1].Lo);
-              this._w.EmitCopySlot32(this._w.Reg(1), args[2].Lo);
-              this._w.CallL1(isSigned ? "pcmps" : "pcmpu");
-            }
-
-            var ok = this._w.Label();
-            this._w.Line($"IF NOT %PLYF%==G GOTO {ok}");
-            this.EmitTrap(IrExceptionClass.ArithmeticException, "InvalidOperation");
-            this._w.Mark(ok);
-            this._w.EmitCopyValue(dst32, args[0]);
-            if (is64) {
-              this._w.EmitCopySlot32("R0", dst32.Hi!);
-              this._w.EmitCopySlot32("R1", dst32.Lo);
-              this._w.EmitCopySlot32("R2", args[1].Hi!);
-              this._w.EmitCopySlot32("R3", args[1].Lo);
-              this._w.CallL2(isSigned ? "pc64s" : "pc64u");
-            } else {
-              this._w.EmitCopySlot32("R0", dst32.Lo);
-              this._w.EmitCopySlot32("R1", args[1].Lo);
-              this._w.CallL1(isSigned ? "pcmps" : "pcmpu");
-            }
-
-            var gLo = this._w.Label();
-            this._w.Line($"IF NOT %PLYF%==L GOTO {gLo}");
-            this._w.EmitCopyValue(dst32, args[1]);
-            this._w.Mark(gLo);
-            if (is64) {
-              this._w.EmitCopySlot32("R0", dst32.Hi!);
-              this._w.EmitCopySlot32("R1", dst32.Lo);
-              this._w.EmitCopySlot32("R2", args[2].Hi!);
-              this._w.EmitCopySlot32("R3", args[2].Lo);
-              this._w.CallL2(isSigned ? "pc64s" : "pc64u");
-            } else {
-              this._w.EmitCopySlot32("R0", dst32.Lo);
-              this._w.EmitCopySlot32("R1", args[2].Lo);
-              this._w.CallL1(isSigned ? "pcmps" : "pcmpu");
-            }
-
-            var lHi = this._w.Label();
-            this._w.Line($"IF NOT %PLYF%==G GOTO {lHi}");
-            this._w.EmitCopyValue(dst32, args[2]);
-            this._w.Mark(lHi);
             return dst32;
           }
           case IrIntrinsicOp.StrLength:
@@ -3030,8 +2351,7 @@ public static partial class DosBatchEmitter {
             // Validate count >= 0 and start + count - 1 <= int.MaxValue.
             var bad = this._w.Label();
             var ok = this._w.Label();
-            foreach (var hi in "89ABCDEF")
-              this._w.Line($"IF {Read(Digit(args[1].Lo, 0))}=={hi} GOTO {bad}");
+            this._w.EmitJumpIfHighBit(Read(Digit(args[1].Lo, 0)), bad);
             this._w.EmitJumpIfZero32(args[1].Lo, ok);
             this._w.EmitLoadConst32("R0", int.MaxValue);
             this._w.EmitCopySlot32("R1", args[1].Lo);
@@ -3048,6 +2368,32 @@ public static partial class DosBatchEmitter {
             this._w.EmitCopySlot32(dst32.Lo, args[1].Lo);
             return dst32;
           }
+          case IrIntrinsicOp.Limb when WholeDigit(intrinsic, args[0]) is { } digit:
+            this._w.Line($"FOR %%D IN (0 1 2 3 4 5 6) DO SET {dst32.Lo}%%D=0");
+            this._w.Set(Digit(dst32.Lo, _digitCount - 1), digit < 0 ? "0" : Read(DigitOf(args[0], digit)));
+            return dst32;
+          case IrIntrinsicOp.WithLimb when WholeDigit(intrinsic, args[0]) is { } digit:
+            this._w.EmitCopyValue(dst32, args[0]);
+            if (digit >= 0)
+              this._w.Set(DigitOf(dst32, digit), Read(Digit(args[3].Lo, _digitCount - 1)));
+            return dst32;
+          case IrIntrinsicOp.Limb:
+            this._w.EmitLimbValue(args[0]);
+            this._w.EmitCopySlot32(this._w.Reg(2), args[1].Lo);
+            this._w.EmitCopySlot32(this._w.Reg(3), args[2].Lo);
+            this._w.CallL1("plmb");
+            this._w.EmitCopySlot32(dst32.Lo, "R0");
+            return dst32;
+          case IrIntrinsicOp.WithLimb:
+            this._w.EmitLimbValue(args[0]);
+            this._w.EmitCopySlot32(this._w.Reg(2), args[1].Lo);
+            this._w.EmitCopySlot32(this._w.Reg(3), args[2].Lo);
+            this._w.EmitCopySlot32(this._w.Reg(4), args[3].Lo);
+            this._w.CallL1("pwlb");
+            if (is64)
+              this._w.EmitCopySlot32(dst32.Hi!, "R1");
+            this._w.EmitCopySlot32(dst32.Lo, "R0");
+            return dst32;
           case IrIntrinsicOp.HighWord:
             this._w.EmitCopySlot32(dst32.Lo, args[0].Hi!);
             return dst32;
@@ -3059,6 +2405,26 @@ public static partial class DosBatchEmitter {
             throw new Refusal($"intrinsic {intrinsic.Op}");
         }
       }
+
+      /// <summary>
+      /// The digit a limb access reads or writes where its position and width are constants, the width 4
+      /// and the position divisible by 4: its index counted from the least significant digit, or -1 where
+      /// the limb lies above the value (it reads 0 and is written nowhere); <see langword="null"/> where the
+      /// access is no whole digit known at translation.
+      /// </summary>
+      private static int? WholeDigit(IrIntrinsic intrinsic, SlotRef value) {
+        if (intrinsic.Arguments[1] is not IrConst { Value: var position } || intrinsic.Arguments[2] is not IrConst { Value: var width } || width != LimbWidth)
+          return null;
+        if (position < 0)
+          return -1;
+        if (position % LimbWidth != 0)
+          return null;
+        return position < (value.Is64 ? 64 : 32) ? (int)(position / LimbWidth) : -1;
+      }
+
+      /// <summary>The digit variable of a value of 32 or 64 bits that holds its digit <paramref name="index"/> counted from the least significant one.</summary>
+      private static string DigitOf(SlotRef value, int index)
+        => index < _digitCount ? Digit(value.Lo, _digitCount - 1 - index) : Digit(value.Hi!, 2 * _digitCount - 1 - index);
 
       private void EmitLoadViewFields(string viewPtr, string arrDst, string offDst, string lenDst) {
         this._w.EmitCopySlot32("R0", viewPtr);
@@ -3127,10 +2493,8 @@ public static partial class DosBatchEmitter {
         // Check st >= 0, ln >= 0, st + ln <= srcLen (unsigned).
         var bad = this._w.Label();
         var ok = this._w.Label();
-        foreach (var hi in "89ABCDEF") {
-          this._w.Line($"IF {Read(Digit(st.Lo, 0))}=={hi} GOTO {bad}");
-          this._w.Line($"IF {Read(Digit(ln.Lo, 0))}=={hi} GOTO {bad}");
-        }
+        this._w.EmitJumpIfHighBit(Read(Digit(st.Lo, 0)), bad);
+        this._w.EmitJumpIfHighBit(Read(Digit(ln.Lo, 0)), bad);
 
         this._w.EmitCopySlot32("R0", st.Lo);
         this._w.EmitCopySlot32("R1", ln.Lo);
@@ -3166,8 +2530,7 @@ public static partial class DosBatchEmitter {
         var elemWords = WordSize(elem);
         var ok = this._w.Label();
         var bad = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF {Read(Digit(lenArg.Lo, 0))}=={hi} GOTO {bad}");
+        this._w.EmitJumpIfHighBit(Read(Digit(lenArg.Lo, 0)), bad);
         this._w.Jump(ok);
         this._w.Mark(bad);
         this.EmitTrap(IrExceptionClass.OverflowException, "IntegerOverflow");
@@ -3353,8 +2716,7 @@ public static partial class DosBatchEmitter {
         // Check 0 <= boff <= rb - elemSize.
         var bad = this._w.Label();
         var ok = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF {Read(Digit(boff.Lo, 0))}=={hi} GOTO {bad}");
+        this._w.EmitJumpIfHighBit(Read(Digit(boff.Lo, 0)), bad);
         this._w.EmitCopySlot32("R0", rb.Lo);
         this._w.EmitLoadConst32("R1", elemSize);
         this._w.CallL1("psub");
@@ -3410,8 +2772,7 @@ public static partial class DosBatchEmitter {
         this._w.EmitCopySlot32(dst.Lo, "R0");
         var neg = this._w.Label();
         var dn = this._w.Label();
-        foreach (var hi in "89ABCDEF")
-          this._w.Line($"IF %R00%=={hi} GOTO {neg}");
+        this._w.EmitJumpIfHighBit("%R00%", neg);
         this._w.EmitLoadConst32(dst.Hi!, 0);
         this._w.Jump(dn);
         this._w.Mark(neg);

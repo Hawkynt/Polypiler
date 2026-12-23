@@ -160,9 +160,45 @@ internal sealed partial class VbaLowerer {
         PlyWeekday = d - 7 * Int(d / 7) + 1
     End Function
 
+    Private Function PlyDateLine(ByVal v As Double) As Double
+        PlyDateLine = PlyDateDays(v) * 86400 + PlyDateSecs(v)
+    End Function
+
+    Private Function PlyDateDiff(ByVal i As String, ByVal a As Double, ByVal b As Double, ByVal first As Integer) As Long
+        Dim k As String, d As Double
+        k = PlyCase(i, False)
+        If first = 0 Then first = 1
+        If first < 1 Or first > 7 Then Error 5
+        If k = "yyyy" Then
+            PlyDateDiff = PlyDatePart(b, 1) - PlyDatePart(a, 1)
+        ElseIf k = "q" Then
+            PlyDateDiff = 4 * (PlyDatePart(b, 1) - PlyDatePart(a, 1)) + Int((PlyDatePart(b, 2) - 1) / 3) - Int((PlyDatePart(a, 2) - 1) / 3)
+        ElseIf k = "m" Then
+            PlyDateDiff = 12 * (PlyDatePart(b, 1) - PlyDatePart(a, 1)) + PlyDatePart(b, 2) - PlyDatePart(a, 2)
+        ElseIf k = "y" Then
+            PlyDateDiff = PlyDateDays(b) - PlyDateDays(a)
+        ElseIf k = "d" Then
+            PlyDateDiff = PlyDateDays(b) - PlyDateDays(a)
+        ElseIf k = "w" Then
+            PlyDateDiff = Fix((PlyDateDays(b) - PlyDateDays(a)) / 7)
+        ElseIf k = "ww" Then
+            PlyDateDiff = Int((PlyDateDays(b) + 7 - first) / 7) - Int((PlyDateDays(a) + 7 - first) / 7)
+        ElseIf k = "h" Then
+            PlyDateDiff = Int(PlyDateLine(b) / 3600) - Int(PlyDateLine(a) / 3600)
+        ElseIf k = "n" Then
+            PlyDateDiff = Int(PlyDateLine(b) / 60) - Int(PlyDateLine(a) / 60)
+        ElseIf k = "s" Then
+            PlyDateDiff = PlyDateLine(b) - PlyDateLine(a)
+        Else
+            Error 5
+        End If
+    End Function
+
     Private Function PlyVarDate(ByVal v As Variant) As Double
         If PlyIrVarType(v) = 7 Then
             PlyVarDate = PlyIrVarDate(v)
+        ElseIf PlyIrVarType(v) = 8 Then
+            PlyVarDate = PlyTextDate(PlyIrVarStr(v))
         Else
             PlyVarDate = PlyDateCheck(PlyVarDbl(v))
         End If
@@ -249,6 +285,56 @@ internal sealed partial class VbaLowerer {
     Private Function PlyVarCStrC(ByVal v As Variant) As String
         If PlyIrVarType(v) = 1 Then Error 94
         PlyVarCStrC = PlyVarTextC(v)
+    End Function
+
+    Private Function PlyVarIntC(ByVal v As Variant, ByVal f As Boolean) As Variant
+        Dim c As LongLong, q As LongLong
+        If PlyIrVarType(v) = 6 Then
+            c = PlyIrVarCur(v)
+            q = c \ 10000
+            If Not f And c < q * 10000 Then q = q - 1
+            PlyVarIntC = PlyIrMkCur(q * 10000)
+        Else
+            PlyVarIntC = PlyVarInt(v, f)
+        End If
+    End Function
+
+    Private Function PlyVarRoundC(ByVal v As Variant, ByVal n As Long, ByVal p As Boolean) As Variant
+        Dim c As LongLong, u As LongLong, q As LongLong, r As LongLong, i As Long
+        If PlyIrVarType(v) <> 6 Then
+            PlyVarRoundC = PlyVarRound(v, n, p)
+        ElseIf n >= 4 Then
+            PlyVarRoundC = v
+        Else
+            u = 10000
+            For i = 1 To n
+                u = u \ 10
+            Next
+            c = PlyIrVarCur(v)
+            q = c \ u
+            r = c Mod u
+            If r * 2 > u Or (r * 2 = u And q Mod 2 <> 0) Then q = q + 1
+            If r * 2 < -u Or (r * 2 = -u And q Mod 2 <> 0) Then q = q - 1
+            PlyVarRoundC = PlyIrMkCur(q * u)
+        End If
+    End Function
+
+    Private Function PlyVarAbsC(ByVal v As Variant) As Variant
+        If PlyIrVarType(v) <> 6 Then
+            PlyVarAbsC = PlyVarAbs(v)
+        ElseIf PlyIrVarCur(v) < 0 Then
+            PlyVarAbsC = PlyVarNegC(v)
+        Else
+            PlyVarAbsC = v
+        End If
+    End Function
+
+    Private Function PlyVarHexC(ByVal v As Variant) As Variant
+        If PlyIrVarType(v) = 6 Then
+            PlyVarHexC = Hex(CLng(PlyCurDbl(PlyIrVarCur(v))))
+        Else
+            PlyVarHexC = PlyVarHex(v)
+        End If
     End Function
     """;
 

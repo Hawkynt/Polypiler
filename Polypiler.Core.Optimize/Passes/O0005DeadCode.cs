@@ -31,7 +31,7 @@ public sealed class O0005DeadCode : IIrPass {
     ArgumentNullException.ThrowIfNull(scope);
     ArgumentNullException.ThrowIfNull(applied);
     var changed = false;
-    var effects = IrEffects.Of(module);
+    var effects = IrEffectQuery.Of(module);
     var functions = module.Functions.Select(function => {
       if (!scope(function))
         return function;

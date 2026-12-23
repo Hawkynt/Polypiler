@@ -115,15 +115,24 @@ public sealed class JavaScriptStatedArrayRoundTripTests {
     Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo((byte)7));
   }
 
-  /// <summary>Scenario: a function with @param {uint8[]} a that the file calls with [1] and with new Uint8Array(1) is refused with PLY1105, as before.</summary>
+  /// <summary>
+  /// Scenario: a function with @param {uint8[]} a that the file calls with [1] and with new Uint8Array(1) reads both
+  /// alike (#2344): 1 + 0 as node. A store of a value no element of the typed array holds tells the two apart:
+  /// the function gets a copy per kind, 300 + 44 as node.
+  /// </summary>
   [Test]
-  public void BothKindsPassedByTheFile_IsRefused() {
-    var result = JavaScriptFrontend.Import("m.mjs", """
+  public void BothKindsPassedByTheFile_AreReadAlike() {
+    var module = Import("""
       /** @param {uint8[]} a */
       function first(a) { return a[0]; }
       export function g() { return first([1]) + first(new Uint8Array(1)); }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Some.EqualTo(JavaScriptFrontend.MixedKinds), string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "g", [])), Is.EqualTo(1.0));
+    var stored = Import("""
+      function store(a) { a[0] = 300; return a[0]; }
+      export function g() { return store([1]) + store(new Uint8Array(1)); }
+      """);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(stored, "g", [])), Is.EqualTo(344.0));
   }
 
 }

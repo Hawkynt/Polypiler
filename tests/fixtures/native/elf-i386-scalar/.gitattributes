@@ -1,0 +1,3 @@
+cdecl-values.s text eol=lf
+cdecl-values.elf -text
+native-sample.elf -text

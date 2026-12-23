@@ -24,7 +24,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0015](PLY0015.md) (reserved) | error | 2 (UsageError) | `unknown facet '<facet>'` | CLI-INSPECT |
 | [PLY0016](PLY0016.md) | error | 1 (EnvironmentError) | `no manifest in '<path>'` | CLI-VERIFY |
 | [PLY0017](PLY0017.md) | error | 2 (UsageError) | `'<path>' holds no test vectors: <reason>` | CLI-VERIFY |
-| [PLY0018](PLY0018.md) (reserved) | error | 1 (EnvironmentError) | `catalogue index '<path>' not found` | CLI-SEARCH |
+| [PLY0018](PLY0018.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' not found` | CLI-SEARCH |
 | [PLY0019](PLY0019.md) (reserved) | error | 2 (UsageError) | `unknown algorithm '<id>'` | CLI-GENERATE |
 | [PLY0020](PLY0020.md) | error | 1 (EnvironmentError) | `<reason>` | INFRA-TOOLCHAINS |
 | [PLY0021](PLY0021.md) | error | 1 (EnvironmentError) | `toolchain '<key>' is not installed (probe: <command>)[: <cause>]` | INFRA-TOOLCHAINS |
@@ -42,7 +42,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0033](PLY0033.md) | error | 10 (BudgetExceeded) | `output limit of <bytes> bytes exceeded` | INFRA-RUNNER |
 | [PLY0034](PLY0034.md) | error | 1 (EnvironmentError) | `isolation is unavailable on this host; untrusted input was not executed` | INFRA-RUNNER |
 | [PLY0036](PLY0036.md) | error | 1 (EnvironmentError) | `rebuild not deterministic: '<path>' differs at byte <offset>` | INFRA-REBUILD |
-| [PLY0037](PLY0037.md) (reserved) | error | 8 (LicenseBlocker) | `SBOM component '<component>' lacks a licence` | INFRA-SBOM |
+| [PLY0037](PLY0037.md) | error | 8 (LicenseBlocker) | `SBOM component '<component>' lacks a licence` | INFRA-SBOM |
 | [PLY0038](PLY0038.md) | error | 1 (EnvironmentError) | `<from> must not reference <to> (rule: <rule>)` | INFRA-MODULES |
 | [PLY0040](PLY0040.md) | error | 1 (EnvironmentError) | `<json pointer>: <schema keyword message>` | SPEC-META |
 | [PLY0041](PLY0041.md) | error | 1 (EnvironmentError) | `<reason>` | SPEC-META |
@@ -83,7 +83,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0083](PLY0083.md) (reserved) | error | 2 (UsageError) | `<reason>` | CLI-RECOVER |
 | [PLY0084](PLY0084.md) (reserved) | error | 9 (MissingDependency) | `<reason>` | CLI-RECOVER |
 | [PLY0085](PLY0085.md) (reserved) | error | 2 (UsageError) | `<reason>` | CLI-PACKAGE |
-| [PLY0090](PLY0090.md) (reserved) | error | 1 (EnvironmentError) | `<reason>` | INFRA-DASHBOARD |
+| [PLY0090](PLY0090.md) | error | 1 (EnvironmentError) | `dashboard evidence missing or stale: <reason>` | INFRA-DASHBOARD |
 | [PLY0091](PLY0091.md) | error | 1 (EnvironmentError) | `<reason>` | INFRA-DEVDOCS |
 
 ## PLY0100–PLY0199 · ir
@@ -92,6 +92,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | --- | --- | --- | --- | --- |
 | [PLY0100](PLY0100.md) | error | 70 (InternalError) | `ill-typed IR in '<member>': <reason>` | PROTOTYPE |
 | [PLY0101](PLY0101.md) | error | 70 (InternalError) | `<reason>` | PROTOTYPE |
+| [PLY0102](PLY0102.md) | error | 3 (UnsupportedConstruct) | `'<function>': <language> has no form yet for <construct>` | #1994 |
+| [PLY0103](PLY0103.md) | error | 3 (UnsupportedConstruct) | `'<type>', an optional of several missing values, cannot be written by the <backend> backend` | #2029 |
 | [PLY0115](PLY0115.md) | error | 70 (InternalError) | `instruction <number> (<kind>) in '@<function>' has no origin and is not marked synthetic` | IR-SOURCEMAP |
 | [PLY0116](PLY0116.md) | error | 4 (InvalidSource) | `malformed location '<text>'` | IR-SOURCEMAP |
 | [PLY0117](PLY0117.md) | error | 4 (InvalidSource) | `location refers to source <index>, but the module declares <count> sources` | IR-SOURCEMAP |
@@ -100,7 +102,18 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0122](PLY0122.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0123](PLY0123.md) | error | 70 (InternalError) | `<what>` | IR-INTERP |
 | [PLY0124](PLY0124.md) | error | 70 (InternalError) | `module does not verify: <count> diagnostics` | IR-INTERP |
+| [PLY0138](PLY0138.md) | error | 70 (InternalError) | `'<operation>' mixes float formats <format> and <other>` | TYPE-HALFQUAD |
+| [PLY0141](PLY0141.md) | error | 70 (InternalError) | `<reason>` | TYPE-HALFQUAD |
 | [PLY0142](PLY0142.md) | error | 70 (InternalError) | `'<operation>' accesses <access>, outside its region` | IR-INTERP |
+| [PLY0159](PLY0159.md) | error | 4 (InvalidSource) | `'<operation>' from <type> (<bits> bits) to <type> (<bits> bits): widths differ` | #375 |
+| [PLY0160](PLY0160.md) | error | 4 (InvalidSource) | `overlay of <type> at offset <offset> exceeds the <size> bytes of '<union>'` | #375 |
+| [PLY0161](PLY0161.md) | error | 4 (InvalidSource) | `'<operation>' to <type> needs [validate …]: not every bit pattern is a <type> \| overlay read of <type> through <type> is not allowed under aliasing(strict-c)` | #375 |
+| [PLY0162](PLY0162.md) | error | 4 (InvalidSource) | `bit field '<field>' (<bits> bits at offset <offset>) does not fit its <bits>-bit unit \| bit fields '<field>' and '<field>' overlap` | #377 |
+| [PLY0163](PLY0163.md) | error | 4 (InvalidSource) | `bit field width <width> is outside 1..<bits>` | #377 |
+| [PLY0170](PLY0170.md) | error | 4 (InvalidSource) | `'<operation>' needs capability '<letter>', stream type is <type> \| '<operation>' needs capability '<letter>', the view <type> is read-only` | #378 |
+| [PLY0171](PLY0171.md) | error | 4 (InvalidSource) | `'<operation>' transfers <type> elements through a stream of <type>` | #378 |
+| [PLY0172](PLY0172.md) | error | 70 (InternalError) | `'<operation>' mixes strings of <encoding> and <encoding>; transcode first` | IR-STRING |
+| [PLY0173](PLY0173.md) | error | 70 (InternalError) | `string constant is not well-formed <encoding> at code unit <index>` | IR-STRING |
 
 ## PLY0200–PLY0299 · types
 
@@ -111,6 +124,11 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0202](PLY0202.md) | error | 70 (InternalError) | `invalid descriptor for '<spelling>': <reason>` | TYPE-REGISTRY |
 | [PLY0203](PLY0203.md) | error | 3 (UnsupportedConstruct) | `no conversion from <from> to <to> is defined` | TYPE-REGISTRY |
 | [PLY0204](PLY0204.md) | error | 4 (InvalidSource) | `alias '<name>' is ambiguous without a namespace: <namespace>:<name>, ...` | TYPE-REGISTRY |
+| [PLY0206](PLY0206.md) | error | 4 (InvalidSource) | `f80 constant <bits> is an unsupported x87 encoding (<kind>)` | TYPE-EXTENDED80 |
+| [PLY0208](PLY0208.md) | error | 4 (InvalidSource) | `vaxf constant <bits> is a reserved operand` | TYPE-LEGACYFLOAT |
+| [PLY0211](PLY0211.md) | error | 4 (InvalidSource) | `netdec constant has scale <scale>, allowed 0..28 \| reserved flag bits are set in netdec constant <bits>` | TYPE-NETDECIMAL |
+| [PLY0214](PLY0214.md) | error | 4 (InvalidSource) | `invalid posit parameters n=<n>, es=<es>` | TYPE-POSIT |
+| [PLY0215](PLY0215.md) | error | 4 (InvalidSource) | `<reason>` | TYPE-AIFLOAT |
 | [PLY0250](PLY0250.md) | error | 70 (InternalError) | `unknown intrinsic '<name>'` | INT-REGISTRY |
 | [PLY0251](PLY0251.md) | error | 70 (InternalError) | `intrinsic contract '<file>': <finding>` | INT-REGISTRY |
 | [PLY0252](PLY0252.md) | error | 70 (InternalError) | `intrinsic '<name>' does not admit <type> as <position>` | INT-REGISTRY |
@@ -118,6 +136,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0254](PLY0254.md) | error | 70 (InternalError) | `intrinsic '<name>' has no fallback` | INT-REGISTRY |
 | [PLY0255](PLY0255.md) | error | 70 (InternalError) | `intrinsic '<name>': attribute '<attribute>' = <value> is outside [<low>, <high>]` | INT-REGISTRY |
 | [PLY0256](PLY0256.md) | error | 70 (InternalError) | `intrinsic '<name>' lowers to itself through <path>` | INT-REGISTRY |
+| [PLY0262](PLY0262.md) | error | 3 (UnsupportedConstruct) | `<op>.<format>: accuracy contract '<contract>' is not available (<reason>)` | INT-FLOATREF |
 
 ## PLY0300–PLY0399 · optimization
 
@@ -128,6 +147,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0302](PLY0302.md) | error | 70 (InternalError) | `unsound fact: <domain> claims <fact> for <value> at <point>, observed <observed>` | ANA-FACADE |
 | [PLY0303](PLY0303.md) | error | 70 (InternalError) | `analysis '<analysis>' depends on itself through <path>` | ANA-MANAGER |
 | [PLY0304](PLY0304.md) | error | 70 (InternalError) | `stale fact: '<analysis>' result for '<function>' was read after the IR changed without invalidation` | ANA-MANAGER |
+| [PLY0309](PLY0309.md) | error | 70 (InternalError) | `rewrite by '<rule>' in '<function>' is not equivalent: <counterexample>` | #2240 |
+| [PLY0352](PLY0352.md) | warning | — | `stage '<stage>' stopped after <n> iterations without reaching a fixed point \| function '<function>' exceeded its optimization budget in stage '<stage>'; it is left as it is \| function '<function>' exceeded its optimization budget in stage 'saturation'; its regions keep the cheapest form found so far` | #157 |
+| [PLY0353](PLY0353.md) | error | 70 (InternalError) | `pass '<id>' produced invalid IR in '<function>': <verifier messages>` | #157 |
+| [PLY0354](PLY0354.md) | error | 70 (InternalError) | `pass '<id>' declared analysis '<analysis>' preserved but changed its result in '<function>'` | #157 |
 | [PLY0355](PLY0355.md) | error | 3 (UnsupportedConstruct) | `target profile '<language>/<profile>' has no cost profile` | OPT-COST |
 | [PLY0356](PLY0356.md) | error | 4 (InvalidSource) | `cost profile '<path>': <key>: <problem>` | OPT-COST |
 
@@ -136,6 +159,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
 | [PLY0400](PLY0400.md) | error | 10 (BudgetExceeded) | `the proof of <rule> ran out of its time limit of <milliseconds> ms before its work limit; the rewrite chosen would depend on the speed of the machine` | #1700 |
+| [PLY0401](PLY0401.md) | warning | — | `internal error in rule <rule> at <site>: <exception type>: <message>; the rewrite was not applied` | #1998 |
 
 ## PLY0700–PLY0799 · objects
 
@@ -160,11 +184,16 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0810](PLY0810.md) | error | 3 (UnsupportedConstruct) | `network step <n> (<op>): <problem>` | PERM-NETWORK |
 | [PLY0811](PLY0811.md) | error | 4 (InvalidSource) | `primitive '<primitive>' is not available in cost table '<table>'` | PERM-NETWORK |
 | [PLY0812](PLY0812.md) | error | 4 (InvalidSource) | `primitive '<primitive>' does not support width <width>` | PERM-NETWORK |
+| [PLY0813](PLY0813.md) | error | 5 (SemanticMismatch) | `multiply routing refuted: x=<input> gives <actual>, the mapping requires <expected> on mask <mask>` | PERM-MULFIX |
 
 ## PLY0900–PLY0999 · catalog
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY0900](PLY0900.md) | error | 1 (EnvironmentError) | `<subject> violates rule '<rule>': <detail>` | CAT-MODEL |
+| [PLY0901](PLY0901.md) | error | 1 (EnvironmentError) | `selector '<selector>' <is not valid: <reason>\|matches no catalogue entry>` | CAT-NAMING |
+| [PLY0902](PLY0902.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' is stale or inconsistent: <reason>` | CAT-STORE |
+| [PLY0908](PLY0908.md) | error | 1 (EnvironmentError) | `'<id>' and '<id>' both map to '<name>' for <language>` | CAT-NAMING |
 | [PLY0950](PLY0950.md) | error | 8 (LicenseBlocker) | `'<path>' has no licence audit record` | ADP-NCNN-LICENCE |
 
 ## PLY1000–PLY1099 · csharp
@@ -199,6 +228,24 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1194](PLY1194.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #234 |
 | [PLY1195](PLY1195.md) | error | 7 (OracleFailure) | `<reason>` | #234 |
 
+## PLY1200–PLY1299 · powerbasic
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1200](PLY1200.md) | error | 4 (InvalidSource) | `PowerBASIC syntax error: <detail>` | #2348 |
+| [PLY1201](PLY1201.md) | error | 3 (UnsupportedConstruct) | `PowerBASIC construct '<construct>' is not supported` | #2348 |
+| [PLY1202](PLY1202.md) | error | 4 (InvalidSource) | `unresolved PowerBASIC symbol: <detail>` | #2348 |
+| [PLY1203](PLY1203.md) | error | 4 (InvalidSource) | `the $INCLUDE file '<file>' is not found` | #2348 |
+| [PLY1250](PLY1250.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1251](PLY1251.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1255](PLY1255.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1265](PLY1265.md) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| ~~[PLY1267](PLY1267.md)~~ (retired) | error | 3 (UnsupportedConstruct) | `<reason>` | #2349 |
+| [PLY1291](PLY1291.md) | error | 6 (TargetBuildFailure) | `PB-Compiler rejected the input: <file>(<line>,<column>): <message>` | #248 |
+| [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
+| [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
+| [PLY1295](PLY1295.md) | error | 7 (OracleFailure) | `<reason>` | #248 |
+
 ## PLY1400–PLY1499 · cpp
 
 | Code | Severity | Exit code | Message | Owner |
@@ -211,6 +258,14 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1450](PLY1450.md) | error | 3 (UnsupportedConstruct) | `construct '<construct>' cannot be emitted as C++` | #399 |
 | [PLY1451](PLY1451.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no C++ representation in profile '<profile>'` | #399 |
 | [PLY1452](PLY1452.md) | error | 3 (UnsupportedConstruct) | `intrinsic '<intrinsic>' cannot be emitted as C++` | #399 |
+| [PLY1491](PLY1491.md) | error | 6 (TargetBuildFailure) | `<compiler> (<configuration>) rejected the input: <first error line>` | #412 |
+| [PLY1492](PLY1492.md) | error | 7 (OracleFailure) | `the C++ driver died outside a call with <exit code or signal>: <standard error>` | #412 |
+| [PLY1494](PLY1494.md) | error | 7 (OracleFailure) | `tuple <index>: expected <expected>, actual <actual>` | #412 |
+| [PLY1495](PLY1495.md) | error | 7 (OracleFailure) | `<reason>` | #412 |
+| [PLY1496](PLY1496.md) | error | 7 (OracleFailure) | `tuple <index>: <build> gives <outcome>, <build> gives <outcome>` | #412 |
+| [PLY1497](PLY1497.md) | error | 7 (OracleFailure) | `tuple <index> has undefined behaviour: <first report line>` | #412 |
+| [PLY1498](PLY1498.md) | error | 7 (OracleFailure) | `<reason>` | #412 |
+| [PLY1499](PLY1499.md) | info | — | `the sanitize build of <compiler> was skipped: the platform has no sanitizers for it` | #412 |
 
 ## PLY1500–PLY1599 · rust
 
@@ -250,7 +305,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1558](PLY1558.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be written as a Rust iterator (in <place>)` | #1391 |
 | [PLY1560](PLY1560.md) | error | 3 (UnsupportedConstruct) | `exception region in <function> cannot be emitted under the trap policy '<panic\|result>': '<construct>' is not supported by the Rust backend` | #458 |
 | [PLY1566](PLY1566.md) | error | 3 (UnsupportedConstruct) | `views '<first>' and '<second>' may alias and '<second>' is written in <place>; safe Rust cannot express this - provide a no-alias fact or select a copying target profile` | #460 |
-| [PLY1567](PLY1567.md) | error | 3 (UnsupportedConstruct) | `mutable overlay view in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false` | #460 |
+| [PLY1567](PLY1567.md) | error | 3 (UnsupportedConstruct) | `mutable overlay view in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false \| volatile access in '<function>' requires unsafe Rust; the target profile sets allowUnsafe to false` | #460 |
 | [PLY1574](PLY1574.md) | error | 3 (UnsupportedConstruct) | `exported names '<first>' and '<second>' both map to '<rust name>'` | #459 |
 | [PLY1584](PLY1584.md) | error | 3 (UnsupportedConstruct) | `layout of '<struct>' (<explicit field offsets\|overlapping fields, an untagged union\|packed to <n> bytes\|a size of <n> bytes>) has no safe Rust representation` | #462 |
 | [PLY1591](PLY1591.md) | error | 6 (TargetBuildFailure) | `the Rust compiler rejected the input: <every error with its code, text and location>` | #468 |
@@ -267,6 +322,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1620](PLY1620.md) | error | 3 (UnsupportedConstruct) | `<the construct and why>` | #423 |
 | [PLY1630](PLY1630.md) | error | 3 (UnsupportedConstruct) | `<the function or name and why>` | #422 |
 | [PLY1640](PLY1640.md) | error | 3 (UnsupportedConstruct) | `<the class, interface, object or nullable type>` | #425 |
+| [PLY1641](PLY1641.md) | warning | — (3 with --strict) | `the lock of '@Synchronized' is dropped: the translated code does not synchronize` | #2361 |
 | [PLY1650](PLY1650.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Kotlin representation in profile '<profile>'` | #419 |
 | [PLY1651](PLY1651.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Kotlin profile '<profile>'` | #419 |
 | [PLY1658](PLY1658.md) | error | 3 (UnsupportedConstruct) | `<the statement or jump and why>` | #416 |
@@ -307,6 +363,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1775](PLY1775.md) | error | 3 (UnsupportedConstruct) | `the signature of export '<export>' uses '<construct>', which the Perl backend cannot expose` | #431 |
 | [PLY1782](PLY1782.md) | error | 3 (UnsupportedConstruct) | `'<construct>' is beyond the Perl backend's plain-Perl subset (hash records, constants, undef, die/eval)` | #434 |
 | [PLY1783](PLY1783.md) | error | 3 (UnsupportedConstruct) | `trap kind '<kind>' has no Perl mapping` | #434 |
+| [PLY1791](PLY1791.md) | error | 6 (TargetBuildFailure) | `the Perl toolchain rejected the input: <message> at <file> line <line>` | #440 |
+| [PLY1792](PLY1792.md) | error | 7 (OracleFailure) | `the Perl driver exited with code <code>: <standard error>` | #440 |
+| [PLY1794](PLY1794.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #440 |
+| [PLY1795](PLY1795.md) | error | 7 (OracleFailure) | `<reason>` | #440 |
 
 ## PLY1800–PLY1899 · python
 
@@ -325,8 +385,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1821](PLY1821.md) | error | 3 (UnsupportedConstruct) | `slice form '<form>' is not supported; slices are imported as values only` | #451 |
 | [PLY1822](PLY1822.md) | error | 3 (UnsupportedConstruct) | `string operation '<operation>' is not supported by the Python frontend` | #451 |
 | [PLY1823](PLY1823.md) | error | 3 (UnsupportedConstruct) | `struct format or array typecode '<format>' is not supported: <reason>` | #451 |
+| [PLY1824](PLY1824.md) | error | 3 (UnsupportedConstruct) | `the protocol operation '<operation>' (<method>) is not resolved: --disable-opt O0063 switches off its static resolution, and the Python frontend has no dynamic form of it` | #780 |
 | [PLY1830](PLY1830.md) | error | 3 (UnsupportedConstruct) | `'<feature>' is not supported for functions by the Python frontend` | #450 |
-| [PLY1832](PLY1832.md) | error | 3 (UnsupportedConstruct) | `the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name and lambdas passed to the listed built-ins are imported` | #450 |
+| [PLY1832](PLY1832.md) | error | 3 (UnsupportedConstruct) | `the function value '<name>' escapes, or '<name>' is a generator or coroutine; only direct calls, nested functions called by name, lambdas passed to the listed built-ins and functions passed to a callback parameter are imported` | #450 |
 | [PLY1833](PLY1833.md) | error | 3 (UnsupportedConstruct) | `'<name>' is neither part of this import nor in the Python call map` | #450 |
 | [PLY1834](PLY1834.md) | error | 3 (UnsupportedConstruct) | `the default of parameter '<name>' is a mutable object shared across calls` | #450 |
 | [PLY1840](PLY1840.md) | error | 3 (UnsupportedConstruct) | `'<feature>' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by <issue>` | #453 |
@@ -338,6 +399,28 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1851](PLY1851.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be expressed in Python profile '<profile>' (function '<function>')` | BE-PY-SCALARS |
 | [PLY1858](PLY1858.md) | error | 3 (UnsupportedConstruct) | `control construct '<construct>' has no Python form (function '<function>')` | BE-PY-CONTROL |
 | [PLY1874](PLY1874.md) | error | 3 (UnsupportedConstruct) | `exports '<a>' and '<b>' both map to the Python name '<name>'; or: export '<a>' has no valid Python name` | BE-PY-FUNCTIONS |
+
+## PLY1900–PLY1999 · typescript
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1991](PLY1991.md) | error | 6 (TargetBuildFailure) | `the TypeScript compiler rejected the input: <file>(<line>,<column>): TS<id>: <text>` | #747 |
+| [PLY1992](PLY1992.md) | error | 7 (OracleFailure) | `the TypeScript driver exited with code <code>: <standard error>` | #747 |
+| [PLY1994](PLY1994.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #747 |
+| [PLY1995](PLY1995.md) | error | 7 (OracleFailure) | `<reason>` | #747 |
+| [PLY1996](PLY1996.md) | error | 3 (UnsupportedConstruct) | `the package is not acceptable for the sandbox: <reason>` | #747 |
+
+## PLY2000–PLY2099 · java
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY2000](PLY2000.md) | error | 4 (InvalidSource) | `Java syntax error: <javac's reason>, at javac's line and column` | #1683 |
+| [PLY2001](PLY2001.md) | error | 3 (UnsupportedConstruct) | `Java construct not supported: <the construct named>` | #1683 |
+| [PLY2091](PLY2091.md) | error | 6 (TargetBuildFailure) | `javac rejected the input: <every error as file:line:column: javac key: text>` | #713 |
+| [PLY2092](PLY2092.md) | error | 7 (OracleFailure) | `the Java driver died with exit code <code>: <standard error>` | #713 |
+| [PLY2094](PLY2094.md) | error | 7 (OracleFailure) | `call <call>: expected <expected>, actual <actual>` | #713 |
+| [PLY2095](PLY2095.md) | error | 7 (OracleFailure) | `<reason>` | #713 |
+| [PLY2096](PLY2096.md) | error | 7 (OracleFailure) | `<reason>` | #713 |
 
 ## PLY2100–PLY2199 · go
 
@@ -352,6 +435,15 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY2170](PLY2170.md) | error | 3 (UnsupportedConstruct) | `function feature '<feature>' cannot be emitted as Go` | #690 |
 | [PLY2172](PLY2172.md) | error | 3 (UnsupportedConstruct) | `functions '<first>' and '<second>' collide as '<name>'` | #690 |
 | [PLY2173](PLY2173.md) | error | 3 (UnsupportedConstruct) | `profile setting '<setting>' is missing or invalid: <reason>` | #690 |
+
+## PLY2500–PLY2599 · ruby
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY2591](PLY2591.md) | error | 6 (TargetBuildFailure) | `ruby rejected '<file>': <message>` | #733 |
+| [PLY2592](PLY2592.md) | error | 7 (OracleFailure) | `ruby driver exited with code <code>: <stderr>` | #733 |
+| [PLY2594](PLY2594.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #733 |
+| [PLY2595](PLY2595.md) | error | 7 (OracleFailure) | `<reason>` | #733 |
 
 ## PLY2600–PLY2699 · visualbasic
 
@@ -406,6 +498,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3050](PLY3050.md) | error | 3 (UnsupportedConstruct) | `construct '<construct>' is not supported by the MSIL backend` | #833 |
 | [PLY3051](PLY3051.md) | error | 3 (UnsupportedConstruct) | `type '<type>' is not supported by the MSIL backend` | #833 |
 | [PLY3052](PLY3052.md) | error | 3 (UnsupportedConstruct) | `intrinsic '<intrinsic>' is not supported by the MSIL backend` | #833 |
+| [PLY3090](PLY3090.md) | error | 7 (OracleFailure) | `CLR oracle failed for '<export>': <cause>` | #867 |
+| [PLY3091](PLY3091.md) | error | 6 (TargetBuildFailure) | `ilverify rejects '<assembly>': <method> at IL_<offset>: <message>` | #867 |
+| [PLY3092](PLY3092.md) | error | 7 (OracleFailure) | `the CLR harness cannot invoke '<export>': parameter <index> has type <type>` | #867 |
 
 ## PLY3100–PLY3199 · jvm
 
@@ -423,6 +518,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3150](PLY3150.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3151](PLY3151.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
 | [PLY3152](PLY3152.md) | error | 3 (UnsupportedConstruct) | `<detail>` | #831 |
+| [PLY3190](PLY3190.md) | error | 7 (OracleFailure) | `JVM oracle failed for '<export>': <cause>` | #843 |
+| [PLY3191](PLY3191.md) | error | 7 (OracleFailure) | `the JVM harness cannot invoke '<export>': parameter <index> has type <descriptor>` | #843 |
+| [PLY3192](PLY3192.md) | error | 6 (TargetBuildFailure) | `the JVM rejects class '<name>': <error class>: <message>` | #843 |
 
 ## PLY3400–PLY3499 · mos65xx
 
@@ -436,6 +534,11 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3410](PLY3410.md) | error | 3 (UnsupportedConstruct) | `$<address>: opcode $<opcode> is not a documented NMOS 6502 instruction` | ISA-6502-DECODE |
 | [PLY3411](PLY3411.md) | error | 4 (InvalidSource) | `$<address>: <mnemonic> needs <needed> operand byte(s), <available> available` | ISA-6502-DECODE |
 | [PLY3412](PLY3412.md) | error | 4 (InvalidSource) | `$<address>: no byte to decode` | ISA-6502-DECODE |
+| [PLY3415](PLY3415.md) | error | 3 (UnsupportedConstruct) | `$<address>: <mnemonic> has no semantics in this profile` | ISA-6502-SEM-CORE |
+| [PLY3430](PLY3430.md) | error | 70 (InternalError) | `<mnemonic> has no <mode> addressing mode` | ISA-6502-ENCODE |
+| [PLY3431](PLY3431.md) | error | 70 (InternalError) | `operand <operand> does not fit <mode>` | ISA-6502-ENCODE |
+| [PLY3432](PLY3432.md) | error | 70 (InternalError) | `label '<label>' is not defined` | ISA-6502-ENCODE |
+| [PLY3433](PLY3433.md) | error | 70 (InternalError) | `label '<label>' is defined twice` | ISA-6502-ENCODE |
 | [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
 
 ## PLY3600–PLY3699 · x86-16
@@ -444,7 +547,40 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | --- | --- | --- | --- | --- |
 | [PLY3602](PLY3602.md) | error | 3 (UnsupportedConstruct) | `<segment>:<offset>: opcode 0x<opcode> is outside the supported 8086 decoder subset` | #1576 |
 | [PLY3603](PLY3603.md) | error | 4 (InvalidSource) | `<segment>:<offset>: instruction is truncated after <count> byte(s)` | #1576 |
+| [PLY3640](PLY3640.md) | error | 4 (InvalidSource) | `MZ header: <reason>` | #1657 |
+| [PLY3641](PLY3641.md) | error | 4 (InvalidSource) | `relocation <index> at <segment>:<offset> lies outside the load module` | #1657 |
+| [PLY3644](PLY3644.md) | error | 3 (UnsupportedConstruct) | `'<file>' is a <format> executable with a DOS stub; only the MZ format is supported` | #1657 |
+| [PLY3645](PLY3645.md) | warning | — | `<count> byte(s) follow the load module and are kept as an overlay` | #1657 |
 | [PLY3646](PLY3646.md) | error | 4 (InvalidSource) | `invalid DOS COM file: <reason>` | FMT-DOS-COM-READER |
+| [PLY3647](PLY3647.md) | error | 3 (UnsupportedConstruct) | `<segment>:<offset>: <construct> is outside the DOS COM exit-status recovery profile` | #1651 |
+| [PLY3648](PLY3648.md) | error | 3 (UnsupportedConstruct) | `entry '<name>': <reason>; the DOS COM exit profile emits only a parameterless entry that returns one i32 literal from 0 to 255` | #1652 |
+
+## PLY3700–PLY3799 · x86
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3700](PLY3700.md) | error | 3 (UnsupportedConstruct) | `bytes <bytes> at <address> are not a defined x86 instruction in mode <mode>` | ISA-X86-DECODE-CORE |
+| [PLY3701](PLY3701.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated after <count> byte(s)` | ISA-X86-DECODE-CORE |
+| [PLY3702](PLY3702.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> exceeds 15 bytes` | ISA-X86-DECODE-CORE |
+| [PLY3703](PLY3703.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-X86-DECODE-CORE |
+| [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
+| [PLY3705](PLY3705.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable` | ISA-X86-DECODE-EXT |
+
+## PLY3800–PLY3899 · arm
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3800](PLY3800.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not a defined <set> instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3801](PLY3801.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of <length> byte(s))` | ISA-ARM32-DECODE-A32 |
+| [PLY3802](PLY3802.md) | warning | — | `'<instruction>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-ARM32-DECODE-A32 |
+| [PLY3803](PLY3803.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is UNPREDICTABLE (<reason>)` | ISA-ARM32-DECODE-A32 |
+| [PLY3804](PLY3804.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' or byte order '<order>' is not supported for ISA 'arm32'` | ISA-ARM32-DECODE-A32 |
+| [PLY3805](PLY3805.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>'` | ISA-ARM32-DECODE-A32 |
+| [PLY3850](PLY3850.md) | error | 3 (UnsupportedConstruct) | `word <word> at <address> is not an allocated A64 instruction` | ISA-A64-DECODE |
+| [PLY3851](PLY3851.md) | error | 3 (UnsupportedConstruct) | `instruction at <address> is truncated (<count> of 4 byte(s))` | ISA-A64-DECODE |
+| [PLY3852](PLY3852.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-A64-DECODE |
+| [PLY3853](PLY3853.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>'` | ISA-A64-DECODE |
+| [PLY3854](PLY3854.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' or byte order '<order>' is not supported for ISA 'aarch64'` | ISA-A64-DECODE |
 
 ## PLY3900–PLY3999 · tokenized-basic
 
@@ -456,6 +592,10 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3903](PLY3903.md) | error | 4 (InvalidSource) | `line <n> at offset <offset> is not terminated` | #1005 |
 | [PLY3904](PLY3904.md) | warning | — | `line number <n> follows <previous> \| line number <n> exceeds 63999` | #1005 |
 | [PLY3905](PLY3905.md) | error | 4 (InvalidSource) | `program ends at offset <offset> without an end marker` | #1005 |
+| [PLY3910](PLY3910.md) | error | 4 (InvalidSource) | `line <n>: byte $<byte> is not a token of dialect '<dialect>'` | #1008 |
+| [PLY3911](PLY3911.md) | error | 4 (InvalidSource) | `line <n>: character U+<code> has no PETSCII code` | #1008 |
+| [PLY3912](PLY3912.md) | error | 4 (InvalidSource) | `line <n>: malformed escape '<escape>': <reason>` | #1008 |
+| [PLY3913](PLY3913.md) | error | 4 (InvalidSource) | `listing line <n>: expected a line number from 0 to 63999` | #1008 |
 | [PLY3935](PLY3935.md) | error | 7 (OracleFailure) | `VICE run of '<program>' failed: <cause>` | FMT-CBMBASIC-ORACLE |
 | [PLY3936](PLY3936.md) | error | 7 (OracleFailure) | `petcat <operation> failed for dialect '<dialect>': <cause>` | FMT-CBMBASIC-ORACLE |
 | [PLY3960](PLY3960.md) | error | 7 (OracleFailure) | `PC-BASIC <operation> failed: <cause>` | FMT-GWBASIC-ORACLE |
@@ -474,6 +614,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4009](PLY4009.md) | error | 4 (InvalidSource) | `address ranges '<a>' and '<b>' overlap at <address>` | MACH-REGIONS |
 | [PLY4010](PLY4010.md) | warning | — | `'<instruction>' at <where> accesses constant address <address>, which no declared region covers; treated as unknown memory` | MACH-REGIONS |
 | [PLY4011](PLY4011.md) | error | 4 (InvalidSource) | `address range '<name>' ends before it starts; or: address range '<name>' exceeds the <bits>-bit address space of '<isa>'` | MACH-REGIONS |
+| [PLY4023](PLY4023.md) | error | 4 (InvalidSource) | `volatile access of <type> cannot be resized to <type>` | #146 |
+| [PLY4024](PLY4024.md) | error | 4 (InvalidSource) | `'<operation>' in '<function>' cannot be applied to the volatile view <type>; expand it to single volatile accesses \| '<operation>' in '<function>' drops the volatile qualifier of <type>` | #146 |
 | [PLY4025](PLY4025.md) | error | 4 (InvalidSource) | `interrupt vector <vector> is outside 0..<last> for machine profile '<profile>'; or: trap kind '<kind>' requires a vector` | MACH-TRAP |
 | [PLY4026](PLY4026.md) | warning | — | `software interrupt <vector> at <where> has no service contract; all registers and unknown memory are assumed read and written` | MACH-TRAP |
 | [PLY4030](PLY4030.md) | error | 1 (EnvironmentError) | `machine vector file '<file>' is not valid: <reason>` | MACH-TRACE |
@@ -504,3 +646,20 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY4072](PLY4072.md) | warning | — | `byte <address> belongs to instructions starting at <address> and at <address>` | #942 |
 | [PLY4073](PLY4073.md) | warning | — | `control flow from <address> leaves the code at <address>` | #942 |
 | [PLY4074](PLY4074.md) | error | 10 (BudgetExceeded) | `discovery stopped after <n> instructions` | #942 |
+| [PLY4080](PLY4080.md) | error | 3 (UnsupportedConstruct) | `'<construct>' cannot be emitted as a linked Linux ELF kernel` | MACH-BIN-ELF |
+| [PLY4090](PLY4090.md) | error | 4 (InvalidSource) | `invalid x86-64 instruction in '<file>' at <address>` | #1575 |
+| [PLY4091](PLY4091.md) | error | 3 (UnsupportedConstruct) | `ELF scalar recovery of '<file>' cannot continue: <detail>` | #1575 |
+
+## PLY4100–PLY4199 · dataflow
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY4100](PLY4100.md) | error | 70 (InternalError) | `DIR '<function>' block <b> instruction <i>: operand <n> of '<operation>' has type <actual>, expected <expected>` | #130 |
+| [PLY4101](PLY4101.md) | error | 70 (InternalError) | `DIR '<function>': use of <value> in block <b> is not dominated by its definition` | #130 |
+| [PLY4102](PLY4102.md) | error | 70 (InternalError) | `DIR '<function>': edge <e> of block <b> to block <t> passes <k> arguments, the target has <m> parameters` | #130 |
+| [PLY4103](PLY4103.md) | info | — | `'<function>': structured through a dispatch loop (<reason>)` | #2209 |
+| [PLY4104](PLY4104.md) | error | 70 (InternalError) | `DIR '<function>' block <b>: <reason>` | #130 |
+| [PLY4105](PLY4105.md) | error | 70 (InternalError) | `DIR interpreter step budget of <n> exhausted in '<function>'` | #2207 |
+| [PLY4106](PLY4106.md) | error | 4 (InvalidSource) | `DIR text line <n>: <reason>` | #2206 |
+| [PLY4107](PLY4107.md) | warning | — | `'<function>' stays a tree: <construct> has no DIR form yet` | #2208 |
+| [PLY4108](PLY4108.md) | error | 70 (InternalError) | `DIR '<function>': call of '<callee>' with <k> arguments, it takes <m>` | #130 |

@@ -19,6 +19,14 @@ public abstract class LanguageRunnerConformance {
   /// <summary>A fixture that builds but cannot finish a call within its configured limit.</summary>
   protected abstract (ILanguageRunner Runner, RunnerInput Input) EndlessFixture(VectorFile vectors);
 
+  /// <summary>
+  /// The export of an operation as the runner's fixture names it: the name itself, unless the
+  /// language reserves it - C++ has the C library's <c>::div</c> in every translation unit that
+  /// includes a standard header, so its fixture declares the operations in a namespace.
+  /// </summary>
+  /// <param name="operation">The operation, <c>add</c> or <c>div</c>.</param>
+  protected virtual string ExportOf(string operation) => operation;
+
   [TestCase("add", "u32", "0100000002000000", "03000000")]
   [TestCase("add", "u32", "ffffffff01000000", "00000000")]
   [TestCase("add", "u32", "0000000000000000", "00000000")]
@@ -92,12 +100,12 @@ public abstract class LanguageRunnerConformance {
     Assert.That(second.Outcomes, Is.EqualTo(first.Outcomes));
   }
 
-  private static VectorFile Vectors(string export, string type, string input, string expectation) => VectorFile.Parse($$"""
+  private VectorFile Vectors(string export, string type, string input, string expectation) => VectorFile.Parse($$"""
     {
       "schema":1,
       "fixture":"runner-conformance",
       "provenance":{"kind":"published","source":"fixture","detail":"integer arithmetic","generatedBy":"hand"},
-      "export":"{{export}}",
+      "export":"{{this.ExportOf(export)}}",
       "signature":{"parameters":[{"name":"a","type":"{{type}}"},{"name":"b","type":"{{type}}"}],"result":"{{type}}"},
       "vectors":[{"name":"call","input":{"hex":"{{input}}"}{{expectation}} }]
     }

@@ -55,7 +55,7 @@ recorded with its cost evidence so that [#155](https://github.com/Hawkynt/Polypi
 each vector operation, which is part of [#381](https://github.com/Hawkynt/Polypiler/issues/381)'s contract and cited as a fact);
 `exhaustive-8bit` on the `u8x2` instance; floating-point lanes by bit-exact differential
 interpretation. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged
-and reports `not applied: proof work limit` or the failing precondition.
+and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

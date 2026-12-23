@@ -186,7 +186,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrLocal Iteration(Identifier id, IrType held, List<IrStmt> prologue) {
     var variable = (Variable)this._model.Bindings[id];
-    var local = new IrLocal(id.Name, this.Storable(variable.Type, id));
+    var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, id));
     variable.Local = local;
     this._locals.Add(local);
     if (local.Type == held)

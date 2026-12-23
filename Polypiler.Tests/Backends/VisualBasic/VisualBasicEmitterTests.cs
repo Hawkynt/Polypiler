@@ -302,10 +302,14 @@ public sealed class VisualBasicEmitterTests {
   [TestCase("public static double F(double a, double b) => a % b;", "PLY2657")]
   [TestCase("public static int F(int[] a) { int[] b = a; b[0] = 1; return a[0]; }", "PLY2657")]
   [TestCase("public static void F(int[] a) { a = new int[1]; }", "PLY2657")]
-  [TestCase("public static int F(int? a) => a ?? 0;", "PLY2656")]
   [TestCase("public static string F(string s) => s.Trim();", "PLY2657")]
   public void ConstructsWithoutAVisualBasicForm_AreRefusedByName(string methods, string code)
     => Assert.That(Refused(methods), Does.Contain(code));
+
+  /// <summary>An optional number, which classic Visual Basic has no type for, is a <c>Variant</c> that is <c>Null</c> for none (#2029).</summary>
+  [Test]
+  public void AnOptionalNumber_IsAVariant()
+    => Assert.That(Emitted("public static int F(int? a) => a ?? 0;"), Does.Contain("ByVal a As Variant").And.Contain("VarType("));
 
   [Test]
   public void PublicNamesThatDifferOnlyInCase_Collide() {
@@ -388,6 +392,8 @@ public sealed class VisualBasicEmitterTests {
     Assert.That(VisualBasicNaming.Valid("1a", "f"), Is.EqualTo("x1a"));
     Assert.That(VisualBasicNaming.Valid("__", "f"), Is.EqualTo("f"));
     Assert.That(VisualBasicNaming.Valid("Loop", "f"), Is.EqualTo("Loop_"));
+    // Alias is a keyword of Declare, in VBA and in LibreOffice Basic alike: a procedure of that name does not compile.
+    Assert.That(VisualBasicNaming.Valid("Alias", "f"), Is.EqualTo("Alias_"));
     Assert.That(VisualBasicNaming.Valid(new string('a', 300), "f"), Has.Length.EqualTo(255));
     Assert.That(VisualBasicNaming.Free("a", name => name is "a" or "a2"), Is.EqualTo("a3"));
     Assert.That(() => VisualBasicNaming.Module(null!), Throws.ArgumentNullException);

@@ -117,6 +117,7 @@ public sealed class ThirdPartyInventoryTests {
   [TestCase("THIRD_PARTY_NOTICES.md", true)]
   [TestCase("third-party-notice.txt", false)]
   [TestCase("NOTICE", false)]
+  [TestCase("THIRD-PARTY-NOTICE.CORE-MATH.txt.sha256", false)]
   public void IsNotice_MatchesBothSpellings(string name, bool expected) => Assert.That(ThirdPartyInventory.IsNotice(name), Is.EqualTo(expected));
 
 }

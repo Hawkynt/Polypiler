@@ -44,6 +44,7 @@ public sealed class DosBatchBackendSteps {
         else return 42;
         """,
       "unequal branch" => "int x = -1; if (x == 1) return x; else return 42;",
+      "array and compare" => "int[] a = new int[3]; a[0] = 10; a[1] = 20; a[2] = a[0] + a[1]; return a[2] > 25 ? a[2] + 12 : 0;",
       _ => throw new ArgumentException(name, nameof(name))
     };
     this._source = $"public static class Kernel {{ public static int Run() {{ {body} }} }}";

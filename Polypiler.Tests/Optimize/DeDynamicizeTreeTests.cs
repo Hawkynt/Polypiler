@@ -103,7 +103,7 @@ public sealed class DeDynamicizeTreeTests {
   }
 
   [Test]
-  public void BoundAndCapturedLocals_StayAsTheyAre() {
+  public void BoundLocals_StayAsTheyAre_AndALocalAClosureOnlyReadsIsTyped() {
     var x = new IrLocal("x", IrType.Variant);
     var lambdaType = IrType.Function(IrType.Variant);
     var lambda = new IrLambda(lambdaType, [U], [], [], new IrBlock([new IrReturn(R(U))]));
@@ -118,9 +118,9 @@ public sealed class DeDynamicizeTreeTests {
     var module = Module(new IrFunction("T", true, IrType.Variant, [B], [U, x, f], body));
     var result = DeDynamicize.Analyse(module, VisualBasicFrontend.Semantics, DeDynamicizeOptions.Default);
     Assert.That(IrVerifier.Verify(result.Module), Is.Empty);
-    Assert.That(TypeOf(result.Module, "u"), Is.EqualTo(IrType.Variant));
+    Assert.That(TypeOf(result.Module, "u"), Is.EqualTo(IrType.F64), "the closure only reads it (#1976)");
     Assert.That(TypeOf(result.Module, "x"), Is.EqualTo(IrType.Variant));
-    Assert.That(result.Places.Single(place => place.Function == "T" && place.Name == "u").Reason, Does.Contain("captured"));
+    Assert.That(result.Places.Single(place => place.Function == "T" && place.Name == "x").Reason, Does.Contain("bound"));
     Assert.That(Run(result.Module, true), Is.EqualTo(Run(module, true)));
   }
 

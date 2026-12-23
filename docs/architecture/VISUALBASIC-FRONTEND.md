@@ -97,9 +97,11 @@ already was.
 | Visual Basic | IR |
 | --- | --- |
 | `Boolean`, `Byte`, `Integer`, `Long`, `LongLong`, `Single`, `Double`, `String` | `bool`, `u8`, `i16`, `i32`, `i64`, `f32`, `f64`, string |
-| `Currency`, `@` literals, `CCur` | `i64` of ten thousandths: exact `+ -`, the product of the ten thousandths divided by 10000 with a tie to even (`PlyCurMul`), `CCur` of a `Double` `x * 10000` rounded half to even (as `VarCyFromR8`), error 6 outside the 64 bits; with a `Single` or a `Double` `*` is a `Double`, `/` always |
-| `Date`, `#1/2/2000#`, `#2000-01-02 13:30#`, `CDate` | `f64` days since 1899-12-30, the time as the fraction (a day before the epoch minus its time); `Date ± number` a `Date`, `Date - Date` and `*`, `/` a `Double`, error 6 outside 100-01-01 … 9999-12-31 |
+| `Currency`, `@` literals, `CCur` | `i64'Currency` ([ADR 0011](../adr/0011-logical-type-tags.md)), an `i64` of ten thousandths: exact `+ -`, the product of the ten thousandths divided by 10000 with a tie to even (`PlyCurMul`), `CCur` of a `Double` `x * 10000` rounded half to even (as `VarCyFromR8`), error 6 outside the 64 bits; with a `Single` or a `Double` `*` is a `Double`, `/` always |
+| `Date`, `#1/2/2000#`, `#2000-01-02 13:30#`, `CDate` | `f64'Date`, the `f64` days since 1899-12-30, the time as the fraction (a day before the epoch minus its time); `Date ± number` a `Date`, `Date - Date` and `*`, `/` a `Double`, error 6 outside 100-01-01 … 9999-12-31 |
+| A `String` as a `Date` (#1970), typed or in a `Variant` | `PlyTextDate`, a conversion of Wine's `VarDateFromStr` (LGPL-2.1-or-later): brought to Microsoft's cscript: numbers, English month names and their starts of three letters or more, `AM`/`PM`, `:`/`.` in the time and `/`/`-` in the date; the first order that makes a day, month first under en-US and day first under en-GB; else the text as a number, error 13 for neither. Refused by name under de-DE and fr-FR, whose month names are not modelled |
 | `DateSerial`, `TimeSerial`, `Year`, `Month`, `Day`, `Weekday`, `Hour`, `Minute`, `Second` | helpers over Howard Hinnant's `days_from_civil`/`civil_from_days` (years 0-29 are 2000-2029, 30-99 1930-1999; months and days normalised; error 5 outside the dates); the time rounded to the second |
+| `DateDiff(interval, date1, date2 [, firstdayofweek [, firstweekofyear]])` (#1968) | `PlyDateDiff`, a `Long` of the boundaries crossed: `yyyy`, `q` and `m` by year, quarter and month; `y` and `d` the days between the date parts; `w` the days divided by 7, truncated; `ww` the `firstdayofweek` days crossed (1 Sunday, 0 the system's); `h`, `n`, `s` on the time line of the date and its time, a day before the epoch keeping its time forward from midnight. The interval without case, error 5 for another; a `Null` date gives `Null`; `firstweekofyear` is evaluated and plays no part |
 | `Type … End Type` | struct (no `String` or array fields, which the IR's records do not hold) |
 | `Enum` | `Long` constants |
 | `Const`, module variable | constant, global |
@@ -110,7 +112,7 @@ already was.
 | `/`, `^`, floating-point `+ - *` | the IR's, checked by `PlyCheckD`/`PlyDivD`/`PlyPow`: error 6 for an infinite result, 11 for a zero divisor, 6 for 0/0 |
 | `\`, `Mod` | operands rounded half to even to integers, then truncating division and remainder |
 | `And`, `Or`, `Xor`, `Eqv`, `Imp`, `Not` | logical on two `Boolean`s, evaluating both operands; bitwise otherwise |
-| `&`, `CStr`, a number assigned to a `String` | concatenation; an integer in decimal, a `Single`/`Double` by `FormatVisualBasic` (15 or 7 significant digits, `1E+20`, `1E-05`, the locale's decimal separator), a `Currency` with up to four decimals |
+| `&`, `CStr`, a number assigned to a `String` | concatenation; an integer in decimal, a `Single`/`Double` by `FormatVisualBasic` (15 or 7 significant digits, `1E+20`, `0.00001` but `1.5E-07`, the locale's decimal separator), a `Currency` with up to four decimals |
 | `CDbl`/`CSng`/`CLng`/… of a `String`, a `String` with a number, a `String` condition, `IsNumeric` | `PlyNumText`: blanks, a sign, digits with the locale's group separator, its decimal separator, an exponent after `E` or `D`, `&H`/`&O`, to the canonical text `ParseDotNet` reads exactly; error 13 for no number, 6 beyond the range; `"True"`/`"False"` as a `Boolean` |
 | `Val` | `PlyVal`: blanks anywhere, a point in every locale, the longest number at the start, `&H`/`&O` as `Integer`/`Long` bits, 0 without one |
 | `CInt`, `CLng`, `CByte`, implicit conversion | half to even, trapping outside the type |
@@ -190,9 +192,21 @@ from outside may hold - every kind but `Currency`, which a module only meets thr
 `@` literals and `Currency` variables (a `Currency` the host passes in a dynamic `Variant` raises error 13).
 Refused where the kinds say it can happen: a `LongLong` in a dynamic `Variant`, `^`, `\`, `Mod`, the
 bitwise operators and a condition of one that may hold a `Currency`, a built-in function other than the
-conversions and the ones above applied to a dynamic `Variant`, `Debug.Print` of one that may be `Null`,
+conversions and the ones above applied to a dynamic `Variant`,
 a `Variant` that may hold an array and another kind, and `Variant` fields. The text of a `Date` that a
 dynamic `Variant` holds raises error 13 when it runs; the text of a typed `Date` is refused.
+
+`Debug.Print` takes the output list of [MS-VBAL] §5.4.5.8 (#1810, `Lowering/VbaLowerer.Print.cs`):
+expressions, `Spc(n)` and `Tab[(n)]`, separated by `;`, by nothing, which acts as `;`, or by `,`,
+which advances to the next print zone of 14 columns, a whole zone from the start of one. `Tab(n)`
+moves to the column n, and where the line is already past it, the line ends and the next one moves
+there. A number other than a `Date` is written after its sign slot (a space, or its `-`) and before a
+space, as ` 5 ` and `-5 `; `Null` is the word, `Empty` nothing, and a dynamic `Variant` is written by
+the kind it holds when it runs. The zone width and the sign slot are spec-derived: no oracle observes
+`Debug.Print`. The text of a line is built as the items come and written once, as a line. A list that
+ends with a separator leaves the line open: it is written with the host's write without a line
+terminator (ADR 0010), and the next `Print` goes on from its column. Only a module that leaves a line
+open carries that column, so only such a module needs a target with a host.
 
 ## Variant parameters and results across the module
 
@@ -229,7 +243,9 @@ module; it types what the default types and also the temporaries of a `For` loop
 `Declare`, `Static`, `GoSub`/`Return`, `GoTo`, `With`, `For Each`, `Set`, `ParamArray`, a parameter
 passed by reference and assigned, `Err.Source` and the rest of `Err`, `InStr` with a comparison that is no
 constant, arrays of `String` or `Boolean`,
-multidimensional arrays and the functions it does not import (`Format`, `Str`, `StrReverse`, `Now`, `Date`,
+a dynamic multidimensional array of anything but `Variant`s, one whose dimensions start at different lower
+bounds, or one passed, returned or assigned whole (a variable of more dimensions is taken, #1871, as the
+[VBScript frontend](VBSCRIPT-FRONTEND.md) describes), and the functions it does not import (`Format`, `Str`, `StrReverse`, `Now`, `Date`,
 `Time`, `DateAdd`, `DateDiff`, `IsDate`, `CDec`, …). `PLY2648` is a name that names nothing or a type mismatch.
 `Err` is not cleared when a procedure ends - documented by VBA, not done by LibreOffice (ADR 2600).
 

@@ -15,6 +15,12 @@ public static partial class DeDynamicize {
     /// <summary>The locals the rewrite adds, each holding a value of a union it reads twice: declared at the start of the body.</summary>
     private readonly List<IrLocal> _temporaries = [];
 
+    /// <summary>How many lambdas the rewrite is inside: a return there is the lambda's, not the function's.</summary>
+    private int _lambdaDepth;
+
+    /// <summary>The names of every temporary the rewrite added, in the function and in its lambdas.</summary>
+    private readonly HashSet<string> _temporaryNames = new(System.StringComparer.Ordinal);
+
     /// <summary>The boxes the rewrite made of values of a union, each with the value it boxes, so that a box made a union again is that value.</summary>
     private readonly Dictionary<IrExpr, IrExpr> _boxed = new(ReferenceEqualityComparer.Instance);
 
@@ -27,18 +33,22 @@ public static partial class DeDynamicize {
     public IrFunction Rewrite(string name, Dictionary<string, string> names) {
       this._names = names;
       var body = (IrBlock)this.Rewritten(this.Function.Body, this._entry);
-      if (this._temporaries.Count > 0)
-        body = body with { Statements = [.. this._temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. body.Statements] };
+      // A temporary of an operand the rewrite tried to expand and then kept is in no statement.
+      var bound = IrTree.Nodes(body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet();
+      var temporaries = this._temporaries.Where(bound.Contains).ToList();
+      if (temporaries.Count > 0)
+        body = body with { Statements = [.. temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. body.Statements] };
       return this.Function with {
         Name = name,
         ReturnType = this.ReturnType,
         Parameters = [.. this.Function.Parameters.Select(this.Local)],
-        Locals = [.. this.Function.Locals.Select(this.Local), .. this._temporaries],
+        Locals = [.. this.Function.Locals.Select(this.Local), .. temporaries],
         Body = body
       };
     }
 
-    private IrLocal Local(IrLocal local) => this.Retyped.TryGetValue(local, out var typed) ? typed.Local : this.Unioned.TryGetValue(local, out var union) ? union.Local : local;
+    private IrLocal Local(IrLocal local) => this.Retyped.TryGetValue(local, out var typed) ? typed.Local : this.Unioned.TryGetValue(local, out var union) ? union.Local
+      : this.Optionals.TryGetValue(local, out var optional) ? optional.Local : local;
 
     /// <summary>What a walk on the places of the function found: every parameter, local and result.</summary>
     public IEnumerable<DynamicPlace> Places(string name) {
@@ -55,17 +65,18 @@ public static partial class DeDynamicize {
       foreach (var local in this.Function.Locals.Where(local => !this.Function.Parameters.Contains(local))) {
         var fact = this.Retyped.TryGetValue(local, out var typed) ? DynamicFact.Proven(typed.Type)
           : this.Unioned.TryGetValue(local, out var union) ? DynamicFact.Proven(union.Type)
+          : this.Optionals.TryGetValue(local, out var optional) ? DynamicFact.Proven(optional.Element)
           : !local.Type.IsVariant ? Declared(local.Type)
           : this._escaping.Contains(local) ? this._domain.Unknown
           : this._reaching.TryGetValue(local, out var read) ? read : this._assigned.GetValueOrDefault(local, this._domain.Unreachable);
         string? reason = null;
-        if (local.Type.IsVariant && !this.Retyped.ContainsKey(local) && !this.Unioned.ContainsKey(local))
+        if (local.Type.IsVariant && !this.Retyped.ContainsKey(local) && !this.Unioned.ContainsKey(local) && !this.Optionals.ContainsKey(local))
           reason = this._escaping.Contains(local) ? "captured, bound or written where the analysis does not follow it"
             : this._reasons.GetValueOrDefault(local) ?? (fact.Type is DynamicNothing ? "never assigned nor read" : fact.Type is DynamicOptional { Missing: not DynamicMissing.None } ? "read where it may still be missing" : "holds more than one type");
         yield return new(name, local.Name, DynamicPlaceKind.Local, fact.Type is DynamicVariant ? this._domain.Unknown : fact, reason);
       }
 
-      if (this.Function.ReturnType != IrType.Void) {
+      if (this.Function.ReturnType.Representation != IrType.Void) {
         var result = this.ResultUnion is { } union ? DynamicFact.Proven(union) : !this.ReturnType.IsVariant ? Declared(this.ReturnType) : this.Signature is null ? this._domain.Unknown : this.Returned;
         yield return new(name, name, DynamicPlaceKind.Result, result.Type is DynamicVariant ? this._domain.Unknown : result,
           this.ReturnType.IsVariant ? (this.Signature is null ? "the result of a function the host or a dynamic call may call" : "returns more than one type") : null);
@@ -97,6 +108,16 @@ public static partial class DeDynamicize {
             return assign with { Local = union.Local, Value = stored };
           var lost = this.Rewritten(assign.Value, state);
           return IrShape.IsSideEffectFree(lost) && IrShape.IsTrapFree(lost) ? new IrBlock([]) { Origins = assign.Origins } : new IrExprStmt(lost) { Origins = assign.Origins };
+        case IrAssign assign when this.Optionals.TryGetValue(assign.Local, out var optional):
+          if (this.Holds(assign.Value, state, optional))
+            return assign with { Local = optional.Local, Value = this.Optional(assign.Value, state, optional) };
+          var unheld = this.Rewritten(assign.Value, state);
+          return IrShape.IsSideEffectFree(unheld) && IrShape.IsTrapFree(unheld) ? new IrBlock([]) { Origins = assign.Origins } : new IrExprStmt(unheld) { Origins = assign.Origins };
+        case IrDeclare declare when this.Optionals.TryGetValue(declare.Local, out var optional):
+          return declare with {
+            Local = optional.Local,
+            Initializer = declare.Initializer is null || !this.Holds(declare.Initializer, state, optional) ? Initial(optional) : this.Optional(declare.Initializer, state, optional)
+          };
         case IrDeclare declare when this.Unioned.TryGetValue(declare.Local, out var union):
           return declare with { Local = union.Local, Initializer = declare.Initializer is null ? null : this.Member(declare.Initializer, state, union.Type) };
         case IrDeclare declare when this.Retyped.TryGetValue(declare.Local, out var typed):
@@ -104,9 +125,9 @@ public static partial class DeDynamicize {
             Local = typed.Local,
             Initializer = declare.Initializer is null || !this.Stores(declare.Initializer, state, typed.Type) ? null : this.Unboxed(declare.Initializer, state, typed.Type)
           };
-        case IrReturn { Value: { } value } result when this.ResultUnion is { } union:
+        case IrReturn { Value: { } value } result when this._lambdaDepth == 0 && this.ResultUnion is { } union:
           return result with { Value = this.Member(value, state, union) ?? Zero(this.ReturnType) };
-        case IrReturn { Value: { } value } result when !this.ReturnType.IsVariant && this.Function.ReturnType.IsVariant:
+        case IrReturn { Value: { } value } result when this._lambdaDepth == 0 && !this.ReturnType.IsVariant && this.Function.ReturnType.IsVariant:
           return result with { Value = this.Unboxed(value, state, (DynamicExact)this.Returned.Type) };
         case IrIf conditional when this._reached.TryGetValue(conditional, out var reached) && reached != (true, true) && reached != (false, false)
           && Pure(conditional.Condition):
@@ -182,12 +203,13 @@ public static partial class DeDynamicize {
     private (IrExpr First, IrExpr Again) Once(IrExpr value) {
       if (value is IrLocalRef)
         return (value, value);
-      var taken = this.Function.Parameters.Concat(this.Function.Locals).Concat(this._temporaries).Select(local => local.Name).ToHashSet(System.StringComparer.Ordinal);
+      var taken = this.Function.Parameters.Concat(this.Function.Locals).Concat(this._lambdaParameters).Concat(this._lambdaLocals).Select(local => local.Name).ToHashSet(System.StringComparer.Ordinal);
       var name = "union1";
-      for (var number = 2; taken.Contains(name); ++number)
+      for (var number = 2; taken.Contains(name) || this._temporaryNames.Contains(name); ++number)
         name = "union" + number;
       var temporary = new IrLocal(name, value.Type);
       this._temporaries.Add(temporary);
+      this._temporaryNames.Add(name);
       return (new IrBind(temporary, value), new IrLocalRef(temporary));
     }
 
@@ -216,7 +238,8 @@ public static partial class DeDynamicize {
       var tag = type.BoxTag!.Value;
       if (rewritten is IrVariantOf { Value: { } payload } box && box.Tag == tag)
         return payload;
-      return new IrVariantValue(rewritten, tag) { IsTested = state is not null && this.Eval(value, state) is { IsStatic: true, Type: DynamicExact proven } && proven.BoxTag == tag };
+      var tested = state is not null && this.Eval(value, state) is { IsStatic: true, Type: DynamicExact proven } && proven.BoxTag == tag;
+      return tested ? this.Payload(rewritten, tag) : new IrVariantValue(rewritten, tag);
     }
 
     #endregion
@@ -224,12 +247,18 @@ public static partial class DeDynamicize {
     #region Expressions
 
     private IrExpr Rewritten(IrExpr expression, DynamicState<IrLocal>? state) {
+      if (expression is IrLambda lambda)
+        return this.Rewritten(lambda);
       if (state is not null && this._table.Classify(expression) is { } call && this.Expanded(expression, call, state) is { } expanded)
         return expanded;
 
       if (expression is IrCall direct && this.Calls.TryGetValue(direct, out var site)
           && (site.Target is not null || this._program.Walkers[Program.Key(site.Function, null)].ReturnType != direct.Type))
         return this.Cloned(direct, site, state);
+
+      // The body of a block value no walk followed: its calls are sent where they go, its variables stay as they are (#1994).
+      if (expression is IrBlockValue block)
+        return new IrBlockValue((IrBlock)this.Rewritten(block.Body, null), this.Rewritten(block.Value, null)) { Origins = block.Origins };
 
       var operands = IrTree.Operands(expression);
       var rebuilt = operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(operand => this.Rewritten(operand, state))]);
@@ -238,6 +267,10 @@ public static partial class DeDynamicize {
           return new IrVariantOf(typed.Type.BoxTag!.Value, new IrLocalRef(typed.Local)) { Origins = reference.Origins };
         case IrLocalRef reference when this.Unioned.TryGetValue(reference.Local, out var union):
           return this.Boxed(new IrLocalRef(union.Local), union.Type);
+        case IrLocalRef reference when this.Optionals.TryGetValue(reference.Local, out var optional):
+          return this.Boxed(reference, optional);
+        case IrVariantValue value when this.Unwrapped(value) is { } unwrapped:
+          return unwrapped;
         case IrVariantValue { Value: IrVariantOf { Value: { } payload } box } value when box.Tag == value.Tag:
           return payload;
         case IrVariantValue { IsTested: false } value when state is not null && expression is IrVariantValue original
@@ -248,6 +281,30 @@ public static partial class DeDynamicize {
         default:
           return rebuilt;
       }
+    }
+
+    /// <summary>
+    /// A lambda with the walk's findings applied to its body as to the function's (#1976): its captures,
+    /// parameters and locals the typed locals where the walk typed them, the temporaries its body needs
+    /// declared at its start.
+    /// </summary>
+    private IrLambda Rewritten(IrLambda lambda) {
+      var outer = this._temporaries.ToList();
+      this._temporaries.Clear();
+      ++this._lambdaDepth;
+      var body = (IrBlock)this.Rewritten(lambda.Body, null);
+      --this._lambdaDepth;
+      var temporaries = this._temporaries.ToList();
+      this._temporaries.Clear();
+      this._temporaries.AddRange(outer);
+      if (temporaries.Count > 0)
+        body = body with { Statements = [.. temporaries.Select(local => (IrStmt)new IrDeclare(local, null)), .. body.Statements] };
+      return lambda with {
+        Captures = [.. lambda.Captures.Select(this.Local)],
+        Parameters = [.. lambda.Parameters.Select(this.Local)],
+        Locals = [.. lambda.Locals.Select(this.Local), .. temporaries],
+        Body = body
+      };
     }
 
     /// <summary>An operation of the table whose operands are proven exact, expanded to typed IR; <see langword="null"/> where it keeps the helper.</summary>
@@ -277,7 +334,7 @@ public static partial class DeDynamicize {
         return (rewritten, fact.Type is DynamicExact ? DynamicType.Variant : fact.Type);
       return rewritten is IrVariantOf { Value: { } payload } box && box.Tag == exact.BoxTag
         ? (payload, exact)
-        : (new IrVariantValue(rewritten, exact.BoxTag!.Value) { IsTested = true }, exact);
+        : (this.Payload(rewritten, exact.BoxTag!.Value), exact);
     }
 
     /// <summary>
@@ -298,7 +355,7 @@ public static partial class DeDynamicize {
         if (parameter is not DynamicExact exact)
           arguments.Add(rewritten);
         else
-          arguments.Add(rewritten is IrVariantOf { Value: { } payload } box && box.Tag == exact.BoxTag ? payload : new IrVariantValue(rewritten, exact.BoxTag!.Value) { IsTested = true });
+          arguments.Add(rewritten is IrVariantOf { Value: { } payload } box && box.Tag == exact.BoxTag ? payload : this.Payload(rewritten, exact.BoxTag!.Value));
       }
 
       var key = Program.Key(site.Function, site.Target);

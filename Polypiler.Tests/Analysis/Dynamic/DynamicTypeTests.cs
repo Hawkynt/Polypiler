@@ -33,6 +33,13 @@ public sealed class DynamicTypeTests {
 
   private static readonly IJoinPolicy Js = NumberJoins.Instance;
 
+  /// <summary>A policy that joins any two types of one representation into it, as a careless one would join a Currency and an i64.</summary>
+  private sealed class RepresentationJoins : IJoinPolicy {
+
+    public IrType? Join(IrType left, IrType right) => left.Representation == right.Representation ? left.Representation : null;
+
+  }
+
   private static readonly IJoinPolicy Vb = DistinctJoins.Instance;
 
   private static DynamicType E(IrType type) => DynamicType.Exact(type);
@@ -180,9 +187,23 @@ public sealed class DynamicTypeTests {
     Assert.That(DynamicType.Union(Vb, E(IrType.I32), S(("x", E(IrType.I32)))).ToIrType(), Is.Null);
     Assert.That(DynamicType.Union(Vb, E(IrType.I32), E(IrType.Array(IrType.I32))).ToIrType(), Is.Null, "an array is no member of an IR union");
     Assert.That(DynamicType.Nothing.ToIrType() ?? DynamicType.Variant.ToIrType(), Is.Null);
-    Assert.That(DynamicType.Exact(IrType.I64, IrVariantTag.Currency).ToString(), Is.EqualTo("i64 Currency"));
+    Assert.That(DynamicType.Exact(IrType.I64, IrVariantTag.Currency).ToString(), Is.EqualTo("i64'Currency"));
     Assert.That(DynamicType.Exact(IrType.I32, IrVariantTag.I32).ToString(), Is.EqualTo("i32"));
     Assert.That(DynamicType.Nominal(_point).ToString() + DynamicType.Nothing + DynamicType.Variant, Is.EqualTo("Pointnothingvariant"));
+  }
+
+  /// <summary>A kind that is a logical type of the IR is that type (ADR 0011): the i64 of the kind Currency is the i64'Currency, which never joins an i64, not even where the policy joins numbers.</summary>
+  [Test]
+  public void ALogicalType_IsItsKind_AndJoinsNoOtherType() {
+    var currency = DynamicType.Exact(IrType.I64, IrVariantTag.Currency);
+    Assert.That(currency, Is.EqualTo(E(IrType.I64.As(IrLogicalType.Currency))));
+    Assert.That(((DynamicExact)currency).Tag, Is.Null);
+    Assert.That(((DynamicExact)currency).BoxTag, Is.EqualTo(IrVariantTag.Currency));
+    Assert.That(DynamicType.Exact(IrType.I32, IrVariantTag.Currency).ToString(), Is.EqualTo("i32 Currency"), "a kind of another representation stays a kind beside the type");
+    var joins = new RepresentationJoins();
+    Assert.That(DynamicType.Join(E(IrType.I64), currency, joins), Is.InstanceOf<DynamicUnion>());
+    Assert.That(DynamicType.Join(E(IrType.I64), E(IrType.I64), joins), Is.EqualTo(E(IrType.I64)));
+    Assert.That(DynamicType.Meet(E(IrType.F64), DynamicType.Exact(IrType.F64, IrVariantTag.Date), joins), Is.EqualTo(DynamicType.Nothing));
   }
 
   [Test]

@@ -1,0 +1,4 @@
+- tests/fixtures/batch/golden/ir/batch_findstr-hit.bat.ir.golden: recorded lifted IR for the matching ECHO | FINDSTR /L /C:"alpha" fixture (#1468) (source: BatchGrammarTests.Record on branch 1468-batch-findstr-pipe)
+- tests/fixtures/batch/golden/ir/batch_findstr-miss.bat.ir.golden: recorded lifted IR for the non-matching ECHO | FINDSTR /L /C:"beta" fixture (#1468) (source: BatchGrammarTests.Record on branch 1468-batch-findstr-pipe)
+- tests/fixtures/batch/golden/ir/batch_findstr-space.bat.ir.golden: recorded lifted IR for the trailing-space ECHO | FINDSTR /L /C:"alpha " fixture (#1468) (source: BatchGrammarTests.Record on branch 1468-batch-findstr-pipe)
+- tests/fixtures/batch/golden/ir/batch_unknown-stage.bat.ir.golden: recorded PLY2802 refusal diagnostic for the undeclared pipeline stage fixture (#1468) (source: BatchGrammarTests.Record on branch 1468-batch-findstr-pipe)

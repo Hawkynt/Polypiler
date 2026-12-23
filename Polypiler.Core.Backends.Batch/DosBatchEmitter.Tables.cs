@@ -16,17 +16,8 @@ public static partial class DosBatchEmitter {
       if (this._usedHelpers.Contains("pdecu")) this.EmitPdec(signed: false);
       if (this._usedHelpers.Contains("pdec6")) this.EmitPdec64(signed: true);
       if (this._usedHelpers.Contains("pdec6u")) this.EmitPdec64(signed: false);
-      if (this._usedHelpers.Contains("pd64s")) this.EmitSDiv64();
       if (this._usedHelpers.Contains("pd64u")) this.EmitUDiv64();
-      if (this._usedHelpers.Contains("pa64")) this.EmitAddSub64(isSub: false);
-      if (this._usedHelpers.Contains("ps64")) this.EmitAddSub64(isSub: true);
       if (this._usedHelpers.Contains("pneg64")) this.EmitNeg64();
-      if (this._usedHelpers.Contains("pc64u")) this.EmitCmp64(signed: false);
-      if (this._usedHelpers.Contains("pc64s")) this.EmitCmp64(signed: true);
-      if (this._usedHelpers.Contains("pm64")) this.EmitMul64();
-      if (this._usedHelpers.Contains("pshl64")) this.EmitShift64(ShiftKind.Left);
-      if (this._usedHelpers.Contains("pshr64")) this.EmitShift64(ShiftKind.RightLogical);
-      if (this._usedHelpers.Contains("psar64")) this.EmitShift64(ShiftKind.RightArithmetic);
       if (this._usedHelpers.Contains("pbit64")) this.EmitBit64();
       if (this._usedHelpers.Contains("pmrem")) this.EmitMapRemove();
       if (this._usedHelpers.Contains("pmfnd")) this.EmitMapFind();
@@ -39,42 +30,33 @@ public static partial class DosBatchEmitter {
       // Level-1 subroutines (may request Level-0 tables).
       if (this._usedHelpers.Contains("psdiv")) this.EmitSDiv32();
       if (this._usedHelpers.Contains("pudiv")) this.EmitUDiv32();
-      if (this._usedHelpers.Contains("pmulw")) this.EmitMulWide32();
       if (this._usedHelpers.Contains("pmul")) this.EmitMul32();
-      if (this._usedHelpers.Contains("pshl")) this.EmitShift32(ShiftKind.Left);
-      if (this._usedHelpers.Contains("pshr")) this.EmitShift32(ShiftKind.RightLogical);
-      if (this._usedHelpers.Contains("psar")) this.EmitShift32(ShiftKind.RightArithmetic);
-      if (this._usedHelpers.Contains("prol")) this.EmitShift32(ShiftKind.RotateLeft);
-      if (this._usedHelpers.Contains("pror")) this.EmitShift32(ShiftKind.RotateRight);
-      if (this._usedHelpers.Contains("ppex")) this.EmitPextPdep32(isExtract: true);
-      if (this._usedHelpers.Contains("ppdp")) this.EmitPextPdep32(isExtract: false);
-      if (this._usedHelpers.Contains("ppcn")) this.EmitPopCount32();
-      if (this._usedHelpers.Contains("pclz")) this.EmitClzCtz32(leading: true);
-      if (this._usedHelpers.Contains("pctz")) this.EmitClzCtz32(leading: false);
       if (this._usedHelpers.Contains("pmal")) this.EmitMemAlloc();
       if (this._usedHelpers.Contains("pstrw")) this.EmitStrPoolWriteHelper();
       if (this._usedHelpers.Contains("padd")) this.EmitAddSub32Helper(isSub: false);
       if (this._usedHelpers.Contains("psub")) this.EmitAddSub32Helper(isSub: true);
       if (this._usedHelpers.Contains("pneg")) this.EmitNeg32Helper();
       if (this._usedHelpers.Contains("pand")) this.EmitBitwise32Helper('B', "PAND");
-      if (this._usedHelpers.Contains("por")) this.EmitBitwise32Helper('O', "POR");
-      if (this._usedHelpers.Contains("pxor")) this.EmitBitwise32Helper('X', "PXOR");
-      if (this._usedHelpers.Contains("pnot")) this.EmitNot32Helper();
       if (this._usedHelpers.Contains("pcmps")) this.EmitCmp32Helper(signed: true);
       if (this._usedHelpers.Contains("pcmpu")) this.EmitCmp32Helper(signed: false);
+      if (this._usedHelpers.Contains("plmb")) this.EmitLimbRead();
+      if (this._usedHelpers.Contains("pwlb")) this.EmitLimbWrite();
+      if (this.UsesLimbAccess) this.EmitLimbTables();
 
       // CLI hex parameter parsers (Level-0 return via PLYN).
       if (this._needsParamParser) this.EmitParamParser(is64: false);
       if (this._needsParamParser64) this.EmitParamParser(is64: true);
 
       // Level-0 lookup tables (emitted strictly on demand).
+      var needsCrumb = this._needsAdder || this._needsAnd || this._needsOr || this._needsXor;
+      if (needsCrumb) this.EmitCrumbCodecTables();
       if (this._needsAdder) this.EmitAdderTable();
       if (this._needsNot) this.EmitUnaryNibbleTable('N', x => (~x) & 0xF);
       if (this._needsSignFlip) this.EmitUnaryNibbleTable("KS", x => x ^ 8);
-      if (this._needsPopCountTable) this.EmitUnaryNibbleTable("KP", x => System.Numerics.BitOperations.PopCount((uint)x));
-      if (this._needsAnd) this.EmitBinaryNibbleTable("B", (l, r) => l & r);
-      if (this._needsOr) this.EmitBinaryNibbleTable("O", (l, r) => l | r);
-      if (this._needsXor) this.EmitBinaryNibbleTable("X", (l, r) => l ^ r);
+      if (this._needsAnd || this._needsOr || this._needsXor) this.EmitBitwiseDriver();
+      if (this._needsAnd) this.EmitBinaryCrumbTable("B", (l, r) => l & r);
+      if (this._needsOr) this.EmitBinaryCrumbTable("O", (l, r) => l | r);
+      if (this._needsXor) this.EmitBinaryCrumbTable("X", (l, r) => l ^ r);
       if (this._needsCompare) this.EmitCompareTable();
       if (this._needsShiftLeft) this.EmitShiftTable("KL", left: true);
       if (this._needsShiftRight) this.EmitShiftTable("KR", left: false);
@@ -88,15 +70,52 @@ public static partial class DosBatchEmitter {
 
     // === Level-0 Lookup Tables ===
 
+    private void EmitCrumbCodecTables() {
+      // Unpack 4-bit hex nibble -> 2-bit high/low crumbs (ZH, ZL), returning via ZU.
+      for (var x = 0; x < 16; ++x) {
+        this.Mark($"UH{_hex[x]}");
+        this.Set("ZH", (x >> 2).ToString(CultureInfo.InvariantCulture));
+        this.Set("ZL", (x & 3).ToString(CultureInfo.InvariantCulture));
+        this.Jump("%ZU%");
+      }
+
+      // Pack 2-bit high/low crumbs -> 4-bit hex nibble in PLYD, returning via PLYN.
+      for (var hi = 0; hi < 4; ++hi)
+        for (var lo = 0; lo < 4; ++lo) {
+          this.Mark($"PK{hi}{lo}");
+          this.Set(_digitResult, _hex[(hi << 2) | lo].ToString());
+          this.Jump(Read(_continuation));
+        }
+    }
+
     private void EmitAdderTable() {
-      for (var left = 0; left < 16; ++left)
-        for (var right = 0; right < 16; ++right)
+      // 4-bit nibble adder composed from two 2-bit crumb additions (32-entry table instead of 512).
+      this.Mark("A");
+      this.Set("ZU", "AU1");
+      this.Jump("UH%ZA%");
+      this.Mark("AU1");
+      this.Set("Z1", "%ZH%");
+      this.Set("Z2", "%ZL%");
+      this.Set("ZU", "AU2");
+      this.Jump("UH%ZB%");
+      this.Mark("AU2");
+      this.Set("ZU", "AA1");
+      this.Jump($"CA%Z2%%ZL%{Read(_carry)}");
+      this.Mark("AA1");
+      this.Set("Z2", Read(_digitResult));
+      this.Set("ZU", "AA2");
+      this.Jump($"CA%Z1%%ZH%{Read(_carry)}");
+      this.Mark("AA2");
+      this.Jump($"PK{Read(_digitResult)}%Z2%");
+
+      for (var left = 0; left < 4; ++left)
+        for (var right = 0; right < 4; ++right)
           for (var carry = 0; carry <= 1; ++carry) {
             var sum = left + right + carry;
-            this.Mark(AdderLabel(_hex[left], _hex[right], _hex[carry]));
-            this.Set(_digitResult, _hex[sum & 0xF].ToString());
-            this.Set(_carry, sum < 16 ? "0" : "1");
-            this.Jump(Read(_continuation));
+            this.Mark($"CA{left}{right}{carry}");
+            this.Set(_digitResult, (sum & 3).ToString(CultureInfo.InvariantCulture));
+            this.Set(_carry, sum < 4 ? "0" : "1");
+            this.Jump("%ZU%");
           }
     }
 
@@ -110,22 +129,54 @@ public static partial class DosBatchEmitter {
       }
     }
 
-    private void EmitBinaryNibbleTable(string prefix, Func<int, int, int> fn) {
-      for (var l = 0; l < 16; ++l)
-        for (var r = 0; r < 16; ++r) {
-          this.Mark($"{prefix}{_hex[l]}{_hex[r]}");
-          this.Set(_digitResult, _hex[fn(l, r)].ToString());
-          this.Jump(Read(_continuation));
+    private void EmitBitwiseDriver() {
+      this.Mark("PBIT");
+      this.Set("ZU", "BU1");
+      this.Jump("UH%ZA%");
+      this.Mark("BU1");
+      this.Set("Z1", "%ZH%");
+      this.Set("Z2", "%ZL%");
+      this.Set("ZU", "BU2");
+      this.Jump("UH%ZB%");
+      this.Mark("BU2");
+      this.Set("ZU", "BA1");
+      this.Jump("%ZO%%Z2%%ZL%");
+      this.Mark("BA1");
+      this.Set("Z2", Read(_digitResult));
+      this.Set("ZU", "BA2");
+      this.Jump("%ZO%%Z1%%ZH%");
+      this.Mark("BA2");
+      this.Jump($"PK{Read(_digitResult)}%Z2%");
+    }
+
+    private void EmitBinaryCrumbTable(string prefix, Func<int, int, int> fn) {
+      for (var l = 0; l < 4; ++l)
+        for (var r = 0; r < 4; ++r) {
+          this.Mark($"{prefix}{l}{r}");
+          this.Set(_digitResult, fn(l, r).ToString(CultureInfo.InvariantCulture));
+          this.Jump("%ZU%");
         }
     }
 
     private void EmitCompareTable() {
-      for (var l = 0; l < 16; ++l)
-        for (var r = 0; r < 16; ++r) {
-          this.Mark($"DC{_hex[l]}{_hex[r]}");
-          this.Set(_flag, l < r ? "L" : l > r ? "G" : "E");
-          this.Jump(Read(_continuation));
-        }
+      // Fallthrough nibble comparison ladder (40 lines instead of 768).
+      this.Mark("DC");
+      this.Line("IF %ZA%==%ZB% GOTO DCEQ");
+      this.Jump("DC%ZA%");
+      for (var l = 15; l >= 1; --l) {
+        this.Mark($"DC{_hex[l]}");
+        this.Line($"IF %ZB%=={_hex[l - 1]} GOTO DCG");
+      }
+
+      this.Mark("DC0");
+      this.Set(_flag, "L");
+      this.Jump(Read(_continuation));
+      this.Mark("DCG");
+      this.Set(_flag, "G");
+      this.Jump(Read(_continuation));
+      this.Mark("DCEQ");
+      this.Set(_flag, "E");
+      this.Jump(Read(_continuation));
     }
 
     private void EmitShiftTable(string prefix, bool left) {
@@ -152,44 +203,44 @@ public static partial class DosBatchEmitter {
     }
 
     private void EmitMemoryTables() {
-      for (var addr = 1; addr < this._memoryCapacity; ++addr) {
-        var hex = addr.ToString("X2", CultureInfo.InvariantCulture);
-        this.Mark($"MR{hex}");
-        for (var d = 0; d < _digitCount; ++d)
-          this.Set(Digit("R0", d), Read($"M{hex}{d}"));
-        this.Jump(Read(_continuation));
-        this.Mark($"MW{hex}");
-        for (var d = 0; d < _digitCount; ++d)
-          this.Set($"M{hex}{d}", Read(Digit("R0", d)));
-        this.Jump(Read(_continuation));
+      // Dynamic indirect read via temporary helper batch file; dynamic write via native LHS expansion.
+      this.Mark("MR");
+      for (var d = 0; d < _digitCount; ++d) {
+        var redir = d == 0 ? ">" : ">>";
+        this.Line($"ECHO @SET R0{d}=%%M%ZA%%ZB%{d}%%{redir}_PLY.BAT");
       }
+
+      this.Line("CALL _PLY.BAT");
+      this.Jump(Read(_continuation));
+
+      this.Mark("MW");
+      for (var d = 0; d < _digitCount; ++d)
+        this.Set($"M%ZA%%ZB%{d}", Read(Digit("R0", d)));
+      this.Jump(Read(_continuation));
     }
 
     private void EmitStringPoolTables() {
-      for (var id = 1; id <= _stringPoolCapacity; ++id) {
-        var hex = id.ToString("X2", CultureInfo.InvariantCulture);
-        this.Mark($"GR{hex}");
-        this.Set("PLYS", Read($"ST{hex}"));
-        for (var d = 0; d < 6; ++d)
-          this.Set(Digit("R0", d), "0");
-        this.Set("R06", Read($"SL{hex}0"));
-        this.Set("R07", Read($"SL{hex}1"));
-        this.Jump(Read(_continuation));
+      this.Mark("GR");
+      this.Line("FOR %%D IN (0 1 2 3 4 5) DO SET R0%%D=0");
+      this.Line("ECHO @SET PLYS=%%ST%ZA%%ZB%%%>_PLY.BAT");
+      this.Line("ECHO @SET R06=%%SL%ZA%%ZB%0%%>>_PLY.BAT");
+      this.Line("ECHO @SET R07=%%SL%ZA%%ZB%1%%>>_PLY.BAT");
+      this.Line("CALL _PLY.BAT");
+      this.Jump(Read(_continuation));
 
-        this.Mark($"GQ{hex}");
-        this.Set("PLYQ", Read($"ST{hex}"));
-        for (var d = 0; d < 6; ++d)
-          this.Set(Digit("R1", d), "0");
-        this.Set("R16", Read($"SL{hex}0"));
-        this.Set("R17", Read($"SL{hex}1"));
-        this.Jump(Read(_continuation));
+      this.Mark("GQ");
+      this.Line("FOR %%D IN (0 1 2 3 4 5) DO SET R1%%D=0");
+      this.Line("ECHO @SET PLYQ=%%ST%ZA%%ZB%%%>_PLY.BAT");
+      this.Line("ECHO @SET R16=%%SL%ZA%%ZB%0%%>>_PLY.BAT");
+      this.Line("ECHO @SET R17=%%SL%ZA%%ZB%1%%>>_PLY.BAT");
+      this.Line("CALL _PLY.BAT");
+      this.Jump(Read(_continuation));
 
-        this.Mark($"GW{hex}");
-        this.Set($"ST{hex}", Read("PLYS"));
-        this.Set($"SL{hex}0", Read("R16"));
-        this.Set($"SL{hex}1", Read("R17"));
-        this.Jump(Read(_continuation));
-      }
+      this.Mark("GW");
+      this.Set("ST%ZA%%ZB%", Read("PLYS"));
+      this.Set("SL%ZA%%ZB%0", Read("R16"));
+      this.Set("SL%ZA%%ZB%1", Read("R17"));
+      this.Jump(Read(_continuation));
     }
 
     private void EmitParamParser(bool is64) {
@@ -244,10 +295,7 @@ public static partial class DosBatchEmitter {
           rNib = Read(_digitResult);
         }
 
-        var resume = this.HelperLabel();
-        this.Set(_continuation, resume);
-        this.Jump($"A{Read(Digit("R0", d))}{rNib}{Read(_carry)}");
-        this.Mark(resume);
+        this.EmitAddNibble(Read(Digit("R0", d)), rNib, this.HelperLabel());
         this.Set(Digit("R0", d), Read(_digitResult));
       }
 
@@ -264,24 +312,7 @@ public static partial class DosBatchEmitter {
         this.Set(_continuation, afterNot);
         this.Jump($"N{Read(Digit("R0", d))}");
         this.Mark(afterNot);
-        var resume = this.HelperLabel();
-        this.Set(_continuation, resume);
-        this.Jump($"A{Read(_digitResult)}0{Read(_carry)}");
-        this.Mark(resume);
-        this.Set(Digit("R0", d), Read(_digitResult));
-      }
-
-      this.Jump(Read(_continuation1));
-    }
-
-    private void EmitNot32Helper() {
-      this.RequireNot();
-      this.Mark("PNOT");
-      for (var d = 0; d < _digitCount; ++d) {
-        var resume = this.HelperLabel();
-        this.Set(_continuation, resume);
-        this.Jump($"N{Read(Digit("R0", d))}");
-        this.Mark(resume);
+        this.EmitAddNibble(Read(_digitResult), "0", this.HelperLabel());
         this.Set(Digit("R0", d), Read(_digitResult));
       }
 
@@ -293,10 +324,13 @@ public static partial class DosBatchEmitter {
       else if (tablePrefix == 'O') this.RequireOr();
       else this.RequireXor();
       this.Mark(name);
+      this.Set("ZO", tablePrefix.ToString());
       for (var d = 0; d < _digitCount; ++d) {
         var resume = this.HelperLabel();
+        this.Set("ZA", Read(Digit("R0", d)));
+        this.Set("ZB", Read(Digit("R1", d)));
         this.Set(_continuation, resume);
-        this.Jump($"{tablePrefix}{Read(Digit("R0", d))}{Read(Digit("R1", d))}");
+        this.Jump("PBIT");
         this.Mark(resume);
         this.Set(Digit("R0", d), Read(_digitResult));
       }
@@ -333,10 +367,7 @@ public static partial class DosBatchEmitter {
           rNib = Read(Digit("R1", d));
         }
 
-        var resume = this.HelperLabel();
-        this.Set(_continuation, resume);
-        this.Jump($"DC{lNib}{rNib}");
-        this.Mark(resume);
+        this.EmitCompareNibble(lNib, rNib, this.HelperLabel());
         if (d < _digitCount - 1)
           this.Line($"IF NOT %PLYF%==E GOTO {Read(_continuation1)}");
       }
@@ -347,13 +378,9 @@ public static partial class DosBatchEmitter {
     private void EmitShiftOneBit32(string reg, ShiftKind kind) {
       if (kind is ShiftKind.Left or ShiftKind.RotateLeft) {
         this.RequireShiftLeft();
-        if (kind == ShiftKind.RotateLeft) {
-          this.Set(_carry, "0");
-          foreach (var hi in "89ABCDEF")
-            this.Line($"IF {Read(Digit(reg, 0))}=={hi} SET {_carry}=1");
-        } else {
-          this.Set(_carry, "0");
-        }
+        this.Set(_carry, "0");
+        if (kind == ShiftKind.RotateLeft)
+          this.EmitSetIfHighBit(Read(Digit(reg, 0)), _carry, "1");
 
         for (var d = _digitCount - 1; d >= 0; --d) {
           var resume = this.HelperLabel();
@@ -365,13 +392,10 @@ public static partial class DosBatchEmitter {
       } else {
         this.RequireShiftRight();
         this.Set(_carry, "0");
-        if (kind == ShiftKind.RightArithmetic) {
-          foreach (var hi in "89ABCDEF")
-            this.Line($"IF {Read(Digit(reg, 0))}=={hi} SET {_carry}=1");
-        } else if (kind == ShiftKind.RotateRight) {
-          foreach (var odd in "13579BDF")
-            this.Line($"IF {Read(Digit(reg, 7))}=={odd} SET {_carry}=1");
-        }
+        if (kind == ShiftKind.RightArithmetic)
+          this.EmitSetIfHighBit(Read(Digit(reg, 0)), _carry, "1");
+        else if (kind == ShiftKind.RotateRight)
+          this.EmitSetIfOdd(Read(Digit(reg, 7)), _carry, "1");
 
         for (var d = 0; d < _digitCount; ++d) {
           var resume = this.HelperLabel();
@@ -381,70 +405,6 @@ public static partial class DosBatchEmitter {
           this.Set(Digit(reg, d), Read(_digitResult));
         }
       }
-    }
-
-    private void EmitShift32(ShiftKind kind) {
-      this.RequireDec();
-      var name = kind switch {
-        ShiftKind.Left => "PSHL",
-        ShiftKind.RightLogical => "PSHR",
-        ShiftKind.RightArithmetic => "PSAR",
-        ShiftKind.RotateLeft => "PROL",
-        _ => "PROR"
-      };
-      this.ReserveVar("PLYK", 1);
-      this.Mark(name);
-      // Low 5 bits of R1: bit 4 = R16 odd, bits 3..0 = R17.
-      var no16 = this.HelperLabel();
-      this.Set("PLYK", "0");
-      foreach (var odd in "13579BDF")
-        this.Line($"IF %R16%=={odd} SET PLYK=1");
-      this.Line($"IF %PLYK%==0 GOTO {no16}");
-      // Fast 16-bit shift/rotate (4 nibbles).
-      if (kind == ShiftKind.Left) {
-        for (var d = 0; d < 4; ++d)
-          this.Set(Digit("R0", d), Read(Digit("R0", d + 4)));
-        for (var d = 4; d < 8; ++d)
-          this.Set(Digit("R0", d), "0");
-      } else if (kind == ShiftKind.RightLogical) {
-        for (var d = 7; d >= 4; --d)
-          this.Set(Digit("R0", d), Read(Digit("R0", d - 4)));
-        for (var d = 0; d < 4; ++d)
-          this.Set(Digit("R0", d), "0");
-      } else if (kind == ShiftKind.RightArithmetic) {
-        this.Set("PLYK", "0");
-        foreach (var hi in "89ABCDEF")
-          this.Line($"IF %R00%=={hi} SET PLYK=F");
-        for (var d = 7; d >= 4; --d)
-          this.Set(Digit("R0", d), Read(Digit("R0", d - 4)));
-        for (var d = 0; d < 4; ++d)
-          this.Set(Digit("R0", d), "%PLYK%");
-      } else {
-        // Rotate 16 bits swaps high and low 4 nibbles!
-        this.Reg(2);
-        for (var d = 0; d < 4; ++d)
-          this.Set(Digit("R2", d), Read(Digit("R0", d)));
-        for (var d = 0; d < 4; ++d)
-          this.Set(Digit("R0", d), Read(Digit("R0", d + 4)));
-        for (var d = 0; d < 4; ++d)
-          this.Set(Digit("R0", d + 4), Read(Digit("R2", d)));
-      }
-
-      this.Mark(no16);
-      this.Set("PLYK", "%R17%");
-      var lp = this.HelperLabel();
-      var dn = this.HelperLabel();
-      this.Mark(lp);
-      this.Line($"IF %PLYK%==0 GOTO {dn}");
-      this.EmitShiftOneBit32("R0", kind);
-      var afterDec = this.HelperLabel();
-      this.Set(_continuation, afterDec);
-      this.Jump("DN%PLYK%");
-      this.Mark(afterDec);
-      this.Set("PLYK", Read(_digitResult));
-      this.Jump(lp);
-      this.Mark(dn);
-      this.Jump(Read(_continuation1));
     }
 
     private void EmitMul32() {
@@ -464,16 +424,12 @@ public static partial class DosBatchEmitter {
       this.Mark(lp);
       this.EmitJumpIfZero32("R1", dn);
       this.Set("PLYK", "0");
-      foreach (var odd in "13579BDF")
-        this.Line($"IF %R17%=={odd} SET PLYK=1");
+      this.EmitSetIfOdd("%R17%", "PLYK", "1");
       this.Line($"IF %PLYK%==0 GOTO {skipAdd}");
       // R2 = R2 + R3
       this.Set(_carry, "0");
       for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R2", d))}{Read(Digit("R3", d))}{Read(_carry)}");
-        this.Mark(r);
+        this.EmitAddNibble(Read(Digit("R2", d)), Read(Digit("R3", d)), this.HelperLabel());
         this.Set(Digit("R2", d), Read(_digitResult));
       }
 
@@ -483,74 +439,6 @@ public static partial class DosBatchEmitter {
       this.Jump(lp);
       this.Mark(dn);
       this.EmitCopySlot32("R0", "R2");
-      this.Jump(Read(_continuation1));
-    }
-
-    private void EmitMulWide32() {
-      // Full unsigned 32x32 -> 64-bit product: (R2=hi, R0=lo) = R0 * R1. Uses R3 (a_lo), R4 (a_hi), R5 (acc_lo).
-      this.RequireAdder();
-      this.RequireShiftLeft();
-      this.RequireShiftRight();
-      this.Reg(2);
-      this.Reg(3);
-      this.Reg(4);
-      this.Reg(5);
-      this.ReserveVar("PLYK", 1);
-      var lp = this.HelperLabel();
-      var skipAdd = this.HelperLabel();
-      var dn = this.HelperLabel();
-      this.Mark("PMULW");
-      this.EmitCopySlot32("R3", "R0");
-      this.EmitLoadConst32("R4", 0);
-      this.EmitLoadConst32("R5", 0);
-      this.EmitLoadConst32("R2", 0);
-      this.Mark(lp);
-      this.EmitJumpIfZero32("R1", dn);
-      this.Set("PLYK", "0");
-      foreach (var odd in "13579BDF")
-        this.Line($"IF %R17%=={odd} SET PLYK=1");
-      this.Line($"IF %PLYK%==0 GOTO {skipAdd}");
-      // (R2, R5) += (R4, R3)
-      this.Set(_carry, "0");
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R5", d))}{Read(Digit("R3", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R5", d), Read(_digitResult));
-      }
-
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R2", d))}{Read(Digit("R4", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R2", d), Read(_digitResult));
-      }
-
-      this.Mark(skipAdd);
-      // Shift 64-bit (R4, R3) left 1 bit.
-      this.Set(_carry, "0");
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"KL{Read(Digit("R3", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R3", d), Read(_digitResult));
-      }
-
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"KL{Read(Digit("R4", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R4", d), Read(_digitResult));
-      }
-
-      this.EmitShiftOneBit32("R1", ShiftKind.RightLogical);
-      this.Jump(lp);
-      this.Mark(dn);
-      this.EmitCopySlot32("R0", "R5");
       this.Jump(Read(_continuation1));
     }
 
@@ -629,10 +517,7 @@ public static partial class DosBatchEmitter {
       // Compare R3 vs R5 (unsigned).
       var cmpDone = this.HelperLabel();
       for (var d = 0; d < _digitCount; ++d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"DC{Read(Digit("R3", d))}{Read(Digit("R5", d))}");
-        this.Mark(r);
+        this.EmitCompareNibble(Read(Digit("R3", d)), Read(Digit("R5", d)), this.HelperLabel());
         if (d < _digitCount - 1)
           this.Line($"IF NOT %PLYF%==E GOTO {cmpDone}");
       }
@@ -646,18 +531,13 @@ public static partial class DosBatchEmitter {
         this.Set(_continuation, an);
         this.Jump($"N{Read(Digit("R5", d))}");
         this.Mark(an);
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R3", d))}{Read(_digitResult)}{Read(_carry)}");
-        this.Mark(r);
+        this.EmitAddNibble(Read(Digit("R3", d)), Read(_digitResult), this.HelperLabel());
         this.Set(Digit("R3", d), Read(_digitResult));
       }
 
       // Set LSB of Q (R27 is even after left shift, so +1 sets bit 0).
-      var incQ = this.HelperLabel();
-      this.Set(_continuation, incQ);
-      this.Jump("A%R27%10");
-      this.Mark(incQ);
+      this.Set(_carry, "0");
+      this.EmitAddNibble("%R27%", "1", this.HelperLabel());
       this.Set("R27", Read(_digitResult));
       this.Mark(noSub);
       this.Jump(lp);
@@ -686,21 +566,16 @@ public static partial class DosBatchEmitter {
       this.Mark("PSDIV");
       this.Set("SDR1", Read(_continuation1));
       // Check INT_MIN / -1.
-      this.Line($"IF NOT %R00%==8 GOTO {notOv}");
-      for (var d = 1; d < 8; ++d)
-        this.Line($"IF NOT {Read(Digit("R0", d))}==0 GOTO {notOv}");
-      for (var d = 0; d < 8; ++d)
-        this.Line($"IF NOT {Read(Digit("R1", d))}==F GOTO {notOv}");
+      this.Line($"IF NOT {PackSlot("R0")}==80000000 GOTO {notOv}");
+      this.Line($"IF NOT {PackSlot("R1")}==FFFFFFFF GOTO {notOv}");
       this.EmitSetTrapState(IrExceptionClass.OverflowException, "IntegerOverflow");
       this.Jump("%SDR1%");
 
       this.Mark(notOv);
       this.Set("PLYX", "0");
       this.Set("PLYY", "0");
-      foreach (var hi in "89ABCDEF") {
-        this.Line($"IF %R00%=={hi} SET PLYY=1");
-        this.Line($"IF %R10%=={hi} SET PLYX=1");
-      }
+      this.EmitSetIfHighBit("%R00%", "PLYY", "1");
+      this.EmitSetIfHighBit("%R10%", "PLYX", "1");
 
       // If R0 < 0: negate R0.
       this.Line($"IF %PLYY%==0 GOTO {posA}");
@@ -749,120 +624,6 @@ public static partial class DosBatchEmitter {
       this.Jump("%SDR1%");
     }
 
-    private void EmitPextPdep32(bool isExtract) {
-      this.RequireShiftLeft();
-      this.RequireShiftRight();
-      this.RequireOr();
-      this.Reg(2); // DST
-      this.Reg(3); // BIT
-      this.ReserveVar("PLYX", 1);
-      this.ReserveVar("PLYY", 1);
-      var lp = this.HelperLabel();
-      var skip = this.HelperLabel();
-      var noSet = this.HelperLabel();
-      var dn = this.HelperLabel();
-      this.Mark(isExtract ? "PPEX" : "PPDP");
-      this.EmitLoadConst32("R2", 0);
-      this.EmitLoadConst32("R3", 1);
-      this.Mark(lp);
-      this.EmitJumpIfZero32("R1", dn);
-      // Shift R1 right 1 bit -> PLYX = carry.
-      this.EmitShiftOneBit32("R1", ShiftKind.RightLogical);
-      this.Set("PLYX", Read(_carry));
-      if (isExtract) {
-        // Always shift R0 right 1 bit -> PLYY = carry.
-        this.EmitShiftOneBit32("R0", ShiftKind.RightLogical);
-        this.Set("PLYY", Read(_carry));
-        this.Line($"IF %PLYX%==0 GOTO {skip}");
-        this.Line($"IF %PLYY%==0 GOTO {noSet}");
-        this.EmitOrIntoReg("R2", "R3");
-        this.Mark(noSet);
-        this.EmitShiftOneBit32("R3", ShiftKind.Left);
-        this.Mark(skip);
-      } else {
-        this.Line($"IF %PLYX%==0 GOTO {skip}");
-        this.EmitShiftOneBit32("R0", ShiftKind.RightLogical);
-        this.Line($"IF %PLYC%==0 GOTO {skip}");
-        this.EmitOrIntoReg("R2", "R3");
-        this.Mark(skip);
-        this.EmitShiftOneBit32("R3", ShiftKind.Left);
-      }
-
-      this.Jump(lp);
-      this.Mark(dn);
-      this.EmitCopySlot32("R0", "R2");
-      this.Jump(Read(_continuation1));
-    }
-
-    private void EmitOrIntoReg(string dst, string src) {
-      for (var d = 0; d < _digitCount; ++d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"O{Read(Digit(dst, d))}{Read(Digit(src, d))}");
-        this.Mark(r);
-        this.Set(Digit(dst, d), Read(_digitResult));
-      }
-    }
-
-    private void EmitPopCount32() {
-      this.RequirePopCountTable();
-      this.RequireAdder();
-      this.Reg(2);
-      this.Mark("PPCN");
-      this.EmitLoadConst32("R2", 0);
-      for (var d = 0; d < _digitCount; ++d) {
-        var r1 = this.HelperLabel();
-        this.Set(_continuation, r1);
-        this.Jump($"KP{Read(Digit("R0", d))}");
-        this.Mark(r1);
-        var r2 = this.HelperLabel();
-        this.Set(_continuation, r2);
-        this.Jump($"A%R27%{Read(_digitResult)}0");
-        this.Mark(r2);
-        this.Set("R27", Read(_digitResult));
-        var r3 = this.HelperLabel();
-        this.Set(_continuation, r3);
-        this.Jump($"A%R26%0{Read(_carry)}");
-        this.Mark(r3);
-        this.Set("R26", Read(_digitResult));
-      }
-
-      this.EmitCopySlot32("R0", "R2");
-      this.Jump(Read(_continuation1));
-    }
-
-    private void EmitClzCtz32(bool leading) {
-      this.RequireInc();
-      if (leading) this.RequireShiftLeft();
-      else this.RequireShiftRight();
-      this.Reg(2);
-      var lp = this.HelperLabel();
-      var dn = this.HelperLabel();
-      this.Mark(leading ? "PCLZ" : "PCTZ");
-      this.EmitLoadConst32("R2", 0);
-      this.Mark(lp);
-      this.Line($"IF %R26%%R27%==20 GOTO {dn}");
-      this.EmitShiftOneBit32("R0", leading ? ShiftKind.Left : ShiftKind.RightLogical);
-      this.Line($"IF %PLYC%==1 GOTO {dn}");
-      var i1 = this.HelperLabel();
-      this.Set(_continuation, i1);
-      this.Jump("IN%R27%");
-      this.Mark(i1);
-      this.Set("R27", Read(_digitResult));
-      var skipHi = this.HelperLabel();
-      this.Line($"IF %PLYC%==0 GOTO {skipHi}");
-      var i2 = this.HelperLabel();
-      this.Set(_continuation, i2);
-      this.Jump("IN%R26%");
-      this.Mark(i2);
-      this.Set("R26", Read(_digitResult));
-      this.Mark(skipHi);
-      this.Jump(lp);
-      this.Mark(dn);
-      this.EmitCopySlot32("R0", "R2");
-      this.Jump(Read(_continuation1));
-    }
-
     private void EmitMemAlloc() {
       this.RequireMemory();
       this.RequireInc();
@@ -885,8 +646,10 @@ public static partial class DosBatchEmitter {
       this.Line($"IF %HP0%=={capHi} GOTO {oom}");
       // Zero word at (HP0, HP1).
       var wz = this.HelperLabel();
+      this.Set("ZA", "%HP0%");
+      this.Set("ZB", "%HP1%");
       this.Set(_continuation, wz);
-      this.Jump("MW%HP0%%HP1%");
+      this.Jump("MW");
       this.Mark(wz);
       // Increment (HP0, HP1).
       var ih = this.HelperLabel();
@@ -945,8 +708,10 @@ public static partial class DosBatchEmitter {
       this.EmitLoadConst32("R0", 0);
       this.Set("R06", "%SH0%");
       this.Set("R07", "%SH1%");
+      this.Set("ZA", "%SH0%");
+      this.Set("ZB", "%SH1%");
       this.Set(_continuation, afterWr);
-      this.Jump("GW%SH0%%SH1%");
+      this.Jump("GW");
       this.Mark(afterWr);
       this.Set(_continuation, afterInc);
       this.Jump("IN%SH1%");
@@ -984,8 +749,7 @@ public static partial class DosBatchEmitter {
       this.Mark(notZero);
       this.Set("PLYSG", "0");
       if (signed) {
-        foreach (var hi in "89ABCDEF")
-          this.Line($"IF %R00%=={hi} SET PLYSG=1");
+        this.EmitSetIfHighBit("%R00%", "PLYSG", "1");
         var pos = this.HelperLabel();
         this.Line($"IF %PLYSG%==0 GOTO {pos}");
         var afterNeg = this.HelperLabel();
@@ -1036,51 +800,6 @@ public static partial class DosBatchEmitter {
       this.Mark(sk);
     }
 
-    private void EmitAddSub64(bool isSub) {
-      // (R0, R1) = (R0, R1) +/- (R2, R3). Final carry in PLYC.
-      this.RequireAdder();
-      if (isSub) this.RequireNot();
-      this.Reg(2);
-      this.Reg(3);
-      this.Mark(isSub ? "PS64" : "PA64");
-      this.Set(_carry, isSub ? "1" : "0");
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var rNib = Read(Digit("R3", d));
-        if (isSub) {
-          var an = this.HelperLabel();
-          this.Set(_continuation, an);
-          this.Jump($"N{rNib}");
-          this.Mark(an);
-          rNib = Read(_digitResult);
-        }
-
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R1", d))}{rNib}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R1", d), Read(_digitResult));
-      }
-
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var rNib = Read(Digit("R2", d));
-        if (isSub) {
-          var an = this.HelperLabel();
-          this.Set(_continuation, an);
-          this.Jump($"N{rNib}");
-          this.Mark(an);
-          rNib = Read(_digitResult);
-        }
-
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R0", d))}{rNib}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R0", d), Read(_digitResult));
-      }
-
-      this.Jump(Read(_continuation2));
-    }
-
     private void EmitNeg64() {
       // (R0, R1) = -(R0, R1)
       this.RequireAdder();
@@ -1092,10 +811,7 @@ public static partial class DosBatchEmitter {
         this.Set(_continuation, an);
         this.Jump($"N{Read(Digit("R1", d))}");
         this.Mark(an);
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(_digitResult)}0{Read(_carry)}");
-        this.Mark(r);
+        this.EmitAddNibble(Read(_digitResult), "0", this.HelperLabel());
         this.Set(Digit("R1", d), Read(_digitResult));
       }
 
@@ -1104,147 +820,10 @@ public static partial class DosBatchEmitter {
         this.Set(_continuation, an);
         this.Jump($"N{Read(Digit("R0", d))}");
         this.Mark(an);
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(_digitResult)}0{Read(_carry)}");
-        this.Mark(r);
+        this.EmitAddNibble(Read(_digitResult), "0", this.HelperLabel());
         this.Set(Digit("R0", d), Read(_digitResult));
       }
 
-      this.Jump(Read(_continuation2));
-    }
-
-    private void EmitCmp64(bool signed) {
-      // Compare (R0, R1) vs (R2, R3) -> PLYF (L/G/E).
-      this.RequireCompare();
-      if (signed) {
-        this.RequireSignFlip();
-        this.ReserveVar("PLYX", 1);
-        this.ReserveVar("PLYY", 1);
-      }
-
-      this.Reg(2);
-      this.Reg(3);
-      this.Mark(signed ? "PC64S" : "PC64U");
-      for (var part = 0; part < 2; ++part) {
-        var lReg = part == 0 ? "R0" : "R1";
-        var rReg = part == 0 ? "R2" : "R3";
-        for (var d = 0; d < _digitCount; ++d) {
-          string lNib, rNib;
-          if (signed && part == 0 && d == 0) {
-            var s1 = this.HelperLabel();
-            this.Set(_continuation, s1);
-            this.Jump("KS%R00%");
-            this.Mark(s1);
-            this.Set("PLYX", Read(_digitResult));
-            var s2 = this.HelperLabel();
-            this.Set(_continuation, s2);
-            this.Jump("KS%R20%");
-            this.Mark(s2);
-            this.Set("PLYY", Read(_digitResult));
-            lNib = "%PLYX%";
-            rNib = "%PLYY%";
-          } else {
-            lNib = Read(Digit(lReg, d));
-            rNib = Read(Digit(rReg, d));
-          }
-
-          var r = this.HelperLabel();
-          this.Set(_continuation, r);
-          this.Jump($"DC{lNib}{rNib}");
-          this.Mark(r);
-          if (!(part == 1 && d == _digitCount - 1))
-            this.Line($"IF NOT %PLYF%==E GOTO {Read(_continuation2)}");
-        }
-      }
-
-      this.Jump(Read(_continuation2));
-    }
-
-    private void EmitMul64() {
-      // Wrapping 64-bit multiply: (R0, R1) = (R0, R1) * (R2, R3). Uses R4..R7.
-      this.RequireAdder();
-      this.RequireShiftLeft();
-      this.RequireShiftRight();
-      for (var i = 2; i <= 7; ++i)
-        this.Reg(i);
-      this.ReserveVar("PLYK", 1);
-      var lp = this.HelperLabel();
-      var skipAdd = this.HelperLabel();
-      var dn = this.HelperLabel();
-      var notZ = this.HelperLabel();
-      this.Mark("PM64");
-      // (R4, R5) = A = (R0, R1); (R6, R7) = ACC = (0, 0); (R2, R3) = B.
-      this.EmitCopySlot32("R4", "R0");
-      this.EmitCopySlot32("R5", "R1");
-      this.EmitLoadConst32("R6", 0);
-      this.EmitLoadConst32("R7", 0);
-      this.Mark(lp);
-      this.EmitJumpIfNonZero32("R2", notZ);
-      this.EmitJumpIfZero32("R3", dn);
-      this.Mark(notZ);
-      this.Set("PLYK", "0");
-      foreach (var odd in "13579BDF")
-        this.Line($"IF %R37%=={odd} SET PLYK=1");
-      this.Line($"IF %PLYK%==0 GOTO {skipAdd}");
-      this.Set(_carry, "0");
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R7", d))}{Read(Digit("R5", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R7", d), Read(_digitResult));
-      }
-
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"A{Read(Digit("R6", d))}{Read(Digit("R4", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R6", d), Read(_digitResult));
-      }
-
-      this.Mark(skipAdd);
-      // Shift (R4, R5) left 1 bit.
-      this.Set(_carry, "0");
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"KL{Read(Digit("R5", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R5", d), Read(_digitResult));
-      }
-
-      for (var d = _digitCount - 1; d >= 0; --d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"KL{Read(Digit("R4", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R4", d), Read(_digitResult));
-      }
-
-      // Shift (R2, R3) right 1 bit.
-      this.Set(_carry, "0");
-      for (var d = 0; d < _digitCount; ++d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"KR{Read(Digit("R2", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R2", d), Read(_digitResult));
-      }
-
-      for (var d = 0; d < _digitCount; ++d) {
-        var r = this.HelperLabel();
-        this.Set(_continuation, r);
-        this.Jump($"KR{Read(Digit("R3", d))}{Read(_carry)}");
-        this.Mark(r);
-        this.Set(Digit("R3", d), Read(_digitResult));
-      }
-
-      this.Jump(lp);
-      this.Mark(dn);
-      this.EmitCopySlot32("R0", "R6");
-      this.EmitCopySlot32("R1", "R7");
       this.Jump(Read(_continuation2));
     }
 
@@ -1335,10 +914,7 @@ public static partial class DosBatchEmitter {
         var lReg = p == 0 ? "R6" : "R7";
         var rReg = p == 0 ? "D6C" : "D6D";
         for (var d = 0; d < _digitCount; ++d) {
-          var r = this.HelperLabel();
-          this.Set(_continuation, r);
-          this.Jump($"DC{Read(Digit(lReg, d))}{Read(Digit(rReg, d))}");
-          this.Mark(r);
+          this.EmitCompareNibble(Read(Digit(lReg, d)), Read(Digit(rReg, d)), this.HelperLabel());
           if (!(p == 1 && d == _digitCount - 1))
             this.Line($"IF NOT %PLYF%==E GOTO {cmpDone}");
         }
@@ -1356,18 +932,13 @@ public static partial class DosBatchEmitter {
           this.Set(_continuation, an);
           this.Jump($"N{Read(Digit(rReg, d))}");
           this.Mark(an);
-          var r = this.HelperLabel();
-          this.Set(_continuation, r);
-          this.Jump($"A{Read(Digit(lReg, d))}{Read(_digitResult)}{Read(_carry)}");
-          this.Mark(r);
+          this.EmitAddNibble(Read(Digit(lReg, d)), Read(_digitResult), this.HelperLabel());
           this.Set(Digit(lReg, d), Read(_digitResult));
         }
       }
 
-      var incQ = this.HelperLabel();
-      this.Set(_continuation, incQ);
-      this.Jump("A%R57%10");
-      this.Mark(incQ);
+      this.Set(_carry, "0");
+      this.EmitAddNibble("%R57%", "1", this.HelperLabel());
       this.Set("R57", Read(_digitResult));
       this.Mark(noSub);
       this.Jump(lp);
@@ -1377,163 +948,6 @@ public static partial class DosBatchEmitter {
       this.EmitCopySlot32("R1", "R5");
       this.EmitCopySlot32("R2", "R6");
       this.EmitCopySlot32("R3", "R7");
-      this.Jump(Read(_continuation2));
-    }
-
-    private void EmitSDiv64() {
-      this.RequireHelper("pd64u");
-      this.RequireHelper("pneg64");
-      this.RequireExceptions();
-      this.ReserveVar("PLYX", 1);
-      this.ReserveVar("PLYY", 1);
-      this.ReserveVar("SD6R", 8);
-      this.ReserveSlotVars("S6H");
-      this.ReserveSlotVars("S6L");
-      var notOv = this.HelperLabel();
-      var posA = this.HelperLabel();
-      var posB = this.HelperLabel();
-      var afterDiv = this.HelperLabel();
-      var skipQ = this.HelperLabel();
-      var skipR = this.HelperLabel();
-      var retLbl = this.HelperLabel();
-      this.Mark("PD64S");
-      this.Set("SD6R", Read(_continuation2));
-      this.Line($"IF NOT %R00%==8 GOTO {notOv}");
-      for (var d = 1; d < 8; ++d)
-        this.Line($"IF NOT {Read(Digit("R0", d))}==0 GOTO {notOv}");
-      for (var d = 0; d < 8; ++d)
-        this.Line($"IF NOT {Read(Digit("R1", d))}==0 GOTO {notOv}");
-      for (var d = 0; d < 8; ++d) {
-        this.Line($"IF NOT {Read(Digit("R2", d))}==F GOTO {notOv}");
-        this.Line($"IF NOT {Read(Digit("R3", d))}==F GOTO {notOv}");
-      }
-
-      this.EmitSetTrapState(IrExceptionClass.OverflowException, "IntegerOverflow");
-      this.Jump("%SD6R%");
-
-      this.Mark(notOv);
-      this.Set("PLYX", "0");
-      this.Set("PLYY", "0");
-      foreach (var hi in "89ABCDEF") {
-        this.Line($"IF %R00%=={hi} SET PLYY=1");
-        this.Line($"IF %R20%=={hi} SET PLYX=1");
-      }
-
-      this.Line($"IF %PLYY%==0 GOTO {posA}");
-      var na = this.HelperLabel();
-      this.Set(_continuation2, na);
-      this.Jump("PNEG64");
-      this.Mark(na);
-      this.Mark(posA);
-      this.Line($"IF %PLYX%==0 GOTO {posB}");
-      this.EmitCopySlot32("S6H", "R0");
-      this.EmitCopySlot32("S6L", "R1");
-      this.EmitCopySlot32("R0", "R2");
-      this.EmitCopySlot32("R1", "R3");
-      var nb = this.HelperLabel();
-      this.Set(_continuation2, nb);
-      this.Jump("PNEG64");
-      this.Mark(nb);
-      this.EmitCopySlot32("R2", "R0");
-      this.EmitCopySlot32("R3", "R1");
-      this.EmitCopySlot32("R0", "S6H");
-      this.EmitCopySlot32("R1", "S6L");
-      this.Mark(posB);
-
-      this.Set(_continuation2, afterDiv);
-      this.Jump("PD64U");
-      this.Mark(afterDiv);
-      this.Line($"IF \"%PLYEX%\"==\"1\" GOTO {retLbl}");
-      this.Line($"IF %PLYX%==%PLYY% GOTO {skipQ}");
-      var nq = this.HelperLabel();
-      this.Set(_continuation2, nq);
-      this.Jump("PNEG64");
-      this.Mark(nq);
-      this.Mark(skipQ);
-      this.Line($"IF %PLYY%==0 GOTO {skipR}");
-      this.EmitCopySlot32("S6H", "R0");
-      this.EmitCopySlot32("S6L", "R1");
-      this.EmitCopySlot32("R0", "R2");
-      this.EmitCopySlot32("R1", "R3");
-      var nr = this.HelperLabel();
-      this.Set(_continuation2, nr);
-      this.Jump("PNEG64");
-      this.Mark(nr);
-      this.EmitCopySlot32("R2", "R0");
-      this.EmitCopySlot32("R3", "R1");
-      this.EmitCopySlot32("R0", "S6H");
-      this.EmitCopySlot32("R1", "S6L");
-      this.Mark(skipR);
-      this.Mark(retLbl);
-      this.Jump("%SD6R%");
-    }
-
-    private void EmitShift64(ShiftKind kind) {
-      // Shift (R0, R1) by low 6 bits of R2 (bits 5..4 in R26 & 3, bits 3..0 in R27).
-      this.RequireDec();
-      if (kind == ShiftKind.Left) this.RequireShiftLeft();
-      else this.RequireShiftRight();
-      this.Reg(2);
-      this.ReserveVar("PLYJ", 1);
-      this.ReserveVar("PLYK", 1);
-      var name = kind == ShiftKind.Left ? "PSHL64" : kind == ShiftKind.RightLogical ? "PSHR64" : "PSAR64";
-      var lp = this.HelperLabel();
-      var dn = this.HelperLabel();
-      this.Mark(name);
-      // Mask R26 to 0..3 -> PLYJ, R27 -> PLYK.
-      this.Set("PLYJ", "0");
-      foreach (var c in "159D") this.Line($"IF %R26%=={c} SET PLYJ=1");
-      foreach (var c in "26AE") this.Line($"IF %R26%=={c} SET PLYJ=2");
-      foreach (var c in "37BF") this.Line($"IF %R26%=={c} SET PLYJ=3");
-      this.Set("PLYK", "%R27%");
-      this.Mark(lp);
-      var cntOk = this.HelperLabel();
-      var decHi = this.HelperLabel();
-      var setLo = this.HelperLabel();
-      var decDone = this.HelperLabel();
-      this.Line($"IF NOT %PLYK%==0 GOTO {cntOk}");
-      this.Line($"IF %PLYJ%==0 GOTO {dn}");
-      this.Set(_continuation, decHi);
-      this.Jump("DN%PLYJ%");
-      this.Mark(decHi);
-      this.Set("PLYJ", Read(_digitResult));
-      this.Set("PLYK", "F");
-      this.Jump(decDone);
-      this.Mark(cntOk);
-      this.Set(_continuation, setLo);
-      this.Jump("DN%PLYK%");
-      this.Mark(setLo);
-      this.Set("PLYK", Read(_digitResult));
-      this.Mark(decDone);
-      if (kind == ShiftKind.Left) {
-        this.Set(_carry, "0");
-        foreach (var reg in new[] { "R1", "R0" })
-          for (var d = _digitCount - 1; d >= 0; --d) {
-            var r = this.HelperLabel();
-            this.Set(_continuation, r);
-            this.Jump($"KL{Read(Digit(reg, d))}{Read(_carry)}");
-            this.Mark(r);
-            this.Set(Digit(reg, d), Read(_digitResult));
-          }
-      } else {
-        this.Set(_carry, "0");
-        if (kind == ShiftKind.RightArithmetic) {
-          foreach (var hi in "89ABCDEF")
-            this.Line($"IF %R00%=={hi} SET {_carry}=1");
-        }
-
-        foreach (var reg in new[] { "R0", "R1" })
-          for (var d = 0; d < _digitCount; ++d) {
-            var r = this.HelperLabel();
-            this.Set(_continuation, r);
-            this.Jump($"KR{Read(Digit(reg, d))}{Read(_carry)}");
-            this.Mark(r);
-            this.Set(Digit(reg, d), Read(_digitResult));
-          }
-      }
-
-      this.Jump(lp);
-      this.Mark(dn);
       this.Jump(Read(_continuation2));
     }
 
@@ -1549,11 +963,14 @@ public static partial class DosBatchEmitter {
       var notLbl = this.HelperLabel();
       this.Mark("PBIT64");
       this.Line($"IF %PLYX%==N GOTO {notLbl}");
+      this.Set("ZO", "%PLYX%");
       foreach (var (lReg, rReg) in new[] { ("R0", "R2"), ("R1", "R3") })
         for (var d = 0; d < _digitCount; ++d) {
           var r = this.HelperLabel();
+          this.Set("ZA", Read(Digit(lReg, d)));
+          this.Set("ZB", Read(Digit(rReg, d)));
           this.Set(_continuation, r);
-          this.Jump($"%PLYX%{Read(Digit(lReg, d))}{Read(Digit(rReg, d))}");
+          this.Jump("PBIT");
           this.Mark(r);
           this.Set(Digit(lReg, d), Read(_digitResult));
         }
@@ -1595,8 +1012,7 @@ public static partial class DosBatchEmitter {
       this.Mark(notZ);
       this.Set("PLYSG", "0");
       if (signed) {
-        foreach (var hi in "89ABCDEF")
-          this.Line($"IF %R00%=={hi} SET PLYSG=1");
+        this.EmitSetIfHighBit("%R00%", "PLYSG", "1");
         var pos = this.HelperLabel();
         this.Line($"IF %PLYSG%==0 GOTO {pos}");
         var an = this.HelperLabel();

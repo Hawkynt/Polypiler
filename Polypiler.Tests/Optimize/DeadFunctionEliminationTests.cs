@@ -41,6 +41,8 @@ public sealed class DeadFunctionEliminationTests {
     Assert.That(result.Module.Functions.Select(function => function.Name), Is.EqualTo(new[] { "main", "Used" }));
     Assert.That(result.Module.Functions[0], Is.SameAs(module.Functions[0]));
     Assert.That(result.Applications.Select(application => application.Function), Is.EqualTo(new[] { "Unused", "AlsoUnused", "Self", "a", "b", "c" }));
+    Assert.That(result.Remarks, Has.Member(new AppliedRemark("O0381", new("Unused", "module"), "structural", "@Unused removed (4 instructions): unreachable from exports, tests and taken addresses")));
+    Assert.That(result.Remarks.Select(remark => ((AppliedRemark)remark).Proof), Has.All.EqualTo("structural"));
     Assert.That(IrInterpreter.Call(result.Module, "main", []), Is.EqualTo(IrInterpreter.Call(module, "main", [])));
   }
 

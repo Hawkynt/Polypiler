@@ -549,6 +549,15 @@ public static class GoPrinter {
         case GoStructType structure:
           this.Struct(structure);
           break;
+        case GoInterfaceType type:
+          this.Interface(type);
+          break;
+        case GoTypeAssert assertion:
+          this.Expr1(assertion.Target, HighestPrecedence, depth);
+          this.Write(".(");
+          this.Expression(assertion.AssertedType);
+          this.Write(")");
+          break;
         default:
           throw new ArgumentException($"The printer has no form for {expression.GetType().Name}.", nameof(expression));
       }
@@ -638,6 +647,28 @@ public static class GoPrinter {
           this.Write(",");
         }
 
+        this.NewLine();
+      }
+
+      --this._indent;
+      this.Indentation();
+      this.Write("}");
+    }
+
+    /// <summary>An interface type: <c>interface{}</c>, or one method to a line, as gofmt writes it.</summary>
+    private void Interface(GoInterfaceType type) {
+      if (type.Methods.Count == 0) {
+        this.Write("interface{}");
+        return;
+      }
+
+      this.Write("interface {");
+      this.NewLine();
+      ++this._indent;
+      foreach (var method in type.Methods) {
+        this.Indentation();
+        this.Write(string.Join(", ", method.Names));
+        this.Signature((GoFuncType)method.FieldType);
         this.NewLine();
       }
 

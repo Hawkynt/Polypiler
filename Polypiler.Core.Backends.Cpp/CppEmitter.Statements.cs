@@ -111,7 +111,7 @@ public static partial class CppEmitter {
 
         case IrReturn ret:
           if (this._asyncElementType is { } asyncElem) {
-            if (asyncElem == IrType.Void)
+            if (asyncElem.Representation == IrType.Void)
               text.Append(pad).Append("return PlyTask<void>::completed();\n");
             else
               text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false))

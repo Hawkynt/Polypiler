@@ -40,13 +40,45 @@ internal static class PerlHelpers {
   public const string FormatFloat = "_ply_format_float";
   public const string ParseNumberEcma = "_ply_parse_number_ecma";
   public const string FormatVisualBasic = "_ply_format_vb";
+  public const string ToUint32 = "_ply_to_uint32";
+  public const string ToInt32 = "_ply_to_int32";
+  public const string ParseIntEcma = "_ply_parse_int_ecma";
+  public const string ParseFloatEcma = "_ply_parse_float_ecma";
+  public const string FormatRadix = "_ply_format_radix";
+  public const string BigDivide = "_ply_big_divide";
+  public const string BigShift = "_ply_big_shift";
+  public const string BigToInteger = "_ply_big_to_integer";
+  public const string FloatToBig = "_ply_float_to_big";
+  public const string BigNormal = "_ply_bi_norm";
+  public const string BigAdd = "_ply_bi_add";
+  public const string BigSubtract = "_ply_bi_sub";
+  public const string BigMultiply = "_ply_bi_mul";
+  public const string BigAnd = "_ply_bi_and";
+  public const string BigOr = "_ply_bi_or";
+  public const string BigXor = "_ply_bi_xor";
+  public const string BigNegate = "_ply_bi_neg";
+  public const string BigNot = "_ply_bi_not";
+  public const string BigText = "_ply_bi_str";
+  public const string BigToFloat = "_ply_bi_to_f64";
+  public const string BigWrapAdd = "_ply_bi_wrap_add";
+  public const string BigWrapSubtract = "_ply_bi_wrap_sub";
+  public const string BigWrapMultiply = "_ply_bi_wrap_mul";
+  public const string RoundHalfUp = "_ply_round_half_up";
+  public const string FixedEcma = "_ply_fixed_ecma";
+  public const string HostWrite = "_ply_host_write";
+  public const string HostPlatform = "_ply_host_platform";
+  public const string HostSecure = "_ply_host_secure";
 
   public static IReadOnlyList<string> Order { get; } = [
     FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
     FloatTrunc, FloatRoundAway, FloatRoundEven, FloatCopySign, FloatIsNormal,
     SwapEndian, RoundF32, IntToF32, ArrayCopy, ArrayEq,
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
-    StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic
+    StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
+    ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
+    BigNormal, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
+    BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
+    BigDivide, BigShift, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -150,9 +182,18 @@ internal static class PerlHelpers {
           return '-1.#IND' if $v != $v;
           return $v > 0 ? '1.#INF' : '-1.#INF' if $v == 9**9**9 || $v == -9**9**9;
           return '0' if $v == 0;
-          my $t = sprintf('%.' . $precision . 'G', $v);
-          $t =~ s/\./$point/;
-          return $t;
+          my ($m, $e) = sprintf('%.' . ($precision - 1) . 'e', $v) =~ /^-?([\d.]+)e([-+]\d+)$/;
+          (my $digits = $m) =~ s/\.//;
+          $digits =~ s/0+$//;
+          my $first = $e + 0;
+          my $sign = $v < 0 ? '-' : '';
+          my $n = length $digits;
+          if ($first >= $precision || $n - 1 - $first > $precision) {
+              return $sign . substr($digits, 0, 1) . ($n > 1 ? $point . substr($digits, 1) : '') . ($first < 0 ? 'E-' : 'E+') . sprintf('%02d', abs $first);
+          }
+          return $sign . '0' . $point . ('0' x (-$first - 1)) . $digits if $first < 0;
+          return $sign . $digits . ('0' x ($first + 1 - $n)) if $n <= $first + 1;
+          return $sign . substr($digits, 0, $first + 1) . $point . substr($digits, $first + 1);
       }
       """,
     [FloatCopySign] = """
@@ -328,19 +369,425 @@ internal static class PerlHelpers {
           return $is_void ? { done => 1, value => undef } : { done => 1, value => \@results };
       }
       """,
+    [RoundHalfUp] = """
+      sub _ply_round_half_up {
+          my ($v) = @_;
+          return $v if $v != $v || $v == 9**9**9 || $v == -9**9**9;
+          my $f = POSIX::floor($v);
+          my $r = $v - $f >= 0.5 ? $f + 1 : $f;
+          return $r == 0 && ($v < 0 || ($v == 0 && sprintf('%g', $v) eq '-0')) ? unpack('d', pack('Q', 9223372036854775808)) : $r;
+      }
+      """,
+    [FixedEcma] = """
+      sub _ply_fixed_ecma {
+          my ($v, $digits) = @_;
+          return _ply_format_float($v, 0, 0) if $v != $v || $v >= 1e21 || $v <= -1e21;
+          my $sign = $v < 0 ? '-' : '';
+          my $bits = unpack('Q', pack('d', abs($v)));
+          my $exponent = $bits >> 52;
+          my $mantissa = $bits & 4503599627370495;
+          if ($exponent == 0) {
+              $exponent = 1;
+          } else {
+              $mantissa += 4503599627370496;
+          }
+          my $shift = $exponent - 1075;
+          my $n = Math::BigInt->new($mantissa)->bmul(Math::BigInt->new(10)->bpow($digits));
+          if ($shift >= 0) {
+              $n->blsft($shift);
+          } else {
+              my $q = $n->copy()->brsft(-$shift);
+              my $r = $n->copy()->bsub($q->copy()->blsft(-$shift));
+              $q->binc() if $r->blsft(1)->bcmp(Math::BigInt->new(1)->blsft(-$shift)) >= 0;
+              $n = $q;
+          }
+          my $text = $n->bstr();
+          $text = ('0' x ($digits + 1 - length($text))) . $text if length($text) <= $digits;
+          return $sign . ($digits == 0 ? $text : substr($text, 0, length($text) - $digits) . '.' . substr($text, -$digits));
+      }
+      """,
+    [HostWrite] = """
+      sub _ply_host_write {
+          my ($fh, $s) = @_;
+          return unless defined $s;
+          my $out = $s;
+          if ($s =~ /[^\x00-\x7F]/) {
+              my @units = map { ord } split //, $s;
+              $out = '';
+              for (my $i = 0; $i < @units; $i++) {
+                  my $c = $units[$i];
+                  if ($c >= 0xD800 && $c <= 0xDBFF && $i + 1 < @units && $units[$i + 1] >= 0xDC00 && $units[$i + 1] <= 0xDFFF) {
+                      $c = 0x10000 + (($c - 0xD800) << 10) + ($units[++$i] - 0xDC00);
+                  } elsif ($c >= 0xD800 && $c <= 0xDFFF) {
+                      $c = 0xFFFD;
+                  }
+                  $out .= $c < 0x80 ? chr($c)
+                      : $c < 0x800 ? chr(0xC0 | ($c >> 6)) . chr(0x80 | ($c & 0x3F))
+                      : $c < 0x10000 ? chr(0xE0 | ($c >> 12)) . chr(0x80 | (($c >> 6) & 0x3F)) . chr(0x80 | ($c & 0x3F))
+                      : chr(0xF0 | ($c >> 18)) . chr(0x80 | (($c >> 12) & 0x3F)) . chr(0x80 | (($c >> 6) & 0x3F)) . chr(0x80 | ($c & 0x3F));
+              }
+          }
+          binmode $fh;
+          print {$fh} $out;
+          return;
+      }
+      """,
+    [HostPlatform] = """
+      sub _ply_host_platform {
+          return $^O eq 'MSWin32' ? 'windows' : $^O eq 'linux' ? 'linux' : $^O eq 'darwin' ? 'darwin' : 'other';
+      }
+      """,
+    // The secure random bytes of the host (#2687) as a string, read from the system's /dev/urandom; a negative count overflows as an array's length does.
+    [HostSecure] = """
+      sub _ply_host_secure {
+          my $n = $_[0];
+          die "Overflow: negative array length\n" if $n < 0;
+          return '' if $n == 0;
+          open(my $fh, '<:raw', '/dev/urandom') or die "IoError: /dev/urandom: $!\n";
+          my $data = '';
+          while (length($data) < $n) {
+              my $got = read($fh, $data, $n - length($data), length($data));
+              die "IoError: /dev/urandom: $!\n" unless $got;
+          }
+          close($fh);
+          return $data;
+      }
+      """,
+    [ToUint32] = """
+      sub _ply_to_uint32 {
+          my $v = $_[0];
+          return 0 if $v != $v || $v == 9**9**9 || $v == -9**9**9;
+          $v = int($v);
+          $v = POSIX::fmod($v, 4294967296) if $v >= 9223372036854775808 || $v <= -9223372036854775808;
+          return $v & 0xFFFFFFFF;
+      }
+      """,
+    [ToInt32] = """
+      sub _ply_to_int32 {
+          my $v = _ply_to_uint32($_[0]);
+          return $v >= 2147483648 ? $v - 4294967296 : $v;
+      }
+      """,
+    [ParseIntEcma] = """
+      sub _ply_parse_int_ecma {
+          my ($s, $radix) = @_;
+          my $ws = "\t\n\x0B\f\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
+          my $nan = unpack('d', pack('Q', 9221120237041090560));
+          $s =~ s/\A[$ws]+//;
+          my $negative = $s =~ s/\A([+-])// && $1 eq '-';
+          my $strip = 1;
+          if ($radix != 0) {
+              return $nan if $radix < 2 || $radix > 36;
+              $strip = $radix == 16;
+          } else {
+              $radix = 10;
+          }
+          $radix = 16 if $strip && $s =~ s/\A0[xX]//;
+          my $class = $radix <= 10 ? '0-' . ($radix - 1)
+              : '0-9a-' . chr(ord('a') + $radix - 11) . 'A-' . chr(ord('A') + $radix - 11);
+          return $nan unless $s =~ /\A([$class]+)/;
+          my $digits = $1;
+          my $value;
+          if ($radix == 10) {
+              # perl's conversion of decimal digits rounds to the nearest double.
+              $value = 0 + $digits;
+          } else {
+              $value = 0;
+              for my $unit (split //, $digits) {
+                  my $digit = $unit =~ /\d/ ? ord($unit) - 48 : ord(lc $unit) - 87;
+                  if ($value >= 9007199254740992 / $radix) {
+                      # Past 2^53 the digits are summed exactly and rounded once, as ECMA-262 asks for the radixes of powers of two.
+                      require Math::BigInt;
+                      my $big = Math::BigInt->new(0);
+                      $big->bmul($radix)->badd($_ =~ /\d/ ? ord($_) - 48 : ord(lc $_) - 87) for split //, $digits;
+                      $value = 0 + $big->bstr();
+                      last;
+                  }
+                  $value = $value * $radix + $digit;
+              }
+          }
+          # perl negates an integral zero to an integral zero: JavaScript's -0 is written out.
+          return $value == 0 ? unpack('d', pack('Q', 9223372036854775808)) : -$value if $negative;
+          return $value;
+      }
+      """,
+    [ParseFloatEcma] = """
+      sub _ply_parse_float_ecma {
+          my ($s) = @_;
+          my $ws = "\t\n\x0B\f\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
+          $s =~ s/\A[$ws]+//;
+          return $1 eq '-' ? -9**9**9 : 9**9**9 if $s =~ /\A([+-]?)Infinity/;
+          return unpack('d', pack('Q', 9221120237041090560)) unless $s =~ /\A([+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)/;
+          my $text = $1;
+          my $value = 0 + $text;
+          return $text =~ /\A-/ && $value == 0 ? unpack('d', pack('Q', 9223372036854775808)) : $value;
+      }
+      """,
+    [FormatRadix] = """
+      sub _ply_format_radix {
+          my ($v, $bits, $radix, $pad, $upper, $twos) = @_;
+          my $negative = 0;
+          if ($twos) {
+              $v = $v & ((1 << $bits) - 1) if $bits < 64;
+          } elsif ($v < 0) {
+              $negative = 1;
+              $v = ~$v + 1;
+          }
+          my $text;
+          if ($radix == 16) {
+              $text = sprintf('%x', $v);
+          } elsif ($radix == 8) {
+              $text = sprintf('%o', $v);
+          } elsif ($radix == 2) {
+              $text = sprintf('%b', $v);
+          } else {
+              $text = '';
+              do {
+                  my $digit = $v % $radix;
+                  $text = substr('0123456789abcdefghijklmnopqrstuvwxyz', $digit, 1) . $text;
+                  { use integer; $v = $v / $radix; }
+              } while ($v > 0);
+          }
+          $text = ('0' x ($pad - length($text))) . $text if length($text) < $pad;
+          $text = uc $text if $upper;
+          return $negative ? '-' . $text : $text;
+      }
+      """,
+    [BigNormal] = """
+      sub _ply_bi_norm {
+          my ($value) = @_;
+          return $value if $value->length() > 20 || $value < -9223372036854775807 || $value > 18446744073709551615;
+          return 0 + $value->bstr();
+      }
+      """,
+    [BigAdd] = """
+      sub _ply_bi_add {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              my $sum = $left + $right;
+              return $sum if $sum > -9223372036854775808 && $sum < 18446744073709549568;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) + $right);
+      }
+      """,
+    [BigSubtract] = """
+      sub _ply_bi_sub {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              my $difference = $left - $right;
+              return $difference if $difference > -9223372036854775808 && $difference < 18446744073709549568;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) - $right);
+      }
+      """,
+    [BigWrapAdd] = """
+      sub _ply_bi_wrap_add {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left + $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_add($left, $right), $mask);
+      }
+      """,
+    [BigWrapSubtract] = """
+      sub _ply_bi_wrap_sub {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left - $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_sub($left, $right), $mask);
+      }
+      """,
+    [BigWrapMultiply] = """
+      sub _ply_bi_wrap_mul {
+          my ($left, $right, $mask) = @_;
+          unless (ref($left) || ref($right)) {
+              my $wrapped = do { use integer; $left * $right };
+              return $wrapped & $mask;
+          }
+          return _ply_bi_and(_ply_bi_mul($left, $right), $mask);
+      }
+      """,
+    [BigMultiply] = """
+      sub _ply_bi_mul {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              my $product = $left * $right;
+              return $product if $product > -9223372036854775808 && $product < 18446744073709549568;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) * $right);
+      }
+      """,
+    [BigAnd] = """
+      sub _ply_bi_and {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              return $left & $right unless $left < 0 && $right < 0;
+              use integer;
+              return $left & $right;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) & $right);
+      }
+      """,
+    [BigOr] = """
+      sub _ply_bi_or {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              return $left | $right unless $left < 0 || $right < 0;
+              use integer;
+              return $left | $right;
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) | $right);
+      }
+      """,
+    [BigXor] = """
+      sub _ply_bi_xor {
+          my ($left, $right) = @_;
+          unless (ref($left) || ref($right)) {
+              return $left ^ $right unless ($left < 0) != ($right < 0);
+              if ($left <= 9223372036854775807 && $right <= 9223372036854775807) {
+                  use integer;
+                  return $left ^ $right;
+              }
+          }
+          return _ply_bi_norm(Math::BigInt->new($left) ^ $right);
+      }
+      """,
+    [BigNegate] = """
+      sub _ply_bi_neg {
+          my ($value) = @_;
+          return -$value if !ref($value) && $value > -9223372036854775808 && $value <= 9223372036854775807;
+          return _ply_bi_norm(-Math::BigInt->new($value));
+      }
+      """,
+    [BigNot] = """
+      sub _ply_bi_not {
+          my ($value) = @_;
+          unless (ref($value) || $value > 9223372036854775807) {
+              use integer;
+              return ~$value;
+          }
+          return _ply_bi_norm(~Math::BigInt->new($value));
+      }
+      """,
+    [BigText] = """
+      sub _ply_bi_str {
+          my ($value) = @_;
+          return ref($value) ? $value->bstr() : "$value";
+      }
+      """,
+    [BigToFloat] = """
+      sub _ply_bi_to_f64 {
+          my ($value) = @_;
+          return unpack('d', pack('d', ref($value) ? $value->numify() : $value));
+      }
+      """,
+    [BigDivide] = """
+      sub _ply_big_divide {
+          my ($left, $right, $remainder) = @_;
+          die "DivideByZero: division by zero\n" if $right == 0;
+          unless (ref($left) || ref($right) || $left > 9223372036854775807 || $right > 9223372036854775807
+              || ($left == -9223372036854775808 && $right == -1)) {
+              use integer;
+              return $remainder ? $left % $right : $left / $right;
+          }
+          ($left, $right) = (Math::BigInt->new($left), Math::BigInt->new($right));
+          # Math::BigInt floors; the IR truncates towards zero, as the quotient of the magnitudes does.
+          my ($quotient, $rest) = $left->copy()->babs()->bdiv($right->copy()->babs());
+          if ($remainder) {
+              return _ply_bi_norm($left->is_negative() ? $rest->bneg() : $rest);
+          }
+          return _ply_bi_norm($left->is_negative() != $right->is_negative() ? $quotient->bneg() : $quotient);
+      }
+      """,
+    [BigShift] = """
+      sub _ply_big_shift {
+          my ($value, $count) = @_;
+          unless (ref($value)) {
+              if ($count < 0) {
+                  return $value < 0 ? -1 : 0 if $count <= -64;
+                  return $value >> -$count if $value >= 0;
+                  use integer;
+                  return $value >> -$count;
+              }
+              return $value << $count if $value >= 0 && $count < 64 && $value < (1 << (63 - $count)) * 2;
+              if ($value < 0 && $count < 63 && $value >= -(1 << (62 - $count))) {
+                  use integer;
+                  return $value << $count;
+              }
+          }
+          $value = Math::BigInt->new($value);
+          return _ply_bi_norm($count >= 0 ? $value->blsft($count) : $value->brsft(-$count));
+      }
+      """,
+    [BigToInteger] = """
+      sub _ply_big_to_integer {
+          my ($value, $bits, $signed, $trap, $type) = @_;
+          if (!ref($value) && $bits == 64) {
+              die "Overflow: conversion outside $type\n" if $trap && ($signed ? $value > 9223372036854775807 : $value < 0);
+              return $value if $signed ? $value <= 9223372036854775807 : $value >= 0;
+              return $signed ? unpack('q', pack('Q', $value)) : unpack('Q', pack('q', $value));
+          }
+          if (!ref($value)) {
+              my $limit = 1 << $bits;
+              my $low = $signed ? -($limit >> 1) : 0;
+              die "Overflow: conversion outside $type\n" if $trap && ($value < $low || $value >= $low + $limit);
+              my $bits_of = $value & ($limit - 1);
+              return $signed && $bits_of >= ($limit >> 1) ? $bits_of - $limit : $bits_of;
+          }
+          my $limit = Math::BigInt->new(2)->bpow($bits);
+          if ($trap) {
+              my $low = $signed ? $limit->copy()->brsft(1)->bneg() : Math::BigInt->bzero();
+              my $high = ($signed ? $limit->copy()->brsft(1) : $limit->copy())->bdec();
+              die "Overflow: conversion outside $type\n" if $value < $low || $value > $high;
+          }
+          my $bits_of = $value->copy()->band($limit->copy()->bdec())->numify();
+          return $bits_of unless $signed;
+          return $bits == 64 ? unpack('q', pack('Q', $bits_of)) : $bits_of >= (1 << ($bits - 1)) ? $bits_of - (1 << $bits) : $bits_of;
+      }
+      """,
+    [FloatToBig] = """
+      sub _ply_float_to_big {
+          my ($value) = @_;
+          die "Overflow: conversion outside bigint\n" if $value != $value || $value == 9**9**9 || $value == -9**9**9;
+          my $whole = sprintf('%.0f', $value < 0 ? POSIX::ceil($value) : POSIX::floor($value));
+          return $value > -9223372036854775808 && $value < 18446744073709551616 ? 0 + $whole : Math::BigInt->new($whole);
+      }
+      """,
     [FormatFloat] = """
       sub _ply_format_float {
           my ($v, $dotnet, $is_f32) = @_;
           return 'NaN' if $v != $v;
           return ($v < 0 ? '-Infinity' : 'Infinity') if $v == 9**9**9 || $v == -9**9**9;
           return (($dotnet && _ply_signbit($v)) ? '-0' : '0') if $v == 0;
-          my $s = sprintf($is_f32 ? '%.7g' : '%.15g', $v);
-          if ($dotnet) {
-              $s =~ s/e/E/;
-          } else {
-              $s =~ s/e([+-])0+(\d)/e$1$2/;
+          if ($dotnet || $is_f32) {
+              my $s = sprintf($is_f32 ? '%.7g' : '%.15g', $v);
+              if ($dotnet) {
+                  $s =~ s/e/E/;
+              } else {
+                  $s =~ s/e([+-])0+(\d)/e$1$2/;
+              }
+              return $s;
           }
-          return $s;
+          # ECMA-262 Number::toString: the shortest digits that read back as the same double. Fifteen
+          # digits read back whenever fewer do (DBL_DIG), except below the normal range.
+          my $sign = $v < 0 ? '-' : '';
+          my $a = abs($v);
+          my $m;
+          for my $p (($a < 2.2250738585072014e-308 ? 0 : 14) .. 16) {
+              $m = sprintf('%.*e', $p, $a);
+              last if $m == $a;
+          }
+          my ($lead, $rest, $e) = $m =~ /^(\d)\.?(\d*)e([-+]\d+)$/;
+          my $digits = $lead . $rest;
+          $digits =~ s/0+$//;
+          my ($k, $n) = (length($digits), $e + 1);
+          return $sign . $digits . ('0' x ($n - $k)) if $k <= $n && $n <= 21;
+          return $sign . substr($digits, 0, $n) . '.' . substr($digits, $n) if 0 < $n && $n <= 21;
+          return $sign . '0.' . ('0' x -$n) . $digits if -6 < $n && $n <= 0;
+          return $sign . $lead . ($k > 1 ? '.' . substr($digits, 1) : '') . 'e' . ($n > 0 ? '+' : '-') . abs($n - 1);
       }
       """
   };

@@ -13,8 +13,8 @@ namespace Polypiler.Tests.Acceptance.Infra.Ci;
 /// <summary>
 /// The commands of the Kotlin/Java layer (<c>tooling/ci/layers/jvm.yaml</c>), run through the
 /// cross-language runner: <c>javac -Xlint:all -Werror -d out &lt;file&gt;</c> then
-/// <c>java -cp out &lt;Main&gt;</c>, and <c>kotlinc &lt;file&gt; -Werror -include-runtime -d out.jar</c>
-/// then <c>java -jar out.jar</c>. Warnings are errors for both compilers, no build system runs, and
+/// <c>java -XX:-UsePerfData -cp out &lt;Main&gt;</c>, and <c>kotlinc &lt;file&gt; -Werror -include-runtime -d out.jar</c>
+/// then <c>java -XX:-UsePerfData -jar out.jar</c>. Warnings are errors for both compilers, no build system runs, and
 /// every program runs on the <c>java</c> of the pinned JDK: the one beside its <c>javac</c>, never a
 /// JVM that comes with another tool. The Kotlin compiler is started with that JDK as <c>JAVA_HOME</c>.
 /// </summary>
@@ -32,27 +32,33 @@ public sealed class JvmCommands {
   /// </summary>
   public const string Java = "java";
 
+  /// <summary>
+  /// The class file disassembler of the JDK (#843). Like <see cref="Java"/> it is not a key of the lock;
+  /// <see cref="Toolchains"/> finds it beside the JDK's <c>javac</c>.
+  /// </summary>
+  public const string Javap = "javap";
+
   /// <summary>The directory <c>javac</c> writes the classes to.</summary>
   public const string ClassDirectory = "out";
 
   /// <summary>The runnable jar <c>kotlinc</c> writes, the Kotlin runtime included.</summary>
   public const string Jar = "out.jar";
 
-  /// <summary>Finds <see cref="Java"/> beside the JDK's <c>javac</c> and every other toolchain in the lock.</summary>
+  /// <summary>Finds <see cref="Java"/> and <see cref="Javap"/> beside the JDK's <c>javac</c> and every other toolchain in the lock.</summary>
   private sealed class JvmResolver(JvmCommands commands, IToolchainResolver inner) : IToolchainResolver {
 
     public ToolchainResolution Resolve(string toolchain) {
-      if (toolchain != Java)
+      if (toolchain is not (Java or Javap))
         return inner.Resolve(toolchain);
 
       var jdk = inner.Resolve(Jdk);
       if (jdk.Executable is null)
         return jdk;
 
-      var java = Path.Combine(commands.JdkHome!, "bin", Java + Path.GetExtension(jdk.Executable));
-      return File.Exists(java)
-        ? ToolchainResolution.Found(java)
-        : ToolchainResolution.Failed(Diagnostic.Create(ToolchainDiagnostic.NotInstalledDescriptor, null, $"toolchain '{Java}' is not installed (probe: {java}): the JDK at {commands.JdkHome} has no java launcher"));
+      var tool = Path.Combine(commands.JdkHome!, "bin", toolchain + Path.GetExtension(jdk.Executable));
+      return File.Exists(tool)
+        ? ToolchainResolution.Found(tool)
+        : ToolchainResolution.Failed(Diagnostic.Create(ToolchainDiagnostic.NotInstalledDescriptor, null, $"toolchain '{toolchain}' is not installed (probe: {tool}): the JDK at {commands.JdkHome} has no {toolchain} launcher"));
     }
 
   }
@@ -123,14 +129,21 @@ public sealed class JvmCommands {
     return this.JdkHome is { } home ? step with { Environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["JAVA_HOME"] = home } } : step;
   }
 
-  /// <summary>The execute step of compiled classes: <c>java -cp out &lt;main class&gt; &lt;arguments&gt;</c>.</summary>
+  /// <summary>
+  /// The option every execute step starts <see cref="Java"/> with: no performance data in
+  /// <c>/tmp/hsperfdata_*</c>, for where that file cannot be used the JVM warns on the standard output
+  /// the tests compare (#1815).
+  /// </summary>
+  public const string NoPerfData = "-XX:-UsePerfData";
+
+  /// <summary>The execute step of compiled classes: <c>java -XX:-UsePerfData -cp out &lt;main class&gt; &lt;arguments&gt;</c>.</summary>
   /// <param name="mainClass">The class whose <c>main</c> runs.</param>
   /// <param name="arguments">The program's arguments.</param>
-  public static ProcessSpec RunClass(string mainClass, params string[] arguments) => new(Java, ["-cp", ClassDirectory, mainClass, .. arguments]);
+  public static ProcessSpec RunClass(string mainClass, params string[] arguments) => new(Java, [NoPerfData, "-cp", ClassDirectory, mainClass, .. arguments]);
 
-  /// <summary>The execute step of the runnable jar: <c>java -jar out.jar &lt;arguments&gt;</c>.</summary>
+  /// <summary>The execute step of the runnable jar: <c>java -XX:-UsePerfData -jar out.jar &lt;arguments&gt;</c>.</summary>
   /// <param name="arguments">The program's arguments.</param>
-  public static ProcessSpec RunJar(params string[] arguments) => new(Java, ["-jar", Jar, .. arguments]);
+  public static ProcessSpec RunJar(params string[] arguments) => new(Java, [NoPerfData, "-jar", Jar, .. arguments]);
 
   /// <summary>The build step of a source, by its language.</summary>
   /// <param name="source">The source's file name in the working directory.</param>

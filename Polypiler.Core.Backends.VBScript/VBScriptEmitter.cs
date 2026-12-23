@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
@@ -60,15 +61,19 @@ public static partial class VBScriptEmitter {
   /// <param name="profile">The target VBScript profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point mode.</param>
   /// <returns>The legalized module.</returns>
+  /// <remarks>An optional of several missing values (#2029) or of one other than Null is written as the Variant it was in VBScript.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VBScriptProfile? profile = null, FloatMode floatMode = FloatMode.Accurate) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
+    module = IrMissingSets.ToVariants(module, type => type.Missing == IrMissing.Null);
     _ = profile;
     _ = floatMode;
     var floats = FloatLegalization.Rewrite(VBScriptLibrary.WritesFloat);
     var integers = VBScriptLibrary.Rewrite();
     return LibraryLegalization.Lower(
-      SequenceFusion.Run(module),
+      SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)),
       implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
@@ -78,10 +83,37 @@ public static partial class VBScriptEmitter {
   /// <param name="profile">The VBScript profile, or <see langword="null"/> for default.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VBScriptProfile? profile = null) {
+    if (AlternativeSelection.Refusals(module, "VBScript") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // VBScript has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(UnsupportedType, null, use.Type.ToString(), (profile ?? VBScriptProfile.Default).Name) with { Cause = $"function {use.Function}" })];
+
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => Diagnostic.Create(UnsupportedConstruct, null, "reference to storage") with { Cause = $"function {function}" })];
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "bit cast or overlay union") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "packed bit field") with { Cause = $"in {name}" })];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "stream") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? VBScriptProfile.Default, VBScriptEmitOptions.Default);
     writer.EmitModule(module);
@@ -107,7 +139,7 @@ public static partial class VBScriptEmitter {
     ArgumentNullException.ThrowIfNull(module);
     var effectiveProfile = profile ?? VBScriptProfile.Default;
     var effectiveOptions = options ?? VBScriptEmitOptions.Default;
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).Concat(IrCursors.Refusals(module, "VBScript").Select(refusal => UnsupportedConstruct.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

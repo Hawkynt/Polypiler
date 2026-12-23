@@ -60,7 +60,7 @@ public sealed class O0103ZeroCountLoop : IrRule {
     }
 
     if (reason is not null)
-      context.Note?.Invoke($"O0103 not applied: {reason}");
+      context.Refuse("O0103", reason);
     return false;
   }
 

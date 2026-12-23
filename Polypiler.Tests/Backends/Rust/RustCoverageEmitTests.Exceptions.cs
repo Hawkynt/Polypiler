@@ -27,27 +27,27 @@ public sealed partial class RustCoverageEmitTests {
   [Test]
   public void ExceptionConstructor_ThatHandsOnAConstant_IsTheConstantsError()
     => Assert.That(EmittedWithExceptions("public static int F(int k) { try { if (k == 0) throw new Z(); return 1; } catch (X) { return 2; } }", "public sealed class Z : X { public Z() : base(\"fixed\") { } } "),
-      Does.Contain("break 't0 ply_error(15, ply_utf16(\"fixed\"), None);"));
+      Does.Contain("break 't0 ply_error(17, ply_utf16(\"fixed\"), None);"));
 
   [Test]
   public void ExceptionConstructor_ThatHandsOnNoInner_IsAnErrorWithoutOne() {
     Assert.That(EmittedWithExceptions(Thrown, "public sealed class Z : X { public Z(string a) : base(a, null) { } } "),
-      Does.Contain("break 't0 ply_error(15, ply_utf16(\"a\"), None);"));
+      Does.Contain("break 't0 ply_error(17, ply_utf16(\"a\"), None);"));
     Assert.That(EmittedWithExceptions("public static int F(int k) { try { if (k == 0) throw new X(\"a\", null); return 1; } catch (X) { return 2; } }"),
-      Does.Contain("break 't0 ply_error(13, ply_utf16(\"a\"), None);"));
+      Does.Contain("break 't0 ply_error(15, ply_utf16(\"a\"), None);"));
   }
 
   [Test]
   public void InnerException_HandedOn_IsTheOptionOfTheCaughtOne() {
     var text = EmittedWithExceptions("public static string F(int k) { try { throw new X(\"a\", new X(\"i\")); } catch (X e) { return new X(\"b\", e.InnerException).Message; } }");
-    Assert.That(text, Does.Contain("Some(ply_error(13, ply_utf16(\"i\"), None))"));
-    Assert.That(text, Does.Contain("ply_error(13, ply_utf16(\"b\"), error.inner.clone())\n            .message\n            .clone()"));
+    Assert.That(text, Does.Contain("Some(ply_error(15, ply_utf16(\"i\"), None))"));
+    Assert.That(text, Does.Contain("ply_error(15, ply_utf16(\"b\"), error.inner.clone())\n            .message\n            .clone()"));
   }
 
   [Test]
   public void InnerException_Read_IsTheValueThatMayBeNone()
     => Assert.That(EmittedWithExceptions("public static string F(int k) { try { throw new X(\"a\", new X(\"i\")); } catch (X e) { return e.InnerException.Message; } }"),
-      Does.Contain("if ply_is(error.class, 13) {\n        ply_non_null(&error.inner).message.clone()\n    }"));
+      Does.Contain("if ply_is(error.class, 15) {\n        ply_non_null(&error.inner).message.clone()\n    }"));
 
   [TestCase("System.Func<int> f = () => { throw new X(\"a\"); }; return f();", TestName = "Closure_ThatThrows_IsRefused")]
   [TestCase("System.Func<int> f = () => { try { return 1; } catch (X) { return 2; } }; return f();", TestName = "Closure_ThatCatches_IsRefused")]
@@ -72,7 +72,7 @@ public sealed partial class RustCoverageEmitTests {
   [Test]
   public void Filter_AroundACallThatPropagates_IsTheClassTestAndTheFilter()
     => Assert.That(EmittedWithExceptions("static int G(int k) { if (k > 0) throw new X(\"x\"); return k; } public static int F(int k) { try { return G(k); } catch (X) when (k > 2) { return 3; } }"),
-      Does.Contain("ply_is(error.class, 13) && k > 2"));
+      Does.Contain("ply_is(error.class, 15) && k > 2"));
 
   [Test]
   public void Filter_AroundACallThatRunsAFinally_IsRefused()
@@ -88,45 +88,45 @@ public sealed partial class RustCoverageEmitTests {
   [Test]
   public void ClauseChosenAtTheThrow_TakesEveryExceptionWhereItHasNoClass() {
     var text = EmittedWithExceptions("public static int F(int k) { try { try { throw new X(\"a\"); } finally { k++; } } catch (X) when (k > 2) { return 1; } catch { return 2; } }");
-    Assert.That(text, Does.Contain("let selected = if ply_is(thrown.class, 13) && k > 2 {\n                0\n            } else {\n                1\n            };"));
+    Assert.That(text, Does.Contain("let selected = if ply_is(thrown.class, 15) && k > 2 {\n                0\n            } else {\n                1\n            };"));
   }
 
   [Test]
   public void ExceptionFromACallInsideAFinallysBody_IsChosenAtTheCall()
     => Assert.That(EmittedWithExceptions("static int G(int k) { if (k > 0) throw new X(\"x\"); return k; } public static int F(int k) { try { try { k = G(k); } finally { k++; } } catch (X) when (k > 2) { return 1; } return k; }"),
-      Does.Contain("Err(error) => {\n                    let selected = if ply_is(error.class, 13) && k > 2 {"));
+      Does.Contain("Err(error) => {\n                    let selected = if ply_is(error.class, 15) && k > 2 {"));
 
   [Test]
   public void Filter_ThatDividesByAConstant_IsTheClassTestAndTheFilter()
     => Assert.That(EmittedWithExceptions("public static int F(int k) { try { if (k > 0) throw new X(\"a\"); return 1; } catch (X) when (k / 2 > 0) { return 3; } }"),
-      Does.Contain("if ply_is(error.class, 13) && k / 2 > 0 {\n        3\n    } else {\n        ply_unhandled(&error);\n    }"));
+      Does.Contain("if ply_is(error.class, 15) && k / 2 > 0 {\n        3\n    } else {\n        ply_unhandled(&error);\n    }"));
 
   [Test]
   public void Filter_OnAClauseOfABodyThatCompletes_TestsTheOutcome() {
     var text = EmittedWithExceptions("public static int F(int k) { try { if (k > 0) throw new X(\"a\"); } catch (X) when (k > 2) { k = 1; } catch (Y) { k = 2; } return k; }");
-    Assert.That(text, Does.Contain("let outcome: Result<(), Rc<PlyError>> = 't0: {\n        if k > 0 {\n            break 't0 Err(ply_error(13, ply_utf16(\"a\"), None));\n        }\n        Ok(())\n    };"));
-    Assert.That(text, Does.Contain("if let Err(error) = outcome {\n        if ply_is(error.class, 13) && k > 2 {\n            k = 1;\n        } else if ply_is(error.class, 14) {\n            k = 2;\n        } else {\n            ply_unhandled(&error);\n        }\n    }"));
+    Assert.That(text, Does.Contain("let outcome: Result<(), Rc<PlyError>> = 't0: {\n        if k > 0 {\n            break 't0 Err(ply_error(15, ply_utf16(\"a\"), None));\n        }\n        Ok(())\n    };"));
+    Assert.That(text, Does.Contain("if let Err(error) = outcome {\n        if ply_is(error.class, 15) && k > 2 {\n            k = 1;\n        } else if ply_is(error.class, 16) {\n            k = 2;\n        } else {\n            ply_unhandled(&error);\n        }\n    }"));
   }
 
   [Test]
   public void Try_WhoseBranchesBothThrow_BreaksWithEither()
     => Assert.That(EmittedWithExceptions("public static int F(int k) { try { if (k > 0) { throw new X(\"a\"); } else { throw new Y(\"b\"); } } catch (X) { return 3; } }"),
-      Does.Contain("let error: Rc<PlyError> = 't0: {\n        if k > 0 {\n            break 't0 ply_error(13, ply_utf16(\"a\"), None);\n        } else {\n            break 't0 ply_error(14, ply_utf16(\"b\"), None);\n        }\n    };"));
+      Does.Contain("let error: Rc<PlyError> = 't0: {\n        if k > 0 {\n            break 't0 ply_error(15, ply_utf16(\"a\"), None);\n        } else {\n            break 't0 ply_error(16, ply_utf16(\"b\"), None);\n        }\n    };"));
 
   [Test]
   public void Try_WhoseBodyIsABlockThatThrows_IsTheErrorItself()
     => Assert.That(EmittedWithExceptions("public static int F(int k) { try { { throw new X(\"a\"); } } catch (X) { return 3; } }"),
-      Does.Contain("let error: Rc<PlyError> = ply_error(13, ply_utf16(\"a\"), None);\n    if ply_is(error.class, 13) {\n        3\n    }"));
+      Does.Contain("let error: Rc<PlyError> = ply_error(15, ply_utf16(\"a\"), None);\n    if ply_is(error.class, 15) {\n        3\n    }"));
 
   [Test]
   public void Try_InsideATry_PassesWhatItDoesNotCatchOutward()
     => Assert.That(EmittedWithExceptions("public static int F(int k) { try { try { throw new X(\"a\"); } catch (Y) { return 1; } } catch (X) { return 3; } }"),
-      Does.Contain("let error1: Rc<PlyError> = 't0: {\n        let error: Rc<PlyError> = ply_error(13, ply_utf16(\"a\"), None);\n        if ply_is(error.class, 14) {\n            return 1;\n        } else {\n            break 't0 error;\n        }\n    };"));
+      Does.Contain("let error1: Rc<PlyError> = 't0: {\n        let error: Rc<PlyError> = ply_error(15, ply_utf16(\"a\"), None);\n        if ply_is(error.class, 16) {\n            return 1;\n        } else {\n            break 't0 error;\n        }\n    };"));
 
   [Test]
   public void Throw_InAConditionalOfATryBody_BreaksOutOfTheBody()
     => Assert.That(EmittedWithExceptions("public static int F(int k) { try { int r = k > 0 ? throw new X(\"x\") : 2; return r; } catch (Exception) { return 3; } }"),
-      Does.Contain("let r: i32 = if k > 0 {\n            break 't0 ply_error(13, ply_utf16(\"x\"), None);\n        } else {\n            2\n        };"));
+      Does.Contain("let r: i32 = if k > 0 {\n            break 't0 ply_error(15, ply_utf16(\"x\"), None);\n        } else {\n            2\n        };"));
 
   [Test]
   public void CatchOfException_TakesEveryException_WithoutATestOrAName() {

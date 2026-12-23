@@ -1,0 +1,797 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Backends.PowerBasic.Syntax;
+
+namespace Polypiler.Core.Backends.PowerBasic;
+
+/// <summary>
+/// The helpers that stay with the PowerBASIC backend: each is an operation of the IR written with what
+/// PowerBASIC 3.5 has, where its own operator computes something else. PowerBASIC evaluates integer
+/// arithmetic on the x87 wherever the result might leave the type, keeps the exact value in a
+/// comparison, and stores an out-of-range value into a <c>LONG</c> as the x87's indefinite integer; a
+/// store into a <c>DWORD</c>, by contrast, takes the low 32 bits of any exact value below 2^63. So a
+/// wrapping result is the exact value passed as an <c>EXT</c>, stored into a <c>DWORD</c> and
+/// reinterpreted; a product of 32 bits is formed from 16-bit halves, because the x87 cannot hold the
+/// exact product of two values above 2^31.5 in 64 bits; <c>SHIFT RIGHT</c> moves zeros into a
+/// <c>LONG</c>, so the arithmetic shift is a helper. Each is read into the syntax tree once and
+/// declared in a module only when the module names it.
+/// </summary>
+internal static class PowerBasicHelpers {
+
+  /// <summary>The folder of the helpers in the repository, which their origin names.</summary>
+  public const string Folder = "Polypiler.Core.Backends.PowerBasic/Helpers";
+
+  /// <summary>An exact value reduced modulo 2^32 to an <c>i32</c>.</summary>
+  public const string Wrap32 = "PlyWrap32&";
+
+  /// <summary>An exact value reduced modulo 2^32 to a <c>u32</c>.</summary>
+  public const string WrapU32 = "PlyWrapU32???";
+
+  /// <summary>An exact value reduced modulo 2^16 to an <c>i16</c>.</summary>
+  public const string Wrap16 = "PlyWrap16%";
+
+  /// <summary>An exact value reduced modulo 2^16 to a <c>u16</c>.</summary>
+  public const string WrapU16 = "PlyWrapU16??";
+
+  /// <summary>An exact value reduced modulo 2^8 to an <c>i8</c>, held in an <c>INTEGER</c>.</summary>
+  public const string Wrap8 = "PlyWrap8%";
+
+  /// <summary>An exact value reduced modulo 2^8 to a <c>u8</c>.</summary>
+  public const string WrapU8 = "PlyWrapU8?";
+
+  /// <summary>An exact value as an <c>i32</c>; error 6 outside it.</summary>
+  public const string Check32 = "PlyChk32&";
+
+  /// <summary>An exact value as a <c>u32</c>; error 6 outside it.</summary>
+  public const string CheckU32 = "PlyChkU32???";
+
+  /// <summary>An exact value as an <c>i16</c>; error 6 outside it.</summary>
+  public const string Check16 = "PlyChk16%";
+
+  /// <summary>An exact value as a <c>u16</c>; error 6 outside it.</summary>
+  public const string CheckU16 = "PlyChkU16??";
+
+  /// <summary>An exact value as an <c>i8</c>; error 6 outside it.</summary>
+  public const string Check8 = "PlyChk8%";
+
+  /// <summary>An exact value as a <c>u8</c>; error 6 outside it.</summary>
+  public const string CheckU8 = "PlyChkU8?";
+
+  /// <summary>The product of two <c>u32</c> modulo 2^32, from 16-bit halves.</summary>
+  public const string MultiplyU32 = "PlyMulU32???";
+
+  /// <summary>The product of two <c>i32</c> modulo 2^32.</summary>
+  public const string Multiply32 = "PlyMul32&";
+
+  /// <summary>The quotient of two <c>i32</c>; error 6 for the smallest value divided by -1, error 11 for a zero divisor.</summary>
+  public const string Divide32 = "PlyDiv32&";
+
+  /// <summary>The remainder of two <c>i32</c>; error 6 for the smallest value and -1, error 11 for a zero divisor.</summary>
+  public const string Remainder32 = "PlyRem32&";
+
+  /// <summary>The arithmetic shift right of an <c>i32</c> by a count of 0 to 31.</summary>
+  public const string ShiftRight32 = "PlySar32&";
+
+  /// <summary>A float truncated toward zero and clamped to a range; a NaN 0.</summary>
+  public const string Saturate = "PlySat#";
+
+  /// <summary>A float truncated toward zero; error 6 outside a range or for a NaN.</summary>
+  public const string CheckFloat = "PlyChkF#";
+
+  /// <summary>The code unit of a string at an index; error 9 outside it.</summary>
+  public const string CodeUnitAt = "PlyCharAt??";
+
+  /// <summary>A part of a string by start and length; error 5 outside it.</summary>
+  public const string Substring = "PlySubstring$";
+
+  /// <summary>The first position of a needle at or after a start, or -1; error 5 for a start outside the string.</summary>
+  public const string IndexOf = "PlyIndexOf&";
+
+  /// <summary>The high 32 bits of a <c>QUAD</c> as a <c>DWORD</c>: the IR's <c>HighWord</c>.</summary>
+  public const string High64 = "PlyHi???";
+
+  /// <summary>The low 32 bits of a <c>QUAD</c> as a <c>DWORD</c>: the conversion of a 64-bit integer to <c>u32</c>.</summary>
+  public const string Low64 = "PlyLo???";
+
+  /// <summary>The <c>QUAD</c> of a high and a low <c>DWORD</c>: the IR's <c>JoinWords</c>.</summary>
+  public const string Join64 = "PlyJoin&&";
+
+  /// <summary>The <c>QUAD</c> of the bits of a <c>QWORD</c>: the IR's reinterpretation of a <c>u64</c> as an <c>i64</c>, where the dialect has the <c>QWORD</c>.</summary>
+  public const string AsQuad = "PlyAsQuad&&";
+
+  /// <summary>The <c>QWORD</c> of the bits of a <c>QUAD</c>: the IR's reinterpretation of an <c>i64</c> as a <c>u64</c>, where the dialect has the <c>QWORD</c>.</summary>
+  public const string AsQword = "PlyAsQword";
+
+  /// <summary>Whether a <c>DOUBLE</c> is a NaN, read from its bits: PowerBASIC compares a NaN as a number.</summary>
+  public const string IsNaN = "PlyIsNaN%";
+
+  /// <summary>Whether a float is below another as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string LessFloat = "PlyLtF%";
+
+  /// <summary>Whether a float is at most another as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string LessOrEqualFloat = "PlyLeF%";
+
+  /// <summary>Whether two floats are equal as IEEE 754 has it: false if either is a NaN.</summary>
+  public const string EqualFloat = "PlyEqF%";
+
+  /// <summary>Whether a <c>DOUBLE</c> is an infinity, read from its bits.</summary>
+  public const string IsInfinity = "PlyIsInf%";
+
+  /// <summary>Whether the sign bit of a <c>DOUBLE</c> is set, as it is for -0.</summary>
+  public const string IsNegative = "PlyIsNeg%";
+
+  /// <summary>The smaller of two floats as .NET's <c>Math.Min</c>: a NaN if either is one, -0 below +0.</summary>
+  public const string MinFloat = "PlyMinF#";
+
+  /// <summary>The larger of two floats as .NET's <c>Math.Max</c>: a NaN if either is one, +0 above -0.</summary>
+  public const string MaxFloat = "PlyMaxF#";
+
+  /// <summary>The sign of a float as -1, 0 or 1; the error of InvalidOperation for a NaN.</summary>
+  public const string SignFloat = "PlySignF&";
+
+  /// <summary>A float rounded to the nearest integer, a tie to the even one; NaN, infinities and the sign of a zero kept.</summary>
+  public const string RoundEven = "PlyRoundEven#";
+
+  /// <summary>A float rounded to the nearest integer, a tie away from zero.</summary>
+  public const string RoundAway = "PlyRoundAway#";
+
+  /// <summary>The remainder of a float division truncated toward zero, C's <c>fmod</c>, computed exactly.</summary>
+  public const string RemainderFloat = "PlyFmod#";
+
+  /// <summary>
+  /// Whether an <c>EXT</c> lies exactly halfway between two <c>DOUBLE</c>s, and the other of them: where
+  /// the x87's rounding to 64 bits lands on such a tie, the store rounds it to even and may leave the
+  /// correctly rounded double one ulp away. A tie between the largest double and 2^1024 is found at half
+  /// the value, and its finite side doubled back. The operations test the reflection
+  /// <c>e + (e - d)</c> themselves and call this only when it is a double, so that the common case
+  /// reads no bytes of a NaN or an infinity: that made each operation ten times slower.
+  /// </summary>
+  public const string HalfwayDouble = "PlyHalf%";
+
+  /// <summary>
+  /// The sign of <c>c - x*y</c>, exactly, where <c>c</c> less the x87's product is exact: Dekker's
+  /// product of halves split at 2^32 + 1. Its <c>EXT</c>s, like those of <see cref="HalfwayDouble"/>,
+  /// are passed by reference: pb36's x86-16 back end has no slot for an <c>EXT</c> passed by value, and
+  /// a procedure it does not take keeps every shared dynamic array its callers use from it.
+  /// </summary>
+  public const string ResidualSign = "PlyRest%";
+
+  /// <summary>Of a double and its neighbour across a tie, the one on the given side: above for 1, below for -1, the double itself for 0.</summary>
+  public const string SideDouble = "PlySide#";
+
+  /// <summary>The <c>DOUBLE</c> sum rounded once, as IEEE 754 has it, not twice as the x87 does: the error of Knuth's two-sum decides a tie.</summary>
+  public const string AddDouble = "PlyAddD#";
+
+  /// <summary>The <c>DOUBLE</c> difference rounded once, the sum of the negated subtrahend.</summary>
+  public const string SubtractDouble = "PlySubD#";
+
+  /// <summary>The <c>DOUBLE</c> product rounded once: the exact sign of the product less the x87's decides a tie.</summary>
+  public const string MultiplyDouble = "PlyMulD#";
+
+  /// <summary>The <c>DOUBLE</c> quotient rounded once: the exact sign of the dividend less the x87's quotient times the divisor decides a tie.</summary>
+  public const string DivideDouble = "PlyDivD#";
+
+  /// <summary>The bits of a <c>DOUBLE</c> as a <c>QUAD</c>.</summary>
+  public const string DoubleBits = "PlyBitsD&&";
+
+  /// <summary>The <c>DOUBLE</c> of the bits of a <c>QUAD</c>.</summary>
+  public const string BitsDouble = "PlyFromBits#";
+
+  private const string Source = """
+    FUNCTION PlyWrapU32???(BYVAL x AS EXT)
+      LOCAL d AS DWORD
+      d = x
+      PlyWrapU32??? = d
+    END FUNCTION
+
+    FUNCTION PlyWrap32&(BYVAL x AS EXT)
+      LOCAL d AS DWORD, r AS LONG
+      d = x
+      r = d
+      PlyWrap32& = r
+    END FUNCTION
+
+    FUNCTION PlyWrapU16??(BYVAL x AS EXT)
+      LOCAL d AS DWORD
+      d = x
+      PlyWrapU16?? = d AND &HFFFF&
+    END FUNCTION
+
+    FUNCTION PlyWrap16%(BYVAL x AS EXT)
+      LOCAL d AS DWORD, r AS LONG
+      d = x
+      r = d AND &HFFFF&
+      IF r >= 32768 THEN
+        r = r - 65536
+      END IF
+      PlyWrap16% = r
+    END FUNCTION
+
+    FUNCTION PlyWrapU8?(BYVAL x AS EXT)
+      LOCAL d AS DWORD
+      d = x
+      PlyWrapU8? = d AND 255
+    END FUNCTION
+
+    FUNCTION PlyWrap8%(BYVAL x AS EXT)
+      LOCAL d AS DWORD, r AS LONG
+      d = x
+      r = d AND 255
+      IF r >= 128 THEN
+        r = r - 256
+      END IF
+      PlyWrap8% = r
+    END FUNCTION
+
+    FUNCTION PlyChk32&(BYVAL x AS EXT)
+      IF x < -2147483648# OR x > 2147483647# THEN
+        ERROR 6
+      END IF
+      PlyChk32& = x
+    END FUNCTION
+
+    FUNCTION PlyChkU32???(BYVAL x AS EXT)
+      IF x < 0 OR x > 4294967295# THEN
+        ERROR 6
+      END IF
+      PlyChkU32??? = x
+    END FUNCTION
+
+    FUNCTION PlyChk16%(BYVAL x AS EXT)
+      IF x < -32768 OR x > 32767 THEN
+        ERROR 6
+      END IF
+      PlyChk16% = x
+    END FUNCTION
+
+    FUNCTION PlyChkU16??(BYVAL x AS EXT)
+      IF x < 0 OR x > 65535 THEN
+        ERROR 6
+      END IF
+      PlyChkU16?? = x
+    END FUNCTION
+
+    FUNCTION PlyChk8%(BYVAL x AS EXT)
+      IF x < -128 OR x > 127 THEN
+        ERROR 6
+      END IF
+      PlyChk8% = x
+    END FUNCTION
+
+    FUNCTION PlyChkU8?(BYVAL x AS EXT)
+      IF x < 0 OR x > 255 THEN
+        ERROR 6
+      END IF
+      PlyChkU8? = x
+    END FUNCTION
+
+    FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
+      LOCAL al AS DWORD, ah AS DWORD, bl AS DWORD, bh AS DWORD, middle AS DWORD, r AS DWORD
+      al = a AND &HFFFF&
+      ah = a \ 65536
+      bl = b AND &HFFFF&
+      bh = b \ 65536
+      middle = ah * bl + al * bh
+      middle = middle AND &HFFFF&
+      r = al * bl + middle * 65536
+      PlyMulU32??? = r
+    END FUNCTION
+
+    FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
+      LOCAL ua AS DWORD, ub AS DWORD, d AS DWORD, r AS LONG
+      ua = a
+      ub = b
+      d = PlyMulU32???(ua, ub)
+      r = d
+      PlyMul32& = r
+    END FUNCTION
+
+    FUNCTION PlyDiv32&(BYVAL a AS LONG, BYVAL b AS LONG)
+      IF b = -1 THEN
+        IF a = &H80000000& THEN
+          ERROR 6
+        END IF
+        PlyDiv32& = -a
+      ELSE
+        PlyDiv32& = a \ b
+      END IF
+    END FUNCTION
+
+    FUNCTION PlyRem32&(BYVAL a AS LONG, BYVAL b AS LONG)
+      IF b = -1 THEN
+        IF a = &H80000000& THEN
+          ERROR 6
+        END IF
+        PlyRem32& = 0
+      ELSE
+        PlyRem32& = a MOD b
+      END IF
+    END FUNCTION
+
+    FUNCTION PlySar32&(BYVAL a AS LONG, BYVAL n AS LONG)
+      IF a < 0 THEN
+        a = NOT a
+        SHIFT RIGHT a, n
+        PlySar32& = NOT a
+      ELSE
+        SHIFT RIGHT a, n
+        PlySar32& = a
+      END IF
+    END FUNCTION
+
+    FUNCTION PlySat#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
+      IF PlyIsNaN%(x) THEN
+        PlySat# = 0
+      ELSEIF x <= lowest THEN
+        PlySat# = lowest
+      ELSEIF x >= highest THEN
+        PlySat# = highest
+      ELSE
+        PlySat# = FIX(x)
+      END IF
+    END FUNCTION
+
+    FUNCTION PlyChkF#(BYVAL x AS DOUBLE, BYVAL lowest AS DOUBLE, BYVAL highest AS DOUBLE)
+      LOCAL t AS DOUBLE
+      IF PlyIsNaN%(x) THEN
+        ERROR 6
+      END IF
+      t = FIX(x)
+      IF t < lowest OR t > highest THEN
+        ERROR 6
+      END IF
+      PlyChkF# = t
+    END FUNCTION
+
+    FUNCTION PlyCharAt??(s AS STRING, BYVAL i AS LONG)
+      IF i < 0 OR i >= LEN(s) THEN
+        ERROR 9
+      END IF
+      PlyCharAt?? = ASC(MID$(s, i + 1, 1))
+    END FUNCTION
+
+    FUNCTION PlySubstring$(s AS STRING, BYVAL start AS LONG, BYVAL length AS LONG)
+      IF start < 0 OR length < 0 OR start > LEN(s) - length THEN
+        ERROR 5
+      END IF
+      PlySubstring$ = MID$(s, start + 1, length)
+    END FUNCTION
+
+    FUNCTION PlyIndexOf&(s AS STRING, needle AS STRING, BYVAL start AS LONG)
+      IF start < 0 OR start > LEN(s) THEN
+        ERROR 5
+      END IF
+      IF LEN(needle) = 0 THEN
+        PlyIndexOf& = start
+      ELSE
+        PlyIndexOf& = INSTR(start + 1, s, needle) - 1
+      END IF
+    END FUNCTION
+    """;
+
+  /// <summary>
+  /// The halves of a <c>QUAD</c> through an <c>EXT</c>, which holds every 64-bit integer exactly: the
+  /// high half is the quotient by 2^32 rounded down, stored into a <c>DWORD</c>, which keeps the low 32
+  /// bits of an exact value; the low half is the value so stored; a join adds the halves and takes 2^64
+  /// off a value whose high half has its top bit set.
+  /// </summary>
+  private const string ExtendedSource = """
+    FUNCTION PlyHi???(BYVAL q AS QUAD)
+      LOCAL e AS EXT, d AS DWORD
+      e = q
+      d = INT(e / 4294967296##)
+      PlyHi??? = d
+    END FUNCTION
+
+    FUNCTION PlyLo???(BYVAL q AS QUAD)
+      LOCAL e AS EXT, d AS DWORD
+      e = q
+      d = e
+      PlyLo??? = d
+    END FUNCTION
+
+    FUNCTION PlyJoin&&(BYVAL h AS DWORD, BYVAL l AS DWORD)
+      LOCAL e AS EXT, q AS QUAD
+      e = h * 4294967296## + l
+      IF h > 2147483647 THEN
+        e = e - 4294967296## * 4294967296##
+      END IF
+      q = e
+      PlyJoin&& = q
+    END FUNCTION
+    """;
+
+  /// <summary>
+  /// The bits of one 64-bit type as the other, for the dialect with the <c>QWORD</c>. An assignment
+  /// between the two converts the value, which a value outside the target's range does not survive,
+  /// so a value past it is moved by 2^63 twice, each step within both ranges: a <c>QWORD</c> above
+  /// the largest <c>QUAD</c> loses 2^63 as a <c>QWORD</c> and again as a <c>QUAD</c>, a negative
+  /// <c>QUAD</c> gains it as a <c>QUAD</c> and again as a <c>QWORD</c>.
+  /// </summary>
+  private const string QwordSource = """
+    FUNCTION PlyAsQuad&&(BYVAL q AS QWORD)
+      LOCAL r AS QUAD
+      IF q > 9223372036854775807 THEN
+        r = q - 9223372036854775808
+        r = r - 9223372036854775807&& - 1
+      ELSE
+        r = q
+      END IF
+      PlyAsQuad&& = r
+    END FUNCTION
+
+    FUNCTION PlyAsQword(BYVAL q AS QUAD) AS QWORD
+      LOCAL r AS QWORD
+      IF q < 0 THEN
+        r = q + 9223372036854775807&& + 1
+        r = r + 9223372036854775808
+      ELSE
+        r = q
+      END IF
+      PlyAsQword = r
+    END FUNCTION
+    """;
+
+  /// <summary>
+  /// The floating-point helpers. A NaN, an infinity and a sign are read from the bytes <c>MKD$</c> gives,
+  /// since PowerBASIC compares a NaN as a number. A rounding and a remainder
+  /// compute in an <c>EXT</c>, which holds every <c>DOUBLE</c> exactly: the remainder subtracts the
+  /// divisor scaled by powers of two from the largest down, each difference exact, as <c>fmod</c> does.
+  /// </summary>
+  private const string FloatSource = """
+    FUNCTION PlyIsNaN%(BYVAL d AS DOUBLE)
+      LOCAL s AS STRING, h AS DWORD, r AS INTEGER
+      s = MKD$(d)
+      h = CVDWD(MID$(s, 5, 4)) AND 2147483647
+      r = 0
+      IF h > 2146435072 THEN
+        r = -1
+      ELSEIF h = 2146435072 AND CVDWD(LEFT$(s, 4)) <> 0 THEN
+        r = -1
+      END IF
+      PlyIsNaN% = r
+    END FUNCTION
+
+    FUNCTION PlyIsInf%(BYVAL d AS DOUBLE)
+      LOCAL s AS STRING, h AS DWORD, r AS INTEGER
+      s = MKD$(d)
+      h = CVDWD(MID$(s, 5, 4)) AND 2147483647
+      r = 0
+      IF h = 2146435072 AND CVDWD(LEFT$(s, 4)) = 0 THEN
+        r = -1
+      END IF
+      PlyIsInf% = r
+    END FUNCTION
+
+    FUNCTION PlyIsNeg%(BYVAL d AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF ASC(MID$(MKD$(d), 8, 1)) >= 128 THEN
+        r = -1
+      END IF
+      PlyIsNeg% = r
+    END FUNCTION
+
+    FUNCTION PlyLtF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a < b THEN
+        r = -1
+      END IF
+      PlyLtF% = r
+    END FUNCTION
+
+    FUNCTION PlyLeF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a <= b THEN
+        r = -1
+      END IF
+      PlyLeF% = r
+    END FUNCTION
+
+    FUNCTION PlyEqF%(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS INTEGER
+      r = 0
+      IF PlyIsNaN%(a) OR PlyIsNaN%(b) THEN
+        r = 0
+      ELSEIF a = b THEN
+        r = -1
+      END IF
+      PlyEqF% = r
+    END FUNCTION
+
+    FUNCTION PlyMinF#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS DOUBLE
+      IF PlyIsNaN%(a) THEN
+        r = a
+      ELSEIF PlyIsNaN%(b) THEN
+        r = b
+      ELSEIF a < b THEN
+        r = a
+      ELSEIF b < a THEN
+        r = b
+      ELSEIF PlyIsNeg%(a) THEN
+        r = a
+      ELSE
+        r = b
+      END IF
+      PlyMinF# = r
+    END FUNCTION
+
+    FUNCTION PlyMaxF#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS DOUBLE
+      IF PlyIsNaN%(a) THEN
+        r = a
+      ELSEIF PlyIsNaN%(b) THEN
+        r = b
+      ELSEIF a > b THEN
+        r = a
+      ELSEIF b > a THEN
+        r = b
+      ELSEIF PlyIsNeg%(a) THEN
+        r = b
+      ELSE
+        r = a
+      END IF
+      PlyMaxF# = r
+    END FUNCTION
+
+    FUNCTION PlySignF&(BYVAL d AS DOUBLE)
+      LOCAL r AS LONG
+      IF PlyIsNaN%(d) THEN
+        ERROR 202
+      END IF
+      r = 0
+      IF d > 0 THEN
+        r = 1
+      ELSEIF d < 0 THEN
+        r = -1
+      END IF
+      PlySignF& = r
+    END FUNCTION
+
+    FUNCTION PlyRoundEven#(BYVAL d AS DOUBLE)
+      LOCAL e AS EXT, f AS EXT, r AS DOUBLE
+      r = d
+      IF PlyIsNaN%(d) = 0 AND ABS(d) < 4503599627370496# THEN
+        e = d
+        f = INT(e)
+        e = e - f
+        IF e > 0.5 THEN
+          f = f + 1
+        ELSEIF e = 0.5 THEN
+          IF INT(f / 2) * 2 <> f THEN
+            f = f + 1
+          END IF
+        END IF
+        IF f = 0 THEN
+          r = d * 0
+        ELSE
+          r = f
+        END IF
+      END IF
+      PlyRoundEven# = r
+    END FUNCTION
+
+    FUNCTION PlyRoundAway#(BYVAL d AS DOUBLE)
+      LOCAL e AS EXT, f AS EXT, r AS DOUBLE
+      r = d
+      IF PlyIsNaN%(d) = 0 AND ABS(d) < 4503599627370496# THEN
+        e = d
+        f = INT(e)
+        e = e - f
+        IF e > 0.5 THEN
+          f = f + 1
+        ELSEIF e = 0.5 AND d > 0 THEN
+          f = f + 1
+        END IF
+        IF f = 0 THEN
+          r = d * 0
+        ELSE
+          r = f
+        END IF
+      END IF
+      PlyRoundAway# = r
+    END FUNCTION
+
+    FUNCTION PlyFmod#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL r AS EXT, m AS EXT, t AS EXT, q AS DOUBLE
+      IF PlyIsNaN%(a) THEN
+        q = a
+      ELSEIF PlyIsNaN%(b) THEN
+        q = b
+      ELSEIF b = 0 OR PlyIsInf%(a) THEN
+        q = CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255))
+      ELSEIF PlyIsInf%(b) OR a = 0 THEN
+        q = a
+      ELSE
+        r = ABS(a)
+        m = ABS(b)
+        IF r >= m THEN
+          t = m
+          DO WHILE t * 2 <= r
+            t = t * 2
+          LOOP
+          DO WHILE t >= m
+            IF r >= t THEN
+              r = r - t
+            END IF
+            t = t / 2
+          LOOP
+        END IF
+        IF r = 0 THEN
+          q = a * 0
+        ELSEIF a < 0 THEN
+          q = -r
+        ELSE
+          q = r
+        END IF
+      END IF
+      PlyFmod# = q
+    END FUNCTION
+
+    FUNCTION PlyHalf%(v AS EXT, od AS DOUBLE)
+      LOCAL e AS EXT, d AS DOUBLE, t AS EXT, o AS EXT, r AS INTEGER
+      r = 0
+      e = v
+      d = e
+      t = e - d
+      IF t <> 0 THEN
+        o = e + t
+        od = o
+        IF od = o THEN
+          IF PlyIsInf%(d) THEN
+            e = e / 2
+            d = e
+            t = e - d
+            IF PlyIsInf%(d) = 0 AND t <> 0 THEN
+              o = e + t
+              od = o
+              IF od = o THEN
+                r = -1
+                od = o * 2
+              END IF
+            END IF
+          ELSEIF PlyIsNaN%(d) = 0 THEN
+            r = -1
+          END IF
+        END IF
+      END IF
+      PlyHalf% = r
+    END FUNCTION
+
+    FUNCTION PlyRest%(c AS EXT, x AS EXT, y AS EXT)
+      LOCAL p AS EXT, g AS EXT, xh AS EXT, xl AS EXT, yh AS EXT, yl AS EXT, r AS EXT
+      p = x * y
+      g = 4294967297 * x
+      xh = g - (g - x)
+      xl = x - xh
+      g = 4294967297 * y
+      yh = g - (g - y)
+      yl = y - yh
+      r = (c - p) - ((((xh * yh - p) + xh * yl) + xl * yh) + xl * yl)
+      PlyRest% = SGN(r)
+    END FUNCTION
+
+    FUNCTION PlySide#(BYVAL d AS DOUBLE, BYVAL od AS DOUBLE, BYVAL side AS INTEGER)
+      LOCAL r AS DOUBLE
+      r = d
+      IF side > 0 AND od > d THEN
+        r = od
+      ELSEIF side < 0 AND od < d THEN
+        r = od
+      END IF
+      PlySide# = r
+    END FUNCTION
+
+    FUNCTION PlyAddD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL x AS EXT, y AS EXT, e AS EXT, t AS EXT, o AS EXT, d AS DOUBLE, od AS DOUBLE, v AS EXT
+      x = a
+      y = b
+      e = x + y
+      d = e
+      t = e - d
+      o = e + t
+      od = o
+      IF t <> 0 AND od = o THEN
+        IF PlyHalf%(e, od) THEN
+          v = e - x
+          d = PlySide#(d, od, SGN((x - (e - v)) + (y - v)))
+        END IF
+      END IF
+      PlyAddD# = d
+    END FUNCTION
+
+    FUNCTION PlySubD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      PlySubD# = PlyAddD#(a, -b)
+    END FUNCTION
+
+    FUNCTION PlyMulD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL x AS EXT, y AS EXT, e AS EXT, t AS EXT, o AS EXT, d AS DOUBLE, od AS DOUBLE
+      x = a
+      y = b
+      e = x * y
+      d = e
+      t = e - d
+      o = e + t
+      od = o
+      IF t <> 0 AND od = o THEN
+        IF PlyHalf%(e, od) THEN
+          d = PlySide#(d, od, -PlyRest%(e, x, y))
+        END IF
+      END IF
+      PlyMulD# = d
+    END FUNCTION
+
+    FUNCTION PlyDivD#(BYVAL a AS DOUBLE, BYVAL b AS DOUBLE)
+      LOCAL x AS EXT, y AS EXT, e AS EXT, t AS EXT, o AS EXT, d AS DOUBLE, od AS DOUBLE
+      x = a
+      y = b
+      e = x / y
+      d = e
+      t = e - d
+      o = e + t
+      od = o
+      IF t <> 0 AND od = o THEN
+        IF PlyHalf%(e, od) THEN
+          d = PlySide#(d, od, PlyRest%(x, e, y) * SGN(b))
+        END IF
+      END IF
+      PlyDivD# = d
+    END FUNCTION
+
+    FUNCTION PlyBitsD&&(BYVAL d AS DOUBLE)
+      LOCAL s AS STRING
+      s = MKD$(d)
+      PlyBitsD&& = PlyJoin&&(CVDWD(MID$(s, 5, 4)), CVDWD(LEFT$(s, 4)))
+    END FUNCTION
+
+    FUNCTION PlyFromBits#(BYVAL q AS QUAD)
+      PlyFromBits# = CVD(MKDWD$(PlyLo???(q)) + MKDWD$(PlyHi???(q)))
+    END FUNCTION
+    """;
+
+  private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+
+  /// <summary>Every helper, in the order a module declares them.</summary>
+  public static IReadOnlyList<string> Order { get; } = [
+    WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
+    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf,
+    High64, Low64, Join64, AsQuad, AsQword,
+    IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
+    HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble
+  ];
+
+  /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
+  public static IReadOnlyList<string> Names { get; } = [.. Order.Select(name => name.TrimEnd('?', '%', '&', '!', '#', '$'))];
+
+  /// <summary>The declaration of a helper.</summary>
+  /// <param name="name">The helper's name, one of <see cref="Order"/>.</param>
+  /// <returns>Its procedure.</returns>
+  public static PbProcedure Declaration(string name) => _declarations.Value[name];
+
+  /// <summary>The helpers a helper calls.</summary>
+  /// <param name="name">The helper's name.</param>
+  /// <returns>Their names.</returns>
+  public static IEnumerable<string> Needs(string name) => name switch {
+    Multiply32 => [MultiplyU32],
+    Saturate or CheckFloat or LessFloat or LessOrEqualFloat or EqualFloat => [IsNaN],
+    MinFloat or MaxFloat => [IsNaN, IsNegative],
+    SignFloat or RoundEven or RoundAway => [IsNaN],
+    RemainderFloat or HalfwayDouble => [IsNaN, IsInfinity],
+    AddDouble => [HalfwayDouble, SideDouble],
+    SubtractDouble => [AddDouble],
+    MultiplyDouble or DivideDouble => [HalfwayDouble, ResidualSign, SideDouble],
+    DoubleBits => [Join64],
+    BitsDouble => [High64, Low64],
+    _ => []
+  };
+
+}

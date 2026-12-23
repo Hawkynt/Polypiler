@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using Polypiler.Core.IR.Strings;
 
 namespace Polypiler.Core.IR;
 
@@ -145,13 +147,61 @@ public enum IrTypeKind {
   /// A closed tagged union of two to four member types (<see cref="IrUnionType"/>): a value is one
   /// member, with the member's index as its tag. What its operations mean is stated at <see cref="IrUnions"/>.
   /// </summary>
-  Union
+  Union,
+
+  /// <summary>
+  /// An immutable string of code units of an encoding, <c>string&lt;enc&gt;</c> (#379): its
+  /// <see cref="IrType.Encoding"/> says what the units are and <see cref="IrType.Validated"/> whether the
+  /// units are known to be well formed. It is a value, never <c>null</c>; every index and length of it
+  /// names its unit. <c>docs/reference/encoded-strings.md</c> states what its operations mean.
+  /// </summary>
+  EncodedString,
+
+  /// <summary>
+  /// A cursor (#1870), <c>cursor&lt;T&gt;</c>: a reference to one position in a lazy sequence of
+  /// values of its <see cref="IrType.Element"/> type, which stays where the last step left it and which
+  /// no loop closes (<see cref="IrCursorOp"/>). C#'s <c>IEnumerator&lt;T&gt;</c>, an iterator object of
+  /// ECMA-262. A cursor is a reference that is never <c>null</c>.
+  /// </summary>
+  Cursor,
+
+  /// <summary>
+  /// A stream (#378), <c>stream&lt;T, caps&gt;</c>: a sequential source or sink of values of its
+  /// <see cref="IrType.Element"/> type whose <see cref="IrType.Capabilities"/> say what may be done with
+  /// it - read, write, seek and know its length. C#'s <c>Stream</c>, Rust's <c>Read</c> and
+  /// <c>Write</c>. A stream is a reference that is never <c>null</c>; <c>docs/reference/streams.md</c>
+  /// states what its operations (<see cref="IrStreams"/>) mean.
+  /// </summary>
+  Stream
+}
+
+/// <summary>
+/// A type a program observes that shares its representation with another (ADR 0011): a tag on an
+/// <see cref="IrType"/>, whose <see cref="IrType.Representation"/> says how its values are stored and
+/// computed.
+/// </summary>
+public enum IrLogicalType {
+
+  /// <summary>Visual Basic's <c>Currency</c>: an <c>i64</c> of ten-thousandths.</summary>
+  Currency,
+
+  /// <summary>Visual Basic's <c>Date</c>: an <c>f64</c> of days since 1899-12-30.</summary>
+  Date,
+
+  /// <summary>C#'s <c>char</c>: a <c>u16</c>, a UTF-16 code unit.</summary>
+  Char,
+
+  /// <summary>
+  /// Packed binary-coded decimal, <c>bcd8</c> (#375): a <c>u8</c> of two decimal digits, one per nibble, so
+  /// that a byte with a nibble above 9 is no value of it.
+  /// </summary>
+  Bcd
 
 }
 
 /// <summary>
-/// A type of the prototype IR. Two types are equal when kind and element type are, and for a
-/// declared type when the declaration is the same one: declared types are nominal.
+/// A type of the prototype IR. Two types are equal when kind, element type and logical tag are, and
+/// for a declared type when the declaration is the same one: declared types are nominal.
 /// </summary>
 public sealed record IrType {
 
@@ -178,6 +228,38 @@ public sealed record IrType {
 
   /// <summary>The declaration of a declared type, such as a struct; otherwise <see langword="null"/>.</summary>
   public IrTypeDeclaration? Declaration { get; }
+
+  /// <summary>
+  /// The type a program observes when it is not the representation itself, for example
+  /// <see cref="IrLogicalType.Currency"/> on an <c>i64</c>; otherwise <see langword="null"/>. It is part
+  /// of the identity of the type: a tagged type is not equal to its <see cref="Representation"/>.
+  /// </summary>
+  public IrLogicalType? Logical { get; init; }
+
+  /// <summary>
+  /// Whether every load and store through a pointer or view of this type is a volatile access (#146): it
+  /// happens exactly as written, once each, in order, at its width. A qualifier of the type, as C's
+  /// <c>volatile int*</c>, and part of its identity; only pointers and views carry it.
+  /// </summary>
+  public bool IsVolatile { get; private init; }
+
+  /// <summary>The type without its <see cref="Logical"/> tag and its <see cref="IsVolatile"/> qualifier: how its values are stored and computed.</summary>
+  public IrType Representation => this.Logical is null && !this.IsVolatile ? this : this with { Logical = null, IsVolatile = false };
+
+  /// <summary>The type without its <see cref="IsVolatile"/> qualifier.</summary>
+  public IrType Unqualified => this.IsVolatile ? this with { IsVolatile = false } : this;
+
+  /// <summary>The pointer or view type whose accesses are volatile (#146).</summary>
+  /// <returns>The qualified type.</returns>
+  /// <exception cref="ArgumentException">The type is no pointer and no view.</exception>
+  public IrType Volatile() => this.IsPointer || this.IsView
+    ? this with { IsVolatile = true }
+    : throw new ArgumentException($"Only a pointer or a view is volatile, not {this}.");
+
+  /// <summary>The type with this representation that a program observes as <paramref name="logical"/>.</summary>
+  /// <param name="logical">The logical type.</param>
+  /// <returns>The tagged type.</returns>
+  public IrType As(IrLogicalType logical) => this.Logical == logical ? this : this with { Logical = logical };
 
   /// <summary>No value.</summary>
   public static IrType Void { get; } = new(IrTypeKind.Void, null);
@@ -229,6 +311,21 @@ public sealed record IrType {
 
   /// <summary>An immutable sequence of UTF-16 code units, written <c>str</c>: a reference, which may be <c>null</c> (#1370).</summary>
   public static IrType String { get; } = new(IrTypeKind.String, null);
+
+  /// <summary>An immutable string of code units of an encoding (<see cref="IrTypeKind.EncodedString"/>): <c>string&lt;utf8&gt;</c>, or <c>string&lt;utf16le&gt;[unvalidated]</c> when its units need not be well formed.</summary>
+  /// <param name="encoding">The encoding.</param>
+  /// <param name="validated">Whether every value of the type is well formed in the encoding.</param>
+  /// <returns>The type.</returns>
+  public static IrType EncodedString(TextEncoding encoding, bool validated) => new(IrTypeKind.EncodedString, null) { Encoding = encoding, Validated = validated };
+
+  /// <summary>The encoding of an <see cref="IrTypeKind.EncodedString"/>, otherwise <see langword="null"/>.</summary>
+  public TextEncoding? Encoding { get; private init; }
+
+  /// <summary>Whether every value of an <see cref="IrTypeKind.EncodedString"/> is well formed; <see langword="false"/> of every other type.</summary>
+  public bool Validated { get; private init; }
+
+  /// <summary>Whether the type is a string of an encoding (<see cref="IrTypeKind.EncodedString"/>), not the UTF-16 <see cref="String"/>.</summary>
+  public bool IsEncodedString => this.Kind == IrTypeKind.EncodedString;
 
   /// <summary>The array type with the given element type.</summary>
   /// <param name="element">The type of every element.</param>
@@ -287,6 +384,26 @@ public sealed record IrType {
   /// <summary>Whether a sequence starts anew for every enumeration; <see langword="false"/> for a single-pass sequence and for every other type.</summary>
   public bool Restartable { get; private init; }
 
+  /// <summary>A cursor in a sequence of values of a type (<see cref="IrTypeKind.Cursor"/>).</summary>
+  /// <param name="element">The type of the values.</param>
+  /// <returns>The cursor type.</returns>
+  public static IrType Cursor(IrType element) => new(IrTypeKind.Cursor, element);
+
+  /// <summary>Whether the type is a cursor (<see cref="IrTypeKind.Cursor"/>).</summary>
+  public bool IsCursor => this.Kind == IrTypeKind.Cursor;
+
+  /// <summary>A stream of values of a type that can do what its capabilities say (<see cref="IrTypeKind.Stream"/>, #378).</summary>
+  /// <param name="element">The type of the values, a number type.</param>
+  /// <param name="capabilities">What the stream may be used for.</param>
+  /// <returns>The stream type.</returns>
+  public static IrType Stream(IrType element, IrStreamCapabilities capabilities) => new(IrTypeKind.Stream, element) { Capabilities = capabilities };
+
+  /// <summary>What a stream type may be used for; <see cref="IrStreamCapabilities.None"/> for every other type.</summary>
+  public IrStreamCapabilities Capabilities { get; private init; }
+
+  /// <summary>Whether the type is a stream (<see cref="IrTypeKind.Stream"/>).</summary>
+  public bool IsStream => this.Kind == IrTypeKind.Stream;
+
   /// <summary>Whether the type is a lazy sequence (<see cref="IrTypeKind.Sequence"/>), not an array or a view.</summary>
   public bool IsLazySequence => this.Kind == IrTypeKind.Sequence;
 
@@ -331,7 +448,8 @@ public sealed record IrType {
   /// <param name="target">The type the value goes to.</param>
   /// <returns><see langword="true"/> when the value can stand where the target type is expected.</returns>
   public bool IsAssignableTo(IrType? target) {
-    if (this == target)
+    // A pointer or view gains the volatile qualifier where it is assigned, as in C; it never loses it (#146).
+    if (this == target || target is { IsVolatile: true } && this == target.Unqualified)
       return true;
 
     if (!this.IsObject || target is not { IsObject: true })
@@ -356,7 +474,23 @@ public sealed record IrType {
   /// </summary>
   /// <param name="underlying">The type of the value it holds when it holds one.</param>
   /// <returns>The optional type <c>T?</c>.</returns>
-  public static IrType Optional(IrType underlying) => new(underlying, IrTypeKind.Optional);
+  public static IrType Optional(IrType underlying) => new(underlying, IrTypeKind.Optional) { Missing = IrMissing.Null };
+
+  /// <summary>
+  /// The optional type over a type that holds one of a set of missing values when it holds no value
+  /// (#2029): <c>null</c> and <c>undefined</c> of JavaScript, <c>Empty</c> and <c>Null</c> of Visual
+  /// Basic. Of <see cref="IrMissing.Null"/> alone it is <see cref="Optional(IrType)"/>.
+  /// </summary>
+  /// <param name="underlying">The type of the value it holds when it holds one.</param>
+  /// <param name="missing">The missing values, at least one.</param>
+  /// <returns>The optional type.</returns>
+  public static IrType Optional(IrType underlying, IrMissing missing)
+    => missing != IrMissing.None && IrMissings.IsDefined(missing)
+      ? new(underlying, IrTypeKind.Optional) { Missing = missing }
+      : throw new System.ArgumentOutOfRangeException(nameof(missing), missing, "An optional type holds at least one missing value, and only those that exist.");
+
+  /// <summary>The missing values an optional type may hold (#2029); <see cref="IrMissing.None"/> for any other type. Part of the identity of the type.</summary>
+  public IrMissing Missing { get; private init; }
 
   /// <summary>Whether the type is an optional value <c>T?</c>.</summary>
   public bool IsOptional => this.Kind == IrTypeKind.Optional;
@@ -451,8 +585,8 @@ public sealed record IrType {
   /// <summary>Whether the type is an enum, an integer type with names.</summary>
   public bool IsEnum => this.Declaration is IrEnumType;
 
-  /// <summary>The integer type of the values of an enum type; any other type itself.</summary>
-  public IrType Integral => this.Declaration is IrEnumType declared ? declared.Underlying : this;
+  /// <summary>The integer type of the values of an enum type, the <see cref="Representation"/> of a logical type; any other type itself.</summary>
+  public IrType Integral => this.Declaration is IrEnumType declared ? declared.Underlying : this.Representation;
 
   /// <summary>Whether the type is the string type <c>str</c>.</summary>
   public bool IsString => this.Kind == IrTypeKind.String;
@@ -505,24 +639,32 @@ public sealed record IrType {
 
   /// <summary>
   /// Whether the type can be the type of a local: not void, an array only of numbers, of structs, of
-  /// strings or of the dynamic type, a view or a memory only of numbers, a pointer only to a number or to <c>void</c>,
+  /// strings, of arbitrary-precision integers, of the dynamic type or of references - objects, arrays,
+  /// lists and references that may be null (#2568) -, a view, a memory or a stream only of numbers, a pointer only to a number or to <c>void</c>,
   /// and a union, whose members the verifier checks with reasons of their own (<see cref="IrUnions.Problems"/>).
   /// </summary>
   public bool IsStorable => this.IsOptional ? this.Underlying!.IsOptionalValue || this.Underlying.IsOptionalReference && this.Underlying.IsStorable
     : this.IsPointer ? this.Element!.IsNumeric || this.Element == Void
     : this.IsCollection ? IrCollections.IsElement(this)
-    : this.IsLazySequence ? IrSequences.IsElement(this.Element!)
+    : this.IsLazySequence || this.IsCursor ? IrSequences.IsElement(this.Element!)
+    : this.IsStream ? this.Element!.IsNumeric
     : this.IsAsync ? false
     : this.IsUnion ? true
-    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsString || this.Element.IsFunction || (this.IsArray && this.Element.IsVariant))));
+    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (this.IsArray && this.Element == Bool) || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsBigInt || this.Element.IsString || this.Element.IsFunction || (this.IsArray && (this.Element.IsVariant || this.Element.IsObject || (this.Element.IsArray || this.Element.IsCollection) && this.Element.IsStorable || this.Element.IsOptional && this.Element.Underlying!.IsOptionalReference && this.Element.IsStorable)))));
 
-  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c> or the name of a struct.</summary>
+  /// <summary>Whether the type is an array of references - of objects, arrays, lists or references that may be null (#2568) - which a typed array of the target cannot hold.</summary>
+  public bool IsReferenceArray => this.IsArray && this.Element is { IsObject: true } or { IsArray: true } or { IsCollection: true } or { IsOptional: true };
+
+  /// <summary>The name of the type as the IR writes it, for example <c>i32</c>, <c>u8[]</c>, <c>str</c>, <c>i32?</c>, <c>f64?{null|undefined}</c>, <c>i64'Currency</c> or the name of a struct.</summary>
   public override string ToString()
-    => this.Underlying is { } underlying ? $"{underlying}?"
+    => this.IsVolatile ? $"volatile {this.Unqualified}"
+      : this.Logical is { } logical ? $"{this.Representation}'{logical}"
+      : this.Underlying is { } underlying ? (this.Missing == IrMissing.Null ? $"{underlying}?" : $"{underlying}?{{{IrMissings.Spell(this.Missing)}}}")
       : this.Declaration is { } declaration ? declaration.Name
       : this.Signature is { } signature ? signature.ToString()
       : this.UnionType is { } union ? union.ToString()
       : this.IsString ? "str"
+      : this.Encoding is { } encoding ? $"string<{TextEncodings.Name(encoding)}>{(this.Validated ? "" : "[unvalidated]")}"
       : this.Element is null ? this.Kind.ToString().ToLowerInvariant()
       : this.Kind == IrTypeKind.Span ? $"span<{this.Element}>"
       : this.Kind == IrTypeKind.ReadOnlySpan ? $"readonly span<{this.Element}>"
@@ -532,6 +674,8 @@ public sealed record IrType {
       : this.Kind == IrTypeKind.Memory ? $"memory<{this.Element}>"
       : this.Kind == IrTypeKind.ReadOnlyMemory ? $"readonly memory<{this.Element}>"
       : this.Kind == IrTypeKind.Sequence ? (this.Restartable ? $"seq<{this.Element}>" : $"seq<{this.Element}, single-pass>")
+      : this.Kind == IrTypeKind.Cursor ? $"cursor<{this.Element}>"
+      : this.Kind == IrTypeKind.Stream ? IrStreams.Spell(this)
       : this.Kind == IrTypeKind.Pointer ? $"{this.Element}*"
       : this.Kind == IrTypeKind.Async ? (this.IsValueTask ? $"async<{this.Element}, value task>" : $"async<{this.Element}>")
       : $"{this.Element}[]";

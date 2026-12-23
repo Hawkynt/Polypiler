@@ -170,8 +170,8 @@ public static class IrVariants {
     [IrVariantTag.I32] = IrType.I32,
     [IrVariantTag.F32] = IrType.F32,
     [IrVariantTag.F64] = IrType.F64,
-    [IrVariantTag.Currency] = IrType.I64,
-    [IrVariantTag.Date] = IrType.F64,
+    [IrVariantTag.Currency] = IrType.I64.As(IrLogicalType.Currency),
+    [IrVariantTag.Date] = IrType.F64.As(IrLogicalType.Date),
     [IrVariantTag.String] = IrType.String,
     [IrVariantTag.Bool] = IrType.Bool,
     [IrVariantTag.U8] = IrType.U8,
@@ -188,14 +188,17 @@ public static class IrVariants {
   /// <summary>
   /// Whether a value of a type is a payload of a tag: one of exactly the tag's payload type, or for
   /// <see cref="IrVariantTag.Object"/> a reference of any class or interface, which every class derives
-  /// from the root object type for.
+  /// from the root object type for. A value without a logical type is a payload of a tag whose payload
+  /// has one of its representation (an <c>i64</c> of <see cref="IrVariantTag.Currency"/>), as the tag
+  /// names the logical type; a value of one logical type is no payload of another tag (ADR 0011).
   /// </summary>
   /// <param name="tag">The tag.</param>
   /// <param name="type">The type of the value.</param>
   /// <returns><see langword="true"/> when a variant of the tag may be made of the value.</returns>
   public static bool IsPayload(IrVariantTag tag, IrType type) {
     ArgumentNullException.ThrowIfNull(type);
-    return tag == IrVariantTag.Object ? type.IsObject : PayloadType(tag) is { } payload && type == payload;
+    return tag == IrVariantTag.Object ? type.IsObject
+      : PayloadType(tag) is { } payload && (type == payload || (type.Logical is null && type == payload.Representation));
   }
 
   /// <summary>Whether a tag has no payload: <see cref="IrVariantTag.Empty"/>, <see cref="IrVariantTag.Null"/> and <see cref="IrVariantTag.Undefined"/>.</summary>
@@ -213,26 +216,29 @@ public static class IrVariants {
 
   /// <summary>The tag a value of a type is boxed with when its type is all that is known, or <see langword="null"/> for a type no tag holds.</summary>
   /// <param name="type">The type.</param>
-  /// <returns>The tag; <see cref="IrVariantTag.I64"/> for <c>i64</c>, never <see cref="IrVariantTag.Currency"/>, <see cref="IrVariantTag.F64"/>, never <see cref="IrVariantTag.Date"/>, <see cref="IrVariantTag.Object"/> for a reference of any class, and none for a <c>u32[]</c>, which is a decimal only where the tag says so.</returns>
+  /// <returns>The tag; <see cref="IrVariantTag.I64"/> for <c>i64</c> and <see cref="IrVariantTag.Currency"/> for <c>i64'Currency</c>, <see cref="IrVariantTag.F64"/> for <c>f64</c> and <see cref="IrVariantTag.Date"/> for <c>f64'Date</c>, <see cref="IrVariantTag.Object"/> for a reference of any class, and none for a <c>u32[]</c>, which is a decimal only where the tag says so.</returns>
   public static IrVariantTag? TagOf(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
-    return type.IsEnum ? null : type.Kind switch {
-      IrTypeKind.I16 => IrVariantTag.I16,
-      IrTypeKind.I32 => IrVariantTag.I32,
-      IrTypeKind.F32 => IrVariantTag.F32,
-      IrTypeKind.F64 => IrVariantTag.F64,
-      IrTypeKind.String => IrVariantTag.String,
-      IrTypeKind.Bool => IrVariantTag.Bool,
-      IrTypeKind.U8 => IrVariantTag.U8,
-      IrTypeKind.I64 => IrVariantTag.I64,
-      IrTypeKind.U64 => IrVariantTag.U64,
-      IrTypeKind.BigInt => IrVariantTag.BigInt,
-      IrTypeKind.Object => IrVariantTag.Object,
-      _ when type == _payloads[IrVariantTag.Sequence] => IrVariantTag.Sequence,
-      _ when type == _payloads[IrVariantTag.Map] => IrVariantTag.Map,
-      _ when type == _payloads[IrVariantTag.Function] => IrVariantTag.Function,
-      _ => null
-    };
+    return type.IsEnum ? null : type.Logical is IrLogicalType.Currency ? IrVariantTag.Currency
+      : type.Logical is IrLogicalType.Date ? IrVariantTag.Date
+      : type.Logical is not null ? null
+      : type.Kind switch {
+        IrTypeKind.I16 => IrVariantTag.I16,
+        IrTypeKind.I32 => IrVariantTag.I32,
+        IrTypeKind.F32 => IrVariantTag.F32,
+        IrTypeKind.F64 => IrVariantTag.F64,
+        IrTypeKind.String => IrVariantTag.String,
+        IrTypeKind.Bool => IrVariantTag.Bool,
+        IrTypeKind.U8 => IrVariantTag.U8,
+        IrTypeKind.I64 => IrVariantTag.I64,
+        IrTypeKind.U64 => IrVariantTag.U64,
+        IrTypeKind.BigInt => IrVariantTag.BigInt,
+        IrTypeKind.Object => IrVariantTag.Object,
+        _ when type == _payloads[IrVariantTag.Sequence] => IrVariantTag.Sequence,
+        _ when type == _payloads[IrVariantTag.Map] => IrVariantTag.Map,
+        _ when type == _payloads[IrVariantTag.Function] => IrVariantTag.Function,
+        _ => null
+      };
   }
 
   /// <summary>Whether a module uses the dynamic type anywhere: in a signature, a local, a global or an expression.</summary>

@@ -57,10 +57,14 @@ internal sealed partial class VbNetWriter {
         return new VnInvoke(this.Helper(VbNetHelpers.EqualsOf(this._typeNames[type])), [this.Expression(equals.Left), this.Expression(equals.Right)]);
       case IrIntrinsic intrinsic:
         return this.Intrinsic(intrinsic);
+      case IrUnionOf or IrUnionTagOf or IrUnionValue:
+        return this.Union(expression);
       case IrBind bind:
         return new VnInvoke(this.Helper(VbNetHelpers.Bind), [new VnName(this.LocalName(bind.Local)), this.Expression(bind.Value)]);
       case IrThrowExpression thrown:
         return new VnInvoke(new VnName($"{this.HelperName(VbNetHelpers.Throw)}(Of {this.TypeName(thrown.Type)})"), [this.Expression(thrown.Exception)]);
+      case IrNew created when created.Type.Declaration is IrClassType shape && this._typeNames.TryGetValue(shape, out var record):
+        return new VnNew(record, []);
       case IrNew created when created.Type.Declaration is IrClassType { IsLibrary: true } type:
         return new VnNew(this.ClassName(type), [.. created.Arguments.Select(this.Expression)]);
       case IrNull:
@@ -129,7 +133,7 @@ internal sealed partial class VbNetWriter {
   private static string Decimal(long value) => value.ToString(CultureInfo.InvariantCulture);
 
   private static VnExpression FloatLiteral(IrType type, double value) {
-    var single = type == IrType.F32;
+    var single = type.Representation == IrType.F32;
     var name = single ? "Single" : "Double";
     if (double.IsNaN(value))
       return new VnLiteral(name + ".NaN");
@@ -180,6 +184,8 @@ internal sealed partial class VbNetWriter {
   }
 
   private VnExpression Binary(IrBinary binary) {
+    if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && binary.Left.Type.IsUnion)
+      return this.UnionEquality(binary);
     var left = this.Expression(binary.Left);
     var right = this.Expression(binary.Right);
     var type = binary.Left.Type;

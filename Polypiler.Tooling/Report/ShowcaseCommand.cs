@@ -67,9 +67,10 @@ public static class ShowcaseCommand {
     if (polypiler is null)
       return Fail(error, Diagnostic.Create(ToolchainDiagnostic.UnreadableDescriptor, null, "could not locate the built polypiler executable; build Polypiler.Cli or pass --polypiler <path>"));
 
+    var hasExplicitTargets = values.ContainsKey("--targets");
     IReadOnlyList<ShowcaseTarget> discovered;
     try {
-      discovered = ShowcaseGenerator.DiscoverTargets(runner, polypiler);
+      discovered = ShowcaseGenerator.DiscoverTargets(runner, polypiler, includeExternalLinkers: hasExplicitTargets);
     } catch (Exception exception) {
       return Fail(error, Diagnostic.Create(ToolchainDiagnostic.UnreadableDescriptor, null, exception.Message));
     }

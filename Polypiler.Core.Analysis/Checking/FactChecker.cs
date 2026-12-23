@@ -47,9 +47,11 @@ public static class FactChecker {
       $"{pair.Value.Query.Domain} claims {pair.Value.Query.Fact} for {AnalysisDiagnostics.Describe(pair.Value.Query.Value)} at {facts.Layout.Describe(pair.Value.Query.Point)}, observed {Observed(pair.Value.Observed)}"))];
   }
 
-  /// <summary>An observation in words: a number, or where a pointer points.</summary>
+  /// <summary>An observation in words: a number, a floating-point one as such, or where a pointer points.</summary>
   private static string Observed(object value) => value is IrConst constant
-    ? constant.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    ? constant.Type.Representation.IsFloat
+      ? IrOperators.Float(constant.Type, constant.Value).ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+      : constant.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
     : (IrObservedPointer)value is { IsNull: true } ? "null" : $"offset {((IrObservedPointer)value).Offset} in {((IrObservedPointer)value).Bytes} bytes";
 
   /// <summary>Checks the queries of each point a run reaches.</summary>

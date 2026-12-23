@@ -1,0 +1,96 @@
+# Option 2 of #2225: the meaning of every documented NMOS 6502 instruction, written as data. Together
+# with spec/binary/mos6502/instructions.yaml (opcode, mnemonic, mode, length, cycles, flags written:
+# option 3) it is the whole description the harness generates a decoder, an encoder and MachineIR
+# semantics from. Sources: MCS6500 Microcomputer Family Programming Manual (MOS Technology, 1976);
+# decimal mode of ADC and SBC after Bruce Clark, "Decimal Mode" (6502.org tutorial), appendix A,
+# sequences 1 to 3 (NMOS behaviour of A, C, N, V; Z from the binary sum).
+#
+# The language: statements separated by ';'. Registers A X Y SP (u8), flags N V D I Z C (bool), the
+# operand op (u16, as decoded), NEXT (address of the next instruction), EA (the effective address of
+# the mode), M (the byte at EA, or the immediate byte), R (A in accumulator mode, else M). A
+# lower-case name assigned is a temporary. Operators + - & | ^ << >> == != < <= (unsigned) and !;
+# functions w (widen to u16), sx (sign-extend to u16), b (low byte), u8 (bool or u16 to u8), bit,
+# load, load16, word, push, pull, pack, unpack, sel, neg (bit 15 of a u16). Control: 'goto e' names
+# the successor, 'branch c' the condition of a branch to the decoded target, 'trap k' ends in a trap.
+isa: mos6502
+modes:
+  immediate: {value: "b(op)"}
+  zeroPage: {ea: "op"}
+  zeroPageX: {ea: "w(b(op) + X)"}
+  zeroPageY: {ea: "w(b(op) + Y)"}
+  absolute: {ea: "op"}
+  absoluteX: {ea: "op + w(X)"}
+  absoluteY: {ea: "op + w(Y)"}
+  indirect: {ea: "word(load(op), load((op & $FF00) | ((op + 1) & $00FF)))"}
+  indexedIndirectX: {ea: "p = b(op) + X; word(load(w(p)), load(w(p + 1)))"}
+  indirectIndexedY: {ea: "word(load(op), load((op + 1) & $00FF)) + w(Y)"}
+semantics:
+  LDA: "A = M; nz(M)"
+  LDX: "X = M; nz(M)"
+  LDY: "Y = M; nz(M)"
+  STA: "M = A"
+  STX: "M = X"
+  STY: "M = Y"
+  TAX: "X = A; nz(A)"
+  TAY: "Y = A; nz(A)"
+  TXA: "A = X; nz(X)"
+  TYA: "A = Y; nz(Y)"
+  TSX: "X = SP; nz(SP)"
+  TXS: "SP = X"
+  AND: "r = A & M; A = r; nz(r)"
+  ORA: "r = A | M; A = r; nz(r)"
+  EOR: "r = A ^ M; A = r; nz(r)"
+  BIT: "Z = (A & M) == 0; N = bit(M, 7); V = bit(M, 6)"
+  ASL: "v = R; r = v << 1; R = r; C = bit(v, 7); nz(r)"
+  LSR: "v = R; r = v >> 1; R = r; C = bit(v, 0); nz(r)"
+  ROL: "v = R; r = (v << 1) | u8(C); R = r; C = bit(v, 7); nz(r)"
+  ROR: "v = R; r = (v >> 1) | (u8(C) << 7); R = r; C = bit(v, 0); nz(r)"
+  INC: "r = M + 1; M = r; nz(r)"
+  DEC: "r = M - 1; M = r; nz(r)"
+  INX: "r = X + 1; X = r; nz(r)"
+  INY: "r = Y + 1; Y = r; nz(r)"
+  DEX: "r = X - 1; X = r; nz(r)"
+  DEY: "r = Y - 1; Y = r; nz(r)"
+  CMP: "C = M <= A; Z = A == M; N = bit(A - M, 7)"
+  CPX: "C = M <= X; Z = X == M; N = bit(X - M, 7)"
+  CPY: "C = M <= Y; Z = Y == M; N = bit(Y - M, 7)"
+  ADC: >-
+    m = M; c = w(u8(C)); s = w(A) + w(m) + c; r = b(s);
+    lo = w(A & $0F) + w(m & $0F) + c; lo = sel($0A <= lo, ((lo + $06) & $0F) + $10, lo);
+    hi = w(A & $F0) + w(m & $F0) + lo; dec = sel($A0 <= hi, hi + $60, hi);
+    sv = sx(A & $F0) + sx(m & $F0) + lo;
+    N = sel(D, bit(b(sv), 7), bit(r, 7));
+    V = sel(D, $0100 <= sv + $80, bit((A ^ r) & (m ^ r), 7));
+    Z = r == 0; C = sel(D, $0100 <= dec, $0100 <= s); A = sel(D, b(dec), r)
+  SBC: >-
+    m = M; c = w(u8(C)); s = w(A) + w(m ^ $FF) + c; r = b(s);
+    lo = w(A & $0F) - w(m & $0F) + c - 1; lo = sel(neg(lo), ((lo - $06) & $0F) - $10, lo);
+    hi = w(A & $F0) - w(m & $F0) + lo; dec = sel(neg(hi), hi - $60, hi);
+    N = bit(r, 7); V = bit((A ^ m) & (A ^ r), 7); Z = r == 0; C = $0100 <= s; A = sel(D, b(dec), r)
+  CLC: "C = 0"
+  SEC: "C = 1"
+  CLI: "I = 0"
+  SEI: "I = 1"
+  CLV: "V = 0"
+  CLD: "D = 0"
+  SED: "D = 1"
+  PHA: "push(A)"
+  PHP: "push(pack())"
+  PLA: "r = pull(); A = r; nz(r)"
+  PLP: "unpack(pull())"
+  BPL: "branch !N"
+  BMI: "branch N"
+  BVC: "branch !V"
+  BVS: "branch V"
+  BCC: "branch !C"
+  BCS: "branch C"
+  BNE: "branch !Z"
+  BEQ: "branch Z"
+  JMP: "goto EA"
+  JSR: "ret = NEXT - 1; push(b(ret >> 8)); push(b(ret)); goto op"
+  RTS: "lo = pull(); goto word(lo, pull()) + 1"
+  RTI: "unpack(pull()); lo = pull(); goto word(lo, pull())"
+  BRK: "ret = NEXT + 1; push(b(ret >> 8)); push(b(ret)); push(pack()); I = 1; goto load16($FFFE); trap breakpoint"
+  NOP: ""
+macros:
+  nz: "N = bit($1, 7); Z = $1 == 0"

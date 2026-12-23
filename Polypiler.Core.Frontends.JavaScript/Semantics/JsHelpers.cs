@@ -71,6 +71,16 @@ public static class JsHelpers {
   /// <summary><c>variant → str</c>: <c>typeof</c>.</summary>
   public const string TypeOf = "PlyJsTypeof";
 
+  /// <summary>
+  /// <c>f64 → f64</c>: a Number where an integer is required - a length of <c>new Array</c>, a place JSDoc
+  /// states an integer type of - as it is when it has no fraction; any other, a NaN included, raises a
+  /// <c>RangeError</c>, the IR's <see cref="IrExceptionClass.ArithmeticException"/> as the frontend models it.
+  /// </summary>
+  public const string Integer = "PlyJsInteger";
+
+  /// <summary>The message of the <c>RangeError</c> <see cref="Integer"/> raises.</summary>
+  public const string FractionMessage = "a number that is no integer where an integer is required";
+
   /// <summary>The message of the <c>TypeError</c> a function or a BigInt raises where it would be converted.</summary>
   public const string RefusedMessage = "the value has no element of JavaScript's semantics table (a function or a BigInt converted)";
 
@@ -180,7 +190,7 @@ public static class JsHelpers {
     IrFunction[] functions = [
       BuildToPrimitive(), BuildObjectText(), BuildToNumber(), BuildToString(), BuildTruthy(), BuildTypeOf(),
       BuildAdd(), BuildArithmetic(), BuildBits(), BuildNegate(), BuildBitNot(), BuildCompare(),
-      BuildStrictEqual(), BuildLooseEqual(), BuildEquality()
+      BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }
@@ -253,8 +263,7 @@ public static class JsHelpers {
       If(Is(t, IrVariantTag.Null), Return(new IrStrConst("null"))),
       If(Is(t, IrVariantTag.Bool), Return(Intrinsic(IrIntrinsicOp.FormatBoolEcma, IrType.String, Payload(v, IrVariantTag.Bool)))),
       If(Any(Is(t, IrVariantTag.Sequence), Is(t, IrVariantTag.Map), Is(t, IrVariantTag.Object)), Return(Call(ObjectText, IrType.String, Ref(v)))),
-      Refuse(),
-      Return(new IrStrConst("")));
+      Refuse());
   }
 
   /// <summary>ToBoolean (§7.1.2): the missing values false, a Number unless 0 or NaN, a string unless empty, every object true; a BigInt refused.</summary>
@@ -348,6 +357,15 @@ public static class JsHelpers {
       If(Code(3), Return(Real(new IrBinary(IrBinaryOp.ShiftLeft, Ref(left), Ref(count))))),
       If(Code(4), Return(Real(new IrBinary(IrBinaryOp.ShiftRight, Ref(left), Ref(count))))),
       Return(Real(new IrBinary(IrBinaryOp.ShiftRight, Intrinsic(IrIntrinsicOp.ToUint32, IrType.U32, Ref(x)), Ref(count)))));
+  }
+
+  /// <summary>A Number where an integer is required: itself without a fraction, else a <c>RangeError</c>; a NaN differs from itself and raises one too.</summary>
+  private static IrFunction BuildInteger() {
+    var v = Local("v", IrType.F64);
+    return Function(Integer, IrType.F64, [v],
+      If(new IrBinary(IrBinaryOp.NotEqual, Intrinsic(IrIntrinsicOp.Truncate, IrType.F64, Ref(v)), Ref(v)),
+        new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst(FractionMessage)]))),
+      Return(Ref(v)));
   }
 
   /// <summary>The unary <c>-</c> (§13.5.5): the operand to a number, negated.</summary>

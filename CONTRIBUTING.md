@@ -53,8 +53,10 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   `golden.provenance.json` marker covers (the MPFR vectors of `tests/vectors/float`, the node
   recordings of `tests/fixtures/prototype/js/recorded`). Each names an independent source - a
   published document, a toolchain of the lock, or a pinned upstream file - and never Polypiler.
-  [`tests/fixtures/golden.lock.json`](tests/fixtures/golden.lock.json) holds their hashes;
-  `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
+  Each has a lock file of its own, `tests/fixtures/golden.lock/<path of the golden file>.sha256`,
+  holding `<sha256> <bytes>` and a line break, so two pull requests that change different golden
+  files never touch the same lock line (#2085; a branch made before then moves over with
+  `tooling/golden/migrate-lock.sh`); `polypiler-tooling integrity check` compares them, and in CI also refuses a commit that changes one
   together with code (`--base`). A deliberate change - regenerated with the reference tool, never
   edited to fit the output - is recorded with `integrity seal <path>...` and a line
   `- <path>: <reason> (source: <source>)` in a file of its own,
@@ -68,7 +70,11 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   licences (`GPL-2.0-only`, AGPL) and model weights are refused. A file's licence is its
   `SPDX-License-Identifier` header, else a reviewed override of the policy, else its nearest
   `LICENSE`/`COPYING` file, recognized by the texts in `tooling/licensing/texts/`; a `licences.yaml`
-  at the root of a scanned tree says which variant (`-only`, `-or-later`) a shared text means. The
+  at the root of a scanned tree says which variant (`-only`, `-or-later`) a shared text means. In
+  the corpus, a fixture's declared licence that an adapter audit (`spec/adapters/*/licence-audit.yaml`)
+  records for the file, with a notice imported at the pin, takes the place of the licence file (source
+  `notice`); such a file under a licence the policy does not list is reference-only in corpus mode
+  while its audit keeps it unused (decision `blocked` or `reference-only`, no `usedBy`). The
   report goes to `artifacts/licenses/report.json`. `licenses inventory` checks that every
   `THIRD-PARTY-NOTICE.*` file and every NuGet package is listed in
   [`tooling/licensing/third-party.yaml`](tooling/licensing/third-party.yaml) with an allowed licence,
@@ -80,6 +86,15 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   its inputs and helpers - any GPL member makes it `GPL-3.0-or-later`, else any LGPL member
   `LGPL-3.0-or-later`, else the permissive identifiers joined by `AND` - fails when the manifest's
   `licensing.outputLicence` states less, and writes `artifacts/licenses/effective.json`.
+  `polypiler-tooling sbom generate (--manifest <file> | --inventory <file>) --out <dir>` writes what
+  such a package carries about what it is made of: `sbom.cdx.json` (CycloneDX 1.6, validated in the
+  tests against the official schema vendored in `spec/schemas/third-party/cyclonedx/`),
+  `THIRD_PARTY_NOTICES.md` (each upstream repository and licence, the files taken, and the full text
+  of every licence named) and `PROVENANCE.md` (one row per source file). All three come from one
+  inventory (`tests/fixtures/infra/sbom/*.inventory.json` shows the form), are byte-identical for equal
+  inventories and are written all or none: a shipped component without a licence is `PLY0037`, one the
+  policy does not allow in a distribution `PLY0024`, and the package's licence is its effective
+  licence, so a subject that states less is refused as above.
   `licenses scan --mode project` is the fence around the LGPL compiler: no file of a `Polypiler.*`
   folder may carry a GPL, reference-only or denied licence, by header, licence file or notice entry.
   Every entry of a `THIRD_PARTY_NOTICES.md` (one per `## ` section) or `THIRD-PARTY-NOTICE.<Name>.txt`
@@ -101,6 +116,11 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   `polypiler-tooling catalog audit-adapter --audit <file> [--touch <path>]...` holds the audit against
   the imported corpus and refuses a touched path without a usable record (`PLY0950`); a model, a
   restricted asset of the policy, needs the audit's clearance granted as well.
+- A catalogue directory (`catalog/index.json` and the vector files it names, [docs/catalog/model.md](docs/catalog/model.md))
+  is checked by `polypiler-tooling catalog check [--catalog <path>]`: every broken model rule is `PLY0900`, and an
+  entry is never accepted with a problem attached. The index is built from `spec/catalog/`, never edited by hand:
+  after changing a document run `polypiler-tooling catalog build` and commit `catalog/index.json`; CI runs
+  `catalog build --check` and refuses a stale index (`PLY0902`, [docs/catalog/store.md](docs/catalog/store.md)).
 - Generated and foreign code is built and run only through the cross-language runner
   (`Polypiler.Core.Verification/Running`), under the limits of
   [`tooling/ci/runner.yaml`](tooling/ci/runner.yaml). On Linux with a working `bwrap` (bubblewrap) the
@@ -133,11 +153,69 @@ dotnet test Polypiler.slnx -c Release                         # everything
 dotnet test Polypiler.Tests -c Release                        # the unit tests, which carry the coverage
 dotnet test Polypiler.Tests.Acceptance -c Release             # the executable, node and the C# compiler
 dotnet test Polypiler.slnx -c Release --filter "TestCategory!=Slow&TestCategory!=EndToEnd&TestCategory!=OsIntegration&TestCategory!=ExternalInterop&TestCategory!=PolyglotInterop&TestCategory!=Performance"   # the fast tier
+polypiler-tooling test focus --run                            # the tests of what your branch changed
 ```
 
 Tests are [NUnit](https://nunit.org). New behaviour is test-first: add the failing test, then make it
 pass. Keep test data deterministic (fixed seeds/strings) and generate it in setup rather than
 committing large binary fixtures.
+
+### The three tiers
+
+Each tier answers its own question, and only the last one runs everything:
+
+| Tier | Where | Runs | Answers |
+|---|---|---|---|
+| Focused | your machine, before you push | `polypiler-tooling test focus --run` | does my change work, in minutes |
+| Push | `smoke.yml`, on every push to a working branch | the fast tier, the layers the branch selects, the focused core tests, `dotnet format`, the structural jobs | will my pull request pass the train |
+| Train | `ci.yml` on `merge-train`, once per batch | the full battery | is `main` still reliable |
+
+**Focused.** `test focus` compares the working tree with the merge base of `--base` (`origin/main` by
+default) and `HEAD` - committed, uncommitted and untracked files alike, or the paths a `--changed` file
+lists - and selects:
+
+- for a source project `Polypiler.[Core.]<A>.<B>`, the test folder `<A>/<B>` of `Polypiler.Tests` and of
+  `Polypiler.Tests.Acceptance`, or each folder named `<B>` where there is none
+  (`Polypiler.Core.Frontends.Kotlin` selects `Polypiler.Tests.Frontends.Kotlin` and
+  `Polypiler.Tests.Acceptance.Kotlin`);
+- for a file of a test project, the namespace of its folder; for a feature file of `tests/features`,
+  the class Reqnroll generates for it; for `tests/fixtures/<name>`, every test folder named `<name>`;
+- the `Layer.<x>` category of every layer whose `paths` match, unless one of its toolchains is missing
+  here: then its tests are left out and a notice says so, and the push tier runs them;
+- always, the structural tests that `focus` lists in `tooling/ci/layers/core.yaml`: module rules,
+  the documents and decision records, the diagnostics registry and the error catalogue, the golden
+  files, the CI layers and their audit.
+
+The slow categories of those areas are included; only `Sweep` and `UnderLoad`, which have jobs of
+their own, are not. A changed project without a test folder (`Polypiler.Core`, for one) selects
+nothing and gets a notice: the push tier and the train cover it.
+
+```bash
+polypiler-tooling test focus                     # the dotnet test command line, notices on stderr
+polypiler-tooling test focus --print-filter      # the --filter expression alone
+polypiler-tooling test focus --run               # run it (builds first)
+polypiler-tooling test focus --base upstream/main --layer core --print-filter   # what core-focus runs
+```
+
+**Push.** `smoke.yml` runs the fast tier and, in the same run, calls `ci.yml` with `tier: push` and
+the layers `ci matrix --tier push` selects for the paths changed since the merge base with `main`. A
+layer file's `push` decides: `paths` (the default) runs the layer's job when a changed path matches its
+`paths`, `always` on every push, `never` on none, `focus` runs the job `core-focus` instead - format,
+spec validation, the CI audit and the focused selection of `test focus --layer core`, on Linux and
+Windows. `always: true` is the train's setting and plays no part here: `core` is `focus`, and `corpus`
+runs on push only when its `paths` match. The structural jobs `golden integrity`, `generated documents`
+and `licence fence` run on every push. Every push-tier job belongs to the Smoke run, so a failure in
+one fails Smoke, the check the train boards on. The job summary of `push tier selection` lists the
+layers each changed path selects; `ci explain` prints the same table for a pull request's description.
+
+**Train.** The train dispatches `ci.yml` without inputs, and so does `release.yml`: every job runs, as
+it always did.
+
+**When the train fails where the push tier did not look.** A batch that fails in a layer the push tier
+did not run for the failing pull request shows a gap in that layer's `paths` (or `push`). The pull
+request that fixes the failure also widens them, so that the next such change fails on its own push:
+add the paths of the change to the layer file, check with `ci explain` that they select it, and say so
+in the pull request.
 
 ### Every test runs in parallel
 
@@ -527,9 +605,9 @@ Workflows live in `.github/workflows/`:
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `smoke.yml` | push to a working branch | The fast tier. One OS, fast tests only, no coverage, no package-README check. Minutes. |
+| `smoke.yml` | push to a working branch | The push tier: the fast tier on one OS, and in the same run the jobs of `ci.yml` the branch's changes select ("The three tiers"). |
 | `generate.yml` | push to a working branch | Refreshes derived files (screenshots, references) and commits them onto the branch. |
-| `ci.yml` | PR to `main` | The gate. Every OS, every category, coverage; the tests run in its layer jobs, the category `Sweep` once in `target-sweep`. |
+| `ci.yml` | the merge train on `merge-train`; `release.yml`; `smoke.yml` with `tier: push` | The full battery without inputs: every OS, every category, coverage; the tests run in its layer jobs, the category `Sweep` once in `target-sweep`. |
 | `_build.yml` | called by release/nightly | Shared build/pack step so both paths produce identical artifacts. |
 | `nightly.yml` | automatically after green CI on `main` | Dated `nightly-YYYYMMDD` prerelease, GFS-pruned. |
 | `release.yml` | manual dispatch | Cuts a dated `vYYYYMMDD` release; publishes NuGet packages when configured. |
@@ -538,9 +616,10 @@ Workflows live in `.github/workflows/`:
 ### Fast on push, comprehensive on the pull request
 
 ```
-push to a working branch  ->  smoke.yml + generate.yml     fast, one OS, derived files refreshed
-pull request              ->  ci.yml                       the gate: every OS, every category
-push to main              ->  nothing                      the pull request was already green
+your machine              ->  test focus --run                     the tests of what the branch changed
+push to a working branch  ->  smoke.yml (+ ci.yml, tier: push)     the fast tier, the selected layers, focused core
+merge-train batch         ->  ci.yml                               the full battery: every OS, every category
+push to main              ->  nothing                              the batch was already green
 ```
 
 Both branch-push workflows call shared reusable workflows, so a repo declares intent rather than
@@ -590,7 +669,8 @@ actionlint .github/workflows/*.yml
 
 The tests of a pull request run in **layer jobs**, one per file of `tooling/ci/layers/`
 (format: `spec/schemas/ci-layer.schema.json`): the toolchains of `tooling/toolchains.lock` the layer
-installs, the runners it uses, the changed paths that select it and whether it runs always. The job
+installs, the runners it uses, the changed paths that select it, whether the train runs it always and
+when the push tier runs it (`push`, see "The three tiers"). The job
 `layer-<name>` runs the layer. `layer-core` builds with `-warnaserror`, checks
 `dotnet format --verify-no-changes` (the fixtures under `tests/fixtures` excepted, whose exact text
 the tests read), runs every test that belongs to no other layer
@@ -609,6 +689,28 @@ the runner image's interpreters, and no package from PyPI or CPAN), probes them 
 runner with the command lines of `Polypiler.Tests.Acceptance/Infra/Ci/PythonCommands.cs` and
 `PerlCommands.cs`: `python -I -B`, `unittest discover -s . -p <file>` (because `-I` keeps the working
 directory off `sys.path`), `perl -c`, `perl -I.` and `prove -I.`.
+`python-interop-windows` runs `PythonInteropTests` of that layer on windows-latest under the same
+pinned CPython (#2182): the native calls of translated Python against msvcrt, an ANSI string in the
+system code page, `WinDLL` and `get_last_error`; Perl and py65 are not installed there.
+
+`layer-js` also runs BitPerm's own 51 tests on the pinned page before its build (#266):
+`node tooling/bitperm/run-tests.mjs` fails the job when a test fails, when the page defines another
+number of tests, or when the audit `tests/fixtures/bitperm-audit/audit.json` no longer names the tests it
+ran ([test audit](docs/bitperm/test-audit.md)).
+
+`layer-corpus` is the full cross-corpus layer (#30), run on every batch of the train and on a push whose
+changes match its `paths`: it imports the pinned corpus
+(the only step that reaches the network), `corpus verify`, `licenses scan --mode corpus` and
+`integrity check`, then runs `--filter "TestCategory=Layer.corpus"` - one test per entry of
+`tooling/corpus/matrix.yaml` (format: `spec/schemas/corpus-matrix.schema.json`): the fixture's own
+vectors through its source harness in the sandbox on the pinned runtime
+(`tests/fixtures/infra/ci/corpus/run-cipher-vectors.mjs` for a Cipher file, which loads Cipher's own
+framework from the corpus checkout), then each registered pair translated twice, its manifest held to
+`verified`, the two outputs compared with `rebuild compare` and the output scanned as a distribution -
+and last `report capabilities --check`. An e2e issue that registers a pair appends it to the matrix.
+`ci audit` checks the matrix against `tooling/corpus/corpus.yaml` and the lock (`PLY0026`), and the rule
+that every fixture runs in at least two languages: a notice on standard error while no pair exists,
+`PLY0076` from the first pair on.
 
 - **Every test of `Polypiler.Tests.Acceptance` names its layer**: `[Layer("core")]` on its class, or
   the tag `@Layer.core` on its feature file, exactly one.
@@ -623,6 +725,8 @@ directory off `sys.path`), `perl -c`, `perl -I.` and `prove -I.`.
 dotnet build Polypiler.slnx -c Release
 polypiler-tooling ci audit                              # one line per layer, then "<n> categories, <m> problems"
 polypiler-tooling ci matrix --changed changed.txt       # the layers a list of changed paths selects, as JSON
+polypiler-tooling ci matrix --changed changed.txt --tier push   # the layers the push tier runs for them
+polypiler-tooling ci explain --changed changed.txt      # a Markdown table: the layers of each path in either tier
 polypiler-tooling ci env --layer core                   # <key>=<version> per toolchain, for $GITHUB_OUTPUT
 polypiler-tooling ci coverage --reports coverage --shards 4   # merge the shards' coverlet JSON reports, gate at 95 %
 ```

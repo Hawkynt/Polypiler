@@ -1,0 +1,30 @@
+id: INTRINSICS.StrLiteral
+title: Constant encoded string
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrLiteral
+  group: String
+  typeParameters: [{name: S, constraint: any}]
+  parameters: [{name: units, type: "TYPES.u16[]"}]
+  returns: [{name: text, type: S}]
+  legality:
+    - {id: units-constant, text: "every unit is a constant within the encoding's unit; a constant of a validated type is well formed, otherwise PLY0173", fact: none}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "the constant code units, one constant argument each"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf8}, inputs: [[110, 195, 169]], outputs: [[110, 195, 169]]}
+    - {types: {S: TYPES.string_utf16le}, inputs: [[55357, 56832]], outputs: [[55357, 56832]]}
+    - {types: {S: TYPES.string_utf8}, inputs: [[]], outputs: [[]]}

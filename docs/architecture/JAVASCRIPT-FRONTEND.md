@@ -75,6 +75,17 @@ running the user's JavaScript.
 | Calls and assignments | Constraints propagated through parameters, locals and results |
 | Private functions called with different supported kinds | Specialized copies where the inference can separate the calls |
 | Bounded `BigInt` expressions | A fixed-width integer where the bounds prove it fits; unbounded values are refused |
+| Numbers, truth values, strings, `null` and `undefined` reaching one place | A `variant` (#1593): its operators are calls of the helpers of JavaScript's semantics table (`Semantics/JsHelpers.cs`), and the module names the table in `DynamicSemantics`, so the shared de-dynamicization narrows what the values prove after all |
+
+The source-level fixed point in `Inference/TypeInference.cs` stays where the types are inferred:
+assignments, calls, returns and uses are iterated until nothing changes. A place it cannot give one
+kind of those a variant holds becomes a variant instead of a refusal, and so does an operator whose
+operands no typed operator takes, such as `true + 1` or `'7' * 2`; a value goes into a variant with the
+tag of its kind and comes out of one as `ToNumber`, `ToString` or `ToBoolean` makes it. `Number.isNaN`
+and its kin convert nothing, so of a value that is no number they are false. Two kinds no variant
+holds both of, such as a number and an array, are still `PLY1105`. A `++` of a variant inside an
+expression and the `undefined` of a call of a function that returns nothing inside an expression are
+refused by name (`PLY1102`): the IR has no expression that both runs the effect and yields the value.
 
 The distinction between a number and its integer coercion matters. A double addition is not
 silently changed to wrapping `i32` arithmetic. An inferred integer parameter also narrows the
@@ -95,6 +106,7 @@ The supported construct families lower to the same IR as the other frontends:
 | Strings, number conversion and frozen enum objects | [String operations](../reference/string-operations.md), [number text](../reference/number-text.md), [enums](../reference/enums.md) |
 | Errors, catches and `finally` | Explicit exception operations; [exceptions](../reference/exceptions.md) |
 | Typed-array subranges | Aliasing views; [views](../reference/views.md) |
+| A conditional as a statement | `c ? a : b;` drops its value (ECMA-262 13.15.4: an expression statement's value is discarded), so it is a branch, as if spelt `if (c) a; else b;`: the test, then the chosen arm for its effects. A literal, a name, `this` or `void 0` arm has none and leaves its branch empty, so no value of either arm is made and the arms need no common type (#1699). |
 | Labelled jumps and `switch` fall-through | The IR's `break` leaves the innermost loop or `switch` and its `continue` goes on with the innermost loop. A `break label` or `continue label` that passes an inner statement sets the function's pending jump (`$jump`, one code per jump) and leaves the innermost construct. Behind every construct it leaves, a test either completes the jump (clears it, then breaks or continues the named statement) or leaves the next construct. A labelled block that a `break` names, and a `switch` one of whose sections falls through, are a loop of one pass. Such a `switch` first chooses its entry section (`$entry`), then runs `if (entry <= i)` for each section in order until a `break` leaves (#229). Node agrees on `tests/fixtures/prototype/js/control.mjs`. |
 
 Each reference page specifies the subset; the presence of a family here does not admit dynamic
@@ -108,7 +120,7 @@ claim that every JavaScript input has the same behavior after translation.
 
 | Caveat | Boundary |
 | --- | --- |
-| `js-oob-read` | Invalid/fractional indexes, out-of-range writes and uninitialized array elements: the imported typed array model traps, truncates an index or reads its initialized zero instead of all JavaScript behaviors |
+| `js-oob-read` | Invalid/fractional indexes, out-of-range writes and uninitialized array elements: the imported typed array model traps, truncates an index or reads its initialized zero (an empty string for strings) instead of all JavaScript behaviors |
 | `js-div-zero` | Integer division/remainder under coercion can trap where JavaScript produces a non-finite number or a wrapped result |
 | `js-param-integer-inferred` | An unannotated parameter inferred from integer-only uses requires the inferred integer contract |
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
@@ -122,9 +134,9 @@ claim that every JavaScript input has the same behavior after translation.
 | `PLY1100` | JavaScript syntax error; exit 4 |
 | `PLY1101` | A required type cannot be established or its stated contract is unsupported; exit 3 |
 | `PLY1102` | A construct outside the subset; exit 3 |
-| `PLY1103` | A `BigInt` value is not proven bounded for the IR; exit 3 |
+| `PLY1103` | No longer raised: a `BigInt` nothing bounds is the IR's arbitrary-precision `bigint` (#2383) |
 | `PLY1104` | A requested export does not name a function; exit 3 |
-| `PLY1105` | Incompatible value kinds reach one typed value; exit 3 |
+| `PLY1105` | Value kinds no variant holds both of reach one typed value (a number and an array, say); exit 3 |
 | `PLY1106` | A read may precede definite assignment; exit 3 |
 | `PLY1107` | An observed thrown value is not a supported error value; exit 3 |
 

@@ -126,7 +126,8 @@ vba7-64 writes. The rows on which LibreOffice disagrees:
 
 | Probe | LibreOffice | VB6 / VBA | Agrees |
 | --- | --- | --- | --- |
-| `CStr(1E+20)`, `CStr(1E+15)`, `CStr(0.00001)` | `1E+020`, `1000000000000000`, `0.00001` | `1E+20`, `1E+15`, `1E-05` (`%.15G`) | **no** |
+| `CStr(1E+20)`, `CStr(1E+15)` | `1E+020`, `1000000000000000` | `1E+20`, `1E+15` | **no** |
+| `CStr(0.00001)` | `0.00001` | `0.00001` (fixed form while the digits reach no further than the 15th place after the point, as Microsoft's cscript prints it) | yes |
 | `CStr(123456789012344.5)` (a tie at the 15th digit) | `123456789012345` | `123456789012344` (a tie to even, as the C runtime's `%G`) | **no** |
 | `CStr` of a `Single` (`CSng(1 / 3)`, `1E+7`, `0.1`) | `0.333333343`, `10000000`, `0.100000001` | `0.3333333`, `1E+07`, `0.1` | **no** |
 | `CStr(1 / 3)`, `0.1 + 0.2`, `-0#`, `1.5E-100`, `0.0001` | `0.333333333333333`, `0.3`, `0`, `1.5E-100`, `0.0001` | same | yes |
@@ -173,7 +174,7 @@ number, nor for `LongLong`. What follows:
 3. **Not verified, and documented as such**: `LongLong` and so `Currency` (profile `vba7-64`:
    emitted, compiled by no oracle), clearing `Err` at the exit of a procedure (not modelled by the
    frontend), and the text of a floating-point number on the rows above, where LibreOffice's `CStr`
-   departs from `%.15G`.
+   departs from Visual Basic's layout.
 4. **Parser**: the grammars found are GPL-3.0 (ANTLR `grammars-v4/vba`, Rubberduck), which the
    repository's LGPL cannot absorb, so the parser is written from [MS-VBAL] (rung 3 of the sourcing
    ladder) and LibreOffice is the oracle of its results.

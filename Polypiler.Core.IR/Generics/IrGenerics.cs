@@ -195,12 +195,12 @@ public static class IrGenerics {
   /// <summary>Whether <see cref="IrGenericEquals"/> is defined on a type: a number, a truth value or a reference.</summary>
   /// <param name="type">The type of both operands.</param>
   /// <returns><see langword="true"/> when the equality has a meaning on it.</returns>
-  public static bool Equates(IrType type) => type.IsNumeric || type == IrType.Bool || type.IsObject;
+  public static bool Equates(IrType type) => type.IsNumeric || type.Representation == IrType.Bool || type.IsObject;
 
   /// <summary>Whether <see cref="IrGenericCompare"/> is defined on a type: a number or a truth value.</summary>
   /// <param name="type">The type of both operands.</param>
   /// <returns><see langword="true"/> when the order has a meaning on it.</returns>
-  public static bool Orders(IrType type) => type.IsNumeric || type == IrType.Bool;
+  public static bool Orders(IrType type) => type.IsNumeric || type.Representation == IrType.Bool;
 
   /// <summary>
   /// The default value of a type, which <c>default(T)</c> is and <c>new T()</c> of a value type: zero,
@@ -335,6 +335,8 @@ public static class IrGenerics {
         IrTypeKind.Map => IrType.Map(Type(type.Key!), Type(element), type.Order),
         IrTypeKind.Set => IrType.Set(Type(element), type.Order),
         IrTypeKind.Sequence => IrType.Sequence(Type(element), type.Restartable),
+        IrTypeKind.Cursor => IrType.Cursor(Type(element)),
+        IrTypeKind.Stream => IrType.Stream(Type(element), type.Capabilities),
         _ => IrType.Array(Type(element))
       } : type;
 
@@ -441,6 +443,9 @@ public static class IrGenerics {
     /// <summary>Replaces a node after it was rebuilt; <see langword="null"/> for none.</summary>
     public Func<IrExpr, IrExpr>? After { get; init; }
 
+    /// <summary>Replaces a statement after it was rebuilt; <see langword="null"/> for none.</summary>
+    public Func<IrStmt, IrStmt>? AfterStatement { get; init; }
+
     private IrField Field(IrField field) => this.Members?.Fields.GetValueOrDefault(field) ?? field;
 
     private IrConstructor Constructor(IrConstructor constructor) => this.Members?.Constructors.GetValueOrDefault(constructor) ?? constructor;
@@ -456,7 +461,7 @@ public static class IrGenerics {
 
     private IrLocal Local(IrLocal local) {
       if (!this._locals.TryGetValue(local, out var made))
-        this._locals[local] = made = new IrLocal(local.Name, type(local.Type));
+        this._locals[local] = made = local with { Type = type(local.Type) };
 
       return made;
     }
@@ -465,7 +470,9 @@ public static class IrGenerics {
 
     private IrBlock Block(IrBlock block) => new([.. block.Statements.Select(this.Statement)]);
 
-    private IrStmt Statement(IrStmt statement) => statement switch {
+    private IrStmt Statement(IrStmt statement) => this.AfterStatement is { } after ? after(this.Rebuilt(statement)) : this.Rebuilt(statement);
+
+    private IrStmt Rebuilt(IrStmt statement) => statement switch {
       IrBlock block => this.Block(block),
       IrDeclare declare => new IrDeclare(this.Local(declare.Local), declare.Initializer is null ? null : this.Expression(declare.Initializer)),
       IrAssign assign => new IrAssign(this.Local(assign.Local), this.Expression(assign.Value)),
@@ -490,6 +497,8 @@ public static class IrGenerics {
       IrYield produced => new IrYield(this.Expression(produced.Value)),
       IrYieldFrom delegated => new IrYieldFrom(this.Expression(delegated.Sequence)),
       IrForEachSequence loop => new IrForEachSequence(this.Local(loop.Element), this.Expression(loop.Sequence), this.Block(loop.Body)),
+      IrRefStore store => new IrRefStore(this.Local(store.Reference), this.Expression(store.Value)),
+      IrAlternativeStmt alternative => new IrAlternativeStmt(this.Block(alternative.Chosen), this.Block(alternative.Original)),
       _ => statement
     };
 
@@ -528,10 +537,11 @@ public static class IrGenerics {
         IrFunctionRef reference => new IrFunctionRef(type(reference.Type), call(reference.Function)),
         IrBoundMethod bound => bound with { Method = this.Method(bound.Method), Type = type(bound.Type), Receiver = bound.Receiver is null ? null : this.Expression(bound.Receiver) },
         IrInvoke invocation => new IrInvoke(type(invocation.Type), this.Expression(invocation.Callee), this.Expressions(invocation.Arguments)),
-        IrNone none => new IrNone(type(none.Type)),
-        IrSome some => new IrSome(this.Expression(some.Value)),
-        IrIsNone test => new IrIsNone(this.Expression(test.Value)),
-        IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested },
+        IrNone none => new IrNone(type(none.Type)) { Missing = none.Missing },
+        IrSome some => new IrSome(this.Expression(some.Value), some.Missing),
+        IrIsNone test => new IrIsNone(this.Expression(test.Value)) { Missing = test.Missing },
+        // Its own type, mapped: the value may have become a type that holds no underlying one, a variant (#2029).
+        IrUnwrap unwrap => new IrUnwrap(this.Expression(unwrap.Value)) { IsTested = unwrap.IsTested, Type = type(unwrap.Type) },
         IrCoalesce coalesce => new IrCoalesce(this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)),
         IrIsNull test => new IrIsNull(this.Expression(test.Value)),
         IrVariantOf made => made with { Value = made.Value is null ? null : this.Expression(made.Value) },
@@ -544,9 +554,15 @@ public static class IrGenerics {
         IrThrowExpression thrown => new IrThrowExpression(type(thrown.Type), this.Expression(thrown.Exception)),
         IrArraySequence sequence => new IrArraySequence(this.Expression(sequence.Array)),
         IrSequence operation => new IrSequence(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
+        IrCursor operation => new IrCursor(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrAwait awaited => new IrAwait(this.Expression(awaited.Operand)),
         IrAsync operation => new IrAsync(operation.Op, type(operation.Type), this.Expressions(operation.Arguments)),
         IrHost operation => operation with { Arguments = this.Expressions(operation.Arguments) },
+        IrRef reference => new IrRef(this.Expression(reference.Place)),
+        IrRefLoad through => new IrRefLoad(this.Local(through.Reference)),
+        IrAlternative alternative => new IrAlternative(this.Expression(alternative.Chosen), this.Expression(alternative.Original)),
+        // The statements of a value computed by a block are the function's too: their calls renamed and their locals mapped (#2477).
+        IrBlockValue block => new IrBlockValue(this.Block(block.Body), this.Expression(block.Value)),
         _ => expression
       };
       var result = special(expression) is { } replaced ? replaced : rebuilt;

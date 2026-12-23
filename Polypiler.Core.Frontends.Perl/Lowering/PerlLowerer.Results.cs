@@ -43,17 +43,35 @@ internal sealed partial class PerlLowerer {
     if (this._contracts.TryGetType(package, name, "return", out _) || !ReturnsReference(sub))
       return null;
 
+    var returned = this._returned = [];
+    var lowered = this.Speculatively(() => this.LowerSubroutine(package, name, sub, false));
+    this._returned = null;
+    if (!lowered)
+      return null;
+
+    var values = returned.OfType<IrType>().Distinct().ToArray();
+    if (values is not [var type] || IsScalar(type))
+      return null;
+    // A return of nothing is undef: null in a reference that may be null, none in an optional of a map (#1756).
+    return !returned.Contains(null) || type.IsNullable ? type : type.IsOptionalReference ? IrType.Optional(type) : null;
+  }
+
+  /// <summary>
+  /// Runs a lowering to see what it gives and drops what it made: the helpers, functions, records, types,
+  /// globals, tests and exports it added.
+  /// </summary>
+  /// <returns>Whether it lowered without a refusal.</returns>
+  private bool Speculatively(System.Action lowering) {
     var generated = this._generated.Keys.ToHashSet();
     var lowered = this._loweredFunctions.Keys.ToHashSet();
     var records = this._recordTypes.Keys.ToHashSet();
     var (types, globals, tests, exports) = (this._types.Count, this._globals.Count, this._testFunctions.Count, this._exports.Count);
-    var returned = this._returned = [];
     try {
-      this.LowerSubroutine(package, name, sub, false);
+      lowering();
+      return true;
     } catch (Refusal) {
-      return null;
+      return false;
     } finally {
-      this._returned = null;
       foreach (var key in this._generated.Keys.Except(generated).ToArray())
         this._generated.Remove(key);
       foreach (var key in this._loweredFunctions.Keys.Except(lowered).ToArray())
@@ -65,12 +83,6 @@ internal sealed partial class PerlLowerer {
       this._testFunctions.RemoveRange(tests, this._testFunctions.Count - tests);
       this._exports.RemoveRange(exports, this._exports.Count - exports);
     }
-
-    var values = returned.OfType<IrType>().Distinct().ToArray();
-    if (values is not [var type] || IsScalar(type))
-      return null;
-    // A return of nothing is undef: null in a reference that may be null, none in an optional of a map (#1756).
-    return !returned.Contains(null) || type.IsNullable ? type : type.IsOptionalReference ? IrType.Optional(type) : null;
   }
 
   /// <summary>Whether a sub returns an anonymous array or hash or a reference taken with <c>\</c>, explicitly or as its last statement.</summary>

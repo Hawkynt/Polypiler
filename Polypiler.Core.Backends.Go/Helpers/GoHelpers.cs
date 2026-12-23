@@ -254,7 +254,7 @@ internal static class GoHelpers {
   /// </summary>
   private static string CheckedRange(IrType type) {
     var limit = Number((BigInteger)IrOperators.Maximum(type) + 1) + ".0";
-    if (type == IrType.I64)
+    if (type.Representation == IrType.I64)
       return $"x >= {Lowest(type)}.0 && x < {limit}";
 
     return $"x > {Number((BigInteger)IrOperators.Minimum(type) - 1)} && x < {limit}";

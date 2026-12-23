@@ -94,6 +94,61 @@ public sealed class PerlStdioAndFormatTests {
   }
 
   /// <summary>
+  /// ECMA-262's text of a number: the shortest digits that read back as the same double, plain up to
+  /// 21 integer digits and down to six zeros after the point, else with an exponent. The doubles are
+  /// given by their bits; the texts are node's <c>String(x)</c> of the same doubles.
+  /// </summary>
+  [Test]
+  public void EcmaNumberText_IsTheShortestRoundTrip_AsNodeWritesIt() {
+    var d = L("d", IrType.F64);
+    var mod = new IrModule("EcmaText", [
+      Function("text", IrType.String, [d], new IrReturn(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [R(d)])))
+    ]);
+    foreach (var profile in _allProfiles) {
+      Assert.That(PerlEmitter.Check(mod, profile), Is.Empty, profile.Name);
+      if (!File.Exists("/usr/bin/perl"))
+        continue;
+      const string check = """
+        my %node = (
+          '4599075939470750516' => '0.30000000000000004',
+          '4599676419421066581' => '0.3333333333333333',
+          '4922434392715952128' => '1.1805916207174113e+21',
+          '4638387860618067575' => '123.456',
+          '4906019910204099648' => '100000000000000000000',
+          '4921056587992461136' => '1e+21',
+          '4907451598986591450' => '123456789012345680000',
+          '4517329193108106637' => '0.000001',
+          '4502148214488346440' => '1e-7',
+          '4518434226865098134' => '0.000001234',
+          '1' => '5e-324',
+          '4503599627370496' => '2.2250738585072014e-308',
+          '9218868437227405311' => '1.7976931348623157e+308',
+          '9098812276759104569' => '1.7976931348623156e+300',
+          '4845873199050653696' => '9007199254740992',
+          '4845873199050653697' => '9007199254740994',
+          '13832806255468478464' => '-1.5',
+          '13740701229962882445' => '-0.000001',
+          '14145806429570727936' => '-1.1805916207174113e+21',
+          '4636737291354636288' => '100',
+          '4602678819172646912' => '0.5',
+          '4616583683022153318' => '4.35',
+          '4591870180066957722' => '0.1',
+          '126121232842798723' => '3e-300',
+          '4508321993853365645' => '2.5e-7',
+          '4338849366666414990' => '1.23e-18',
+          '4931706363925353874' => '5e+21',
+          '4743778670850904649' => '1428571428.5714285',
+        );
+        for my $bits (sort keys %node) {
+          my $t = EcmaText::text(unpack('d', pack('Q', $bits)));
+          die "$bits: got $t, want $node{$bits}\n" unless $t eq $node{$bits};
+        }
+        """;
+      RunPerl(Emit(mod, profile), "EcmaText", check);
+    }
+  }
+
+  /// <summary>
   /// The dynamic type as <c>[tag, payload]</c>, Visual Basic's text of a Double, ECMA-262's StringToNumber
   /// and a wrapping 64-bit multiply-add, which Perl's semantics helpers need (#1595), run under perl -w.
   /// </summary>
@@ -128,7 +183,7 @@ public sealed class PerlStdioAndFormatTests {
         die 'payload' unless Dyn::payload([20, 7]) == 7 && Dyn::tested([20, 9]) == 9;
         die 'cast' if eval { Dyn::payload([8, 'a']); 1 };
         die "cast: $@" unless $@ =~ /InvalidCast/;
-        my %vb = (0.1 + 0.2 => '0.3', 1e15 => '1E+15', 123456789012345678 => '1.23456789012346E+17', 1e-5 => '1E-05', 0.0001 => '0.0001', -2.5 => '-2.5', 0 => '0');
+        my %vb = (0.1 + 0.2 => '0.3', 1e15 => '1E+15', 123456789012345678 => '1.23456789012346E+17', 1e-5 => '0.00001', 1.5e-7 => '0.00000015', 1.23456789012345e-4 => '1.23456789012345E-04', 0.0001 => '0.0001', -2.5 => '-2.5', 0 => '0');
         for my $k (keys %vb) { my $t = Dyn::vb($k); die "vb $k: $t" unless $t eq $vb{$k}; }
         die 'vb inf' unless Dyn::vb(9**9**9) eq '1.#INF';
         my %num = ('' => 0, '  12  ' => 12, '0x10' => 16, '0o17' => 15, '0b101' => 5, '1e3' => 1000, '.5' => 0.5, '1.' => 1, '-Infinity' => -9**9**9, '0x20000000000003' => 9007199254740996);

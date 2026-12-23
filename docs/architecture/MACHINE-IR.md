@@ -9,7 +9,9 @@ the one exception: lifters produce **MachineIR**, a separate level whose vocabul
 sub-registers, flags and machine memory. It is lowered to and raised from the tree IR; it is never a set
 of extra opcodes in the tree IR. In the terms of [ADR 0009](../adr/0009-structured-tree-ir.md), MachineIR is the working form of
 a lifter, an assembler and a machine oracle: what a lifter delivers to the pipeline is the tree, and no
-pass between import and emission sees MachineIR.
+pass between import and emission sees MachineIR. [ADR 0015](../adr/0015-ir-levels.md) keeps MachineIR
+unchanged as the level MIR and lets a lifter deliver the data-flow IR (DIR) instead of a tree once
+[#2222](https://github.com/Hawkynt/Polypiler/issues/2222) lands.
 
 ```mermaid
 flowchart LR
@@ -69,13 +71,24 @@ entry:
 
 `MachineSyntax` prints and parses the text with an exact round trip (`PLY4006` for bad text).
 
-### No SSA, by decision
+### No SSA in MachineIR, by decision
 
 Registers and flags stay storage; MachineIR builds no SSA form and has no phis. The raise to the tree IR
 maps every root register and flag to a mutable local, which the tree IR has, so phis would only be
-undone again. `MachineInterface.Of` states what a routine exchanges with its caller: the root registers
+undone again. SSA over registers and flags is the business of the next level up: under
+[ADR 0015](../adr/0015-ir-levels.md) the lifter of [#2222](https://github.com/Hawkynt/Polypiler/issues/2222) turns MachineIR into DIR, where registers and
+flags become SSA values; MachineIR itself stays as it is. `MachineInterface.Of` states what a routine exchanges with its caller: the root registers
 and flags it may read before writing them (inputs) and those it writes (outputs). A flag is an explicit
 tri-state value: set, cleared, or undefined after `FlagUndef`; nothing undefined is ever given a value.
+
+### Recovery levels
+
+MachineIR is level 1 of the six [recovery levels](RECOVERY-LEVELS.md): explicit state transitions over
+registers, flags and memory. Level 2 lifts it into the data-flow IR with registers and flags as SSA
+values ([#2222](https://github.com/Hawkynt/Polypiler/issues/2222)); `FlagUndef` becomes the DIR value `undef.bool`, never a chosen value, and a
+register or flag read before any write becomes a parameter of the routine. Each level states what it
+may assume and falls back to the level below; that guide also separates `undef`, `poison` and `freeze`
+from the immediate undefined behaviour of the `[undefined]` contract.
 
 ### Verifier
 
@@ -157,6 +170,20 @@ disagrees with one case. A fixture of another ISA or mode, or a vector whose `SP
 return address, is `PLY3450`. `Py65EmulatorOracle` is the same machine as an `IVerificationOracle`, and
 `EmulatorOracles.ForIsa` finds the oracle registered for an ISA.
 
+### x86-64 snippet oracle
+
+The Linux QEMU user-mode oracle runs a bounded raw `long64` snippet through the isolated
+cross-language runner. It loads the initial integer registers and modeled flags from a
+`MachineVectorFile`. It captures the projected state after the snippet reaches its declared
+fall-through, before the capture code writes its result. The native acceptance fixture records
+EAX zero-extension, preserved RDI and R8, and the carry and direction flags.
+[Fixture and commands](../../tests/fixtures/native/x64/qemu-snippet/README.md)
+
+The snippet starts at guest address `0x500000` and can contain up to 512 bytes. The wrapper owns
+the stack and instruction pointer. The supported projection covers full-width general-purpose
+registers other than RSP, and the seven modeled flags. ABI calls, memory and event observations,
+and instruction or cycle limits are outside the profile.
+
 ## Binary input
 
 A binary enters as a `BinaryImage` (sections with permissions, symbols, relocations, imports, entries,
@@ -193,6 +220,19 @@ for the PSP and mandatory stack word. A 26-byte or larger file beginning with MZ
 the EXE header path on MS-DOS 6.22 and is refused as COM. Recovering instructions requires a
 separate machine-profile and decoder path.
 
+`MzReader` and `MzCodec` (`Polypiler.Core.BinaryFormats.Dos`, `spec/binary/dos-mz/format.yaml`)
+read DOS `MZ` and legacy `ZM` executables passively without modifying load-module bytes. `MzReader`
+validates the 28-byte fixed header, 512-byte page extents, header paragraph bounds, relocation
+table extent and 16-bit target words (`PLY3640` for malformed headers or extents, `PLY3641` for an
+out-of-module relocation word, `PLY3644` for recognized PE/NE/LE/LX stubs, and warning `PLY3645`
+when trailing overlay bytes follow the declared extent). `MzCodec` registers container `mz` with
+the DOS-family classifier, requires `isa: i8086`, `mode: real16`, overlay number 0 and a
+paragraph-aligned `loadAddress` inside the 20-bit address space, maps the load module into one
+readable, writable, executable section with entry `loadAddress + CS*16 + IP`, keeps trailing bytes
+as a nonallocated `overlay` section, and records each relocation in order as
+`RelocationKind.SegmentBaseRelative` with its stored 16-bit word as `Addend`. The bounded fuzz
+target `dos-mz-read` exercises both the typed reader and the codec.
+
 `CbmBasicPrgLoader` (`Polypiler.Core.BinaryFormats.CbmBasic`,
 [#1005](https://github.com/Hawkynt/Polypiler/issues/1005)) splits a Commodore BASIC PRG into its lines
 (`spec/binary/c64-basic-v2/format.yaml`).
@@ -212,6 +252,30 @@ separate machine-profile and decoder path.
 - **Checks.** `petcat` of the `vice` toolchain lists the same line numbers in the same order for the
   fixtures of `tests/fixtures/retro/cbmbasic/load`. The fuzz target `cbmbasic-load` checks that any
   input gives a program or a diagnostic.
+
+The token codec (`CbmBasicV2Dialect`, an `ITokenizedBasicDialect`, and `CbmBasicListing`,
+[#1008](https://github.com/Hawkynt/Polypiler/issues/1008)) turns a line's content bytes into the text `LIST`
+shows and that text back into the bytes the machine stores when the line is typed.
+- **Token table.** `spec/binary/c64-basic-v2/tokens.yaml` holds the 76 keywords `$80` `END` to `$CB` `GO`
+  in ROM order, and `$FF`, π, listed as `{pi}`. A second dialect is a second document.
+- **Text form.** The PETSCII codes `$20`-`$5F` are the ASCII character of the same code (`\` for the
+  pound sign, `^` and `_` for the arrows); every other byte is `{$XX}`. A listing line is the line
+  number, one blank, then the content with no blank added or removed.
+- **Tokenizing.** The ROM's CRUNCH (`$A579`): inside quotes, after `REM` and in `DATA` items up to a
+  colon outside quotes everything is copied. Elsewhere `?` is `PRINT`, and at every other position the
+  first keyword in table order whose text follows is taken, also inside an identifier (`TOTAL` starts
+  with `TO`). Lower-case letters are the unshifted keys, the upper-case letters of the listing.
+- **Detokenizing.** A byte the tokenizer would read differently as text is written as `{$XX}`, so any
+  content lists and tokenizes back to exactly its bytes. Such bytes are letters that spell a keyword,
+  a `?`, a keyword that runs on into another (`GO` before `TO`), or a byte of `$80` and above after
+  `REM` or in `DATA`.
+- **Errors.** A byte outside literals that is no token is `PLY3910` and is still listed as an escape.
+  A character with no PETSCII code is `PLY3911`. A malformed escape, `{$00}` among them, is `PLY3912`.
+  A listing line without a line number from 0 to 63999 is `PLY3913`.
+- **Checks.** `petcat` lists and tokenizes the fixtures of `tests/fixtures/retro/cbmbasic/tokens` as the
+  codec does. Its README names where petcat differs on purpose: it keeps `?`, drops blanks before the
+  first statement, and lists keyword bytes after `REM` and in `DATA`. The fuzz target
+  `cbmbasic-tokens` checks the round trip of any content.
 
 A 6502 image is loaded under a machine profile ([#1024](https://github.com/Hawkynt/Polypiler/issues/1024)).
 The profile (`MachineProfile`, `Polypiler.Core.MachineSemantics.Profiles`) states what a byte file does not.
@@ -269,6 +333,30 @@ is the `IDisassembler` of the ISA `mos6502`, mode `nmos`.
   (`pb-compiler-matrix.txt`), and the fuzz target `mos6502-decode` checks that any bytes give
   instructions or one decoder diagnostic.
 
+`Mos6502Semantics` ([#1027](https://github.com/Hawkynt/Polypiler/issues/1027)) is the `IInstructionSemantics`
+of `mos6502`. It gives 54 of the 56 documented mnemonics their meaning in MachineIR; `ADC` and `SBC` with the
+decimal mode are [#1026](https://github.com/Hawkynt/Polypiler/issues/1026) and are `PLY3415` here.
+- **State.** Only the names of `spec/machine/mos6502.yaml`: the registers `A X Y SP` as `u8`, and the
+  flags `N V D I Z C`, each read and written on its own. An instruction writes only the flags it defines,
+  and never makes one undefined.
+- **Memory.** Every memory operand is a `Load.u8` or `Store.u8` at a computed `u16` address, in bus order:
+  pointer low byte, pointer high byte, operand, store. Whether the address is RAM, ROM or a device is the
+  region classifier's decision, not this one's. Dummy bus accesses are not modelled.
+- **Addresses.** `EffectiveAddress` computes all 13 modes. Page-zero indexing and the pointer fetches of
+  `(zp,X)` and `(zp),Y` stay inside page zero, absolute indexing wraps at 65536, and `JMP (p)` keeps the
+  NMOS defect: its high byte comes from `(p & 0xFF00) | ((p + 1) & 0xFF)`.
+- **Stack.** A push stores at `0x0100 + SP` and then decrements `SP`; a pull increments first. `PHP` and
+  `BRK` push `N V 1 1 D I Z C`, and `PLP` and `RTI` ignore bits 4 and 5 (`StatusByte` packs and unpacks the
+  byte). `JSR` pushes its own address + 2, high byte first, and `RTS` adds one to what it pulls.
+- **Fragment.** A fragment has no terminator; `Flow` and `Targets` are the decoder's. Where the successor
+  is computed, the last value of the fragment names it: the condition of a branch (taken when true), the
+  address of `JMP (p)`, the return address of `RTS` and `RTI`, or the handler `BRK` reads from `0xFFFE`.
+  `BRK` ends with `MachineTrap[kind=breakpoint, resumes=false]`. Value names carry the instruction's
+  address (`%mC000_0`), so fragments can be joined without renaming.
+- **Checks.** The vendored sample of SingleStepTests/65x02 (`tests/fixtures/retro/singlestep/6502`, 200
+  cases for each of the 135 opcodes, pinned by `singlestep.lock`) is run through the machine interpreter.
+  Each case must reach the published registers, flags, `PC` and RAM bytes.
+
 ## Discovery
 
 `Polypiler.Core.BinaryFormats.Discovery` finds functions, blocks and code bytes by recursive traversal
@@ -304,6 +392,15 @@ result is deterministic. `DiscoveryReport` writes it as the canonical JSON of th
 `tests/fixtures/native/mach-bin-discovery/*.expected.json`. Those files are derived by hand from the
 toy ISA of the tests (`Polypiler.Tooling/Fuzz/ToyIsa.cs`), and the fuzz target `discovery-toy`
 checks termination and determinism.
+
+The protected32 x86 decoder wraps Iced and produces an `X86Instruction` with the raw bytes, typed
+operands, operand and address widths, legacy prefixes, and direct targets. The decoder implements
+`IDisassembler`, so discovery can consume it from a machine-code source. The embedded
+[instruction group table](../../spec/binary/x86/instructions.yaml) distinguishes integer and
+control-flow forms from opaque system, segment, atomic, and floating-point forms. The
+[x86 register profile](../../spec/machine/x86.yaml) records sub-registers, EFLAGS bits, and
+the protected32 stack layout. The decoder accepts an explicit mode and records errors for
+undefined, truncated, overlong, or mode-mismatched encodings.
 
 ## Ports
 

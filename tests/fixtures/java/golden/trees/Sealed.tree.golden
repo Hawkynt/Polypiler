@@ -1,0 +1,54 @@
+(CompilationUnit 2:1
+  (Interface 2:15 "Sealed"
+    (Modifiers 2:1
+      (Modifier 2:1 "public")
+      (Modifier 2:8 "sealed")
+    )
+    (Permits 2:32
+      (ClassType 2:40 "Sealed.Leaf")
+      (ClassType 2:53 "Sealed.Open")
+      (ClassType 2:66 "Sealed.Branch")
+    )
+    (Body 2:80
+      (Class 3:9 "Leaf"
+        (Modifiers 3:3
+          (Modifier 3:3 "final")
+        )
+        (Implements 3:20
+          (ClassType 3:31 "Sealed")
+        )
+        (Body 3:38)
+      )
+      (Class 4:14 "Open"
+        (Modifiers 4:3
+          (Modifier 4:3 "non-sealed")
+        )
+        (Implements 4:25
+          (ClassType 4:36 "Sealed")
+        )
+        (Body 4:43)
+      )
+      (Class 5:10 "Branch"
+        (Modifiers 5:3
+          (Modifier 5:3 "sealed")
+        )
+        (Implements 5:23
+          (ClassType 5:34 "Sealed")
+        )
+        (Permits 5:41
+          (ClassType 5:49 "Branch.Twig")
+        )
+        (Body 5:61)
+      )
+      (Class 6:9 "Twig"
+        (Modifiers 6:3
+          (Modifier 6:3 "final")
+        )
+        (Extends 6:20
+          (ClassType 6:28 "Branch")
+        )
+        (Body 6:35)
+      )
+    )
+  )
+)

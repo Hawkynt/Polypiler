@@ -32,7 +32,7 @@ internal static class VBScriptFixedArrays {
     var variables = declarations.SelectMany(declaration => declaration.Variables).ToList();
     var scope = new HashSet<string>(enclosing, StringComparer.OrdinalIgnoreCase);
     scope.ExceptWith(variables.Select(variable => variable.Name).Concat(parameters));
-    scope.UnionWith(variables.Where(variable => variable.UpperBound is not null).Select(variable => variable.Name));
+    scope.UnionWith(variables.Where(variable => variable.UpperBounds.Count > 0).Select(variable => variable.Name));
     return scope;
   }
 
@@ -62,6 +62,7 @@ internal static class VBScriptFixedArrays {
     VbsForStmt loop => [loop.Body],
     VbsForEachStmt loop => [loop.Body],
     VbsDoLoopStmt loop => [loop.Body],
+    VbsWithStmt block => [block.Body],
     _ => []
   };
 
@@ -83,6 +84,7 @@ internal static class VBScriptFixedArrays {
     VbsForStmt loop => [loop with { Body = Statements(loop.Body, scope) }],
     VbsForEachStmt loop => [loop with { Body = Statements(loop.Body, scope) }],
     VbsDoLoopStmt loop => [loop with { Body = Statements(loop.Body, scope) }],
+    VbsWithStmt block => [block with { Body = Statements(block.Body, scope) }],
     _ => [statement]
   };
 

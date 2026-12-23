@@ -51,9 +51,4 @@ public sealed class PythonAttributeTests {
     Assert.That(PythonOutcome.Invoked(build.Method("f"), new PythonCall("f", [n]), PythonOutcome.ShowPython), Is.EqualTo(expected));
   }
 
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.t = (n, \"a\")\n\n\ndef f(n: int) -> int:\n    return C(n).t[0]\n", "tuple[int, str]")]
-  [TestCase("class C:\n    def __init__(self, n: int) -> None:\n        self.s = None\n\n    def name(self) -> None:\n        self.s = \"a\"\n\n\ndef f(n: int) -> int:\n    return n\n", "None | bool | int | float | str")]
-  public void OtherAttributes_AreStillRefused(string source, string type)
-    => Assert.That(PythonSnippet.Refusals(source), Has.Some.Contains($"error PLY1840: 'the attribute {(type.StartsWith("None", System.StringComparison.Ordinal) ? "s" : "t")} of C of the type {type}' is outside the first Python subset"));
-
 }

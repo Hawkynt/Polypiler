@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.cs",
-      "sha256": "6e442c1de81deaf99c4ee8948b7869da600dd5ff579919f1755481b83b496b14",
+      "sha256": "e0d2554a35a4104b236753111c9b892a2dec5b3bf19cab7a7bf0f4da25be2004",
       "role": "source"
     }
   ],
@@ -182,9 +182,387 @@
       "signature": "i32 raised_object(bigint n)"
     }
   ],
+  "functions": [
+    {
+      "name": "point",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "dataclass_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "plain_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "frozen",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "identity",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "grid",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "money",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_bump",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sharing",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "named_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_compare",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_iteration",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "int_enum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_truth",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_arithmetic",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "none_attribute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raises",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "catches",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "handlers",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "lookup",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "else_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "user_errors",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "reraise",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deeper",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deep",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_try",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "uncaught",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "loop_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bare_except",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raise_in_handler",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "not_implemented",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "instance_check",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raised_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.norm1",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.mean",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.twice",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__setitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__repr__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._as_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._make",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._asdict",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__iter__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__hash__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "MyError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "DeepError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Identity.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._fields",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "AttributeError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "LookupError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "NotImplementedError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloatOfInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf2_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumOf_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumName_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrLength",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumOf_Method",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTruthOptional_i64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_i64_InvalidCastException",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_Point_AttributeError",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyAbsInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyZeroBytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesGet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyByteArraySet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Tuple1.__init__",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
+    "INTRINSICS.ArrayOf",
+    "INTRINSICS.FormatEcma",
     "INTRINSICS.IsFinite",
     "INTRINSICS.IsInfinity",
+    "INTRINSICS.RotateLeft",
+    "INTRINSICS.StrConcat",
     "INTRINSICS.StrLength",
     "INTRINSICS.StrNextCodePoint"
   ],
@@ -226,8 +604,51 @@
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate types.py --from python --to csharp --output .",
     "run": null
@@ -250,6 +671,21 @@ public enum Method : long {
   YADIF = 0,
   BWDIF = 1,
   GREEDY_HM = 2
+}
+
+public readonly record struct Tuple2(long Item0, long Item1);
+
+public sealed class Tuple1 {
+
+  public readonly string Item0;
+
+  public readonly string Item1;
+
+  public Tuple1(string item0, string item1) {
+    this.Item0 = item0;
+    this.Item1 = item1;
+  }
+
 }
 
 public sealed class Point {
@@ -365,6 +801,40 @@ public sealed class Pair {
     this.right = checked((long)right);
   }
 
+  public string __repr__() => string.Concat(string.Concat(string.Concat(string.Concat(string.Concat(string.Concat("Pair(", "left="), this.left.ToString(global::System.Globalization.CultureInfo.InvariantCulture)), ", "), "right="), this.right.ToString(global::System.Globalization.CultureInfo.InvariantCulture)), ")");
+
+  public global::System.Numerics.BigInteger __len__() => (global::System.Numerics.BigInteger)2L;
+
+  public Tuple2 _as_tuple() => new Tuple2(this.left, this.right);
+
+  public static Pair _make(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> values) {
+    if ((long)values.Count != 2L) {
+      throw new global::System.InvalidCastException(string.Concat("Expected 2 arguments, got ", ((long)values.Count).ToString(global::System.Globalization.CultureInfo.InvariantCulture)));
+    }
+    return new Pair(@types.PyListGet_list_bigint(values, 0), @types.PyListGet_list_bigint(values, 1));
+  }
+
+  public global::System.Collections.Generic.Dictionary<string, global::System.Numerics.BigInteger> _asdict() => @types.PyDictOf2_map_str__bigint__insertion("left", (global::System.Numerics.BigInteger)this.left, "right", (global::System.Numerics.BigInteger)this.right);
+
+  public global::System.Numerics.BigInteger __getitem__(global::System.Numerics.BigInteger i) {
+    if ((i == (global::System.Numerics.BigInteger)0L) || (i == (global::System.Numerics.BigInteger)(-2L))) {
+      return (global::System.Numerics.BigInteger)this.left;
+    }
+    if ((i == (global::System.Numerics.BigInteger)1L) || (i == (global::System.Numerics.BigInteger)(-1L))) {
+      return (global::System.Numerics.BigInteger)this.right;
+    }
+    throw new global::System.IndexOutOfRangeException("tuple index out of range");
+  }
+
+  public global::System.Collections.Generic.IEnumerable<global::System.Numerics.BigInteger> __iter__() {
+    yield return (global::System.Numerics.BigInteger)this.left;
+    yield return (global::System.Numerics.BigInteger)this.right;
+  }
+
+  public global::System.Numerics.BigInteger __hash__() => (global::System.Numerics.BigInteger)@types.PyHashTuple_tuple_int__int_(new Tuple2(this.left, this.right));
+
+  public Tuple1 _fields() => new Tuple1("left", "right");
+
   public bool __eq__(Pair other) => global::System.Object.ReferenceEquals(this, other) || ((true && (this.left == other.left)) && (this.right == other.right));
 
 }
@@ -406,7 +876,7 @@ public sealed class NotImplementedError : global::System.InvalidOperationExcepti
 
 public static class @types {
 
-  internal static readonly Color[] ColorMembers = new Color[] { Color.RED, Color.GREEN, Color.BLUE };
+  private static readonly Color[] ColorMembers = new Color[] { Color.RED, Color.GREEN, Color.BLUE };
 
   public static global::System.Numerics.BigInteger point(global::System.Numerics.BigInteger x, global::System.Numerics.BigInteger y) {
     unchecked {
@@ -454,9 +924,9 @@ public static class @types {
     return ((g.__len__() * (global::System.Numerics.BigInteger)1000L) + g.__getitem__(i)) + g.__getitem__((global::System.Numerics.BigInteger)0L);
   }
 
-  public static bool money(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => new Money(a).__eq__(new Money(b));
+  public static bool money(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) => PyRich_types_Money_types_Money_Eq(new Money(a), new Money(b));
 
-  internal static void _bump(Counter c, global::System.Numerics.BigInteger n) {
+  private static void _bump(Counter c, global::System.Numerics.BigInteger n) {
     c.add(n);
   }
 
@@ -545,7 +1015,7 @@ public static class @types {
     return PyUnwrap_Point_AttributeError(p, "'NoneType' object has no attribute 'x'").x;
   }
 
-  internal static long? _maybe(global::System.Numerics.BigInteger n) {
+  private static long? _maybe(global::System.Numerics.BigInteger n) {
     if (n > (global::System.Numerics.BigInteger)0L) {
       return checked((long)n);
     }
@@ -581,7 +1051,7 @@ public static class @types {
 
   public static global::System.Numerics.BigInteger handlers(global::System.Numerics.BigInteger n) {
     try {
-      return PyListGet_list_bigint(PyListOf3_list_bigint((global::System.Numerics.BigInteger)1L, (global::System.Numerics.BigInteger)2L, (global::System.Numerics.BigInteger)3L), checked((long)n)) * PyFloorDivideInt((global::System.Numerics.BigInteger)10L, n - (global::System.Numerics.BigInteger)1L);
+      return PyListGet_list_bigint(new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { (global::System.Numerics.BigInteger)1L, (global::System.Numerics.BigInteger)2L, (global::System.Numerics.BigInteger)3L }), checked((long)n)) * PyFloorDivideInt((global::System.Numerics.BigInteger)10L, n - (global::System.Numerics.BigInteger)1L);
     } catch (global::System.IndexOutOfRangeException) {
       return (global::System.Numerics.BigInteger)(-1L);
     } catch (global::System.Collections.Generic.KeyNotFoundException) {
@@ -593,7 +1063,7 @@ public static class @types {
 
   public static global::System.Numerics.BigInteger lookup(global::System.Numerics.BigInteger n) {
     try {
-      return PyListGet_list_bigint(PyListOf2_list_bigint((global::System.Numerics.BigInteger)1L, (global::System.Numerics.BigInteger)2L), checked((long)n));
+      return PyListGet_list_bigint(new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>(new global::System.Numerics.BigInteger[] { (global::System.Numerics.BigInteger)1L, (global::System.Numerics.BigInteger)2L }), checked((long)n));
     } catch (LookupError) {
       return (global::System.Numerics.BigInteger)(-2L);
     } catch (global::System.IndexOutOfRangeException) {
@@ -664,7 +1134,7 @@ public static class @types {
     }
   }
 
-  internal static global::System.Numerics.BigInteger _deeper(global::System.Numerics.BigInteger n) {
+  private static global::System.Numerics.BigInteger _deeper(global::System.Numerics.BigInteger n) {
     if (n == (global::System.Numerics.BigInteger)1L) {
       throw new global::System.IndexOutOfRangeException("i");
     }
@@ -679,7 +1149,7 @@ public static class @types {
     return n;
   }
 
-  internal static global::System.Numerics.BigInteger _deep(global::System.Numerics.BigInteger n) => _deeper(n);
+  private static global::System.Numerics.BigInteger _deep(global::System.Numerics.BigInteger n) => _deeper(n);
 
   public static global::System.Numerics.BigInteger nested_try(global::System.Numerics.BigInteger n) {
     try {
@@ -783,7 +1253,33 @@ public static class @types {
     }
   }
 
-  internal static double PyFloatOfInt(global::System.Numerics.BigInteger a) {
+  private static bool PyRich_types_Money_types_Money_Eq(Money v, Money w) => v.__eq__(w);
+
+  internal static long PyHashInt(global::System.Numerics.BigInteger x) {
+    unchecked {
+      var m = (long)(ulong)((((x < (global::System.Numerics.BigInteger)0L) ? -x : x) % (global::System.Numerics.BigInteger)2305843009213693951L) & ulong.MaxValue);
+      if (x < (global::System.Numerics.BigInteger)0L) {
+        return (m == 1L) ? -2L : (0L - m);
+      }
+      return m;
+    }
+  }
+
+  internal static long PyHashTuple_tuple_int__int_(Tuple2 t) {
+    unchecked {
+      ulong acc = 2870177450012600261;
+      acc = acc + ((ulong)PyHashInt((global::System.Numerics.BigInteger)t.Item0) * 14029467366897019727UL);
+      acc = global::System.Numerics.BitOperations.RotateLeft(acc, 31);
+      acc = acc * 11400714785074694791UL;
+      acc = acc + ((ulong)PyHashInt((global::System.Numerics.BigInteger)t.Item1) * 14029467366897019727UL);
+      acc = global::System.Numerics.BitOperations.RotateLeft(acc, 31);
+      acc = acc * 11400714785074694791UL;
+      acc = acc + 2870177450013471924UL;
+      return (acc == 18446744073709551615UL) ? 1546275796L : (long)acc;
+    }
+  }
+
+  private static double PyFloatOfInt(global::System.Numerics.BigInteger a) {
     var result = BigToDouble(a);
     if (global::System.Double.IsInfinity(result)) {
       throw new global::System.OverflowException("int too large to convert to float");
@@ -791,14 +1287,14 @@ public static class @types {
     return result;
   }
 
-  internal static global::System.Collections.Generic.List<Counter> PyListOf2_list_Counter(Counter v0, Counter v1) {
+  private static global::System.Collections.Generic.List<Counter> PyListOf2_list_Counter(Counter v0, Counter v1) {
     var list = new global::System.Collections.Generic.List<Counter>();
     list.Add(v0);
     list.Add(v1);
     return list;
   }
 
-  internal static Counter PyListGet_list_Counter(global::System.Collections.Generic.List<Counter> list, long index) {
+  private static Counter PyListGet_list_Counter(global::System.Collections.Generic.List<Counter> list, long index) {
     unchecked {
       if (index < 0L) {
         index = index + (long)list.Count;
@@ -810,16 +1306,16 @@ public static class @types {
     }
   }
 
-  internal static Color PyEnumOf_Color(long value) {
+  private static Color PyEnumOf_Color(long value) {
     if (!(((false || (value == 1L)) || (value == 2L)) || (value == 4L))) {
       throw new global::System.ArgumentException("the value is not a valid Color");
     }
     return (Color)value;
   }
 
-  internal static string PyEnumName_Color(Color member) => ((long)member == 1L) ? "RED" : (((long)member == 2L) ? "GREEN" : "BLUE");
+  private static string PyEnumName_Color(Color member) => ((long)member == 1L) ? "RED" : (((long)member == 2L) ? "GREEN" : "BLUE");
 
-  internal static long PyStrLength(string text) {
+  private static long PyStrLength(string text) {
     unchecked {
       int at = 0;
       long count = 0;
@@ -831,30 +1327,30 @@ public static class @types {
     }
   }
 
-  internal static Method PyEnumOf_Method(long value) {
+  private static Method PyEnumOf_Method(long value) {
     if (!(((false || (value == 0L)) || (value == 1L)) || (value == 2L))) {
       throw new global::System.ArgumentException("the value is not a valid Method");
     }
     return (Method)value;
   }
 
-  internal static bool PyTruthOptional_i64(long? value) => !(value == null) && (value.Value != 0L);
+  private static bool PyTruthOptional_i64(long? value) => !(value == null) && (value.Value != 0L);
 
-  internal static long PyUnwrap_i64_InvalidCastException(long? value, string message) {
+  private static long PyUnwrap_i64_InvalidCastException(long? value, string message) {
     if (value == null) {
       throw new global::System.InvalidCastException(message);
     }
     return value.Value;
   }
 
-  internal static Point PyUnwrap_Point_AttributeError(Point value, string message) {
+  private static Point PyUnwrap_Point_AttributeError(Point value, string message) {
     if (value == null) {
       throw new AttributeError(message);
     }
     return value;
   }
 
-  internal static global::System.Numerics.BigInteger PyFloorDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
+  private static global::System.Numerics.BigInteger PyFloorDivideInt(global::System.Numerics.BigInteger a, global::System.Numerics.BigInteger b) {
     if (b == (global::System.Numerics.BigInteger)0L) {
       throw new global::System.DivideByZeroException("division by zero");
     }
@@ -863,14 +1359,6 @@ public static class @types {
       return (a / b) - (global::System.Numerics.BigInteger)1L;
     }
     return a / b;
-  }
-
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListOf3_list_bigint(global::System.Numerics.BigInteger v0, global::System.Numerics.BigInteger v1, global::System.Numerics.BigInteger v2) {
-    var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    list.Add(v0);
-    list.Add(v1);
-    list.Add(v2);
-    return list;
   }
 
   internal static global::System.Numerics.BigInteger PyListGet_list_bigint(global::System.Collections.Generic.List<global::System.Numerics.BigInteger> list, long index) {
@@ -883,13 +1371,6 @@ public static class @types {
       }
       return list[(int)index];
     }
-  }
-
-  internal static global::System.Collections.Generic.List<global::System.Numerics.BigInteger> PyListOf2_list_bigint(global::System.Numerics.BigInteger v0, global::System.Numerics.BigInteger v1) {
-    var list = new global::System.Collections.Generic.List<global::System.Numerics.BigInteger>();
-    list.Add(v0);
-    list.Add(v1);
-    return list;
   }
 
   internal static global::System.Numerics.BigInteger PyAbsInt(global::System.Numerics.BigInteger a) {
@@ -1004,6 +1485,13 @@ public static class @types {
     }
   }
 
+  internal static global::System.Collections.Generic.Dictionary<string, global::System.Numerics.BigInteger> PyDictOf2_map_str__bigint__insertion(string k0, global::System.Numerics.BigInteger v0, string k1, global::System.Numerics.BigInteger v1) {
+    var map = new global::System.Collections.Generic.Dictionary<string, global::System.Numerics.BigInteger>();
+    map[k0] = v0;
+    map[k1] = v1;
+    return map;
+  }
+
   internal static double BigToDouble(global::System.Numerics.BigInteger value) {
     global::System.Numerics.BigInteger magnitude = global::System.Numerics.BigInteger.Abs(value);
     byte[] bytes = magnitude.ToByteArray();
@@ -1039,17 +1527,17 @@ public static class @types {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 228,
+    "places": 256,
     "levels": {
-      "exact": 159,
-      "nominal": 59,
+      "exact": 172,
+      "nominal": 74,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 228,
+      "proven": 256,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2158,6 +2646,182 @@ public static class @types {
       "variants": []
     },
     {
+      "name": "Pair.__repr__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__len__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._as_tuple",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._make",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._asdict",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__getitem__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__iter__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__hash__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "MyError.__init__",
       "counts": {
         "places": 2,
@@ -2312,6 +2976,28 @@ public static class @types {
       "variants": []
     },
     {
+      "name": "Pair._fields",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "Pair.__init__",
       "counts": {
         "places": 3,
@@ -2335,6 +3021,28 @@ public static class @types {
     },
     {
       "name": "Pair.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
       "counts": {
         "places": 3,
         "levels": {
@@ -2413,6 +3121,50 @@ public static class @types {
         },
         "certainty": {
           "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashInt",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -2620,28 +3372,6 @@ public static class @types {
       "variants": []
     },
     {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -2655,28 +3385,6 @@ public static class @types {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -2758,6 +3466,50 @@ public static class @types {
         "levels": {
           "exact": 3,
           "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "counts": {
+        "places": 6,
+        "levels": {
+          "exact": 6,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Tuple1.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
           "shape": 0,
           "optional": 0,
           "union": 0,

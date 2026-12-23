@@ -23,13 +23,17 @@ public sealed record IsaProfile(string Id, int AddressBits, ByteOrder ByteOrder,
   /// <summary>How many interrupt vectors the machine has, or <see langword="null"/> when the profile does not say.</summary>
   public int? InterruptVectors { get; init; }
 
+  /// <summary>The machine's declared stack layout, when present.</summary>
+  public IsaStackLayout? Stack { get; init; }
+
   /// <inheritdoc/>
   string IMachineStateModel.Isa => this.Id;
 
   /// <inheritdoc/>
   public bool Equals(IsaProfile? other)
     => other is not null && this.Id == other.Id && this.AddressBits == other.AddressBits && this.ByteOrder == other.ByteOrder
-      && this.Registers.SequenceEqual(other.Registers) && this.Flags.SequenceEqual(other.Flags) && this.InterruptVectors == other.InterruptVectors;
+      && this.Registers.SequenceEqual(other.Registers) && this.Flags.SequenceEqual(other.Flags) && this.InterruptVectors == other.InterruptVectors
+      && this.Stack == other.Stack;
 
   /// <inheritdoc/>
   public override int GetHashCode() => HashCode.Combine(this.Id, this.AddressBits, this.ByteOrder, this.Registers.Length, this.Flags.Length);
@@ -109,6 +113,19 @@ public sealed record IsaProfile(string Id, int AddressBits, ByteOrder ByteOrder,
     if (this.InterruptVectors is < 1)
       Problem($"interruptVectors must be at least 1, not {this.InterruptVectors}");
 
+    if (this.Stack is { } stack) {
+      if (this.Register(stack.Pointer) is not { Class: RegisterClass.StackPointer, IsRoot: true } pointer || pointer.Bits != this.AddressBits)
+        Problem($"stack pointer '{stack.Pointer}' must name a root stack-pointer register as wide as an address");
+      if (stack.FramePointer is { } frame && this.Register(frame) is not { IsRoot: true })
+        Problem($"frame pointer '{frame}' must name a root register");
+      if (stack.SlotBytes <= 0 || stack.RedZoneBytes < 0 || stack.ReturnAddressOffset < 0 || stack.AlignmentBytes <= 0)
+        Problem("stack slot size and alignment must be positive and stack offsets must be nonnegative");
+      if (stack.ReturnAddressOffset is null == stack.ReturnAddressRegister is null)
+        Problem("the return address must be at a stack offset or in a register, not both or neither");
+      if (stack.ReturnAddressRegister is { } link && this.Register(link) is not { IsRoot: true })
+        Problem($"return address register '{link}' must name a root register");
+    }
+
     var names = new HashSet<string>(StringComparer.Ordinal);
     foreach (var name in this.Registers.Select(register => register.Name).Concat(this.Flags.Select(flag => flag.Name)))
       if (!names.Add(name))
@@ -151,5 +168,22 @@ public sealed record IsaProfile(string Id, int AddressBits, ByteOrder ByteOrder,
 
     return problems.ToImmutable();
   }
+
+}
+
+/// <summary>A machine stack convention.</summary>
+/// <param name="Pointer">The register that addresses the top of the stack.</param>
+/// <param name="FramePointer">The conventional frame pointer, if provided.</param>
+/// <param name="GrowsDown">Whether pushing advances toward lower addresses.</param>
+/// <param name="SlotBytes">The size of a stack slot in bytes.</param>
+/// <param name="RedZoneBytes">The reserved bytes below the stack pointer.</param>
+/// <param name="ReturnAddressOffset">The byte offset to the return address at entry; <see langword="null"/> where it is in <see cref="ReturnAddressRegister"/>.</param>
+public sealed record IsaStackLayout(string Pointer, string? FramePointer, bool GrowsDown, int SlotBytes, int RedZoneBytes, int? ReturnAddressOffset) {
+
+  /// <summary>The register that holds the return address at entry (the link register), or <see langword="null"/> where it is on the stack.</summary>
+  public string? ReturnAddressRegister { get; init; }
+
+  /// <summary>The alignment of the stack pointer at a call that the ABI requires, in bytes, where the profile records one.</summary>
+  public int? AlignmentBytes { get; init; }
 
 }

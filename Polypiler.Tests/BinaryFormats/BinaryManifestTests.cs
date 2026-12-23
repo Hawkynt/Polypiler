@@ -175,7 +175,7 @@ public sealed class BinaryManifestTests {
   [TestCase("invalid-no-entries.json", "the manifest needs at least one entry")]
   [TestCase("invalid-zero-length-range.json", "codeRanges[0] must end after it starts")]
   [TestCase("invalid-schema-version.json", "'schemaVersion' must be 1")]
-  [TestCase("invalid-container.json", "'container' must be one of com, elf, pe, raw, not 'macho'")]
+  [TestCase("invalid-container.json", "'container' must be one of com, elf, mz, pe, raw, not 'macho'")]
   [TestCase("invalid-buffer-length.json", "entries[0].buffers[0].length must give exactly one of 'parameter' and 'bytes'")]
   [TestCase("invalid-abi.json", "'abi' in entries[0] must read")]
   public void InvalidFixture_IsRefusedNamingTheRule(string fixture, string rule) {

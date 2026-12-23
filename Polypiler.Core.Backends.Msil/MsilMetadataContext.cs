@@ -541,7 +541,7 @@ internal sealed class MsilMetadataContext {
     return this.GetMemberRef(key, this.GetBclType(@namespace, typeName), methodName, sig => sig.Parameters(
       paramTypes.Length,
       ret => {
-        if (returnType == IrType.Void)
+        if (returnType.Representation == IrType.Void)
           ret.Void();
         else
           this.EncodeType(ret.Type(), returnType);
@@ -558,7 +558,7 @@ internal sealed class MsilMetadataContext {
     return this.GetMemberRef(key, this.GetBclType(@namespace, typeName), methodName, sig => sig.Parameters(
       paramTypes.Length,
       ret => {
-        if (returnType == IrType.Void)
+        if (returnType.Representation == IrType.Void)
           ret.Void();
         else
           this.EncodeType(ret.Type(), returnType);

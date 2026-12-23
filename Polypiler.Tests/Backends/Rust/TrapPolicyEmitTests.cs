@@ -205,7 +205,7 @@ public sealed class TrapPolicyEmitTests {
     Assert.That(text, Does.Contain("pub fn classify(k: i32) -> Result<i32, Rc<PlyError>> {"));
     Assert.That(text, Does.Contain("if let Err(error) = raise(k) {\n            break 't0 error;\n        }"));
     Assert.That(text, Does.Contain("fn ply_trap(class: usize) -> Rc<PlyError> {"));
-    Assert.That(text, Does.Contain("static PLY_ERROR_MESSAGES: [&str; 13] = ["));
+    Assert.That(text, Does.Contain("static PLY_ERROR_MESSAGES: [&str; 15] = ["));
     Assert.That(text, Does.Contain("impl std::fmt::Display for PlyError {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        f.write_str(PLY_ERROR_DISPLAY[self.class])\n    }\n}"));
     Assert.That(text, Does.Contain("None => break 't0 ply_trap(5),"));
     Assert.That(text, Does.Not.Contain("panic!").And.Not.Contain("ply_unhandled"));
@@ -238,7 +238,7 @@ public sealed class TrapPolicyEmitTests {
     => Assert.That(Emitted("public static int F(int? a) => a.Value;"), Does.Contain("pub fn f(a: Option<i32>) -> Result<i32, Error> {\n    a.ok_or(Error::MissingValue)\n}"));
 
   private static IEnumerable<TestCaseData> Limits() {
-    yield return new TestCaseData("public static int F(System.Collections.Generic.List<int> l, int i) { System.Func<int, int> g = x => l[x]; return g(i); }", "a trap inside a closure").SetName("HelperTrapInAClosure");
+    yield return new TestCaseData("public static int F(System.Collections.Generic.List<int> l, int i) { System.Func<int, int> g = x => l[x]; if (i > 9) g = x => l[x] + 1; return g(i); }", "a trap inside a closure").SetName("HelperTrapInAClosure");
     yield return new TestCaseData("public static int F(int a) { System.Func<int, int> g = x => checked(x * a); return g(2); }", "a trap inside a closure").SetName("TrapInAClosure");
     yield return new TestCaseData("static int[] t = new int[4]; public static int F(int i) => t[i]++;", "a step of an element of module state behind a lock").SetName("LockedStep");
     yield return new TestCaseData("public struct Error { public int A; } public static int F(Error e) => checked(e.A * 2);", "a type of the module named 'Error'").SetName("TypeNamedError");

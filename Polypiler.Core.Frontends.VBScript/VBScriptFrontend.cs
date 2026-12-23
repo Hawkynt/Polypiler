@@ -112,6 +112,8 @@ public static class VBScriptFrontend {
       return new(null, diagnostics);
 
     var program = Parse(fileName, tokens, diagnostics);
+    if (diagnostics.Count == 0)
+      Redefined(fileName, program, diagnostics);
     if (diagnostics.Count > 0)
       return new(null, diagnostics);
 
@@ -127,6 +129,34 @@ public static class VBScriptFrontend {
       return new(null, verifyErrors);
 
     return new(module, []);
+  }
+
+  /// <summary>
+  /// A name the script declares twice at its top level, by <c>Dim</c>, <c>Const</c>, a procedure or a
+  /// class, in any letter case: cscript's compile error "Name redefined" (#1882), at the class where one
+  /// of the two is a class, at the second declaration otherwise.
+  /// </summary>
+  private static void Redefined(string fileName, VbsProgram program, List<Diagnostic> diagnostics) {
+    var first = new Dictionary<string, (int Line, int Column, bool IsClass)>(StringComparer.OrdinalIgnoreCase);
+    foreach (var statement in program.TopLevelStatements) {
+      IEnumerable<(string Name, int Line, int Column)> names = statement switch {
+        VbsDimDecl dim => dim.Variables.Select(variable => (variable.Name, variable.Line, variable.Column)),
+        VbsConstDecl constants => constants.Constants.Select(constant => (constant.Name, constant.Line, constant.Column)),
+        VbsProcedureDecl procedure => [(procedure.Name, procedure.Line, procedure.Column)],
+        VbsClassDecl type => [(type.Name, type.Line, type.Column)],
+        _ => []
+      };
+      foreach (var (name, line, column) in names) {
+        var isClass = statement is VbsClassDecl;
+        if (!first.TryGetValue(name, out var earlier)) {
+          first[name] = (line, column, isClass);
+          continue;
+        }
+
+        var (at, atColumn) = earlier.IsClass && !isClass ? (earlier.Line, earlier.Column) : (line, column);
+        diagnostics.Add(Diagnostic.Create(SyntaxError, new(fileName, at, atColumn, at, atColumn), $"Name redefined: '{name}'"));
+      }
+    }
   }
 
   /// <summary>
@@ -149,8 +179,27 @@ public static class VBScriptFrontend {
     if (diagnostics.Count > 0)
       return null;
 
-    var module = new VbaLowerer(fileName, diagnostics, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)) { Script = true }
-      .Lower(VBScriptClassic.Module(program, contracts));
+    // A script that creates a Scripting.Dictionary carries the class of one (#1846).
+    var (withDictionary, dictionary) = VBScriptDictionary.Added(VBScriptClassic.Module(program, contracts), fileName);
+    // One that creates a Scripting.FileSystemObject carries the classes of it and of its text stream (#1852), its folders and files (#1942).
+    var (withFileSystem, fileSystem) = VBScriptFileSystem.Added(withDictionary, fileName);
+    // One that creates a System.Collections.ArrayList carries the class of one (#1890).
+    var (withArrayList, arrayList) = VBScriptArrayList.Added(withFileSystem, fileName);
+    // One that creates a VBScript.RegExp carries the classes of it, of its matches and of their groups (#1895).
+    var (withRegExp, regExp) = VBScriptRegExp.Added(withArrayList, fileName);
+    // One that creates an ADODB.Stream carries the class of a text stream (#1924).
+    var (classic, adoStream) = VBScriptAdoStream.Added(withRegExp, fileName);
+    var lowerer = new VbaLowerer(fileName, diagnostics, VisualBasicLocale.Default, new VbaReporting(UnsupportedConstruct, UnresolvedSymbol)) {
+      Script = true,
+      Dictionary = dictionary,
+      FileSystem = fileSystem?.System,
+      TextStream = fileSystem?.Stream,
+      FileObjects = fileSystem?.Objects,
+      ArrayList = arrayList,
+      RegExp = regExp,
+      AdoStream = adoStream
+    };
+    var module = lowerer.Lower(classic);
     return module is null ? null : module with { Name = ModuleName(fileName) };
   }
 

@@ -82,6 +82,29 @@ public sealed class ShowcaseTests {
   }
 
   [Test]
+  public void DiscoverTargets_OmitsNativeLinkerDependenciesFromTheDefaultShowcase() {
+    var runner = new InProcessCliRunner();
+    var defaults = ShowcaseGenerator.DiscoverTargets(runner, ["polypiler"]);
+    Assert.That(defaults.Select(target => target.Backend), Does.Not.Contain("elf"));
+
+    var all = ShowcaseGenerator.DiscoverTargets(runner, ["polypiler"], includeExternalLinkers: true);
+    var elf = all.Single(target => target.Backend == "elf");
+    Assert.That(elf.UsesExternalLinker, Is.True);
+    Assert.That(elf.Profiles, Is.EqualTo(new[] { "linux-i386", "linux-x86_64" }));
+  }
+
+  [Test]
+  public void ShowcaseCommand_AllowsExplicitSelectionOfExternalLinkerTarget() {
+    this.Write("examples/01-arg.cs", "// Showcase: Parameterized\npublic static class K { public static int Run(int x) => x; }\n");
+    var marker = this.CreateFakePolypilerMarker();
+    var (exit, _, error) = this.RunCommand(new InProcessCliRunner(),
+      "--examples", "examples", "--out", "docs/elf.md", "--polypiler", marker, "--targets", "elf:linux-x86_64");
+    Assert.That(exit, Is.Zero, error);
+    var markdown = File.ReadAllText(this.At("docs/elf.md"));
+    Assert.That(markdown, Does.Contain("| ELF |").And.Contain("PLY4080"));
+  }
+
+  [Test]
   public void DiscoverTargets_ThrowsOnFailureTimeoutInvalidJsonOrEmptyList() {
     var failed = new FakeRunner(_ => new(1, "", "boom", false));
     Assert.That(() => ShowcaseGenerator.DiscoverTargets(failed, ["polypiler"]), Throws.InvalidOperationException);

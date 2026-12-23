@@ -119,6 +119,7 @@ public static class IrClosures {
     IrLocalRef reference => [reference.Local],
     IrLambda lambda => lambda.Captures,
     IrBind bind => IrTree.Operands(expression).SelectMany(Named).Prepend(bind.Local),
+    IrBlockValue block => Named(block.Body).Concat(Named(block.Value)),
     _ => IrTree.Operands(expression).SelectMany(Named)
   };
 

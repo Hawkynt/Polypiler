@@ -33,7 +33,7 @@ culture or a runtime version.
 | `ParseFloatEcma` | `str → f64` | `parseFloat`: the longest prefix that is a sign and `Infinity` or a decimal literal; NaN without one |
 | `ParseIntEcma` | `(str) → f64`, `(str, i32 radix) → f64` | `parseInt`: a sign, `0x` without a radix or with 16, the longest run of digits; NaN without one or for a radix outside 2 to 36 |
 | `ParseDotNet` | `str → integer \| f64 \| f32` | `T.Parse(s, CultureInfo.InvariantCulture)`: an integer by `NumberStyles.Integer`, a float by `NumberStyles.Float \| NumberStyles.AllowThousands` (`1,000` is 1000), `Infinity` and `NaN` in any case; beyond the range ∞ |
-| `FormatVisualBasic` | `(f64 \| f32, i32 separator) → str` | Visual Basic's `CStr` ([MS-VBAL] 5.5.1.2.4, laid out as oleaut32's `VarBstrFromR8` with `%.15G`/`%.7G`, #1565): 15 (`f64`) or 7 (`f32`) significant digits of the exact value, a tie to the even digit, no trailing zeros; scientific `d.dddE±nn` (two exponent digits at least) where the exponent of the first digit is below -4 or not below the digits; `0` for ±0, `1.#INF`, `-1.#INF`, `-1.#IND`; the separator, a constant code unit, in place of the point |
+| `FormatVisualBasic` | `(f64 \| f32, i32 separator) → str` | Visual Basic's `CStr` ([MS-VBAL] 5.5.1.2.4, laid out as oleaut32's `VarBstrFromR8`, #1565): 15 (`f64`) or 7 (`f32`) significant digits of the exact value, a tie to the even digit, no trailing zeros; scientific `d.dddE±nn` (two exponent digits at least) where the exponent of the first digit is not below the digits, or where the fixed form would need more decimal places than the digits (`0.00000015` a `Double`, `1.234567E-02` a `Single`, as Microsoft's cscript writes them); `0` for ±0, `1.#INF`, `-1.#INF`, `-1.#IND`; the separator, a constant code unit, in place of the point |
 
 Every parse is correctly rounded. `ParseDotNet` traps `InvalidFormat` (new) on a malformed text and
 `IntegerOverflow` on an integer out of its type, the format first: `"99999999999x"` is
@@ -73,13 +73,16 @@ an alignment.
 `JavaScriptNumberTextApi` is the table. A number, a `BigInt` or a truth value joined to a string by
 `+`, in a template hole, in `concat`, in `String(x)` and by `x.toString()` is `FormatEcma` or
 `FormatBoolEcma`; a proven integer keeps its integer type. `n.toString(r)` with a literal radix of a
-proven integer or a `BigInt` is `FormatRadix` with a sign. `n.toFixed(d)` with a literal `d` is
+proven integer or a `BigInt` is `FormatRadix` with a sign; of a number that may have a fraction it is
+the module's function `$radix`, which writes the digits V8 writes (`DoubleToRadixCString`): the fraction
+as far as the precision of the double reaches, rounded to even with its carry, the integer digits past
+2^53 zeros (#2450). `n.toFixed(d)` with a literal `d` is
 `FixedEcma`. `Number(s)`, `+s`, `parseFloat(s)` and `parseInt(s[, r])` with a literal radix are the
 parsers; a parameter without JSDoc that `Number`, `parseFloat` or `parseInt` parses is a string.
 `parseInt` of a short text the program proves of digits only is a NaN or an integer of a known range,
 which an array of stated integers holds ([sequence operations](sequence-operations.md#javascript-frontend), #1413).
 
-Refused (`PLY1102`), by name: `toString(r)` of a number with a fraction and with a computed radix,
+Refused (`PLY1102`), by name: `toString(r)` with a computed radix,
 `toFixed` with computed digits, `parseInt` with a computed radix, `toPrecision`, `toExponential`,
 `toLocaleString`, and a number given to a method of a string, which JavaScript would convert to text
 first.

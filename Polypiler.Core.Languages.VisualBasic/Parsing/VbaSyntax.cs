@@ -171,6 +171,9 @@ internal sealed record VbaEmpty(int Line) : VbaExpr(Line);
 /// <summary>The literal <c>Null</c>: the value of a <c>Variant</c> known to be missing.</summary>
 internal sealed record VbaNull(int Line) : VbaExpr(Line);
 
+/// <summary>An argument left out between commas: a built-in takes its default, a procedure of the script is refused (#1923).</summary>
+internal sealed record VbaOmitted(int Line) : VbaExpr(Line);
+
 /// <summary><c>New C</c>: a new object of a class of the module.</summary>
 internal sealed record VbaNew(string Class, int Line) : VbaExpr(Line);
 
@@ -186,6 +189,13 @@ internal sealed record VbaName(string Name, string Suffix, int Line) : VbaExpr(L
 internal sealed record VbaMember(VbaExpr Target, string Name, int Line) : VbaExpr(Line);
 
 internal sealed record VbaCall(VbaExpr Target, IReadOnlyList<VbaExpr> Arguments, int Line) : VbaExpr(Line);
+
+/// <summary>
+/// A separator of <c>Debug.Print</c>'s output list (MS-VBAL §5.4.5.8): <c>;</c>, which writes nothing,
+/// or <c>,</c>, which advances to the next print zone (<paramref name="Zone"/>). It stands among the
+/// call's arguments and is no value.
+/// </summary>
+internal sealed record VbaPrintSeparator(bool Zone, int Line) : VbaExpr(Line);
 
 internal sealed record VbaUnary(string Operator, VbaExpr Operand, int Line) : VbaExpr(Line);
 

@@ -1,0 +1,1 @@
+class LexTextBlockAtEnd { String s = """

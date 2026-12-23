@@ -10,8 +10,9 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <summary>
 /// The arrays that change their length, which are lists of the IR (#1328): a literal, <c>new Array()</c>
 /// and <c>[...a]</c> make one; <c>a[i]</c>, <c>a.length</c>, <c>push</c> with one or more values,
-/// <c>pop</c>, <c>splice(i, 1)</c>, <c>splice(i, 0, x)</c>, <c>a.length = 0</c>, <c>a[a.length] = x</c>,
-/// <c>indexOf</c> and <c>includes</c> act on it, and <c>for…of</c> walks it live, as JavaScript does.
+/// <c>pop</c>, <c>shift</c>, <c>unshift</c>, <c>reverse</c>, <c>splice(i, 1)</c>, <c>splice(i, 0, x)</c>, <c>splice(i[, n])</c>,
+/// <c>a.length = 0</c>, <c>a[a.length] = x</c>, <c>indexOf</c> and <c>includes</c> act on it, and <c>for…of</c> walks it live,
+/// as JavaScript does.
 /// An element read or written outside the list traps, under the caveat of the reads of arrays.
 /// </summary>
 internal sealed partial class Lowering {
@@ -21,6 +22,24 @@ internal sealed partial class Lowering {
 
   /// <summary>The list type of an expression whose array changes its length, or <see langword="null"/>.</summary>
   private IrType? ListOf(Node node) => types.Of(node) is { Kind: JsKind.Array, IsGrowable: true } list ? list.Ir : null;
+
+  /// <summary>
+  /// Refuses a change of a list a typed array may be (#2688) that the typed array would not make as the Array does: a change of its
+  /// length, or a store of a value its elements would not hold as it is, which the typed array wraps and the Array keeps.
+  /// </summary>
+  /// <param name="list">The list changed.</param>
+  /// <param name="change">The change.</param>
+  /// <param name="stored">The type of the value stored, <see langword="null"/> for a change of the length.</param>
+  private void Unwrapped(Node list, Node change, JsType? stored) {
+    if (types.Of(list).Wrapped is not { } wraps)
+      return;
+
+    if (stored is null)
+      throw this.Unsupported(change, $"{types.Text(change)} of a list that may be a typed array, whose length is fixed");
+
+    if (wraps.IsInteger && !(stored.IsInteger && stored.Within(wraps)))
+      throw this.Unsupported(change, $"a store of {stored.Describe()} into a list that may be a typed array of {wraps}, which would wrap it");
+  }
 
   /// <summary>
   /// What a list gives as a value - an element, its length, the value of <c>pop</c>, <c>indexOf</c> or
@@ -52,6 +71,10 @@ internal sealed partial class Lowering {
     var element = list.Element!;
     switch (method) {
       case "pop" when call.Arguments.Count == 0:
+        // A list of arrays, lists or strings gives null for undefined, which the element's type holds (#2633); one whose elements
+        // may be null would give null for both, which a test against null tells apart.
+        if (IrCollections.Absent(element) is null && element.IsNullable && types.Of(member.Object).Element is { MayBeNull: false })
+          return this.Popped(list, this.Expression(member.Object));
         if (IrCollections.Absent(element) is null)
           throw this.Unsupported(call, $"the value of pop of a list of {JsType.Spell(element)}");
 
@@ -63,18 +86,34 @@ internal sealed partial class Lowering {
         var op = method == "indexOf" ? IrCollectionOp.ListIndexOfStrict : IrCollectionOp.ListIncludesSameValueZero;
         return ListOp(op, list, this.Expression(member.Object), this.Value(call.Arguments[0], element));
       case "slice" when call.Arguments.Count <= 2:
-        // ECMA-262 §23.1.3.28: both positions ToIntegerOrInfinity - a NaN 0, a fraction cut off, saturated - then clamped into the list, a negative one counted from its end.
-        IrExpr Position(int index, int missing) {
-          if (index >= call.Arguments.Count)
-            return I32(missing);
-
-          var position = this.Evaluate(call.Arguments[index]);
-          return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
-        }
-        return new IrCall(this.ListSlice(list), list, [this.Expression(member.Object), Position(0, 0), Position(1, int.MaxValue)]);
+        return this.Sliced(call, list, this.Expression(member.Object));
+      case "reverse" when call.Arguments.Count == 0:
+        return this.Reversed(list, this.Expression(member.Object));
+      case "shift" when call.Arguments.Count == 0:
+        return this.Shifted(call, list, this.Expression(member.Object));
+      case "splice" when call.Arguments.Count is 1 or 2:
+        return this.Spliced(call, list, this.Expression(member.Object));
+      case "concat":
+        return this.Concatenated(call)!;
       default:
         throw this.Unsupported(call, method is "push" or "pop" or "splice" ? $"the value of {types.Text(call)}" : $"{types.Text(call.Callee)} of a list");
     }
+  }
+
+  /// <summary>
+  /// <c>slice</c> of a list, with its positions: ECMA-262 §23.1.3.28 makes both ToIntegerOrInfinity - a NaN 0, a fraction cut off,
+  /// saturated - then clamps them into the list, a negative one counted from its end.
+  /// </summary>
+  private IrCall Sliced(CallExpression call, IrType list, IrExpr source)
+    => new(this.ListSlice(list), list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue)]);
+
+  /// <summary>An argument of <c>slice</c> or <c>splice</c> as ToIntegerOrInfinity makes it, saturated into an <c>int32</c>; the value given where it is missing.</summary>
+  private IrExpr SlicePosition(CallExpression call, int index, int missing) {
+    if (index >= call.Arguments.Count)
+      return I32(missing);
+
+    var position = this.Evaluate(call.Arguments[index]);
+    return position.Type.IsWord && position.Type.Within(IrType.I32) ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, call.Arguments[index]), IrConversion.Saturate);
   }
 
   /// <summary>A literal as a new list: its elements and the elements of the arrays it spreads, in order.</summary>
@@ -98,6 +137,23 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// Pushes the values of arguments with spread elements onto a list: the receiver first, then every
+  /// argument into one array, left to right, whose elements are then appended in order. A spread of the
+  /// list itself sees its elements from before the push, as the arguments are complete before it starts.
+  /// </summary>
+  private void PushAll(Node receiver, IrType list, IReadOnlyList<Node?> items, List<IrStmt> into) {
+    var target = this.Once(this.Expression(receiver), into);
+    var values = this.Once(this.Spread(items, list.Element!, false), into);
+    var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+    this._locals.Add(at);
+    into.Add(new IrDeclare(at, I32(0)));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(values)), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, new IrArrayLoad(values, new IrLocalRef(at)))),
+      new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+    ])));
+  }
+
+  /// <summary>
   /// A statement that changes a list: <c>push</c> of each value, <c>pop</c>, <c>splice(i, 1)</c>,
   /// <c>splice(i, 0, x)</c>, <c>a.length = 0</c>, <c>a[a.length] = x</c> and a write of an element.
   /// <see langword="false"/> for any other statement.
@@ -107,12 +163,20 @@ internal sealed partial class Lowering {
       return true;
 
     switch (expression) {
+      // a.push.apply(a, b), the push of every element of b before spread arguments existed.
+      case CallExpression call when Binder.PushApply(call) is { } apply && this.ListOf(apply.Receiver) is { } pushed:
+        this.Unwrapped(apply.Receiver, call, null);
+        this.PushAll(apply.Receiver, pushed, [apply.Spread], into);
+        return true;
       // A method with a callback stands as a statement as any call does (#1329).
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } member } call when this.ListOf(member.Object) is { } list
           && !TypeInference.IsCallbackMethod(method):
+        // fill stores its value as a store of an element does; every other change of a list is one of its length.
+        this.Unwrapped(member.Object, call, method == "fill" && call.Arguments is [var filled, ..] ? types.Of(filled) : null);
         this.ListChange(call, method, member, list, into);
         return true;
       case AssignmentExpression { Left: MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length } assignment when this.ListOf(length.Object) is { } list:
+        this.Unwrapped(length.Object, assignment, null);
         if (assignment.Operator != Operator.Assignment || assignment.Right is not NumericLiteral { Value: 0 })
           throw this.Unsupported(assignment, $"{types.Text(assignment)}, a length other than 0");
 
@@ -122,7 +186,9 @@ internal sealed partial class Lowering {
         this.ListStore(assignment, element, list, into);
         return true;
       case UpdateExpression { Argument: MemberExpression { Computed: true } stepped } step when this.ListOf(stepped.Object) is { } list:
-        // a[i]++ reads and writes one element, in double arithmetic as every ++ of JavaScript.
+        // a[i]++ reads and writes one element, in double arithmetic as every ++ of JavaScript; of a list a typed array may be the step
+        // may leave the range of its elements.
+        this.Unwrapped(stepped.Object, step, JsType.F64);
         var target = this.Once(this.Expression(stepped.Object), into);
         var index = this.Once(this.ListIndex(stepped.Property), into);
         var current = this.Float(new Typed(Read(ListOp(IrCollectionOp.ListGet, list, target, index)), types.Of(stepped)), stepped);
@@ -138,6 +204,12 @@ internal sealed partial class Lowering {
 
   private void ListChange(CallExpression call, string method, MemberExpression member, IrType list, List<IrStmt> into) {
     var arguments = call.Arguments;
+    // push(...a, x): every value the arguments spread, in order, then each pushed (ECMA-262 §13.3.8.1, ArgumentListEvaluation).
+    if (method == "push" && arguments.Any(argument => argument is SpreadElement)) {
+      this.PushAll(member.Object, list, [.. arguments], into);
+      return;
+    }
+
     if (arguments.Any(argument => argument is SpreadElement))
       throw this.Unsupported(call, "a spread argument");
 
@@ -167,6 +239,38 @@ internal sealed partial class Lowering {
         var at = this.ListIndex(arguments[0]);
         into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, inserted, at, this.Value(arguments[2], list.Element!))));
         break;
+      // reverse and splice that remove change the list as their values do, which the statement drops (#2488).
+      case "reverse" when arguments.Count == 0:
+        into.Add(new IrExprStmt(this.Reversed(list, this.Expression(member.Object))));
+        break;
+      case "splice" when arguments.Count is 1 or 2:
+        into.Add(new IrExprStmt(this.Spliced(call, list, this.Expression(member.Object))));
+        break;
+      // unshift(a, b) puts a and b in front, in that order (§23.1.3.37): the receiver, then every value, each once (#2488).
+      case "unshift" when arguments.Count > 0:
+        var front = this.Once(this.Expression(member.Object), into);
+        var values = arguments.Select(argument => this.Once(this.Value(argument, list.Element!), into)).ToList();
+        for (var index = 0; index < values.Count; ++index)
+          into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListInsert, list, front, I32(index), values[index])));
+
+        break;
+      // shift of an empty list does nothing, of any other it removes the first element, of whatever type (#2488).
+      case "shift" when arguments.Count == 0:
+        var shifted = this.Once(this.Expression(member.Object), into);
+        into.Add(new IrIf(new IrBinary(IrBinaryOp.Greater, ListOp(IrCollectionOp.ListCount, list, shifted), I32(0)), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListRemoveAt, list, shifted, I32(0)))]), null));
+        break;
+      // fill(v) stores v at every index below the length (ECMA-262 §23.1.3.7): the receiver, then the value, each once (#2423).
+      case "fill" when arguments.Count == 1:
+        var filled = this.Once(this.Expression(member.Object), into);
+        var stored = this.Once(this.Value(arguments[0], list.Element!), into);
+        var position = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+        this._locals.Add(position);
+        into.Add(new IrDeclare(position, I32(0)));
+        into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(position), ListOp(IrCollectionOp.ListCount, list, filled)), new IrBlock([
+          new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, filled, new IrLocalRef(position), stored)),
+          new IrAssign(position, new IrBinary(IrBinaryOp.Add, new IrLocalRef(position), I32(1)))
+        ])));
+        break;
       default:
         throw this.Unsupported(call, $"{types.Text(call)} on a list");
     }
@@ -184,8 +288,12 @@ internal sealed partial class Lowering {
     if (compound is null && assignment.Operator != Operator.Assignment)
       throw this.Unsupported(assignment, types.Text(assignment));
 
+    // A list a typed array may be stores what both keep alike, at an index inside it: a typed array grows no more than it wraps (#2688).
+    var wrapped = types.Of(element.Object).Wrapped is not null;
+    this.Unwrapped(element.Object, assignment, types.Of(compound is null ? assignment.Right : assignment));
     if (element.Property is MemberExpression { Computed: false, Object: Identifier measured, Property: Identifier { Name: "length" } } && element.Object is Identifier held
         && measured.Name == held.Name && compound is null) {
+      this.Unwrapped(element.Object, assignment, null);
       into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, this.Value(assignment.Right, type))));
       return;
     }
@@ -206,6 +314,11 @@ internal sealed partial class Lowering {
     target = this.Once(target, into);
     index = this.Once(index, into);
     var stored = this.Once(this.Value(assignment.Right, type), into);
+    if (wrapped) {
+      into.Add(new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored)));
+      return;
+    }
+
     into.Add(new IrIf(new IrBinary(IrBinaryOp.Equal, index, ListOp(IrCollectionOp.ListCount, list, target)),
       new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, stored))]),
       new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored))])));
@@ -225,7 +338,7 @@ internal sealed partial class Lowering {
     var statements = new List<IrStmt>();
     var collection = this.Once(this.Expression(loop.Right), statements);
     var element = collection.Type.Element!;
-    var local = new IrLocal(name, this.Storable(variable.Type, id));
+    var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, id));
     variable.Local = local;
     this._locals.Add(local);
     var item = local.Type == element ? local : new IrLocal($"$t{this._locals.Count}", element);

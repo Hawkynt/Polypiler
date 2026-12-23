@@ -43,7 +43,11 @@ public static partial class PythonEmitter {
   private static readonly (string Name, string Base)[] _declaredExceptions = [
     ("ArgumentOutOfRangeError", "ValueError"),
     ("FormatError", "ValueError"),
-    ("InvalidCastError", "TypeError")
+    ("InvalidCastError", "TypeError"),
+    // What .NET throws for a library or an entry point that is not there, which derive from no
+    // exception the IR knows (#1379).
+    ("DllNotFoundError", "Exception"),
+    ("EntryPointNotFoundError", "Exception")
   ];
 
   private sealed partial class Writer {
@@ -155,7 +159,7 @@ public static partial class PythonEmitter {
 
     /// <summary>The Python classes an <c>except</c> clause names for a class of the IR.</summary>
     private PyExpression CaughtClasses(IrClassType type)
-      => type.IsLibrary ? Name(this.LibraryClass(type)) : Name(this.TypeNameOf(type));
+      => type.IsLibrary ? Name(this.LibraryClass(type)) : this.TypeReference(type);
 
     /// <summary>
     /// The test that selects an exception of a class: <c>isinstance</c>; a <c>NullReferenceException</c>

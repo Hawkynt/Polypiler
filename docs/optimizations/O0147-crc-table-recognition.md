@@ -62,7 +62,7 @@ data proven readable or loads without trap, ordinary memory; (6) the register is
 by the table), `smt-bitvector` for the identity "table step = 8 bitwise steps" given the checked
 table, and `loop-inductive` for the byte loop; the table's immutability is an `AliasFact`/`EffectFact`
 obligation. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
-reports `not applied: proof work limit` or the failing precondition.
+reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

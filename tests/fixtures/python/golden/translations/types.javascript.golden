@@ -4,7 +4,7 @@
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -36,7 +36,7 @@
   "outputs": [
     {
       "path": "types.mjs",
-      "sha256": "59ac4a5b409311983c00ad1bf214a0f87a3f28fa3052bee1371aaad811cbfd71",
+      "sha256": "7276f81a34540047b3a5ae36077eff9a3bb608bfdbbac516046d97bc6f0766ef",
       "role": "source"
     }
   ],
@@ -182,10 +182,387 @@
       "signature": "i32 raised_object(bigint n)"
     }
   ],
+  "functions": [
+    {
+      "name": "point",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "dataclass_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "plain_equality",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "frozen",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "identity",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "counter",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "grid",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "money",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_bump",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sharing",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "named_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_value",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "enum_compare",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enum_iteration",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "int_enum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_value",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_truth",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_arithmetic",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "optional_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "none_attribute",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "maybe",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raises",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "catches",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "handlers",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "lookup",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "else_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "user_errors",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "reraise",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deeper",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "_deep",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_try",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "uncaught",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "loop_finally",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bare_except",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raise_in_handler",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "not_implemented",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "instance_check",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "raised_object",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.norm1",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.add",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Counter.mean",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "Counter.twice",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Grid.__setitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Money.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__repr__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__len__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._as_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._make",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._asdict",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__getitem__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__iter__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__hash__",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "MyError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "DeepError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Point.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Frozen.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Identity.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair._fields",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Pair.__eq__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "AttributeError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "LookupError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "NotImplementedError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyFloatOfInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyListOf2_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_Counter",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumOf_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyEnumName_Color",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrLength",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyEnumOf_Method",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTruthOptional_i64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_i64_InvalidCastException",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnwrap_Point_AttributeError",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyAbsInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTrueDivideInt",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyZeroBytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesGet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyByteArraySet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "Tuple1.__init__",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
+    "INTRINSICS.ArrayOf",
     "INTRINSICS.FloatBits",
+    "INTRINSICS.FormatEcma",
+    "INTRINSICS.StrConcat",
     "INTRINSICS.StrLength",
-    "INTRINSICS.StrNextCodePoint"
+    "INTRINSICS.UnitAtUnchecked"
   ],
   "floatingPoint": {
     "mode": "accurate",
@@ -243,16 +620,6 @@
       ]
     },
     {
-      "symbol": "$nextCodePoint",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 1,
-      "size": 301,
-      "dependsOn": [
-        "IndexOutOfRangeError"
-      ]
-    },
-    {
       "symbol": "$set",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
@@ -286,7 +653,7 @@
       "symbol": "$urem64",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 2,
+      "callSites": 3,
       "size": 106,
       "dependsOn": [
         "DivideByZeroError"
@@ -352,7 +719,7 @@
       "symbol": "IndexOutOfRangeError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 13,
+      "callSites": 15,
       "size": 0,
       "dependsOn": []
     },
@@ -360,7 +727,7 @@
       "symbol": "InvalidCastError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 6,
+      "callSites": 7,
       "size": 0,
       "dependsOn": []
     },
@@ -420,13 +787,60 @@
         "proofClass": "unproven"
       },
       {
+        "id": "O0001",
+        "proofClass": "unproven"
+      },
+      {
         "id": "O0005",
         "proofClass": "unproven"
       }
     ]
   },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
+    ]
+  },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate types.py --from python --to javascript --output .",
     "run": null
@@ -438,6 +852,7 @@
 // JavaScript profile: es2022, esm.
 // Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
 // Caveats of the import: py-int-held-64.
+// A struct is an object of its fields, copied wherever the place it is read from can still be used.
 
 class ArithmeticError extends RangeError {
   constructor(message) {
@@ -546,14 +961,6 @@ function $len(length) {
   return length;
 }
 
-function $nextCodePoint(s, i) {
-  if (i < 0 || i >= s.length) throw new IndexOutOfRangeError("index out of range");
-  const high = s.charCodeAt(i);
-  if (high < 0xD800 || high > 0xDBFF || i + 1 >= s.length) return 1;
-  const low = s.charCodeAt(i + 1);
-  return low < 0xDC00 || low > 0xDFFF ? 1 : 2;
-}
-
 function $unwrap(value) {
   if (value == null) throw new InvalidOperationError("missing value");
   return value;
@@ -583,6 +990,16 @@ export const Color = Object.freeze({ RED: 1n, GREEN: 2n, BLUE: 4n });
 export const Method = Object.freeze({ YADIF: 0n, BWDIF: 1n, GREEDY_HM: 2n });
 
 const ColorMembers = new BigInt64Array([Color.RED, Color.GREEN, Color.BLUE]);
+
+// class Tuple1
+export class Tuple1 {
+  Item0 = null;
+  Item1 = null;
+  constructor(item0, item1) {
+    this.Item0 = item0;
+    this.Item1 = item1;
+  }
+}
 
 // class Point
 export class Point {
@@ -682,6 +1099,46 @@ export class Pair {
   constructor(left, right) {
     this.left = $bigfit(left, -9223372036854775808n, 9223372036854775807n);
     this.right = $bigfit(right, -9223372036854775808n, 9223372036854775807n);
+  }
+  __repr__() {
+    return ((((("Pair(" + "left=") + String(this.left)) + ", ") + "right=") + String(this.right)) + ")";
+  }
+  __len__() {
+    return 2n;
+  }
+  _as_tuple() {
+    return { Item0: this.left, Item1: this.right };
+  }
+  static _make(values) {
+    if (BigInt(values.length) !== 2n) {
+      throw new InvalidCastError("Expected 2 arguments, got " + String(BigInt(values.length)));
+    }
+    return new Pair(PyListGet_list_bigint(values, 0n), PyListGet_list_bigint(values, 1n));
+  }
+  _asdict() {
+    return PyDictOf2_map_str__bigint__insertion("left", this.left, "right", this.right);
+  }
+  __getitem__(i) {
+    if ((i === 0n) || (i === (-2n))) {
+      return this.left;
+    }
+    if ((i === 1n) || (i === (-1n))) {
+      return this.right;
+    }
+    throw new IndexOutOfRangeError("tuple index out of range");
+  }
+  __iter__() {
+    const $make = function* () {
+      yield this.left;
+      yield this.right;
+    };
+    return $make.call(this);
+  }
+  __hash__() {
+    return PyHashTuple_tuple_int__int_({ Item0: this.left, Item1: this.right });
+  }
+  _fields() {
+    return new Tuple1("left", "right");
   }
   __eq__(other) {
     return (this === other) || ((true && (this.left === other.left)) && (this.right === other.right));
@@ -784,7 +1241,7 @@ export function grid(i, v) {
 
 // money(a: bigint, b: bigint): boolean
 export function money(a, b) {
-  return new Money(a).__eq__(new Money(b));
+  return PyRich_types_Money_types_Money_Eq(new Money(a), new Money(b));
 }
 
 // _bump(c: Counter, n: bigint): void
@@ -933,7 +1390,7 @@ export function catches(a, b) {
 // handlers(n: bigint): bigint
 export function handlers(n) {
   try {
-    return PyListGet_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n), $bigfit(n, -9223372036854775808n, 9223372036854775807n)) * PyFloorDivideInt(10n, n - 1n);
+    return PyListGet_list_bigint(Array.prototype.slice.call([1n, 2n, 3n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n)) * PyFloorDivideInt(10n, n - 1n);
   } catch ($e) {
     if ($e instanceof IndexOutOfRangeError) {
       return -1n;
@@ -950,7 +1407,7 @@ export function handlers(n) {
 // lookup(n: bigint): bigint
 export function lookup(n) {
   try {
-    return PyListGet_list_bigint(PyListOf2_list_bigint(1n, 2n), $bigfit(n, -9223372036854775808n, 9223372036854775807n));
+    return PyListGet_list_bigint(Array.prototype.slice.call([1n, 2n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n));
   } catch ($e) {
     if ($e instanceof LookupError) {
       return -2n;
@@ -1205,6 +1662,34 @@ export function raised_object(n) {
   }
 }
 
+// PyRich_types_Money_types_Money_Eq(v: Money, w: Money): boolean
+function PyRich_types_Money_types_Money_Eq(v, w) {
+  return v.__eq__(w);
+}
+
+// PyHashInt(x: bigint): bigint
+function PyHashInt(x) {
+  let m = BigInt.asIntN(64, $urem64((x < 0n) ? (-x) : x, 2305843009213693951n));
+  if (x < 0n) {
+    return (m === 1n) ? (-2n) : BigInt.asIntN(64, 0n - m);
+  }
+  return m;
+}
+
+// PyHashTuple_tuple_int__int_(t: Tuple2): bigint
+function PyHashTuple_tuple_int__int_(t) {
+  let acc = BigInt.asUintN(64, 2870177450012600261n + BigInt.asUintN(64, BigInt.asUintN(64, PyHashInt(t.Item0)) * 14029467366897019727n));
+  let value = acc;
+  acc = BigInt.asUintN(64, value << 31n) | (value >> 33n);
+  acc = BigInt.asUintN(64, acc * 11400714785074694791n);
+  acc = BigInt.asUintN(64, acc + BigInt.asUintN(64, BigInt.asUintN(64, PyHashInt(t.Item1)) * 14029467366897019727n));
+  let value2 = acc;
+  acc = BigInt.asUintN(64, value2 << 31n) | (value2 >> 33n);
+  acc = BigInt.asUintN(64, acc * 11400714785074694791n);
+  acc = BigInt.asUintN(64, acc + 2870177450013471924n);
+  return (acc === 18446744073709551615n) ? 1546275796n : BigInt.asIntN(64, acc);
+}
+
 // PyFloatOfInt(a: bigint): number
 function PyFloatOfInt(a) {
   let result = Number(a);
@@ -1252,7 +1737,25 @@ function PyStrLength(text) {
   let at = 0;
   let count = 0n;
   while (at < text.length) {
-    at = (at + $nextCodePoint(text, at)) | 0;
+    let stringNextCodePoint;
+    let index = at;
+    if ((index < 0) || (index >= text.length)) {
+      throw new IndexOutOfRangeError("index out of range");
+    }
+    let stringUnitAt = text.charCodeAt(index);
+    let high = stringUnitAt;
+    if (((high < 55296) || (high > 56319)) || (((index + 1) | 0) >= text.length)) {
+      stringNextCodePoint = 1;
+    } else {
+      let index3 = (index + 1) | 0;
+      if ((index3 < 0) || (index3 >= text.length)) {
+        throw new IndexOutOfRangeError("index out of range");
+      }
+      let stringUnitAt2 = text.charCodeAt(index3);
+      let low = stringUnitAt2;
+      stringNextCodePoint = ((low < 56320) || (low > 57343)) ? 1 : 2;
+    }
+    at = (at + stringNextCodePoint) | 0;
     count = BigInt.asIntN(64, count + 1n);
   }
   return count;
@@ -1299,15 +1802,6 @@ function PyFloorDivideInt(a, b) {
   return $udiv64(a, b);
 }
 
-// PyListOf3_list_bigint(v0: bigint, v1: bigint, v2: bigint): Array<bigint>
-function PyListOf3_list_bigint(v0, v1, v2) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  return list;
-}
-
 // PyListGet_list_bigint(list: Array<bigint>, index: bigint): bigint
 function PyListGet_list_bigint(list, index) {
   if (index < 0n) {
@@ -1317,14 +1811,6 @@ function PyListGet_list_bigint(list, index) {
     throw new IndexOutOfRangeError("list index out of range");
   }
   return $lget(list, Number(BigInt.asIntN(32, index)));
-}
-
-// PyListOf2_list_bigint(v0: bigint, v1: bigint): Array<bigint>
-function PyListOf2_list_bigint(v0, v1) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  return list;
 }
 
 // PyAbsInt(a: bigint): bigint
@@ -1436,22 +1922,30 @@ function PyByteArraySet(bytes, index, value) {
   }
   $set(bytes, Number(BigInt.asIntN(32, index)), Number(BigInt.asUintN(8, value)));
 }
+
+// PyDictOf2_map_str__bigint__insertion(k0: string, v0: bigint, k1: string, v1: bigint): Map<string, bigint>
+function PyDictOf2_map_str__bigint__insertion(k0, v0, k1, v1) {
+  let map = new Map();
+  map.set(k0, v0);
+  map.set(k1, v1);
+  return map;
+}
 === type report
 {
   "schemaVersion": 1,
   "module": "types",
   "summary": {
-    "places": 228,
+    "places": 256,
     "levels": {
-      "exact": 159,
-      "nominal": 59,
+      "exact": 172,
+      "nominal": 74,
       "shape": 0,
       "optional": 10,
       "union": 0,
       "variant": 0
     },
     "certainty": {
-      "proven": 228,
+      "proven": 256,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -2560,6 +3054,182 @@ function PyByteArraySet(bytes, index, value) {
       "variants": []
     },
     {
+      "name": "Pair.__repr__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__len__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._as_tuple",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._make",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair._asdict",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__getitem__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__iter__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Pair.__hash__",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 1,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "MyError.__init__",
       "counts": {
         "places": 2,
@@ -2714,6 +3384,28 @@ function PyByteArraySet(bytes, index, value) {
       "variants": []
     },
     {
+      "name": "Pair._fields",
+      "counts": {
+        "places": 2,
+        "levels": {
+          "exact": 0,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "Pair.__init__",
       "counts": {
         "places": 3,
@@ -2737,6 +3429,28 @@ function PyByteArraySet(bytes, index, value) {
     },
     {
       "name": "Pair.__eq__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 1,
+          "nominal": 2,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyRich_types_Money_types_Money_Eq",
       "counts": {
         "places": 3,
         "levels": {
@@ -2815,6 +3529,50 @@ function PyByteArraySet(bytes, index, value) {
         },
         "certainty": {
           "proven": 2,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashInt",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyHashTuple_tuple_int__int_",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -3022,28 +3780,6 @@ function PyByteArraySet(bytes, index, value) {
       "variants": []
     },
     {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -3057,28 +3793,6 @@ function PyByteArraySet(bytes, index, value) {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -3160,6 +3874,50 @@ function PyByteArraySet(bytes, index, value) {
         "levels": {
           "exact": 3,
           "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "PyDictOf2_map_str__bigint__insertion",
+      "counts": {
+        "places": 6,
+        "levels": {
+          "exact": 6,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 6,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
+      "name": "Tuple1.__init__",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 2,
+          "nominal": 1,
           "shape": 0,
           "optional": 0,
           "union": 0,

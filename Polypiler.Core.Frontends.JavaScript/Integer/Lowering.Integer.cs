@@ -80,11 +80,12 @@ internal sealed partial class Lowering {
     var little = arguments.Count > count && type.Size > 1
       ? arguments[count] is BooleanLiteral { Value: var order } ? order : throw this.Unsupported(arguments[count], $"DataView.{method} with a byte order that is not a literal")
       : false;
-    var position = this.Evaluate(arguments[0]);
-    if (!position.Type.IsWord)
-      throw this.Unsupported(arguments[0], $"a DataView index that is no proven integer, which is {position.Type.Describe()}");
+    var position = this.Present(this.Evaluate(arguments[0]), arguments[0]);
+    if (!position.Type.IsWord && position.Type.Kind != JsKind.Number)
+      throw this.Unsupported(arguments[0], $"a DataView index that is no number, which is {position.Type.Describe()}");
 
-    var index = Convert(position.Expr, IrType.I32);
+    // ToIndex drops the fraction and takes NaN as 0, which the saturating conversion does; what is still outside throws (#2530).
+    var index = position.Type.IsWord ? Convert(position.Expr, IrType.I32) : new IrConvert(IrType.I32, this.Float(position, arguments[0]), IrConversion.Saturate);
     if (reads && type.Size == 1)
       return Convert(new IrArrayLoad(bytes, index), type);
 
@@ -102,6 +103,42 @@ internal sealed partial class Lowering {
       : new IrIntrinsic(little ? IrIntrinsicOp.StoreLittle : IrIntrinsicOp.StoreBig, IrType.Void, [bytes, index, value]);
   }
 
+  /// <summary>The <c>new ArrayBuffer(n)</c> of a <c>const</c> that only <c>new DataView</c> reads (#2530): an array of n bytes.</summary>
+  private readonly HashSet<NewExpression> _viewedBuffers = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The variables that hold such a buffer.</summary>
+  private readonly HashSet<Variable> _buffers = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// Whether a <c>const</c> declared as <c>new ArrayBuffer(n)</c> is read nowhere but as the one argument of <c>new DataView</c>,
+  /// also not by a nested function (#2530): then it is the bytes, and the views of it read and write them. Any other read - an
+  /// element, which an ArrayBuffer does not have, a typed array over it that shares the bytes - is refused.
+  /// </summary>
+  private bool ViewedBuffer(Identifier id, Node? init, Variable variable) {
+    if (init is not NewExpression { Callee: Identifier { Name: "ArrayBuffer" } constructor } creation || this._model.Bindings.ContainsKey(constructor) || !variable.IsConstant)
+      return false;
+
+    var (named, viewed) = (0, 0);
+    void Count(Node node) {
+      if (node is NewExpression { Callee: Identifier { Name: "DataView" }, Arguments: [Identifier { Name: var argument }] } && argument == id.Name)
+        ++viewed;
+      else if (node is Identifier { Name: var name } && name == id.Name && node != id)
+        ++named;
+
+      foreach (var child in node.ChildNodes)
+        if (!(child is Identifier && node is MemberExpression { Computed: false } member && member.Property == child))
+          Count(child);
+    }
+
+    Count((Node)this._model.Candidate.Function.Body);
+    if (named != viewed)
+      return false;
+
+    this._viewedBuffers.Add(creation);
+    this._buffers.Add(variable);
+    return true;
+  }
+
   /// <summary>
   /// A <c>const</c> declared as <c>new DataView(bytes.buffer)</c> or <c>new DataView(bytes.buffer,
   /// bytes.byteOffset, bytes.byteLength)</c> of a <c>Uint8Array</c>: no variable of the IR, but the
@@ -113,6 +150,7 @@ internal sealed partial class Lowering {
 
     var array = creation.Arguments switch {
       [MemberExpression { Computed: false, Object: Identifier bytes, Property: Identifier { Name: "buffer" } }] => bytes,
+      [Identifier buffer] when this._model.Bindings.GetValueOrDefault(buffer) is Variable { Local: not null } owner && this._buffers.Contains(owner) => buffer,
       [MemberExpression { Computed: false, Object: Identifier bytes, Property: Identifier { Name: "buffer" } },
         MemberExpression { Computed: false, Object: Identifier offset, Property: Identifier { Name: "byteOffset" } },
         MemberExpression { Computed: false, Object: Identifier length, Property: Identifier { Name: "byteLength" } }]

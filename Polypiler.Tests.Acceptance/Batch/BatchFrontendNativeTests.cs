@@ -27,6 +27,45 @@ public sealed class BatchFrontendNativeTests {
   [Test]
   public void ScopedReturnFixtureMatchesTheNativeStatus() => Compare(File.ReadAllText(Fixture("scoped-return.bat")), 42);
 
+  [TestCase("findstr-hit.bat", 0, "alpha\r\n")]
+  [TestCase("findstr-miss.bat", 1, "")]
+  [TestCase("findstr-space.bat", 0, "alpha \r\n")]
+  public void FindstrFixturesMatchNativeBytesAndStatus(string fixture, int expectedStatus, string expectedOutput)
+    => ComparePipeline(File.ReadAllText(Fixture(fixture)), expectedStatus, expectedOutput);
+
+  [TestCase("echo(|findstr /l /c:\"alpha\"", 1, "")]
+  [TestCase("echo(alpha|findstr /l /c:\"alpha\"", 0, "alpha\r\n")]
+  [TestCase("echo(Alpha|findstr /l /c:\"alpha\"", 1, "")]
+  [TestCase("echo(  alpha  |findstr /l /c:\"  alpha  \"", 0, "  alpha  \r\n")]
+  [TestCase("echo(a+b[1]|findstr /l /c:\"a+b[1]\"", 0, "a+b[1]\r\n")]
+  [TestCase("echo(alpha alpha|findstr /l /c:\"alpha\"", 0, "alpha alpha\r\n")]
+  public void FindstrBoundaryPipelinesMatchNativeBytesAndStatus(string pipeline, int expectedStatus, string expectedOutput)
+    => ComparePipeline("@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n" + pipeline + "\r\nexit /b %errorlevel%\r\n",
+      expectedStatus, expectedOutput);
+
+  [Test]
+  public void FindstrMaxLiteralLengthMatchesNativeBytesAndStatus() {
+    var literal = new string('a', 510) + "Z";
+    ComparePipeline($"@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\necho({literal}|findstr /l /c:\"{literal}\"\r\nexit /b %errorlevel%\r\n",
+      0, literal + "\r\n");
+  }
+
+  private static void ComparePipeline(string source, int expectedStatus, string expectedOutput) {
+    var lifted = BatchFrontend.Import("pipe.bat", source);
+    Assert.That(lifted.Diagnostics, Is.Empty);
+    var lines = new System.Collections.Generic.List<string>();
+    var irStatus = (int)IrInterpreter.Instantiate(lifted.Module!, lines.Add).Call("Run", [])!;
+    var irOutput = string.Concat(lines.Select(line => line + "\r\n"));
+
+    var native = NativeRun(source);
+    var expectedBytes = System.Text.Encoding.ASCII.GetBytes(expectedOutput);
+    Assert.That(irStatus, Is.EqualTo(expectedStatus));
+    Assert.That(irOutput, Is.EqualTo(expectedOutput));
+    Assert.That(native.ExitCode, Is.EqualTo(expectedStatus));
+    Assert.That(native.StandardOutput, Is.EqualTo(expectedBytes));
+    Assert.That(native.StandardError, Is.Empty);
+  }
+
   [Test]
   public void RoundTripsCountdownBetweenCSharpAndNativeCmd() {
     var csharpSource = File.ReadAllText(Fixture("countdown.cs"));

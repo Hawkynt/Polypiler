@@ -96,6 +96,9 @@ public static partial class CSharpEmitter {
     /// <summary>A nested class the module uses, by name, as code reaches it.</summary>
     private string Nested(string name) {
       this._classes.Add(name);
+      // An open file throws the host-neutral error, which a module that only reads standard input names nowhere else.
+      if (name == CSharpHostFiles.HostFileName)
+        this._classes.Add(CSharpHostFiles.IoErrorName);
       var spelled = this._nested[name];
       return this._inClass ? $"{this._outer}.{spelled}" : spelled;
     }
@@ -113,7 +116,7 @@ public static partial class CSharpEmitter {
     /// <summary>The comparer a map or set of floating-point keys needs where the framework's hashes the NaNs and the zeros apart, or <see langword="null"/>.</summary>
     private CsExpression? KeyComparer(IrType key)
       => key.IsFloat && !this.HasApi("EqualityComparer<double>.Default normalising NaN and -0")
-        ? new CsObjectCreation(new CsType(this.Nested(key == IrType.F32 ? CSharpCollectionClasses.SingleKeysName : CSharpCollectionClasses.FloatKeysName)), [])
+        ? new CsObjectCreation(new CsType(this.Nested(key.Representation == IrType.F32 ? CSharpCollectionClasses.SingleKeysName : CSharpCollectionClasses.FloatKeysName)), [])
         : null;
 
     /// <summary>The C# type of a map or a set: <c>Dictionary</c>, <c>HashSet</c>, or the slots of the nested class.</summary>
@@ -238,6 +241,12 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.UninitializedName => CSharpCollectionClasses.Uninitialized,
       CSharpCollectionClasses.VariantDateName => CSharpCollectionClasses.VariantDate,
       CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
+      CSharpHostFiles.HostFileName => CSharpHostFiles.HostFile,
+      CSharpHostFiles.IoErrorName => CSharpHostFiles.IoError,
+      CSharpHostFiles.HostStreamsName => CSharpHostFiles.HostStreams,
+      CSharpHostFiles.HostRandomName => CSharpHostFiles.HostRandom,
+      CSharpHostFiles.HostSecureRandomName => CSharpHostFiles.HostSecureRandom,
+      CSharpHostFiles.HostClockName => CSharpHostFiles.Clock(this._table.HasApi(CSharpHostRows.TimeZoneInfo, this._profile)),
       _ => CSharpCollectionClasses.SingleKeys
     })) with { Leading = CsTrivia.Blank });
 

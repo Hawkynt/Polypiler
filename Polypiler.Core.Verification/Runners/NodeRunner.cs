@@ -29,7 +29,6 @@ public static class NodeRunnerDiagnostics {
   /// <summary><c>PLY1195</c>: a protocol error: driver output that is no image or trap line, output written by the function under test, a wrong line count, an image that does not fit.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor Protocol = new("PLY1195", DiagnosticSeverity.Error, ExitCode.OracleFailure, "{0}", "javascript.runner.protocol");
-
 }
 
 /// <summary>
@@ -162,46 +161,8 @@ public sealed partial class NodeRunner : LanguageRunnerBase, IHelperRunner {
     if (result.Outcome != RunOutcome.Completed)
       throw new LanguageRunnerException($"the JavaScript test run ended with {result.Outcome}", result.Diagnostics);
 
-    return ReadTap(Text(result.Stdout)) ?? throw new LanguageRunnerException("the JavaScript test run printed no report",
+    return TapParser.Read(Text(result.Stdout)) ?? throw new LanguageRunnerException("the JavaScript test run printed no report",
       [Diagnostic.Create(NodeRunnerDiagnostics.Crashed, null, result.ExitCode.ToString(CultureInfo.InvariantCulture), Text(result.Stderr).Trim())]);
-  }
-
-  /// <summary>
-  /// The counts and failures of the TAP report of <c>node --test</c>: the summary lines
-  /// <c># tests</c>, <c># pass</c>, <c># fail</c>, <c># skipped</c> and <c># todo</c>, and the
-  /// top-level <c>not ok</c> lines with the <c>error</c> of their YAML block.
-  /// </summary>
-  /// <param name="tap">The report.</param>
-  /// <returns>The report, or <see langword="null"/> when the text has no <c># tests</c> count.</returns>
-  public static TestReport? ReadTap(string tap) {
-    ArgumentNullException.ThrowIfNull(tap);
-    var lines = tap.ReplaceLineEndings("\n").Split('\n');
-    int? Count(string name) => lines.Select(line => SummaryLine().Match(line)).FirstOrDefault(match => match.Success && match.Groups["name"].Value == name) is { } match
-      ? int.Parse(match.Groups["count"].Value, CultureInfo.InvariantCulture) : null;
-    if (Count("tests") is not { } total)
-      return null;
-
-    var failures = new List<TestFailure>();
-    for (var index = 0; index < lines.Length; ++index) {
-      var failed = FailedLine().Match(lines[index]);
-      if (!failed.Success)
-        continue;
-
-      var message = "";
-      for (var next = index + 1; next < lines.Length && (lines[next].StartsWith(' ') || lines[next].Length == 0); ++next) {
-        var error = ErrorLine().Match(lines[next]);
-        if (!error.Success)
-          continue;
-
-        var value = error.Groups["value"].Value.Trim();
-        message = value is "|-" or "|" or ">-" or ">" ? (next + 1 < lines.Length && lines[next + 1].StartsWith(' ') ? lines[next + 1].Trim() : "") : value.Trim('\'', '"');
-        break;
-      }
-
-      failures.Add(new(failed.Groups["name"].Value.Trim(), message));
-    }
-
-    return new(total, Count("pass") ?? 0, Count("fail") ?? 0, (Count("skipped") ?? 0) + (Count("todo") ?? 0), failures);
   }
 
   /// <summary>
@@ -211,7 +172,13 @@ public sealed partial class NodeRunner : LanguageRunnerBase, IHelperRunner {
   /// <param name="report">The report of <see cref="LanguageRunnerBase.RunVectors"/>.</param>
   /// <param name="vectors">The vectors it ran.</param>
   /// <returns>The diagnostics, empty when every vector passed.</returns>
-  public static IReadOnlyList<Diagnostic> Explain(ComparisonReport report, VectorFile vectors) {
+  public static IReadOnlyList<Diagnostic> Explain(ComparisonReport report, VectorFile vectors) => Explain(report, vectors, NodeRunnerDiagnostics.Mismatch);
+
+  /// <summary>The diagnostics of the vectors of a report that failed, each comparer diagnostic followed by the runner's own detail of the call.</summary>
+  /// <param name="report">The report.</param>
+  /// <param name="vectors">The vectors it ran.</param>
+  /// <param name="mismatch">The runner's descriptor of the detail: the call's index, the expected and the actual outcome.</param>
+  internal static IReadOnlyList<Diagnostic> Explain(ComparisonReport report, VectorFile vectors, DiagnosticDescriptor mismatch) {
     ArgumentNullException.ThrowIfNull(report);
     ArgumentNullException.ThrowIfNull(vectors);
     var signature = vectors.Signature ?? throw new ImageException("a vector file used by a language runner requires a call signature");
@@ -225,7 +192,7 @@ public sealed partial class NodeRunner : LanguageRunnerBase, IHelperRunner {
 
       var vector = vectors.Vectors[index];
       diagnostics.Add(compared[failed++]);
-      diagnostics.Add(Diagnostic.Create(NodeRunnerDiagnostics.Mismatch, null, index.ToString(CultureInfo.InvariantCulture),
+      diagnostics.Add(Diagnostic.Create(mismatch, null, index.ToString(CultureInfo.InvariantCulture),
         Describe(signature, vector.Expected, vector.ExpectedTrap), Describe(signature, Image(outcome.ActualHex), Trap(outcome.ActualHex))));
     }
 
@@ -281,7 +248,7 @@ public sealed partial class NodeRunner : LanguageRunnerBase, IHelperRunner {
     }
   }
 
-  private static Dictionary<string, ReadOnlyMemory<byte>> Files(string directory) {
+  internal static Dictionary<string, ReadOnlyMemory<byte>> Files(string directory) {
     var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
     if (Directory.Exists(directory))
       foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
@@ -299,14 +266,5 @@ public sealed partial class NodeRunner : LanguageRunnerBase, IHelperRunner {
 
   [GeneratedRegex(@"^(?<path>[^\r\n]+\.[cm]?js):(?<line>\d+)\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
   private static partial Regex LocationLine();
-
-  [GeneratedRegex(@"^# (?<name>tests|pass|fail|skipped|todo|cancelled) (?<count>\d+)$", RegexOptions.CultureInvariant)]
-  private static partial Regex SummaryLine();
-
-  [GeneratedRegex(@"^not ok \d+ - (?<name>.*?)(?: # .*)?$", RegexOptions.CultureInvariant)]
-  private static partial Regex FailedLine();
-
-  [GeneratedRegex(@"^\s+error: (?<value>.*)$", RegexOptions.CultureInvariant)]
-  private static partial Regex ErrorLine();
 
 }

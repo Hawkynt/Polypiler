@@ -112,7 +112,7 @@ public static class CSharpCollectionClasses {
   /// what is inserted after it began.
   /// </summary>
   public const string KeyedSlots = """
-    private sealed class KeyedSlots<TKey, TValue> {
+    public sealed class KeyedSlots<TKey, TValue> {
 
       private readonly global::System.Collections.Generic.Dictionary<TKey, int> slotOf;
       private readonly global::System.Collections.Generic.List<TKey> keys = new global::System.Collections.Generic.List<TKey>();

@@ -1,0 +1,14 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexTextBlockTrailingSpace"
+    (Modifiers 1:1)
+    (Body 1:33
+      (Field 1:35
+        (Modifiers 1:35)
+        (ClassType 1:35 "String")
+        (Variable 1:42 "s"
+          (Literal 1:46 "\"\"\" \t \n    a\n  \n    b\n    \"\"\"")
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "fixture": "cpp-runner-rotl32",
+  "provenance": { "kind": "published", "source": "fixture", "detail": "rotations by 1 and 8 computed by hand; the rotation by 0 shifts right by 32, which C++ leaves undefined", "generatedBy": "hand" },
+  "export": "rotl32",
+  "signature": { "parameters": [{ "name": "x", "type": "u32" }, { "name": "n", "type": "u8" }], "result": "u32" },
+  "vectors": [
+    { "name": "by-1", "input": { "hex": "0100008001" }, "expected": { "hex": "03000000" } },
+    { "name": "by-8", "input": { "hex": "7856341208" }, "expected": { "hex": "12785634" } },
+    { "name": "by-0", "input": { "hex": "7856341200" }, "expectedTrap": "invalid-shift" }
+  ]
+}

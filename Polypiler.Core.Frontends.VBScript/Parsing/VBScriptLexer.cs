@@ -210,7 +210,9 @@ internal sealed class VBScriptLexer {
         '(' => VBScriptTokenKind.LParen,
         ')' => VBScriptTokenKind.RParen,
         ',' => VBScriptTokenKind.Comma,
-        '.' => VBScriptTokenKind.Dot,
+        // A '.' after a space, at the start of a line or after an operator is a member of a With's subject; Wine's
+        // cscript reads "p .X" as no member of p either (#1881).
+        '.' => tokCol > 1 && IsMemberEnd(this._source[this._pos - 2]) ? VBScriptTokenKind.Dot : VBScriptTokenKind.WithDot,
         ':' => VBScriptTokenKind.Colon,
         '^' => VBScriptTokenKind.Caret,
         '*' => VBScriptTokenKind.Star,
@@ -327,6 +329,9 @@ internal sealed class VBScriptLexer {
     long value = !isLongSuffix && hex.Length <= 4 ? (short)unsigned : (int)unsigned;
     return new(VBScriptTokenKind.IntLiteral, raw, line, col, LongValue: value);
   }
+
+  /// <summary>Whether a character ends what a member may follow: a name, a number or a closing parenthesis.</summary>
+  private static bool IsMemberEnd(char c) => char.IsAsciiLetterOrDigit(c) || c is '_' or ')' or ']';
 
   private VBScriptToken ScanNumber() {
     var line = this._line;

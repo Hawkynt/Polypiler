@@ -54,7 +54,8 @@ internal sealed class WithExpansion {
   /// <summary>Why an item of a <c>with</c> is outside the subset, as the construct a refusal names; <see langword="null"/> for one inside it.</summary>
   public static string? Refusal(PyNode item, IReadOnlySet<string> managers, SourceQuote quote) {
     var manager = item.Node("context_expr")!;
-    if (!(manager.Is("Name") || manager.Is("Call") && manager.Node("func") is { Kind: "Name" } callee && managers.Contains(callee.Text("id")!)))
+    // A file of open() is a manager of the library (#1761); the lowering refuses an open that is not the built-in.
+    if (!(manager.Is("Name") || manager.Is("Call") && manager.Node("func") is { Kind: "Name" } callee && (managers.Contains(callee.Text("id")!) || callee.Text("id") == "open")))
       return "with " + quote(manager);
 
     return item.Node("optional_vars") is { } target && !target.Is("Name") ? $"with {quote(manager)} as {quote(target)}" : null;
@@ -110,9 +111,13 @@ internal sealed class WithExpansion {
     var start = item.Node("optional_vars") is { } target
       ? PyAst.Make("Assign", at, List(PyAst.Make("Name", target.Range, target.Text("id"), PyAst.Singleton("Store"))), entered, null)
       : PyAst.Make("Expr", at, entered);
-    var handler = PyAst.Make("ExceptHandler", at, Load("BaseException", at), error, List(
-      Store(exited, Constant(true, at), at),
-      PyAst.Make("If", at, PyAst.Make("UnaryOp", at, PyAst.Singleton("Not"), this.Exit(manager, Load(error, at), at)), List(PyAst.Make("Raise", at, null, null)), List())));
+    // The __exit__ of a file of open() never suppresses an exception (#1761): the handler always raises it again,
+    // so that what the block assigns is bound after the with.
+    var raise = PyAst.Make("Raise", at, null, null);
+    PyNode[] reraised = item.Node("context_expr") is { Kind: "Call" } opening && opening.Node("func") is { Kind: "Name" } function && function.Text("id") == "open"
+      ? [PyAst.Make("Expr", at, this.Exit(manager, Load(error, at), at)), raise]
+      : [PyAst.Make("If", at, PyAst.Make("UnaryOp", at, PyAst.Singleton("Not"), this.Exit(manager, Load(error, at), at)), List(raise), List())];
+    var handler = PyAst.Make("ExceptHandler", at, Load("BaseException", at), error, List([Store(exited, Constant(true, at), at), .. reraised]));
     var inner = PyAst.Make("Try", at, List([.. this.With(statement, items, index + 1)]), List(handler), List(), List());
     var final = PyAst.Make("If", at, PyAst.Make("UnaryOp", at, PyAst.Singleton("Not"), Load(exited, at)), List(PyAst.Make("Expr", at, this.Exit(manager, Constant(null, at), at))), List());
     return [

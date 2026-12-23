@@ -93,6 +93,13 @@ public static partial class IrInterpreter {
       this.Allocated();
       var arguments = creation.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
       var type = creation.Type.ClassType!;
+      if (creation.Constructor == IrExceptionClass.IoErrorOfKind) {
+        var created = (Instance)NewException(type, (string)arguments[0]);
+        created.Fields[2] = arguments[1];
+        created.Fields[3] = NullReference.Value;
+        return created;
+      }
+
       return NewException(type, arguments.Length > 0 ? (string)arguments[0] : IrExceptionClass.DefaultMessage(type), arguments.Length > 1 ? arguments[1] : null);
     }
 

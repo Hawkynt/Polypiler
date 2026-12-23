@@ -42,7 +42,7 @@ public sealed class IntegrityCommandTests {
   public void SealThenCheck_FromAFolderBelowTheRoot() {
     this._tree.Write(GoldenTree.Adler32, GoldenTree.RepositoryAdler32);
     var below = this._tree.Resolve("tests/fixtures/verify");
-    Assert.That(this.RunIn(below, "seal", "adler32.vectors.json", "./adler32.vectors.json"), Is.EqualTo((0, $"1 golden files sealed in {GoldenLock.RepositoryPath}{Environment.NewLine}", "")));
+    Assert.That(this.RunIn(below, "seal", "adler32.vectors.json", "./adler32.vectors.json"), Is.EqualTo((0, $"1 golden files sealed in {GoldenLock.Folder}/{Environment.NewLine}", "")));
     Assert.That(this.RunIn(below, "check"), Is.EqualTo((0, $"1 golden files verified{Environment.NewLine}", "")));
   }
 
@@ -65,7 +65,7 @@ public sealed class IntegrityCommandTests {
     this._tree.Write("tests/fixtures/p.vectors.json", GoldenTree.RepositoryAdler32.Replace("\"generatedBy\": \"python\"", "\"generatedBy\": \"polypiler\"", StringComparison.Ordinal));
     var (exitCode, _, error) = this.Run("seal", "tests/fixtures/p.vectors.json");
     Assert.That((exitCode, error), Is.EqualTo((1, $"polypiler: error PLY0028: vectors 'tests/fixtures/p.vectors.json' lack independent provenance: generatedBy 'polypiler' names Polypiler itself{Environment.NewLine}")));
-    Assert.That(File.Exists(this._tree.Resolve(GoldenLock.RepositoryPath)), Is.False);
+    Assert.That(Directory.Exists(this._tree.Resolve(GoldenLock.Folder)), Is.False);
   }
 
   [TestCase(new string[0], "integrity needs 'check' or 'seal'")]

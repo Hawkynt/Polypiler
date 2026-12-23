@@ -112,29 +112,6 @@ function $len(length) {
   return length;
 }
 
-function $repeat(s, n) {
-  if (n < 0) throw new OverflowError("integer overflow");
-  return s.repeat(n);
-}
-
-function $substr(s, start, length) {
-  if (start < 0 || length < 0 || start > s.length - length) throw new IndexOutOfRangeError("index out of range");
-  return s.substring(start, start + length);
-}
-
-function $codePointAt(s, i) {
-  if (i < 0 || i >= s.length) throw new IndexOutOfRangeError("index out of range");
-  return s.codePointAt(i);
-}
-
-function $nextCodePoint(s, i) {
-  if (i < 0 || i >= s.length) throw new IndexOutOfRangeError("index out of range");
-  const high = s.charCodeAt(i);
-  if (high < 0xD800 || high > 0xDBFF || i + 1 >= s.length) return 1;
-  const low = s.charCodeAt(i + 1);
-  return low < 0xDC00 || low > 0xDFFF ? 1 : 2;
-}
-
 function $lget(list, index) {
   if (index < 0 || index >= list.length) throw new ArgumentOutOfRangeError("argument out of range");
   return list[index];
@@ -169,14 +146,14 @@ export class UnicodeEncodeError extends ArgumentError {
 // index(i: bigint): bigint
 export function index(i) {
   let a = [];
-  a = PyListOf5_list_bigint(1n, 2n, 3n, 4n, 5n);
+  a = Array.prototype.slice.call([1n, 2n, 3n, 4n, 5n]);
   return PyListGet_list_bigint(a, $bigfit(i, -9223372036854775808n, 9223372036854775807n));
 }
 
 // store(i: bigint, v: bigint): bigint
 export function store(i, v) {
   let a = [];
-  a = PyListOf3_list_bigint(10n, 20n, 30n);
+  a = Array.prototype.slice.call([10n, 20n, 30n]);
   PyListSet_list_bigint(a, $bigfit(i, -9223372036854775808n, 9223372036854775807n), v);
   return ((PyListGet_list_bigint(a, 0n) * 100n) + (PyListGet_list_bigint(a, 1n) * 10n)) + PyListGet_list_bigint(a, 2n);
 }
@@ -184,7 +161,7 @@ export function store(i, v) {
 // augmented_store(i: bigint): bigint
 export function augmented_store(i) {
   let a = [];
-  a = PyListOf3_list_bigint(1n, 2n, 3n);
+  a = Array.prototype.slice.call([1n, 2n, 3n]);
   PyListSet_list_bigint(a, $bigfit(i, -9223372036854775808n, 9223372036854775807n), PyListGet_list_bigint(a, $bigfit(i, -9223372036854775808n, 9223372036854775807n)) + 10n);
   PyListSet_list_bigint(a, -1n, PyListGet_list_bigint(a, -1n) * 2n);
   return (PyListGet_list_bigint(a, 0n) + PyListGet_list_bigint(a, 1n)) + PyListGet_list_bigint(a, 2n);
@@ -195,7 +172,7 @@ export function slice_sum(start, stop, step) {
   let a = [];
   let total = 0n;
   let x = 0n;
-  a = PyListOf5_list_bigint(1n, 2n, 3n, 4n, 5n);
+  a = Array.prototype.slice.call([1n, 2n, 3n, 4n, 5n]);
   total = 0n;
   let held = PySlice_list_bigint(a, true, $bigfit(start, -9223372036854775808n, 9223372036854775807n), true, $bigfit(stop, -9223372036854775808n, 9223372036854775807n), true, $bigfit(step, -9223372036854775808n, 9223372036854775807n));
   let i = 0;
@@ -209,19 +186,19 @@ export function slice_sum(start, stop, step) {
 // slice_open(n: bigint): bigint
 export function slice_open(n) {
   let a = [];
-  a = PyListOf5_list_bigint(1n, 2n, 3n, 4n, 5n);
+  a = Array.prototype.slice.call([1n, 2n, 3n, 4n, 5n]);
   return ((BigInt(PySlice_list_bigint(a, true, $bigfit(n, -9223372036854775808n, 9223372036854775807n), false, 0n, false, 0n).length) * 100n) + (BigInt(PySlice_list_bigint(a, false, 0n, true, $bigfit(n, -9223372036854775808n, 9223372036854775807n), false, 0n).length) * 10n)) + BigInt(PySlice_list_bigint(PySlice_list_bigint(a, false, 0n, false, 0n, true, -1n), false, 0n, true, $bigfit(n, -9223372036854775808n, 9223372036854775807n), false, 0n).length);
 }
 
 // repeat(n: bigint): bigint
 export function repeat(n) {
-  return BigInt(PyRepeat_list_bigint(PyListOf1_list_bigint(7n), $bigfit(n, -9223372036854775808n, 9223372036854775807n)).length) + BigInt(PyRepeat_list_bigint_CountFirst($bigfit(n, -9223372036854775808n, 9223372036854775807n), PyListOf1_list_bigint(0n)).length);
+  return BigInt(PyRepeat_list_bigint(Array.prototype.slice.call([7n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n)).length) + BigInt(PyRepeat_list_bigint_CountFirst($bigfit(n, -9223372036854775808n, 9223372036854775807n), Array.prototype.slice.call([0n])).length);
 }
 
 // aliased_rows(alias: boolean): bigint
 export function aliased_rows(alias) {
   let m = [];
-  m = alias ? PyRepeat_list_list_bigint(PyListOf1_list_list_bigint(PyRepeat_list_bigint(PyListOf1_list_bigint(0n), 2n)), 2n) : aliased_rows$ToList_Bound(PyRange(0n, 2n, 1n));
+  m = alias ? PyRepeat_list_list_bigint(PyListOf1_list_list_bigint(PyRepeat_list_bigint(Array.prototype.slice.call([0n]), 2n)), 2n) : aliased_rows$ToList_Bound(PyOnce_seq_bigint(PyRange(0n, 2n, 1n)));
   PyListSet_list_bigint(PyListGet_list_list_bigint(m, 0n), 0n, 1n);
   return PyListGet_list_bigint(PyListGet_list_list_bigint(m, 1n), 0n);
 }
@@ -246,7 +223,7 @@ export function append_pop(n) {
 // pop_empty(n: bigint): bigint
 export function pop_empty(n) {
   let a = [];
-  a = PyListOf1_list_bigint(n);
+  a = Array.prototype.slice.call([n]);
   PyPop_list_bigint(a);
   return PyPop_list_bigint(a);
 }
@@ -255,7 +232,7 @@ export function pop_empty(n) {
 export function extend_self(n) {
   let a = [];
   let _ = 0n;
-  a = PyListOf2_list_bigint(1n, 2n);
+  a = Array.prototype.slice.call([1n, 2n]);
   _ = 0n;
   for (; _ < n; _ = _ + 1n) {
     PyExtend_list_bigint(a, a);
@@ -269,8 +246,8 @@ export function concat_copy(n) {
   let b = [];
   let c = [];
   let d = [];
-  a = PyListOf3_list_bigint(1n, 2n, 3n);
-  b = PyListConcat_list_bigint(a, PyListOf1_list_bigint(n));
+  a = Array.prototype.slice.call([1n, 2n, 3n]);
+  b = PyListConcat_list_bigint(a, Array.prototype.slice.call([n]));
   c = PyListCopy_list_bigint(a);
   d = PySlice_list_bigint(a, false, 0n, false, 0n, false, 0n);
   c.push(9n);
@@ -280,12 +257,12 @@ export function concat_copy(n) {
 
 // contains(x: bigint): boolean
 export function contains(x) {
-  return PyContains_list_bigint(x, PyListOf5_list_bigint(3n, 1n, 4n, 1n, 5n)) && (!PyContains_list_bigint(x, PyListOf2_list_bigint(9n, 2n)));
+  return PyContains_list_bigint(x, Array.prototype.slice.call([3n, 1n, 4n, 1n, 5n])) && (!PyContains_list_bigint(x, Array.prototype.slice.call([9n, 2n])));
 }
 
 // list_equal(a: bigint, b: bigint): boolean
 export function list_equal(a, b) {
-  return PyListEqual_list_bigint(PyListOf2_list_bigint(a, b), PyListOf2_list_bigint(1n, 2n)) || PyListEqual_list_list_bigint(PyListOf2_list_list_bigint(PyListOf1_list_bigint(a), PyListOf1_list_bigint(b)), PyListOf2_list_list_bigint(PyListOf1_list_bigint(b), PyListOf1_list_bigint(a)));
+  return PyListEqual_list_bigint(Array.prototype.slice.call([a, b]), Array.prototype.slice.call([1n, 2n])) || PyListEqual_list_list_bigint(PyListOf2_list_list_bigint(Array.prototype.slice.call([a]), Array.prototype.slice.call([b])), PyListOf2_list_list_bigint(Array.prototype.slice.call([b]), Array.prototype.slice.call([a])));
 }
 
 // iterate_growing(n: bigint): bigint
@@ -293,7 +270,7 @@ export function iterate_growing(n) {
   let a = [];
   let count = 0n;
   let x = 0n;
-  a = PyListOf1_list_bigint(1n);
+  a = Array.prototype.slice.call([1n]);
   count = 0n;
   let i = 0;
   for (; i < a.length; i = (i + 1) | 0) {
@@ -312,7 +289,7 @@ export function enumerated(start) {
   let i = 0n;
   let x = 0n;
   total = 0n;
-  let held = PyListOf3_list_bigint(5n, 6n, 7n);
+  let held = Array.prototype.slice.call([5n, 6n, 7n]);
   let i1 = 0;
   for (; i1 < held.length; i1 = (i1 + 1) | 0) {
     i = start + BigInt(i1);
@@ -328,8 +305,8 @@ export function zipped(n) {
   let x = 0n;
   let y = 0n;
   total = 0n;
-  let held = PyListOf4_list_bigint(1n, 2n, 3n, 4n);
-  let held1 = PyListOf3_list_bigint(10n, 20n, n);
+  let held = Array.prototype.slice.call([1n, 2n, 3n, 4n]);
+  let held1 = Array.prototype.slice.call([10n, 20n, n]);
   let i = 0;
   for (; (i < held.length) && (i < held1.length); i = (i + 1) | 0) {
     let held2 = $lget(held, i);
@@ -346,7 +323,7 @@ export function reversed_loop(n) {
   let a = [];
   let total = 0n;
   let x = 0n;
-  a = PyListOf4_list_bigint(1n, 2n, 3n, 4n);
+  a = Array.prototype.slice.call([1n, 2n, 3n, 4n]);
   total = 0n;
   let i = (a.length - 1) | 0;
   for (; (i >= 0) && (i < a.length); i = (i - 1) | 0) {
@@ -364,7 +341,7 @@ export function sorted_values(reverse) {
   let total = 0n;
   let x = 0n;
   total = 0n;
-  let held = PySorted_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf5_list_bigint(3n, 1n, 2n, 5n, 4n)), reverse);
+  let held = PySorted_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(Array.prototype.slice.call([3n, 1n, 2n, 5n, 4n])), reverse);
   let i = 0;
   for (; i < held.length; i = (i + 1) | 0) {
     x = $lget(held, i);
@@ -377,7 +354,7 @@ export function sorted_values(reverse) {
 export function sorted_by_key(n) {
   let x = 0n;
   let total = 0n;
-  let held = PySorted_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(PyListOf4_list_bigint(n, -5n, 3n, -2n)), false);
+  let held = PySorted_bigint_By_bigint_seq_bigint__single_pass_Bound(PyListIterator_list_bigint(Array.prototype.slice.call([n, -5n, 3n, -2n])), false);
   let i = 0;
   for (; i < held.length; i = (i + 1) | 0) {
     x = $lget(held, i);
@@ -389,34 +366,34 @@ export function sorted_by_key(n) {
 // folds(n: bigint): bigint
 export function folds(n) {
   let a = [];
-  a = PyListOf4_list_bigint(n, 3n, -1n, 8n);
-  return ((((PySum_seq_bigint__single_pass(PyListIterator_list_bigint(a), 0n) * 1000n) + BigInt.asIntN(64, BigInt(PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a))) * 100n)) + BigInt.asIntN(64, BigInt(PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a))) * 10n)) + BigInt(folds$AnyWhere_Bound(PyListIterator_list_bigint(a)) ? 1 : 0)) + BigInt(folds$All_Bound(PyListIterator_list_bigint(a)) ? 1 : 0);
+  a = Array.prototype.slice.call([n, 3n, -1n, 8n]);
+  return ((((PySum_seq_bigint__single_pass(PyListIterator_list_bigint(a), 0n) * 1000n) + (PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a)) * 100n)) + (PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(a)) * 10n)) + BigInt(folds$AnyWhere_Bound(PyListIterator_list_bigint(a)) ? 1 : 0)) + BigInt(folds$All_Bound(PyListIterator_list_bigint(a)) ? 1 : 0);
 }
 
 // min_empty(n: bigint): bigint
 export function min_empty(n) {
-  let source = PyRange(0n, n, 1n);
+  let source = PyOnce_seq_bigint(PyRange(0n, n, 1n));
   let list = [];
   for (const x of source) {
     list.push(x);
   }
-  return BigInt(PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(list)));
+  return PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(list));
 }
 
 // max_args(a: bigint, b: bigint): bigint
 export function max_args(a, b) {
-  return BigInt.asIntN(64, BigInt(PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(a, b, 3n)))) - BigInt(PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf2_list_bigint(a, b)))));
+  return PyMax_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(Array.prototype.slice.call([a, b, 3n]))) - PyMin_bigint_seq_bigint__single_pass(PyListIterator_list_bigint(Array.prototype.slice.call([a, b])));
 }
 
 // sum_start(n: bigint): bigint
 export function sum_start(n) {
-  return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, 2n, 3n)), n) + PySum_seq_bigint__single_pass(sum_start$Select(PyRange(0n, n, 1n), (x) => x * x), 0n);
+  return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(Array.prototype.slice.call([1n, 2n, 3n])), n) + PySum_seq_bigint__single_pass(sum_start$Select(PyOnce_seq_bigint(PyRange(0n, n, 1n)), (x) => x * x), 0n);
 }
 
 // comprehension(n: bigint): bigint
 export function comprehension(n) {
   let r = [];
-  let source = PyRange(0n, n, 1n);
+  let source = PyOnce_seq_bigint(PyRange(0n, n, 1n));
   let list = [];
   for (const x2 of source) {
     if ((x2 & 1n) !== 0n) {
@@ -432,13 +409,13 @@ export function comprehension(n) {
 // nested_comprehension(n: bigint): bigint
 export function nested_comprehension(n) {
   let pairs = [];
-  pairs = nested_comprehension$ToList(PyRange(0n, n, 1n), (i) => nested_comprehension$Select(PyRange(0n, i, 1n), (j) => ((i + j) & 1n) !== 0n, (j1) => (i * 10n) + j1));
+  pairs = nested_comprehension$ToList(PyOnce_seq_bigint(PyRange(0n, n, 1n)), (i) => nested_comprehension$Select(PyRange(0n, i, 1n), (j) => ((i + j) & 1n) !== 0n, (j1) => (i * 10n) + j1));
   return PySum_seq_bigint__single_pass(PyListIterator_list_bigint(pairs), 0n) + BigInt(pairs.length);
 }
 
 // generator_any(n: bigint): boolean
 export function generator_any(n) {
-  return generator_any$AnyWhere_Bound(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, 5n, 9n)), n) && generator_any$All_Bound(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, 5n, 9n)));
+  return generator_any$AnyWhere_Bound(PyListIterator_list_bigint(Array.prototype.slice.call([1n, 5n, 9n])), n) && generator_any$All_Bound(PyListIterator_list_bigint(Array.prototype.slice.call([1n, 5n, 9n])));
 }
 
 // list_of(n: bigint): bigint
@@ -475,7 +452,7 @@ export function bytearray_store(v) {
 // bytes_of_list(v: bigint): bigint
 export function bytes_of_list(v) {
   let b = null;
-  b = PyBytesOf_seq_bigint__single_pass(PyListIterator_list_bigint(PyListOf3_list_bigint(1n, v, 3n)));
+  b = PyBytesOf_seq_bigint__single_pass(PyListIterator_list_bigint(Array.prototype.slice.call([1n, v, 3n])));
   return PyBytesGet(b, 1n) + BigInt(b.length);
 }
 
@@ -499,7 +476,7 @@ export function from_bytes(little) {
 // from_bytes_signed(n: bigint): bigint
 export function from_bytes_signed(n) {
   let b = null;
-  b = PyBytesOf_seq_bigint__single_pass(PyListIterator_list_bigint(PyRepeat_list_bigint(PyListOf1_list_bigint(255n), $bigfit(n, -9223372036854775808n, 9223372036854775807n))));
+  b = PyBytesOf_seq_bigint__single_pass(PyListIterator_list_bigint(PyRepeat_list_bigint(Array.prototype.slice.call([255n]), $bigfit(n, -9223372036854775808n, 9223372036854775807n))));
   return PyFromBytesBigSigned(b) + PyFromBytesLittle(PySlice_u8(b, false, 0n, true, 1n, false, 0n));
 }
 
@@ -632,15 +609,20 @@ export function strings(n) {
 
 // string_iteration(n: bigint): bigint
 export function string_iteration(n) {
-  let total = 0n;
   let c = "";
-  total = 0n;
+  let total = 0n;
   let held = PyRepeat_str("a\uD83D\uDE00b", $bigfit(n, -9223372036854775808n, 9223372036854775807n));
   let at = 0;
   let width = 0;
   for (; at < held.length; at = (at + width) | 0) {
-    width = $nextCodePoint(held, at);
-    c = $substr(held, at, width);
+    width = StringNextCodePoint(held, at);
+    let start = at;
+    let length = width;
+    if (((start < 0) || (length < 0)) || (start > ((held.length - length) | 0))) {
+      throw new IndexOutOfRangeError("index out of range");
+    }
+    let stringSubstring = held.substring(start, start + length);
+    c = stringSubstring;
     total = (total * 2n) + BigInt((c === "\uD83D\uDE00") ? 1 : 0);
   }
   return total;
@@ -676,17 +658,6 @@ export function float_list(x) {
   return (PyMax_f64_seq_f64__single_pass(PyListIterator_list_f64(a)) - PyMin_f64_seq_f64__single_pass(PyListIterator_list_f64(a))) + PyListGet_list_f64(a, 0n);
 }
 
-// PyListOf5_list_bigint(v0: bigint, v1: bigint, v2: bigint, v3: bigint, v4: bigint): Array<bigint>
-function PyListOf5_list_bigint(v0, v1, v2, v3, v4) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  list.push(v3);
-  list.push(v4);
-  return list;
-}
-
 // PyListGet_list_bigint(list: Array<bigint>, index: bigint): bigint
 function PyListGet_list_bigint(list, index) {
   if (index < 0n) {
@@ -696,15 +667,6 @@ function PyListGet_list_bigint(list, index) {
     throw new IndexOutOfRangeError("list index out of range");
   }
   return $lget(list, Number(BigInt.asIntN(32, index)));
-}
-
-// PyListOf3_list_bigint(v0: bigint, v1: bigint, v2: bigint): Array<bigint>
-function PyListOf3_list_bigint(v0, v1, v2) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  return list;
 }
 
 // PyListSet_list_bigint(list: Array<bigint>, index: bigint, value: bigint): void
@@ -767,13 +729,6 @@ function PySlice_list_bigint(sequence, hasStart, start, hasStop, stop, hasStep, 
     result.push($lget(sequence, Number(BigInt.asIntN(32, at))));
   }
   return result;
-}
-
-// PyListOf1_list_bigint(v0: bigint): Array<bigint>
-function PyListOf1_list_bigint(v0) {
-  let list = [];
-  list.push(v0);
-  return list;
 }
 
 // PyRepeat_list_bigint(sequence: Array<bigint>, times: bigint): Array<bigint>
@@ -853,13 +808,23 @@ function PyRepeat_list_list_bigint(sequence, times) {
 }
 
 // PyRange(start: bigint, stop: bigint, step: bigint): Iterable<bigint>
-function* PyRange(start, stop, step) {
-  let k = start;
-  let more = (step > 0n) ? (k < stop) : (k > stop);
-  while (more) {
-    yield k;
-    k = k + step;
-    more = (step > 0n) ? (k < stop) : (k > stop);
+function PyRange(start, stop, step) {
+  const $make = function* (start, stop, step) {
+    let k = start;
+    let more = (step > 0n) ? (k < stop) : (k > stop);
+    while (more) {
+      yield k;
+      k = k + step;
+      more = (step > 0n) ? (k < stop) : (k > stop);
+    }
+  };
+  return { [Symbol.iterator]: () => $make(start, stop, step) };
+}
+
+// PyOnce_seq_bigint(sequence: Iterable<bigint>): Iterable<bigint>
+function* PyOnce_seq_bigint(sequence) {
+  for (const item of sequence) {
+    yield item;
   }
 }
 
@@ -882,14 +847,6 @@ function PyPop_list_bigint(list) {
   let last = $lget(list, (list.length - 1) | 0);
   $lremoveAt(list, (list.length - 1) | 0);
   return last;
-}
-
-// PyListOf2_list_bigint(v0: bigint, v1: bigint): Array<bigint>
-function PyListOf2_list_bigint(v0, v1) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  return list;
 }
 
 // PyExtend_list_bigint(list: Array<bigint>, other: Array<bigint>): void
@@ -988,16 +945,6 @@ function PyListEqual_list_list_bigint(a, b) {
   return a.length === b.length;
 }
 
-// PyListOf4_list_bigint(v0: bigint, v1: bigint, v2: bigint, v3: bigint): Array<bigint>
-function PyListOf4_list_bigint(v0, v1, v2, v3) {
-  let list = [];
-  list.push(v0);
-  list.push(v1);
-  list.push(v2);
-  list.push(v3);
-  return list;
-}
-
 // PyListIterator_list_bigint(list: Array<bigint>): Iterable<bigint>
 function* PyListIterator_list_bigint(list) {
   let i = 0;
@@ -1077,15 +1024,15 @@ function PySum_seq_bigint__single_pass(sequence, total) {
   return total;
 }
 
-// PyMax_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): number
+// PyMax_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): bigint
 function PyMax_bigint_seq_bigint__single_pass(sequence) {
   let found = false;
-  let best = 0;
-  let bestKey = 0;
+  let best = 0n;
+  let bestKey = 0n;
   for (const item of sequence) {
-    let value = Number(BigInt.asIntN(32, item));
+    let value = item;
     if ((!found) || (bestKey < value)) {
-      best = Number(BigInt.asIntN(32, item));
+      best = item;
       bestKey = value;
       found = true;
     }
@@ -1096,15 +1043,15 @@ function PyMax_bigint_seq_bigint__single_pass(sequence) {
   return best;
 }
 
-// PyMin_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): number
+// PyMin_bigint_seq_bigint__single_pass(sequence: Iterable<bigint>): bigint
 function PyMin_bigint_seq_bigint__single_pass(sequence) {
   let found = false;
-  let best = 0;
-  let bestKey = 0;
+  let best = 0n;
+  let bestKey = 0n;
   for (const item of sequence) {
-    let value = Number(BigInt.asIntN(32, item));
+    let value = item;
     if ((!found) || (value < bestKey)) {
-      best = Number(BigInt.asIntN(32, item));
+      best = item;
       bestKey = value;
       found = true;
     }
@@ -1215,10 +1162,10 @@ function PyByteArraySet(bytes, index, value) {
 function PyBytesOf_seq_bigint__single_pass(values) {
   let list = [];
   for (const item of values) {
-    if ((Number(BigInt.asIntN(32, item)) < 0) || (Number(BigInt.asIntN(32, item)) > 255)) {
+    if ((item < 0n) || (item > 255n)) {
       throw new ArgumentError("bytes must be in range(0, 256)");
     }
-    list.push(BigInt(Number(BigInt.asIntN(32, item))));
+    list.push($bigfit(item, -9223372036854775808n, 9223372036854775807n));
   }
   let result = new Uint8Array($len(list.length));
   let i = 0;
@@ -1461,21 +1408,9 @@ function PyPack_LittleHSBI(v0, v1, v2) {
     throw new StructError("'I' format requires 0 <= number <= 4294967295");
   }
   let result = new Uint8Array($len(7));
-  let value = Number(BigInt.asUintN(16, v0));
-  if (0 > ((result.length - 2) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 0, value & 0xFF);
-  $set(result, 1, (value >>> 8) & 0xFF);
+  Store32(result, 0, Number(BigInt.asUintN(16, v0)), 2, true);
   $set(result, 2, Number(BigInt.asUintN(8, v1)));
-  let value2 = Number(BigInt.asUintN(32, v2));
-  if (3 > ((result.length - 4) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 3, value2 & 0xFF);
-  $set(result, 4, (value2 >>> 8) & 0xFF);
-  $set(result, 5, (value2 >>> 16) & 0xFF);
-  $set(result, 6, (value2 >>> 24) & 0xFF);
+  Store32(result, 3, Number(BigInt.asUintN(32, v2)), 4, true);
   return result;
 }
 
@@ -1498,50 +1433,23 @@ function PyPack_BigSHQ(v0, v1) {
     throw new StructError("'Q' format requires 0 <= number <= 18446744073709551615");
   }
   let result = new Uint8Array($len(10));
-  let value = Number(BigInt.asIntN(16, v0)) >>> 0;
-  if (0 > ((result.length - 2) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 1, value & 0xFF);
-  $set(result, 0, (value >>> 8) & 0xFF);
-  let value2 = BigInt.asUintN(64, v1);
-  if (2 > ((result.length - 8) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 9, Number(BigInt.asUintN(8, value2)));
-  $set(result, 8, Number(BigInt.asUintN(8, value2 >> 8n)));
-  $set(result, 7, Number(BigInt.asUintN(8, value2 >> 16n)));
-  $set(result, 6, Number(BigInt.asUintN(8, value2 >> 24n)));
-  $set(result, 5, Number(BigInt.asUintN(8, value2 >> 32n)));
-  $set(result, 4, Number(BigInt.asUintN(8, value2 >> 40n)));
-  $set(result, 3, Number(BigInt.asUintN(8, value2 >> 48n)));
-  $set(result, 2, Number(BigInt.asUintN(8, value2 >> 56n)));
+  Store32(result, 0, Number(BigInt.asIntN(16, v0)) >>> 0, 2, false);
+  Store64(result, 2, BigInt.asUintN(64, v1), false);
   return result;
 }
 
 // PyUnpack_BigSHQ(buffer: Uint8Array): Tuple2
 function PyUnpack_BigSHQ(buffer) {
   let length = BigInt(buffer.length);
+  let offset = 0n;
   if (length !== 10n) {
     throw new StructError("unpack requires a buffer of 10 bytes");
   }
-  if (2 > ((buffer.length - 8) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  let value = 0n;
-  value = BigInt($get(buffer, 2));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 3));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 4));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 5));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 6));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 7));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 8));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, 9));
-  let q1 = value;
+  let q1 = Load64(buffer, Number(BigInt.asIntN(32, BigInt.asIntN(64, offset + 2n))), false);
   if (q1 > 9223372036854775807n) {
     throw new OverflowError("int too large");
   }
-  return { Item0: BigInt(Load32(buffer, 0, 2, false) << 16 >> 16), Item1: BigInt.asIntN(64, q1) };
+  return { Item0: BigInt(Load32(buffer, Number(BigInt.asIntN(32, BigInt.asIntN(64, offset + 0n))), 2, false) << 16 >> 16), Item1: BigInt.asIntN(64, q1) };
 }
 
 // PyUnpackFrom_BigQ(buffer: Uint8Array, offset: bigint): Tuple3
@@ -1556,20 +1464,7 @@ function PyUnpackFrom_BigQ(buffer, offset) {
   if (BigInt.asIntN(64, length - offset) < 8n) {
     throw new StructError("unpack_from requires a buffer of at least 8 bytes");
   }
-  let index = Number(BigInt.asIntN(32, offset));
-  if ((index < 0) || (index > ((buffer.length - 8) | 0))) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  let value = 0n;
-  value = BigInt($get(buffer, index));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 1) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 2) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 3) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 4) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 5) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 6) | 0));
-  value = BigInt.asUintN(64, value << 8n) | BigInt($get(buffer, (index + 7) | 0));
-  let q0 = value;
+  let q0 = Load64(buffer, Number(BigInt.asIntN(32, BigInt.asIntN(64, offset + 0n))), false);
   if (q0 > 9223372036854775807n) {
     throw new OverflowError("int too large");
   }
@@ -1610,26 +1505,8 @@ function PyPack_LittleSFSDT(v0, v1, v2) {
     throw new OverflowError("float too large to pack with f format");
   }
   let result = new Uint8Array($len(13));
-  let value = $bits32(Math.fround(v0)) >>> 0;
-  if (0 > ((result.length - 4) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 0, value & 0xFF);
-  $set(result, 1, (value >>> 8) & 0xFF);
-  $set(result, 2, (value >>> 16) & 0xFF);
-  $set(result, 3, (value >>> 24) & 0xFF);
-  let value2 = BigInt.asUintN(64, $bits64(v1));
-  if (4 > ((result.length - 8) | 0)) {
-    throw new IndexOutOfRangeError("index out of range");
-  }
-  $set(result, 4, Number(BigInt.asUintN(8, value2)));
-  $set(result, 5, Number(BigInt.asUintN(8, value2 >> 8n)));
-  $set(result, 6, Number(BigInt.asUintN(8, value2 >> 16n)));
-  $set(result, 7, Number(BigInt.asUintN(8, value2 >> 24n)));
-  $set(result, 8, Number(BigInt.asUintN(8, value2 >> 32n)));
-  $set(result, 9, Number(BigInt.asUintN(8, value2 >> 40n)));
-  $set(result, 10, Number(BigInt.asUintN(8, value2 >> 48n)));
-  $set(result, 11, Number(BigInt.asUintN(8, value2 >> 56n)));
+  Store32(result, 0, $bits32(Math.fround(v0)) >>> 0, 4, true);
+  Store64(result, 4, BigInt.asUintN(64, $bits64(v1)), true);
   $set(result, 12, v2 ? 1 : 0);
   return result;
 }
@@ -1690,7 +1567,7 @@ function PyRepeat_str(sequence, times) {
   if ((length > 0n) && (times > $div64(2147483647n, length))) {
     throw new OverflowError("repeated sequence is too long");
   }
-  return (times === 0n) ? "" : $repeat(sequence, Number(BigInt.asIntN(32, times)));
+  return (times === 0n) ? "" : StringRepeat(sequence, Number(BigInt.asIntN(32, times)));
 }
 
 // PyStrLength(text: string): bigint
@@ -1698,7 +1575,7 @@ function PyStrLength(text) {
   let at = 0;
   let count = 0n;
   while (at < text.length) {
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
     count = BigInt.asIntN(64, count + 1n);
   }
   return count;
@@ -1727,37 +1604,39 @@ function PySlice_str(sequence, hasStart, start, hasStop, stop, hasStep, step) {
   let at = 0n;
   for (; i < Number(BigInt.asIntN(32, length)); i = (i + 1) | 0) {
     $set(offsets, i, Number(BigInt.asIntN(32, at)));
-    at = BigInt.asIntN(64, at + BigInt($nextCodePoint(sequence, Number(BigInt.asIntN(32, at)))));
+    at = BigInt.asIntN(64, at + BigInt(StringNextCodePoint(sequence, Number(BigInt.asIntN(32, at)))));
   }
   $set(offsets, Number(BigInt.asIntN(32, length)), Number(BigInt.asIntN(32, at)));
-  {
+  if (start < 0n) {
+    start = BigInt.asIntN(64, start + length);
     if (start < 0n) {
-      start = BigInt.asIntN(64, start + length);
-      if (start < 0n) {
-        start = (step < 0n) ? (-1n) : 0n;
-      }
-    }
-    if (start >= length) {
-      start = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+      start = (step < 0n) ? (-1n) : 0n;
     }
   }
-  {
+  if (start >= length) {
+    start = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
+  }
+  if (stop < 0n) {
+    stop = BigInt.asIntN(64, stop + length);
     if (stop < 0n) {
-      stop = BigInt.asIntN(64, stop + length);
-      if (stop < 0n) {
-        stop = (step < 0n) ? (-1n) : 0n;
-      }
+      stop = (step < 0n) ? (-1n) : 0n;
     }
-    if (stop >= length) {
-      stop = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
-    }
+  }
+  if (stop >= length) {
+    stop = (step < 0n) ? BigInt.asIntN(64, length - 1n) : length;
   }
   let count = (step < 0n) ? ((stop < start) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, start - stop) - 1n), BigInt.asIntN(64, 0n - step)) + 1n) : 0n) : ((start < stop) ? BigInt.asIntN(64, $div64(BigInt.asIntN(64, BigInt.asIntN(64, stop - start) - 1n), step) + 1n) : 0n);
   let k = 0n;
   at = start;
   let result = "";
   for (; k < count; k = BigInt.asIntN(64, k + 1n), at = BigInt.asIntN(64, at + step)) {
-    result = result + $substr(sequence, $get(offsets, Number(BigInt.asIntN(32, at))), ($get(offsets, (Number(BigInt.asIntN(32, at)) + 1) | 0) - $get(offsets, Number(BigInt.asIntN(32, at)))) | 0);
+    let start2 = $get(offsets, Number(BigInt.asIntN(32, at)));
+    let length2 = ($get(offsets, (Number(BigInt.asIntN(32, at)) + 1) | 0) - $get(offsets, Number(BigInt.asIntN(32, at)))) | 0;
+    if (((start2 < 0) || (length2 < 0)) || (start2 > ((sequence.length - length2) | 0))) {
+      throw new IndexOutOfRangeError("index out of range");
+    }
+    let stringSubstring = sequence.substring(start2, start2 + length2);
+    result = result + stringSubstring;
   }
   return result;
 }
@@ -1773,10 +1652,16 @@ function PyStrGet(text, index) {
   let at = 0;
   let k = 0n;
   while (k < index) {
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
     k = BigInt.asIntN(64, k + 1n);
   }
-  return $substr(text, at, $nextCodePoint(text, at));
+  let start = at;
+  let length = StringNextCodePoint(text, at);
+  if (((start < 0) || (length < 0)) || (start > ((text.length - length) | 0))) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  let stringSubstring = text.substring(start, start + length);
+  return stringSubstring;
 }
 
 // PyOrd(text: string): bigint
@@ -1784,7 +1669,7 @@ function PyOrd(text) {
   if (PyStrLength(text) !== 1n) {
     throw new InvalidCastError("ord() expected a character");
   }
-  return BigInt($codePointAt(text, 0));
+  return BigInt(StringCodePointAt(text, 0));
 }
 
 // PyEncodeUtf8(text: string): Uint8Array
@@ -1793,18 +1678,18 @@ function PyEncodeUtf8(text) {
   let point = 0;
   let size = 0;
   while (at < text.length) {
-    point = $codePointAt(text, at);
+    point = StringCodePointAt(text, at);
     if ((point >= 55296) && (point <= 57343)) {
       throw new UnicodeEncodeError("'utf-8' codec can't encode character: surrogates not allowed");
     }
     size = (size + ((point < 128) ? 1 : ((point < 2048) ? 2 : ((point < 65536) ? 3 : 4)))) | 0;
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
   }
   let result = new Uint8Array($len(size));
   let k = 0;
   at = 0;
   while (at < text.length) {
-    point = $codePointAt(text, at);
+    point = StringCodePointAt(text, at);
     if (point < 128) {
       {
         $set(result, k, point & 0xFF);
@@ -1850,7 +1735,7 @@ function PyEncodeUtf8(text) {
         k = (k + 1) | 0;
       }
     }
-    at = (at + $nextCodePoint(text, at)) | 0;
+    at = (at + StringNextCodePoint(text, at)) | 0;
   }
   return result;
 }
@@ -1950,13 +1835,16 @@ function* sum_start$Select(source, select) {
 }
 
 // nested_comprehension$Select(source: Iterable<bigint>, where: function, select: function): Iterable<bigint>
-function* nested_comprehension$Select(source, where, select) {
-  for (const x of source) {
-    if (where(x)) {
-      let y = select(x);
-      yield y;
+function nested_comprehension$Select(source, where, select) {
+  const $make = function* (source, where, select) {
+    for (const x of source) {
+      if (where(x)) {
+        let y = select(x);
+        yield y;
+      }
     }
-  }
+  };
+  return { [Symbol.iterator]: () => $make(source, where, select) };
 }
 
 // nested_comprehension$ToList(source: Iterable<bigint>, selectmany: function): Array<bigint>
@@ -2006,6 +1894,39 @@ function PySorted_bigint_By_bigint_seq_bigint__single_pass$ToList(source) {
   return list;
 }
 
+// StringNextCodePoint(text: string, index: number): number
+function StringNextCodePoint(text, index) {
+  if ((index < 0) || (index >= text.length)) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  let stringUnitAt = text.charCodeAt(index);
+  let high = stringUnitAt;
+  if (((high < 55296) || (high > 56319)) || (((index + 1) | 0) >= text.length)) {
+    return 1;
+  }
+  let index3 = (index + 1) | 0;
+  if ((index3 < 0) || (index3 >= text.length)) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  let stringUnitAt2 = text.charCodeAt(index3);
+  let low = stringUnitAt2;
+  return ((low < 56320) || (low > 57343)) ? 1 : 2;
+}
+
+// Store32(array: Uint8Array, index: number, value: number, size: number, little: boolean): void
+function Store32(array, index, value, size, little) {
+  if ((index < 0) || (index > ((array.length - size) | 0))) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  {
+    let offset = 0;
+    while (offset < size) {
+      $set(array, (index + (little ? offset : ((((size - 1) | 0) - offset) | 0))) | 0, (value >>> Math.imul(8, offset)) & 0xFF);
+      offset = (offset + 1) | 0;
+    }
+  }
+}
+
 // Load32(array: Uint8Array, index: number, size: number, little: boolean): number
 function Load32(array, index, size, little) {
   if ((index < 0) || (index > ((array.length - size) | 0))) {
@@ -2015,6 +1936,21 @@ function Load32(array, index, size, little) {
     return little ? (($get(array, index) | ($get(array, (index + 1) | 0) << 8)) >>> 0) : ((($get(array, index) << 8) | $get(array, (index + 1) | 0)) >>> 0);
   }
   return little ? (((($get(array, index) | ($get(array, (index + 1) | 0) << 8)) | ($get(array, (index + 2) | 0) << 16)) | ($get(array, (index + 3) | 0) << 24)) >>> 0) : ((((($get(array, index) << 24) | ($get(array, (index + 1) | 0) << 16)) | ($get(array, (index + 2) | 0) << 8)) | $get(array, (index + 3) | 0)) >>> 0);
+}
+
+// Store64(array: Uint8Array, index: number, value: bigint, little: boolean): void
+function Store64(array, index, value, little) {
+  if ((index < 0) || (index > ((array.length - 8) | 0))) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  $set(array, (index + (little ? 0 : 7)) | 0, Number(BigInt.asUintN(8, value)));
+  $set(array, (index + (little ? 1 : 6)) | 0, Number(BigInt.asUintN(8, value >> 8n)));
+  $set(array, (index + (little ? 2 : 5)) | 0, Number(BigInt.asUintN(8, value >> 16n)));
+  $set(array, (index + (little ? 3 : 4)) | 0, Number(BigInt.asUintN(8, value >> 24n)));
+  $set(array, (index + (little ? 4 : 3)) | 0, Number(BigInt.asUintN(8, value >> 32n)));
+  $set(array, (index + (little ? 5 : 2)) | 0, Number(BigInt.asUintN(8, value >> 40n)));
+  $set(array, (index + (little ? 6 : 1)) | 0, Number(BigInt.asUintN(8, value >> 48n)));
+  $set(array, (index + (little ? 7 : 0)) | 0, Number(BigInt.asUintN(8, value >> 56n)));
 }
 
 // Load64(array: Uint8Array, index: number, little: boolean): bigint
@@ -2039,11 +1975,49 @@ function FloatIsFiniteF(x) {
   return ($bits32(x) & 2147483647) < 2139095040;
 }
 
+// StringRepeat(text: string, count: number): string
+function StringRepeat(text, count) {
+  if (count < 0) {
+    throw new OverflowError("Arithmetic operation resulted in an overflow.");
+  }
+  let result = "";
+  let piece = text;
+  while (count > 0) {
+    if ((count & 1) !== 0) {
+      result = result + piece;
+    }
+    count = count >> 1;
+    if (count > 0) {
+      piece = piece + piece;
+    }
+  }
+  return result;
+}
+
+// StringCodePointAt(text: string, index: number): number
+function StringCodePointAt(text, index) {
+  if ((index < 0) || (index >= text.length)) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  let stringUnitAt = text.charCodeAt(index);
+  let high = stringUnitAt;
+  if (((high < 55296) || (high > 56319)) || (((index + 1) | 0) >= text.length)) {
+    return high;
+  }
+  let index3 = (index + 1) | 0;
+  if ((index3 < 0) || (index3 >= text.length)) {
+    throw new IndexOutOfRangeError("index out of range");
+  }
+  let stringUnitAt2 = text.charCodeAt(index3);
+  let low = stringUnitAt2;
+  return ((low < 56320) || (low > 57343)) ? high : (((((((high - 55296) | 0) << 10) + ((low - 56320) | 0)) | 0) + 65536) | 0);
+}
+
 // aliased_rows$ToList_Bound(source: Iterable<bigint>): Array<Array<bigint>>
 function aliased_rows$ToList_Bound(source) {
   let list = [];
   for (const x of source) {
-    let aliased_rows_Lambda = PyRepeat_list_bigint(PyListOf1_list_bigint(0n), 2n);
+    let aliased_rows_Lambda = PyRepeat_list_bigint(Array.prototype.slice.call([0n]), 2n);
     list.push(aliased_rows_Lambda);
   }
   return list;
@@ -2150,7 +2124,7 @@ function generator_any$All_Bound(source) {
   "compiler": {
     "name": "polypiler",
     "version": "0.1.0",
-    "irVersion": 12
+    "irVersion": 15
   },
   "command": [
     "translate",
@@ -2182,7 +2156,7 @@ function generator_any$All_Bound(source) {
   "outputs": [
     {
       "path": "memory.mjs",
-      "sha256": "be64359c83ba5834229c51d0e100f37e8eaf716433808268b5636bee8a838f76",
+      "sha256": "8c136f60873737fc9faa471d28d087f5e433a1207b964d23b2e527e39ac6872e",
       "role": "source"
     }
   ],
@@ -2400,20 +2374,548 @@ function generator_any$All_Bound(source) {
       "signature": "f64 float_list(f64 x)"
     }
   ],
+  "functions": [
+    {
+      "name": "index",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "store",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "augmented_store",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "slice_sum",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "slice_open",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "repeat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "aliased_rows",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "append_pop",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "pop_empty",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "extend_self",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "concat_copy",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "contains",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_equal",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "iterate_growing",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "enumerated",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "zipped",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "reversed_loop",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sorted_values",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sorted_by_key",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "folds",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "min_empty",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "max_args",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sum_start",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "comprehension",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_comprehension",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generator_any",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_of",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_index",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_slice",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytearray_store",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_of_list",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "bytes_ops",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "from_bytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "from_bytes_signed",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "to_bytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "to_bytes_unsigned",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "struct_unpack",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_big",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_from",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_floats",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_short",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "struct_range",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "adler32",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "tuples",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "swap_return",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "divmod_tuple",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "strings",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "string_iteration",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "encode",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "encode_surrogate",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "characters",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "string_in",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "float_list",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "StructError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "UnicodeEncodeError.__init__",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListSet_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySlice_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_list_bigint_CountFirst",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf1_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRange",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyOnce_seq_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyPop_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyExtend_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListConcat_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListCopy_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyContains_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListEqual_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListOf2_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListEqual_list_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListIterator_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySum_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMax_bigint_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMin_bigint_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyReversedIterator_list_bigint",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesGet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySlice_u8",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyZeroBytes",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyByteArraySet",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesOf_seq_bigint__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesConcat",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesCopy",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyBytesEqual",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_u8",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFromBytesLittle",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFromBytesBig",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyFromBytesBigSigned",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyToBytesLittleSigned",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyToBytesBig",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyPack_LittleHSBI",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_LittleHSBI",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPack_BigSHQ",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_BigSHQ",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpackFrom_BigQ",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyFloorDivideInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyUnpackFrom_LittleH",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPack_LittleSFSDT",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_LittleSFSDT",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyUnpack_LittleI",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyPack_LittleB",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyModuloInt",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyTupleEqual_Tuple2",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyRepeat_str",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyStrLength",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PySlice_str",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyStrGet",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyOrd",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyEncodeUtf8",
+      "fallbackRung": "synthesized"
+    },
+    {
+      "name": "PyChr",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyStrContains",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListGet_list_f64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListSet_list_f64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyListIterator_list_f64",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMax_f64_seq_f64__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PyMin_f64_seq_f64__single_pass",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "sum_start$Select",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_comprehension$Select",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "nested_comprehension$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_of$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "list_of$ToList2",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_seq_bigint__single_pass$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_By_bigint_seq_bigint__single_pass$ToList",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "aliased_rows$ToList_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "PySorted_bigint_By_bigint_seq_bigint__single_pass_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "folds$AnyWhere_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "folds$All_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generator_any$AnyWhere_Bound",
+      "fallbackRung": "native"
+    },
+    {
+      "name": "generator_any$All_Bound",
+      "fallbackRung": "native"
+    }
+  ],
   "intrinsics": [
     "INTRINSICS.ArrayOf",
     "INTRINSICS.BitsFloat",
     "INTRINSICS.FloatBits",
     "INTRINSICS.Min",
-    "INTRINSICS.StrCodePointAt",
     "INTRINSICS.StrConcat",
     "INTRINSICS.StrContains",
     "INTRINSICS.StrEquals",
     "INTRINSICS.StrFromCodeUnit",
     "INTRINSICS.StrLength",
-    "INTRINSICS.StrNextCodePoint",
-    "INTRINSICS.StrRepeat",
-    "INTRINSICS.StrSubstring"
+    "INTRINSICS.SubstringUnchecked",
+    "INTRINSICS.UnitAtUnchecked"
   ],
   "floatingPoint": {
     "mode": "accurate",
@@ -2424,7 +2926,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$bigfit",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 40,
+      "callSites": 41,
       "size": 135,
       "dependsOn": [
         "OverflowError"
@@ -2448,16 +2950,6 @@ function generator_any$All_Bound(source) {
       "size": 89,
       "dependsOn": [
         "$view"
-      ]
-    },
-    {
-      "symbol": "$codePointAt",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 3,
-      "size": 143,
-      "dependsOn": [
-        "IndexOutOfRangeError"
       ]
     },
     {
@@ -2495,7 +2987,7 @@ function generator_any$All_Bound(source) {
       "symbol": "$get",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 71,
+      "callSites": 55,
       "size": 151,
       "dependsOn": [
         "IndexOutOfRangeError"
@@ -2542,41 +3034,11 @@ function generator_any$All_Bound(source) {
       ]
     },
     {
-      "symbol": "$nextCodePoint",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 7,
-      "size": 301,
-      "dependsOn": [
-        "IndexOutOfRangeError"
-      ]
-    },
-    {
-      "symbol": "$repeat",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 1,
-      "size": 107,
-      "dependsOn": [
-        "OverflowError"
-      ]
-    },
-    {
       "symbol": "$set",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 58,
+      "callSites": 39,
       "size": 159,
-      "dependsOn": [
-        "IndexOutOfRangeError"
-      ]
-    },
-    {
-      "symbol": "$substr",
-      "license": "MIT",
-      "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 3,
-      "size": 198,
       "dependsOn": [
         "IndexOutOfRangeError"
       ]
@@ -2655,7 +3117,7 @@ function generator_any$All_Bound(source) {
       "symbol": "IndexOutOfRangeError",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.Backends.JavaScript/Helpers",
-      "callSites": 26,
+      "callSites": 24,
       "size": 0,
       "dependsOn": []
     },
@@ -2682,7 +3144,7 @@ function generator_any$All_Bound(source) {
       "symbol": "Load64",
       "license": "MIT",
       "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
-      "callSites": 1,
+      "callSites": 3,
       "size": 939,
       "dependsOn": [
         "$get",
@@ -2696,6 +3158,58 @@ function generator_any$All_Bound(source) {
       "callSites": 28,
       "size": 0,
       "dependsOn": []
+    },
+    {
+      "symbol": "Store32",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
+      "callSites": 4,
+      "size": 404,
+      "dependsOn": [
+        "$set",
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "Store64",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/EndianAccess.cs",
+      "callSites": 2,
+      "size": 867,
+      "dependsOn": [
+        "$set",
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "StringCodePointAt",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 3,
+      "size": 672,
+      "dependsOn": [
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "StringNextCodePoint",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 7,
+      "size": 595,
+      "dependsOn": [
+        "IndexOutOfRangeError"
+      ]
+    },
+    {
+      "symbol": "StringRepeat",
+      "license": "MIT",
+      "origin": "Hawkynt/Polypiler:Polypiler.Core.IR/Helpers/Operations/Strings.cs",
+      "callSites": 1,
+      "size": 368,
+      "dependsOn": [
+        "OverflowError"
+      ]
     }
   ],
   "nativeDependencies": [],
@@ -2741,21 +3255,64 @@ function generator_any$All_Bound(source) {
         "proofClass": "unproven"
       },
       {
-        "id": "O0001",
-        "proofClass": "unproven"
-      },
-      {
         "id": "O0005",
         "proofClass": "unproven"
       },
       {
         "id": "O0023",
         "proofClass": "unproven"
+      },
+      {
+        "id": "O0001",
+        "proofClass": "unproven"
       }
+    ]
+  },
+  "compatibility": {
+    "level": "semantic",
+    "floatingPoint": "accurate",
+    "kept": [
+      "results",
+      "traps",
+      "memoryAtEffects",
+      "externalEffects",
+      "floatingPoint"
     ]
   },
   "warnings": [],
   "toolchains": [],
+  "chain": [
+    {
+      "boundary": "input-imported",
+      "check": "the differential tests of each frontend and the instruction-semantics vectors",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "recovered-optimized",
+      "check": "RecognitionFixtureTests",
+      "evidenceClass": "bounded-checked",
+      "bound": "every input of 8 and 16 bits; edges and 10 000 random tuples of wider ones"
+    },
+    {
+      "boundary": "optimized-legalized",
+      "check": "HelperHarness, the helper tests and the reference vectors of spec/intrinsics",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "legalized-artefact",
+      "check": "the backend tests that build and run each output with the profile's toolchain",
+      "evidenceClass": "tested",
+      "bound": null
+    },
+    {
+      "boundary": "end-to-end",
+      "check": "layer-corpus and the acceptance scenarios tagged @translation",
+      "evidenceClass": "tested",
+      "bound": null
+    }
+  ],
   "commands": {
     "build": "polypiler translate memory.py --from python --to javascript --output .",
     "run": null
@@ -2767,9 +3324,9 @@ function generator_any$All_Bound(source) {
   "schemaVersion": 1,
   "module": "memory",
   "summary": {
-    "places": 586,
+    "places": 564,
     "levels": {
-      "exact": 568,
+      "exact": 546,
       "nominal": 18,
       "shape": 0,
       "optional": 0,
@@ -2777,7 +3334,7 @@ function generator_any$All_Bound(source) {
       "variant": 0
     },
     "certainty": {
-      "proven": 586,
+      "proven": 564,
       "contextual": 0,
       "guarded": 0,
       "dynamic": 0
@@ -3996,28 +4553,6 @@ function generator_any$All_Bound(source) {
       "variants": []
     },
     {
-      "name": "PyListOf5_list_bigint",
-      "counts": {
-        "places": 7,
-        "levels": {
-          "exact": 7,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 7,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
       "name": "PyListGet_list_bigint",
       "counts": {
         "places": 3,
@@ -4031,28 +4566,6 @@ function generator_any$All_Bound(source) {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf3_list_bigint",
-      "counts": {
-        "places": 5,
-        "levels": {
-          "exact": 5,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 5,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -4097,28 +4610,6 @@ function generator_any$All_Bound(source) {
         },
         "certainty": {
           "proven": 13,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf1_list_bigint",
-      "counts": {
-        "places": 3,
-        "levels": {
-          "exact": 3,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 3,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -4238,6 +4729,28 @@ function generator_any$All_Bound(source) {
       "variants": []
     },
     {
+      "name": "PyOnce_seq_bigint",
+      "counts": {
+        "places": 3,
+        "levels": {
+          "exact": 3,
+          "nominal": 0,
+          "shape": 0,
+          "optional": 0,
+          "union": 0,
+          "variant": 0
+        },
+        "certainty": {
+          "proven": 3,
+          "contextual": 0,
+          "guarded": 0,
+          "dynamic": 0
+        },
+        "staticRatio": 1.00
+      },
+      "variants": []
+    },
+    {
       "name": "PyListGet_list_list_bigint",
       "counts": {
         "places": 3,
@@ -4273,28 +4786,6 @@ function generator_any$All_Bound(source) {
         },
         "certainty": {
           "proven": 3,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf2_list_bigint",
-      "counts": {
-        "places": 4,
-        "levels": {
-          "exact": 4,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 4,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0
@@ -4449,28 +4940,6 @@ function generator_any$All_Bound(source) {
         },
         "certainty": {
           "proven": 4,
-          "contextual": 0,
-          "guarded": 0,
-          "dynamic": 0
-        },
-        "staticRatio": 1.00
-      },
-      "variants": []
-    },
-    {
-      "name": "PyListOf4_list_bigint",
-      "counts": {
-        "places": 6,
-        "levels": {
-          "exact": 6,
-          "nominal": 0,
-          "shape": 0,
-          "optional": 0,
-          "union": 0,
-          "variant": 0
-        },
-        "certainty": {
-          "proven": 6,
           "contextual": 0,
           "guarded": 0,
           "dynamic": 0

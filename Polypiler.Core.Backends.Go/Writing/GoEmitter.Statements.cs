@@ -37,6 +37,9 @@ public static partial class GoEmitter {
           case IrCall call when this._functions.TryGetValue(call.Function, out var called):
             this._referenced.Add(called);
             break;
+          case IrNew created when this._functions.TryGetValue(created.Constructor.Function, out var constructor):
+            this._referenced.Add(constructor);
+            break;
           case IrConstRef reference:
             this._referenced.Add(this._constants[reference.Constant.Name]);
             break;
@@ -105,7 +108,7 @@ public static partial class GoEmitter {
       foreach (var local in function.Locals)
         this.LocalName(local);
 
-      IReadOnlyList<GoField> results = function.ReturnType == IrType.Void ? [] : [new GoField([], this.TypeOf(function.ReturnType))];
+      IReadOnlyList<GoField> results = function.ReturnType.Representation == IrType.Void ? [] : [new GoField([], this.TypeOf(function.ReturnType))];
       this._scopes.Add([.. function.Parameters]);
       var body = new List<GoStmt>();
       // A local the body reads without declaring it is declared at the top, with its zero value.
@@ -117,10 +120,10 @@ public static partial class GoEmitter {
 
       body.AddRange(this.Statements(function.Body.Statements));
       this._scopes.Clear();
-      if (function.ReturnType == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
+      if (function.ReturnType.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
         body.RemoveAt(body.Count - 1);
 
-      if (function.ReturnType != IrType.Void && !Terminates(body))
+      if (function.ReturnType.Representation != IrType.Void && !Terminates(body))
         body.Add(new GoExprStmt(Call(Name("panic"), new GoString("unreachable"))));
 
       var goName = this._functions.TryGetValue(function.Name, out var known) ? known : GoNaming.Function(function.Name, false);
@@ -266,7 +269,7 @@ public static partial class GoEmitter {
       }
 
       var value = this.Expression(initializer);
-      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst)
+      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || NeedsDeclaredType(local.Type))
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(local.Type), IsZero(initializer) || initializer is IrNull or IrNone ? [] : [value]))];
 
       return [new GoAssign([Name(name)], ":=", [value])];
@@ -280,6 +283,7 @@ public static partial class GoEmitter {
       { IsNumeric: true } => new GoInt(0),
       { IsString: true } => new GoString(""),
       { IsStruct: true } => new GoComposite(this.TypeOf(type), []),
+      { UnionType: { } union } when IsTaggedStruct(union) => new GoComposite(this.TypeOf(type), []),
       _ => Name("nil")
     };
 

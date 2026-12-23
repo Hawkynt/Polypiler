@@ -22,12 +22,14 @@ public static partial class PerlEmitter {
     private readonly Dictionary<IrGlobal, string> _globalNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrEnumType, Dictionary<IrEnumMember, string>> _enumMembers = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrLocal, string> _locals = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IrField, string> _fieldKeys = new(ReferenceEqualityComparer.Instance);
     private readonly Stack<LoopFrame> _loops = new();
     private readonly Stack<TryFrame> _tryFrames = new();
 
     private IrModule _module = null!;
     private IrFunction? _currentFunction;
     private RangeAnalysis? _ranges;
+    private IrLocal? _receiver;
     private ProgramPoint _point;
     private bool _integerFunction;
     private bool _isIterator;
@@ -35,6 +37,8 @@ public static partial class PerlEmitter {
     private SeqReturnFrame? _seqReturnFrame;
     private bool _usesPosix;
     private bool _usesCarp;
+    private bool _usesBigInt;
+    private readonly Dictionary<string, string> _bigConstants = new(StringComparer.Ordinal);
     private int _tempCounter;
     private int _labelCounter;
 
@@ -57,6 +61,11 @@ public static partial class PerlEmitter {
         }
 
         if (function.IsPublic) {
+          // An export whose snake_case name an earlier one has keeps its own name where Perl takes it as it is
+          // (fFunc as f_func, FFunc as FFunc): Perl's names tell case apart.
+          if (publicOwners.ContainsKey(mapped) && System.Text.RegularExpressions.Regex.IsMatch(function.Name, @"\A[A-Za-z_][A-Za-z0-9_]*\z")
+              && PerlNaming.Usable(function.Name) is var own && !taken.Contains(own) && !publicOwners.ContainsKey(own))
+            mapped = own;
           if (publicOwners.TryGetValue(mapped, out var existing)) {
             this.Problems.Add(Diagnostic.Create(NameCollision, null,
               $"exports '{existing}' and '{function.Name}' both map to the Perl name '{mapped}'"));
@@ -95,13 +104,17 @@ public static partial class PerlEmitter {
 
       var classPackages = this.EmitClassAndInterfacePackages(module);
 
+      // The globals are package variables, declared above every sub that uses them, and given their
+      // first values after the class packages, whose @ISA the initialization may already need.
+      var declarations = new StringBuilder();
       var initCode = new StringBuilder();
       foreach (var global in module.Globals) {
         var gname = this._globalNames[global];
         var init = global.Initializer is { } expr
           ? this.EmitExpr(expr)
           : this.DefaultValue(global.Type);
-        initCode.Append("my $").Append(gname).Append(" = ").Append(init).Append(";\n");
+        declarations.Append("our $").Append(gname).Append(";\n");
+        initCode.Append('$').Append(gname).Append(" = ").Append(init).Append(";\n");
       }
 
       if (module.Initializer is { } initName && this._functionNames.TryGetValue(initName, out var perlInit))
@@ -130,6 +143,8 @@ public static partial class PerlEmitter {
         text.Append("use Carp ();\n");
       if (this._usesPosix)
         text.Append("use POSIX ();\n");
+      if (this._usesBigInt)
+        text.Append("use Math::BigInt ();\n");
       text.Append('\n');
       text.Append("our $VERSION = '").Append(this._options.ModuleVersion).Append("';\n");
       text.Append("our @EXPORT_OK = qw(").AppendJoin(' ', exports).Append(");\n");
@@ -138,8 +153,9 @@ public static partial class PerlEmitter {
 
       this.AppendEnums(text, module);
       this.AppendConstants(text, module);
-      if (initCode.Length > 0)
-        text.Append(initCode).Append('\n');
+      this.AppendBigConstants(text);
+      if (declarations.Length > 0)
+        text.Append(declarations).Append('\n');
 
       foreach (var helper in usedHelperList)
         text.Append(helper.Text).Append("\n\n");
@@ -155,6 +171,9 @@ public static partial class PerlEmitter {
 
       if (classPackages.Length > 0)
         text.Append(classPackages);
+
+      if (initCode.Length > 0)
+        text.Append(initCode).Append('\n');
 
       text.Append("1;\n");
       this.AppendPod(text, package, codeFunctions, module);
@@ -179,7 +198,11 @@ public static partial class PerlEmitter {
         }
         this._currentFunction = null;
         this._ranges = null;
-        var testSource = PerlTestWriter.Emit(package, exports, testBodies);
+        var constants = new StringBuilder();
+        if (this._bigConstants.Count > 0)
+          constants.Append("use Math::BigInt ();\n");
+        this.AppendBigConstants(constants);
+        var testSource = PerlTestWriter.Emit(package, exports, testBodies, constants.ToString());
         files.Add(new(PerlNaming.TestPath(package), testSource));
       }
 
@@ -263,10 +286,10 @@ public static partial class PerlEmitter {
         var name = this._constNames[constant];
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          if (elem == IrType.String) {
+          if (elem.Representation == IrType.String) {
             text.Append("my $").Append(name).Append(" = [")
               .AppendJoin(", ", constant.Strings.Select(PerlNaming.StringLiteral)).Append("];\n");
-          } else if (elem == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String) {
+          } else if (elem.Representation == IrType.U8 && this._profile.ByteStorage == PerlByteStorage.String) {
             var hex = string.Concat(constant.Values.Select(v => (v & 0xFF).ToString("x2", CultureInfo.InvariantCulture)));
             text.Append("my $").Append(name).Append(" = \\(my $_b_").Append(name)
               .Append(" = pack('H*', '").Append(hex).Append("'));\n");
@@ -274,7 +297,7 @@ public static partial class PerlEmitter {
             text.Append("my $").Append(name).Append(" = [")
               .AppendJoin(", ", constant.Values.Select(v => FormatScalarConstant(elem, v))).Append("];\n");
           }
-        } else if (constant.Type == IrType.String) {
+        } else if (constant.Type.Representation == IrType.String) {
           text.Append("my $").Append(name).Append(" = ")
             .Append(PerlNaming.StringLiteral(constant.Strings[0])).Append(";\n");
         } else {
@@ -339,7 +362,7 @@ public static partial class PerlEmitter {
       // String-or-array byte API shaping (#431) for exported read-only u8[] parameters in array storage mode.
       if (function.IsPublic && this._options.ShapeByteApi && this._profile.ByteStorage == PerlByteStorage.Array) {
         foreach (var parameter in function.Parameters) {
-          if (parameter.Type.IsArray && parameter.Type.Element == IrType.U8 && !IsArrayWritten(function.Body, parameter)) {
+          if (parameter.Type.IsArray && parameter.Type.Element?.Representation == IrType.U8 && !IsArrayWritten(function.Body, parameter)) {
             this._usesCarp = true;
             var pvar = this._locals[parameter];
             text.Append("    if (defined(").Append(pvar).Append(") && ref(").Append(pvar).Append(") ne 'ARRAY') {\n");
@@ -407,7 +430,7 @@ public static partial class PerlEmitter {
 
       this.EmitBlockStatements(function.Body, text, indent);
 
-      if (function.ReturnType == IrType.Void && !EndsWithReturn(function.Body))
+      if (function.ReturnType.Representation == IrType.Void && !EndsWithReturn(function.Body))
         text.Append(pad).Append("return;\n");
     }
 
@@ -427,8 +450,9 @@ public static partial class PerlEmitter {
       return true;
     }
 
+    // A BigInt is held natively from -2^63 + 1 to 2^64 - 1 (_ply_bi_norm), which use integer would read as signed.
     private static bool NeedsMixed(IrType type)
-      => type.IsFloat || type == IrType.U64 || type.IsPointer || type.IsView || type.IsMemory
+      => type.IsFloat || type.Representation == IrType.U64 || type.IsBigInt || type.IsPointer || type.IsView || type.IsMemory
         || ((type.IsAsync || type.IsLazySequence) && NeedsMixed(type.Element!));
 
     private static bool IsArrayWritten(IrBlock body, IrLocal parameter) {
@@ -462,7 +486,7 @@ public static partial class PerlEmitter {
       }
       foreach (var st in module.Types.OfType<IrStructType>()) {
         text.Append("=head2 Record ").Append(st.Name).Append("\n\nHash reference with keys: ")
-          .AppendJoin(", ", st.Fields.Select(f => PerlNaming.HashKey(f.Name))).Append(".\n\n");
+          .AppendJoin(", ", st.Fields.Select(this.FieldKey)).Append(".\n\n");
       }
       text.Append("=cut\n");
     }
@@ -474,6 +498,10 @@ public static partial class PerlEmitter {
         });
         return false;
       }
+      if (type.IsBigInt && this._profile.HasBigInt) {
+        this._usesBigInt = true;
+        return true;
+      }
       if (type.IsBigInt) {
         this.Problems.Add(Diagnostic.Create(TypeUnsupported, null, type.ToString(), this._profile.Name) with { Cause = $"function {functionName}" });
         return false;
@@ -484,13 +512,34 @@ public static partial class PerlEmitter {
     private void UseHelper(string name) {
       this._usedHelpers.Add(name);
       if (name is PerlHelpers.FloatDivide or PerlHelpers.FloatRemainder or PerlHelpers.FloatRemainder56
-          or PerlHelpers.FloatTrunc or PerlHelpers.FloatRoundAway or PerlHelpers.FloatRoundEven)
+          or PerlHelpers.FloatTrunc or PerlHelpers.FloatRoundAway or PerlHelpers.FloatRoundEven or PerlHelpers.FloatToBig or PerlHelpers.RoundHalfUp)
         this._usesPosix = true;
-      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat)
+      if (name == PerlHelpers.FixedEcma)
+        this._usedHelpers.Add(PerlHelpers.FormatFloat);
+      if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat or PerlHelpers.FixedEcma)
         this._usedHelpers.Add(PerlHelpers.FloatSignBit);
+      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigToInteger or PerlHelpers.FloatToBig or PerlHelpers.FixedEcma
+          or PerlHelpers.BigNormal or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply or PerlHelpers.BigAnd or PerlHelpers.BigOr
+          or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot or PerlHelpers.BigText or PerlHelpers.BigToFloat)
+        this._usesBigInt = true;
+      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply
+          or PerlHelpers.BigAnd or PerlHelpers.BigOr or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot)
+        this._usedHelpers.Add(PerlHelpers.BigNormal);
+      if (name is PerlHelpers.BigWrapAdd or PerlHelpers.BigWrapSubtract or PerlHelpers.BigWrapMultiply) {
+        this.UseHelper(PerlHelpers.BigAnd);
+        this.UseHelper(name switch {
+          PerlHelpers.BigWrapAdd => PerlHelpers.BigAdd,
+          PerlHelpers.BigWrapSubtract => PerlHelpers.BigSubtract,
+          _ => PerlHelpers.BigMultiply
+        });
+      }
       if (name == PerlHelpers.TrapMatches)
         this._usedHelpers.Add(PerlHelpers.TrapKind);
     }
+
+    /// <summary>An expression inside <c>@{...}</c> or <c>${...}</c>: a <c>do</c> block in parentheses, which perl would read as a slice of <c>%do</c>.</summary>
+    private static string Deref(string expression)
+      => expression.StartsWith("do ", StringComparison.Ordinal) || expression.StartsWith("do{", StringComparison.Ordinal) ? $"({expression})" : expression;
 
     private string HelperCall(string name) {
       this.UseHelper(name);
@@ -506,6 +555,14 @@ public static partial class PerlEmitter {
     private string LocalName(IrLocal local) {
       if (this._locals.TryGetValue(local, out var name))
         return name;
+      // Another object of a variable the function names (a copy a rewrite made of it), which the IR takes
+      // for the same variable: its name, where exactly one such variable is named.
+      var same = this._locals.Where(pair => pair.Key.Equals(local)).Select(pair => pair.Value).Distinct(StringComparer.Ordinal).ToList();
+      if (same.Count == 1) {
+        this._locals[local] = same[0];
+        return same[0];
+      }
+
       var fresh = "$" + PerlNaming.Free(PerlNaming.Local(local.Name), n => this._locals.Values.Contains("$" + n));
       this._locals[local] = fresh;
       return fresh;

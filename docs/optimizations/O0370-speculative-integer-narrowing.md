@@ -67,7 +67,7 @@ reservation and [#155](https://github.com/Hawkynt/Polypiler/issues/155) scores g
 
 ## How it is proven
 
-`range-facts+smt-bitvector`: [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves once per operation form and width pair that `v ∈ [lo, hi]` and `b` in the guard interval imply operands and exact result in `N` (a work budget per obligation); the narrowing in the clone carries O0016's own proof. Out of work, the form is not registered (`not applied: proof work limit`).
+`range-facts+smt-bitvector`: [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves once per operation form and width pair that `v ∈ [lo, hi]` and `b` in the guard interval imply operands and exact result in `N` (a work budget per obligation); the narrowing in the clone carries O0016's own proof. Out of work, the form is not registered (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

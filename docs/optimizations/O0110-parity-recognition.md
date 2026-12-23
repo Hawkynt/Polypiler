@@ -111,7 +111,7 @@ each 64-bit fold and lookup in well under a second.
 
 `PopCount(x) & 1` on a 64-bit value is the exception: the carries of the count
 against the exclusive-or definition are not proved within the budget, and the
-candidate stays as written with `O0110 not applied: proof work limit`. At 8 to 32
+candidate stays as written with `O0110 not applied (proof): 'F' statement 1: proof work limit`. At 8 to 32
 bits it is proved.
 
 Each obligation has a solver work budget, the same on every machine; running out of time first stops the translation with PLY0400. Missing, unsupported, refuted,
@@ -125,10 +125,10 @@ replacement.
   without `x ^= x >> 4`, `x = 0x10` gives 0.
 - The complement table `0x9669`, which gives the even parity bit: `x = 1` gives 0.
 - A final mask of 3, or no mask, which leaves other bits.
-- A fold larger than `4·log2 w + 4` operations: `O0110 not applied: expression too large`.
+- A fold larger than `4·log2 w + 4` operations: `O0110 not applied (profitability): 'F' statement 1: expression too large`.
 - A run whose variable is still read afterwards.
 
-The first three are reported as `O0110 not applied: not equivalent to parity`
+The first three are reported as `O0110 not applied (proof): 'F' statement 1: not equivalent to parity`
 when the expression masks one value with 1, 2 or 3 and combines at least four of
 its bits; other masked expressions are silent.
 

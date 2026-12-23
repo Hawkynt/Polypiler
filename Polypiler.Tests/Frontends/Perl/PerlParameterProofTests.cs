@@ -1,7 +1,9 @@
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.Perl;
 
@@ -123,5 +125,59 @@ public sealed class PerlParameterProofTests {
     Assert.That((result.Module, result.Diagnostics.Count), Is.EqualTo(((IrModule?)null, 1)));
     Assert.That(result.Diagnostics[0].Code, Is.Not.EqualTo("PLY0100"), result.Diagnostics[0].Message);
   }
+
+  private const string Classes =
+    "package Box; sub new { my ($c, $x) = @_; return bless { x => $x }, $c; } sub get { my ($s) = @_; return $s->{x}; }\n"
+    + "package Sq; sub new { my ($c, $x) = @_; return bless { x => $x }, $c; } sub area { my ($s) = @_; return $s->{x} * $s->{x}; }\n"
+    + "package Dbl; sub new { my ($c, $x) = @_; return bless { x => $x }, $c; } sub area { my ($s) = @_; return 2 * $s->{x}; }\n"
+    + "package main;\n";
+
+  /// <summary>#1888: a parameter a private sub calls methods on takes the one class its callers pass; perl gives 42.</summary>
+  [Test]
+  public void AReceiverTakesTheClassItsCallersPass() {
+    var result = Import(Classes + "sub _twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return _twice(Box->new(21)); }\n", "f.return: i32\n");
+    Assert.That(ParameterOf(result, "_twice").ClassType?.Name, Does.EndWith("Box"));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo(42));
+  }
+
+  /// <summary>Callers that pass two classes get a copy each, and each call goes to its class's copy; perl gives 9 + 8.</summary>
+  [Test]
+  public void ReceiversOfTwoClassesGetACopyEach() {
+    var result = Import(Classes + "sub _area { my ($s) = @_; return $s->area(); }\nsub f { return _area(Sq->new(3)) + _area(Dbl->new(4)); }\n", "f.return: i32\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    var copies = result.Module!.Functions.Where(function => function.Name.StartsWith("_area__", System.StringComparison.Ordinal)).ToArray();
+    Assert.That(copies.Select(copy => copy.Parameters[0].Type.ClassType?.Name).Distinct().Count(), Is.EqualTo(2));
+    Assert.That(result.Module.Functions.Any(function => function.Name == "_area"), Is.False);
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo(17));
+    var compiled = GeneratedCSharp.CompileSource(LegalizedCSharp.Emit(result.Module)[0].Content);
+    Assert.That(compiled.Method("f").Invoke(null, []), Is.EqualTo(17));
+  }
+
+  /// <summary>A Moose class passed to a private sub: the receiver reads its attribute through the class.</summary>
+  [Test]
+  public void AMooseReceiverTakesItsClass() {
+    var result = Import("package Item; use Moose; has 'n' => (is => 'rw', isa => 'Int', default => 5); sub val { my ($s) = @_; return $s->n() * 2; }\n"
+      + "package main;\nsub _v { my ($r) = @_; return $r->val(); }\nsub f { my $i = Item->new(); $i->n(5); return _v($i); }\n", "f.return: i32\n");
+    Assert.That(ParameterOf(result, "_v").ClassType?.Name, Does.EndWith("Item"));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo(10));
+  }
+
+  /// <summary>A contract fixes the receiver's class: no copy is made.</summary>
+  [Test]
+  public void AReceiversContractWins() {
+    var result = Import(Classes + "sub _twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return _twice(Box->new(21)); }\n", "f.return: i32\n_twice.b: Box\n");
+    Assert.That(ParameterOf(result, "_twice").ClassType?.Name, Does.EndWith("Box"));
+    Assert.That(result.Module!.Functions.Any(function => function.Name.StartsWith("_twice__", System.StringComparison.Ordinal)), Is.False);
+  }
+
+  /// <summary>
+  /// A caller that passes no object leaves the receiver a scalar of any kind, as does a sub no caller types
+  /// and the original of a sub others may call: their method calls dispatch by the object's class (#1889).
+  /// </summary>
+  [TestCase("sub _twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return _twice(5); }\n", "_twice")]
+  [TestCase("sub twice { my ($b) = @_; return 2 * $b->get(); }\nsub f { return twice(Box->new(1)); }\n", "twice")]
+  [TestCase("sub _twice { my ($b) = @_; return 2 * $b->get(); }\n", "_twice")]
+  public void AReceiverNoCallerTypes_StaysAScalarOfAnyKind(string source, string sub)
+    => Assert.That(ParameterOf(Import(Classes + source), sub), Is.EqualTo(IrType.Variant));
 
 }

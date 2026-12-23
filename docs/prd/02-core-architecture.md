@@ -51,7 +51,7 @@ Frontend parse/bind OR decode/tokenize/lift machine & stack instructions
   -> Target source/assembly/bytecode/machine-code + tests + manifest
 ```
 
-Layers are **logical**: one structured typed tree carries a module through all of them, and a layer is a set of constructs and legality checks, not a dialect ([ADR 0009](../adr/0009-structured-tree-ir.md)). Analyses key their facts by tree node or program point and may derive an SSA view where one helps. Analyses must invalidate precisely and rerun to a controlled fixed point; use deterministic pass scheduling and optimization budgets. Preserve source locations, dialect provenance and semantic contracts through all stages.
+Layers are **logical**: they share one semantic specification (types, operations, effects, contracts), and a layer is a set of constructs and legality checks, not a dialect ([ADR 0009](../adr/0009-structured-tree-ir.md)). The structured typed tree carries a module from frontend to backend; [ADR 0015](../adr/0015-ir-levels.md) adds a persistent data-flow form (DIR: SSA values, blocks, arbitrary control flow) that a module's functions enter and leave by verified conversions where a pass or an input needs it, and names the levels SIR, BIR, DIR, AIR, TIR and MIR. Analyses key their facts by tree node, program point or DIR value and may derive an SSA view where one helps. Analyses must invalidate precisely and rerun to a controlled fixed point; use deterministic pass scheduling and optimization budgets. Preserve source locations, dialect provenance and semantic contracts through all stages.
 
 <a id="s4-3"></a>
 ### 4.3 Minimum mandatory core IR

@@ -717,9 +717,10 @@ public sealed class JavaScriptProfileEmissionTests {
     };
     // The methods of strings begin at levels this test does not compare; JavaScriptStringEmissionTests checks each at its first level and the one before.
     // The collections of JavaScript have no C# source; JavaScriptCollectionEmissionTests checks them at their first level and the one before.
+    // The clock has no C# source either; HostClockTests checks Atomics.wait at its first level and the one before.
     var replaceable = JavaScriptCapabilities.Standard.Entries
       .Where(entry => entry is { Emitted: true, Replacement: not null } && !Polypiler.Tests.String.JavaScriptStringEmissionTests.Methods.Contains(entry.Name)
-        && !Polypiler.Tests.Collections.JavaScriptCollectionEmissionTests.Capabilities.Contains(entry.Name)).ToList();
+        && !Polypiler.Tests.Collections.JavaScriptCollectionEmissionTests.Capabilities.Contains(entry.Name) && entry.Name != "Atomics.wait").ToList();
     Assert.That(cases.Keys, Is.EquivalentTo(replaceable.Select(entry => entry.Name)));
     foreach (var entry in replaceable) {
       var (source, native, replacement) = cases[entry.Name];
@@ -738,7 +739,7 @@ public sealed class JavaScriptProfileEmissionTests {
   [Test, Category("Slow")]
   public void NeverEmittedCapabilities_AreInNoFile() {
     var never = JavaScriptCapabilities.Standard.Entries.Where(entry => !entry.Emitted).Select(entry => entry.Name).Where(name => name != "numeric separators").ToList();
-    Assert.That(never, Has.Count.EqualTo(12));
+    Assert.That(never, Has.Count.EqualTo(14));
     foreach (var fixture in PrototypeFixture.Names)
       foreach (var profile in new[] { _es5, _es2017, JavaScriptProfile.Default }) {
         var text = LegalizedJavaScript.Emit(PrototypeFixture.Imported(fixture), profile).Single().Content;

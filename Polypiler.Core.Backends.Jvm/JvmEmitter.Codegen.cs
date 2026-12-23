@@ -23,6 +23,9 @@ public static partial class JvmEmitter {
     private readonly Dictionary<string, IrClassType> _ctorOwners = new(StringComparer.Ordinal);
     private readonly HashSet<string> _memberFunctions = new(StringComparer.Ordinal);
     private readonly Dictionary<IrModuleConst, string> _constFieldNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The static final <c>VarHandle</c> field of each array descriptor a volatile view accesses (#2049).</summary>
+    private readonly SortedDictionary<string, string> _varHandleFields = new(StringComparer.Ordinal);
     private readonly Dictionary<IrGlobal, string> _globalFieldNames = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, byte[]> _extraClasses = new(StringComparer.Ordinal);
     private readonly List<JvmMethodDef> _moduleHelpers = [];
@@ -63,6 +66,7 @@ public static partial class JvmEmitter {
 
     /// <summary>Compiles the module into <c>.class</c> or deterministic <c>.jar</c> generated files.</summary>
     public IReadOnlyList<GeneratedFile> EmitFiles() {
+      this.EmitUnionClasses();
       // Emit companion classes for all declared structs, interfaces, and classes.
       foreach (var decl in this._module.Types) {
         if (decl is IrStructType st)
@@ -126,6 +130,17 @@ public static partial class JvmEmitter {
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, this._names.Descriptor(constant.Type)));
       }
 
+      // One VarHandle per element type of a volatile view, made in the class initializer (#2049).
+      foreach (var (_, type) in IrVolatileTypes.Of(this._module)) {
+        var arrayDescriptor = this._names.Descriptor(IrType.Array(type.Element!));
+        if (this._varHandleFields.ContainsKey(arrayDescriptor))
+          continue;
+
+        var fieldName = "$vh_" + arrayDescriptor.TrimStart('[');
+        this._varHandleFields[arrayDescriptor] = fieldName;
+        writer.AddField(new JvmFieldDef(ClassFileWriter.AccStatic | ClassFileWriter.AccFinal, fieldName, VarHandleDescriptor));
+      }
+
       foreach (var global in this._module.Globals) {
         var fieldName = JvmTypeMapper.SanitizeIdentifier(global.Name);
         this._globalFieldNames[global] = fieldName;
@@ -147,10 +162,16 @@ public static partial class JvmEmitter {
       var hasArrayConsts = this._constFieldNames.Count > 0;
       var hasInitializedGlobals = this._module.Globals.Any(g => g.Initializer is not null);
       var hasModuleInit = this._module.Initializer is not null;
-      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit)
+      if (!hasArrayConsts && !hasInitializedGlobals && !hasModuleInit && this._varHandleFields.Count == 0)
         return;
 
       var ctx = new MethodContext(this, this._pool, [], IrType.Void);
+      foreach (var (arrayDescriptor, fieldName) in this._varHandleFields) {
+        ctx.Code.EmitConstClass(arrayDescriptor);
+        ctx.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/invoke/MethodHandles", "arrayElementVarHandle", "(Ljava/lang/Class;)" + VarHandleDescriptor, 1, VType.Object(this._pool.AddClass(VarHandleClass)));
+        ctx.Code.EmitStaticField(JvmOpcode.Putstatic, this._internalClassName, fieldName, VarHandleDescriptor, VType.Object(this._pool.AddClass(VarHandleClass)));
+      }
+
       foreach (var constant in this._module.Constants) {
         if (!this._constFieldNames.TryGetValue(constant, out var fieldName))
           continue;
@@ -238,7 +259,7 @@ public static partial class JvmEmitter {
       }
 
       ctx.EmitStmt(body);
-      if (ctx.Code.IsReachable && returnType == IrType.Void)
+      if (ctx.Code.IsReachable && returnType.Representation == IrType.Void)
         ctx.Code.EmitReturn(JvmOpcode.Return);
 
       return ctx;
@@ -249,12 +270,12 @@ public static partial class JvmEmitter {
         !this._memberFunctions.Contains(f.Name)
         && f.IsPublic
         && (f.Name is "main" or "Main")
-        && (f.ReturnType == IrType.Void || f.ReturnType == IrType.I32)
-        && (f.Parameters.Count == 0 || (f.Parameters.Count == 1 && f.Parameters[0].Type == IrType.Array(IrType.String))));
+        && (f.ReturnType.Representation == IrType.Void || f.ReturnType.Representation == IrType.I32)
+        && (f.Parameters.Count == 0 || (f.Parameters.Count == 1 && f.Parameters[0].Type.Representation == IrType.Array(IrType.String))));
       if (candidate is null)
         return false;
 
-      if (candidate.Name == "main" && candidate.ReturnType == IrType.Void && candidate.Parameters.Count == 1)
+      if (candidate.Name == "main" && candidate.ReturnType.Representation == IrType.Void && candidate.Parameters.Count == 1)
         return true;
 
       var strArrayType = VType.Object(this._pool.AddClass("[Ljava/lang/String;"));
@@ -262,9 +283,9 @@ public static partial class JvmEmitter {
       if (candidate.Parameters.Count == 1)
         code.EmitLoad(0, strArrayType);
 
-      var retVType = candidate.ReturnType == IrType.Void ? (VType?)null : VType.Int;
+      var retVType = candidate.ReturnType.Representation == IrType.Void ? (VType?)null : VType.Int;
       code.EmitInvoke(JvmOpcode.Invokestatic, this._internalClassName, candidate.Name, this._names.MethodDescriptor(candidate), candidate.Parameters.Count, retVType);
-      if (candidate.ReturnType == IrType.I32) {
+      if (candidate.ReturnType.Representation == IrType.I32) {
         var zeroLabel = code.DefineLabel();
         code.EmitDup();
         code.EmitBranch(JvmOpcode.Ifeq, zeroLabel);
@@ -405,7 +426,7 @@ public static partial class JvmEmitter {
           if (!this._slots.TryGetValue(param, out var paramSlot))
             continue;
 
-          if (param.Type.Integral == IrType.U8) {
+          if (param.Type.Integral.Representation == IrType.U8) {
             this.Code.EmitLoad(paramSlot, VType.Int);
             this.Code.EmitConstInt(0xFF);
             this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
@@ -478,7 +499,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(this._slots[local], this._localVTypes[local]);
         }
 
-        if (local.Type.Integral == IrType.U8) {
+        if (local.Type.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         } else if (copyStruct && local.Type.IsStruct) {
@@ -560,7 +581,7 @@ public static partial class JvmEmitter {
             break;
           case IrExprStmt exprStmt:
             this.EmitExpr(exprStmt.Expression);
-            if (exprStmt.Expression.Type != IrType.Void)
+            if (exprStmt.Expression.Type.Representation != IrType.Void)
               this.Code.EmitPop();
             break;
           case IrWriteLine write: {
@@ -822,7 +843,7 @@ public static partial class JvmEmitter {
       private void EmitReturn(IrReturn ret) {
         if (this._returnType.IsAsync) {
           var elem = this._returnType.Element!;
-          if (elem == IrType.Void) {
+          if (elem.Representation == IrType.Void) {
             this.EmitEnclosingFinallies(0);
             this.Code.EmitNull();
           } else {
@@ -1047,7 +1068,7 @@ public static partial class JvmEmitter {
           case IrGlobalRef globalRef:
             this.Code.EmitStaticField(JvmOpcode.Getstatic, this._owner._internalClassName,
               this._owner._globalFieldNames[globalRef.Global], this.Names.Descriptor(globalRef.Global.Type), this.VTypeOf(globalRef.Global.Type));
-            if (globalRef.Global.Type.Integral == IrType.U8) {
+            if (globalRef.Global.Type.Integral.Representation == IrType.U8) {
               this.Code.EmitConstInt(0xFF);
               this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
             }
@@ -1085,7 +1106,7 @@ public static partial class JvmEmitter {
               this.EmitExpr(load.Array);
               this.EmitExpr(load.Index);
               this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
-              if (elem.Integral == IrType.U8) {
+              if (elem.Integral.Representation == IrType.U8) {
                 this.Code.EmitConstInt(0xFF);
                 this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
               } else if (elem.IsStruct) {
@@ -1183,6 +1204,9 @@ public static partial class JvmEmitter {
             break;
           case IrNew created:
             this.EmitNewObject(created);
+            break;
+          case IrUnionOf or IrUnionTagOf or IrUnionValue:
+            this.EmitUnion(expr);
             break;
           case IrMethodCall call:
             this.EmitMethodCall(call);
@@ -1288,10 +1312,10 @@ public static partial class JvmEmitter {
           this.EmitExpr(arg);
 
         var target = this._owner._functions[call.Function];
-        var retVType = target.ReturnType == IrType.Void ? (VType?)null : this.VTypeOf(target.ReturnType);
+        var retVType = target.ReturnType.Representation == IrType.Void ? (VType?)null : this.VTypeOf(target.ReturnType);
         this.Code.EmitInvoke(JvmOpcode.Invokestatic, this._owner._internalClassName, JvmTypeMapper.SanitizeIdentifier(target.Name),
           this.Names.MethodDescriptor(target), call.Arguments.Count, retVType);
-        if (target.ReturnType.Integral == IrType.U8) {
+        if (target.ReturnType.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -1302,10 +1326,10 @@ public static partial class JvmEmitter {
           this.EmitExpr(arg);
 
         var target = this._owner._foreignFunctions[foreignCall.Function];
-        var retVType = target.ReturnType == IrType.Void ? (VType?)null : this.VTypeOf(target.ReturnType);
+        var retVType = target.ReturnType.Representation == IrType.Void ? (VType?)null : this.VTypeOf(target.ReturnType);
         this.Code.EmitInvoke(JvmOpcode.Invokestatic, this._owner._internalClassName, JvmTypeMapper.SanitizeIdentifier(target.Name),
           this.Names.MethodDescriptor(target), foreignCall.Arguments.Count, retVType);
-        if (target.ReturnType.Integral == IrType.U8) {
+        if (target.ReturnType.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -1336,10 +1360,10 @@ public static partial class JvmEmitter {
         if (!JvmTypeMapper.IsJvmPrimitive(type))
           return;
 
-        if (normalizeNegativeZero && (type == IrType.F32 || type == IrType.F64)) {
+        if (normalizeNegativeZero && (type.Representation == IrType.F32 || type.Representation == IrType.F64)) {
           var okLabel = this.Code.DefineLabel();
           this.Code.EmitDup();
-          if (type == IrType.F32) {
+          if (type.Representation == IrType.F32) {
             this.Code.EmitConstFloatBits(0);
             this.Code.EmitOp(JvmOpcode.Fcmpl, 2, VType.Int);
             this.Code.EmitBranch(JvmOpcode.Ifne, okLabel);
@@ -1356,7 +1380,7 @@ public static partial class JvmEmitter {
           this.Code.MarkLabel(okLabel);
         }
 
-        if (type.Integral == IrType.U8)
+        if (type.Integral.Representation == IrType.U8)
           this.Code.EmitOp(JvmOpcode.I2b, 1, VType.Int);
 
         var (boxClass, _) = JvmTypeMapper.BoxInfo(type);
@@ -1368,7 +1392,7 @@ public static partial class JvmEmitter {
         var (boxClass, unboxMethod) = JvmTypeMapper.BoxInfo(underlying);
         var primDesc = this.Names.Descriptor(underlying);
         this.Code.EmitInvoke(JvmOpcode.Invokevirtual, boxClass, unboxMethod, $"(){primDesc}", 0, this.VTypeOf(underlying));
-        if (underlying.Integral == IrType.U8) {
+        if (underlying.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -1465,6 +1489,12 @@ public static partial class JvmEmitter {
           return;
         }
 
+        // The verifier lets a union be an operand of == and != only.
+        if (binary.Left.Type.IsUnion) {
+          this.EmitUnionEquality(binary);
+          return;
+        }
+
         if (binary.Op >= IrBinaryOp.Equal) {
           this.EmitComparison(binary);
           return;
@@ -1472,8 +1502,8 @@ public static partial class JvmEmitter {
 
         var type = binary.Left.Type.Integral;
         var isLong = type.IsLong;
-        var isFloat = type == IrType.F32;
-        var isDouble = type == IrType.F64;
+        var isFloat = type.Representation == IrType.F32;
+        var isDouble = type.Representation == IrType.F64;
         var isUnsigned = !type.IsSigned && type.IsInteger;
 
         switch (binary.Op) {
@@ -1645,12 +1675,12 @@ public static partial class JvmEmitter {
         this.EmitExpr(left);
         this.EmitExpr(right);
         var isDiv = op == IrBinaryOp.Divide;
-        if (type == IrType.F32) {
+        if (type.Representation == IrType.F32) {
           this.Code.EmitOp(isDiv ? JvmOpcode.Fdiv : JvmOpcode.Frem, 2, VType.Float);
           return;
         }
 
-        if (type == IrType.F64) {
+        if (type.Representation == IrType.F64) {
           this.Code.EmitOp(isDiv ? JvmOpcode.Ddiv : JvmOpcode.Drem, 2, VType.Double);
           return;
         }
@@ -1731,9 +1761,9 @@ public static partial class JvmEmitter {
         var trueLabel = this.Code.DefineLabel();
         var endLabel = this.Code.DefineLabel();
 
-        if (type == IrType.F32 || type == IrType.F64) {
+        if (type.Representation == IrType.F32 || type.Representation == IrType.F64) {
           var useGreater = binary.Op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual;
-          var cmpOp = type == IrType.F32
+          var cmpOp = type.Representation == IrType.F32
             ? (useGreater ? JvmOpcode.Fcmpg : JvmOpcode.Fcmpl)
             : (useGreater ? JvmOpcode.Dcmpg : JvmOpcode.Dcmpl);
           this.Code.EmitOp(cmpOp, 2, VType.Int);
@@ -1744,7 +1774,7 @@ public static partial class JvmEmitter {
           else
             this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
           this.Code.EmitBranch(ZeroBranchOpcode(binary.Op), trueLabel);
-        } else if (type == IrType.U32 && binary.Op is not (IrBinaryOp.Equal or IrBinaryOp.NotEqual)) {
+        } else if (type.Representation == IrType.U32 && binary.Op is not (IrBinaryOp.Equal or IrBinaryOp.NotEqual)) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
           this.Code.EmitBranch(ZeroBranchOpcode(binary.Op), trueLabel);
         } else {
@@ -1958,13 +1988,13 @@ public static partial class JvmEmitter {
         if (src.IsLong) {
           var vSlot = this.Code.AllocateLocal(VType.Long);
           this.Code.EmitStore(vSlot, VType.Long);
-          if (src == IrType.U64) {
+          if (src.Representation == IrType.U64) {
             var maxU64 = unchecked((long)(ulong)IrOperators.Maximum(dst));
             this.Code.EmitLoad(vSlot, VType.Long);
             this.Code.EmitConstLong(maxU64);
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
             this.Code.EmitBranch(JvmOpcode.Ifgt, trapLabel);
-          } else if (dst == IrType.U64) {
+          } else if (dst.Representation == IrType.U64) {
             this.Code.EmitLoad(vSlot, VType.Long);
             this.Code.EmitConstLong(0L);
             this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
@@ -1990,7 +2020,7 @@ public static partial class JvmEmitter {
         } else {
           var vSlot = this.Code.AllocateLocal(VType.Int);
           this.Code.EmitStore(vSlot, VType.Int);
-          if (src == IrType.U32) {
+          if (src.Representation == IrType.U32) {
             var maxU32 = unchecked((int)(uint)IrOperators.Maximum(dst));
             this.Code.EmitLoad(vSlot, VType.Int);
             this.Code.EmitConstInt(maxU32);
@@ -2084,7 +2114,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(arrSlot, arrVType);
           this.Code.EmitLoad(idxSlot, VType.Int);
           this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(type), 2, vtype);
-          if (type == IrType.U8) {
+          if (type.Representation == IrType.U8) {
             this.Code.EmitConstInt(0xFF);
             this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
           }
@@ -2103,10 +2133,10 @@ public static partial class JvmEmitter {
       private void EmitSteppedValue(ushort oldSlot, ushort newSlot, IrType type, bool increment, bool trap) {
         var vtype = this.VTypeOf(type);
         this.Code.EmitLoad(oldSlot, vtype);
-        if (type == IrType.F32) {
+        if (type.Representation == IrType.F32) {
           this.Code.EmitConstFloatBits(BitConverter.SingleToInt32Bits(1.0f));
           this.Code.EmitOp(increment ? JvmOpcode.Fadd : JvmOpcode.Fsub, 2, VType.Float);
-        } else if (type == IrType.F64) {
+        } else if (type.Representation == IrType.F64) {
           this.Code.EmitConstDoubleBits(BitConverter.DoubleToInt64Bits(1.0));
           this.Code.EmitOp(increment ? JvmOpcode.Dadd : JvmOpcode.Dsub, 2, VType.Double);
         } else if (trap) {

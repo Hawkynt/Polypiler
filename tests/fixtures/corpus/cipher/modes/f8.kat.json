@@ -9,7 +9,7 @@
      "text": "RFC 3711 B.1 AES-f8 (39 bytes, 'pseudorandomness is the next best thing')",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"234829008467be186c3de14aae72d62c"}}]}]},
       {"set":"key","value":{"t":"bytes","v":"234829008467be186c3de14aae72d62c"}},
       {"set":"iv","value":{"t":"bytes","v":"006e5cba50681de55c621599d462564a"}},
       {"set":"saltKey","value":{"t":"bytes","v":"32f2870d"}}

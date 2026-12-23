@@ -33,7 +33,7 @@ namespace Polypiler.Core.Frontends.Perl.Semantics;
 /// die with perl's messages.
 /// </para>
 /// </summary>
-public static class PerlHelpers {
+public static partial class PerlHelpers {
 
   /// <summary>The prefix of every helper's name.</summary>
   public const string Prefix = "PlyPl";
@@ -283,7 +283,7 @@ public static class PerlHelpers {
       BuildLooksLikeNumber(), BuildNumify(), BuildToNumber(), BuildNumberValue(), BuildIntegerValue(), BuildNumberText(), BuildToString(),
       BuildTruthy(), BuildDefined(), BuildRef(), BuildAdd(), BuildSubtract(), BuildMultiply(), BuildDivide(), BuildModulo(),
       BuildPower(), BuildArithmetic(), BuildIncrement(), BuildNegate(), BuildConcatenate(), BuildNumericCompare(), BuildSpaceship(),
-      BuildStringCompare(), BuildCmp()
+      BuildStringCompare(), BuildCmp(), .. BuildFormatting(), .. BuildNumberTheory()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }
@@ -292,11 +292,12 @@ public static class PerlHelpers {
   /// The scan of a string's number (perl's <c>grok_number</c>): white space, a sign, then <c>inf</c>,
   /// <c>nan</c> or decimal digits with a fraction and an exponent, then white space. Leaves the
   /// position after the number in <paramref name="at"/>, the start of the sign in <paramref name="start"/>,
-  /// the end of the number's text in <paramref name="end"/> and whether a point, an exponent or an
-  /// infinity or a NaN stood in it; returns at once with the statements of <paramref name="infinite"/>
-  /// for an infinity or a NaN.
+  /// the end of the number's text in <paramref name="end"/> and, for a helper that reads them, whether a
+  /// point and an exponent stood in it in <paramref name="point"/> and <paramref name="exponent"/> (a local
+  /// that is set and never read is a warning in C#, #1921); returns at once with the statements of
+  /// <paramref name="infinite"/> for an infinity or a NaN.
   /// </summary>
-  private static IEnumerable<IrStmt> Scan(IrLocal s, IrLocal n, IrLocal at, IrLocal start, IrLocal end, IrLocal digits, IrLocal point, IrLocal exponent, Func<IrExpr, IrExpr, IrStmt[]> infinite) {
+  private static IEnumerable<IrStmt> Scan(IrLocal s, IrLocal n, IrLocal at, IrLocal start, IrLocal end, IrLocal digits, (IrLocal Point, IrLocal Exponent)? flags, Func<IrExpr, IrExpr, IrStmt[]> infinite) {
     var negative = Local("negative", IrType.Bool);
     var mark = Local("mark", IrType.I32);
     var j = Local("j", IrType.I32);
@@ -314,19 +315,22 @@ public static class PerlHelpers {
     yield return Declare(mark, Use(at));
     yield return While(Both(Lt(Use(at), Use(n)), IsDigit(Unit(Use(at)))), Increment(at));
     yield return Declare(digits, Minus(Use(at), Use(mark)));
-    yield return Declare(point, Bool(false));
-    yield return If(Both(Lt(Use(at), Use(n)), Eq(Unit(Use(at)), I32('.'))),
-      Assign(point, Bool(true)), Increment(at), Assign(mark, Use(at)),
+    IrStmt[] Set(Func<(IrLocal Point, IrLocal Exponent), IrLocal> flag) => flags is { } both ? [Assign(flag(both), Bool(true))] : [];
+    if (flags is { } declared)
+      yield return Declare(declared.Point, Bool(false));
+    yield return If(Both(Lt(Use(at), Use(n)), Eq(Unit(Use(at)), I32('.'))), [
+      .. Set(both => both.Point), Increment(at), Assign(mark, Use(at)),
       While(Both(Lt(Use(at), Use(n)), IsDigit(Unit(Use(at)))), Increment(at)),
-      Assign(digits, Plus(Use(digits), Minus(Use(at), Use(mark)))));
-    yield return Declare(exponent, Bool(false));
+      Assign(digits, Plus(Use(digits), Minus(Use(at), Use(mark))))]);
+    if (flags is { } declaredToo)
+      yield return Declare(declaredToo.Exponent, Bool(false));
     yield return Declare(j, Plus(Use(at), I32(1)));
     yield return If(Both(Gt(Use(digits), I32(0)), Lt(Use(at), Use(n)), Eq(Folded(Use(at)), I32('e'))),
       If(Both(Lt(Use(j), Use(n)), Any(Eq(Unit(Use(j)), I32('-')), Eq(Unit(Use(j)), I32('+')))), Increment(j)),
-      If(Both(Lt(Use(j), Use(n)), IsDigit(Unit(Use(j)))),
-        Assign(exponent, Bool(true)),
+      If(Both(Lt(Use(j), Use(n)), IsDigit(Unit(Use(j)))), [
+        .. Set(both => both.Exponent),
         While(Both(Lt(Use(j), Use(n)), IsDigit(Unit(Use(j)))), Increment(j)),
-        Assign(at, Use(j))));
+        Assign(at, Use(j))]));
     yield return Declare(end, Use(at));
     yield return While(Both(Lt(Use(at), Use(n)), IsSpace(Unit(Use(at)))), Increment(at));
   }
@@ -341,7 +345,7 @@ public static class PerlHelpers {
   /// </summary>
   private static IrFunction BuildLooksLikeNumber() {
     var s = Local("s", IrType.String);
-    var (n, at, start, end, digits, point, exponent) = (Local("n", IrType.I32), Local("at", IrType.I32), Local("start", IrType.I32), Local("end", IrType.I32), Local("digits", IrType.I32), Local("point", IrType.Bool), Local("exponent", IrType.Bool));
+    var (n, at, start, end, digits) = (Local("n", IrType.I32), Local("at", IrType.I32), Local("start", IrType.I32), Local("end", IrType.I32), Local("digits", IrType.I32));
     var k = Local("k", IrType.I32);
     IrStmt[] Infinite(IrExpr negative, IrExpr value) => [
       // The word's letters, then white space only: "inf", "infinity", "nan".
@@ -352,7 +356,7 @@ public static class PerlHelpers {
       Return(Eq(Use(k), Use(n)))
     ];
     return Function(LooksLikeNumber, IrType.Bool, [s], [
-      .. Scan(s, n, at, start, end, digits, point, exponent, Infinite),
+      .. Scan(s, n, at, start, end, digits, null, Infinite),
       Return(Both(Gt(Use(digits), I32(0)), Eq(Use(at), Use(n))))
     ]);
   }
@@ -374,7 +378,7 @@ public static class PerlHelpers {
     var whole = Local("whole", IrType.Bool);
     IrStmt[] Infinite(IrExpr negative, IrExpr infinity) => [Return(Nv(new IrConditional(negative, Neg(infinity), infinity)))];
     return Function(Numify, IrType.Variant, [s], [
-      .. Scan(s, n, at, start, end, digits, point, exponent, Infinite),
+      .. Scan(s, n, at, start, end, digits, (point, exponent), Infinite),
       If(Eq(Use(digits), I32(0)), Return(Nv(F64(0)))),
       Declare(whole, Eq(Use(at), Use(n))),
       If(Both(Use(whole), Not(Use(point)), Not(Use(exponent))), [
@@ -424,8 +428,7 @@ public static class PerlHelpers {
       If(Is(t, IrVariantTag.String), Return(Call(Numify, IrType.Variant, Payload(v, IrVariantTag.String)))),
       If(Is(t, IrVariantTag.Bool), Return(Iv(new IrConditional(Payload(v, IrVariantTag.Bool), I64(1), I64(0))))),
       If(Is(t, IrVariantTag.Undefined), Return(Nv(F64(0)))),
-      Refuse(),
-      Return(Use(v)));
+      Refuse());
   }
 
   /// <summary>
@@ -465,15 +468,48 @@ public static class PerlHelpers {
       Return(Truncated(IrType.I64, Use(x))));
   }
 
-  /// <summary>An NV's text: <c>%.15g</c>, <c>Inf</c>, <c>-Inf</c> and <c>NaN</c>, both zeros <c>0</c>.</summary>
+  /// <summary>
+  /// An NV's text: <c>%.15g</c>, <c>Inf</c>, <c>-Inf</c> and <c>NaN</c>, both zeros <c>0</c>.
+  /// <c>FormatVisualBasic</c> gives the same 15 digits, rounded alike, but lays them out by oleaut32's
+  /// rule, so the two forms are turned around where C's <c>%g</c> differs: an exponent from -1 to -4
+  /// is written fixed, and a fixed form below 1E-04 in the exponent form.
+  /// </summary>
   private static IrFunction BuildNumberText() {
     var x = Local("x", IrType.F64);
+    var magnitude = Local("magnitude", IrType.F64);
+    var sign = Local("sign", IrType.String);
+    var s = Local("s", IrType.String);
+    var at = Local("at", IrType.I32);
+    var k = Local("k", IrType.I32);
+    var d = Local("d", IrType.String);
+    IrExpr Sub(IrLocal text, IrExpr start) => Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Use(text), start);
+    IrExpr Digit(IrExpr value) => Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, new IrBinary(IrBinaryOp.Add, value, I32('0')), IrConversion.Wrap));
+    IrExpr Plus(IrExpr left, int right) => new IrBinary(IrBinaryOp.Add, left, I32(right));
     return Function(NumberText, IrType.String, [x],
       If(Ne(Use(x), Use(x)), Return(Text("NaN"))),
       If(Eq(Use(x), F64(double.PositiveInfinity)), Return(Text("Inf"))),
       If(Eq(Use(x), F64(double.NegativeInfinity)), Return(Text("-Inf"))),
       If(Eq(Use(x), F64(0)), Return(Text("0"))),
-      Return(Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, NumberTextOperations.VisualBasic(Use(x), '.'), Text("E"), Text("e"))));
+      Declare(sign, Text("")),
+      Declare(magnitude, Use(x)),
+      If(Lt(Use(x), F64(0)), Assign(sign, Text("-")), Assign(magnitude, Neg(Use(x)))),
+      Declare(s, NumberTextOperations.VisualBasic(Use(magnitude), '.')),
+      Declare(at, Intrinsic(IrIntrinsicOp.StrIndexOf, IrType.I32, Use(s), Text("E"))),
+      If(Ge(Use(at), I32(0)),
+        If(Intrinsic(IrIntrinsicOp.StrStartsWith, IrType.Bool, Sub(s, Plus(Use(at), 1)), Text("-0")),
+          Declare(k, new IrBinary(IrBinaryOp.Subtract, CodeUnit(s, Plus(Use(at), 3)), I32('0'))),
+          If(Le(Use(k), I32(4)),
+            Return(Concat(Use(sign), Concat(Text("0."), Concat(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, Text("0"), Plus(Use(k), -1)),
+              Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Use(s), I32(0), Use(at)), Text("."), Text("")))))))),
+        Return(Concat(Use(sign), Intrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, Use(s), Text("E"), Text("e"))))),
+      If(Intrinsic(IrIntrinsicOp.StrStartsWith, IrType.Bool, Use(s), Text("0.0000")),
+        Declare(k, I32(6)),
+        While(Eq(CodeUnit(s, Use(k)), I32('0')), Assign(k, Plus(Use(k), 1))),
+        Declare(d, Sub(s, Use(k))),
+        If(Gt(Length(Use(d)), I32(1)), Assign(d, Concat(Intrinsic(IrIntrinsicOp.StrSubstring, IrType.String, Use(d), I32(0), I32(1)), Concat(Text("."), Sub(d, I32(1)))))),
+        If(Lt(Use(k), I32(11)), Return(Concat(Use(sign), Concat(Use(d), Concat(Text("e-0"), Digit(Plus(Use(k), -1))))))),
+        Return(Concat(Use(sign), Concat(Use(d), Concat(Text("e-1"), Digit(Plus(Use(k), -11))))))),
+      Return(Concat(Use(sign), Use(s))));
   }
 
   /// <summary>A value's text: <c>undef</c> and a false comparison empty, a true one <c>1</c>, an IV's or a UV's decimal digits, an NV's text, a string itself; a reference refused.</summary>
@@ -489,8 +525,7 @@ public static class PerlHelpers {
       If(Is(t, IrVariantTag.F64), Return(Call(NumberText, IrType.String, Payload(v, IrVariantTag.F64)))),
       If(Is(t, IrVariantTag.Bool), Return(new IrConditional(Payload(v, IrVariantTag.Bool), Text("1"), Text("")))),
       If(Is(t, IrVariantTag.Undefined), Return(Text(""))),
-      Refuse(),
-      Return(Text("")));
+      Refuse());
   }
 
   /// <summary>A value as a condition: <c>undef</c>, 0, the empty string and <c>"0"</c> false, a NaN and every reference true.</summary>

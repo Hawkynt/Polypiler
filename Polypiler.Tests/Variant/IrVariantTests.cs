@@ -4,7 +4,6 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
-using Polypiler.Core.Optimize.Passes;
 using Polypiler.Core.Recognize;
 
 namespace Polypiler.Tests.Variant;
@@ -64,9 +63,9 @@ public sealed class IrVariantTests {
     Assert.That(IrVariants.Tags, Is.Ordered);
     Assert.That(IrVariants.PayloadType(IrVariantTag.Empty), Is.Null);
     Assert.That(IrVariants.PayloadType(IrVariantTag.Null), Is.Null);
-    Assert.That(IrVariants.PayloadType(IrVariantTag.Currency), Is.EqualTo(IrType.I64));
-    Assert.That(IrVariants.PayloadType(IrVariantTag.Date), Is.EqualTo(IrType.F64));
-    foreach (var tag in IrVariants.Tags.Where(tag => tag is not (IrVariantTag.Empty or IrVariantTag.Null or IrVariantTag.Undefined or IrVariantTag.Currency or IrVariantTag.Date or IrVariantTag.Decimal)))
+    Assert.That(IrVariants.PayloadType(IrVariantTag.Currency), Is.EqualTo(IrType.I64.As(IrLogicalType.Currency)));
+    Assert.That(IrVariants.PayloadType(IrVariantTag.Date), Is.EqualTo(IrType.F64.As(IrLogicalType.Date)));
+    foreach (var tag in IrVariants.Tags.Where(tag => tag is not (IrVariantTag.Empty or IrVariantTag.Null or IrVariantTag.Undefined or IrVariantTag.Decimal)))
       Assert.That(IrVariants.TagOf(IrVariants.PayloadType(tag)!), Is.EqualTo(tag), tag.ToString());
 
     var colour = new IrEnumType("Colour", IrType.I32, [new("Red", 0)]);
@@ -116,8 +115,8 @@ public sealed class IrVariantTests {
   [TestCase(IrVariantTag.U64, "u64")]
   [TestCase(IrVariantTag.F32, "f32")]
   [TestCase(IrVariantTag.F64, "f64")]
-  [TestCase(IrVariantTag.Currency, "i64")]
-  [TestCase(IrVariantTag.Date, "f64")]
+  [TestCase(IrVariantTag.Currency, "i64'Currency")]
+  [TestCase(IrVariantTag.Date, "f64'Date")]
   public void EveryTag_BoxesAndUnboxesItsPayload(IrVariantTag tag, string payload) {
     var type = IrVariants.PayloadType(tag)!;
     Assert.That(type.ToString(), Is.EqualTo(payload));
@@ -273,8 +272,8 @@ public sealed class IrVariantTests {
     Assert.That(IrShape.IsTrapFreeNode(new IrVariantValue(R(V), IrVariantTag.I32)), Is.False);
     var trapping = new IrModule("M", [new IrFunction("F", true, IrType.I32, [V], [], new IrBlock([new IrReturn(new IrVariantValue(R(V), IrVariantTag.I32))]))]);
     var total = new IrModule("M", [new IrFunction("F", true, IrType.I32, [V], [], new IrBlock([new IrReturn(new IrVariantTagOf(R(V)))]))]);
-    Assert.That(IrEffects.Of(trapping, "F").MayTrap, Is.True);
-    Assert.That(IrEffects.Of(total, "F").MayTrap, Is.False);
+    Assert.That(IrEffectQuery.Of(trapping, "F").MayTrap, Is.True);
+    Assert.That(IrEffectQuery.Of(total, "F").MayTrap, Is.False);
   }
 
   [Test]

@@ -66,7 +66,7 @@ are rebuilt from `total`.
 `count`, including the wrap condition of `count + k - 1`) plus bounded symbolic execution of the
 region's control flow for `count` ∈ 0..3k, comparing the sequence of executed body copies with the
 loop's; isomorphism of the copies by the independent graph comparison. Reported as
-`smt-bitvector+bounded-symbolic-execution`. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the failing precondition.
+`smt-bitvector+bounded-symbolic-execution`. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

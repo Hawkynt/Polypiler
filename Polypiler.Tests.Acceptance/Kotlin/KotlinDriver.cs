@@ -18,7 +18,12 @@ namespace Polypiler.Tests.Acceptance.Kotlin;
 /// <param name="Package">Its package.</param>
 /// <param name="Module">The module as it was emitted, whose public functions the driver calls.</param>
 /// <param name="Names">The Kotlin name of every function by its IR name.</param>
-internal sealed record KotlinUnit(string Source, string Package, IrModule Module, IReadOnlyDictionary<string, string> Names);
+internal sealed record KotlinUnit(string Source, string Package, IrModule Module, IReadOnlyDictionary<string, string> Names) {
+
+  /// <summary>The IR names of the functions the driver calls, or <see langword="null"/> for every public function of the module.</summary>
+  public IReadOnlySet<string>? Only { get; init; }
+
+}
 
 /// <summary>
 /// Compiles generated Kotlin with the pinned <c>kotlinc</c> and calls its functions on the pinned JDK,
@@ -41,7 +46,7 @@ internal static class KotlinDriver {
     text.Append("package ").Append(unit.Package).Append("\n\n");
     text.Append(Support);
     text.Append("private fun call(p: List<String>): String = when (p[0]) {\n");
-    foreach (var function in unit.Module.Functions.Where(function => function.IsPublic)) {
+    foreach (var function in Polypiler.Kotlin.Testing.KotlinFixture.Callable(unit.Module).Where(function => unit.Only?.Contains(function.Name) ?? true)) {
       var name = unit.Names[function.Name];
       text.Append("    \"").Append(function.Name).Append("\" -> {\n");
       for (var index = 0; index < function.Parameters.Count; ++index)
@@ -161,6 +166,7 @@ internal static class KotlinDriver {
     { IsArray: true, Element: { } element } => $"\"[\" + {value}.joinToString(\",\") {{ {Show(element, Element(element, "it"))} }} + \"]\"",
     { Kind: IrTypeKind.F64 } => $"showDouble({value})",
     { Kind: IrTypeKind.F32 } => $"showDouble({value}.toDouble())",
+    { IsString: true } => value,
     { IsStruct: true, Declaration: IrStructType structure } => "\"{\" + " + string.Join(" + \",\" + ", structure.Fields.Select(field => Show(field.Type, $"{value}.{Polypiler.Core.Backends.Kotlin.KotlinNaming.Camel(field.Name)}"))) + " + \"}\"",
     _ => $"{value}.toString()"
   };
@@ -221,7 +227,7 @@ internal static class KotlinDriver {
       ["calls.txt"] = Encoding.UTF8.GetBytes(string.Concat(calls.Select(call => Line(call) + "\n")))
     };
     // The driver of every unit is the file class of its PolypilerDriver.kt, in the unit's package.
-    var execute = new ProcessSpec(JvmCommands.Java, "-Xss64m", "-cp", JvmCommands.Jar, package + ".PolypilerDriverKt", "calls.txt");
+    var execute = new ProcessSpec(JvmCommands.Java, JvmCommands.NoPerfData, "-Xss64m", "-cp", JvmCommands.Jar, package + ".PolypilerDriverKt", "calls.txt");
     var limits = new RunLimits(TimeSpan.FromMinutes(5), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
     var result = await Commands.RunAsync(new RunPlan(files, [], execute, limits, TrustLevel.Trusted), Host);
     var stdout = Encoding.UTF8.GetString(result.Stdout.Span);

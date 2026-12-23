@@ -146,7 +146,7 @@ public sealed class AdapterAuditTests {
   public void CommittedAudit_EveryRecordEqualsTheCorpusLockAtThePin_AndIsSortedAndUnique() {
     var audit = Committed();
     var lockFile = CorpusLock.Load(Path.Combine(_root, CorpusLock.RepositoryPath));
-    Assert.That((audit.Repository, audit.Commit, audit.Clearance), Is.EqualTo(("Hawkynt/MediaDroid", "7f8b6b995cbe54a6afb290a900748393bf01e272", new AuditClearance(AuditClearance.Pending, null, null))));
+    Assert.That((audit.Repository, audit.Commit, audit.Clearance), Is.EqualTo(("Hawkynt/MediaDroyd", "7f8b6b995cbe54a6afb290a900748393bf01e272", new AuditClearance(AuditClearance.Pending, null, null))));
     foreach (var record in audit.Records) {
       var locked = lockFile.Find(audit.Repository, audit.Commit, record.Path);
       Assert.That(locked, Is.Not.Null, record.Path);
@@ -474,7 +474,7 @@ public sealed class AdapterAuditTests {
     Assert.That(this.Run(null, "audit-adapter", "--audit", Path.Combine(this._scratch, "spec/adapters/x/licence-audit.yaml")).ExitCode, Is.EqualTo(1));
   }
 
-  [TestCase(new string[0], "catalog needs 'audit-adapter'")]
+  [TestCase(new string[0], "catalog needs 'audit-adapter', 'build', 'check' or 'list'")]
   [TestCase(new[] { "audit" }, "unknown catalog command 'audit'")]
   [TestCase(new[] { "audit-adapter" }, "catalog audit-adapter needs '--audit <file>'")]
   [TestCase(new[] { "audit-adapter", "--touch", "x" }, "catalog audit-adapter needs '--audit <file>'")]

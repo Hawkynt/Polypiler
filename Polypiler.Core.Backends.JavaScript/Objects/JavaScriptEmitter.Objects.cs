@@ -290,7 +290,7 @@ public static partial class JavaScriptEmitter {
     /// <summary>The value a field of a new object has before its constructor runs: zero, false, the default struct, an empty view or <c>null</c> - of a reference, a string and an optional value.</summary>
     private JsExpression FieldDefault(IrType type)
       => type.StructType is { } nested ? this.Default(nested)
-        : type == IrType.Bool ? new JsBoolean(false)
+        : type.Representation == IrType.Bool ? new JsBoolean(false)
         : type.IsMemory ? this.EmptyView(type)
         : type.IsObject || type.IsArray || type.IsString || type.IsOptional ? new JsNull()
         : this.Zero(type);

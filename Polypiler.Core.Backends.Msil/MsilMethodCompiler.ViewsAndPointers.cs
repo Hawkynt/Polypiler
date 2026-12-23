@@ -149,13 +149,13 @@ internal sealed partial class MsilMethodCompiler {
       }
     }
 
-    if (type == IrType.I8)
+    if (type.Representation == IrType.I8)
       compiler._il.OpCode(ILOpCode.Conv_i1);
-    else if (type == IrType.I16)
+    else if (type.Representation == IrType.I16)
       compiler._il.OpCode(ILOpCode.Conv_i2);
-    else if (type == IrType.F32)
+    else if (type.Representation == IrType.F32)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "Int32BitsToSingle", IrType.F32, IrType.I32));
-    else if (type == IrType.F64)
+    else if (type.Representation == IrType.F64)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "Int64BitsToDouble", IrType.F64, IrType.I64));
     compiler._il.OpCode(ILOpCode.Ret);
 
@@ -207,9 +207,9 @@ internal sealed partial class MsilMethodCompiler {
     var is64 = size == 8;
     var bitsSlot = compiler.AllocTemp(is64 ? IrType.U64 : IrType.U32);
     compiler._il.LoadArgument(1);
-    if (type == IrType.F32)
+    if (type.Representation == IrType.F32)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "SingleToInt32Bits", IrType.I32, IrType.F32));
-    else if (type == IrType.F64)
+    else if (type.Representation == IrType.F64)
       compiler._il.Call(ctx.GetStaticMethodRef("System", "BitConverter", "DoubleToInt64Bits", IrType.I64, IrType.F64));
     compiler._il.StoreLocal(bitsSlot);
 
@@ -325,7 +325,10 @@ internal sealed partial class MsilMethodCompiler {
     this._il.Token(slice.OffsetField);
     this._il.LoadLocal(idxSlot);
     this._il.OpCode(ILOpCode.Add);
-    this.EmitLoadElement(elem);
+    if (load.Array.Type.IsVolatile)
+      this.EmitVolatileIndirect(elem, false);
+    else
+      this.EmitLoadElement(elem);
   }
 
   private void EmitViewStore(IrStore store) {
@@ -350,9 +353,57 @@ internal sealed partial class MsilMethodCompiler {
     this._il.Token(slice.OffsetField);
     this._il.LoadLocal(idxSlot);
     this._il.OpCode(ILOpCode.Add);
+    if (store.Array.Type.IsVolatile) {
+      this.EmitElementAddress(elem);
+      this._il.LoadLocal(valSlot);
+      this.EmitVolatileIndirect(elem, true);
+      return;
+    }
+
     this._il.LoadLocal(valSlot);
     this.EmitStoreElement(elem);
   }
+
+  /// <summary><c>ldelema T</c>: the address of the element the array and index on the stack name, after the view's bounds check.</summary>
+  private void EmitElementAddress(IrType elem) {
+    this._il.OpCode(ILOpCode.Ldelema);
+    this._il.Token(this._ctx.GetTypeToken(elem));
+  }
+
+  /// <summary>
+  /// A volatile access through a volatile view (#2050). ECMA-335 §III.2.6 gives the <c>volatile.</c> prefix to
+  /// <c>ldind</c>/<c>stind</c>, never to <c>ldelem</c>/<c>stelem</c>, so the element is reached through its
+  /// address: a load is <c>ldelema T</c>, <c>volatile.</c>, <c>ldind.T</c> on the array and the index; a store
+  /// expects the address and the value on the stack and is <c>volatile.</c>, <c>stind.T</c>.
+  /// </summary>
+  private void EmitVolatileIndirect(IrType elem, bool store) {
+    if (!store)
+      this.EmitElementAddress(elem);
+    this._il.OpCode(ILOpCode.Volatile);
+    this._il.OpCode(Indirect(elem, store));
+  }
+
+  /// <summary>
+  /// The <c>ldind</c> or <c>stind</c> of an element of a view, which is a number (<see cref="IrType.IsStorable"/>);
+  /// <c>f64</c> is the last case.
+  /// </summary>
+  private static ILOpCode Indirect(IrType elem, bool store) => (elem.Kind, store) switch {
+    (IrTypeKind.U8, false) => ILOpCode.Ldind_u1,
+    (IrTypeKind.I8, false) => ILOpCode.Ldind_i1,
+    (IrTypeKind.I16, false) => ILOpCode.Ldind_i2,
+    (IrTypeKind.U16, false) => ILOpCode.Ldind_u2,
+    (IrTypeKind.I32, false) => ILOpCode.Ldind_i4,
+    (IrTypeKind.U32, false) => ILOpCode.Ldind_u4,
+    (IrTypeKind.I64 or IrTypeKind.U64, false) => ILOpCode.Ldind_i8,
+    (IrTypeKind.F32, false) => ILOpCode.Ldind_r4,
+    (_, false) => ILOpCode.Ldind_r8,
+    (IrTypeKind.I8 or IrTypeKind.U8, true) => ILOpCode.Stind_i1,
+    (IrTypeKind.I16 or IrTypeKind.U16, true) => ILOpCode.Stind_i2,
+    (IrTypeKind.I32 or IrTypeKind.U32, true) => ILOpCode.Stind_i4,
+    (IrTypeKind.I64 or IrTypeKind.U64, true) => ILOpCode.Stind_i8,
+    (IrTypeKind.F32, true) => ILOpCode.Stind_r4,
+    _ => ILOpCode.Stind_r8
+  };
 
   private void EmitViewIndexCheck(int viewSlot, int idxSlot, SliceHandles slice) {
     var failLabel = this._il.DefineLabel();
@@ -586,13 +637,13 @@ internal sealed partial class MsilMethodCompiler {
     } else {
       this._il.LoadConstantI4(type.Bits);
       this._il.Call(isExtract ? this._ctx.Pext32Handle : this._ctx.Pdep32Handle);
-      if (type == IrType.I8)
+      if (type.Representation == IrType.I8)
         this._il.OpCode(ILOpCode.Conv_i1);
-      else if (type == IrType.U8)
+      else if (type.Representation == IrType.U8)
         this._il.OpCode(ILOpCode.Conv_u1);
-      else if (type == IrType.I16)
+      else if (type.Representation == IrType.I16)
         this._il.OpCode(ILOpCode.Conv_i2);
-      else if (type == IrType.U16)
+      else if (type.Representation == IrType.U16)
         this._il.OpCode(ILOpCode.Conv_u2);
     }
   }
@@ -857,12 +908,12 @@ internal sealed partial class MsilMethodCompiler {
     this.EmitLoadElement(elem);
     this._il.StoreLocal(bSlot);
 
-    if (elem == IrType.F32) {
+    if (elem.Representation == IrType.F32) {
       this._il.LoadLocalAddress(aSlot);
       this._il.LoadLocal(bSlot);
       this._il.Call(this._ctx.GetInstanceMethodRef("System", "Single", "Equals", IrType.Bool, IrType.F32));
       this._il.Branch(ILOpCode.Brfalse, falseLabel);
-    } else if (elem == IrType.F64) {
+    } else if (elem.Representation == IrType.F64) {
       this._il.LoadLocalAddress(aSlot);
       this._il.LoadLocal(bSlot);
       this._il.Call(this._ctx.GetInstanceMethodRef("System", "Double", "Equals", IrType.Bool, IrType.F64));
@@ -1199,9 +1250,9 @@ internal sealed partial class MsilMethodCompiler {
     this.EmitExpr(indexExpr);
     this._il.StoreLocal(idxSlot);
     this.EmitExpr(valueExpr);
-    if (valueType == IrType.F32)
+    if (valueType.Representation == IrType.F32)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "SingleToInt32Bits", IrType.I32, IrType.F32));
-    else if (valueType == IrType.F64)
+    else if (valueType.Representation == IrType.F64)
       this._il.Call(this._ctx.GetStaticMethodRef("System", "BitConverter", "DoubleToInt64Bits", IrType.I64, IrType.F64));
     this._il.StoreLocal(bitsSlot);
 

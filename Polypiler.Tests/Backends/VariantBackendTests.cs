@@ -147,6 +147,28 @@ public sealed class VariantBackendTests {
     Assert.That(text, Does.Contain(expected).And.Contain(op == IrBinaryOp.Equal ? "x == y" : "x != y"));
   }
 
+  /// <summary>
+  /// A variant local declared with a variant made of its tag - undef, a wide tag that C# writes as
+  /// <c>new VariantBox(…)</c>, and a narrow one - is an <c>object</c>, not <c>var</c>, so it takes any
+  /// value later (#1795): before, <c>var</c> typed it as the box and the assignment of an object failed
+  /// with CS0266.
+  /// </summary>
+  [TestCase(IrVariantTag.Undefined)]
+  [TestCase(IrVariantTag.Null)]
+  [TestCase(IrVariantTag.I64)]
+  public void CSharp_AVariantLocalMadeOfItsTag_TakesAnyValueLater(IrVariantTag tag) {
+    var (value, local) = (new IrLocal("value", IrType.Variant), new IrLocal("local", IrType.Variant));
+    IrExpr made = tag == IrVariantTag.I64 ? new IrVariantOf(tag, new IrConst(IrType.I64, 1)) : new IrVariantOf(tag, null);
+    var function = new IrFunction("F", true, IrType.Variant, [value], [local], new IrBlock([
+      new IrDeclare(local, made),
+      new IrAssign(local, new IrLocalRef(value)),
+      new IrReturn(new IrLocalRef(local))
+    ]));
+    var text = CSharpEmitter.Emit(new IrModule("M", [function]), CSharpProfile.Default).Single().Content;
+    Assert.That(text, Does.Contain("object local = "));
+    Assert.That(GeneratedCSharp.CompileSource(text).Method("F").Invoke(null, ["x"]), Is.EqualTo("x"));
+  }
+
   [Test, Category("Slow")]
   public void CSharpHelpers_AreCSharp2ForNetFramework20() {
     var text = $"public static class Helpers {{\n\n  {string.Join("\n  ", CSharpVariantHelpers.Tag.Lines("VariantTag"))}\n\n  {string.Join("\n  ", CSharpVariantHelpers.Payload.Lines("VariantPayload"))}\n\n{CSharpCollectionClasses.VariantDate}\n}}\n";
@@ -166,10 +188,10 @@ public sealed class VariantBackendTests {
     var nodes = JavaScriptEmitter.Emit(Nodes(), JavaScriptProfile.Default).Single().Content;
     Assert.That(nodes, Does.Contain("function $variant(value, tag)").And.Contain("$variant(v, 2)").And.Contain("[2, "));
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.Date), JavaScriptProfile.Default).Single().Content, Does.Contain("[7, "));
-    Assert.That(() => JavaScriptEmitter.Emit(Nodes(IrVariantTag.Currency), JavaScriptProfile.Default), Throws.ArgumentException.With.Message.Contains("a variant of the tag Currency"));
+    Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.Currency), JavaScriptProfile.Default).Single().Content, Does.Contain("[6, ").And.Contain("$variant(v, 6)"), "the ten-thousandths as a BigInt");
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.U64), JavaScriptProfile.Default).Single().Content, Does.Contain("[21, ").And.Contain("$variant(v, 21)"), "a BigInt payload");
     Assert.That(JavaScriptEmitter.Emit(Nodes(IrVariantTag.I64), JavaScriptProfile.Default).Single().Content, Does.Contain("[20, ").And.Contain("$variant(v, 20)"), "a BigInt payload");
-    foreach (var tag in new[] { IrVariantTag.I64, IrVariantTag.U64 })
+    foreach (var tag in new[] { IrVariantTag.I64, IrVariantTag.U64, IrVariantTag.Currency })
       Assert.That(() => JavaScriptEmitter.Emit(Nodes(tag), JavaScriptProfile.Parse("es5")), Throws.ArgumentException.With.Message.Contains($"a variant of the tag {tag}"), "no BigInt");
   }
 
@@ -206,15 +228,41 @@ public sealed class VariantBackendTests {
   public void BackendWithoutTheType_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(check(Nodes()), Is.Not.Empty, backend);
 
+  /// <summary>
+  /// A reference of the root object, the payload of an object the dynamic type holds, which a late-bound
+  /// call of VBScript casts to; the module declares no class of it (#1901).
+  /// </summary>
+  private static IrModule RootObject() {
+    var o = new IrLocal("o", IrVariants.RootObjectType);
+    return new IrModule("Root", [new IrFunction("F", true, IrVariants.RootObjectType, [o], [], new IrBlock([new IrReturn(new IrLocalRef(o))]))]);
+  }
+
+  /// <summary>No backend fails on it: the JVM and MSIL take it as their root object, and the others check it without an internal error.</summary>
+  [TestCaseSource(nameof(Others))]
+  public void BackendWithoutTheType_ChecksTheRootObject(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
+    => Assert.That(() => check(RootObject()), Throws.Nothing, backend);
+
+  /// <summary>C++ refuses the root object by name, as it refuses the dynamic type, rather than failing on a class it never declared (#1901).</summary>
+  [Test]
+  public void Cpp_RefusesTheRootObjectByName()
+    => Assert.That(CppEmitter.Check(RootObject(), CppProfile.Default).Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("type 'Object' has no C++ representation"));
+
+  private static IEnumerable<TestCaseData> OthersWithoutVisualBasicText()
+    => Others().Where(data => !string.Equals((string)data.Arguments[0]!, "batch", System.StringComparison.Ordinal));
+
   /// <summary>A module that writes a Double as Visual Basic's CStr writes it.</summary>
   private static IrModule Formatted() {
     var x = new IrLocal("x", IrType.F64);
     return new IrModule("Text", [new IrFunction("F", true, IrType.String, [x], [], new IrBlock([new IrReturn(NumberTextOperations.VisualBasic(new IrLocalRef(x), ','))]))]);
   }
 
-  [TestCaseSource(nameof(Others))]
+  [TestCaseSource(nameof(OthersWithoutVisualBasicText))]
   public void BackendWithoutVisualBasicText_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(check(Formatted()), Is.Not.Empty, backend);
+
+  [Test]
+  public void Batch_TakesVisualBasicText()
+    => Assert.That(BatchEmitter.Check(Formatted()), Is.Empty);
 
   /// <summary>VBScript's Variant carries the tags it has a subtype of, and its own conversions write Visual Basic's text.</summary>
   [Test]

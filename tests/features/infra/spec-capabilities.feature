@@ -16,7 +16,7 @@ Feature: Capability report from executed evidence
     When I run "polypiler-tooling report capabilities --gates artifacts/gates"
     Then the pair "csharp/net10 -> javascript/node-es2022" has state "verified" and fixtures 1
     And the pair "javascript/node-es2022 -> csharp/net10" has state "planned"
-    And "docs/capabilities.md" contains the row "| net10 | planned | verified |" under the heading "csharp"
+    And "docs/capabilities.md" contains the row "| net10 | planned | verified (native, tested) |" under the heading "csharp"
 
   @EndToEnd
   Scenario: The weakest fixture decides the pair

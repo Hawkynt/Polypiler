@@ -162,15 +162,25 @@ public sealed class JavaScriptStatedLongNumberTests {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Code == JavaScriptFrontend.MixedKinds).Select(diagnostic => diagnostic.Message), Has.Some.Contains("'v' holds both"));
   }
 
-  /// <summary>Exception: a field stated uint64 that a Number and a BigInt reach, or a string, is refused as before.</summary>
+  /// <summary>Exception: a field stated uint64 that a Number and a BigInt reach is refused as before; a string makes it a variant (#1593).</summary>
   [TestCase("5n")]
-  [TestCase("'x'")]
   public void BothKindsReachAStatedField_IsRefused(string other) {
     var result = JavaScriptFrontend.Import("m.mjs", $$"""
       class C { constructor() { /** @type {uint64} */ this.n = 0; } grow() { this.n = {{other}}; } }
       export function g() { const c = new C(); c.grow(); return 1; }
       """);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'n' holds both"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>A string that reaches a field stated uint64 makes it a variant, whose text is the string's, as node gives "x" (#1593).</summary>
+  [Test]
+  public void AStringReachingAStatedField_MakesItAVariant() {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      class C { constructor() { /** @type {uint64} */ this.n = 0; } grow() { this.n = 'x'; } }
+      export function g() { const c = new C(); c.grow(); return String(c.n); }
+      """);
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("; ", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "g", []), Is.EqualTo("x"));
   }
 
   /// <summary>Exception: a string passed to a stated int64 decides nothing; the call is refused as before.</summary>

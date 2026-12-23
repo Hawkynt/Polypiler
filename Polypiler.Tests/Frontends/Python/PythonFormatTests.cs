@@ -327,7 +327,7 @@ public sealed class PythonFormatTests {
   [TestCase("s.format(n)", "error PLY1822: string operation 'format' is not supported")]
   [TestCase("format([n], s)", "error PLY1822: string operation 'format() of a value of the type list[int]' is not supported")]
   [TestCase("f'{[n]:>3}'", "error PLY1822: string operation 'format() of a value of the type list[int]' is not supported")]
-  [TestCase("format([n])", "error PLY1822: string operation 'str() of a value of the type list[int]' is not supported")]
+  [TestCase("format({n: n})", "error PLY1822: string operation 'str() of a value of the type dict[int, int]' is not supported")]
   [TestCase("f'{s!a:>3}'", "error PLY1822: string operation 'f-string conversion !a' is not supported")]
   public void AFormOutsideTheScope_IsRefused(string body, string diagnostic)
     => Assert.That(PythonSnippet.Refusals($"def f(n: int, s: str) -> str:\n  return {body}\n"), Has.Some.Contains(diagnostic));

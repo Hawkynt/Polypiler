@@ -653,6 +653,9 @@ public static class RustPrinter {
         return $"{Label(loop.Label)}for {loop.Pattern} in {Expression(loop.Iterator, indent, column + 8 + loop.Pattern.Length, 2)} {Block(loop.Body, indent)}";
       case RsLabeledBlock labeled:
         return $"{Label(labeled.Label)}{Block(labeled.Body, indent)}";
+      // An unsafe block of one expression that fits stays on its line, as rustfmt keeps it (rewrite_single_line_block).
+      case RsUnsafe { Block: { Statements.Count: 0, Tail: { } tail } } when Flat(tail) is { } flat && column + flat.Length + 11 + trailing <= MaxWidth:
+        return $"unsafe {{ {flat} }}";
       case RsUnsafe block:
         return "unsafe " + Block(block.Block, indent);
       case RsBlockExpression block:

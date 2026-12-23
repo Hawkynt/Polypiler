@@ -22,13 +22,14 @@ internal static class JvmTypeMapper {
     IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Set or IrTypeKind.Sequence or IrTypeKind.Async => IsSupportedType(type.Element!),
     IrTypeKind.Map => IsSupportedType(type.Key!) && IsSupportedType(type.Element!),
     IrTypeKind.Function => IsSupportedType(type.Signature!.Result) && type.Signature.Parameters.All(IsSupportedType),
+    IrTypeKind.Union => type.UnionType!.Members.All(IsSupportedType),
     _ => true
   };
 
   /// <summary>Whether an IR type is represented as a JVM primitive (non-reference) value.</summary>
   public static bool IsJvmPrimitive(IrType type) {
     var integral = type.Integral;
-    return integral == IrType.Bool || integral.IsNumeric;
+    return integral.Representation == IrType.Bool || integral.IsNumeric;
   }
 
   /// <summary>Returns the number of JVM local/stack slots occupied by a non-void IR type (2 for 64-bit, 1 otherwise).</summary>
@@ -84,7 +85,7 @@ internal static class JvmTypeMapper {
 
   /// <summary>Returns the JVM return opcode for a return type.</summary>
   public static JvmOpcode ReturnOpcode(IrType type) {
-    if (type == IrType.Void)
+    if (type.Representation == IrType.Void)
       return JvmOpcode.Return;
     if (!IsJvmPrimitive(type))
       return JvmOpcode.Areturn;
@@ -172,7 +173,56 @@ internal sealed class JvmModuleNames {
 
       this._declNames[decl] = candidate;
     }
+
+    IEnumerable<IrType> Types(IrFunction function) => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType)
+      .Concat(IrTree.Nodes(function.Body).OfType<IrExpr>().Select(expression => expression.Type));
+
+    foreach (var union in module.Globals.Select(global => global.Type).Concat(module.Functions.SelectMany(Types)).Select(type => type.UnionType).OfType<IrUnionType>()) {
+      if (this._unions.ContainsKey(union))
+        continue;
+
+      var simple = string.Join("Or", union.Members.Select(ReadableName));
+      var candidate = this.ModuleInternalName + "$" + simple;
+      for (var number = 2; !used.Add(candidate); ++number)
+        candidate = this.ModuleInternalName + "$" + simple + number.ToString(CultureInfo.InvariantCulture);
+
+      this._unions[union] = candidate;
+    }
   }
+
+  private readonly Dictionary<IrUnionType, string> _unions = [];
+
+  /// <summary>Every union type the module uses, with the internal name of its interface or abstract class, in the order of first use.</summary>
+  public IEnumerable<KeyValuePair<IrUnionType, string>> Unions => this._unions;
+
+  /// <summary>The internal name of the sealed interface (or abstract class) of a union: the module's class, <c>$</c>, the members' names joined by <c>Or</c>.</summary>
+  public string UnionInternalName(IrUnionType union) => this._unions[union];
+
+  /// <summary>The internal name of the record (or final class) of a member of a union: the union's, <c>$</c>, the member's name.</summary>
+  public string UnionMemberInternalName(IrUnionType union, int member) => this._unions[union] + "$" + ReadableName(union.Members[member]);
+
+  /// <summary>The name of a member type in the name of a union: <c>Int32</c>, <c>String</c>, <c>OptionalInt32</c>, the name of a struct or class.</summary>
+  public static string ReadableName(IrType type) => type switch {
+    { IsOptional: true, Underlying: { } held } => "Optional" + ReadableName(held),
+    { Declaration: { } declaration } => JvmTypeMapper.SanitizeIdentifier(declaration.Name),
+    { IsString: true } => "String",
+    { IsArray: true, Element: { } element } => "ArrayOf" + ReadableName(element),
+    _ => _scalarNames.GetValueOrDefault(type.Integral.Kind, type.Integral.Kind.ToString())
+  };
+
+  private static readonly Dictionary<IrTypeKind, string> _scalarNames = new() {
+    [IrTypeKind.Bool] = "Boolean",
+    [IrTypeKind.I8] = "Int8",
+    [IrTypeKind.U8] = "UInt8",
+    [IrTypeKind.I16] = "Int16",
+    [IrTypeKind.U16] = "UInt16",
+    [IrTypeKind.I32] = "Int32",
+    [IrTypeKind.U32] = "UInt32",
+    [IrTypeKind.I64] = "Int64",
+    [IrTypeKind.U64] = "UInt64",
+    [IrTypeKind.F32] = "Single",
+    [IrTypeKind.F64] = "Double"
+  };
 
   /// <summary>The internal JVM name of the main module class.</summary>
   public string ModuleInternalName { get; }
@@ -228,7 +278,7 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the internal JVM name of the bounded pointer helper class for <paramref name="element"/>.</summary>
   public string PointerClassName(IrType element)
-    => element == IrType.Void ? "java/lang/Object" : this.ModuleInternalName + "$Ptr_" + this.TypeKey(element);
+    => element.Representation == IrType.Void ? "java/lang/Object" : this.ModuleInternalName + "$Ptr_" + this.TypeKey(element);
 
   /// <summary>Returns the internal JVM class/array name representing a non-primitive IR type.</summary>
   public string ReferenceInternalName(IrType type) {
@@ -241,6 +291,8 @@ internal sealed class JvmModuleNames {
       return type.Underlying!.IsStruct ? this.DeclarationInternalName(type.Underlying.Declaration!) : JvmTypeMapper.BoxInfo(type.Underlying).BoxInternalName;
     if (type.IsArray)
       return this.Descriptor(type);
+    if (type.UnionType is { } union)
+      return this.UnionInternalName(union);
     if (type.IsStruct || type.IsObject)
       return this.DeclarationInternalName(type.Declaration!);
     if (type.IsFunction)
@@ -269,7 +321,7 @@ internal sealed class JvmModuleNames {
       return this.Descriptor(type.Integral);
     if (type.IsArray)
       return "[" + this.Descriptor(type.Element!);
-    if (type == IrType.Void)
+    if (type.Representation == IrType.Void)
       return "V";
     if (!JvmTypeMapper.IsJvmPrimitive(type))
       return "L" + this.ReferenceInternalName(type) + ";";

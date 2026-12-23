@@ -21,6 +21,7 @@ internal sealed partial class FunctionLowering {
   /// </summary>
   private IEnumerable<IrStmt> For(PyNode statement) {
     var iterable = statement.Node("iter")!;
+    this.Protocol(iterable, "__iter__");
     var body = statement.Nodes("body");
     if (this.BuiltinCall(iterable) == "range")
       return this.WithElse(statement, () => this.Range(statement.Node("target")!, iterable, () => this.Statements(body), statement));
@@ -55,9 +56,14 @@ internal sealed partial class FunctionLowering {
     var sequence = this.Value(iterable);
     return sequence.Type.Kind switch {
       PyKind.Iterator => this.Each(target, sequence, body),
+      PyKind.Range or PyKind.SequenceOf => this.Each(target, (this.Sequence(iterable, sequence), PyType.Iterator(PyType.Int)), body),
+      PyKind.Cursor => this.Each(target, (IrCursors.Of(IrCursorOp.Rest, sequence.Value), PyType.Iterator(sequence.Type.Element!)), body),
       PyKind.Dict or PyKind.Set => this.Each(target, (this.Sequence(iterable, sequence), PyType.Iterator(ExpressionTypes.Element(sequence.Type)!)), body),
+      // An object iterates what its __iter__ gives (#1946).
+      PyKind.Object => this.Each(target, (this.Sequence(iterable, sequence), PyType.Iterator(ExpressionTypes.Element(sequence.Type)!)), body),
       PyKind.Str => this.CodePoints(target, sequence, body),
-      PyKind.List or PyKind.Tuple or PyKind.Bytes or PyKind.ByteArray or PyKind.Table => this.Indexed(target, sequence, body),
+      PyKind.File => this.Lines(target, sequence, body),
+      PyKind.List or PyKind.TupleOf or PyKind.Tuple or PyKind.Bytes or PyKind.ByteArray or PyKind.Table => this.Indexed(target, sequence, body),
       _ => throw this.Refuse(iterable, PythonFrontend.UnsupportedIterationDescriptor, $"iteration over '{this.Quote(iterable)}' of the type {sequence.Type} is not supported")
     };
   }
@@ -77,7 +83,7 @@ internal sealed partial class FunctionLowering {
 
     var result = new List<IrStmt>();
     var held = this.Once(value, result);
-    var fields = PyTypes.Ir(value.Type).StructType!.Fields;
+    var fields = PyTypes.Ir(value.Type).Declaration!.Fields;
     for (var index = 0; index < names.Count; ++index)
       result.AddRange(this.Store(names[index], (new IrFieldLoad(held.Value, fields[index]), value.Type.Items[index])));
 
@@ -316,7 +322,7 @@ internal sealed partial class FunctionLowering {
       if ((node.Is("Name") && node.Text("id") == name) || (node.Is("MatchAs") && node.Text("name") == name))
         return true;
 
-      foreach (var field in new[] { "value", "test", "left", "right", "operand", "func", "msg", "target", "iter", "subject", "pattern", "guard", "slice", "elt", "exc" })
+      foreach (var field in new[] { "value", "test", "left", "right", "operand", "func", "msg", "target", "iter", "subject", "pattern", "guard", "slice", "elt", "exc", "cause" })
         if (node.Node(field) is { } inner && Uses(inner))
           return true;
 

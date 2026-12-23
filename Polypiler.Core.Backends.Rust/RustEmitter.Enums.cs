@@ -81,11 +81,11 @@ public static partial class RustEmitter {
       var underlying = value.Type.EnumType!.Underlying;
       var inner = this.Inner(value);
       if (!underlying.IsSigned)
-        return underlying == IrType.U64 ? inner : new RsCall(new RsPath("u64::from"), [inner]) { Type = IrType.U64 };
+        return underlying.Representation == IrType.U64 ? inner : new RsCall(new RsPath("u64::from"), [inner]) { Type = IrType.U64 };
 
       var unsigned = underlying.Kind switch { IrTypeKind.I8 => IrType.U8, IrTypeKind.I16 => IrType.U16, IrTypeKind.I32 => IrType.U32, _ => IrType.U64 };
       var cast = this.Cast(inner, unsigned);
-      return unsigned == IrType.U64 ? cast : this.Cast(cast, IrType.U64);
+      return unsigned.Representation == IrType.U64 ? cast : this.Cast(cast, IrType.U64);
     }
 
     /// <summary>The tables of an enum: the values in .NET's order as unsigned bits and the names beside them, statics of the crate.</summary>
@@ -131,7 +131,7 @@ public static partial class RustEmitter {
             new RsLiteral(IrOperators.Minimum(underlying).ToString(CultureInfo.InvariantCulture)), new RsLiteral(IrOperators.Maximum(underlying).ToString(CultureInfo.InvariantCulture)),
             new RsReference(false, new RsPath(this.WhitespaceTable(WhitespaceSet.DotNet)))
           ]);
-          return this.Wrapped(operation.Type, underlying == IrType.U64 ? parsed : this.Cast(parsed, underlying));
+          return this.Wrapped(operation.Type, underlying.Representation == IrType.U64 ? parsed : this.Cast(parsed, underlying));
         }
         case IrIntrinsicOp.EnumHasFlag: {
           var flag = this.Inner(arguments[1]);

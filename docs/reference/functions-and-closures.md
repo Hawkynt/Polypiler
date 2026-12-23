@@ -34,6 +34,15 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   starts with the value the old one ended with - ECMA-262 §14.7.4.4 CreatePerIterationEnvironment,
   which a JavaScript `for (let …)` has. A C# `for` and a JavaScript `for (var …)` list none: every
   pass shares the variable (three closures of `i` in a three-pass loop give 9, not 3).
+- **Defaults.** `IrFunction.Defaults` holds the values of the last parameters that a caller in another
+  language may leave out (#2599, #2601), in their order: each a constant of its parameter's type - a
+  number, a truth value, a string, or none or null. Every call inside the module passes them all, so
+  they change nothing the IR computes. The verifier refuses more of them than the parameters after the
+  receiver, and one that is no constant of its parameter's type.
+- **Overloads.** `IrFunction.OverloadOf` names the function of the module whose name a target with
+  overloads gives this one (#2601): an overload with fewer parameters that computes the values of the
+  others, defaults that are no constants, where it is called. The verifier refuses one of itself, of a
+  missing function, of another overload, or of a function with the same parameters.
 - **Local functions.** A local function is a local of a function type that holds one lambda for good
   (`IrClosures.Held`): declared with it, or declared without a value and assigned the lambda once in
   its block. A recursive one captures its own variable, which is therefore declared first.
@@ -123,8 +132,10 @@ function of the file of fewer parameters is refused as a value there.
 | `foreach` element captured | the element is a local of the loop body, a variable of its own every pass in every version | same | same | same | same | same |
 | `PerIteration`, the body never writes the variable | `for (; …; step) { int i_1 = i; … }` | same | same | same | same | same |
 | `PerIteration`, the body writes it | `for (…) { int i_1 = i; try { … } finally { i = i_1; } }` | same | same | same | same | same |
+| `Defaults` | an overload per default from the last one back, which passes the values: `f(int a) { return f(a, 2); }`; a constructor `: this(x, 4)` | same | `int b = 2`, `int? x = null` | same | same | same |
+| `OverloadOf` | an overload of the function's own name, `f(int a) { var b = a + 1; return f(a, b); }` | same | same | same | same | same |
 
-The rows are capability rows: `anonymous method` (C# 2), `lambda expression` (C# 3), `foreach
+The rows are capability rows: `anonymous method` (C# 2), `lambda expression` (C# 3), `optional parameter` (C# 4), `foreach
 iteration variable of its own per pass` (C# 5, recorded: the element is read into a body local), the
 existing `local function` (C# 7) and `static local function` (C# 8), `static anonymous function`
 (C# 9); `System.Action<T>` (net2.0), `System.Action`, `System.Func<T1…T4, TResult>` and
@@ -181,6 +192,10 @@ The rows are capability rows: `=>` (2015, replacement `function`), `let per-iter
 
 - A method bound to a `null` receiver traps in the IR when the value is made; the JavaScript closure
   over the receiver throws only when it is called.
+- A `let` or `const` of an inner block of JavaScript - a loop body, a plain block - may hide a variable
+  or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
+  renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
+  ("a second declaration of x").
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

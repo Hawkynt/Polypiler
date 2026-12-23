@@ -7,6 +7,7 @@ using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Backends.Rust;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.IR;
 
@@ -216,7 +217,7 @@ public sealed class HostProcessTests {
   [Test]
   public void CSharp_WritesTheProcessOfDotNet() {
     var text = CSharpEmitter.Emit(Process(), CSharpProfile.Net100).Single().Content;
-    Assert.That(text, Does.Contain("global::System.Environment.GetCommandLineArgs()").And.Contain("global::System.Console.Error.Write(\"warning\\u000A\")")
+    Assert.That(text, Does.Contain("global::System.Environment.GetCommandLineArgs()").And.Contain("HostStreams.Err(\"warning\\u000A\")").And.Contain("new global::System.Text.UTF8Encoding(false)")
       .And.Contain("global::System.Environment.Exit(").And.Contain("global::System.Environment.GetEnvironmentVariable(\"HOME\")")
       .And.Contain("RuntimeInformation.IsOSPlatform"));
   }
@@ -241,6 +242,16 @@ public sealed class HostProcessTests {
   public void CSharp_EveryProfileHasTheProcess() {
     foreach (var profile in CSharpProfile.All)
       Assert.That(CSharpEmitter.Check(Process(), profile), Is.Empty, profile.Name);
+  }
+
+  private static IEnumerable<CSharpProfile> CSharpProfiles => CSharpProfile.All;
+
+  /// <summary>The process, its standard streams in UTF-8 through <c>HostStreams</c> among it, is what the compiler of each profile accepts.</summary>
+  [TestCaseSource(nameof(CSharpProfiles))]
+  [Category("Slow")]
+  public void CSharp_EveryProfile_WritesTheProcessItsCompilerAccepts(CSharpProfile profile) {
+    var text = CSharpEmitter.Emit(Process(), profile).Single().Content;
+    Assert.That(GeneratedCSharp.ComplaintsFor(text, profile.Name, profile.LanguageVersionName), Is.Empty, text);
   }
 
   [Test]

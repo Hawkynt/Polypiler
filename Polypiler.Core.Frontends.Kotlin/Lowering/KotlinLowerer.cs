@@ -24,46 +24,141 @@ internal sealed class KotlinRefusal(DiagnosticDescriptor descriptor, KPosition a
 /// remainder go through a function of the module that gives the smallest value divided by -1 (and 0
 /// as its remainder) where the IR's division would trap.
 /// </summary>
-internal sealed partial class KotlinLowerer(string file, string moduleName) {
+internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string moduleName) {
 
   private readonly List<Diagnostic> _diagnostics = [];
-  private readonly Dictionary<string, List<Signature>> _functions = new(StringComparer.Ordinal);
-  private readonly Dictionary<string, Property> _properties = new(StringComparer.Ordinal);
+
+  /// <summary>The names the file imports.</summary>
+  private IReadOnlyList<string> _imports = [];
+
+  /// <summary>The name of the module: the file's, with <c>Kt</c> after it where a class of the file has it, as Kotlin names the class of a file.</summary>
+  private string _moduleName = moduleName;
+
+  /// <summary>The functions of the file.</summary>
+  private Dictionary<string, List<Signature>> _functions => this._file.Functions;
+
+  /// <summary>The properties of the file.</summary>
+  private Dictionary<string, Property> _properties => this._file.Properties;
   private readonly List<IrFunction> _lowered = [];
   private readonly List<IrModuleConst> _constants = [];
   private readonly List<IrGlobal> _globals = [];
   private readonly Dictionary<string, IrFunction> _helpers = new(StringComparer.Ordinal);
   private readonly HashSet<string> _irNames = new(StringComparer.Ordinal);
 
+  /// <summary>The names of the properties of the file, taken before those of the functions, as a property keeps its Kotlin name.</summary>
+  private readonly Dictionary<KProperty, string> _reserved = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>What the lowering refused, in source order; empty when the file is in the subset.</summary>
   public IReadOnlyList<Diagnostic> Diagnostics => this._diagnostics;
 
-  /// <summary>A function of the file: its name in the IR, its parameters, their defaults and its result.</summary>
-  private sealed record Signature(string Name, string IrName, IReadOnlyList<IrType> Parameters, IReadOnlyList<KExpression?> Defaults, IrType Result, bool IsPublic, KFunction Declaration);
+  /// <summary>A function of the file, an object or a class: its name in the IR, its parameters, their defaults and its result.</summary>
+  private sealed record Signature(string Name, string IrName, IReadOnlyList<IrType> Parameters, IReadOnlyList<KExpression?> Defaults, IrType Result, bool IsPublic, KFunction Declaration) {
 
-  /// <summary>A property of the file: a constant of the module or a global.</summary>
-  private sealed record Property(IrType Type, IrModuleConst? Constant, IrGlobal? Global, bool Mutable);
+    /// <summary>The type of the result: where <see cref="Infer"/> is set, inferred from the expression body when first read.</summary>
+    public IrType Result {
+      get {
+        if (this.Infer is { } infer) {
+          field = infer(this);
+          this.Infer = null;
+        }
+
+        return field;
+      }
+      init;
+    } = Result;
+
+    /// <summary>The inference of the result of an expression body without a declared type, until it has run.</summary>
+    public Func<Signature, IrType>? Infer { get; set; }
+
+    /// <summary>The file, object or class it is declared in.</summary>
+    public Container Owner { get; init; } = null!;
+
+    /// <summary>What it is.</summary>
+    public Callable Kind { get; init; } = Callable.Function;
+
+    /// <summary>The method of a class it is the body of.</summary>
+    public IrMethod? Method { get; init; }
+
+    /// <summary>The constructor of a class it is the body of.</summary>
+    public IrConstructor? Creator { get; init; }
+
+    /// <summary>The type of the receiver of an extension.</summary>
+    public IrType? Receiver { get; init; }
+
+  }
+
+  /// <summary>A static property: of the file and the module object a constant of the module or a global, of another object or a companion a static field.</summary>
+  private sealed record Property(IrType Type, IrModuleConst? Constant, IrGlobal? Global, bool Mutable) {
+
+    /// <summary>Whether it is private to its container.</summary>
+    public bool IsPrivate { get; init; }
+
+    /// <summary>The function of the getter of a <c>val</c> computed on each read, which has neither a constant nor a global.</summary>
+    public Signature? Getter { get; init; }
+
+  }
 
   private void Report(DiagnosticDescriptor descriptor, KPosition at, string message)
-    => this._diagnostics.Add(Diagnostic.Create(descriptor, new SourceRange(file, at.Line, at.Column, at.Line, at.Column), message));
+    => this._diagnostics.Add(Diagnostic.Create(descriptor, new SourceRange(files[at.Source], at.Line, at.Column, at.Line, at.Column), message));
 
   private static KotlinRefusal Refuse(DiagnosticDescriptor descriptor, KNode node, string message) => new(descriptor, node.At, message);
 
-  /// <summary>Lowers the file.</summary>
-  /// <param name="kotlin">The parsed file.</param>
+  /// <summary>Lowers files together: their declarations are those of one file, in the order of the files.</summary>
+  /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
-  public IrModule Lower(KFile kotlin) {
-    foreach (var declaration in kotlin.Declarations)
+  public IrModule Lower(IReadOnlyList<KFile> parsed) {
+    parsed = Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]);
+    var kotlin = parsed.Count == 1 ? parsed[0]
+      : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
+    this._container = this._file;
+    this._imports = kotlin.Imports;
+    if (kotlin.Declarations.Any(declaration => declaration is KClass { Name: var name } && name == this._moduleName
+        || declaration is KObject { Companion: false, Name: var named, Supertypes.Count: > 0 } && named == this._moduleName))
+      this._moduleName += "Kt";
+
+    this.TakeName(this._moduleName);
+    foreach (var property in kotlin.Declarations.OfType<KProperty>().Where(property => property.Receiver is null))
+      this._reserved.TryAdd(property, this.TakeName(property.Name));
+
+    this.DeclareTypes(kotlin.Declarations, this._file);
+    this.Inherit(this._file);
+    foreach (var declaration in kotlin.Declarations.Where(declaration => declaration is not (KClass or KObject)))
       this.Guard(declaration, () => this.Declare(declaration));
 
-    this.FindWritten(kotlin);
-    foreach (var declaration in kotlin.Declarations.OfType<KProperty>())
-      this.Guard(declaration, () => this.LowerProperty(declaration));
+    this.DeclareFields(this._file);
+    foreach (var container in this._file.Nested.Values)
+      this.DeclareFunctions(container);
 
-    foreach (var signature in this._functions.Values.SelectMany(overloads => overloads))
+    this.Implement(this._file);
+    this.DeclareSingletons(this._file);
+    this.MakeSingletons();
+
+    this.FindWritten(kotlin);
+    foreach (var declaration in kotlin.Declarations) {
+      if (declaration is KProperty { Receiver: null } property)
+        this.Guard(declaration, () => this.LowerProperty(property, this._file));
+      else if (declaration is KClass or KObject && this._file.Nested.GetValueOrDefault(declaration is KClass type ? type.Name : ((KObject)declaration).Name ?? "") is { } container)
+        this.LowerStatics(container);
+    }
+
+    this.PlanDefaults();
+    this.DefineMembers(this._file);
+    var signatures = this.AllContainers(this._file).SelectMany(container => container.Functions.Values.Concat(container.Methods.Values).SelectMany(overloads => overloads)
+      .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies)
+      .Concat(this._extensions.Values.SelectMany(overloads => overloads)).Concat(this._extensionProperties.Values.SelectMany(overloads => overloads))
+      // An object expression declares its class while a function is lowered, and lowers its members then.
+      .ToList();
+    foreach (var signature in signatures)
       this.Guard(signature.Declaration, () => this._lowered.Add(this.LowerFunction(signature)));
 
-    return new IrModule(moduleName, [.. this._lowered, .. this._helpers.Values], this._constants) { Globals = this._globals };
+    foreach (var overload in this._overloads)
+      this.Guard(overload.Of.Declaration, () => this._lowered.Add(this.LowerOverload(overload)));
+
+    this.DefineValues();
+    var initializer = this.ModuleInitializer();
+    return new IrModule(this._moduleName, [.. this._lowered, .. this._helpers.Values, .. this._tupleConstructors, .. initializer is null ? [] : (IrFunction[])[initializer]], this._constants) {
+      Globals = this._globals, Types = this._types, Initializer = initializer?.Name
+    };
   }
 
   /// <summary>Runs a step of the lowering, a refusal reported where it stands.</summary>
@@ -88,23 +183,11 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
     switch (declaration) {
       case KUnsupportedDeclaration unsupported:
         throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset");
-      case KFunction function: {
-        var parameters = function.Parameters.Select(parameter => this.TypeOf(parameter.Type!)).ToList();
-        var result = function.Result is { } declared ? this.TypeOf(declared) : function.Expression is null ? IrType.Void
-          : throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has an expression body without a declared result type, which the frontend does not infer");
-        if (!this._functions.TryGetValue(function.Name, out var overloads))
-          this._functions[function.Name] = overloads = [];
-
-        if (overloads.Any(other => other.Parameters.SequenceEqual(parameters)))
-          throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' is declared twice with the same parameters");
-
-        var irName = this.TakeName(overloads.Count == 0 ? function.Name : function.Name + "_" + string.Join("_", parameters.Select(type => type.ToString())));
-        overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result,
-          !function.Modifiers.Contains("private"), function));
+      case KFunction function:
+        this.DeclareFunction(function, this._file, instance: false);
         break;
-      }
-      case KProperty property:
-        this.TakeName(property.Name);
+      case KProperty { Receiver: not null } property:
+        this.DeclareExtensionProperty(property, this._file);
         break;
     }
   }
@@ -114,27 +197,66 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   /// string, or of an array of constants nothing writes, is a constant of the module; anything else is
   /// a global with its initializer, initialised in source order.
   /// </summary>
-  private void LowerProperty(KProperty property) {
+  private void LowerProperty(KProperty property, Container container) {
+    if (container.Properties.ContainsKey(property.Name))
+      throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' is declared twice");
+
+    if (property is { Getter: { } getter, Setter: null, Mutable: false, Initializer: null } && (getter.Body is not null || getter.Expression is not null)) {
+      this.StaticGetter(property, getter, container);
+      return;
+    }
+
     var type = property.Type is { } declared ? this.TypeOf(declared) : null;
     if (property.Initializer is null)
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
 
+    var isPrivate = property.Modifiers.Contains("private");
     this.BeginFunction(null);
+    // The locals of every property the module's initializer computes share its function.
+    this._localNames.UnionWith(this._initializationLocals.Select(local => local.Name));
+    this._container = container;
     var value = this.Expression(property.Initializer, type);
     type ??= value.Type;
     value = this.Coerce(value, type, property.Initializer);
-    if (!property.Mutable && this.ConstantOf(property.Name, type, value) is { } constant) {
+    var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
+      : this._reserved.GetValueOrDefault(property) ?? this.TakeName(property.Name);
+    var initialized = this.NeedsInitializer(value);
+    var isConst = property.Modifiers.Contains("const");
+    if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value) is { } constant) {
+      // A const val is a constant of the language, any other val a value its callers read where they run (#2601).
+      constant = constant with { IsPublic = !isPrivate && !container.IsPrivate, IsValue = !isConst };
       this._constants.Add(constant);
-      this._properties[property.Name] = new Property(type, constant, null, false);
+      container.Properties[property.Name] = new Property(type, constant, null, false) { IsPrivate = isPrivate };
       return;
     }
 
-    if (this._pending.Count > 0)
-      throw Refuse(KotlinFrontend.Function, property, $"the initializer of the property '{property.Name}' needs statements");
-
-    var global = new IrGlobal(property.Name, type, value);
+    // A static field of a class or an object: as visible as the property, private in a private companion object; a val that
+    // nothing assigns later read-only, a const val of a number, a truth value or a string a constant (#2601).
+    var mutability = property.Mutable || initialized ? IrGlobalMutability.Mutable
+      : isConst && value is IrConst { Type.IsNumeric: true } or IrConst { Type.Kind: IrTypeKind.Bool } or IrStrConst ? IrGlobalMutability.Constant
+      : IrGlobalMutability.ReadOnly;
+    var visibility = isPrivate || this._privateStatics.Contains(property) ? IrVisibility.Private : IrVisibility.Public;
+    var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility };
     this._globals.Add(global);
-    this._properties[property.Name] = new Property(type, null, global, property.Mutable);
+    container.StaticFields.Add(global);
+    container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
+  }
+
+  /// <summary>
+  /// A <c>val</c> of the file or an object with a getter and no backing field, <c>val x: Int get() = …</c>:
+  /// a function of its container, named after it, that every read calls.
+  /// </summary>
+  private void StaticGetter(KProperty property, KAccessor getter, Container container) {
+    if (property.Type is null && getter.Expression is null)
+      throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter with a block body and no declared type");
+
+    var function = new KFunction(HiddenMark + property.Name, [], property.Type, getter.Body, getter.Expression) {
+      // Of the file private, which no entry point of the module is; of an object as visible as the property.
+      At = getter.At, Modifiers = ReferenceEquals(container, this._file) || property.Modifiers.Contains("private") ? ["private"] : []
+    };
+    this.DeclareFunction(function, container, instance: false, stem: "get_" + property.Name);
+    var signature = container.Functions[function.Name][0];
+    container.Properties[property.Name] = new Property(signature.Result, null, null, false) { IsPrivate = property.Modifiers.Contains("private"), Getter = signature };
   }
 
   /// <summary>The constant of the module a value is, or <see langword="null"/> for a value that is computed.</summary>
@@ -155,7 +277,8 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   /// anywhere but in an index, its size, its indices or as the range of a for loop.
   /// </summary>
   private void FindWritten(KFile kotlin) {
-    var properties = kotlin.Declarations.OfType<KProperty>().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+    var properties = kotlin.Declarations.OfType<KProperty>().Concat(this.AllContainers(this._file).Where(container => container.Type is null).SelectMany(container => container.Statics.OfType<KProperty>()))
+      .Where(property => property.Receiver is null).Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
     foreach (var (node, parent) in KotlinAstWalker.Descendants(kotlin)) {
       switch (node) {
         case KName name when properties.Contains(name.Name) && !(parent is KIndex index && ReferenceEquals(index.Receiver, node)
@@ -182,17 +305,13 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   /// </summary>
   private IrFunction LowerFunction(Signature signature) {
     var function = signature.Declaration;
-    this.BeginFunction(signature);
-    var parameters = new List<IrLocal>();
-    for (var index = 0; index < function.Parameters.Count; ++index) {
-      var parameter = function.Parameters[index];
-      var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
-      this.Scope.Add(parameter.Name, new Variable(local, false));
-      parameters.Add(local);
-    }
-
+    var (parameters, own) = this.BindFunction(signature);
     var body = new List<IrStmt>();
-    if (function.Expression is { } expression) {
+    if (signature.Method is { Dispatch: IrDispatch.Abstract }) {
+      // The signature of an abstract member, which nothing calls: its body is empty.
+    } else if (signature.Kind == Callable.Constructor) {
+      this.ConstructorBody(signature.Owner, this._this!, own, body);
+    } else if (function.Expression is { } expression) {
       if (signature.Result == IrType.Void) {
         this.ExpressionStatement(expression, body);
       } else {
@@ -205,7 +324,72 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
     }
 
     body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
-    return new IrFunction(signature.IrName, signature.IsPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body));
+    var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
+    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body)) {
+      Defaults = isPublic ? this._constantDefaults.GetValueOrDefault(signature) ?? [] : []
+    };
+  }
+
+  /// <summary>The functions whose result is being inferred, outermost first: one met again is a recursion.</summary>
+  private readonly List<Signature> _inferring = [];
+
+  /// <summary>
+  /// The result type of an expression body without a declared one: the type of the expression,
+  /// lowered aside in a function of its own and forgotten. A function whose expression needs its own
+  /// result, directly or through others, is refused, as kotlinc refuses it.
+  /// </summary>
+  private IrType Inferred(Signature signature) {
+    var function = signature.Declaration;
+    if (this._inferring.Any(other => ReferenceEquals(other, signature)))
+      throw Refuse(KotlinFrontend.Function, function, $"the function '{function.Name}' has an expression body without a declared result type that needs its own result, which kotlinc refuses as well");
+
+    this._inferring.Add(signature);
+    try {
+      IrType type = IrType.Void;
+      this.Aside(() => {
+        this.BindFunction(signature);
+        type = this.Probe(() => this.Expression(function.Expression!, null).Type);
+      });
+      return type;
+    } finally {
+      this._inferring.RemoveAt(this._inferring.Count - 1);
+    }
+  }
+
+  /// <summary>Starts a function: the receiver and the parameters in scope, all of them and its own.</summary>
+  private (List<IrLocal> Parameters, List<IrLocal> Own) BindFunction(Signature signature) {
+    var function = signature.Declaration;
+    this.BeginFunction(signature);
+    this._container = signature.Owner;
+    var parameters = new List<IrLocal>();
+    if (signature.Kind is Callable.Constructor or Callable.Getter or Callable.DefaultMethod || signature.Method is { IsStatic: false }) {
+      this._this = this.NewLocal("this", ReferenceOf(signature.Owner), declare: false);
+      parameters.Add(this._this);
+    } else if (signature.Kind == Callable.EnumMethod) {
+      this._this = this.NewLocal("this", IrType.Enum(signature.Owner.Enum!), declare: false);
+      parameters.Add(this._this);
+    } else if (signature.Kind == Callable.Extension) {
+      this._this = this.NewLocal("this", signature.Receiver!, declare: false);
+      parameters.Add(this._this);
+      this._extending = true;
+      this._extended = this.ContainerOf(signature.Receiver!);
+    }
+
+    var own = new List<IrLocal>();
+    for (var index = 0; index < function.Parameters.Count; ++index) {
+      var parameter = function.Parameters[index];
+      var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
+      this.Scope.Add(parameter.Name, new Variable(local, false));
+      own.Add(local);
+    }
+
+    parameters.AddRange(own);
+    // A local function calls itself with the values it reads, which are its own parameters.
+    if (this._localFunctions.TryGetValue(function, out var itself))
+      foreach (var called in itself.Calls.Append(itself))
+        this.Scope.AddFunction(called.Signature.Name, called with { Captures = [.. called.Captures.Select(capture => (capture.Parameter, capture.Parameter))] });
+
+    return (parameters, own);
   }
 
   /// <summary>
@@ -213,8 +397,9 @@ internal sealed partial class KotlinLowerer(string file, string moduleName) {
   /// without a break, or an <c>if</c> whose both branches never complete.
   /// </summary>
   private static bool Terminates(IReadOnlyList<IrStmt> statements) => statements.Count > 0 && statements[^1] switch {
-    IrReturn or IrThrow => true,
+    IrReturn or IrThrow or IrRethrow => true,
     IrIf { Else: { } otherwise } conditional => Terminates(conditional.Then.Statements) && Terminates(otherwise.Statements),
+    IrTry attempt => Terminates(attempt.Body.Statements) && attempt.Catches.All(clause => Terminates(clause.Body.Statements)),
     IrWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrDoWhile { Condition: IrConst { Value: 1 } } loop => !Breaks(loop.Body),
     IrSwitch choice => choice.Sections.Any(section => section.IsDefault) && choice.Sections.All(section => Terminates(section.Body.Statements)),

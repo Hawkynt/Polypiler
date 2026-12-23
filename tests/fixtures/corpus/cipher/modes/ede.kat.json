@@ -9,7 +9,7 @@
      "text": "NIST TDES_ECB - three-key TDEA (EDE3), two blocks",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"DESInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/des.js","algorithm":"DES","inverse":false,"steps":[]}]},
       {"set":"key","value":{"t":"bytes","v":"0123456789abcdef23456789abcdef01456789abcdef0123"}}
      ],
      "input": {"t":"bytes","v":"6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"},
@@ -23,7 +23,7 @@
      "text": "NIST TDES_ECB - two-key TDEA (EDE2, K3 = K1), two blocks",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"DESInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/des.js","algorithm":"DES","inverse":false,"steps":[]}]},
       {"set":"key","value":{"t":"bytes","v":"0123456789abcdef23456789abcdef010123456789abcdef"}}
      ],
      "input": {"t":"bytes","v":"6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"},

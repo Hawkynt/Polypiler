@@ -1,0 +1,30 @@
+id: INTRINSICS.StrFromUnits
+title: Encoded string of code units
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#379"
+tests: [Polypiler.Tests/IR/StringTests.cs, Polypiler.Tests/IR/StringTwinTests.cs]
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: StrFromUnits
+  group: String
+  typeParameters: [{name: S, constraint: any}, {name: U, constraint: unsigned}]
+  parameters: [{name: units, type: "U[]"}, {name: policy, type: TYPES.i32}]
+  returns: [{name: text, type: S}]
+  legality:
+    - {id: policy-constant, text: "policy is the constant 0 (validate: ill-formed units trap InvalidCast), 1 (lossy: each maximal subpart becomes U+FFFD; UTF-8 and UTF-16 only) or 2 (unvalidated: the units as they are, of the unvalidated type)", fact: none}
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "the units, checked as the policy says"
+    source: "The Unicode Standard 16.0, ch. 3 (D76-D93b, Table 3-7); the Rust and Python twins of tests/fixtures/ir/string"
+  mustSurviveUntil: IR.stage.legalized-target
+  requiresRuntime: true
+  vectors:
+    - {types: {S: TYPES.string_utf8, U: TYPES.u8}, inputs: [[110, 195, 169], 0], outputs: [[110, 195, 169]]}
+    - {types: {S: TYPES.string_utf8, U: TYPES.u8}, inputs: [[110, 195, 40], 1], outputs: [[110, 239, 191, 189, 40]]}
+    - {types: {S: TYPES.string_utf16le, U: TYPES.u16}, inputs: [[55296], 2], outputs: [[55296]]}

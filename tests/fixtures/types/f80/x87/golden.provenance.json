@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "provenance": {
+    "kind": "reference-run",
+    "source": "gcc",
+    "detail": "tests/fixtures/types/f80/x87/generate/regenerate.sh <work directory> on x86-64: generate/x87.c compiled with gcc, long double on the x87 with fesetround, at the version generate/versions.txt records",
+    "generatedBy": "gcc"
+  }
+}

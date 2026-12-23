@@ -12,7 +12,7 @@ internal sealed partial class PerlLowerer {
   /// <summary>A call: a builtin by its name, or a sub.</summary>
   private IrExpr LowerCallExpr(PerlCall call, PerlWant want) {
     if (!call.Builtin)
-      return this.LowerCall(call);
+      return this.LowerNumberTheoryCall(call, want) ?? this.LowerCall(call);
     switch (call.Name) {
       case "scalar":
         return this.LowerScalarContext(call.Arguments![0]);
@@ -29,7 +29,7 @@ internal sealed partial class PerlLowerer {
       case "int" or "abs" or "sqrt":
         return this.LowerUnaryScalar(call.Name, call.Arguments![0]);
       case "push" or "pop" or "shift" or "unshift":
-        return this.LowerListMutation(call);
+        return this.LowerListMutation(call, want);
       case "length":
         return this.LowerLength(call);
       case "substr":
@@ -38,19 +38,23 @@ internal sealed partial class PerlLowerer {
         return this.LowerOrd(call);
       case "chr":
         return this.LowerChr(call);
+      case "map" or "grep":
+        return this.LowerMapGrep(call, want);
+      case "sprintf":
+        return this.LowerSprintf(call);
       case "vec":
         return this.LowerVec(call);
       case "pack":
         return this.LowerPack(call);
       case "unpack":
-        return this.LowerUnpack(call);
+        return this.LowerUnpack(call, want);
       case "join":
         return this.LowerJoin(call);
       case "reverse":
         throw this.Fail(PerlFrontend.ArrayUnsupported, want == PerlWant.Scalar ? "reverse in scalar context" : "reverse");
       case "sort":
-        if (call.Block is null && call.Handle is null && call.Arguments is [PerlCall { Builtin: true, Name: "keys" } keys])
-          return this.LiftExpr(keys, PerlWant.List);
+        if (call.Block is null && call.Handle is null && call.Arguments is [PerlCall { Builtin: true, Name: "keys" or "values", Arguments: [_] } inspection])
+          return this.LowerSortedHash(inspection);
         throw this.Fail(PerlFrontend.ArrayUnsupported, "sort without supported comparator");
       case "keys" or "values" or "each":
         return this.LowerHashInspection(call, want);
@@ -82,9 +86,13 @@ internal sealed partial class PerlLowerer {
 
   /// <summary><c>$f-&gt;(ARGS)</c> on a lexical holding an anonymous sub.</summary>
   private IrExpr LowerCallReference(PerlCallReference call) {
+    this.CheckSeparatorFor(null, "a call through a reference");
     if (call.Code is PerlVariable { Sigil: '$', Lexical: { } lexical } && this.TryLocal(lexical, out var fnLocal) && fnLocal.Type.IsFunction) {
       var sig = fnLocal.Type.Signature!;
       var rawArgs = (call.Arguments ?? []).Select(a => this.LiftExpr(a, PerlWant.List)).ToArray();
+      // An anonymous sub that takes its @_ as a list gets the arguments gathered into one (#1907).
+      if (this._closureLocals.TryGetValue(lexical, out var lambda) && lambda.Parameters is [{ Name: "_args" } list])
+        return new IrInvoke(sig.Result, new IrLocalRef(fnLocal), [new IrCollection(IrCollectionOp.ListOf, list.Type, [.. rawArgs.Select(this.Boxed)])]);
       var argExprs = rawArgs.Select((a, idx) => idx < sig.Parameters.Count ? this.ToType(a, sig.Parameters[idx]) : a).ToArray();
       return new IrInvoke(sig.Result, new IrLocalRef(fnLocal), argExprs);
     }
@@ -120,9 +128,6 @@ internal sealed partial class PerlLowerer {
         fieldExprs.Add(val);
       }
     }
-    if (fieldExprs.Any(e => e.Type.IsVariant))
-      throw this.Fail(PerlFrontend.ScalarUnsupported, "a hash field holding a scalar of any kind");
-
     // Create or reuse an IrClassType matching the exact field names & types (reference semantics, #439).
     var shapeKey = string.Join("|", fieldNames.Zip(fieldExprs, (n, e) => $"{n}:{e.Type}"));
     if (!this._recordTypes.TryGetValue(shapeKey, out var cls)) {
@@ -162,24 +167,25 @@ internal sealed partial class PerlLowerer {
     }
     if (target.Type.Kind == IrTypeKind.Map) {
       var k = this.ToType(this.LowerKey(key), target.Type.Key!);
-      if (target.Type.Element!.IsVariant)
+      // A string has no optional form for a missing value, so its read is a scalar of any kind, as a variant's is.
+      if (IrCollections.Absent(target.Type.Element!) is not { } absent || target.Type.Element!.IsVariant)
         return this.VariantHashRead(target, k);
-      return new IrCollection(IrCollectionOp.MapTryGet, IrCollections.Absent(target.Type.Element!)!, [target, k]);
+      return new IrCollection(IrCollectionOp.MapTryGet, absent, [target, k]);
     }
     throw this.Fail(PerlFrontend.HashOrderUnsupported, simple ? $"hash read on {target.Type}" : $"helem on {target.Type}");
   }
 
   /// <summary>
-  /// An element of a hash of scalars of any kind: the scalar under the key, <c>undef</c> where there is
-  /// none - a scalar of any kind holds <c>undef</c> itself, so the read needs no optional. A function of
-  /// the module, so that the hash and the key are evaluated once.
+  /// An element of a hash of scalars of any kind or of strings: the scalar under the key, <c>undef</c> where
+  /// there is none - a scalar of any kind holds <c>undef</c> itself, so the read needs no optional. A
+  /// function of the module, so that the hash and the key are evaluated once.
   /// </summary>
   private IrExpr VariantHashRead(IrExpr hash, IrExpr key) {
     var name = "PerlHashRead_" + new string([.. hash.Type.ToString().Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
     return this.CallGenerated(name, () => {
       var (map, wanted) = (new IrLocal("hash", hash.Type), new IrLocal("key", key.Type));
       var present = new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [new IrLocalRef(map), new IrLocalRef(wanted)]);
-      var value = new IrCollection(IrCollectionOp.MapGet, IrType.Variant, [new IrLocalRef(map), new IrLocalRef(wanted)]);
+      var value = this.Boxed(new IrCollection(IrCollectionOp.MapGet, hash.Type.Element!, [new IrLocalRef(map), new IrLocalRef(wanted)]));
       return new IrFunction(name, false, IrType.Variant, [map, wanted], [],
         new IrBlock([new IrIf(present, new IrBlock([new IrReturn(value)]), null), new IrReturn(Undefined())]));
     }, hash, key);
@@ -222,8 +228,10 @@ internal sealed partial class PerlLowerer {
     throw this.Fail(PerlFrontend.HashOrderUnsupported, op.Name);
   }
 
-  private IrExpr LowerDefined(PerlCall op) {
-    var val = this.LiftExpr(op.Arguments![0], PerlWant.Scalar);
+  private IrExpr LowerDefined(PerlCall op) => DefinedOf(this.LiftExpr(op.Arguments![0], PerlWant.Scalar));
+
+  /// <summary>Whether a value is not <c>undef</c>: a variant's tag, an optional's presence, a reference's; any other value is defined.</summary>
+  private static IrExpr DefinedOf(IrExpr val) {
     if (val.Type.IsVariant)
       return new IrCall(PerlHelpers.Defined, IrType.Bool, [val]);
     if (val.Type.IsOptional)
@@ -339,6 +347,7 @@ internal sealed partial class PerlLowerer {
   // ---- closures ----
 
   private IrLambda LowerClosureExpr(PerlSub nested) {
+    this.CheckSeparatorFor(nested, "an anonymous sub");
     var savedSub = this._currentSub;
     var savedRet = this._currentReturnType;
     var savedVars = new Dictionary<PerlLexical, IrLocal>(this._variables, ReferenceEqualityComparer.Instance);
@@ -356,6 +365,7 @@ internal sealed partial class PerlLowerer {
 
     this._currentSub = nested;
     this._variables.Clear();
+    this.SeedModuleState();
     this._locals.Clear();
     this._captured = outerByName;
     foreach (var lexical in nested.Unit.Lexicals)
@@ -368,8 +378,19 @@ internal sealed partial class PerlLowerer {
     var bodyStmts = new List<IrStmt>();
     this._currentReturnType = IrType.Variant;
 
-    this.ExtractParameters(nested, bodyNodes, this._currentPackage, this._currentSubName + "_closure", parameters, consumed);
+    // The @_ of an anonymous sub is its own, never the list of the sub around it.
+    var savedArgs = this._argsList;
+    this._argsList = null;
+    // An anonymous sub that shifts or pops its @_, `sub { $sum += shift }`, takes its arguments as one
+    // list of scalars of any kind, which its calls gather (#1907).
+    if (ReadsArgumentList(nested, bodyNodes) && PerlWalk.Descendants(nested.Body!, intoSubs: false).Any(node => node is PerlCall { Builtin: true, Name: "shift" or "pop", Arguments: null or [] })) {
+      this._argsList = new IrLocal("_args", IrType.List(IrType.Variant));
+      parameters.Add(this._argsList);
+    } else {
+      this.ExtractParameters(nested, bodyNodes, this._currentPackage, this._currentSubName + "_closure", parameters, consumed);
+    }
     this.LowerStatements(bodyNodes, bodyStmts, consumed, PerlWant.Unknown, allowImplicitReturn: true);
+    this._argsList = savedArgs;
     if (bodyStmts.Count == 0 || bodyStmts[^1] is not IrReturn)
       bodyStmts.Add(new IrReturn(DefaultExpr(this._currentReturnType)));
 

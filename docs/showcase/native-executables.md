@@ -5,9 +5,9 @@ These examples show the files produced, how their headers and code can be inspec
 | Width and platform | Build path | Observed evidence |
 | --- | --- | --- |
 | 16-bit DOS | Pinned 8086 code and DOS loader fixtures | MS-DOS 6.22 runs COM and MZ files and applies declared relocations |
-| 32-bit Linux | Polypiler C++17 output, Clang and LLD | ELF32 for Intel 80386, exit status 42 |
+| 32-bit Linux | Polypiler linked ELF target using Clang and LLD | ELF32 for Intel 80386, exit status 42 |
 | 32-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32 for i386, entry RVA `0x1000` and `ExitProcess` import read by LLVM and Polypiler |
-| 64-bit Linux | Same Polypiler C++17 output, GCC | ELF64 for x86-64, exit status 42 |
+| 64-bit Linux | Polypiler linked ELF target using Clang and LLD | ELF64 for x86-64, exit status 42 |
 | 64-bit Windows | Same Polypiler C++17 output, Clang and LLD | PE32+ for x86-64, entry RVA `0x1000` and `ExitProcess` import read by LLVM and Polypiler |
 
 ## 16-bit DOS
@@ -19,7 +19,7 @@ dotnet test Polypiler.Tests.Acceptance -c Release \
   --filter 'FullyQualifiedName~VerifyNativeDOSExecutableLoadingFeature'
 ```
 
-The guest records the process status for each file. The relocation pair uses identical instructions and changes only the declaration of the relocation. [Loader fixtures](../../tests/fixtures/retro/x86-16/loader/README.md) · [Full DOS trace](../../tests/fixtures/retro/x86-16/loader/TRACE.TXT)
+The guest records the process status for each file. The relocation pair uses identical instructions and changes only the declaration of the relocation. [Loader fixtures](../../tests/fixtures/retro/x86-16/loader/README.md) · [MZ reader fixtures](../../tests/fixtures/retro/x86-16/mz-reader/README.md) · [Full DOS trace](../../tests/fixtures/retro/x86-16/loader/TRACE.TXT)
 
 ```text
 COM=42
@@ -28,6 +28,86 @@ RELOC=42
 NORELOC=1
 ```
 
+`ImageBuilder.Load` reads `RELOC.EXE` passively through the DOS MZ codec with the [pinned manifest](../../tests/fixtures/retro/x86-16/mz-reader/manifest.json) at load address `0x1100`. The declared 19-byte load module stays untouched while its relocation is recorded as `SegmentBaseRelative`:
+
+```text
+container=mz isa=i8086/real16 section=mz@0x1100 size=19 entry=0x1100 fixup=0x1103 kind=SegmentBaseRelative stored=0x0000
+```
+
+### A DOS process status recovered to Python
+
+`DosComExitRecovery` follows a COM program from PSP:0100h through its immediate moves to `AX` up to
+`INT 21h` function 4Ch, and recovers the status in `AL` as a function `exit_status`. The Python
+backend writes it unchanged; the acceptance scenario loads that module with `runpy` and exits with
+what the function returns. For `ES42.COM` (`B8 2A 4C CD 21 90`, the last byte never decoded) it
+writes:
+
+```python
+def exit_status() -> int:
+    return 42
+```
+
+and CPython exits with status 42 and no output. A move to another register, another interrupt or
+service, or a near return is `PLY3647` with its address. The four
+[exit-status fixtures](../../tests/fixtures/retro/x86-16/exit-status/README.md) cover statuses 0, 1,
+255 and 42. `DosComExitNativeTests` runs them under the same MS-DOS 6.22 guest and compares the
+statuses DOS observes with [`EXPECTED.TXT`](../../tests/fixtures/retro/x86-16/exit-status/EXPECTED.TXT).
+
+```bash
+dotnet test Polypiler.Tests.Acceptance -c Release \
+  --filter 'FullyQualifiedName~RecoverADOSCOMProcessStatusToPythonFeature|FullyQualifiedName~DosComExitNativeTests'
+```
+
+### A Perl process status emitted as a DOS COM program
+
+`DosComExitEmitter.Emit(module, "Run")` emits the declared status of a parameterless entry as the
+five bytes `MOV AX,4Cxxh` and `INT 21h` of a COM program, `program.com`, with no header and no
+relocation. The Perl input [`RUN.PL`](../../tests/fixtures/retro/x86-16/exit-emit/RUN.PL) under the
+contract `Run.return: i32`, imported through the Perl frontend,
+
+```perl
+use strict; use warnings; sub Run { return 42; }
+```
+
+is emitted as `B8 2A 4C CD 21`, the bytes NASM assembles from
+[`EXIT.ASM`](../../tests/fixtures/retro/x86-16/exit-emit/EXIT.ASM) with `-DSTATUS=42`. The typed
+decoder and NDISASM both read them as
+
+```text
+mov ax,0x4c2a
+int byte 0x21
+```
+
+and DOS ends the process with status 42. An entry outside the profile - absent, with parameters, a
+result other than `i32`, a status computed at run time or outside 0 to 255, a reachable side effect -
+is `PLY3648`, and no file is written.
+
+```bash
+dotnet test Polypiler.Tests.Acceptance -c Release \
+  --filter 'FullyQualifiedName~EmitAPerlProcessStatusAsAn8086DOSCOMProgramFeature|FullyQualifiedName~DosComExitEmitOracleTests'
+```
+
+## Linux ELF with one translation command
+
+The linked ELF target accepts a C# kernel with a parameterless Int32 `Run`. It produces a static
+`kernel.elf` and validates it with Polypiler's ELF reader before writing the file.
+Put `clang` and `ld.lld` on `PATH` and run the following from the repository root.
+[Linked ELF contract](../reference/linked-elf.md)
+
+```bash
+polypiler translate tests/fixtures/native/executable/NativeSample.cs \
+  --from csharp --to elf --profile linux-i386 --opt none --output elf32
+polypiler translate tests/fixtures/native/executable/NativeSample.cs \
+  --from csharp --to elf --profile linux-x86_64 --opt none --output elf64
+
+status=0
+elf64/kernel.elf || status=$?
+printf 'exit=%s\n' "$status"
+llvm-readelf --file-header elf64/kernel.elf
+```
+
+The sample exits 42 in both profiles. The compiler and linker commands below also show how to
+build and inspect the separate C++ artifacts.
 ## C# input for Linux and Windows
 
 Save the following as `NativeSample.cs`. This is the original fixture proposed for direct executable emission. [Fixture source and SHA-256](https://github.com/Hawkynt/Polypiler/issues/1520)
@@ -227,3 +307,52 @@ PE32+ x64/long64 entry RVA=0x1000 section=.text import=KERNEL32.dll!ExitProcess 
 ## Direct emission and read-back
 
 Direct Polypiler executable targets and typed recovery are tracked for [DOS COM and MZ](https://github.com/Hawkynt/Polypiler/issues/1047), [Linux ELF32 and ELF64](https://github.com/Hawkynt/Polypiler/issues/1520), [Windows PE32 and PE32+](https://github.com/Hawkynt/Polypiler/issues/1521), and [native x86 lifting](https://github.com/Hawkynt/Polypiler/issues/1522). CPU profile work is tracked for [80286, 80386 and Pentium](https://github.com/Hawkynt/Polypiler/issues/1523) and [x86-32 extensions](https://github.com/Hawkynt/Polypiler/issues/1528). The existing [x86-64 ISA level reference](../reference/x64-isa-levels.md) documents the cumulative v1 through v4 feature sets.
+
+## Read back a Linux x86-64 ELF function
+
+The fixture below is a freestanding ELF64 with three sized function symbols. Select the
+parameterless `polypiler_run` symbol. Polypiler decodes its actual instructions, follows the local
+direct calls, and writes the recovered Int32 functions to `recovered/RecoveredElf.cs`.
+[Fixture and build commands](../../tests/fixtures/native/elf-x64-scalar/README.md)
+
+```bash
+polypiler translate tests/fixtures/native/elf-x64-scalar/scalar.elf \
+  --from elf --export polypiler_run --to csharp --opt none --output recovered
+```
+
+The fixture computes `42`. The acceptance test builds the recovered source on .NET 10 and checks
+that `RecoveredElf.Run()` returns that value. The same command works with a freestanding ELF64
+carrying the same symbol and a supported call chain. Lifting admits straight-line Int32 moves and
+addition with local calls and returns. Process startup, dynamic loading and other instructions are
+outside this profile.
+
+The .NET SDK can build a small console driver for the recovered file.
+
+```bash
+dotnet new console --framework net10.0 --output readback-app
+cp recovered/RecoveredElf.cs readback-app/
+printf 'System.Console.WriteLine(RecoveredElf.Run());\n' > readback-app/Program.cs
+dotnet run --project readback-app --configuration Release
+```
+
+## Read back a Linux i386 ELF function
+
+The same command reads a static ELF32 for i386 whose functions pass their Int32 arguments on the
+cdecl stack. The fixture is the linked writer's image of `NativeSample.cs` for `linux-i386`:
+`polypiler_run` calls `ply_kernel::run()`, which stores 20 and 22 at `[esp]` and `[esp+4]` and
+calls `ply_kernel::add(int, int)`, which reads them from `[ebp+8]` and `[ebp+12]`.
+[Fixture and build commands](../../tests/fixtures/native/elf-i386-scalar/README.md)
+
+```bash
+polypiler translate tests/fixtures/native/elf-i386-scalar/native-sample.elf \
+  --from elf --export polypiler_run --to csharp --opt none --output recovered
+```
+
+`RecoveredElf.Run()` returns `42`, the exit status of the native process. The x86 decoder supplies
+the instructions; the lifter admits `push ebp; mov ebp, esp` frames, the eight-byte outgoing area
+of a caller (`sub esp, 8` … `add esp, 8`), up to two parameters, and straight-line `mov`, wrapping
+`add` and direct `call` on EAX, ECX, EDX and those stack dwords. Any other access, such as the
+saved EBP, the return address, a third argument or a misaligned dword, is refused with `PLY4091`
+and the native address, and no C# file is written. The full-width fixture `cdecl-values.elf`
+returns `-33` and `Int32.MinValue` from its two entries in both the native process and the
+recovered C#.

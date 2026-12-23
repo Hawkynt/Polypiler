@@ -11,8 +11,17 @@ public static class CSharpHostRows {
   /// <summary>The process: <c>Environment</c> and <c>Console.Error</c>, in every profile.</summary>
   public const string Process = "host process";
 
+  /// <summary>The files (#1760): <c>FileStream</c> and the encodings of <c>System.Text</c>, in every profile.</summary>
+  public const string Files = "host files";
+
+  /// <summary>The clock (#2067): <c>DateTime</c>, <c>Stopwatch</c> and <c>Thread.Sleep</c>, in every profile.</summary>
+  public const string Clock = "host clock";
+
   /// <summary><c>RuntimeInformation.IsOSPlatform</c>, which names the platform where <c>Environment.OSVersion</c> cannot tell Linux from macOS.</summary>
   public const string RuntimeInformation = "RuntimeInformation.IsOSPlatform";
+
+  /// <summary><c>TimeZoneInfo</c>, which gives the zone's DST flag and names on Windows (#2077) from .NET Framework 3.5 on.</summary>
+  public const string TimeZoneInfo = "TimeZoneInfo";
 
 }
 
@@ -38,20 +47,27 @@ public static partial class CSharpEmitter {
     + " : (int)" + Environment + "OSVersion.Platform == 6 ? \"darwin\" : \"other\")";
 
   /// <summary>
-  /// A profile without the row <see cref="CSharpHostRows.Process"/> cannot write a host operation:
-  /// <see cref="Inexpressible"/>, once per operation.
+  /// A profile without the row <see cref="CSharpHostRows.Process"/> cannot write an operation of the
+  /// process, one without <see cref="CSharpHostRows.Files"/> an operation of the files, one without
+  /// <see cref="CSharpHostRows.Clock"/> an operation of the clock: <see cref="Inexpressible"/>, once
+  /// per operation.
   /// </summary>
   private static IEnumerable<Diagnostic> HostProblems(IrModule module, CSharpProfile profile, CSharpCapabilities table)
-    => table.HasApi(CSharpHostRows.Process, profile) ? []
-      : module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrHost>()
-        .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+    => module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrHost>()
+      .Where(operation => !table.HasApi(Row(operation.Op), profile))
+      .Select(operation => InexpressibleDescriptor.At(IrHostOperations.Refusal(operation.Op, profile.Name))).Distinct();
+
+  /// <summary>The row of the capability table an operation needs.</summary>
+  private static string Row(IrHostOp op) => IrHostOperations.IsFile(op) ? CSharpHostRows.Files : IrHostOperations.IsClock(op) ? CSharpHostRows.Clock : CSharpHostRows.Process;
 
   private sealed partial class Writer {
 
     /// <summary>
     /// A host operation, or <see langword="null"/> for any other expression: the arguments after the
-    /// program, a write to <c>Console.Out</c> or <c>Console.Error</c>, <c>Environment.Exit</c>, an
-    /// environment variable and the platform.
+    /// program, a write in UTF-8 to standard output or error through the nested class <c>HostStreams</c>, <c>Environment.Exit</c>, an
+    /// environment variable, the platform and the program's full path, a random number through the nested class <c>HostRandom</c>,
+    /// secure random bytes through <c>HostSecureRandom</c> (#2687);
+    /// the files through the nested class <c>HostFile</c>.
     /// </summary>
     private (CsExpression Node, int Binding)? HostNode(IrExpr expression) {
       if (expression is not IrHost operation)
@@ -60,13 +76,59 @@ public static partial class CSharpEmitter {
       CsExpression node = operation.Op switch {
         IrHostOp.Arguments => CSharpFragments.Expression(
           $"new {CollectionsNamespace}List<string>({Environment}GetCommandLineArgs()).GetRange(1, {Environment}GetCommandLineArgs().Length - 1)"),
-        IrHostOp.WriteOutput => new CsInvocation(CSharpFragments.Expression("global::System.Console.Out.Write"), [this.Text(operation.Arguments[0])]),
-        IrHostOp.WriteError => new CsInvocation(CSharpFragments.Expression("global::System.Console.Error.Write"), [this.Text(operation.Arguments[0])]),
+        IrHostOp.WriteOutput or IrHostOp.WriteError => new CsInvocation(
+          new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostStreamsName)), operation.Op == IrHostOp.WriteOutput ? "Out" : "Err"), [this.Text(operation.Arguments[0])]),
         IrHostOp.Exit => new CsInvocation(CSharpFragments.Expression(Environment + "Exit"), [this.Stored(operation.Arguments[0])]),
         IrHostOp.Environment => new CsInvocation(CSharpFragments.Expression(Environment + "GetEnvironmentVariable"), [this.Stored(operation.Arguments[0])]),
-        _ => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform)
+        IrHostOp.Platform => CSharpFragments.Expression(this._table.HasApi(CSharpHostRows.RuntimeInformation, this._profile) ? RuntimePlatform : FrameworkPlatform),
+        IrHostOp.Program => CSharpFragments.Expression($"global::System.IO.Path.GetFullPath({Environment}GetCommandLineArgs()[0])"),
+        IrHostOp.Random => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostRandomName)), "Next"), []),
+        IrHostOp.SecureRandomBytes => new CsInvocation(new CsMemberAccess(CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostSecureRandomName)), "Bytes"), [this.Stored(operation.Arguments[0])]),
+        _ when IrHostOperations.IsClock(operation.Op) => this.ClockNode(operation),
+        _ => this.FileNode(operation)
       };
       return (node with { Type = operation.Type }, Primary);
+    }
+
+    /// <summary>An operation of the clock (#2068): a method of the nested class <c>HostClock</c>.</summary>
+    private CsExpression ClockNode(IrHost operation) {
+      var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostClockName));
+      var method = operation.Op switch {
+        IrHostOp.WallClock => "Wall",
+        IrHostOp.LocalOffset => "Offset",
+        IrHostOp.MonotonicClock => "Monotonic",
+        IrHostOp.LocalIsDst => "IsDst",
+        IrHostOp.LocalAbbreviation => "Abbreviation",
+        _ => "Sleep"
+      };
+      return new CsInvocation(new CsMemberAccess(type, method), [.. operation.Arguments.Select(this.Stored)]);
+    }
+
+    /// <summary>
+    /// An operation of the files: <c>HostFile.Open</c> with the mode, the encoding and the newline
+    /// handling as numbers, the read and write of text or bytes by the kind of the file, its close,
+    /// <c>HostFile.Exists</c>, <c>HostFile.Remove</c>, standard input as <c>HostFile.Input</c>, and the
+    /// directories' <c>HostFile.MakeDirectory</c>, <c>HostFile.RemoveDirectory</c>, <c>HostFile.List</c>
+    /// and <c>HostFile.Size</c> (#1942).
+    /// </summary>
+    private CsExpression FileNode(IrHost operation) {
+      var type = CSharpFragments.Expression(this.Nested(CSharpHostFiles.HostFileName));
+      if (operation.Op == IrHostOp.Input)
+        return new CsInvocation(new CsMemberAccess(type, "Input"), []);
+
+      var binary = operation.Arguments[0].Type == IrHostFiles.BinaryFileType;
+      return operation.Op switch {
+        IrHostOp.Open => new CsInvocation(new CsMemberAccess(type, "Open"), [
+          this.Stored(operation.Arguments[0]),
+          new CsIntegerLiteral((int)operation.File!.Mode),
+          new CsIntegerLiteral((int)(operation.File.Encoding ?? 0)),
+          new CsIntegerLiteral((int)(operation.File.Newline ?? 0))
+        ]),
+        IrHostOp.Read or IrHostOp.ReadLine => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "ReadBytes" : "ReadText"), [new CsBooleanLiteral(operation.Op == IrHostOp.ReadLine)]),
+        IrHostOp.WriteFile => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), binary ? "WriteBytes" : "WriteText"), [this.Stored(operation.Arguments[1])]),
+        IrHostOp.Close => new CsInvocation(new CsMemberAccess(this.Operand(operation.Arguments[0], Primary), "Close"), []),
+        _ => new CsInvocation(new CsMemberAccess(type, operation.Op.ToString()), [this.Stored(operation.Arguments[0])])
+      };
     }
 
   }

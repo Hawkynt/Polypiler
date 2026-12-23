@@ -45,12 +45,12 @@ public sealed class O0120MinMax : ExpressionRule {
     };
     if (candidate is not IrIntrinsic { Arguments: [var first, _] } after) {
       if (reason is not null)
-        context.Note?.Invoke($"O0120 not applied: {reason}");
+        context.Refuse("O0120", reason);
       return null;
     }
 
     if (!IrShape.IsTrapFree(expression)) {
-      context.Note?.Invoke("O0120 not applied: operand may trap or have effects");
+      context.Refuse("O0120", "operand may trap or have effects");
       return null;
     }
 

@@ -19,6 +19,8 @@ public sealed class BinarySpecFamilyTests {
 
   private const string Instructions = "binary/mos6502/instructions.yaml";
 
+  private const string CoreGroups = "binary/x86/instructions.yaml";
+
   private const string Tokens = "binary/c64-basic-v2/tokens.yaml";
 
   private const string Format = "binary/c64-prg/format.yaml";
@@ -28,15 +30,17 @@ public sealed class BinarySpecFamilyTests {
   private static readonly string _fixtures = Path.Combine(_root, "tests", "fixtures", "spec", "binary");
 
   /// <summary>
-  /// The base document the rule tests edit: the token table of <c>spec/</c>, and for the instruction table its
-  /// four-row form in <c>tests/fixtures/spec/binary/valid/</c>, whose line numbers do not move with the full
-  /// 256-row table of <c>spec/</c> (#1018).
+  /// The base document the rule tests edit: the short form of each table in <c>tests/fixtures/spec/binary/valid/</c>,
+  /// whose line numbers do not move with the full tables of <c>spec/</c> - the 256 instructions (#1018) and the
+  /// 77 tokens (#1008).
   /// </summary>
-  private static string Seed(string path) => File.ReadAllText(path == Instructions ? Path.Combine(_fixtures, "valid", path) : Repository(path));
+  private static string Seed(string path) => File.ReadAllText(Path.Combine(_fixtures, "valid", path));
 
   private static string Repository(string path) => Path.Combine(_root, "spec", path);
 
   private static string FormatText => File.ReadAllText(Path.Combine(_fixtures, "format", Format));
+
+  private static string CoreGroupsText => File.ReadAllText(Repository(CoreGroups));
 
   private static string Invalid(string name) => File.ReadAllText(Path.Combine(_fixtures, "invalid", name));
 
@@ -50,6 +54,9 @@ public sealed class BinarySpecFamilyTests {
   private static string[] Lines(params (string Path, string Text)[] documents) {
     using var repository = new SpecRepository();
     repository.Write("spec/schemas/binary.schema.json", File.ReadAllText(Path.Combine(_root, "spec", "schemas", "binary.schema.json")));
+    if (documents.Any(document => document.Path == CoreGroups))
+      foreach (var feature in (string[])["tests/features/native/isa-x86-decode-core.feature", "tests/features/native/isa-x86-decode-ext.feature"])
+        repository.Write(feature, File.ReadAllText(Path.Combine(_root, feature)));
     foreach (var (path, text) in documents)
       repository.Document(path, text);
     return repository.Lines("binary");
@@ -84,20 +91,34 @@ public sealed class BinarySpecFamilyTests {
   [Test]
   public void RepositorySpecTree_HasNoBinaryErrors() {
     var validation = new SpecValidator(SpecFamilies.All).Run(SpecTree.Load(Path.Combine(_root, "spec"), _root), "binary");
-    Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((3, 0)));
+    Assert.That((validation.Documents, validation.Diagnostics.Count), Is.EqualTo((7, 0)));
   }
 
+  /// <summary>The short token table holds rows of the full one of <c>spec/</c>, so the rule tests edit real tokens.</summary>
   [Test]
-  public void ValidTokenFixture_IsACopyOfTheSeedDocument()
-    => Assert.That(File.ReadAllText(Path.Combine(_fixtures, "valid", Tokens)), Is.EqualTo(File.ReadAllText(Repository(Tokens))));
+  public void ValidTokenFixture_RowsAreRowsOfTheRepositoryTable() {
+    static string[] Rows(string text) => [.. text.Split('\n').Where(line => line.StartsWith("    - {value:", StringComparison.Ordinal))];
+    Assert.That(Rows(Seed(Tokens)), Is.SubsetOf(Rows(File.ReadAllText(Repository(Tokens)))).And.Not.Empty);
+  }
 
   /// <summary>
-  /// Test design 1 and 2: the token table and the four-row instruction table the rule tests edit; the full table of
-  /// <c>spec/</c>, which names its tests, is validated in the repository by <see cref="RepositorySpecTree_HasNoBinaryErrors"/>.
+  /// Test design 1 and 2: the short token and instruction tables the rule tests edit; the full tables of
+  /// <c>spec/</c>, which name their tests, are validated in the repository by <see cref="RepositorySpecTree_HasNoBinaryErrors"/>.
   /// </summary>
   [TestCase(Instructions)]
   [TestCase(Tokens)]
   public void SeedDocument_IsValid(string path) => Assert.That(Lines((path, Seed(path))), Is.Empty);
+
+  [Test]
+  public void CoreGroupsDocument_IsValid() => Assert.That(Lines((CoreGroups, CoreGroupsText)), Is.Empty);
+
+  [TestCase("name: control", "name: integer", "group-unique")]
+  [TestCase("mnemonics: [jmp, call", "mnemonics: [mov, call", "group-mnemonic-unique")]
+  public void AGroupAndItsMnemonicsMustHaveUniqueNames(string original, string replacement, string rule) {
+    var changed = Replace(CoreGroupsText, original, replacement);
+    var diagnostic = Lines((CoreGroups, changed)).Single();
+    Assert.That(diagnostic, Does.Contain($"rule: {rule}"));
+  }
 
   /// <summary>Test design 3: each kind is valid.</summary>
   [Test]

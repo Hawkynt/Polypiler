@@ -103,18 +103,18 @@ replacement.
 
 ## When it must not fire
 
-- A table with a wrong entry: `O0104 not applied: table check failed at index 2`
+- A table with a wrong entry: `O0104 not applied (shape): 'F' statement 1: table check failed at index 2`
   for the trailing-zero table with entry 2 changed from 28 to 27; `x = 0x10000000`
   reads that entry.
 - A table of another length:
-  `O0104 not applied: table check failed: 31 entries for 32 positions`.
-- A table that is written anywhere: `O0104 not applied: table not constant`.
+  `O0104 not applied (shape): 'F' statement 1: table check failed: 31 entries for 32 positions`.
+- A table that is written anywhere: `O0104 not applied (shape): 'F' statement 1: table not constant`.
 - `x & (x - 1)`, which clears the lowest bit instead of isolating it:
-  `O0104 not applied: operand is not an isolated bit`.
-- A shift other than `w - log2 w`: `O0104 not applied: index is not multiply-shift`.
+  `O0104 not applied (shape): 'F' statement 1: operand is not an isolated bit`.
+- A shift other than `w - log2 w`: `O0104 not applied (shape): 'F' statement 1: index is not multiply-shift`.
 - A 16-bit scan, which the IR computes at 32 bits and cuts to 16 before the
-  shift: `O0104 not applied: unsupported width`.
-- An operand that may trap or act: `O0104 not applied: operand may trap or have effects`.
+  shift: `O0104 not applied (shape): 'F' statement 1: unsupported width`.
+- An operand that may trap or act: `O0104 not applied (effects): 'F' statement 1: operand may trap or have effects`.
 - Any other table lookup — a mask, a multiplicative hash, a product of two
   variables, an or that is no smear: silent.
 

@@ -86,6 +86,9 @@ internal sealed class DefiniteAssignment(SourceFile file, FunctionModel function
         if (statement.Node("exc") is { } raised)
           this.Reads(raised, state);
 
+        if (statement.Node("cause") is { } cause)
+          this.Reads(cause, state);
+
         return null;
       case "If":
         this.Reads(statement.Node("test")!, state);
@@ -187,7 +190,7 @@ internal sealed class DefiniteAssignment(SourceFile file, FunctionModel function
       var entry = handler.Text("name") is { } name ? Assigned(state, [], name) : [.. state];
       // Python deletes the name of the exception at the end of the handler.
       var afterHandler = this.Block(handler.Nodes("body"), entry);
-      if (afterHandler is not null && handler.Text("name") is { } caught && !state.Contains(caught))
+      if (afterHandler is not null && handler.Text("name") is { } caught)
         afterHandler.Remove(caught);
 
       result = Meet(result, afterHandler);

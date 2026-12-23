@@ -117,14 +117,19 @@ public static partial class PerlEmitter {
   /// <param name="mode">The floating-point mode.</param>
   /// <returns>The legalized module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, PerlProfile? profile = null, FloatMode mode = FloatMode.Accurate) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = mode;
     var floats = FloatLegalization.Rewrite(Writes);
     var integers = PerlLibrary.Rewrite();
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations,
-      (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var wrappers = IrWrappers.Of(module);
+    // A statement inside an expression is the call of a closure made where it stands: perl's closures
+    // share the variables they capture with the sub around them (#1994).
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations,
+      (expression, calls) => wrappers.Rewrite(expression) ?? floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>Checks whether a module can be emitted for the chosen Perl profile.</summary>
@@ -133,10 +138,37 @@ public static partial class PerlEmitter {
   /// <param name="options">Optional emission options.</param>
   /// <returns>The verification and backend diagnostics; empty when emission will succeed.</returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, PerlProfile? profile = null, PerlEmitOptions? options = null) {
+    if (AlternativeSelection.Refusals(module, "Perl") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).Concat(IrCursors.Refusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // Perl has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return [.. volatiles.Select(use => Diagnostic.Create(TypeUnsupported, null, use.Type.ToString(), (profile ?? PerlProfile.Default).Name) with { Cause = $"function {use.Function}" })];
+
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => Diagnostic.Create(OperationUnsupported, null, "reference to storage") with { Cause = $"function {function}" })];
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => Diagnostic.Create(OperationUnsupported, null, "bit cast or overlay union") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => Diagnostic.Create(OperationUnsupported, null, "packed bit field") with { Cause = $"in {name}" })];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => Diagnostic.Create(OperationUnsupported, null, "stream") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile ?? PerlProfile.Default, options ?? PerlEmitOptions.Default);
     writer.EmitModule(module);
@@ -161,7 +193,7 @@ public static partial class PerlEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     var effective = options ?? PerlEmitOptions.Default;
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).Concat(IrCursors.Refusals(module, "Perl").Select(refusal => OperationUnsupported.At(refusal))).ToList();
     if (problems.Count > 0)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problems[0].Message}.", nameof(module));
 

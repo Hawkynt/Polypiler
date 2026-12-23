@@ -258,6 +258,14 @@ public static class VbSyntaxReader {
     private static FormatException Error(SourceLine line, string message) => new($"line {line.Number}: {message}");
 
     public VbModule Module() {
+      // A class module starts with the block of its form, VERSION 1.0 CLASS to END.
+      var isClass = this.Peek() is { Tokens: [{ Kind: Kind.Name } version, ..] } && version.Is("VERSION");
+      if (isClass) {
+        while (this.Peek() is { } line && !(line.Tokens is [{ Kind: Kind.Name } end] && end.Is("END")))
+          ++this._at;
+        ++this._at;
+      }
+
       var first = this.Peek() ?? throw new FormatException("line 1: a module starts with Attribute VB_Name");
       var head = new LineReader(first.Tokens, first.Number);
       head.Word("Attribute");
@@ -266,13 +274,15 @@ public static class VbSyntaxReader {
       var name = head.String();
       head.End();
       ++this._at;
+      while (isClass && this.Peek() is { Tokens: [{ Kind: Kind.Name } attribute, ..] } && attribute.Is("Attribute"))
+        ++this._at;
       var header = new List<string>();
       while (this.Peek() is { Tokens.Count: 0, Comment: { } comment }) {
         header.Add(comment);
         ++this._at;
       }
 
-      return new(name, header, this.Declarations());
+      return new(name, header, this.Declarations()) { IsClass = isClass };
     }
 
     public List<VbDeclaration> Declarations() {
@@ -523,6 +533,12 @@ public static class VbSyntaxReader {
         return reader.Finish(called is VbCall { Target: var invoked } invocation ? new VbCallStatement(invoked, invocation.Arguments) : new VbCallStatement(called, []));
       }
 
+      if (reader.TakeWord("Set")) {
+        var reference = reader.Postfix();
+        reader.Symbol("=");
+        return reader.Finish(new VbAssign(reference, reader.Expression()) { IsSet = true });
+      }
+
       var subject = reader.Postfix();
       if (reader.TakeSymbol("="))
         return reader.Finish(new VbAssign(subject, reader.Expression()));
@@ -555,7 +571,7 @@ public static class VbSyntaxReader {
     private static readonly HashSet<string> _keywords = new(StringComparer.OrdinalIgnoreCase) {
       "And", "Or", "Xor", "Eqv", "Imp", "Not", "Mod", "To", "Step", "Then", "Is", "As", "Else", "ElseIf", "End", "Next", "Loop",
       "While", "Until", "Case", "Select", "If", "Do", "For", "Dim", "Exit", "GoTo", "On", "Error", "Resume", "ReDim", "Preserve",
-      "Function", "Sub", "Type", "Const", "Public", "Private", "ByVal", "ByRef", "Static", "Erase", "Option", "True", "False", "Call"
+      "Function", "Sub", "Type", "Const", "Public", "Private", "ByVal", "ByRef", "Static", "Erase", "Option", "True", "False", "Call", "Set", "New"
     };
 
     public bool AtEnd => this._at >= tokens.Count;
@@ -735,7 +751,7 @@ public static class VbSyntaxReader {
       return text is not null && VbPrinter.IsBinaryOperator(text) && VbPrinter.Precedence(text) == strength ? text : null;
     }
 
-    private static string? Canonical(string word) => new[] { "Mod", "And", "Or", "Xor", "Eqv", "Imp" }.FirstOrDefault(candidate => string.Equals(candidate, word, StringComparison.OrdinalIgnoreCase));
+    private static string? Canonical(string word) => new[] { "Mod", "And", "Or", "Xor", "Eqv", "Imp", "Is" }.FirstOrDefault(candidate => string.Equals(candidate, word, StringComparison.OrdinalIgnoreCase));
 
     private VbExpression Binary(int strength) {
       if (strength == 6)
@@ -831,6 +847,9 @@ public static class VbSyntaxReader {
         case Kind.Name when token.Is("True") || token.Is("False"):
           ++this._at;
           return new VbBoolean(token.Is("True"));
+        case Kind.Name when token.Is("New"):
+          ++this._at;
+          return new VbNew(this.Name());
         case Kind.Name when !_keywords.Contains(token.Text):
           ++this._at;
           return new VbName(token.Text);

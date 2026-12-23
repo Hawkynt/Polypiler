@@ -68,7 +68,7 @@ instantiated body are compared on a symbolic memory under the alias facts, for t
 identical after substitution and the obligation is structural. Alias, bounds and effect preconditions
 are fact obligations; `exhaustive-8bit` interpretation over all placements of `src` and `dst` in a
 6-byte buffer for `k` ≤ 4. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
-unchanged and reports `not applied: proof work limit` or the failing precondition.
+unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

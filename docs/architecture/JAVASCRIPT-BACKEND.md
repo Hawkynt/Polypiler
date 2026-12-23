@@ -82,6 +82,37 @@ is not set) and `process.platform` mapped onto `linux`, `windows`, `darwin` and 
 no process: each host operation is refused once with "host operation '<name>' cannot be expressed in
 profile '<profile>': it has no process".
 
+The clock (#2067, #2068) works on every host and level, because `Date` is ECMAScript's own. The wall
+clock is `Date.now()` in nanoseconds: a `BigInt` from ES2020, below that the pair of halves, made
+exactly from the milliseconds in 16-bit pieces. The offset of the zone at an instant is
+`getTimezoneOffset()` of that instant, in whole seconds east of UTC. The monotonic clock is node's
+`process.hrtime.bigint()`, else `performance.now()`, else `Date.now()`, and it never goes below its last
+reading. A sleep blocks with `Atomics.wait` (the capability `Atomics.wait`, ES2017) where the thread may
+block, on node and in a worker. Where `Atomics.wait` throws (a browser's main thread), where
+`SharedArrayBuffer` is missing, and below ES2017, it waits busily on `Date.now()`. A busy wait also
+covers what `Atomics.wait` leaves of the length, so a sleep lasts at least as long as asked.
+
+| Level | Wall clock and offset | Monotonic clock | Sleep |
+| --- | --- | --- | --- |
+| ES5, ES2015, ES2016 | `Date`, nanoseconds as halves | `performance.now()` or `Date.now()`, as halves | busy wait on `Date.now()` |
+| ES2017 | `Date`, nanoseconds as halves | `performance.now()` or `Date.now()`, as halves | `Atomics.wait` where allowed, else busy wait |
+| ES2020, ES2022 | `Date`, nanoseconds as `BigInt` | `process.hrtime.bigint()`, `performance.now()` or `Date.now()` | `Atomics.wait` where allowed, else busy wait |
+
+The random number (#2574), the host operation `HostRandom`, an `f64` in [0, 1), is `Math.random()` on
+every host and level. The frontend lowers `Math.random()` to it, `performance.now()` to the monotonic
+clock divided by 10^6 (milliseconds with a fraction) and `Date.now()` to the wall clock in whole
+milliseconds. C# draws from one `System.Random` shared under a monitor; a backend without host
+operations refuses the draw by its diagnostic.
+
+The files (#1760) are node's synchronous `fs`, which `process.getBuiltinModule("fs")` gives an ES
+module and a script alike: `$fileOpen` returns an object of the descriptor, the mode and what is left to
+read; `$fileRead` decodes a text file at its first read (`TextDecoder` with `fatal` for UTF-8, a
+`Buffer` for Latin-1, ASCII and UTF-16, a lone surrogate refused) and gives the bytes of a binary file
+as a `Uint8Array`, or an array below the typed arrays. Every error of node is an `IoError` by its
+`code`; a directory and a file in the place of a directory are found by `statSync` first. A browser has
+no file system: each operation of the files is refused once with "it has no file system". The
+capability table says so with the entry `process.getBuiltinModule`, which only the `node` host has.
+
 ## Numbers and arrays
 
 | IR value or operation | JavaScript form |
@@ -115,7 +146,8 @@ A value of the dynamic type `variant` ([variants](../reference/variants.md)) is 
 `[tag, payload]` - `[0]` for `Empty`, `[1]` for `Null` - since a JavaScript number cannot tell an
 `i16` from an `f64`: the tag is `v[0]`, a payload the frontend tested `v[1]`, one it did not
 `$variant(v, tag)`, which throws the `InvalidCastError`; a date is `[7, days]`, an array of the type
-an `Array` of pairs whose new elements are `[0]`. A payload of 64 bits, a currency too, is refused.
+an `Array` of pairs whose new elements are `[0]`. A payload of 64 bits is its `BigInt`, a currency its
+ten-thousandths (`[6, 15000n]`), where the profile has the type (ES2020 on); below it either is refused.
 A closed tagged union ([unions](../reference/unions.md), #1598) is the member's own value where
 `typeof` tells every member apart (`number`, `bigint`, `string`, `boolean`, and one struct, object or
 64-bit pair of halves as `object`): its tag `$unionTag(u, kinds)`, an untested payload
@@ -207,7 +239,52 @@ divide-by-zero; a `TypeError` reading or setting properties of `null`/`undefined
 array or buffer length is invalid-argument; any other named error is `other:<name>`, any other value
 `other:NonError`. Output written by the function under test is `PLY1195`, as is driver output that is
 no image or trap line. A module that throws while loading, or a missing export, is `PLY1192`.
-`RunTests` runs `node --test --test-reporter=tap` and reads the TAP counts and failures.
+`RunTests` runs `node --test --test-reporter=tap` and reads the TAP counts and failures (`TapParser`).
 `NodeRunner.Explain` adds `PLY1194` with the call's values after each `PLY0051`/`PLY0052`. The
 acceptance tests (`NodeRunnerCaseTests`, `NodeRunnerTests`, `infra-run-js.feature`) run in the
 layer `js` against `tests/fixtures/runner-javascript`.
+
+### The TypeScript runner
+
+`TypeScriptRunner` ([#747](https://github.com/Hawkynt/Polypiler/issues/747)) is the language runner
+`typescript` on the locked `node` and `typescript`, built on `LanguageRunnerBase` and an
+`IHelperRunner` (`node <script>`). Every build is `tsc -p . --pretty false` with the runner's
+`tsconfig.json` (`strict`, `target: ES2022`, `module: NodeNext`, `rootDir: .`, `outDir: out`,
+declarations on, no ambient `types`) and a `package.json` of `"type": "module"` where the program has
+none; a rejection is `PLY0030` with one `PLY1991` per compiler error, carrying its `TS` id, text and
+source range. A package must be an ES module without dependencies, since nothing is installed:
+otherwise `PLY1996` and no build. The entry module is `index.ts`, else `index.mts`, else the one
+TypeScript module. A call compiles the unit together with `driver.ts` (`TypeScriptDriverGenerator`:
+the JavaScript driver and image codec above, opted out of type checking, with exit codes 97 for a
+protocol error and 98 for a missing export) and runs `node out/driver.js`.
+
+The signature of an export comes from the declaration file `tsc` writes for the entry module
+(`TypeScriptSignatures`). `Derive` maps it by the table of #747; a supplied signature always wins
+and is only checked against the declaration, `PLY1995` when it does not fit:
+
+| TypeScript declaration | Derived image | A supplied signature may also name |
+| --- | --- | --- |
+| `number` | `f64` | `f32`, `char16`, every integer type up to 32 bits |
+| `bigint` | `bigint` | `i64`, `u64` |
+| `boolean`, `string` | `bool`, `utf16` | `utf8` for a `string` |
+| `Uint8Array` | `bytes` | `seq<u8>` |
+| the other typed arrays (`Uint8ClampedArray` too) | `seq` of their element | - |
+| `T[]`, `readonly T[]`, `Array<T>`, `ReadonlyArray<T>` | `seq<T>`, passed as a plain array | - |
+| `T \| undefined`, `T \| null`, optional parameter or member | `opt<T>`; an absent value is `undefined` unless the type admits `null` | `T` itself |
+| a tuple of two or more elements | `tuple<…>` | - |
+| an interface or object type of the above | `record{…}` in declaration order | the fields in any order |
+| `void` result | no result | - |
+
+A function, a class instance, `any`, `unknown`, a generic or overloaded export and a rest parameter
+have no derived image (`PLY1995`); `any` and `unknown` accept every supplied type. An array, tuple or
+record may be `inout`; TypeScript passes nothing else by reference. A number given an integer type is
+converted exactly, and a result outside the type's range or not an integer is `!result-type`.
+Thrown values follow `TypeScriptTraps`: `RangeError: Division by zero` is divide-by-zero, a
+`RangeError` for an invalid array, typed array or buffer length invalid-argument, one that names
+bounds or an offset (`DataView`, `set`) bounds; every other error is `other:<constructor name>` and a
+thrown value that is no error `other:<typeof>`. A module that exits or throws while it loads is
+`PLY1992` with its exit code. `RunTests` compiles a package (its own `tsconfig.json`, else the
+runner's) and runs `node --test` on the compiled test files in `out` (`*.test.js`, `*.test.mjs`,
+`*-test.js`, `*_test.js`). `TypeScriptRunner.Explain` adds `PLY1994`. The acceptance tests
+(`TypeScriptRunnerCaseTests`, `TypeScriptRunnerTests`, `infra-run-ts.feature`) run in the layer `js`
+against `tests/fixtures/runner-typescript`.

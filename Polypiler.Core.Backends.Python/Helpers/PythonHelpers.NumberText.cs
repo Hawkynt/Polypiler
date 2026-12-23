@@ -161,7 +161,7 @@ internal static partial class PythonHelpers {
                 first = first + 1
         digits = digits.rstrip("0")
         sign = "-" if value < 0.0 else ""
-        if first < -4 or first >= precision:
+        if first >= precision or len(digits) - 1 - first > precision:
             fraction = separator + digits[1:] if len(digits) > 1 else ""
             return sign + digits[0] + fraction + ("E-" if first < 0 else "E+") + str(abs(first)).rjust(2, "0")
         if first < 0:

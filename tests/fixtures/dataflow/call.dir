@@ -1,0 +1,25 @@
+fn square(x: i64) -> i64 {
+entry:
+  r = mul.i64 x, x
+  return r
+}
+
+fn sum_of_squares(a: i64, b: i64) -> i64 {
+entry:
+  x = call.i64 @square(a)
+  y = call.i64 @square(b)
+  r = add.i64 x, y
+  return r
+}
+
+fn fact(n: i64) -> i64 {
+entry:
+  c = le.i64 n, 1
+  branch c, base(), step()
+base(): return 1
+step():
+  m = sub.i64 n, 1
+  f = call.i64 @fact(m)
+  r = mul.i64 n, f
+  return r
+}

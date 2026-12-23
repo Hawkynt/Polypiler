@@ -29,8 +29,8 @@ internal static class KotlinLibrary {
       IrIntrinsicOp.PopCount or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.RotateLeft or IrIntrinsicOp.RotateRight
         or IrIntrinsicOp.BitReverse => wide,
       IrIntrinsicOp.ByteSwap => wide || type.Bits == 16,
-      IrIntrinsicOp.MulHigh when type == IrType.I64 => table.Has(KotlinCapabilities.MultiplyHigh, profile),
-      IrIntrinsicOp.MulHigh when type == IrType.U64 => table.Has(KotlinCapabilities.UnsignedMultiplyHigh, profile),
+      IrIntrinsicOp.MulHigh when type.Representation == IrType.I64 => table.Has(KotlinCapabilities.MultiplyHigh, profile),
+      IrIntrinsicOp.MulHigh when type.Representation == IrType.U64 => table.Has(KotlinCapabilities.UnsignedMultiplyHigh, profile),
       IrIntrinsicOp.ParallelBitExtract or IrIntrinsicOp.ParallelBitDeposit => wide && table.Has(KotlinCapabilities.CompressExpand, profile),
       _ => false
     };

@@ -42,7 +42,7 @@ internal sealed class GeneratedCSharp {
   public static GeneratedCSharp Compile(string source, bool checkOverflow, bool fullyOptimized = false) {
     var image = _builds.GetOrAdd((source, checkOverflow, fullyOptimized), key => new(() => Build(key.Source, key.CheckOverflow, key.FullyOptimized))).Value;
     // The structs of the module stand beside the class; the class is the one static, so abstract and sealed, type.
-    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true }));
+    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true, IsNested: false }));
   }
 
   /// <summary>
@@ -63,7 +63,7 @@ internal sealed class GeneratedCSharp {
   /// <exception cref="InvalidOperationException">The compiler reported an error or a warning.</exception>
   public static GeneratedCSharp CompileSource(string source) {
     var image = _sources.GetOrAdd(source, key => new(() => Build(key, false, false, _libraries.Value))).Value;
-    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true }));
+    return new GeneratedCSharp(Assembly.Load(image).GetExportedTypes().Single(type => type is { IsAbstract: true, IsSealed: true, IsNested: false }));
   }
 
   private static readonly ConcurrentDictionary<string, Lazy<byte[]>> _sources = new();
@@ -94,6 +94,7 @@ internal sealed class GeneratedCSharp {
       [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), MetadataReference.CreateFromFile(typeof(System.Numerics.BigInteger).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(Console).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(System.Text.RegularExpressions.Regex).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(System.Security.Cryptography.RandomNumberGenerator).Assembly.Location),
         MetadataReference.CreateFromFile(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!, "System.Runtime.dll")), .. libraries ?? []],
       new CSharpCompilationOptions(
         OutputKind.DynamicallyLinkedLibrary,
@@ -156,17 +157,19 @@ internal sealed class GeneratedCSharp {
       ?? throw new MissingMethodException(this._class.Name, name);
 
   /// <summary>
-  /// What the compiled method does for a call, in the notation of <see cref="PrototypeFixture.Outcome"/>.
-  /// A <c>char</c> of the call is handed over as the <c>ushort</c> the IR knows it as, which is the
-  /// type the generated method declares.
+  /// The method of the class that takes so many parameters, public or private: a function with
+  /// defaults has overloads of the name that take fewer.
   /// </summary>
-  public string Outcome(PrototypeCall call)
-    => PrototypeFixture.InvokedOutcome(this.Method(call.Method), call with { Arguments = [.. call.Arguments.Select(CodeUnits)] });
+  public MethodInfo Method(string name, int parameters)
+    => this._class.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+      .SingleOrDefault(method => method.Name == name && method.GetParameters().Length == parameters)
+      ?? throw new MissingMethodException(this._class.Name, name);
 
-  private static object CodeUnits(object argument) => argument switch {
-    char unit => (ushort)unit,
-    char[] text => Array.ConvertAll(text, unit => (ushort)unit),
-    _ => argument
-  };
+  /// <summary>
+  /// What the compiled method does for a call, in the notation of <see cref="PrototypeFixture.Outcome"/>.
+  /// A <c>char</c> of the call is handed over as itself: the generated method declares <c>char</c>
+  /// where the source does (ADR 0011).
+  /// </summary>
+  public string Outcome(PrototypeCall call) => PrototypeFixture.InvokedOutcome(this.Method(call.Method, call.Arguments.Length), call);
 
 }

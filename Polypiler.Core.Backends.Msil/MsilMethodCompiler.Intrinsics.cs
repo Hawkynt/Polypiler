@@ -147,9 +147,9 @@ internal sealed partial class MsilMethodCompiler {
         if (t.IsLong) {
           this._il.Call(this._ctx.BitRev64Handle);
         } else {
-          if (t == IrType.I8)
+          if (t.Representation == IrType.I8)
             this._il.OpCode(ILOpCode.Conv_u1);
-          else if (t == IrType.I16)
+          else if (t.Representation == IrType.I16)
             this._il.OpCode(ILOpCode.Conv_u2);
           this._il.Call(this._ctx.BitRev32Handle);
           if (t.Bits < 32) {
@@ -175,9 +175,9 @@ internal sealed partial class MsilMethodCompiler {
         var t = args[0].Type.Integral;
         var bitArg = t.IsLong ? IrType.U64 : IrType.U32;
         this.EmitExpr(args[0]);
-        if (t == IrType.I8)
+        if (t.Representation == IrType.I8)
           this._il.OpCode(ILOpCode.Conv_u1);
-        else if (t == IrType.I16)
+        else if (t.Representation == IrType.I16)
           this._il.OpCode(ILOpCode.Conv_u2);
         this._il.Call(this._ctx.GetStaticMethodRef("System.Numerics", "BitOperations", "RoundUpToPowerOf2", bitArg, bitArg));
         if (t.Bits < 32)
@@ -189,12 +189,12 @@ internal sealed partial class MsilMethodCompiler {
         var t = args[0].Type.Integral;
         this.EmitExpr(args[0]);
         if (t.IsFloat) {
-          var mathType = t == IrType.F32 ? "MathF" : "Math";
+          var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
           this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, "Log2", t, t));
         } else {
-          if (t == IrType.I8)
+          if (t.Representation == IrType.I8)
             this._il.OpCode(ILOpCode.Conv_u1);
-          else if (t == IrType.I16)
+          else if (t.Representation == IrType.I16)
             this._il.OpCode(ILOpCode.Conv_u2);
           var bitArg = t.IsLong ? IrType.U64 : IrType.U32;
           this._il.Call(this._ctx.GetStaticMethodRef("System.Numerics", "BitOperations", "Log2", IrType.I32, bitArg));
@@ -208,7 +208,7 @@ internal sealed partial class MsilMethodCompiler {
         or IrIntrinsicOp.Exp or IrIntrinsicOp.Log or IrIntrinsicOp.Log10 or IrIntrinsicOp.Cbrt: {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, intrinsic.Op.ToString(), t, t));
         return true;
       }
@@ -217,7 +217,7 @@ internal sealed partial class MsilMethodCompiler {
         var t = args[0].Type;
         this.EmitExpr(args[0]);
         this.EmitExpr(args[1]);
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, intrinsic.Op.ToString(), t, t, t));
         return true;
       }
@@ -227,7 +227,7 @@ internal sealed partial class MsilMethodCompiler {
         this.EmitExpr(args[0]);
         this.EmitExpr(args[1]);
         this.EmitExpr(args[2]);
-        var mathType = t == IrType.F32 ? "MathF" : "Math";
+        var mathType = t.Representation == IrType.F32 ? "MathF" : "Math";
         this._il.Call(this._ctx.GetStaticMethodRef("System", mathType, "FusedMultiplyAdd", t, t, t, t));
         return true;
       }
@@ -244,7 +244,7 @@ internal sealed partial class MsilMethodCompiler {
         this._il.StoreLocal(textSlot);
         this._il.LoadLocal(textSlot);
         this.EmitExpr(args[1]);
-        if (args[1].Type == IrType.U16)
+        if (args[1].Type.Representation == IrType.U16)
           this.EmitCharToString();
         if (args.Count == 3) {
           this.EmitExpr(args[2]);
@@ -258,7 +258,7 @@ internal sealed partial class MsilMethodCompiler {
       }
 
       case IrIntrinsicOp.StrReplaceAll: {
-        if (args[1].Type == IrType.U16) {
+        if (args[1].Type.Representation == IrType.U16) {
           this.EmitExpr(args[0]);
           this.EmitExpr(args[1]);
           this.EmitExpr(args[2]);
@@ -381,7 +381,7 @@ internal sealed partial class MsilMethodCompiler {
       case IrIntrinsicOp.StrSplit: {
         this.EmitExpr(args[0]);
         this.EmitExpr(args[1]);
-        if (args[1].Type == IrType.U16)
+        if (args[1].Type.Representation == IrType.U16)
           this.EmitCharToString();
         this.EmitExpr(args[2]);
         this._il.Call(this._ctx.StrSplitHandle);
@@ -544,9 +544,9 @@ internal sealed partial class MsilMethodCompiler {
       var fallbackLabel = compiler._il.DefineLabel();
 
       compiler._il.LoadArgument(0);
-      if (underlying == IrType.I8)
+      if (underlying.Representation == IrType.I8)
         compiler._il.OpCode(ILOpCode.Conv_u1);
-      else if (underlying == IrType.I16)
+      else if (underlying.Representation == IrType.I16)
         compiler._il.OpCode(ILOpCode.Conv_u2);
       compiler._il.StoreLocal(restSlot);
       compiler._il.OpCode(ILOpCode.Ldnull);

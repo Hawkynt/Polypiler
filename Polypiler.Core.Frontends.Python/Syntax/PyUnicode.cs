@@ -9,9 +9,10 @@ using System.Text;
 namespace Polypiler.Core.Frontends.Python.Syntax;
 
 /// <summary>
-/// The Unicode properties CPython's tokenizer and string decoder use, from the Unicode Character
-/// Database 16.0.0 that CPython 3.14 carries: XID_Start and XID_Continue for identifiers (PEP 3131),
-/// NFKC for their normalization, and the character names of <c>\N{...}</c>. The tables are generated
+/// The Unicode properties CPython's tokenizer, string decoder and <c>str</c> methods use, from the
+/// Unicode Character Database 16.0.0 that CPython 3.14 carries: XID_Start and XID_Continue for
+/// identifiers (PEP 3131), NFKC for their normalization, the character names of <c>\N{...}</c>. The case mappings of <c>lower</c>, <c>upper</c> and
+/// <c>casefold</c> are <see cref="Polypiler.Core.IR.IrCaseMapping"/>'s. The tables are generated
 /// from the UCD by <c>Unicode/generate.py</c>; the runtime's own normalization is not used, because an
 /// invariant-globalization process leaves non-ASCII text unnormalized.
 /// </summary>

@@ -139,7 +139,7 @@ public static partial class VisualBasicEmitter {
   /// <param name="module">A legalized module that <see cref="Check"/> accepts.</param>
   /// <param name="profile">The dialect to write.</param>
   /// <param name="capabilities">The table the constructs are chosen from; the standard one when <see langword="null"/>.</param>
-  /// <returns>The generated file.</returns>
+  /// <returns>The generated standard module, and a class module per shape.</returns>
   /// <exception cref="ArgumentException">The module is ill-typed or cannot be written as Visual Basic.</exception>
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module, VisualBasicProfile profile, VisualBasicCapabilities? capabilities = null)
     => Emit(module, profile, FloatMode.Accurate, capabilities, TargetPassOptions.None).Files;
@@ -158,9 +158,12 @@ public static partial class VisualBasicEmitter {
     if (profile.IsNet)
       return new(EmitNet(module, profile, mode, null), []);
 
-    var (result, helpers) = Built(module, profile, mode, capabilities, passes);
+    var (result, helpers, classes) = Built(module, profile, mode, capabilities, passes);
     var text = VbPrinter.Print(result.Tree);
-    return new([new GeneratedFile(FileName(module), text) { Helpers = Measured(result.Tree, helpers, text) }], result.Applications);
+    // A shape is a class module of its own beside the standard module (#1604).
+    var files = new List<GeneratedFile> { new(FileName(module), text) { Helpers = Measured(result.Tree, helpers, text) } };
+    files.AddRange(classes.Select(type => new GeneratedFile(type.Name + ".cls", VbPrinter.Print(type))));
+    return new(files, result.Applications);
   }
 
   /// <summary>
@@ -198,7 +201,7 @@ public static partial class VisualBasicEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new VbNetWriter(profile, capabilities, mode);
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -218,17 +221,17 @@ public static partial class VisualBasicEmitter {
   public static TargetPipelineResult<VbModule> Build(IrModule module, VisualBasicProfile profile, FloatMode mode, VisualBasicCapabilities? capabilities, TargetPassOptions passes)
     => Built(module, profile, mode, capabilities, passes).Result;
 
-  private static (TargetPipelineResult<VbModule> Result, IReadOnlyList<HelperText> Helpers) Built(IrModule module, VisualBasicProfile profile, FloatMode mode, VisualBasicCapabilities? capabilities, TargetPassOptions passes) {
+  private static (TargetPipelineResult<VbModule> Result, IReadOnlyList<HelperText> Helpers, IReadOnlyList<VbModule> Classes) Built(IrModule module, VisualBasicProfile profile, FloatMode mode, VisualBasicCapabilities? capabilities, TargetPassOptions passes) {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? VisualBasicCapabilities.Standard, mode);
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
-    return (VisualBasicTargetPasses.Pipeline.Run(tree!, profile, passes), writer.Helpers);
+    return (VisualBasicTargetPasses.Pipeline.Run(tree!, profile, passes), writer.Helpers, writer.Classes);
   }
 
   /// <summary>The helpers of a file, measured in the text of their declarations; a helper the passes removed is listed with no text.</summary>
@@ -247,12 +250,34 @@ public static partial class VisualBasicEmitter {
   /// type, operation, control construct or name Visual Basic cannot carry. Empty when the module can be emitted.
   /// </returns>
   public static IReadOnlyList<Diagnostic> Check(IrModule module, VisualBasicProfile profile, VisualBasicCapabilities? capabilities = null) {
+    if (AlternativeSelection.Refusals(module, "Visual Basic") is { Count: > 0 } alternatives)
+      return alternatives;
+
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(module);
-    var problems = IrVerifier.Verify(module);
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Visual Basic").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
+
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return [.. references.Select(function => InexpressibleDescriptor.At($"'reference to storage' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"function {function}" })];
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return [.. packed.Select(name => InexpressibleDescriptor.At($"'packed bit field' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Visual Basic profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     if (profile.IsNet) {
       var net = new VbNetWriter(profile, VbNetCapabilities.Standard, FloatMode.Accurate);
@@ -287,12 +312,16 @@ public static partial class VisualBasicEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Visual Basic writes the same in both.</param>
   /// <returns>The module to emit.</returns>
+  /// <remarks>In classic Visual Basic an optional (#2029) other than one of Null alone over a string, an array or an object is written as a Variant.</remarks>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, VisualBasicProfile profile, FloatMode mode) {
+    // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
+    module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
+    module = IrMissingSets.ToVariants(module, profile.IsNet ? null : type => type.Missing == IrMissing.Null && type.Underlying!.IsNullable);
     var floats = FloatLegalization.Rewrite(Writes);
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;
-    return LibraryLegalization.Lower(SequenceFusion.Run(module), implementations, (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    return LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.None)), implementations, (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
   }
 
   /// <summary>The Visual Basic name of every function of a module, by its name in the IR.</summary>

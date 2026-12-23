@@ -89,7 +89,7 @@ public static class CSharpSyntaxReader {
 
   private static CsParameter Read(ParameterSyntax parameter)
     => new(new CsType(parameter.Type?.ToString() ?? ""), parameter.Identifier.Text, parameter.Modifiers.Count == 0 ? null : string.Join(' ', parameter.Modifiers.Select(modifier => modifier.Text))) {
-      Attributes = Attributes(parameter.AttributeLists)
+      Attributes = Attributes(parameter.AttributeLists), Default = parameter.Default is null ? null : Read(parameter.Default.Value)
     };
 
   private static IReadOnlyList<CsParameter> Read(ParameterListSyntax parameters) => [.. parameters.Parameters.Select(Read)];
@@ -265,6 +265,8 @@ public static class CSharpSyntaxReader {
         return new CsNullLiteral();
       case SyntaxKind.StringLiteralExpression:
         return new CsStringLiteral((string)token.Value!);
+      case SyntaxKind.CharacterLiteralExpression:
+        return new CsCharLiteral((char)token.Value!);
       case SyntaxKind.NumericLiteralExpression when token.Value is float or double or decimal:
         return new CsRealLiteral(Convert.ToDouble(token.Value, System.Globalization.CultureInfo.InvariantCulture), token.Value is float) { Raw = token.Text };
       case SyntaxKind.NumericLiteralExpression:

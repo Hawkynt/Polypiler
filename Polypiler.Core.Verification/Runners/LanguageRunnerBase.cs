@@ -33,7 +33,13 @@ public abstract class LanguageRunnerBase : ILanguageRunner {
     => this.ExecuteFunction(directory, export, signature, inputImages, TrustLevel.Untrusted);
 
   private IReadOnlyList<CallOutcome> ExecuteFunction(string directory, string export, CallSignature signature, IReadOnlyList<byte[]> inputImages, TrustLevel trust) {
-    var encoded = LanguageRunnerProtocol.Write(signature, inputImages);
+    byte[] encoded;
+    try {
+      encoded = LanguageRunnerProtocol.Write(signature, inputImages);
+    } catch (ImageException exception) when (this.InputError(exception.Message) is { } diagnostic) {
+      throw new LanguageRunnerException($"an input image of the {this.Language} call does not fit the signature: {exception.Message}", [diagnostic]);
+    }
+
     var run = this.RunDriver(directory, export, signature, encoded, trust);
     if (run.Outcome != RunOutcome.Completed || run.ExitCode != 0)
       throw new LanguageRunnerException($"the {this.Language} driver ended with {run.Outcome} (exit code {run.ExitCode})", run.Diagnostics);
@@ -52,6 +58,14 @@ public abstract class LanguageRunnerBase : ILanguageRunner {
   /// </summary>
   /// <param name="reason">What is wrong with the output.</param>
   protected virtual Diagnostic? ProtocolError(string reason) => null;
+
+  /// <summary>
+  /// The runner's diagnostic of an input image that does not decode completely under the signature;
+  /// the operation then fails with it before any driver runs. <see langword="null"/>, the default,
+  /// lets the <see cref="ImageException"/> through.
+  /// </summary>
+  /// <param name="reason">What is wrong with the image.</param>
+  protected virtual Diagnostic? InputError(string reason) => null;
 
   /// <inheritdoc />
   public ComparisonReport RunVectors(RunnerInput input, VectorFile vectors) {

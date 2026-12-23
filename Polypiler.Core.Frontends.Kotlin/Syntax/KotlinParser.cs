@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Polypiler.Core.Syntax;
 
@@ -38,7 +39,8 @@ public sealed partial class KotlinParser {
 
   private static readonly HashSet<string> _modifiers = new(StringComparer.Ordinal) {
     "private", "public", "internal", "protected", "const", "inline", "tailrec", "operator", "infix", "external", "suspend", "data", "open",
-    "abstract", "sealed", "final", "override", "lateinit", "annotation", "inner", "value", "enum", "expect", "actual", "noinline", "crossinline"
+    "abstract", "sealed", "final", "override", "lateinit", "annotation", "inner", "value", "enum", "expect", "actual", "noinline", "crossinline",
+    "companion"
   };
 
   /// <summary>The hard keywords of Kotlin and the soft ones that end an expression, none of which names an infix function.</summary>
@@ -49,7 +51,7 @@ public sealed partial class KotlinParser {
 
   /// <summary>The words a line break before which the skipped part of an unsupported declaration ends.</summary>
   private static readonly HashSet<string> _declarationStarts = new(StringComparer.Ordinal) {
-    "fun", "val", "var", "class", "object", "interface", "typealias"
+    "fun", "val", "var", "class", "object", "interface", "typealias", "init", "constructor"
   };
 
   static KotlinParser() => _declarationStarts.UnionWith(_modifiers);
@@ -66,7 +68,27 @@ public sealed partial class KotlinParser {
   /// <param name="text">The source.</param>
   /// <returns>The tree.</returns>
   /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
-  public static KFile Parse(string text) => new KotlinParser(KotlinLexer.Tokens(text)).ParseFile();
+  public static KFile Parse(string text) => Parse(text, 0);
+
+  /// <summary>Parses a file that is one of several imported together.</summary>
+  /// <param name="text">The source.</param>
+  /// <param name="source">Which of the sources it is, which every position of the tree carries.</param>
+  /// <returns>The tree.</returns>
+  /// <exception cref="KotlinSyntaxException">The source is not Kotlin the parser reads.</exception>
+  public static KFile Parse(string text, int source) {
+    IReadOnlyList<KToken> tokens;
+    try {
+      tokens = KotlinLexer.Tokens(text);
+    } catch (KotlinSyntaxException exception) {
+      throw new KotlinSyntaxException(exception.Reason, exception.At with { Source = source });
+    }
+
+    return new KotlinParser(InSource(tokens, source)).ParseFile();
+  }
+
+  /// <summary>The tokens with the source in their positions.</summary>
+  private static IReadOnlyList<KToken> InSource(IReadOnlyList<KToken> tokens, int source)
+    => source == 0 ? tokens : [.. tokens.Select(token => token with { At = token.At with { Source = source } })];
 
   /// <summary>Parses one expression, as the inside of <c>${…}</c> of a string template is.</summary>
   /// <param name="text">The expression.</param>
@@ -81,13 +103,16 @@ public sealed partial class KotlinParser {
       throw new KotlinSyntaxException(exception.Reason, at);
     }
 
-    var parser = new KotlinParser(tokens, linesNever: true);
+    var parser = new KotlinParser(InSource(tokens, at.Source), linesNever: true);
     var expression = parser.ParseExpression();
     if (parser.Peek().Kind != KTokenKind.End)
       throw new KotlinSyntaxException("a template holds one expression", at);
 
     return expression;
   }
+
+  /// <summary>The type arguments of a call and the parenthesis after them, where the arguments start.</summary>
+  private sealed record TypeCall(KToken Paren, List<KTypeRef> Types);
 
   /// <summary>The tokens of the lexer, the last one, the end, again after it.</summary>
   private sealed class ListSource(IReadOnlyList<KToken> tokens) : ITokenSource<KToken> {
@@ -209,13 +234,35 @@ public sealed partial class KotlinParser {
 
   private bool at_angle() => this.Is("<");
 
-  private bool at_dot() => this.Is(".");
+  /// <summary>
+  /// A parenthesis that encloses one type and is not a function type's parameter list: <c>(() -&gt; Unit)?</c>.
+  /// The parameter list of a function type is followed by <c>-&gt;</c> after its closing parenthesis.
+  /// </summary>
+  private bool parenthesized_type() {
+    if (!this.Is("("))
+      return false;
 
-  private bool at_paren() => this.Is("(");
+    var depth = 0;
+    for (var at = this.Mark; ; ++at) {
+      var token = this.TokenAt(at);
+      if (token.Kind == KTokenKind.End)
+        return false;
+
+      if (token.Text is "(" or "<")
+        ++depth;
+      else if (token.Text is ")" or ">" && --depth == 0)
+        return token.Text == ")" && this.TokenAt(at + 1).Text != "->";
+    }
+  }
+
+  /// <summary>A parameter of a function type that carries a name, <c>index: Int</c>.</summary>
+  private bool named_type_parameter() => this.Peek().Kind == KTokenKind.Name && this.TokenAt(this.Mark + 1).Text == ":";
+
 
   private bool at_vararg() => this.Is("vararg");
 
-  private bool at_val_subject() => this.Is("val");
+  /// <summary>An annotation of the file, <c>@file:…</c>; any other annotation before the first declaration belongs to that declaration.</summary>
+  private bool file_annotation() => this.Is("@") && this.TokenAt(this.Mark + 1).Text == "file" && this.TokenAt(this.Mark + 2).Text == ":";
 
   private bool bang_in_pair()
     => !this.OnNewLine(this.Mark) && this.Is("!") && this.TokenAt(this.Mark + 1) is { Text: "in" } next && !next.NewlineBefore;
@@ -226,7 +273,14 @@ public sealed partial class KotlinParser {
   /// <summary>Where the conditions of a <c>when</c> read it: the line state decides at the entry, not at the bang.</summary>
   private bool bang_in_next() => this.Is("!") && this.TokenAt(this.Mark + 1).Text == "in";
 
-  private bool when_is_ahead() => this.Is("is") || this.Is("!") && this.TokenAt(this.Mark + 1).Text == "is";
+  private bool bang_is_next() => this.Is("!") && this.TokenAt(this.Mark + 1).Text == "is";
+
+  /// <summary>Where <c>fun interface</c> starts a functional interface rather than a function.</summary>
+  private bool fun_interface_ahead() => this.Is("fun") && this.TokenAt(this.Mark + 1).Text == "interface";
+
+  /// <summary>Where a function ends without a body: an abstract function or one of an interface.</summary>
+  private bool bodiless_end() => !this.Is("=") && !this.Is("{");
+
 
   private bool infix_name_ahead()
     => this.Peek().Kind == KTokenKind.Name && !this.OnNewLine(this.Mark) && !_keywords.Contains(this.Peek().Text)
@@ -244,6 +298,65 @@ public sealed partial class KotlinParser {
 
   private bool return_has_value()
     => !this.OnNewLine(this.Mark) && !this.Is("}") && !this.Is(";") && !this.Is(")") && this.Peek().Kind != KTokenKind.End;
+
+  /// <summary>Where a getter or setter of a property starts: <c>get</c> or <c>set</c>, after modifiers, before a parenthesis, an <c>=</c> or the end of the line.</summary>
+  /// <summary>The index after the annotations that start at an index: <c>@</c>, a dotted name and its arguments on the same line.</summary>
+  private int SkipAnnotations(int index) {
+    while (this.TokenAt(index).Text == "@" && this.TokenAt(index + 1).Kind == KTokenKind.Name) {
+      index += 2;
+      while (this.TokenAt(index).Text == "." && this.TokenAt(index + 1).Kind == KTokenKind.Name)
+        index += 2;
+
+      if (this.TokenAt(index) is { Text: "(", NewlineBefore: false })
+        for (var depth = 0; this.TokenAt(index).Kind != KTokenKind.End;) {
+          var text = this.TokenAt(index++).Text;
+          depth += text == "(" ? 1 : text == ")" ? -1 : 0;
+          if (depth == 0)
+            break;
+        }
+    }
+
+    return index;
+  }
+
+  private bool accessor_ahead() {
+    var index = this.SkipAnnotations(this.Mark);
+    while (this.TokenAt(index) is { Kind: KTokenKind.Name } modifier && _modifiers.Contains(modifier.Text) && this.TokenAt(index + 1).Text is "get" or "set")
+      ++index;
+
+    if (this.TokenAt(index) is not { Kind: KTokenKind.Name, Text: "get" or "set" })
+      return false;
+
+    var next = this.TokenAt(index + 1);
+    return next.Text is "(" or "=" or "}" or ";" || next.NewlineBefore || next.Kind == KTokenKind.End;
+  }
+
+  private bool accessor_modifier() => this.Peek() is { Kind: KTokenKind.Name } token && _modifiers.Contains(token.Text) && this.TokenAt(this.Mark + 1).Text is "get" or "set";
+
+  private bool variance_ahead() => this.Peek().Text is "in" or "out" or "reified" && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name;
+
+  /// <summary>Where a primary constructor with the keyword starts: <c>constructor</c>, after modifiers and annotations.</summary>
+  private bool constructor_ahead() {
+    var index = this.SkipAnnotations(this.Mark);
+    while (this.TokenAt(index) is { Kind: KTokenKind.Name } modifier && _modifiers.Contains(modifier.Text))
+      ++index;
+
+    return this.TokenAt(index).Text == "constructor" && this.TokenAt(index + 1).Text == "(";
+  }
+
+  private bool constructor_modifier() => this.Peek() is { Kind: KTokenKind.Name } token && _modifiers.Contains(token.Text);
+
+  private bool secondary_constructor_ahead() {
+    var index = this.SkipAnnotations(this.Mark);
+    return this.TokenAt(index).Text == "constructor" || _modifiers.Contains(this.TokenAt(index).Text) && this.TokenAt(index + 1).Text == "constructor";
+  }
+
+  /// <summary>Where a modifier of a constructor parameter stands: a modifier before <c>val</c>, <c>var</c> or the name.</summary>
+  private bool parameter_modifier() => this.Peek() is { Kind: KTokenKind.Name } token && _modifiers.Contains(token.Text) && this.TokenAt(this.Mark + 1).Kind == KTokenKind.Name;
+
+  private bool is_enum() => this._declModifiers.Contains("enum");
+
+  private bool init_ahead() => this.Is("init") && this.TokenAt(this.Mark + 1).Text == "{";
 
   private bool not_decl_boundary()
     => !(this.Peek().NewlineBefore && this.Peek().Kind == KTokenKind.Name && _declarationStarts.Contains(this.Peek().Text));
@@ -295,16 +408,57 @@ public sealed partial class KotlinParser {
   // ---------------------------------------------------------------------------------------------
   // The helpers the actions build with
 
-  private KDeclaration WithModifiers(KDeclaration declaration, IReadOnlyList<string> modifiers, KPosition at)
-    => declaration with { Modifiers = modifiers, At = at };
+  /// <summary>A modifier of a declaration and the annotations after it.</summary>
+  private sealed record Modifier(KToken Token, List<string> Annotations);
 
-  private List<string> ModifierTexts(IReadOnlyList<KToken> modifiers) {
+  /// <summary>The body of a class or object: the entries of an enum class, then the members.</summary>
+  /// <summary>The primary constructor of a class: its parameters and the annotations before its keyword.</summary>
+  private sealed record PrimaryConstructorParts(List<KClassParameter> Parameters, List<string> Annotations);
+
+  private sealed record ClassBodyParts(List<KEnumEntry> Entries, List<KDeclaration> Members);
+
+  private KDeclaration WithModifiers(KDeclaration declaration, IReadOnlyList<Modifier> modifiers, List<string> annotations, KPosition at) {
     var texts = new List<string>(modifiers.Count);
-    foreach (var token in modifiers)
-      texts.Add(token.Text);
+    var names = new List<string>(annotations);
+    foreach (var modifier in modifiers) {
+      texts.Add(modifier.Token.Text);
+      names.AddRange(modifier.Annotations);
+    }
 
-    return texts;
+    if (declaration is KObject named && texts.Contains("companion"))
+      declaration = named with { Companion = true };
+
+    return declaration with { Modifiers = texts, Annotations = names, At = at };
   }
+
+  private KProperty WithAccessors(KProperty property, List<KAccessor> accessors) {
+    KAccessor? getter = null;
+    KAccessor? setter = null;
+    foreach (var accessor in accessors) {
+      if (accessor.Kind == "get" ? getter is not null : setter is not null)
+        throw new KotlinSyntaxException($"the property '{property.Name}' has a second {accessor.Kind}ter", accessor.At);
+
+      if (accessor.Kind == "get")
+        getter = accessor;
+      else
+        setter = accessor;
+    }
+
+    return property with { Getter = getter, Setter = setter };
+  }
+
+  private static List<string> Texts(List<KToken> tokens) => tokens.ConvertAll(token => token.Text);
+
+  private KDeclaration Class(string name, List<string>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
+    => new KClass(name, typeParameters ?? [], constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
+      At = at, ConstructorAnnotations = constructor?.Annotations ?? []
+    };
+
+  /// <summary>A try, which Kotlin requires to have a catch clause or a finally block.</summary>
+  private static KTry Try(KBlock body, List<KCatch> catches, KBlock? @finally, KPosition at)
+    => catches.Count > 0 || @finally is not null
+      ? new KTry(body, catches, @finally) { At = at }
+      : throw new KotlinSyntaxException("a try needs a catch clause or a finally block", at);
 
   private string Dotted(KToken head, List<KToken> tail) {
     var name = new StringBuilder(head.Text);
@@ -337,6 +491,33 @@ public sealed partial class KotlinParser {
 
     return left;
   }
+
+  /// <summary>
+  /// A lambda with destructured parameters, <c>{ (a, b), c -> … }</c>: each such parameter gets a
+  /// hidden name, <c>#</c> and its position, which no Kotlin name reaches, and the body starts with
+  /// <c>val (a, b) = #0</c>, so the names are the lambda's own <c>val</c>s.
+  /// </summary>
+  private static KLambda Unpacked(KLambda lambda) {
+    if (lambda.Parameters.All(parameter => parameter.Destructured.Count == 0))
+      return lambda;
+
+    var parameters = lambda.Parameters.Select((parameter, index) => parameter.Destructured.Count == 0 ? parameter : parameter with { Name = $"#{index}" }).ToList();
+    var unpacked = parameters.Where(parameter => parameter.Destructured.Count > 0)
+      .Select(parameter => (KStatement)new KDestructuring(false, parameter.Destructured, new KName(parameter.Name) { At = parameter.At }) { At = parameter.At });
+    return lambda with { Parameters = parameters, Body = [.. unpacked, .. lambda.Body] };
+  }
+
+  /// <summary>The array a <c>vararg</c> parameter of an element type is: <c>IntArray</c> of <c>Int</c> and the other primitives, <c>Array&lt;T&gt;</c> of any other.</summary>
+  private static KTypeRef VarargType(KTypeRef element)
+    => element is { Nullable: false, Arguments.Count: 0, Name: "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Boolean" or "Char" or "UByte" or "UShort" or "UInt" or "ULong" }
+      ? element with { Name = element.Name + "Array" }
+      : new KTypeRef("Array", [element], false) { At = element.At };
+
+  /// <summary>The parameters of a function, of which at most one is <c>vararg</c>, as kotlinc requires.</summary>
+  private static List<KParameter> OneVararg(List<KParameter> parameters)
+    => parameters.Where(parameter => parameter.Vararg).Skip(1).FirstOrDefault() is { } second
+      ? throw new KotlinSyntaxException("a function with more than one vararg parameter", second.At)
+      : parameters;
 
   private static List<T> Sequence<T>(T? first, List<T> rest) => first is null ? rest : Gathered(first, rest);
 

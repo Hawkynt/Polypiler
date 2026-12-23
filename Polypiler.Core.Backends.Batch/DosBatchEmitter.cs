@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.IR;
+using Polypiler.Core.Legalize;
 
 namespace Polypiler.Core.Backends.Batch;
 
@@ -18,8 +19,30 @@ public static partial class DosBatchEmitter {
   public static readonly DiagnosticDescriptor Unsupported = new("PLY2851", DiagnosticSeverity.Error,
     ExitCode.UnsupportedConstruct, "'{0}' cannot be emitted for the dos622 Batch profile", "batch.backend.dos622");
 
+  /// <summary>The width of a limb of the DOS profile: one hexadecimal digit, the operand of its nibble tables (ADR 0303).</summary>
+  public const int LimbWidth = 4;
+
+  /// <summary>
+  /// The legalization of the DOS profile (ADR 0301, ADR 0303): the chosen part of every alternative, then
+  /// the sequence operations as the loops the profile writes, whose counters and sums are arithmetic too, then
+  /// the integer arithmetic of 32 and 64 bits as calls of the limb library at 4-bit limbs, whose helpers
+  /// compute on values within a byte. The profile keeps what it computes itself: an operation on values
+  /// within a byte, a conversion, the limb access, and the equality of two integers, which compares their
+  /// digits in one <c>IF</c>. Legalizing a legalized module changes nothing.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="implementations">Gives the libraries as one module; asked only when a call needs it.</param>
+  /// <returns>The legalized module.</returns>
+  public static IrModule Legalize(IrModule module, Func<IrModule> implementations) {
+    ArgumentNullException.ThrowIfNull(module);
+    ArgumentNullException.ThrowIfNull(implementations);
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(AlternativeSelection.Select(module)), implementations, NarrowIntegerLibrary.Rewrite(LimbWidth, NarrowPrimitives.Equality));
+    return NarrowIntegerLibrary.Specialize(legalized, LimbWidth);
+  }
+
   /// <summary>Checks that a verified module can be emitted under the DOS profile.</summary>
-  public static IReadOnlyList<Diagnostic> Check(IrModule module) => Build(module).Diagnostics;
+  public static IReadOnlyList<Diagnostic> Check(IrModule module)
+    => AlternativeSelection.Refusals(module, "MS-DOS Batch") is { Count: > 0 } alternatives ? alternatives : Build(module).Diagnostics;
 
   /// <summary>Emits one ASCII CRLF batch file for a module accepted by <see cref="Check"/>.</summary>
   public static IReadOnlyList<GeneratedFile> Emit(IrModule module) {
@@ -31,9 +54,34 @@ public static partial class DosBatchEmitter {
 
   private static (IReadOnlyList<string> Lines, IReadOnlyList<Diagnostic> Diagnostics) Build(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    var verification = IrVerifier.Verify(module);
+    var verification = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "DOS Batch").Select(refusal => Unsupported.At(refusal))).Concat(IrCursors.Refusals(module, "DOS Batch").Select(refusal => Unsupported.At(refusal))).ToList();
     if (verification.Count > 0)
       return ([], verification);
+
+    // Batch has no volatile access (#146).
+    var volatiles = IrVolatileTypes.Of(module);
+    if (volatiles.Count > 0)
+      return ([], [.. volatiles.Select(use => Diagnostic.Create(Unsupported, null, $"volatile access through {use.Type} in {use.Function}"))]);
+
+    // This target has no form of a reference to storage yet: C#, JavaScript and Python write them (#1997, ADR 0013).
+    var references = IrReferences.Of(module);
+    if (references.Count > 0)
+      return ([], [.. references.Select(function => Diagnostic.Create(Unsupported, null, $"reference to storage in {function}"))]);
+
+    // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
+    var overlays = IrOverlays.Of(module);
+    if (overlays.Count > 0)
+      return ([], [.. overlays.Select(name => Diagnostic.Create(Unsupported, null, $"bit cast or overlay union in {name}"))]);
+    // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
+    var packed = IrPackedFields.Of(module);
+    if (packed.Count > 0)
+      return ([], [.. packed.Select(name => Diagnostic.Create(Unsupported, null, $"packed bit field in {name}"))]);
+
+    // The streams of #378 have no target form yet (docs/reference/streams.md).
+    var streams = IrStreams.Of(module);
+    if (streams.Count > 0)
+      return ([], [.. streams.Select(name => Diagnostic.Create(Unsupported, null, $"stream in {name}"))]);
+
     try {
       var lowered = SequenceFusion.Run(module);
       var writer = new Writer(lowered);
@@ -136,9 +184,9 @@ public static partial class DosBatchEmitter {
     private bool _needsShiftRight;
     private bool _needsInc;
     private bool _needsDec;
-    private bool _needsPopCountTable;
     private bool _needsMemory;
     private bool _needsStrings;
+    private bool _usesTempBatch;
     private bool _needsExceptions;
     private bool _needsIsa;
     private bool _needsInit;
@@ -360,6 +408,9 @@ public static partial class DosBatchEmitter {
     }
 
     private string AllocateLocalWord() {
+      if (this._frame is not null)
+        return this.AllocateFrameWord();
+
       var slot = Slot('V', this._nextLocalSlot++);
       this.ReserveSlotVars(slot);
       return slot;
@@ -390,7 +441,7 @@ public static partial class DosBatchEmitter {
     }
 
     private string TempSlot(int index) {
-      var slot = Slot('T', index);
+      var slot = Slot(this._frame is null ? 'T' : 'W', index);
       this.ReserveSlotVars(slot);
       return slot;
     }
@@ -418,7 +469,6 @@ public static partial class DosBatchEmitter {
     private static string ExitLabel(int id) => "E" + id.ToString("X3", CultureInfo.InvariantCulture);
     private static string CliLabel(int id) => "C" + id.ToString("X3", CultureInfo.InvariantCulture);
     private static string RetReg(int id) => "RF" + id.ToString("X2", CultureInfo.InvariantCulture);
-    private static string AdderLabel(char left, char right, char carry) => $"A{left}{right}{carry}";
 
     private string Label() {
       if (this._nextLabel == 0x10000000)
@@ -444,22 +494,36 @@ public static partial class DosBatchEmitter {
       this.ReserveVar(_continuation, 8);
     }
 
-    private void RequireAdder() {
+    private void RequirePairOperands() {
+      this.ReserveVar("ZA", 1);
+      this.ReserveVar("ZB", 1);
+    }
+
+    private void RequireCrumbTables() {
       this.RequireL0();
+      this.RequirePairOperands();
+      this.ReserveVar("ZH", 1);
+      this.ReserveVar("ZL", 1);
+      this.ReserveVar("Z1", 1);
+      this.ReserveVar("Z2", 1);
+      this.ReserveVar("ZU", 8);
+    }
+
+    private void RequireAdder() {
+      this.RequireCrumbTables();
       this._needsAdder = true;
     }
 
     private void RequireNot() { this.RequireL0(); this._needsNot = true; }
-    private void RequireAnd() { this.RequireL0(); this._needsAnd = true; }
-    private void RequireOr() { this.RequireL0(); this._needsOr = true; }
-    private void RequireXor() { this.RequireL0(); this._needsXor = true; }
-    private void RequireCompare() { this.RequireL0(); this.ReserveVar(_flag, 1); this._needsCompare = true; }
+    private void RequireAnd() { this.RequireCrumbTables(); this.ReserveVar("ZO", 1); this._needsAnd = true; }
+    private void RequireOr() { this.RequireCrumbTables(); this.ReserveVar("ZO", 1); this._needsOr = true; }
+    private void RequireXor() { this.RequireCrumbTables(); this.ReserveVar("ZO", 1); this._needsXor = true; }
+    private void RequireCompare() { this.RequireL0(); this.RequirePairOperands(); this.ReserveVar(_flag, 1); this._needsCompare = true; }
     private void RequireSignFlip() { this.RequireL0(); this._needsSignFlip = true; }
     private void RequireShiftLeft() { this.RequireL0(); this._needsShiftLeft = true; }
     private void RequireShiftRight() { this.RequireL0(); this._needsShiftRight = true; }
     private void RequireInc() { this.RequireL0(); this._needsInc = true; }
     private void RequireDec() { this.RequireL0(); this._needsDec = true; }
-    private void RequirePopCountTable() { this.RequireL0(); this._needsPopCountTable = true; }
 
     private void RequireL1() {
       this.RequireL0();
@@ -473,8 +537,8 @@ public static partial class DosBatchEmitter {
 
     private void RequireHelper(string name) {
       this._usedHelpers.Add(name);
-      if (name is "pdec" or "pdecu" or "pa64" or "ps64" or "pneg64" or "pc64u" or "pc64s" or "pm64" or "pd64u" or "pd64s"
-        or "pshl64" or "pshr64" or "psar64" or "pbit64" or "pdec6" or "pdec6u" or "pstq" or "pstc" or "plfnd" or "pmfnd" or "pmrem" or "pmalc")
+      if (name is "pdec" or "pdecu" or "pneg64" or "pd64u"
+        or "pbit64" or "pdec6" or "pdec6u" or "pstq" or "pstc" or "plfnd" or "pmfnd" or "pmrem" or "pmalc")
         this.RequireL2();
       else
         this.RequireL1();
@@ -484,7 +548,9 @@ public static partial class DosBatchEmitter {
       if (this._needsMemory)
         return;
       this._needsMemory = true;
+      this._usesTempBatch = true;
       this.RequireL0();
+      this.RequirePairOperands();
       this.Reg(0);
       this.Reg(1);
       this.ReserveVar("HP0", 1);
@@ -497,7 +563,9 @@ public static partial class DosBatchEmitter {
       if (this._needsStrings)
         return;
       this._needsStrings = true;
+      this._usesTempBatch = true;
       this.RequireL0();
+      this.RequirePairOperands();
       this.Reg(0);
       this.Reg(1);
       this.ReserveVar("SH0", 1);
@@ -573,11 +641,14 @@ public static partial class DosBatchEmitter {
       }
 
       this.ReserveVar(_retAddr, 8);
+      var helpers = this.FramedHelpers();
       foreach (var fn in this._module.Functions) {
-        if (this.IsAbstractOrInterfaceStub(fn))
+        if (this.IsAbstractOrInterfaceStub(fn) || helpers.Contains(fn.Name))
           continue;
         this.EmitUserFunction(fn);
       }
+
+      this.EmitFramedHelpers(helpers);
 
       this.DrainPendingSubroutines();
 
@@ -599,6 +670,7 @@ public static partial class DosBatchEmitter {
       }
 
       this.EmitCliDispatcher();
+      var afterDispatcher = this.Lines.Count;
       this.Lines.AddRange(this._emittedCode);
       this.Lines.AddRange(this._extraSubroutines);
       this.EmitDynamicTrampolines();
@@ -606,19 +678,29 @@ public static partial class DosBatchEmitter {
       this.EmitEnumHelpers();
       if (this._needsInit)
         this.EmitInitRoutine();
+
+      // GOTO searches its label from the top of the script, in DOS as in DOSBox-X, so the tables and
+      // helpers - the targets of most jumps - come right after the dispatcher, whose every path ends
+      // in a jump, and before the program's code.
+      var tablesStart = this.Lines.Count;
       this.EmitTablesAndHelpers();
+      var tables = this.Lines.GetRange(tablesStart, this.Lines.Count - tablesStart);
+      this.Lines.RemoveRange(tablesStart, tables.Count);
+      this.Lines.InsertRange(afterDispatcher, tables);
       if (this._needsExceptions) {
         this.Mark(_trapLabel);
         this.Line("ECHO PLYTRAP=%PLYTR%");
       }
 
       this.Mark(_end);
+      if (this._usesTempBatch)
+        this.Line("IF EXIST _PLY.BAT DEL _PLY.BAT");
     }
 
     private void EmitSimpleKernel(IrFunction kernel) {
       var localMap = new Dictionary<IrLocal, SlotRef>(ReferenceEqualityComparer.Instance);
       foreach (var local in kernel.Locals) {
-        if (local.Type != IrType.I32 && local.Type.IsFloat)
+        if (local.Type.Representation != IrType.I32 && local.Type.IsFloat)
           throw new Refusal($"local {local.Name} of type {local.Type}");
         localMap[local] = this.AllocateLocalSlot(local.Type);
       }
@@ -662,6 +744,8 @@ public static partial class DosBatchEmitter {
       this.Mark(_print);
       this.Line($"ECHO PLYRESULT={Read(_output)}");
       this.Mark(_end);
+      if (this._usesTempBatch)
+        this.Line("IF EXIST _PLY.BAT DEL _PLY.BAT");
     }
 
     private void EmitStringPoolInit() {
@@ -796,7 +880,8 @@ public static partial class DosBatchEmitter {
     }
 
     private void EmitCliDispatcher() {
-      var publicFns = this._module.Functions.Where(f => f.IsPublic).ToList();
+      var copied = this._module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
+      var publicFns = this._module.Functions.Where(f => f.IsPublic && !copied.Contains(f.Name)).ToList();
       var defaultFn = publicFns.Count == 1 && publicFns[0].Parameters.Count == 0 ? publicFns[0] : null;
       if (defaultFn is not null)
         this.Line($"IF \"%1\"==\"\" GOTO {CliLabel(this._functionIds[defaultFn.Name])}");
@@ -844,7 +929,7 @@ public static partial class DosBatchEmitter {
     }
 
     private void EmitCliParseArg(IrType type, SlotRef dst) {
-      if (type == IrType.Bool) {
+      if (type.Representation == IrType.Bool) {
         var setOne = this.Label();
         var done = this.Label();
         this.Line($"IF \"%1\"==\"1\" GOTO {setOne}");
@@ -1061,6 +1146,24 @@ public static partial class DosBatchEmitter {
       this.Line($"ECHO PLYRESULT={Read(_output)}");
     }
 
+    /// <summary>
+    /// Jumps to <paramref name="target"/> unless two words hold the same digits, a missing word all zeros:
+    /// one IF where it fits a command line, else one for each half of the digits.
+    /// </summary>
+    private void EmitJumpUnlessSame(string left, string? right, string target) {
+      var whole = $"IF NOT {PackSlot(left)}=={(right is null ? "00000000" : PackSlot(right))} GOTO {target}";
+      if (whole.Length <= _lineLimit) {
+        this.Line(whole);
+        return;
+      }
+
+      for (var half = 0; half < _digitCount; half += _digitCount / 2) {
+        var digits = Enumerable.Range(half, _digitCount / 2).ToList();
+        var other = right is null ? new string('0', digits.Count) : string.Concat(digits.Select(i => Read(Digit(right, i))));
+        this.Line($"IF NOT {string.Concat(digits.Select(i => Read(Digit(left, i))))}=={other} GOTO {target}");
+      }
+    }
+
     private static string PackSlot(string slot) {
       var sb = new StringBuilder(_digitCount * 7);
       for (var i = 0; i < _digitCount; ++i)
@@ -1070,8 +1173,21 @@ public static partial class DosBatchEmitter {
 
     private void EmitLoadConst32(string dst, int value) {
       var bits = unchecked((uint)value).ToString("X8", CultureInfo.InvariantCulture);
-      for (var i = 0; i < _digitCount; ++i)
-        this.Set(Digit(dst, i), bits[i].ToString());
+      var groups = new Dictionary<char, List<int>>(8);
+      for (var i = 0; i < _digitCount; ++i) {
+        if (!groups.TryGetValue(bits[i], out var positions)) {
+          positions = [];
+          groups[bits[i]] = positions;
+        }
+        positions.Add(i);
+      }
+
+      foreach (var (ch, positions) in groups) {
+        if (positions.Count == 1)
+          this.Set(Digit(dst, positions[0]), ch.ToString());
+        else
+          this.Line($"FOR %%D IN ({string.Join(' ', positions)}) DO SET {dst}%%D={ch}");
+      }
     }
 
     private void EmitCopySlot32(string dst, string src) {
@@ -1090,48 +1206,87 @@ public static partial class DosBatchEmitter {
       }
     }
 
-    private void EmitJumpIfZero32(string slot, string target) {
-      var notZero = this.Label();
-      for (var i = 0; i < _digitCount; ++i)
-        this.Line($"IF NOT {Read(Digit(slot, i))}==0 GOTO {notZero}");
-      this.Jump(target);
-      this.Mark(notZero);
+    private void EmitJumpIfZero32(string slot, string target)
+      => this.Line($"IF {PackSlot(slot)}==00000000 GOTO {target}");
+
+    private void EmitJumpIfNonZero32(string slot, string target)
+      => this.Line($"IF NOT {PackSlot(slot)}==00000000 GOTO {target}");
+
+    private void EmitSetIfHighBit(string nibbleRead, string targetVar, string value)
+      => this.Line($"FOR %%H IN (8 9 A B C D E F) DO IF {nibbleRead}==%%H SET {targetVar}={value}");
+
+    private void EmitJumpIfHighBit(string nibbleRead, string targetLabel) {
+      this.ReserveVar("PLYK", 1);
+      this.Set("PLYK", "0");
+      this.EmitSetIfHighBit(nibbleRead, "PLYK", "1");
+      this.Line($"IF %PLYK%==1 GOTO {targetLabel}");
     }
 
-    private void EmitJumpIfNonZero32(string slot, string target) {
-      for (var i = 0; i < _digitCount; ++i)
-        this.Line($"IF NOT {Read(Digit(slot, i))}==0 GOTO {target}");
+    private void EmitSetIfOdd(string nibbleRead, string targetVar, string value)
+      => this.Line($"FOR %%H IN (1 3 5 7 9 B D F) DO IF {nibbleRead}==%%H SET {targetVar}={value}");
+
+    private void EmitAddNibble(string leftExpr, string rightExpr, string resumeLabel) {
+      this.Set("ZA", leftExpr);
+      this.Set("ZB", rightExpr);
+      this.Set(_continuation, resumeLabel);
+      this.Jump("A");
+      this.Mark(resumeLabel);
+    }
+
+    private void EmitBitwiseNibble(string opExpr, string leftExpr, string rightExpr, string resumeLabel) {
+      this.Set("ZO", opExpr);
+      this.Set("ZA", leftExpr);
+      this.Set("ZB", rightExpr);
+      this.Set(_continuation, resumeLabel);
+      this.Jump("PBIT");
+      this.Mark(resumeLabel);
+    }
+
+    private void EmitCompareNibble(string leftExpr, string rightExpr, string resumeLabel) {
+      this.Set("ZA", leftExpr);
+      this.Set("ZB", rightExpr);
+      this.Set(_continuation, resumeLabel);
+      this.Jump("DC");
+      this.Mark(resumeLabel);
     }
 
     private void EmitMemRead() {
       this.RequireMemory();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit("R0", 6)));
+      this.Set("ZB", Read(Digit("R0", 7)));
       this.Set(_continuation, resume);
-      this.Jump($"MR{Read(Digit("R0", 6))}{Read(Digit("R0", 7))}");
+      this.Jump("MR");
       this.Mark(resume);
     }
 
     private void EmitMemWrite() {
       this.RequireMemory();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit("R1", 6)));
+      this.Set("ZB", Read(Digit("R1", 7)));
       this.Set(_continuation, resume);
-      this.Jump($"MW{Read(Digit("R1", 6))}{Read(Digit("R1", 7))}");
+      this.Jump("MW");
       this.Mark(resume);
     }
 
     private void EmitStrReadToPlys(string handleSlot) {
       this.RequireStrings();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit(handleSlot, 6)));
+      this.Set("ZB", Read(Digit(handleSlot, 7)));
       this.Set(_continuation, resume);
-      this.Jump($"GR{Read(Digit(handleSlot, 6))}{Read(Digit(handleSlot, 7))}");
+      this.Jump("GR");
       this.Mark(resume);
     }
 
     private void EmitStrReadToPlyq(string handleSlot) {
       this.RequireStrings();
       var resume = this.Label();
+      this.Set("ZA", Read(Digit(handleSlot, 6)));
+      this.Set("ZB", Read(Digit(handleSlot, 7)));
       this.Set(_continuation, resume);
-      this.Jump($"GQ{Read(Digit(handleSlot, 6))}{Read(Digit(handleSlot, 7))}");
+      this.Jump("GQ");
       this.Mark(resume);
     }
 

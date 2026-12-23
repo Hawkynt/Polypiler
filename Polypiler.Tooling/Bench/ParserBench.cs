@@ -13,6 +13,7 @@ using Polypiler.Core.Frontends.Batch;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.Frontends.Cpp.Syntax;
 using Polypiler.Core.Frontends.Go.Syntax;
+using Polypiler.Core.Frontends.Java;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
 using Polypiler.Core.Frontends.Perl.Syntax;
 using Polypiler.Core.Frontends.Python.Syntax;
@@ -45,6 +46,7 @@ public static class ParserBenchLanguages {
     ["batch"] = new("batch", ".bat", [new("generated", Batch)]),
     ["cpp"] = new("cpp", ".cpp", [new("generated", CppGenerated)]),
     ["go"] = new("go", ".go", [new("generated", Go)]),
+    ["java"] = new("java", ".java", [new("generated", Java)]),
     ["kotlin"] = new("kotlin", ".kt", [new("generated", Kotlin)]),
     ["perl"] = new("perl", ".pl", [new("generated", PerlGenerated), new("lr", PerlLr)]),
     ["python"] = new("python", ".py", [new("generated", Python)]),
@@ -81,6 +83,9 @@ public static class ParserBenchLanguages {
       return false;
     }
   }
+
+  private static bool Java(byte[] source)
+    => JavaFrontend.Parse("bench.java", System.Text.Encoding.UTF8.GetString(source)).Tree is not null;
 
   private static bool Kotlin(byte[] source) {
     try {

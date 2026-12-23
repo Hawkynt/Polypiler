@@ -135,7 +135,7 @@ public static partial class JvmEmitter {
 
       var targetFn = this._functions[funcRef.Function];
       var desc = this._names.MethodDescriptor(targetFn);
-      var retVType = targetFn.ReturnType == IrType.Void ? (VType?)null : this._names.VerificationType(targetFn.ReturnType, pool);
+      var retVType = targetFn.ReturnType.Representation == IrType.Void ? (VType?)null : this._names.VerificationType(targetFn.ReturnType, pool);
       inv.EmitInvoke(JvmOpcode.Invokestatic, this._internalClassName, JvmTypeMapper.SanitizeIdentifier(targetFn.Name), desc, sig.Parameters.Count, retVType);
       inv.EmitReturn(JvmTypeMapper.ReturnOpcode(targetFn.ReturnType));
       writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "invoke", desc, inv.Build()));
@@ -196,7 +196,7 @@ public static partial class JvmEmitter {
       var fn = this._functions[bound.Method.Function];
       var mName = JvmTypeMapper.SanitizeIdentifier(bound.Method.Name);
       var mDesc = this._names.MethodDescriptor(fn, skipFirstParam: hasRecv);
-      var retVType = fn.ReturnType == IrType.Void ? (VType?)null : this._names.VerificationType(fn.ReturnType, pool);
+      var retVType = fn.ReturnType.Representation == IrType.Void ? (VType?)null : this._names.VerificationType(fn.ReturnType, pool);
       if (!hasRecv) {
         inv.EmitInvoke(JvmOpcode.Invokestatic, ownerInternal, mName, mDesc, sig.Parameters.Count, retVType);
       } else if (bound.Kind == IrMethodCallKind.Interface) {
@@ -300,7 +300,7 @@ public static partial class JvmEmitter {
           var fv = ctx.VTypeOf(p.Type);
           ctx.Code.EmitLoad(0, thisType);
           ctx.Code.EmitField(JvmOpcode.Getfield, className, "p" + pIndex, this._names.Descriptor(p.Type), fv);
-          if (p.Type.Integral == IrType.U8) {
+          if (p.Type.Integral.Representation == IrType.U8) {
             ctx.Code.EmitConstInt(0xFF);
             ctx.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
           } else if (p.Type.IsStruct) {
@@ -375,7 +375,7 @@ public static partial class JvmEmitter {
       ctx.Code.EmitField(JvmOpcode.Getfield, className, "array", arrDesc, arrVType);
       ctx.Code.EmitLoad(iSlot, VType.Int);
       ctx.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elemType), 2, ctx.VTypeOf(elemType));
-      if (elemType.Integral == IrType.U8) {
+      if (elemType.Integral.Representation == IrType.U8) {
         ctx.Code.EmitConstInt(0xFF);
         ctx.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
       } else if (elemType.IsStruct) {
@@ -438,7 +438,7 @@ public static partial class JvmEmitter {
 
     private string EnsurePointerClass(IrType elemType) {
       var className = this._names.PointerClassName(elemType);
-      if (elemType == IrType.Void || this._extraClasses.ContainsKey(className + ".class"))
+      if (elemType.Representation == IrType.Void || this._extraClasses.ContainsKey(className + ".class"))
         return className;
 
       var pool = new ConstantPool();
@@ -539,9 +539,9 @@ public static partial class JvmEmitter {
 
         var desc = this.Names.MethodDescriptor(sig.Parameters, sig.Result);
         var argSlots = sig.Parameters.Sum(JvmTypeMapper.SlotCount);
-        var retVType = sig.Result == IrType.Void ? (VType?)null : this.VTypeOf(sig.Result);
+        var retVType = sig.Result.Representation == IrType.Void ? (VType?)null : this.VTypeOf(sig.Result);
         this.Code.EmitInvokeInterface(ifaceName, "invoke", desc, invoke.Arguments.Count, argSlots, retVType);
-        if (sig.Result.Integral == IrType.U8) {
+        if (sig.Result.Integral.Representation == IrType.U8) {
           this.Code.EmitConstInt(0xFF);
           this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -606,7 +606,7 @@ public static partial class JvmEmitter {
             this.Code.EmitLoad(arrSlot, arrVType);
             this.Code.EmitLoad(iSlot, VType.Int);
             this.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elem), 2, this.VTypeOf(elem));
-            if (elem.Integral == IrType.U8) {
+            if (elem.Integral.Representation == IrType.U8) {
               this.Code.EmitConstInt(0xFF);
               this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
             } else if (elem.IsStruct) {
@@ -1140,7 +1140,7 @@ public static partial class JvmEmitter {
         // Task.WhenAll
         var futureSlots = this.EvaluateToTempLocals(asyncOp.Arguments);
         var resultType = asyncOp.Type.Element!;
-        if (resultType == IrType.Void) {
+        if (resultType.Representation == IrType.Void) {
           foreach (var (slot, vtype) in futureSlots) {
             this.Code.EmitLoad(slot, vtype);
             this.EmitJoinUnwrap();
@@ -1174,7 +1174,7 @@ public static partial class JvmEmitter {
       private void EmitAwait(IrAwait awaited) {
         this.EmitExpr(awaited.Operand);
         this.EmitJoinUnwrap();
-        if (awaited.Type == IrType.Void)
+        if (awaited.Type.Representation == IrType.Void)
           this.Code.EmitPop();
         else
           this.EmitUnboxFromObject(awaited.Type);

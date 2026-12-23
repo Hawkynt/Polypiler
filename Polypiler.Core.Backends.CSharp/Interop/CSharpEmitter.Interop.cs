@@ -105,7 +105,7 @@ public static partial class CSharpEmitter {
 
       var call = new CsInvocation(new CsName(this._members[NativeName(function)]), passed);
       return new CsMethod([function.IsPublic ? "public" : "private", "static"], new CsType(this.NativeTypeName(function.ReturnType, function.Result)), this._members[function.Name], [],
-        parameters, new CsBlock([function.ReturnType == IrType.Void ? new CsExpressionStatement(call) : new CsReturn(call)]), null);
+        parameters, new CsBlock([function.ReturnType.Representation == IrType.Void ? new CsExpressionStatement(call) : new CsReturn(call)]), null);
     }
 
     /// <summary>A foreign function as P/Invoke: the attribute, the modifiers, and every parameter with its own attributes.</summary>
@@ -285,7 +285,7 @@ public static partial class CSharpEmitter {
         passed[index] = new CsOutArgument(new CsName(native)) { Keyword = this.ReferenceKeyword(function.Parameters[index].Marshal) };
 
       var (call, _) = this.Returned(function, new CsInvocation(new CsName(this._members[function.Name]), passed));
-      if (function.ReturnType == IrType.Void)
+      if (function.ReturnType.Representation == IrType.Void)
         statements.Add(new CsExpressionStatement(call));
       else
         statements.Add(new CsLocalDeclaration(new CsType(this.TypeName(function.ReturnType)), names[result], call));
@@ -296,7 +296,7 @@ public static partial class CSharpEmitter {
         statements.Add(new CsExpressionStatement(new CsAssignment(element, "=", new CsCast(new CsType(this.TypeName(parameter.Type.Element!)), new CsName(native)))));
       }
 
-      if (function.ReturnType != IrType.Void)
+      if (function.ReturnType.Representation != IrType.Void)
         statements.Add(new CsReturn(new CsName(names[result])));
 
       var parameters = function.Parameters.Select(parameter => new CsParameter(new CsType(this.TypeName(parameter.Type)), names[parameter.Name])).ToList();

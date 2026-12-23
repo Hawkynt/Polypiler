@@ -1,0 +1,762 @@
+{
+  "format": 1,
+  "language": "javascript",
+  "profile": "es5",
+  "machine": "ubuntu26 20261129.15.1, Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+  "runtime": "node@24.22.2, V8",
+  "engine": "V8 13.6.233.17-node.63",
+  "run": "https://github.com/Hawkynt/Polypiler/actions/runs/48838786624",
+  "method": {
+    "launches": 5,
+    "rounds": 15,
+    "targetMs": 10,
+    "unroll": 8,
+    "baseline": "Add.u32",
+    "size": "UTF-8 bytes"
+  },
+  "launches": [
+    {
+      "loop": 0.0543,
+      "forms": {
+        "Add.u32": {
+          "native": 5.6299
+        },
+        "Subtract.u32": {
+          "native": 5.6328
+        },
+        "And.u32": {
+          "native": 0.313
+        },
+        "Or.u32": {
+          "native": 0.2978
+        },
+        "Xor.u32": {
+          "native": 0.3129
+        },
+        "ShiftLeft.u32": {
+          "native": 0.4493
+        },
+        "ShiftRightLogical.u32": {
+          "native": 0.4132
+        },
+        "Multiply.u32": {
+          "native": 2.4983
+        },
+        "Add.u64": {
+          "sequence": 8.3363,
+          "helper": 7.7419
+        },
+        "Subtract.u64": {
+          "sequence": 7.6791,
+          "helper": 7.2737
+        },
+        "And.u64": {
+          "sequence": 7.2264,
+          "helper": 7.1663
+        },
+        "Or.u64": {
+          "sequence": 4.3072,
+          "helper": 4.3481
+        },
+        "Xor.u64": {
+          "sequence": 7.168,
+          "helper": 4.3287
+        },
+        "ShiftLeft.u64": {
+          "sequence": 8.8964,
+          "helper": 8.822
+        },
+        "ShiftRightLogical.u64": {
+          "sequence": 8.7483,
+          "helper": 8.7752
+        },
+        "Multiply.u64": {
+          "sequence": 42.628,
+          "helper": 18.4304
+        },
+        "RotateLeft.u32": {
+          "sequence": 0.9662,
+          "helper": 0.9456
+        },
+        "RotateRight.u32": {
+          "sequence": 0.968,
+          "helper": 0.946
+        },
+        "PopCount.u32": {
+          "sequence": 6.4508,
+          "helper": 12.5096
+        },
+        "LeadingZeroCount.u32": {
+          "sequence": 1.7457,
+          "helper": 3.4897
+        },
+        "TrailingZeroCount.u32": {
+          "sequence": 1.4153,
+          "helper": 3.1936
+        },
+        "ByteSwap.u32": {
+          "sequence": 1.7579,
+          "helper": 1.8308
+        }
+      }
+    },
+    {
+      "loop": 0.054,
+      "forms": {
+        "Add.u32": {
+          "native": 5.6131
+        },
+        "Subtract.u32": {
+          "native": 5.6113
+        },
+        "And.u32": {
+          "native": 0.3122
+        },
+        "Or.u32": {
+          "native": 0.2969
+        },
+        "Xor.u32": {
+          "native": 0.312
+        },
+        "ShiftLeft.u32": {
+          "native": 0.4472
+        },
+        "ShiftRightLogical.u32": {
+          "native": 0.4122
+        },
+        "Multiply.u32": {
+          "native": 2.4919
+        },
+        "Add.u64": {
+          "sequence": 7.9171,
+          "helper": 7.6034
+        },
+        "Subtract.u64": {
+          "sequence": 7.5822,
+          "helper": 7.1985
+        },
+        "And.u64": {
+          "sequence": 7.1552,
+          "helper": 7.1288
+        },
+        "Or.u64": {
+          "sequence": 4.2715,
+          "helper": 4.2962
+        },
+        "Xor.u64": {
+          "sequence": 7.1137,
+          "helper": 4.2906
+        },
+        "ShiftLeft.u64": {
+          "sequence": 8.8264,
+          "helper": 8.7832
+        },
+        "ShiftRightLogical.u64": {
+          "sequence": 8.6774,
+          "helper": 8.7566
+        },
+        "Multiply.u64": {
+          "sequence": 40.2822,
+          "helper": 18.3813
+        },
+        "RotateLeft.u32": {
+          "sequence": 0.9638,
+          "helper": 0.9465
+        },
+        "RotateRight.u32": {
+          "sequence": 0.9641,
+          "helper": 0.9467
+        },
+        "PopCount.u32": {
+          "sequence": 6.4248,
+          "helper": 12.4683
+        },
+        "LeadingZeroCount.u32": {
+          "sequence": 1.7266,
+          "helper": 3.4419
+        },
+        "TrailingZeroCount.u32": {
+          "sequence": 1.4081,
+          "helper": 3.1537
+        },
+        "ByteSwap.u32": {
+          "sequence": 1.7532,
+          "helper": 1.8077
+        }
+      }
+    },
+    {
+      "loop": 0.054,
+      "forms": {
+        "Add.u32": {
+          "native": 5.6149
+        },
+        "Subtract.u32": {
+          "native": 5.6164
+        },
+        "And.u32": {
+          "native": 0.312
+        },
+        "Or.u32": {
+          "native": 0.2969
+        },
+        "Xor.u32": {
+          "native": 0.312
+        },
+        "ShiftLeft.u32": {
+          "native": 0.4456
+        },
+        "ShiftRightLogical.u32": {
+          "native": 0.412
+        },
+        "Multiply.u32": {
+          "native": 2.492
+        },
+        "Add.u64": {
+          "sequence": 7.9176,
+          "helper": 7.5746
+        },
+        "Subtract.u64": {
+          "sequence": 7.5322,
+          "helper": 7.2101
+        },
+        "And.u64": {
+          "sequence": 7.1362,
+          "helper": 7.1161
+        },
+        "Or.u64": {
+          "sequence": 4.2634,
+          "helper": 4.273
+        },
+        "Xor.u64": {
+          "sequence": 7.1062,
+          "helper": 4.266
+        },
+        "ShiftLeft.u64": {
+          "sequence": 8.7813,
+          "helper": 8.7599
+        },
+        "ShiftRightLogical.u64": {
+          "sequence": 8.6767,
+          "helper": 8.7259
+        },
+        "Multiply.u64": {
+          "sequence": 40.9951,
+          "helper": 18.299
+        },
+        "RotateLeft.u32": {
+          "sequence": 0.9642,
+          "helper": 0.9466
+        },
+        "RotateRight.u32": {
+          "sequence": 0.9635,
+          "helper": 0.9465
+        },
+        "PopCount.u32": {
+          "sequence": 6.426,
+          "helper": 12.4423
+        },
+        "LeadingZeroCount.u32": {
+          "sequence": 1.7306,
+          "helper": 3.4414
+        },
+        "TrailingZeroCount.u32": {
+          "sequence": 1.419,
+          "helper": 3.1688
+        },
+        "ByteSwap.u32": {
+          "sequence": 1.7525,
+          "helper": 1.8257
+        }
+      }
+    },
+    {
+      "loop": 0.0539,
+      "forms": {
+        "Add.u32": {
+          "native": 5.6139
+        },
+        "Subtract.u32": {
+          "native": 5.6145
+        },
+        "And.u32": {
+          "native": 0.3121
+        },
+        "Or.u32": {
+          "native": 0.2969
+        },
+        "Xor.u32": {
+          "native": 0.312
+        },
+        "ShiftLeft.u32": {
+          "native": 0.4493
+        },
+        "ShiftRightLogical.u32": {
+          "native": 0.4117
+        },
+        "Multiply.u32": {
+          "native": 2.4903
+        },
+        "Add.u64": {
+          "sequence": 7.8608,
+          "helper": 7.5716
+        },
+        "Subtract.u64": {
+          "sequence": 7.5552,
+          "helper": 7.1621
+        },
+        "And.u64": {
+          "sequence": 7.028,
+          "helper": 7.0046
+        },
+        "Or.u64": {
+          "sequence": 4.1966,
+          "helper": 4.2126
+        },
+        "Xor.u64": {
+          "sequence": 6.993,
+          "helper": 4.1869
+        },
+        "ShiftLeft.u64": {
+          "sequence": 8.6852,
+          "helper": 8.7074
+        },
+        "ShiftRightLogical.u64": {
+          "sequence": 8.5931,
+          "helper": 8.7266
+        },
+        "Multiply.u64": {
+          "sequence": 40.4379,
+          "helper": 18.2333
+        },
+        "RotateLeft.u32": {
+          "sequence": 0.9627,
+          "helper": 0.9437
+        },
+        "RotateRight.u32": {
+          "sequence": 0.9634,
+          "helper": 0.9421
+        },
+        "PopCount.u32": {
+          "sequence": 6.4215,
+          "helper": 12.9522
+        },
+        "LeadingZeroCount.u32": {
+          "sequence": 1.7288,
+          "helper": 3.4248
+        },
+        "TrailingZeroCount.u32": {
+          "sequence": 1.4045,
+          "helper": 3.1684
+        },
+        "ByteSwap.u32": {
+          "sequence": 1.7529,
+          "helper": 1.8045
+        }
+      }
+    },
+    {
+      "loop": 0.054,
+      "forms": {
+        "Add.u32": {
+          "native": 5.6158
+        },
+        "Subtract.u32": {
+          "native": 5.6132
+        },
+        "And.u32": {
+          "native": 0.3121
+        },
+        "Or.u32": {
+          "native": 0.297
+        },
+        "Xor.u32": {
+          "native": 0.312
+        },
+        "ShiftLeft.u32": {
+          "native": 0.4469
+        },
+        "ShiftRightLogical.u32": {
+          "native": 0.4125
+        },
+        "Multiply.u32": {
+          "native": 2.4927
+        },
+        "Add.u64": {
+          "sequence": 7.8912,
+          "helper": 7.559
+        },
+        "Subtract.u64": {
+          "sequence": 7.5429,
+          "helper": 7.2482
+        },
+        "And.u64": {
+          "sequence": 7.0966,
+          "helper": 7.1099
+        },
+        "Or.u64": {
+          "sequence": 4.2379,
+          "helper": 4.2298
+        },
+        "Xor.u64": {
+          "sequence": 7.1032,
+          "helper": 4.2563
+        },
+        "ShiftLeft.u64": {
+          "sequence": 8.7824,
+          "helper": 8.7315
+        },
+        "ShiftRightLogical.u64": {
+          "sequence": 8.6318,
+          "helper": 8.7252
+        },
+        "Multiply.u64": {
+          "sequence": 41.1178,
+          "helper": 18.2372
+        },
+        "RotateLeft.u32": {
+          "sequence": 0.9646,
+          "helper": 0.9429
+        },
+        "RotateRight.u32": {
+          "sequence": 0.9631,
+          "helper": 0.9426
+        },
+        "PopCount.u32": {
+          "sequence": 6.4255,
+          "helper": 12.4478
+        },
+        "LeadingZeroCount.u32": {
+          "sequence": 1.73,
+          "helper": 3.4262
+        },
+        "TrailingZeroCount.u32": {
+          "sequence": 1.3966,
+          "helper": 3.1656
+        },
+        "ByteSwap.u32": {
+          "sequence": 1.7535,
+          "helper": 1.8121
+        }
+      }
+    }
+  ],
+  "forms": {
+    "Add.u32": {
+      "native": {
+        "size": 13,
+        "allocations": 0,
+        "spread": 0
+      }
+    },
+    "Subtract.u32": {
+      "native": {
+        "size": 13,
+        "allocations": 0,
+        "spread": 0.001
+      }
+    },
+    "And.u32": {
+      "native": {
+        "size": 13,
+        "allocations": 0,
+        "spread": 0.0011
+      }
+    },
+    "Or.u32": {
+      "native": {
+        "size": 13,
+        "allocations": 0,
+        "spread": 0.0007
+      }
+    },
+    "Xor.u32": {
+      "native": {
+        "size": 13,
+        "allocations": 0,
+        "spread": 0.0009
+      }
+    },
+    "ShiftLeft.u32": {
+      "native": {
+        "size": 14,
+        "allocations": 0,
+        "spread": 0.0098
+      }
+    },
+    "ShiftRightLogical.u32": {
+      "native": {
+        "size": 7,
+        "allocations": 0,
+        "spread": 0.0016
+      }
+    },
+    "Multiply.u32": {
+      "native": {
+        "size": 17,
+        "allocations": 0,
+        "spread": 0.0008
+      }
+    },
+    "Add.u64": {
+      "sequence": {
+        "size": 169,
+        "allocations": 1,
+        "spread": 0.0575
+      },
+      "helper": {
+        "call": {
+          "size": 12,
+          "allocations": 1
+        },
+        "body": {
+          "size": 177,
+          "allocations": 0
+        },
+        "spread": 0.0217
+      }
+    },
+    "Subtract.u64": {
+      "sequence": {
+        "size": 167,
+        "allocations": 1,
+        "spread": 0.0169
+      },
+      "helper": {
+        "call": {
+          "size": 16,
+          "allocations": 1
+        },
+        "body": {
+          "size": 173,
+          "allocations": 0
+        },
+        "spread": 0.0127
+      }
+    },
+    "And.u64": {
+      "sequence": {
+        "size": 116,
+        "allocations": 1,
+        "spread": 0.0251
+      },
+      "helper": {
+        "call": {
+          "size": 12,
+          "allocations": 1
+        },
+        "body": {
+          "size": 107,
+          "allocations": 0
+        },
+        "spread": 0.02
+      }
+    },
+    "Or.u64": {
+      "sequence": {
+        "size": 114,
+        "allocations": 1,
+        "spread": 0.0234
+      },
+      "helper": {
+        "call": {
+          "size": 11,
+          "allocations": 1
+        },
+        "body": {
+          "size": 106,
+          "allocations": 0
+        },
+        "spread": 0.0292
+      }
+    },
+    "Xor.u64": {
+      "sequence": {
+        "size": 116,
+        "allocations": 1,
+        "spread": 0.0219
+      },
+      "helper": {
+        "call": {
+          "size": 12,
+          "allocations": 1
+        },
+        "body": {
+          "size": 107,
+          "allocations": 0
+        },
+        "spread": 0.0307
+      }
+    },
+    "ShiftLeft.u64": {
+      "sequence": {
+        "size": 344,
+        "allocations": 1,
+        "spread": 0.0213
+      },
+      "helper": {
+        "call": {
+          "size": 17,
+          "allocations": 1
+        },
+        "body": {
+          "size": 300,
+          "allocations": 0
+        },
+        "spread": 0.0103
+      }
+    },
+    "ShiftRightLogical.u64": {
+      "sequence": {
+        "size": 374,
+        "allocations": 1,
+        "spread": 0.0151
+      },
+      "helper": {
+        "call": {
+          "size": 25,
+          "allocations": 1
+        },
+        "body": {
+          "size": 298,
+          "allocations": 0
+        },
+        "spread": 0.0041
+      }
+    },
+    "Multiply.u64": {
+      "sequence": {
+        "size": 659,
+        "allocations": 1,
+        "spread": 0.0542
+      },
+      "helper": {
+        "call": {
+          "size": 16,
+          "allocations": 1
+        },
+        "body": {
+          "size": 731,
+          "allocations": 0
+        },
+        "spread": 0.0084
+      }
+    },
+    "RotateLeft.u32": {
+      "sequence": {
+        "size": 50,
+        "allocations": 0,
+        "spread": 0.0017
+      },
+      "helper": {
+        "call": {
+          "size": 18,
+          "allocations": 0
+        },
+        "body": {
+          "size": 114,
+          "allocations": 0
+        },
+        "spread": 0.0045
+      }
+    },
+    "RotateRight.u32": {
+      "sequence": {
+        "size": 50,
+        "allocations": 0,
+        "spread": 0.0026
+      },
+      "helper": {
+        "call": {
+          "size": 19,
+          "allocations": 0
+        },
+        "body": {
+          "size": 115,
+          "allocations": 0
+        },
+        "spread": 0.0052
+      }
+    },
+    "PopCount.u32": {
+      "sequence": {
+        "size": 264,
+        "allocations": 0,
+        "spread": 0.0017,
+        "glue": "Xor.u32"
+      },
+      "helper": {
+        "call": {
+          "size": 13,
+          "allocations": 0
+        },
+        "body": {
+          "size": 288,
+          "allocations": 0
+        },
+        "spread": 0.0412,
+        "glue": "Xor.u32"
+      }
+    },
+    "LeadingZeroCount.u32": {
+      "sequence": {
+        "size": 507,
+        "allocations": 0,
+        "spread": 0.0082,
+        "glue": "Xor.u32"
+      },
+      "helper": {
+        "call": {
+          "size": 21,
+          "allocations": 0
+        },
+        "body": {
+          "size": 465,
+          "allocations": 0
+        },
+        "spread": 0.0162,
+        "glue": "Xor.u32"
+      }
+    },
+    "TrailingZeroCount.u32": {
+      "sequence": {
+        "size": 528,
+        "allocations": 0,
+        "spread": 0.0167,
+        "glue": "Xor.u32"
+      },
+      "helper": {
+        "call": {
+          "size": 22,
+          "allocations": 0
+        },
+        "body": {
+          "size": 483,
+          "allocations": 0
+        },
+        "spread": 0.0097,
+        "glue": "Xor.u32"
+      }
+    },
+    "ByteSwap.u32": {
+      "sequence": {
+        "size": 125,
+        "allocations": 0,
+        "spread": 0.0007,
+        "glue": "Xor.u32"
+      },
+      "helper": {
+        "call": {
+          "size": 13,
+          "allocations": 0
+        },
+        "body": {
+          "size": 180,
+          "allocations": 0
+        },
+        "spread": 0.0119,
+        "glue": "Xor.u32"
+      }
+    }
+  }
+}

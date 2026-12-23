@@ -72,6 +72,8 @@ The rule decides on the exact meaning of the IR, not on a likely one. Its fixtur
 - A narrow value with an unmasked variable count: `(ushort)((x << n) | (x >> (16 - n)))` at `n = 17` gives 0.
 - A rotation by 0, and a 16-bit rotation by 8, which is a byte swap and left to O0106.
 - A rotated value that may trap: `(a[i] << 8) | (a[i] >> 24)`, `((x / d) << 8) | ((x / d) >> 24)`.
+  Evaluated once, it would trap once. This is the one refusal the rule reports:
+  `O0100 not applied (effects): 'F' statement 1: operand may trap or have effects`.
 
 ## Switching it off
 

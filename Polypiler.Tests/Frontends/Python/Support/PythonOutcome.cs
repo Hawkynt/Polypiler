@@ -121,6 +121,17 @@ internal static class PythonOutcome {
     }
   }
 
+  /// <summary>What the interpreter gives for a call of a module instantiated against a host of a platform, whose initializer may test it.</summary>
+  public static string Hosted(IrModule module, PythonCall call, string platform) {
+    try {
+      var parameters = module.Functions.First(function => function.Name == call.Function).Parameters;
+      var instance = IrInterpreter.InstantiateHosted(module, new FixedHost([], new System.Collections.Generic.Dictionary<string, string>(), platform));
+      return Show(instance.Call(call.Function, [.. call.Arguments.Select((argument, index) => parameters[index].Type.IsBigInt && argument is long integer ? (BigInteger)integer : argument)]));
+    } catch (IrException exception) {
+      return "raise " + Exception(exception.Class.Name);
+    }
+  }
+
   /// <summary>What a method compiled from the emitted C# does for a call.</summary>
   public static string Invoked(MethodInfo method, PythonCall call, Func<object?, string>? show = null) {
     try {

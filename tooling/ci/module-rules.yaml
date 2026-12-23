@@ -19,6 +19,8 @@ projects:
   - { name: Polypiler.Core.Syntax, layer: 1 }
   - { name: Polypiler.Core.IR, layer: 2 }
   - { name: Polypiler.Core.Analysis, layer: 3 }
+  # The data-flow IR (DIR, ADR 0015 and 0100): blocks of SSA values with block parameters, over the operations of the tree.
+  - { name: Polypiler.Core.DataFlow, layer: 3 }
   - { name: Polypiler.Core.Recognize, layer: 4 }
   - { name: Polypiler.Core.Recovery, layer: 4 }
   - { name: Polypiler.Core.MachineSemantics, layer: 4 }
@@ -43,11 +45,16 @@ projects:
 
 sameLayerExceptions:
   - { from: Polypiler.Core.Recovery, to: Polypiler.Core.Recognize }
+  # Recovery reads a loaded image and decodes it with the machine layer (#1651).
+  - { from: Polypiler.Core.Recovery, to: Polypiler.Core.BinaryFormats }
+  - { from: Polypiler.Core.Recovery, to: Polypiler.Core.MachineSemantics }
   - { from: Polypiler.Core.Legalize, to: Polypiler.Core.Optimize }
   # Classic Visual Basic types its Variants with the shared de-dynamicization (DeDynamicize.Typing, #1591).
   - { from: Polypiler.Core.Languages.VisualBasic, to: Polypiler.Core.Optimize }
   # A binary image is a source of machine code and builds the address map of the machine layer.
   - { from: Polypiler.Core.BinaryFormats, to: Polypiler.Core.MachineSemantics }
+  # The analyses of DIR functions are keys of the analysis manager, cached and invalidated like those of the tree (#2211).
+  - { from: Polypiler.Core.DataFlow, to: Polypiler.Core.Analysis }
   # Build order only: the executable embeds the float implementations that polypiler-tooling precomputes.
   - { from: Polypiler.Cli, to: Polypiler.Tooling }
 

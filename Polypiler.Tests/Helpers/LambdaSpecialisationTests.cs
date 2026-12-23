@@ -504,7 +504,11 @@ internal sealed class LambdaSpecialisationTests {
   [Test]
   public void Budget_NoteIsWrittenOnce() {
     var module = Legalized(Distinct(O0463LambdaSpecialisation.CloneLimit + 1));
-    Assert.That(Optimized(module).Notes.Where(note => note.Contains("passes its function values", StringComparison.Ordinal)), Has.Exactly(1).Items);
+    var optimized = Optimized(module);
+    Assert.That(optimized.Notes.Where(note => note.Contains("passes its function values", StringComparison.Ordinal)), Has.Exactly(1).Items);
+    Assert.That(optimized.Remarks.OfType<RefusedRemark>().Where(remark => remark.Rule == "O0463"), Has.Exactly(1).Matches<RefusedRemark>(remark =>
+      remark.Reason == RefusalReason.Profitability && remark.Detail.StartsWith("passes its function values to 'Apply' as they are: ", StringComparison.Ordinal)));
+    Assert.That(optimized.Information, Is.Not.Empty);
     var (text, error) = Translate(Distinct(O0463LambdaSpecialisation.CloneLimit + 1), "csharp", "--explain-opt");
     Assert.That(Regex.Matches(error, "passes its function values to 'Apply' as they are"), Has.Count.EqualTo(1), error);
     Assert.That(text, Does.Contain("Apply("));

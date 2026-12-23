@@ -19,9 +19,14 @@ public sealed class IrExceptionClassTests {
 
   private static readonly IrTrap[] _traps = Enum.GetValues<IrTrap>();
 
-  /// <summary>The .NET class of a library class: in <c>System</c>, <c>KeyNotFoundException</c> in <c>System.Collections.Generic</c>.</summary>
+  /// <summary>
+  /// The .NET class of a library class: in <c>System</c>, <c>KeyNotFoundException</c> in <c>System.Collections.Generic</c>
+  /// and <c>IoError</c>, the failed host operation of ADR 0010, as <c>System.IO.IOException</c>.
+  /// </summary>
   private static Type HostType(IrClassType type)
-    => typeof(Exception).Assembly.GetType((type == IrExceptionClass.KeyNotFoundException ? "System.Collections.Generic." : "System.") + type.Name)!;
+    => type == IrExceptionClass.IoError
+      ? typeof(System.IO.IOException)
+      : typeof(Exception).Assembly.GetType((type == IrExceptionClass.KeyNotFoundException ? "System.Collections.Generic." : "System.") + type.Name)!;
 
   /// <summary>The classes stand as they stand in .NET, <c>SystemException</c> left out.</summary>
   [Test]
@@ -68,9 +73,9 @@ public sealed class IrExceptionClassTests {
   }
 
   [Test]
-  public void Constructors_TakeNothingAMessageOrAMessageAndAnInnerException() {
+  public void Constructors_TakeNothingAMessageOrAMessageAndAnInnerException_AndIoErrorAKind() {
     foreach (var type in IrExceptionClass.All) {
-      Assert.That(type.Constructors, Has.Count.EqualTo(3), type.Name);
+      Assert.That(type.Constructors, Has.Count.EqualTo(type == IrExceptionClass.IoError ? 4 : 3), type.Name);
       Assert.That(IrExceptionClass.Parameters(IrExceptionClass.Constructor(type, 0)), Is.Empty);
       Assert.That(IrExceptionClass.Parameters(IrExceptionClass.Constructor(type, 1)), Is.EqualTo(new[] { IrType.String }));
       Assert.That(IrExceptionClass.Parameters(IrExceptionClass.Constructor(type, 2)), Is.EqualTo(new[] { IrType.String, IrExceptionClass.Reference }));

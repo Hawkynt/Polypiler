@@ -51,9 +51,11 @@ public static class PyIntSpecialization {
     // A result that every return of its function proves bounded is returned in a fixed width, and
     // every call widens it back where it is used: the value is the same, only its type is narrower.
     // A function reached otherwise than by a direct call - a method through its class, a function
-    // value - keeps its result: no call of it is there to widen the narrower one back.
+    // value - keeps its result: no call of it is there to widen the narrower one back. So does one the
+    // initializer of a global calls, which the pass does not rewrite (#2629).
     var indirect = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function))
       .Concat(module.Functions.SelectMany(function => IrPassSupport.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function))
+      .Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrCall>().Select(call => call.Function))
       .ToHashSet(StringComparer.Ordinal);
     var results = new Dictionary<string, IrType>(StringComparer.Ordinal);
     foreach (var function in module.Functions.Where(function => function.ReturnType.IsBigInt && !indirect.Contains(function.Name)
@@ -132,6 +134,17 @@ public static class PyIntSpecialization {
 
     private readonly Dictionary<IrLocal, Range> _ranges = [];
     private readonly Dictionary<IrLocal, IrLocal> _narrowed = [];
+
+    /// <summary>
+    /// The variables written otherwise than by a declaration or an assignment of the function - a binding
+    /// expression, the element or value of a loop over a collection or a sequence, an assignment in a
+    /// lambda that captures them, a reference or a variable bound to one (ADR 0013) - whose writes no range of
+    /// <see cref="Definitions"/> follows: each may hold any value.
+    /// </summary>
+    private readonly HashSet<IrLocal> _opaque = Opaque(function);
+
+    /// <summary>The references and the variables bound to one, which a call or a write through a reference changes where no assignment stands (ADR 0013).</summary>
+    private readonly HashSet<IrLocal> _bound = IrReferences.Bound(function);
     private Dictionary<IrLocal, Range> _refined = [];
     private string _position = "";
 
@@ -145,6 +158,8 @@ public static class PyIntSpecialization {
         IrBind bind => [bind.Local],
         _ => (IEnumerable<IrLocal>)[]
       }).ToHashSet();
+      // A reference, and a variable one is bound to, keeps its type: the binding needs the type of the reference.
+      pinned.UnionWith(this._bound);
       foreach (var local in function.Locals.Where(local => local.Type.IsBigInt && !pinned.Contains(local))) {
         var range = this._ranges.GetValueOrDefault(local, Range.Unbounded);
         if (TypeFor(range) is { } type) {
@@ -220,6 +235,21 @@ public static class PyIntSpecialization {
         now.High == before.High || now.High is not { } high ? now.High : highs.Where(limit => limit >= high).Select(limit => (BigInteger?)limit).FirstOrDefault());
     }
 
+    private static HashSet<IrLocal> Opaque(IrFunction function) {
+      var opaque = IrPassSupport.Nodes(function.Body).OfType<IrBind>().Select(bind => bind.Local).ToHashSet();
+      opaque.UnionWith(IrReferences.Bound(function));
+      foreach (var statement in IrPassSupport.Statements(function.Body))
+        if (statement is IrForEachCollection collection)
+          opaque.UnionWith(new[] { collection.Element, collection.Value }.OfType<IrLocal>());
+        else if (statement is IrForEachSequence sequence)
+          opaque.Add(sequence.Element);
+
+      foreach (var lambda in IrPassSupport.Nodes(function.Body).OfType<IrLambda>())
+        opaque.UnionWith(IrPassSupport.Statements(lambda.Body).OfType<IrAssign>().Select(assign => assign.Local).Where(lambda.Captures.Contains));
+
+      return opaque;
+    }
+
     /// <summary>Every assignment of a value to a local of the arbitrary-precision type, with what a loop's test proves about the counter where it is stepped.</summary>
     private IEnumerable<(IrLocal Local, IrExpr Value, Dictionary<IrLocal, Range> Refined)> Definitions(IrBlock block, Dictionary<IrLocal, Range> refined) {
       foreach (var statement in block.Statements) {
@@ -271,6 +301,8 @@ public static class PyIntSpecialization {
       switch (expression) {
         case IrBigConst constant:
           return Range.Of(constant.Value);
+        case IrLocalRef reference when this._opaque.Contains(reference.Local):
+          return Range.Unbounded;
         case IrLocalRef reference when this._refined.TryGetValue(reference.Local, out var refined):
           return refined;
         case IrLocalRef reference when !function.Parameters.Contains(reference.Local):
@@ -388,8 +420,9 @@ public static class PyIntSpecialization {
           return new IrConst(type, IrBigInts.Wrap(type, constant.Value));
         case IrLocalRef reference when this._narrowed.TryGetValue(reference.Local, out var narrowed):
           return Converted(type, new IrLocalRef(narrowed));
+        // A call whose narrowed result is widened back: its arguments may name narrowed locals too (#2640).
         case IrConvert { Operand.Type.IsInteger: true } conversion when conversion.Type.IsBigInt:
-          return Converted(type, conversion.Operand);
+          return Converted(type, this.Rewrite(conversion.Operand));
         case IrBinary { Op: IrBinaryOp.And } mask when Mask(mask.Right) is { } bits:
           return Converted(type, this.Masked(mask.Left, bits));
         case IrBinary { Op: IrBinaryOp.And } mask when Mask(mask.Left) is { } bits:
@@ -457,7 +490,7 @@ public static class PyIntSpecialization {
         case IrLocalRef reference when this._narrowed.TryGetValue(reference.Local, out var narrowed):
           return Converted(type, new IrLocalRef(narrowed));
         case IrConvert { Operand.Type.IsInteger: true } conversion when conversion.Type.IsBigInt:
-          return Converted(type, conversion.Operand);
+          return Converted(type, this.Rewrite(conversion.Operand));
         case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary:
           return new IrBinary(binary.Op, this.Low(binary.Left, type), this.Low(binary.Right, type));
         case IrUnary { Op: IrUnaryOp.Negate } negation:

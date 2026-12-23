@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.VisualBasic.Lowering;
@@ -49,6 +50,25 @@ internal sealed record VbaType(VbaKind Kind, IrStructType? Record = null, VbaTyp
 
   public static VbaType ArrayOf(VbaType element, int lowerBound) => new(VbaKind.Array, null, element, lowerBound);
 
+  /// <summary>
+  /// The number of dimensions of an array (#1871): one for the IR's own arrays. An array of more holds
+  /// its elements in one IR array, the first index fastest, as Visual Basic lays them out.
+  /// </summary>
+  public int Dimensions { get; init; } = 1;
+
+  /// <summary>
+  /// The lengths of the dimensions of a fixed array of more than one, which the type carries; a dynamic
+  /// one has <see langword="null"/> and carries them in the array, a <c>Variant</c> each before the
+  /// elements, as the <c>ReDim</c> that made it gave them.
+  /// </summary>
+  public IReadOnlyList<int>? Extents { get; init; }
+
+  /// <summary>Whether the array has more than one dimension.</summary>
+  public bool IsMultidimensional => this.Dimensions > 1;
+
+  /// <summary>The elements before the first element: the lengths of a dynamic array of more than one dimension.</summary>
+  public int Header => this.IsMultidimensional && this.Extents is null ? this.Dimensions : 0;
+
   public bool IsInteger => this.Kind is VbaKind.Byte or VbaKind.Integer or VbaKind.Long or VbaKind.LongLong;
 
   public bool IsFloat => this.Kind is VbaKind.Single or VbaKind.Double;
@@ -61,7 +81,7 @@ internal sealed record VbaType(VbaKind Kind, IrStructType? Record = null, VbaTyp
 
   public bool IsArray => this.Kind == VbaKind.Array;
 
-  /// <summary>The IR type that carries a value.</summary>
+  /// <summary>The IR type that carries a value; a <c>Currency</c> and a <c>Date</c> carry their logical type (ADR 0011).</summary>
   public IrType Ir => this.Kind switch {
     VbaKind.Boolean => IrType.Bool,
     VbaKind.Byte => IrType.U8,
@@ -69,8 +89,9 @@ internal sealed record VbaType(VbaKind Kind, IrStructType? Record = null, VbaTyp
     VbaKind.Long => IrType.I32,
     VbaKind.LongLong => IrType.I64,
     VbaKind.Single => IrType.F32,
-    VbaKind.Double or VbaKind.Date => IrType.F64,
-    VbaKind.Currency => IrType.I64,
+    VbaKind.Double => IrType.F64,
+    VbaKind.Date => IrType.F64.As(IrLogicalType.Date),
+    VbaKind.Currency => IrType.I64.As(IrLogicalType.Currency),
     VbaKind.String => IrType.String,
     VbaKind.Record => IrType.Struct(this.Record!),
     VbaKind.Variant => IrType.Variant,
@@ -153,6 +174,13 @@ internal enum VbaTags {
 /// it may hold in <see cref="Tags"/>, and its arithmetic follows the rules of <c>Variant</c>s.
 /// </summary>
 internal readonly record struct VbaValue(IrExpr Expr, VbaType Type) {
+
+  /// <summary>
+  /// The expression, computed on its representation: a <c>Currency</c> or a <c>Date</c> read from a
+  /// place of its logical type is retagged to its <c>i64</c> or <c>f64</c>, which the operators and the
+  /// helpers take; <see cref="VbaLowerer"/> tags it again where it is stored (ADR 0011).
+  /// </summary>
+  public IrExpr Expr { get; init; } = Expr.Type.Logical is null ? Expr : new IrConvert(Expr.Type.Representation, Expr);
 
   /// <summary>The kinds the value may hold when it is one of a <c>Variant</c>; <see cref="VbaTags.None"/> for a typed value.</summary>
   public VbaTags Tags { get; init; }

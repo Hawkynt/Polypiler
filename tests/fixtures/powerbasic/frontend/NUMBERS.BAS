@@ -1,0 +1,12 @@
+' numbers: STR$ and PRINT of every type
+DIM b AS BYTE, w AS WORD, d AS DWORD, q AS QUAD, s AS SINGLE, x AS DOUBLE, e AS EXT
+b = 255 : w = 65535 : d = 4000000000 : q = 1234567890123
+PRINT b; w; d; q
+s = 1 / 3 : x = 1 / 3 : e = 2 / 3
+PRINT s; x; e
+PRINT 0.5; -0.25; 1E+20; 1.5E-12; 123456789; 0.0001; 1E-8
+PRINT 1.5#; 2.5!; 100000!; 1234567!; 12345678!
+PRINT STR$(3.25); STR$(-0.5); STR$(0); STR$(-7&)
+x = 0 : PRINT x; -x
+PRINT 10000000 * 10000000; 2 ^ 0.5
+PRINT &HFF; &HFFFF; &H10000; &O17; &B101; &77

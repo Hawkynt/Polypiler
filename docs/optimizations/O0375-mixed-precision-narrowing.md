@@ -45,7 +45,7 @@ the narrow operation strictly below the three instructions; the original is list
 
 ## How it is proven
 
-`smt-bitvector`: for each of the four operations [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves in the floating-point theory that both forms return the same `f32` bits for all non-NaN results, and the same class for NaN results (60 s per operation). An operation whose proof times out is not registered (`not applied: proof work limit`); the rational-arithmetic measurement below runs regardless.
+`smt-bitvector`: for each of the four operations [#71](https://github.com/Hawkynt/Polypiler/issues/71) proves in the floating-point theory that both forms return the same `f32` bits for all non-NaN results, and the same class for NaN results (60 s per operation). An operation whose proof times out is not registered (a `not applied (proof)` remark with the detail `proof work limit`); the rational-arithmetic measurement below runs regardless.
 
 ## When it must not fire
 

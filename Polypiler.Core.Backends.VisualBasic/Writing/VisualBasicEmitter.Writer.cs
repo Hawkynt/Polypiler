@@ -95,7 +95,7 @@ public static partial class VisualBasicEmitter {
       var copied = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
       var procedures = new List<VbProcedure>();
       var needsInit = module.Globals.Count > 0 || module.Constants.Any(constant => constant.Type.IsArray);
-      foreach (var function in module.Functions) {
+      foreach (var function in module.Functions.Where(function => !this._shapeConstructors.Contains(function.Name))) {
         var written = this.Function(function, needsInit && function.IsPublic);
         procedures.Add(copied.Contains(function.Name) ? written with { IsHelper = true } : written);
       }
@@ -162,6 +162,11 @@ public static partial class VisualBasicEmitter {
           helpers.Add(new(procedure.Name, procedure.Name, EmittedHelper.OwnLicence, EmittedHelper.OriginOf(VisualBasicHelpers.Folder), ""));
         }
 
+      foreach (var procedure in this.UnionProcedures()) {
+        declarations.Add(procedure with { Leading = VbTrivia.Blank });
+        helpers.Add(new(procedure.Name, procedure.Name, EmittedHelper.OwnLicence, EmittedHelper.OriginOf(VisualBasicHelpers.Folder), ""));
+      }
+
       helpers.AddRange(module.Implementations.Select(pair => ImplementationSources.Helper(this._functions[pair.Function], pair.Implementation, "")));
       this.Helpers = helpers;
       var header = new List<string> {
@@ -202,7 +207,7 @@ public static partial class VisualBasicEmitter {
           this._functions[function.Name] = name;
       }
 
-      foreach (var function in module.Functions.Where(function => !function.IsPublic))
+      foreach (var function in module.Functions.Where(function => !function.IsPublic && !this._shapeConstructors.Contains(function.Name)))
         this._functions[function.Name] = this.Take(VisualBasicNaming.Valid(function.Name, "Function"));
     }
 
@@ -213,6 +218,8 @@ public static partial class VisualBasicEmitter {
       foreach (var declaration in module.Types) {
         if (declaration is IrStructType or IrEnumType)
           this._typeNames[declaration] = declaration is IrStructType ? this.Take(VisualBasicNaming.Valid(declaration.Name, "Record")) : declaration.Name;
+        else if (IsShape(declaration))
+          this._typeNames[declaration] = this.Take(VisualBasicNaming.Valid(declaration.Name, "Record"));
         else
           this.Refuse(TypeUnsupportedDescriptor, $"the type '{declaration.Name}' ({declaration.GetType().Name[2..]}) has no Visual Basic representation in profile '{profile.Name}'");
       }
@@ -241,6 +248,7 @@ public static partial class VisualBasicEmitter {
 
       foreach (var type in module.Types.OfType<IrStructType>())
         Write(type);
+      this.Classes = [.. module.Types.OfType<IrClassType>().Where(IsShape).Select(shape => this.Shape(shape, module))];
 
       return declarations;
     }
@@ -268,11 +276,16 @@ public static partial class VisualBasicEmitter {
           return new("String");
         case { IsVariant: true }:
           return new("Variant");
+        case { UnionType: { } union }:
+          this.UnionOf(union);
+          return new("Variant");
         case { IsOptional: true, Underlying: { IsString: true } or { IsArray: true } }:
           return new("Variant");
         case { IsOptional: true, Underlying: { IsOptionalReference: true } held }:
           return this.TypeName(held);
         case { IsStruct: true, Declaration: { } declaration } when this._typeNames.TryGetValue(declaration, out var name):
+          return new(name);
+        case { IsObject: true, Declaration: IrClassType shape } when this._typeNames.TryGetValue(shape, out var name):
           return new(name);
         case { IsArray: true, Element: { } element }:
           if (element.IsArray)

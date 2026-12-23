@@ -48,7 +48,7 @@ and lets later passes use a wider or vector primitive.
 confirmed by bit-exact differential execution); `smt-bitvector` for the integer forms at the recorded
 widths with `exhaustive-8bit` for the all-`u8` form over all `(a, b, t)` sampled exhaustively in `a`,
 `b` with 16 values of `t`. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
-unchanged and reports `not applied: proof work limit` or the failing precondition.
+unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

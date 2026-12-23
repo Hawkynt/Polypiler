@@ -57,4 +57,33 @@ internal static class ClassicCases {
   public static IReadOnlyList<int> Agreeing(IReadOnlyList<string> expected, IReadOnlyList<string> evidence)
     => [.. Enumerable.Range(0, expected.Count).Where(index => expected[index] == evidence[index])];
 
+  /// <summary>
+  /// The acceptance rows of ADR 0011 in one module: <c>Rows(1)</c> and <c>Rows(2)</c> print what VBA
+  /// prints, and what Wine's cscript prints of the VBScript translation: a <c>Currency</c> and a
+  /// <c>Date</c> after a variant, an array element and a function return, and a variant that holds a
+  /// <c>Currency</c> on one path and a <c>Long</c> on the other.
+  /// </summary>
+  public const string LogicalTypeRows = """
+    Option Explicit
+    Private Function Ret(ByVal c As Currency) As Currency
+        Ret = c
+    End Function
+    Private Function Day2() As Date
+        Day2 = DateSerial(2000, 1, 2)
+    End Function
+    Public Function Rows(ByVal n As Integer) As String
+        Dim c As Currency, d As Date, v, a(1) As Currency, ds(1) As Date, w
+        c = 1.5
+        d = Day2()
+        v = c
+        a(0) = c
+        ds(0) = d
+        If n = 1 Then w = c Else w = 5&
+        Rows = VarType(v) & " " & TypeName(v) & " " & CStr(v * 3) & " " & VarType(a(0)) & " " & CStr(a(0) * 3) & " " & VarType(Ret(c)) & " " & TypeName(Ret(c)) & " " & VarType(ds(0)) & " " & CDbl(ds(0)) & " " & VarType(Day2()) & " " & VarType(w) & " " & CStr(w)
+    End Function
+    """;
+
+  /// <summary>What <c>Rows(1)</c> and <c>Rows(2)</c> print.</summary>
+  public static readonly string[] LogicalTypeRowsPrinted = ["6 Currency 4.5 6 4.5 6 Currency 7 36527 7 6 1.5", "6 Currency 4.5 6 4.5 6 Currency 7 36527 7 3 5"];
+
 }

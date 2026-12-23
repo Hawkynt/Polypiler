@@ -68,7 +68,7 @@ become IR operations instead of imported functions.
 
 | Source family | Representation and detailed contract |
 | --- | --- |
-| `sbyte` through `ulong`, `char`, `bool` | Fixed-width IR integers, `u16` for `char`, and `bool`; [integer operations](../reference/integer-operations.md) |
+| `sbyte` through `ulong`, `char`, `bool` | Fixed-width IR integers, `u16'Char` for `char` (a `u16` kept apart from `ushort`, [ADR 0011](../adr/0011-logical-type-tags.md)), and `bool`; [integer operations](../reference/integer-operations.md) |
 | `float`, `double` | `f32` and `f64`, with explicit conversions and binary32 rounding; [floating-point operations](../reference/floating-point-operations.md) |
 | Numeric arrays and supported array operations | Typed arrays with explicit indexing, copy and fill behavior |
 | `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |

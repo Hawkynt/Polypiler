@@ -33,11 +33,15 @@ public sealed class VBScriptOptionalReferenceTests {
   public void TheListMadeOptional_IsTheListChangedAfterwards()
     => Assert.That(Run(OptionalReferenceModules.Aliased(), ("F()", "F", [])), Is.EqualTo(new[] { "7" }));
 
-  /// <summary>VBScript copies an array on assignment: the optional of an array variable is refused, as it would not share the array.</summary>
+  /// <summary>
+  /// VBScript copies an array on assignment, so the optional of an array variable is checked by the copy
+  /// rules (#1798): changed through the variable afterwards it is refused, given up by the variable it
+  /// runs.
+  /// </summary>
   [Test]
-  public void TheOptionalOfAnArrayVariable_IsRefused() {
-    foreach (var module in new[] { OptionalReferenceModules.AliasedArray(), OptionalReferenceModules.Rebound() })
-      Assert.That(VBScriptEmitter.Check(module).Select(problem => problem.Message), Has.Some.Contains("the optional of an array variable, which VBScript would copy"));
+  public void TheOptionalOfAnArrayVariable_IsCheckedAsTheArrayIs() {
+    Assert.That(VBScriptEmitter.Check(OptionalReferenceModules.AliasedArray()).Select(problem => problem.Message), Has.Some.Contains("the array array assigned to held, which VBScript would copy"));
+    Assert.That(Run(OptionalReferenceModules.Rebound(), ("F()", "F", [])), Is.EqualTo(new[] { "2" }));
   }
 
   [Test]

@@ -249,6 +249,14 @@ public sealed class IrClassType : IrTypeDeclaration {
   /// <summary>Who may name the class.</summary>
   public IrVisibility Visibility { get; init; } = IrVisibility.Public;
 
+  /// <summary>
+  /// The built-in exception of the source language the class stands for, such as Python's
+  /// <c>struct.error</c> or <c>UnicodeEncodeError</c>; <see langword="null"/> for a class of the
+  /// program. A backend of that language writes the built-in in place of the class (#2016), every other
+  /// one the class.
+  /// </summary>
+  public string? Builtin { get; init; }
+
   /// <summary>The generic class the class is one instantiation of; <see langword="null"/> for a class of its own.</summary>
   public IrGenericOrigin? Origin { get; init; }
 
@@ -282,6 +290,68 @@ public sealed class IrClassType : IrTypeDeclaration {
     this.Properties = [.. properties];
     this.StaticFields = [.. staticFields];
     this.HasMembers = true;
+  }
+
+  /// <summary>
+  /// The global that holds the one instance of the class, as a Kotlin <c>object</c> has one (#2598);
+  /// <see langword="null"/> for a class whose objects any caller makes. The module's initializer makes the
+  /// instance, with the constructor that takes nothing, before it computes anything else, and nothing else
+  /// makes an object of the class or writes the global, so every read of it is the instance. A target may
+  /// write the global as a read-only static member of the class, made where it is first read, and the
+  /// constructor as one only the class can call.
+  /// </summary>
+  public IrGlobal? Instance { get; private set; }
+
+  /// <summary>Gives the class its one instance (see <see cref="Instance"/>), once its members are defined.</summary>
+  /// <param name="instance">The global that holds it.</param>
+  /// <exception cref="InvalidOperationException">The members are not defined yet, or the instance has been given before.</exception>
+  public void DefineInstance(IrGlobal instance) {
+    if (!this.HasMembers || this.Instance is not null)
+      throw new InvalidOperationException($"The class '{this.Name}' has no members yet or an instance already.");
+
+    this.Instance = instance;
+  }
+
+  /// <summary>
+  /// The value equality of the source language, as Kotlin's data classes have one (#2599): the function
+  /// of the module, <c>(T, T) → bool</c>, that says whether two objects of the class are equal;
+  /// <see langword="null"/> for none. It changes no node of the IR: the comparisons of the module call it
+  /// as any function, and <see cref="IrReferenceEquals"/> stays identity. A target may make it its own
+  /// equality for its callers, as C#'s <c>Equals</c>. A record (<see cref="IsRecord"/>) compares its
+  /// fields and has none.
+  /// </summary>
+  public string? Equality { get; private set; }
+
+  /// <summary>
+  /// The fields of which two objects that <see cref="Equality"/> calls equal hold equal values: the same
+  /// number (the same bits, or two NaNs), the same characters, the same reference, or objects equal by
+  /// their own equality. A target may compute a hash code of the object from them alone.
+  /// </summary>
+  public IReadOnlyList<IrField> EqualityFields { get; private set; } = [];
+
+  /// <summary>
+  /// The text of an object as the source language writes it, as Kotlin's <c>toString</c> (#2599): the
+  /// function of the module, <c>T → str</c>, that writes it; <see langword="null"/> for none. A target may
+  /// make it the object's own text for its callers, as C#'s <c>ToString</c>.
+  /// </summary>
+  public string? Text { get; private set; }
+
+  /// <summary>Whether <see cref="DefineValue"/> has been called.</summary>
+  public bool HasValue { get; private set; }
+
+  /// <summary>Gives the class its value equality and its text (see <see cref="Equality"/>, <see cref="Text"/>), once its members are defined.</summary>
+  /// <param name="equality">The function of the equality, or <see langword="null"/>.</param>
+  /// <param name="fields">The fields the equality compares; none without one.</param>
+  /// <param name="text">The function of the text, or <see langword="null"/>.</param>
+  /// <exception cref="InvalidOperationException">The members are not defined yet, or the value has been given before.</exception>
+  public void DefineValue(string? equality, IReadOnlyList<IrField> fields, string? text) {
+    if (!this.HasMembers || this.HasValue)
+      throw new InvalidOperationException($"The class '{this.Name}' has no members yet or a value already.");
+
+    this.Equality = equality;
+    this.EqualityFields = [.. fields];
+    this.Text = text;
+    this.HasValue = true;
   }
 
   /// <summary>The names of the functions of the module that are bodies of the class: constructors and methods.</summary>

@@ -102,14 +102,21 @@ public sealed class VisualBasicRunner {
     _ => new(TrapKind.Other, "VbError" + number.ToString(CultureInfo.InvariantCulture))
   };
 
-  /// <summary>A module as LibreOffice Basic reads it: without its <c>Attribute</c> lines, after <c>Option VBASupport 1</c>.</summary>
-  /// <param name="source">The text of a <c>.bas</c> file.</param>
+  /// <summary>
+  /// A module as LibreOffice Basic reads it: without its <c>Attribute</c> lines, after
+  /// <c>Option VBASupport 1</c>. A class module (<c>.cls</c>) also loses the block of its form,
+  /// <c>VERSION 1.0 CLASS</c> to <c>END</c>, and is marked as one by <c>Option ClassModule</c>.
+  /// </summary>
+  /// <param name="source">The text of a <c>.bas</c> or a <c>.cls</c> file.</param>
   /// <returns>The text of the module.</returns>
   public static string Prepare(string source) {
     ArgumentNullException.ThrowIfNull(source);
-    var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
-      .Where(line => !line.TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase));
-    return "Option VBASupport 1\n" + string.Join("\n", lines);
+    var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
+    var isClass = lines[0].StartsWith("VERSION 1.0 CLASS", StringComparison.OrdinalIgnoreCase);
+    if (isClass)
+      lines = [.. lines.SkipWhile(line => !line.Trim().Equals("END", StringComparison.OrdinalIgnoreCase)).Skip(1)];
+    var kept = lines.Where(line => !line.TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase));
+    return "Option VBASupport 1\n" + (isClass ? "Option ClassModule\n" : "") + string.Join("\n", kept);
   }
 
   /// <summary>

@@ -23,7 +23,7 @@ public static class VisualBasicNaming {
 
   /// <summary>The keywords of the language and the built-in names the emitted code uses, which no name of a module may take.</summary>
   public static IReadOnlySet<string> Reserved { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-    "Abs", "AddressOf", "And", "Any", "Array", "As", "Asc", "AscW", "Attribute", "Base", "Binary", "Boolean", "ByRef", "Byte", "ByVal",
+    "Abs", "AddressOf", "Alias", "And", "Any", "Array", "As", "Asc", "AscW", "Attribute", "Base", "Binary", "Boolean", "ByRef", "Byte", "ByVal",
     "Call", "Case", "CBool", "CByte", "CCur", "CDate", "CDbl", "CDec", "CInt", "CLng", "CLngLng", "CLngPtr", "Close", "Compare",
     "Const", "CSng", "CStr", "Currency", "CVar", "CVErr", "Database", "Date", "Debug", "Decimal", "Declare", "DefBool", "DefByte",
     "DefCur", "DefDate", "DefDbl", "DefInt", "DefLng", "DefLngLng", "DefLngPtr", "DefObj", "DefSng", "DefStr", "DefVar", "Dim",

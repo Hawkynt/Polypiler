@@ -118,6 +118,10 @@ library is installed or ABI-compatible. See [foreign calls](../reference/foreign
 The writer builds `CsCompilationUnit`; `CSharpPrinter` is where it becomes text. The syntax reader
 uses Roslyn to read printed output back. Names escape C# keywords, and BCL references use qualified
 names so a declaration of the translated module cannot hide the intended API.
+A field named like a property, a method or a static field of its class takes a `_` suffix
+(`pin_`), and the member keeps the source's name (#1897). A private field of a class that nothing
+reads is not declared, and a store to it keeps only the effects of its value, so C# does not warn
+CS0414 under warnings as errors.
 
 The shared [helper library](BACKENDS.md#helpers-one-library-in-the-ir) supplies operations missing
 from a profile. Required functions and dependencies enter the IR before target writing. Target
@@ -133,10 +137,28 @@ licensing is described in [licence of emitted code](../../LICENSE-OUTPUT.md).
 | `PLY1053` | A known construct has no permitted native or replacement form in the chosen profile |
 
 The host operations of ADR 0010 are the row `host process`, which every profile has:
-`Environment.GetCommandLineArgs()` after the program, `Console.Out.Write`, `Console.Error.Write`,
-`Environment.Exit`, `Environment.GetEnvironmentVariable` and the platform by
+`Environment.GetCommandLineArgs()` after the program, the writes of standard output and error through
+the nested class `HostStreams` - a `StreamWriter` in UTF-8 without a mark over each raw stream, flushed
+at every write, where `Console.Out` would take the console's code page on Windows - `Environment.Exit`, `Environment.GetEnvironmentVariable` and the platform by
 `RuntimeInformation.IsOSPlatform` from .NET Standard 2.0 on, by `Environment.OSVersion.Platform` below.
-A table without the row refuses each operation with `PLY1053`.
+The files (#1760) are the row `host files`, which every profile has too: the class nests `HostFile`
+and `IoError` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0. `HostFile.Open` takes the
+mode, the encoding and the newline handling as numbers and opens a `FileStream`; a text file is decoded
+whole at its first read with a strict `UTF8Encoding` or `UnicodeEncoding`, Latin-1 and ASCII by hand,
+and `\n` is written as `Environment.NewLine` for universal newlines. Every failure is an `IoError` of
+its kind and path: a directory and a file in the place of a directory are found before the file is
+opened, and `FileNotFoundException`, `DirectoryNotFoundException` and `UnauthorizedAccessException`
+are mapped by their type, never by their message. A read or write of a closed file throws
+`InvalidOperationException`, one the mode does not allow `NotSupportedException`.
+The clock (#2067, #2068) is the row `host clock`, which every profile has. The class nests
+`HostClock` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0:
+- The wall clock is `DateTime.UtcNow` in nanoseconds since 1970.
+- The offset of the zone at an instant is `ToLocalTime()` of that instant, held to the range of
+  `DateTime`.
+- The monotonic clock is `Stopwatch.GetTimestamp()` scaled to nanoseconds without overflow.
+- A sleep is `Thread.Sleep` of at least the length, rounded up to whole ticks and given in pieces
+  that it takes.
+A table without a row refuses each of its operations with `PLY1053`.
 
 Both are unsupported-construct errors (exit 3). Invalid IR also receives verifier diagnostics.
 Invalid profile names and invalid `--langversion` combinations are CLI usage errors (`PLY0003`),

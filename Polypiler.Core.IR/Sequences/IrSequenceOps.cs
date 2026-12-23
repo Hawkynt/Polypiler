@@ -188,12 +188,12 @@ public static class IrSequenceOps {
   /// <summary>Whether a type can be the key of an ordering: a number, a truth value or a string.</summary>
   /// <param name="key">The type of the key.</param>
   /// <returns><see langword="true"/> for a key the IR orders.</returns>
-  public static bool IsKey(IrType key) => (key.IsNumeric && !key.IsEnum) || key == IrType.Bool || key.IsString;
+  public static bool IsKey(IrType key) => (key.IsNumeric && !key.IsEnum) || key.Representation == IrType.Bool || key.IsString;
 
   /// <summary>Whether a type has the zero of <see cref="IrSequenceOp.FirstOrDefault"/>: a number or a truth value.</summary>
   /// <param name="element">The element type.</param>
   /// <returns><see langword="true"/> when the IR has its default.</returns>
-  public static bool HasDefault(IrType element) => (element.IsNumeric && !element.IsEnum) || element == IrType.Bool;
+  public static bool HasDefault(IrType element) => (element.IsNumeric && !element.IsEnum) || element.Representation == IrType.Bool;
 
   /// <summary>
   /// The type of the value of an operation on operands of the given types, or why there is none: the
@@ -215,7 +215,7 @@ public static class IrSequenceOps {
         return arguments is [{ IsList: true } list] && IrSequences.IsElement(list.Element!)
           ? (IrType.Sequence(list.Element!, true), null) : (null, "'FromList' takes a list of elements a sequence holds");
       case IrSequenceOp.Range:
-        return arguments is [var start, var count] && start == IrType.I32 && count == IrType.I32
+        return arguments is [var start, var count] && start.Representation == IrType.I32 && count.Representation == IrType.I32
           ? (IrType.Sequence(IrType.I32, true), null) : (null, "'Range' takes two i32");
     }
 
@@ -254,7 +254,7 @@ public static class IrSequenceOps {
           && combine.Signature is { } signature && Takes(combine, signature.Result, element, inner.Element!) && IrSequences.IsElement(signature.Result)
           ? (Lazy(signature.Result), null) : Function($"fn({element}) -> seq<U> and fn({element}, U) -> V");
       case IrSequenceOp.Take or IrSequenceOp.Skip:
-        return operand == IrType.I32 ? (source, null) : (null, $"'{op}' takes an i32 count, not {operand}");
+        return operand.Representation == IrType.I32 ? (source, null) : (null, $"'{op}' takes an i32 count, not {operand}");
       case IrSequenceOp.Zip:
         var pair = arguments[2];
         return operand is { IsLazySequence: true } second && pair.Signature is { } zip && Takes(pair, zip.Result, element, second.Element!) && IrSequences.IsElement(zip.Result)
@@ -296,7 +296,7 @@ public static class IrSequenceOps {
         return Takes(step, operand, operand, element) && operand.IsStorable ? (operand, null) : (null, $"'{op}' takes a seed and fn(A, {element}) -> A, not {operand} and {step}");
       default:
         // Contains and IndexOf compare an element with a value by Equals.
-        return operand == element && (element.IsNumeric || element == IrType.Bool || element.IsString) && !element.IsEnum
+        return operand == element && (element.IsNumeric || element.Representation == IrType.Bool || element.IsString) && !element.IsEnum
           ? (op == IrSequenceOp.Contains ? IrType.Bool : IrType.I32, null)
           : (null, $"'{op}' takes a value of {element}, a number, a truth value or a string, not {operand}");
     }
@@ -314,9 +314,9 @@ public static class IrSequenceOps {
   /// <param name="arguments">The types of the operands.</param>
   /// <returns>Whether the node is well typed, or <see langword="null"/>.</returns>
   public static bool? Accepts(IrIntrinsicOp op, IrType result, IReadOnlyList<IrType> arguments) => op switch {
-    IrIntrinsicOp.StableSort => result == IrType.Void && arguments is [var items, var compare] && items == IrType.Array(IrType.I32)
-      && compare == IrType.Function(IrType.I32, IrType.I32, IrType.I32),
-    IrIntrinsicOp.RangeCount => result == IrType.I32 && arguments is [var start, var count] && start == IrType.I32 && count == IrType.I32,
+    IrIntrinsicOp.StableSort => result.Representation == IrType.Void && arguments is [var items, var compare] && items.Representation == IrType.Array(IrType.I32)
+      && compare.Representation == IrType.Function(IrType.I32, IrType.I32, IrType.I32),
+    IrIntrinsicOp.RangeCount => result.Representation == IrType.I32 && arguments is [var start, var count] && start.Representation == IrType.I32 && count.Representation == IrType.I32,
     _ => null
   };
 

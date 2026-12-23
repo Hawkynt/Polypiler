@@ -24,7 +24,7 @@ public sealed class O0121AbsWrap : ExpressionRule {
     var candidate = Find(core, context, out var reason);
     if (candidate is not { } found) {
       if (reason is not null)
-        context.Note?.Invoke($"O0121 not applied: {reason}");
+        context.Refuse("O0121", reason);
       return null;
     }
 
@@ -32,7 +32,7 @@ public sealed class O0121AbsWrap : ExpressionRule {
     if (!value.Type.IsSigned || value.Type.Bits > expression.Type.Bits)
       return null;
     if (!IrShape.IsTrapFree(expression)) {
-      context.Note?.Invoke("O0121 not applied: operand may trap or have effects");
+      context.Refuse("O0121", "operand may trap or have effects");
       return null;
     }
 

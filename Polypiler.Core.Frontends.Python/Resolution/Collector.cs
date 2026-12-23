@@ -17,11 +17,14 @@ internal sealed record ModuleSource(string Name, SourceFile File, PyNode Tree, b
 /// <summary>
 /// Collects what the statements of a module declare: its imports, functions, classes and module-level
 /// names, the modules of the import it imports, in the order they are written. A <c>try</c> that
-/// imports is decided here: the statements CPython runs are collected, the others are not. Everything
+/// imports is decided here: the statements CPython runs are collected, the others are not, a
+/// <c>del</c> of names is recorded (#2076), and an <c>if</c> of a constant condition is decided
+/// while one whose condition only the running module knows is made the statements the initializer
+/// runs (#2039). Everything
 /// at module level other than these, a docstring, <c>pass</c>, <c>from __future__ import</c> and the
 /// block under <c>if __name__ == "__main__":</c>, which a translation does not run, is refused.
 /// </summary>
-internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics) {
+internal sealed partial class Collector(Func<string, ModuleSource?> locate, Dictionary<PyNode, Variable> bound, List<Diagnostic> diagnostics, NamedTupleShapes? shapes = null, int version = PythonFrontend.LatestVersion) {
 
   private readonly Dictionary<string, ModuleModel> _modules = [];
   private readonly HashSet<string> _loading = [];
@@ -34,10 +37,18 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
 
   /// <summary>Collects a module and every module of the import it imports.</summary>
   public ModuleModel Collect(ModuleSource source, bool main) {
-    var tree = WithExpansion.Expand(source.Tree);
+    var tree = CallbackExpansion.Expand(AliasExpansion.Expand(WithExpansion.Expand(source.Tree)));
+    tree = FunctionalNamedTuples.Expand(tree, source.Name, source.File, shapes ?? new(), diagnostics);
+    tree = NamedTupleMembers.Expand(DocAssignments.Expand(tree, source.File, version, locate, diagnostics));
     var module = new ModuleModel(source.Name, source.File, tree) { IsMain = main, IsPackage = source.IsPackage };
     this._modules[source.Name] = module;
     this._loading.Add(source.Name);
+    if (this.Raising(module, tree) is var raising && !ReferenceEquals(raising, tree)) {
+      tree = raising;
+      module = new ModuleModel(source.Name, source.File, tree) { IsMain = main, IsPackage = source.IsPackage };
+      this._modules[source.Name] = module;
+    }
+
     foreach (var statement in tree.Nodes("body"))
       this.Statement(module, statement);
 
@@ -102,6 +113,15 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
       case "If" when IsMainGuard(statement):
         module.MainGuard.Add(statement);
         break;
+      // A condition CPython knows before the module runs (#2039): the branch it takes stands at module level, the other is never run.
+      case "If" when Condition(module, statement.Node("test")!) is { } taken:
+        foreach (var inner in statement.Nodes(taken ? "body" : "orelse"))
+          this.Statement(module, inner);
+
+        break;
+      case "If":
+        this.RuntimeIf(module, statement);
+        break;
       case "Import":
         this.Import(module, statement);
         break;
@@ -115,15 +135,43 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
       case "AnnAssign" when statement.Node("target")!.Is("Name") && statement.Node("value") is not null:
       case "AugAssign" when statement.Node("target")!.Is("Name"):
         module.Statements.Add(statement);
-        foreach (var target in Assigned(statement))
+        foreach (var target in Assigned(statement)) {
           module.Names.Add(target.Text("id")!);
+          // A name bound again after its del (#2076) is a new binding from here on.
+          foreach (var deletion in module.Deletions.Where(deletion => deletion.Name == target.Text("id") && deletion.Rebound is null))
+            deletion.Rebound = statement;
+        }
 
+        break;
+      case "Delete" when statement.Nodes("targets").All(target => target.Is("Name")):
+        this.Delete(module, statement);
         break;
       default:
         this.Refuse(module, statement, PythonFrontend.UnsupportedStatementDescriptor, $"statement 'module-level {module.File.Quote(statement)}' is not supported by the Python frontend");
         break;
     }
   }
+
+  /// <summary>
+  /// A module-level <c>del</c> of names (#2076): each must be bound where it runs, as CPython raises
+  /// <c>NameError</c> otherwise. What reads a name after its <c>del</c> is checked once the whole import is
+  /// collected (<see cref="ModuleDeletions"/>); the statement itself emits nothing.
+  /// </summary>
+  private void Delete(ModuleModel module, PyNode statement) {
+    foreach (var name in statement.Nodes("targets").Select(target => target.Text("id")!)) {
+      if (!Bound(module, name)) {
+        this.Refuse(module, statement, PythonFrontend.UnsupportedStatementDescriptor,
+          $"statement 'module-level {module.File.Quote(statement)}', where {name} is not bound, raises NameError when the module is imported, and is not supported by the Python frontend");
+        continue;
+      }
+
+      module.Deletions.Add(new Deletion(statement, name));
+    }
+  }
+
+  /// <summary>Whether a name is bound at module level at this point of the collection: a function, a class, an assigned name or an import, not deleted since.</summary>
+  private static bool Bound(ModuleModel module, string name)
+    => !module.IsDeleted(name) && (module.Functions.ContainsKey(name) || module.Classes.ContainsKey(name) || module.Names.Contains(name) || module.Imports.ContainsKey(name));
 
   /// <summary>
   /// A module-level <c>try</c> that imports (#1753), as CPython runs it: the statements of its body up
@@ -217,6 +265,63 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
       default:
         return null;
     }
+  }
+
+  /// <summary>
+  /// The module with each import inside a function whose module is outside the import (#1859) made the
+  /// raise CPython makes when it runs, <c>raise ModuleNotFoundError("No module named 'm'")</c>, and the
+  /// statements after it in its block, which cannot run, left out; the tree itself where it has none.
+  /// </summary>
+  private PyNode Raising(ModuleModel module, PyNode tree) {
+    var changed = false;
+    List<PyNode?> Block(IReadOnlyList<PyNode> statements) {
+      var result = new List<PyNode?>();
+      foreach (var statement in statements) {
+        if (statement.Kind is "Import" or "ImportFrom" && this.Failure(module, statement) is { Missing: { } missing }) {
+          var absent = Absent(missing);
+          if (!this.Fallbacks.Contains(absent))
+            this.Fallbacks.Add(absent);
+
+          var at = statement.Range;
+          var error = PyAst.Make("Call", at, PyAst.Make("Name", at, "ModuleNotFoundError", PyAst.Singleton("Load")), new List<PyNode?> { PyAst.Make("Constant", at, $"No module named '{absent}'", null) }, new List<PyNode?>());
+          result.Add(PyAst.Make("Raise", at, error, null));
+          changed = true;
+          return result;
+        }
+
+        result.Add(Statement(statement));
+      }
+
+      return result;
+    }
+
+    PyNode Statement(PyNode statement) {
+      if (statement.Kind is "ClassDef")
+        return statement.With("body", statement.Nodes("body").Select(member => (PyNode?)(member.Is("FunctionDef") ? Statement(member) : member)).ToList());
+
+      var result = statement;
+      foreach (var field in new[] { "body", "orelse", "finalbody" }.Where(field => statement.Get(field) is IReadOnlyList<PyNode?>))
+        result = result.With(field, Block(statement.Nodes(field)));
+
+      if (statement.Get("handlers") is IReadOnlyList<PyNode?>)
+        result = result.With("handlers", statement.Nodes("handlers").Select(handler => (PyNode?)handler.With("body", Block(handler.Nodes("body")))).ToList());
+
+      if (statement.Get("cases") is IReadOnlyList<PyNode?>)
+        result = result.With("cases", statement.Nodes("cases").Select(matchCase => (PyNode?)matchCase.With("body", Block(matchCase.Nodes("body")))).ToList());
+
+      return result;
+    }
+
+    // Only the bodies of functions: an import at module level is decided where it is collected.
+    var body = tree.Nodes("body").Select(statement => (PyNode?)(statement.Kind is "FunctionDef" or "ClassDef" ? Statement(statement) : statement)).ToList();
+    return changed ? tree.With("body", body) : tree;
+  }
+
+  /// <summary>The first package of a dotted module name that is outside the import, as CPython names it in <c>ModuleNotFoundError</c>.</summary>
+  private string Absent(string name) {
+    var parts = name.Split('.');
+    return Enumerable.Range(1, parts.Length).Select(count => string.Join('.', parts.Take(count)))
+      .First(prefix => !LibraryCallMap.IsKnownModule(prefix) && locate(prefix) is null);
   }
 
   /// <summary>An import that fails: <see cref="Missing"/> names the module outside the import, or is <see langword="null"/> for a name a module lacks.</summary>
@@ -328,6 +433,26 @@ internal sealed class Collector(Func<string, ModuleSource?> locate, Dictionary<P
       : function.Nodes("type_params").Count > 0 ? $"a type parameter of {name}"
       : null;
   }
+
+  /// <summary>
+  /// The truth of a module-level condition that is the same wherever the module runs (#2039):
+  /// <c>True</c>, <c>False</c>, an int literal, <c>typing.TYPE_CHECKING</c> (false when the module
+  /// runs), <c>__debug__</c> (true, as the subset runs <c>assert</c>) and <c>not</c> of one; <see langword="null"/>
+  /// for any other, such as a test of the platform, which only the running module knows.
+  /// </summary>
+  private static bool? Condition(ModuleModel module, PyNode test) => test.Kind switch {
+    "Constant" => test.Value switch {
+      bool truth => truth,
+      System.Numerics.BigInteger number => !number.IsZero,
+      _ => null
+    },
+    "Name" when test.Text("id") == "__debug__" => true,
+    "Name" => module.Imports.GetValueOrDefault(test.Text("id")!) is { Module: "typing", Name: "TYPE_CHECKING", User: null } ? false : null,
+    "Attribute" => test.Text("attr") == "TYPE_CHECKING" && test.Node("value") is { Kind: "Name" } owner
+      && module.Imports.GetValueOrDefault(owner.Text("id")!) is { Module: "typing", Name: null, User: null } ? false : null,
+    "UnaryOp" when test.Operator() == "Not" => !Condition(module, test.Node("operand")!),
+    _ => null
+  };
 
   /// <summary>Whether a statement is <c>if __name__ == "__main__":</c>.</summary>
   public static bool IsMainGuard(PyNode statement)

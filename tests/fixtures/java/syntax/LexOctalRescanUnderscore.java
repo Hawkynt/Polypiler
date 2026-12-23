@@ -1,0 +1,1 @@
+class LexOctalRescanUnderscore { int x = 0_9; }

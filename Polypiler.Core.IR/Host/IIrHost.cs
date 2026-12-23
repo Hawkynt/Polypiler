@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Polypiler.Core.IR;
@@ -24,6 +25,42 @@ public interface IIrHost {
   /// <summary>The platform, one of <see cref="IrHostOperations.Platforms"/>.</summary>
   string Platform { get; }
 
+  /// <summary>The full path of the program that runs (#1874).</summary>
+  string Program { get; }
+  /// <summary>The wall clock: nanoseconds since 1970-01-01T00:00Z (#2067).</summary>
+  long WallClock { get; }
+
+  /// <summary>The monotonic clock: nanoseconds from an origin of the host's choosing, never decreasing.</summary>
+  long MonotonicClock { get; }
+
+  /// <summary>The next random number of the host's source (#2574), in [0, 1).</summary>
+  /// <returns>The number.</returns>
+  double Random();
+
+  /// <summary>Bytes of the host's cryptographically secure source (#2687).</summary>
+  /// <param name="count">How many, 0 or more.</param>
+  /// <returns>The bytes, a new array.</returns>
+  byte[] SecureRandomBytes(int count);
+
+  /// <summary>The whole seconds east of UTC the host's zone has at an instant, daylight saving included.</summary>
+  /// <param name="utcNanoseconds">The instant, as <see cref="WallClock"/> gives it.</param>
+  /// <returns>The offset in seconds.</returns>
+  long LocalOffset(long utcNanoseconds);
+
+  /// <summary>Whether the type of the host's zone in force at an instant is daylight saving time (#2077).</summary>
+  /// <param name="utcNanoseconds">The instant, as <see cref="WallClock"/> gives it.</param>
+  /// <returns>The flag of the zone type.</returns>
+  bool LocalIsDst(long utcNanoseconds);
+
+  /// <summary>The abbreviation of the type of the host's zone in force at an instant (#2077).</summary>
+  /// <param name="utcNanoseconds">The instant, as <see cref="WallClock"/> gives it.</param>
+  /// <returns>The abbreviation.</returns>
+  string LocalAbbreviation(long utcNanoseconds);
+
+  /// <summary>Waits at least a count of nanoseconds; a count below zero waits for none.</summary>
+  /// <param name="nanoseconds">The count.</param>
+  void Sleep(long nanoseconds);
+
   /// <summary>Writes text to a stream, without a terminator.</summary>
   /// <param name="stream">The stream.</param>
   /// <param name="text">The text.</param>
@@ -34,11 +71,89 @@ public interface IIrHost {
   /// <returns>The value, or <see langword="null"/> when it is not set.</returns>
   string? Environment(string name);
 
+  /// <summary>Opens a file as bytes (#1760); the interpreter reads and writes its text (<see cref="IrFileText"/>).</summary>
+  /// <param name="path">The path.</param>
+  /// <param name="mode">What it is opened for.</param>
+  /// <returns>The open file.</returns>
+  /// <exception cref="IrIoException">The host cannot open it.</exception>
+  IIrHostFile Open(string path, IrHostMode mode);
+
+  /// <summary>Whether a path names a file or a directory.</summary>
+  /// <param name="path">The path.</param>
+  /// <returns><see langword="true"/> when it does.</returns>
+  bool Exists(string path);
+
+  /// <summary>Removes a file.</summary>
+  /// <param name="path">The path.</param>
+  /// <exception cref="IrIoException">The host cannot remove it.</exception>
+  void Remove(string path);
+
+  /// <summary>Standard input as a file read as bytes (#1844); every call gives the same stream.</summary>
+  /// <returns>The stream.</returns>
+  IIrHostFile Input();
+
+  /// <summary>Makes a directory, whose parent must exist (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <exception cref="IrIoException">The path exists, or its parent is missing or a file.</exception>
+  void MakeDirectory(string path);
+
+  /// <summary>Removes an empty directory (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <exception cref="IrIoException">The directory is missing, a file or not empty.</exception>
+  void RemoveDirectory(string path);
+
+  /// <summary>The names of the entries of a directory, in ordinal order (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <returns>The names.</returns>
+  /// <exception cref="IrIoException">The directory is missing or a file.</exception>
+  IReadOnlyList<string> List(string path);
+
+  /// <summary>The length of a file in bytes (#1942).</summary>
+  /// <param name="path">The path.</param>
+  /// <returns>The length.</returns>
+  /// <exception cref="IrIoException">The file is missing or a directory.</exception>
+  long Size(string path);
+
+}
+
+/// <summary>A transition of a zone (#2077): from an instant on, the type in force, as a zone file's type record gives it.</summary>
+/// <param name="From">The instant, in nanoseconds since 1970-01-01T00:00Z.</param>
+/// <param name="Offset">The offset in seconds east of UTC.</param>
+/// <param name="IsDst">Whether the type is daylight saving time.</param>
+/// <param name="Abbreviation">The abbreviation of the type.</param>
+public readonly record struct IrZoneType(long From, long Offset, bool IsDst = false, string Abbreviation = "UTC") {
+
+  /// <summary>A transition of an offset alone, standard time named UTC, as a test gives one that reads no more.</summary>
+  /// <param name="transition">The instant and the offset.</param>
+  public static implicit operator IrZoneType((long From, long Offset) transition) => new(transition.From, transition.Offset);
+
+}
+
+/// <summary>A file a host opened, read and written as bytes.</summary>
+public interface IIrHostFile {
+
+  /// <summary>Whether the file held nothing when it was opened: a mark of its encoding is due at the start of a text file appended to.</summary>
+  bool WasEmpty { get; }
+
+  /// <summary>Reads the rest of the file.</summary>
+  /// <returns>The bytes; none at the end.</returns>
+  byte[] Read();
+
+  /// <summary>Writes bytes at the end of what was written.</summary>
+  /// <param name="bytes">The bytes.</param>
+  void Write(byte[] bytes);
+
+  /// <summary>Closes the file.</summary>
+  void Close();
+
 }
 
 /// <summary>
 /// A host of fixed arguments, environment and platform that records what is written: the one the tests
 /// run a module against. A line <see cref="IrWriteLine"/> writes goes to standard output with <c>\n</c>.
+/// Its files are an in-memory directory: the current directory <c>.</c> holds the files and directories
+/// added to it, a path's parts are separated by <c>/</c>, and a path may be denied, as a file without
+/// the permission is.
 /// </summary>
 /// <param name="arguments">The command-line arguments.</param>
 /// <param name="environment">The environment variables that are set.</param>
@@ -54,17 +169,240 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   /// <inheritdoc />
   public string Platform { get; } = platform;
 
+  /// <summary>The full path of the program; <c>/fixed/program</c> unless a test gives one.</summary>
+  public string Program { get; init; } = "/fixed/program";
+  private long _wallClock = 1767323045250000000;
+  private long _monotonicClock;
+  private readonly List<long> _slept = [];
+
+  /// <summary>The wall clock, which a sleep advances; 2026-01-02T03:04:05.25Z unless a test gives another.</summary>
+  public long WallClock { get => this._wallClock; init => this._wallClock = value; }
+
+  /// <summary>The monotonic clock, which a sleep advances; zero unless a test gives another.</summary>
+  public long MonotonicClock { get => this._monotonicClock; init => this._monotonicClock = value; }
+
+  private System.Random? _random;
+
+  /// <summary>The seed of the random numbers (#2574), so that a run draws the same ones; 0 unless a test gives another.</summary>
+  public int RandomSeed { get; init; }
+
+  /// <inheritdoc />
+  public double Random() => (this._random ??= new System.Random(this.RandomSeed)).NextDouble();
+
+  /// <inheritdoc />
+  public byte[] SecureRandomBytes(int count) => System.Security.Cryptography.RandomNumberGenerator.GetBytes(count);
+
+  /// <summary>
+  /// The zone: from each instant on, in nanoseconds since 1970-01-01T00:00Z, the type in force - its
+  /// offset in seconds east of UTC, its DST flag and its abbreviation - sorted by the instant; before the
+  /// first and where none is given, UTC (#2077).
+  /// </summary>
+  public IReadOnlyList<IrZoneType> Zone { get; init; } = [];
+
+  /// <summary>The nanoseconds of each sleep, in order.</summary>
+  public IReadOnlyList<long> Slept => this._slept;
+
+  /// <inheritdoc />
+  public long LocalOffset(long utcNanoseconds) => this.TypeAt(utcNanoseconds).Offset;
+
+  /// <inheritdoc />
+  public bool LocalIsDst(long utcNanoseconds) => this.TypeAt(utcNanoseconds).IsDst;
+
+  /// <inheritdoc />
+  public string LocalAbbreviation(long utcNanoseconds) => this.TypeAt(utcNanoseconds).Abbreviation;
+
+  /// <summary>The type of the zone in force at an instant: that of the last transition at or before it, else UTC.</summary>
+  private IrZoneType TypeAt(long utcNanoseconds) {
+    var type = new IrZoneType(long.MinValue, 0);
+    foreach (var transition in this.Zone) {
+      if (transition.From > utcNanoseconds)
+        break;
+
+      type = transition;
+    }
+
+    return type;
+  }
+
+  /// <inheritdoc />
+  public void Sleep(long nanoseconds) {
+    var slept = Math.Max(0, nanoseconds);
+    this._slept.Add(slept);
+    this._wallClock += slept;
+    this._monotonicClock += slept;
+  }
+
   /// <summary>What was written to standard output.</summary>
   public string Output => this._output.ToString();
 
   /// <summary>What was written to standard error.</summary>
   public string Error => this._error.ToString();
 
+  /// <summary>The text standard input holds, read as UTF-8; empty unless a test gives one.</summary>
+  public string StandardInput { get; init; } = "";
+
+  private MemoryFile? _input;
+
+  /// <inheritdoc />
+  public IIrHostFile Input() => this._input ??= new MemoryFile([.. Encoding.UTF8.GetBytes(this.StandardInput)]);
+
   /// <inheritdoc />
   public void Write(IrHostStream stream, string text) => (stream == IrHostStream.Output ? this._output : this._error).Append(text);
 
   /// <inheritdoc />
   public string? Environment(string name) => environment.TryGetValue(name, out var value) ? value : null;
+
+  private readonly Dictionary<string, List<byte>> _files = new(StringComparer.Ordinal);
+  private readonly HashSet<string> _directories = new(StringComparer.Ordinal) { "." };
+  private readonly HashSet<string> _denied = new(StringComparer.Ordinal);
+
+  /// <summary>The files of the directory, each with its bytes.</summary>
+  public IReadOnlyDictionary<string, byte[]> Files {
+    get {
+      var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+      foreach (var (path, content) in this._files)
+        files[path] = [.. content];
+
+      return files;
+    }
+  }
+
+  /// <summary>Adds a directory, whose parent must exist.</summary>
+  /// <param name="path">The path.</param>
+  public void AddDirectory(string path) => this._directories.Add(path);
+
+  /// <summary>Denies a path, which can no longer be opened or removed.</summary>
+  /// <param name="path">The path.</param>
+  public void Deny(string path) => this._denied.Add(path);
+
+  /// <inheritdoc />
+  public IIrHostFile Open(string path, IrHostMode mode) {
+    this.Check(path);
+    if (mode == IrHostMode.Read && !this._files.ContainsKey(path))
+      throw Failure(IrIoErrorKind.NotFound, path);
+
+    if (mode == IrHostMode.Exclusive && this._files.ContainsKey(path))
+      throw Failure(IrIoErrorKind.AlreadyExists, path);
+
+    if (mode != IrHostMode.Append || !this._files.ContainsKey(path))
+      this._files[path] = mode == IrHostMode.Read ? this._files[path] : [];
+
+    return new MemoryFile(this._files[path]);
+  }
+
+  /// <inheritdoc />
+  public bool Exists(string path) => this._files.ContainsKey(path) || this._directories.Contains(path);
+
+  /// <inheritdoc />
+  public void Remove(string path) {
+    this.Check(path);
+    if (!this._files.Remove(path))
+      throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  /// <inheritdoc />
+  public void MakeDirectory(string path) {
+    this.CheckParents(path);
+    if (this.Exists(path))
+      throw Failure(IrIoErrorKind.AlreadyExists, path);
+
+    if (this._denied.Contains(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+
+    this._directories.Add(path);
+  }
+
+  /// <inheritdoc />
+  public void RemoveDirectory(string path) {
+    this.Directory(path);
+    if (this.Entries(path).Any())
+      throw Failure(IrIoErrorKind.DirectoryNotEmpty, path);
+
+    if (this._denied.Contains(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+
+    this._directories.Remove(path);
+  }
+
+  /// <inheritdoc />
+  public IReadOnlyList<string> List(string path) {
+    this.Directory(path);
+    return [.. this.Entries(path).Select(entry => path == "." ? entry : entry[(path.Length + 1)..]).Order(StringComparer.Ordinal)];
+  }
+
+  /// <inheritdoc />
+  public long Size(string path) {
+    this.Check(path);
+    return this._files.TryGetValue(path, out var content) ? content.Count : throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  /// <summary>Fails for a path that names no directory: a file, or nothing.</summary>
+  private void Directory(string path) {
+    this.CheckParents(path);
+    if (this._files.ContainsKey(path))
+      throw Failure(IrIoErrorKind.NotADirectory, path);
+
+    if (!this._directories.Contains(path))
+      throw Failure(IrIoErrorKind.NotFound, path);
+  }
+
+  /// <summary>The files and directories directly in a directory, by their paths; those of <c>.</c> have no <c>/</c>.</summary>
+  private IEnumerable<string> Entries(string path) {
+    var prefix = path == "." ? "" : path + "/";
+    return this._files.Keys.Concat(this._directories).Where(entry => entry != "." && entry.StartsWith(prefix, StringComparison.Ordinal) && entry.IndexOf('/', prefix.Length) < 0 && entry.Length > prefix.Length);
+  }
+
+  /// <summary>Fails for a path whose directory is missing or a file, that names a directory, or that is denied.</summary>
+  private void Check(string path) {
+    this.CheckParents(path);
+    if (this._directories.Contains(path))
+      throw Failure(IrIoErrorKind.IsADirectory, path);
+
+    if (this._denied.Contains(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+  }
+
+  /// <summary>Fails for a path a directory of which is missing or a file.</summary>
+  private void CheckParents(string path) {
+    for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1)) {
+      var directory = path[..end];
+      if (this._files.ContainsKey(directory))
+        throw Failure(IrIoErrorKind.NotADirectory, path);
+
+      if (!this._directories.Contains(directory))
+        throw Failure(IrIoErrorKind.NotFound, path);
+    }
+  }
+
+  /// <summary>The failure of a path, with the message Linux gives it.</summary>
+  private static IrIoException Failure(IrIoErrorKind kind, string path) => new(kind, path, kind switch {
+    IrIoErrorKind.NotFound => "No such file or directory",
+    IrIoErrorKind.AlreadyExists => "File exists",
+    IrIoErrorKind.IsADirectory => "Is a directory",
+    IrIoErrorKind.NotADirectory => "Not a directory",
+    IrIoErrorKind.DirectoryNotEmpty => "Directory not empty",
+    _ => "Permission denied"
+  });
+
+  /// <summary>A file of the directory: its bytes, read from the start and written at the end.</summary>
+  private sealed class MemoryFile(List<byte> content) : IIrHostFile {
+
+    private int _position;
+
+    public bool WasEmpty { get; } = content.Count == 0;
+
+    public byte[] Read() {
+      var rest = content.GetRange(this._position, content.Count - this._position).ToArray();
+      this._position = content.Count;
+      return rest;
+    }
+
+    public void Write(byte[] bytes) => content.AddRange(bytes);
+
+    public void Close() {
+    }
+
+  }
 
 }
 

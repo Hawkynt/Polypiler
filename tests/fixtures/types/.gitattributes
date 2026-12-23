@@ -1,0 +1,6 @@
+# The vectors, oracle drivers and notices of the numeric formats are golden files: their lock files hash their bytes, which must be the same on every platform.
+legacyfloat/** -text
+netdecimal/** -text
+f80/** -text
+posit/** -text
+aifloat/** -text

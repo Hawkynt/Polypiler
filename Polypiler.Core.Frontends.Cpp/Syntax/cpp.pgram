@@ -158,7 +158,8 @@ FieldDefault[object]: '=' e=&&(Expression) { e } | il=InitList { il }
 
 # ---------------------------------------------------------------- Types
 
-TypeRef[CppTypeRef]: s=HERE lc=['const'] b=&&(TypeNameBody) mc=['const'] p=[PTRREF] { new CppTypeRef(b.Name, b.TypeArgs, lc is not null || mc is not null, p?.Kind == CppTokenKind.Star, p?.Kind == CppTokenKind.Amp, null, s.Span(this._file)) }
+TypeRef[CppTypeRef]: s=HERE lq=&&(Qualifiers) b=&&(TypeNameBody) mq=&&(Qualifiers) p=[PTRREF] { new CppTypeRef(b.Name, b.TypeArgs, lq.IsConst || mq.IsConst, p?.Kind == CppTokenKind.Star, p?.Kind == CppTokenKind.Amp, null, s.Span(this._file)) { IsVolatile = lq.IsVolatile || mq.IsVolatile } }
+Qualifiers[Qualifiers]: qs=(q=('const' | 'volatile') { q })* { this.QualifierFlags(qs) }
 TypeNameBody[CppTypeName]: p=PRIMNAME { new CppTypeName(p.Text, []) } | q=QUALIFIED a=[AngleTypeArgs] { new CppTypeName(q.Text, a ?? []) }
 AngleTypeArgs[List<CppTypeArg>]: '<' ts=&&(TypeArgs) CLOSING_ANGLE { ts }
 TypeArgs[List<CppTypeArg>]: a=&&(TypeArg) ts=(',' t=&&(TypeArg) { t })* { Gathered(a, ts) }

@@ -10,3 +10,5 @@
 | pcbasic | pcbasic | ci |
 | gwbasic-genuine | - | external |
 | cc65 | cc65 | ci |
+| nasm | nasm | ci |
+| msdos622-genuine | - | external |

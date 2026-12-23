@@ -64,7 +64,7 @@ compared on symbolic register, flag and variable state for all live-out values a
 runs are straight-line or have a recovered counted loop, for which the body is validated inductively);
 `exhaustive-8bit` for the 8-bit sub-register fixtures; differential execution against the real
 toolchain. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
-reports `not applied: proof work limit` or the failing precondition.
+reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

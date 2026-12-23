@@ -2,6 +2,9 @@ namespace Polypiler.Core.Backends.Python;
 
 internal static partial class PythonHelpers {
 
+  /// <summary>The function of a native library, which raises what .NET throws where the library or the entry point is not there.</summary>
+  public const string Native = "_ply_native";
+
   /// <summary>The class of a pointer: a region - a list of numbers - and a byte offset in it.</summary>
   public const string Pointer = "_PlyPointer";
 
@@ -36,6 +39,17 @@ internal static partial class PythonHelpers {
   /// through the bytes of the elements it covers.
   /// </summary>
   private const string PointersSource = """
+    def _ply_native(loader: type, library: str, symbol: str, errors: bool) -> object:
+        try:
+            loaded = loader(library, use_last_error=errors, use_errno=errors)
+        except OSError:
+            raise DllNotFoundError("Unable to load shared library '" + library + "'")
+        try:
+            return getattr(loaded, symbol)
+        except AttributeError:
+            raise EntryPointNotFoundError("Unable to find an entry point named '" + symbol + "' in shared library '" + library + "'")
+
+
     class _PlyPointer:
         def __init__(self, array: list, base: int, count: int, code: str, offset: int) -> None:
             self.array = array

@@ -1,0 +1,1 @@
+class LexOctalRescan { int x = 0_7_1, y = 0777; }

@@ -35,10 +35,6 @@ Feature: Semantic type registry
     Then resolution fails with PLY0200
     And registering a second descriptor with the id "u32" fails with PLY0201
 
-  Scenario: A binding defaults to the semantic type on every layer
-    When a RepresentationBinding is created for "i64"
-    Then MinimumBits is 64 and Storage, Execution and Abi are "i64"
-
   Scenario: BitBench's integer table resolves completely
     Given the "Integer Types" table of the pinned BitBench ReadMe.md
     When every name and alias is resolved in the namespace "bitbench"

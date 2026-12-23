@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Polypiler.Core.IR;
 using Polypiler.Core.Recognize;
 
@@ -35,11 +34,12 @@ internal static class IrPassSupport {
     IrYield produced => new IrYield(expression(produced.Value)),
     IrYieldFrom delegated => new IrYieldFrom(expression(delegated.Sequence)),
     IrForEachSequence loop => loop with { Sequence = expression(loop.Sequence), Body = block(loop.Body) },
+    IrRefStore store => store with { Value = expression(store.Value) },
     _ => statement
   };
 
   /// <summary>Every statement of a block, the statements of the blocks within included, in pre-order.</summary>
-  public static IEnumerable<IrStmt> Statements(IrBlock block) => block.Statements.SelectMany(IrStatements.All);
+  public static IEnumerable<IrStmt> Statements(IrBlock block) => IrBodies.Statements(block);
 
   /// <summary>Every expression node of a function, those in the bodies of lambdas included.</summary>
   public static IEnumerable<IrExpr> Nodes(IrBlock body) => body.Statements.SelectMany(IrTree.Nodes);
@@ -56,6 +56,8 @@ internal static class IrPassSupport {
         shared.UnionWith(IrStatements.Writes(statement));
     }
 
+    // A reference, and a variable a reference is bound to, changes where no assignment of it stands (ADR 0013).
+    shared.UnionWith(IrReferences.Bound(function));
     return shared;
   }
 
@@ -65,30 +67,15 @@ internal static class IrPassSupport {
     foreach (var reference in Nodes(body).OfType<IrLocalRef>())
       reads[reference.Local] = reads.GetValueOrDefault(reference.Local) + 1;
 
+    // A read or a write through a reference uses its binding.
+    foreach (var through in Nodes(body).OfType<IrRefLoad>().Select(load => load.Reference).Concat(Statements(body).OfType<IrRefStore>().Select(store => store.Reference)))
+      reads[through] = reads.GetValueOrDefault(through) + 1;
+
     return reads;
   }
 
-  /// <summary>The variables a function writes other than by its declaration of them: assignments, steps and bindings.</summary>
-  public static Dictionary<IrLocal, int> Writes(IrBlock body) {
-    var writes = new Dictionary<IrLocal, int>();
-    foreach (var statement in Statements(body))
-      if (statement is IrAssign assign)
-        writes[assign.Local] = writes.GetValueOrDefault(assign.Local) + 1;
-      else if (statement is IrUsing scope)
-        writes[scope.Resource] = writes.GetValueOrDefault(scope.Resource) + 1;
-      else if (statement is IrForEachSequence loop)
-        writes[loop.Element] = writes.GetValueOrDefault(loop.Element) + 1;
-      else if (statement is IrFieldStore { Target: var target } && IrStatements.Root(target) is { } root)
-        writes[root] = writes.GetValueOrDefault(root) + 1;
-
-    foreach (var node in Nodes(body))
-      if (node is IrStep { Target: IrLocalRef { Local: var stepped } })
-        writes[stepped] = writes.GetValueOrDefault(stepped) + 1;
-      else if (node is IrBind bind)
-        writes[bind.Local] = writes.GetValueOrDefault(bind.Local) + 1;
-
-    return writes;
-  }
+  /// <summary>The variables a function writes other than by its declaration of them (<see cref="IrBodies.Writes"/>).</summary>
+  public static Dictionary<IrLocal, int> Writes(IrBlock body) => IrBodies.Writes(body);
 
   /// <summary>How many statements of a function declare each variable.</summary>
   public static Dictionary<IrLocal, int> Declarations(IrBlock body) {
@@ -99,21 +86,8 @@ internal static class IrPassSupport {
     return declarations;
   }
 
-  /// <summary>
-  /// Whether an expression may be evaluated anywhere, any number of times or not at all: it has no
-  /// effect and never traps (<see cref="IrShape.IsSideEffectFree"/>, <see cref="IrShape.IsTrapFree"/>).
-  /// </summary>
-  public static bool IsPure(IrExpr expression) {
-    // Node by node and remembered per node: the passes ask it of an expression and of each of its parts.
-    if (_purity.TryGetValue(expression, out var known))
-      return known.Value;
-
-    var pure = IrShape.IsSideEffectFreeNode(expression) && IrShape.IsTrapFreeNode(expression) && IrShape.Operands(expression).All(IsPure);
-    _purity.AddOrUpdate(expression, new StrongBox<bool>(pure));
-    return pure;
-  }
-
-  private static readonly ConditionalWeakTable<IrExpr, StrongBox<bool>> _purity = [];
+  /// <summary>Whether an expression may be evaluated anywhere, any number of times or not at all (<see cref="IrPurity.IsPure"/>).</summary>
+  public static bool IsPure(IrExpr expression) => IrPurity.IsPure(expression);
 
   /// <summary>A name not yet taken, which is then taken: the name itself, or it with the smallest number from 2 on.</summary>
   public static string Fresh(string name, HashSet<string> taken) {
@@ -141,7 +115,7 @@ internal static class IrPassSupport {
   /// the program has it.
   /// </summary>
   public static IrConst? Evaluate(IrExpr expression) {
-    if (!(expression.Type.IsInteger || expression.Type == IrType.Bool))
+    if (!(expression.Type.IsInteger || expression.Type.Representation == IrType.Bool))
       return null;
 
     var function = new IrFunction("value", true, expression.Type, [], [], new IrBlock([new IrReturn(expression)]));

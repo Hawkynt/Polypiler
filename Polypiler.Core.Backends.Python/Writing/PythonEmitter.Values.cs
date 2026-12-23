@@ -38,7 +38,7 @@ public static partial class PythonEmitter {
 
     /// <summary>A constant of an enum type: the member that has the value, or the number.</summary>
     private PyExpression EnumLiteral(IrEnumType type, long value)
-      => type.MemberOf(value) is { } member ? new PyAttribute(Name(this.TypeNameOf(type)), this._enumMembers.GetValueOrDefault(member) ?? PythonNaming.Snake(member.Name).ToUpperInvariant())
+      => type.MemberOf(value) is { } member ? new PyAttribute(this.TypeReference(type), this._enumMembers.GetValueOrDefault(member) ?? PythonNaming.Snake(member.Name).ToUpperInvariant())
         : Integer(Big(IrOperators.Number(type.Underlying, value)));
 
     /// <summary>The table of an enum's members as .NET names them, in the order of their unsigned values: <c>((value, "Name"), …)</c>.</summary>
@@ -214,6 +214,10 @@ public static partial class PythonEmitter {
         case IrCollectionOp.ListFromArray:
           var copied = this.CopiedElements(arguments[0], element);
           return this.Versioned ? this.ListHelper([copied]) : copied;
+        case IrCollectionOp.ListOf:
+          // A literal of the operands, in order (#1365); the empty one is the empty list.
+          var items = new PyList([.. arguments.Select(this.Expression)]);
+          return this.Versioned ? this.ListHelper([items]) : items;
         case IrCollectionOp.ListCount or IrCollectionOp.MapCount or IrCollectionOp.SetCount:
           return new PyCall(Name("len"), [Arg(0)]);
         case IrCollectionOp.ListGet:

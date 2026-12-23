@@ -29,23 +29,26 @@ public sealed class DeadFunctionElimination : IIrPass {
   /// <param name="applied">Receives each removed function in source order.</param>
   /// <param name="note">Receives the explanation of each removal.</param>
   /// <param name="roots">Additional entry points such as a frontend's tests.</param>
+  /// <param name="remark">Receives the remark of each removal (#1998).</param>
   /// <returns>The swept module, or the same object if every function is live.</returns>
-  public IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, Action<string> note, IEnumerable<string>? roots = null) {
+  public IrModule Run(IrModule module, Func<IrFunction, bool> scope, Action<string, string> applied, Action<string> note, IEnumerable<string>? roots = null, Action<RewriteRemark>? remark = null) {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(scope);
     ArgumentNullException.ThrowIfNull(applied);
     ArgumentNullException.ThrowIfNull(note);
-    return Sweep(module, ModuleReachability.Compute(module, roots).LiveFunctions, applied, note);
+    return Sweep(module, ModuleReachability.Compute(module, roots).LiveFunctions, applied, note, remark);
   }
 
   /// <summary>Deletes functions from an already-computed joint reachability result.</summary>
-  internal static IrModule Sweep(IrModule module, IReadOnlySet<IrFunction> live, Action<string, string> applied, Action<string> note) {
+  internal static IrModule Sweep(IrModule module, IReadOnlySet<IrFunction> live, Action<string, string> applied, Action<string> note, Action<RewriteRemark>? remark) {
     if (live.Count == module.Functions.Count)
       return module;
 
     foreach (var function in module.Functions.Where(function => !live.Contains(function))) {
       applied(function.Name, "module");
-      note($"O0381 applied: @{function.Name} removed ({IrPassSupport.Size(function.Body)} instructions): unreachable from exports, tests and taken addresses [proof: structural]");
+      var detail = $"@{function.Name} removed ({IrPassSupport.Size(function.Body)} instructions): unreachable from exports, tests and taken addresses";
+      note($"O0381 applied: {detail} [proof: structural]");
+      remark?.Invoke(new AppliedRemark("O0381", new(function.Name, "module"), "structural", detail));
     }
 
     var functions = module.Functions.Where(live.Contains).ToList();

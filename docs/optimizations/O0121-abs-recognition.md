@@ -107,9 +107,9 @@ optimizer commits the replacement.
 - A proof that cannot establish equivalence within its budget.
 
 These are refusal notes, not source errors. Examples include
-`O0121 not applied: logical right shift`,
-`O0121 not applied: checked arithmetic` and
-`O0121 not applied: proof work limit`.
+`O0121 not applied (shape): 'F' statement 1: logical right shift`,
+`O0121 not applied (trap-order): 'F' statement 1: checked arithmetic` and
+`O0121 not applied (proof): 'F' statement 1: proof work limit`.
 
 ## Verification and interaction
 

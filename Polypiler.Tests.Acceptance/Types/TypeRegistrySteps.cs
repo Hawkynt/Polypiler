@@ -19,7 +19,6 @@ public sealed class TypeRegistrySteps {
   private ConversionContract? _contract;
   private (TypeId From, TypeId To) _pair;
   private TypeRegistryException? _failure;
-  private RepresentationBinding? _binding;
   private IReadOnlyList<BitBenchRow> _table = [];
   private List<(BitBenchRow Row, TypeDescriptor? Type)> _rows = [];
 
@@ -109,19 +108,6 @@ public sealed class TypeRegistrySteps {
     this._failure = null;
     this.Attempt(() => this._registry.Register(this._registry.Require(spelling) with { }));
     this.Fails(code);
-  }
-
-  /// <summary>Makes the binding no pass has changed.</summary>
-  [When("^a RepresentationBinding is created for \"([^\"]*)\"$")]
-  public void Bind(string spelling) => this._binding = RepresentationBinding.Of(this._registry.Require(spelling));
-
-  /// <summary>The binding is the semantic type on every layer.</summary>
-  [Then("^MinimumBits is ([0-9]+) and Storage, Execution and Abi are \"([^\"]*)\"$")]
-  public void Bound(int bits, string spelling) {
-    Assert.Multiple(() => {
-      Assert.That(this._binding!.MinimumBits, Is.EqualTo(bits));
-      Assert.That(new[] { this._binding.Semantic, this._binding.Storage, this._binding.Execution, this._binding.Abi }, Is.All.EqualTo(new TypeId(spelling)));
-    });
   }
 
   /// <summary>Reads a table of the pinned ReadMe, after checking the pin.</summary>

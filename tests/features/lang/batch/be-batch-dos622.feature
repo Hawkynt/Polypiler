@@ -31,3 +31,4 @@ Feature: Emit MS-DOS 6.22 scalar Batch
       | nested operands    | 00000111 |
       | loops and branches | 00000008 |
       | unequal branch     | 0000002A |
+      | array and compare  | 0000002A |

@@ -54,7 +54,12 @@ internal sealed record CppTypeRef(
   bool IsPointer,
   bool IsReference,
   int? ArraySize,
-  SourceRange Span);
+  SourceRange Span) {
+
+  /// <summary>Whether the type says <c>volatile</c>: every access through a pointer of it is a volatile access (#146).</summary>
+  public bool IsVolatile { get; init; }
+
+}
 
 internal sealed record CppTypeArg(CppTypeRef? Type, long? IntValue);
 

@@ -45,7 +45,7 @@ alternatives ([#155](https://github.com/Hawkynt/Polypiler/issues/155) data-path 
 
 ## How it is proven
 
-`exhaustive-16bit+smt-bitvector`: each formula is exhaustive for two 8-bit lanes and proven by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for the other shapes with a work budget; running out of work removes that shape from the rule table (`not applied: proof work limit`).
+`exhaustive-16bit+smt-bitvector`: each formula is exhaustive for two 8-bit lanes and proven by [#71](https://github.com/Hawkynt/Polypiler/issues/71) for the other shapes with a work budget; running out of work removes that shape from the rule table (a `not applied (proof)` remark with the detail `proof work limit`).
 
 ## When it must not fire
 

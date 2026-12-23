@@ -110,7 +110,7 @@ public static class VnPrinter {
           this.Line(depth, $"{field.Modifiers} {field.Name} As {field.Type}" + (field.Value is null ? "" : " = " + this.Expression(field.Value, Top)));
           break;
         case VnStructure structure:
-          this.Line(depth, "Public Structure " + structure.Name);
+          this.Line(depth, (structure.IsClass ? "Public NotInheritable Class " : "Public Structure ") + structure.Name);
           var first = true;
           foreach (var member in structure.Members) {
             if (member is VnMethod && !first)
@@ -119,7 +119,7 @@ public static class VnPrinter {
             first = false;
           }
 
-          this.Line(depth, "End Structure");
+          this.Line(depth, structure.IsClass ? "End Class" : "End Structure");
           break;
         case VnMethod method:
           var kind = method.Returns is null ? "Sub" : "Function";

@@ -85,7 +85,7 @@ conversions the frontend made. Operands widened from 16 bits, as in
 `Bounded`, cannot overflow a 32-bit difference, and the proof holds. On unbounded
 operands the solver finds the overflow — `x = 0x7FFFFFFF`, `y = -1` gives
 `0x7FFFFFFF` where the minimum is −1 — and the rule reports
-`O0120 not applied: subtraction may overflow`. `RuleContext.Confirm` reports a
+`O0120 not applied (proof): 'F' statement 1: subtraction may overflow`. `RuleContext.Confirm` reports a
 refuted proof under the rule's own open condition this way; running out of work or an
 unknown proof keeps its own report.
 
@@ -99,11 +99,11 @@ replacement.
 - The subtract-sign form where the subtraction may overflow.
 - A mask of a comparison of other values, `y ^ ((x ^ y) & -(x < k))`, or of a
   comparison in the other signedness, `(uint)x < (uint)y` on `int` operands:
-  `O0120 not applied: mask is not derived from the compared operands`.
+  `O0120 not applied (shape): 'F' statement 1: mask is not derived from the compared operands`.
 - A logical sign shift `(uint)d >> 31`, which is 0 or 1, or a shift below
-  `w - 1`: `O0120 not applied: not equivalent to Min or Max`.
-- A checked subtraction: `O0120 not applied: checked arithmetic`.
-- An operand that may trap or act: `O0120 not applied: operand may trap or have effects`.
+  `w - 1`: `O0120 not applied (proof): 'F' statement 1: not equivalent to Min or Max`.
+- A checked subtraction: `O0120 not applied (trap-order): 'F' statement 1: checked arithmetic`.
+- An operand that may trap or act: `O0120 not applied (effects): 'F' statement 1: operand may trap or have effects`.
 - Floating-point operands, where NaN and the signed zeros make the forms differ
   from `Math.Min`; a comparison for equality; branches that are not the compared
   operands. These are silent.

@@ -46,6 +46,9 @@ internal sealed partial class PerlLowerer {
       return new IrVariantOf(IrVariantTag.I64, PerlBounds.Promote(value, IrType.I64));
     if (value is IrNone)
       return Undefined();
+    // An object of the file's classes, a blessed reference, as perl holds it in a scalar (#1889).
+    if (type.ClassType is { } objectClass && this._classesByIr.ContainsKey(objectClass))
+      return new IrVariantOf(IrVariantTag.Object, value);
     if (type.IsOptional && IsScalar(type.Underlying!))
       return IsPure(value) ? new IrConditional(new IrIsNone(value), Undefined(), this.Boxed(new IrUnwrap(value))) : this.ViaBoxer(value);
     throw this.Fail(PerlFrontend.ScalarUnsupported, $"converting {type} to a scalar");
@@ -146,6 +149,9 @@ internal sealed partial class PerlLowerer {
       return IrType.Variant;
     return this._bounds.CommonType(left, right, m => this.Fail(PerlFrontend.ScalarUnsupported, m));
   }
+
+  /// <summary>A value of a type, which only its type is asked of.</summary>
+  private static IrExpr Sample(IrType type) => new IrLocalRef(new IrLocal("sample", type));
 
   /// <summary>An expression the lowering builds, or <see langword="null"/> where it refuses one with an <see cref="InvalidOperationException"/>.</summary>
   private IrExpr? TryExact(Func<IrExpr> build) {

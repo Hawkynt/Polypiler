@@ -26,9 +26,9 @@ public static partial class IrInterpreter {
   private static bool PayloadEquals(IrType type, object left, object right) {
     if (type.IsOptional)
       return left is Absent || right is Absent ? left is Absent && right is Absent : PayloadEquals(type.Underlying!, left, right);
-    if (type == IrType.F32)
+    if (type.Representation == IrType.F32)
       return (float)left == (float)right;
-    if (type == IrType.F64)
+    if (type.Representation == IrType.F64)
       return (double)left == (double)right;
     if (type.StructType is { } declared) {
       var (first, second) = ((Record)left, (Record)right);

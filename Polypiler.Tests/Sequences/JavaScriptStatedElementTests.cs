@@ -176,9 +176,10 @@ public sealed class JavaScriptStatedElementTests {
     export function nan() { return past('00').length; }
     """;
 
-  private const string Refused = "'float64 list where uint8 list is expected' is not supported yet";
+  /// <summary>What a stated place of bytes takes where no proof bounds the values: the list of doubles they are (#2428).</summary>
+  private static readonly IrType Doubles = IrType.List(IrType.F64);
 
-  /// <summary>A place of the stated elements the result of <c>f</c> is passed to, which refuses a list of doubles.</summary>
+  /// <summary>A place of the stated elements the result of <c>f</c> is passed to, which a list of doubles widens.</summary>
   private const string Consumer = """
 
     /**
@@ -203,6 +204,9 @@ public sealed class JavaScriptStatedElementTests {
     Assert.That(result.Module, Is.Null);
     return result.Diagnostics.Single(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
   }
+
+  /// <summary>The type the parameter of <c>count</c> takes in a source that imports.</summary>
+  private static IrType Taken(string source) => Import(source).Functions.Single(function => function.Name == "count").Parameters[0].Type;
 
   /// <summary>
   /// Scenario: hex to bytes ([0, 255, 16]). Proofs: two hexadecimal digits, one, four into <c>uint16[]</c>,
@@ -265,7 +269,7 @@ public sealed class JavaScriptStatedElementTests {
     """;
 
   /// <summary>
-  /// Exception: values no proof bounds stay doubles, which the stated place refuses: a quotient, three
+  /// Exception: values no proof bounds stay doubles, which widen the stated place (#2428): a quotient, three
   /// digits (the boundary past two), no guard, a guard that does not leave, a parameter assigned, a
   /// pattern with a flag, of a negated class, with an escape, without a repetition or a class, an alphabet
   /// of no digits of the radix, a length that is no literal or is 0, no radix, a radix out of range or of
@@ -293,15 +297,13 @@ public sealed class JavaScriptStatedElementTests {
   [TestCase("if (!/^[0-9a-f]*$/.test('ab')) throw new Error('x');", "parseInt(s.substr(i, 2), 16)")]
   [TestCase("if (/^[0-9a-f]*$/.test(s)) throw new Error('x');", "parseInt(s.substr(i, 2), 16)")]
   [TestCase("if (!/^[0-9a-f]*$/.test(s)) throw new Error('x'); else { }", "parseInt(s.substr(i, 2), 16)")]
-  public void UnprovenValue_IsRefused(string guard, string value) {
-    var refusal = Refusal(Guarded.Replace("GUARD", guard).Replace("VALUE", value) + Consumer);
-    Assert.That((refusal.Code, refusal.Message), Is.EqualTo((JavaScriptFrontend.Unsupported, Refused)));
-  }
+  public void UnprovenValue_WidensThePlace(string guard, string value)
+    => Assert.That(Taken(Guarded.Replace("GUARD", guard).Replace("VALUE", value) + Consumer), Is.EqualTo(Doubles));
 
   /// <summary>Exception: a guard after the read proves nothing there.</summary>
   [Test]
-  public void GuardAfterTheRead_IsRefused() {
-    var refusal = Refusal("""
+  public void GuardAfterTheRead_WidensThePlace() {
+    var taken = Taken("""
       /**
        * @param {string} s
        * @returns {uint8[]}
@@ -313,13 +315,13 @@ public sealed class JavaScriptStatedElementTests {
         return b;
       }
       """ + Consumer);
-    Assert.That(refusal.Message, Is.EqualTo(Refused));
+    Assert.That(taken, Is.EqualTo(Doubles));
   }
 
   /// <summary>Exception: a parameter a nested function assigns may change after the guard.</summary>
   [Test]
-  public void ParameterAssignedByAClosure_IsRefused() {
-    var refusal = Refusal("""
+  public void ParameterAssignedByAClosure_WidensThePlace() {
+    var taken = Taken("""
       /**
        * @param {string} s
        * @returns {uint8[]}
@@ -333,7 +335,7 @@ public sealed class JavaScriptStatedElementTests {
         return b;
       }
       """ + Consumer);
-    Assert.That(refusal.Message, Is.EqualTo(Refused));
+    Assert.That(taken, Is.EqualTo(Doubles));
   }
 
   /// <summary>Equivalence: a guard that returns, of a constant, and a string literal of digits are proofs as well.</summary>
@@ -354,8 +356,8 @@ public sealed class JavaScriptStatedElementTests {
   /// <summary>Boundary: a literal of three hexadecimal digits does not fit a byte, a whole double past 2^53 is no proof.</summary>
   [TestCase("parseInt('fff', 16)", "uint8")]
   [TestCase("parseInt('fffffffffffffff', 16)", "uint32")]
-  public void LiteralPastTheElements_IsRefused(string value, string element)
-    => Assert.That(Refusal($$"""
+  public void LiteralPastTheElements_WidensThePlace(string value, string element)
+    => Assert.That(Taken($$"""
       /** @returns {number} */
       function f() { const b = []; b.push({{value}}); return count(b); }
       /**
@@ -364,14 +366,13 @@ public sealed class JavaScriptStatedElementTests {
        */
       function count(b) { return b.length; }
       export function g() { return f(); }
-      """).Message,
-      Is.EqualTo($"'float64 list where {element} list is expected' is not supported yet"));
+      """), Is.EqualTo(Doubles));
 
   /// <summary>Exception: a radix of a fraction proves nothing, and the lowering refuses it by name.</summary>
   [Test]
   public void RadixOfAFraction_IsRefused()
     => Assert.That(JavaScriptFrontend.Import("m.mjs", Guarded.Replace("GUARD", "if (!/^[0-9a-f]*$/.test(s)) throw new Error('x');").Replace("VALUE", "parseInt(s.substr(i, 2), 16.5)") + Consumer)
-      .Diagnostics.Select(diagnostic => diagnostic.Message), Is.EquivalentTo(new[] { "'parseInt with a radix that is no integer literal' is not supported yet", Refused }));
+      .Diagnostics.Select(diagnostic => diagnostic.Message), Is.EquivalentTo(new[] { "'parseInt with a radix that is no integer literal' is not supported yet" }));
 
   private const string Wholes = """
     /**
@@ -472,7 +473,7 @@ public sealed class JavaScriptStatedElementTests {
     """;
 
   /// <summary>
-  /// Exception: what no proof bounds to a byte stays a double, which the stated place refuses: the remainder
+  /// Exception: what no proof bounds to a byte stays a double, which widens the stated place (#2428): the remainder
   /// itself, a variable that is assigned, a bound that is no literal or of a fraction, a test that leaves a
   /// branch nothing, a remainder by 0 or by a computed divisor, a sum of no bound, a quotient, a test of no
   /// ordering or with the variable on the right.
@@ -489,34 +490,47 @@ public sealed class JavaScriptStatedElementTests {
   [TestCase("(r < 0 ? r + 256 : r) / 1")]
   [TestCase("r === 0 ? r + 256 : r")]
   [TestCase("0 > r ? r + 256 : r")]
-  public void UnboundedWhole_IsRefused(string value)
-    => Assert.That(Refusal(Narrowing.Replace("VALUE", value)).Message, Is.EqualTo(Refused));
+  public void UnboundedWhole_WidensThePlace(string value)
+    => Assert.That(Taken(Narrowing.Replace("VALUE", value)), Is.EqualTo(Doubles));
 
   /// <summary>Exception: a rounding of no number and one of two arguments make no whole double; the lowering refuses them by name.</summary>
-  [TestCase("Math.trunc('7') % 256", "'string as a number' is not supported yet")]
   [TestCase("Math.trunc(v, 1) % 256", "'Math.trunc with 2 arguments' is not supported yet")]
   public void RoundingOfNoNumber_IsRefused(string value, string refusal)
     => Assert.That(JavaScriptFrontend.Import("m.mjs", Narrowing.Replace("VALUE", value)).Diagnostics.Select(diagnostic => diagnostic.Message),
-      Is.EquivalentTo(new[] { refusal, Refused }));
+      Is.EquivalentTo(new[] { refusal }));
 
-  /// <summary>Boundary: a new Array of elements past the stated ones keeps them, which the stated place refuses.</summary>
-  [Test]
-  public void FreshArrayPastTheElements_IsRefused() {
-    var refusal = Refusal("""
-      class K {
-        constructor() {
-          /** @type {uint8[]} */
-          this.k = [1, 256];
-        }
+  private const string PastTheElements = """
+    class K {
+      constructor() {
+        /** @type {uint8[]} */
+        this.k = [1, 256];
       }
-      /**
-       * @param {uint8[]} b
-       * @returns {number}
-       */
-      function count(b) { return b.length; }
-      export function f() { return count(new K().k); }
-      """);
-    Assert.That(refusal.Message, Is.EqualTo("'int32[] where uint8[] is expected' is not supported yet"));
+    }
+    /**
+     * @param {uint8[]} b
+     * @returns {number}
+     */
+    function count(b) { return b.length * 1000 + b[1]; }
+    export function f() { return count(new K().k); }
+    """;
+
+  /// <summary>
+  /// Boundary: an element of a literal past the stated ones widens the field and the parameter, as JSDoc states a hint
+  /// (#2569): node's 2256, the 256 kept in an array of 16-bit integers.
+  /// </summary>
+  [Test]
+  public void FreshArrayPastTheElements_WidensTheHint() {
+    var module = Import(PastTheElements);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "f", [])), Is.EqualTo(2256.0));
+    Assert.That(Taken(PastTheElements), Is.EqualTo(IrType.Array(IrType.U16)));
+  }
+
+  /// <summary>Error path: under <c>--jsdoc-contracts</c> the literal past the stated elements is refused where the contract takes it.</summary>
+  [Test]
+  public void FreshArrayPastTheContract_IsRefused() {
+    var result = JavaScriptFrontend.Import("m.mjs", PastTheElements, contracts: true);
+    Assert.That(result.Module, Is.Null);
+    Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Message, Is.EqualTo("'int32 where uint8 is expected' is not supported yet"));
   }
 
   private const string Places = """
@@ -594,8 +608,8 @@ public sealed class JavaScriptStatedElementTests {
   [TestCase("class H { constructor() { /** @type {string} */ this.s = '00'; } }", "parseInt(new H().s.substr(0, 2), 16)")]
   [TestCase("const T = '00';", "parseInt(T.substr(0, 2), 16)")]
   [TestCase("", "(t => parseInt(s.substr(t, 2), 16))(0)")]
-  public void TextOfNoGuard_IsRefused(string declarations, string value) {
-    var refusal = Refusal($$"""
+  public void TextOfNoGuard_WidensThePlace(string declarations, string value) {
+    var taken = Taken($$"""
       {{declarations}}
       /**
        * @param {string} s
@@ -608,7 +622,7 @@ public sealed class JavaScriptStatedElementTests {
         return b;
       }
       """ + Consumer);
-    Assert.That(refusal.Message, Is.EqualTo(Refused));
+    Assert.That(taken, Is.EqualTo(Doubles));
   }
 
 }

@@ -170,6 +170,7 @@ public static partial class VBScriptEmitter {
 
     private void EmitStore(IrStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
+      store = store with { Array = this.StoredInto(store.Array, text, indent) };
       var idx = this.EmitExpr(store.Index, text, indent);
       var val = this.CopyIfStruct(store.Value.Type, this.EmitExpr(store.Value, text, indent), text, indent);
 
@@ -224,6 +225,24 @@ public static partial class VBScriptEmitter {
       text.Append(this.Store(store.Value.Type, arr + "(" + idx + ")", val, pad));
     }
 
+    /// <summary>
+    /// The array an element is stored into. The unwrap of an optional of an array gives a copy, so an
+    /// element is stored into the variable itself, after the unwrap's check (#1798); a store through
+    /// the unwrap of anything else is refused.
+    /// </summary>
+    private IrExpr StoredInto(IrExpr array, StringBuilder text, int indent) {
+      if (array is not IrUnwrap unwrap)
+        return array;
+      if (unwrap.Value is not (IrLocalRef or IrGlobalRef)) {
+        this.ReportConstruct("an element stored through the unwrap of an optional that is no variable, which VBScript would store into a copy");
+        return array;
+      }
+
+      if (!unwrap.IsTested)
+        text.Append(Indent(indent)).Append("Call ").Append(this.Use(VBScriptHelpers.Unwrap)).Append('(').Append(this.EmitExpr(unwrap.Value, text, indent)).Append(")\n");
+      return unwrap.Value;
+    }
+
     private void EmitFieldStore(IrFieldStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
       this.RefuseArrayCopy(store, store.Value, $"the field {store.Field.Name}", store.Field);
@@ -262,13 +281,13 @@ public static partial class VBScriptEmitter {
         _ = this.EmitInvokeCore(invoke, text, indent, isStatement: true);
         return;
       }
-      if (expr is IrAwait awaitExpr && awaitExpr.Type == IrType.Void) {
+      if (expr is IrAwait awaitExpr && awaitExpr.Type.Representation == IrType.Void) {
         this.Use(VBScriptHelpers.TaskSupport);
         var operand = this.EmitExpr(awaitExpr.Operand, text, indent);
         text.Append(pad).Append("Call ply_task_await_void(").Append(operand).Append(")\n");
         return;
       }
-      if (expr is IrCollection col && col.Type == IrType.Void) {
+      if (expr is IrCollection col && col.Type.Representation == IrType.Void) {
         this.EmitVoidCollection(col, text, indent);
         return;
       }
@@ -359,7 +378,7 @@ public static partial class VBScriptEmitter {
 
     private bool TryEmitForToNext(IrDeclare initDecl, IrFor @for, StringBuilder text, int indent) {
       var iv = initDecl.Local;
-      if (iv.Type != IrType.I32 || @for.PerIteration.Count > 0 || this._boxedLocals.Contains(iv) || this._addrBoxedLocals.Contains(iv))
+      if (iv.Type.Representation != IrType.I32 || @for.PerIteration.Count > 0 || this._boxedLocals.Contains(iv) || this._addrBoxedLocals.Contains(iv))
         return false;
       if (@for.Condition is not IrBinary { Left: IrLocalRef { Local: var condLocal } } cmp || condLocal != iv)
         return false;
@@ -534,7 +553,7 @@ public static partial class VBScriptEmitter {
 
     private void EmitReturn(IrReturn ret, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      if (ret.Value is { Type.IsArray: true } returned)
+      if (ret.Value is { } returned && HoldsArray(returned.Type))
         this.RefuseArrayReturn(returned);
       var value = ret.Value is { } expr
         ? this.IsShared(this._resultSlot) ? this.EmitHolder(expr, text, indent) : this.CopyIfStruct(expr.Type, this.EmitExpr(expr, text, indent), text, indent)
@@ -604,7 +623,7 @@ public static partial class VBScriptEmitter {
       var usesCnt = hasFinally && this._loops.Count > 0 && (ContainsDirectJump(@try.Body, false) || @try.Catches.Any(c => ContainsDirectJump(c.Body, false)));
 
       var retFlag = usesRet ? this.NewTemp("ply_rf") : null;
-      var retVal = usesRet && this._currentReturnType != IrType.Void ? this.NewTemp("ply_rv") : null;
+      var retVal = usesRet && this._currentReturnType.Representation != IrType.Void ? this.NewTemp("ply_rv") : null;
       var brkFlag = usesBrk ? this.NewTemp("ply_bf") : null;
       var cntFlag = usesCnt ? this.NewTemp("ply_cf") : null;
 

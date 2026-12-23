@@ -182,10 +182,15 @@ public sealed record VnMethod(string Modifiers, string Name, IReadOnlyList<VnPar
 
 }
 
-/// <summary><c>Public Structure Name … End Structure</c>.</summary>
+/// <summary><c>Public Structure Name … End Structure</c>, or <c>Public NotInheritable Class Name … End Class</c>.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Members">The fields and the constructor.</param>
-public sealed record VnStructure(string Name, IReadOnlyList<VnDeclaration> Members) : VnDeclaration;
+public sealed record VnStructure(string Name, IReadOnlyList<VnDeclaration> Members) : VnDeclaration {
+
+  /// <summary>Whether the type is a class, whose values are references, rather than a structure.</summary>
+  public bool IsClass { get; init; }
+
+}
 
 /// <summary>A source file: the comment header, the options, the imports and one module.</summary>
 /// <param name="Name">The module name.</param>

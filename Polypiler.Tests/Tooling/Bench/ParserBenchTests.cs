@@ -147,9 +147,10 @@ public sealed class ParserBenchTests {
     Assert.That(Assert.Throws<InvalidOperationException>(() => this.Run(broken, "--language", "toy", "--corpus", "c"))!.Message, Is.EqualTo("broken"));
   }
 
-  /// <summary>Test design 4: the parsers of this build - Go, Kotlin, Python, Rust and classic Visual Basic - run on their fixtures.</summary>
+  /// <summary>Test design 4: the parsers of this build - Go, Java, Kotlin, Python, Rust and classic Visual Basic - run on their fixtures.</summary>
   [TestCase("go", "go/syntax", 1)]
-  [TestCase("kotlin", "kotlin", 5)]
+  [TestCase("java", "java/syntax", 50)]
+  [TestCase("kotlin", "kotlin", 56)]
   [TestCase("python", "python/syntax", 1)]
   [TestCase("rust", "prototype/rust", 19)]
   [TestCase("visualbasic", "visualbasic/classic", 8)]
@@ -165,6 +166,8 @@ public sealed class ParserBenchTests {
   [TestCase("python", "# coding: bogus\nx = 1\n", false)]
   [TestCase("python", "x = 1\n", true)]
   [TestCase("go", "package p\nfunc f() { x := }\n", false)]
+  [TestCase("java", "class A { }\n", true)]
+  [TestCase("java", "class A {\n", false)]
   [TestCase("visualbasic", "Public Sub S()\nEnd Sub\n", true)]
   [TestCase("vbscript", "x = 1\n", true)]
   [TestCase("vbscript", "x = \"open\n", false)]

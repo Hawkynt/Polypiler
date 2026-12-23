@@ -37,11 +37,12 @@ public sealed class PythonMainGuardTests {
     Assert.That(PythonSnippet.Run("def f(x):\n  return x + 1\n\nif __name__ == '__main__':\n  print(f(2))\n", "f", 41L), Is.EqualTo("int 42"));
   }
 
-  /// <summary>A name the guard assigns is no module variable: an argument that reads it passes no type.</summary>
+  /// <summary>A name the guard assigns is no module variable: an argument that reads it passes no type, and the parameter is a variant (#1985).</summary>
   [Test]
-  public void AGuardName_GivesNoType()
-    => Assert.That(PythonSnippet.Refusals("def f(x):\n  return x\n\nif __name__ == '__main__':\n  v = 3\n  f(v)\n"),
-      Has.Some.Contains("error PLY1801: the type of 'x' in 'f' is not known: it has no type hint and no call of the import passes it a value of a known type"));
+  public void AGuardName_GivesNoType() {
+    const string source = "def f(x):\n  return x\n\nif __name__ == '__main__':\n  v = 3\n  f(v)\n";
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "f").Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.Variant }));
+  }
 
   [TestCase("f(x=2.5)", "float 3.5", 2.5)]
   [TestCase("f(2)", "int 3", 2L)]
@@ -77,8 +78,9 @@ public sealed class PythonMainGuardTests {
 
   /// <summary>A call of something that is no function of the import passes nothing.</summary>
   [Test]
-  public void ACallOfABuiltIn_PassesNothing()
-    => Assert.That(PythonSnippet.Refusals("def f(x):\n  return x\n\nif __name__ == '__main__':\n  print(len('abc'))\n"),
-      Has.Some.Contains("error PLY1801: the type of 'x' in 'f' is not known: it has no type hint and nothing in the import calls 'f'"));
+  public void ACallOfABuiltIn_PassesNothing() {
+    const string source = "def f(x):\n  return x\n\nif __name__ == '__main__':\n  print(len('abc'))\n";
+    Assert.That(PythonSnippet.Module(source).Functions.Single(function => function.Name == "f").Parameters.Select(parameter => parameter.Type), Is.EqualTo(new[] { IrType.Variant }));
+  }
 
 }

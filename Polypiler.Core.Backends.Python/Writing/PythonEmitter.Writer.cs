@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Polypiler.Core.Backends.Python.Passes;
 using Polypiler.Core.Backends.Python.Syntax;
 using Polypiler.Core.IR;
@@ -129,7 +130,7 @@ public static partial class PythonEmitter {
       if (this._declaresTypes || this._lazyAnnotations)
         imports.Add(new PyImportFrom("__future__", ["annotations"]) { Leading = PyTrivia.Blank });
 
-      foreach (var library in new[] { "asyncio", "copy", "ctypes", "dataclasses", "enum", "math", "re", "struct" }.Where(names.Contains))
+      foreach (var library in new[] { "asyncio", "copy", "ctypes", "dataclasses", "enum", "math", "os", "random", "re", "struct", "sys", "time" }.Where(names.Contains))
         imports.Add(new PyImport(library) { Leading = imports.Count == 0 ? PyTrivia.Blank : PyTrivia.None });
 
       foreach (var (library, members) in new[] { ("collections.abc", new[] { "Callable", "Iterable", "Iterator" }), ("dataclasses", ["dataclass", "field"]), ("typing", ["List"]) }) {
@@ -147,12 +148,21 @@ public static partial class PythonEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
+      // A comment of the first two lines that reads coding: or coding= declares the encoding of the file
+      // (PEP 263), which the module range-coding would: a space keeps it a comment.
+      for (var index = 0; index < System.Math.Min(2, header.Count); ++index)
+        header[index] = EncodingDeclaration().Replace(header[index], "coding $1");
+
       return new PyModule(header, [.. imports, .. body]);
     }
 
+    /// <summary>What makes a comment of the first two lines an encoding declaration (PEP 263).</summary>
+    [GeneratedRegex("coding([:=])", RegexOptions.CultureInvariant)]
+    private static partial Regex EncodingDeclaration();
+
     /// <summary>The names of the public types of the module, which <c>__all__</c> lists with its public functions.</summary>
     private IEnumerable<string> PublicTypes(IrModule module) => module.Types.Where(declaration => declaration switch {
-      IrClassType type => type.Visibility == IrVisibility.Public,
+      IrClassType type => type.Visibility == IrVisibility.Public && type.Builtin is null,
       IrInterfaceType contract => contract.Visibility == IrVisibility.Public,
       IrEnumType enumeration => enumeration.IsPublic,
       _ => true
@@ -174,7 +184,7 @@ public static partial class PythonEmitter {
     /// <summary>Takes the names of the helpers and of what the module imports, which nothing of the module may have.</summary>
     private void Reserve() {
       this._moduleNames.UnionWith(PythonHelpers.Order);
-      this._moduleNames.UnionWith(["asyncio", "ctypes", "math", "re", "struct", "List", "__all__", "copy", "dataclasses", "dataclass", "field", "enum", "Callable", "Iterable", "Iterator", "annotations"]);
+      this._moduleNames.UnionWith(["asyncio", "ctypes", "math", "os", "random", "re", "struct", "sys", "time", "List", "__all__", "copy", "dataclasses", "dataclass", "field", "enum", "Callable", "Iterable", "Iterator", "annotations"]);
     }
 
     /// <summary>A name at the level of the module that no other name there has.</summary>
@@ -185,23 +195,41 @@ public static partial class PythonEmitter {
     }
 
     /// <summary>
-    /// The Python name of every function. Public functions keep their snake_case name, which two of
-    /// them may not share (<see cref="NameCollision"/>); a private one takes the next free name.
+    /// The Python name of every function. Public functions keep their snake_case name; where two of them
+    /// would share it (fFunc and FFunc), each keeps the name of the source, which Python tells apart, and
+    /// only where those are no identifiers either is the module refused (<see cref="NameCollision"/>). A
+    /// private function takes the next free name.
     /// </summary>
     private void NameFunctions(IrModule module) {
-      foreach (var group in module.Functions.Where(function => function.IsPublic).GroupBy(function => PythonNaming.Function(function.Name, true), StringComparer.Ordinal)) {
+      var exports = module.Functions.Where(function => function.IsPublic).GroupBy(function => PythonNaming.Function(function.Name, true), StringComparer.Ordinal).ToList();
+      foreach (var group in exports) {
         var first = group.First();
-        if (group.Key.Length == 0)
+        if (group.Key.Length == 0) {
           this.Refuse(NameCollisionDescriptor, $"export '{first.Name}' has no valid Python name");
-        else if (group.Skip(1).FirstOrDefault() is { } second)
+          var placeholder = this.Take("_function");
+          foreach (var function in group)
+            this._functions[function.Name] = placeholder;
+
+          continue;
+        }
+
+        if (group.Skip(1).FirstOrDefault() is not { } second) {
+          this._functions[first.Name] = group.Key;
+          this._moduleNames.Add(group.Key);
+          continue;
+        }
+
+        var verbatim = group.Select(function => PythonNaming.Usable(function.Name)).ToList();
+        if (!verbatim.All(PythonNaming.IsIdentifier)) {
           this.Refuse(NameCollisionDescriptor, $"exports '{first.Name}' and '{second.Name}' both map to the Python name '{group.Key}'");
+          verbatim = [.. group.Select(_ => group.Key)];
+        }
 
         // A refused name still names the function, so that the rest of the module can be checked.
-        var name = group.Key.Length == 0 ? this.Take("_function") : group.Key;
-        foreach (var function in group)
+        foreach (var (function, name) in group.Zip(verbatim)) {
           this._functions[function.Name] = name;
-
-        this._moduleNames.Add(name);
+          this._moduleNames.Add(name);
+        }
       }
 
       foreach (var function in module.Functions.Where(function => !function.IsPublic)) {
@@ -228,7 +256,7 @@ public static partial class PythonEmitter {
         case { Kind: IrTypeKind.Bool }:
           return new PyName("bool");
         case { IsEnum: true }:
-          return new PyName(this.TypeNameOf(type.Declaration!));
+          return this.TypeReference(type.Declaration!);
         case { IsInteger: true } or { IsBigInt: true }:
           return new PyName("int");
         case { IsFloat: true }:
@@ -251,9 +279,9 @@ public static partial class PythonEmitter {
           this._lazyAnnotations = true;
           return new PyBinary(this.Annotation(underlying), "|", new PyNone());
         case { IsObject: true, Declaration: { } declaration }:
-          return new PyName(this.TypeNameOf(declaration));
+          return this.TypeReference(declaration);
         case { IsStruct: true, Declaration: { } declaration }:
-          return new PyName(this.TypeNameOf(declaration));
+          return this.TypeReference(declaration);
         case { IsFunction: true, Signature: { } signature }:
           this._lazyAnnotations = true;
           return new PySubscript(new PyName("Callable"), new PyTuple([new PyList([.. signature.Parameters.Select(this.Annotation)]), this.Annotation(signature.Result)]));
@@ -302,7 +330,7 @@ public static partial class PythonEmitter {
     }
 
     /// <summary>The zero of a number type or <c>False</c>.</summary>
-    private PyExpression Zero(IrType type) => type.IsFloat ? new PyFloat(0.0) { Type = type } : type == IrType.Bool ? new PyBool(false) { Type = type } : new PyInt(0) { Type = type };
+    private PyExpression Zero(IrType type) => type.IsFloat ? new PyFloat(0.0) { Type = type } : type.Representation == IrType.Bool ? new PyBool(false) { Type = type } : new PyInt(0) { Type = type };
 
     /// <summary>
     /// A function with its parameters and result typed; a trailing <c>return</c> of a function without
@@ -337,7 +365,7 @@ public static partial class PythonEmitter {
         body.Add(new PyAssign(Name(this.LocalName(parameter)), new PyList([Name(this.LocalName(parameter))])));
 
       body.AddRange(this.FunctionBody(function));
-      if (result == IrType.Void && body.Count > 0 && body[^1] is PyReturn { Value: null })
+      if (result.Representation == IrType.Void && body.Count > 0 && body[^1] is PyReturn { Value: null })
         body.RemoveAt(body.Count - 1);
 
       if (this._assignedGlobals.Count > 0)

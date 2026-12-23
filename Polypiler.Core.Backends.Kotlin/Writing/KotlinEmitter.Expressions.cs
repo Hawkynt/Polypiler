@@ -164,7 +164,7 @@ public static partial class KotlinEmitter {
       var (op, left, right) = (binary.Op, binary.Left, binary.Right);
       var type = left.Type.Integral;
       switch (op) {
-        case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked when type == IrType.I32 || type == IrType.I64:
+        case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked when type.Representation == IrType.I32 || type.Representation == IrType.I64:
           return Method(Name("Math"), op switch { IrBinaryOp.AddChecked => "addExact", IrBinaryOp.SubtractChecked => "subtractExact", _ => "multiplyExact" },
             this.Expression(left), this.Expression(right));
         case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked:
@@ -249,7 +249,7 @@ public static partial class KotlinEmitter {
     /// indexes with; an unsigned one above <c>Int.MAX_VALUE</c> becomes negative, which is out of range as it was.
     /// </summary>
     private KtExpression Index(IrExpr index)
-      => index.Type.Integral == IrType.I32 ? this.Expression(index) : index is IrConst constant ? Int(constant.Value) : Method(this.Expression(index), "toInt");
+      => index.Type.Integral.Representation == IrType.I32 ? this.Expression(index) : index is IrConst constant ? Int(constant.Value) : Method(this.Expression(index), "toInt");
 
     /// <summary>An element read from a primitive array: an unsigned one converted from the signed type of its width the array holds.</summary>
     private KtExpression Loaded(IrType element, KtExpression read)

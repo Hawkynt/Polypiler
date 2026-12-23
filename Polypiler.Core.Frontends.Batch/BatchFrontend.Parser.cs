@@ -13,7 +13,7 @@ public static partial class BatchFrontend {
   private const int _maxInt32TextLength = 11;
   private const int _maxExpandedInstructions = 100_000;
 
-  private sealed class Parser(string source) {
+  private sealed partial class Parser(string source) {
 
     private readonly Dictionary<string, IrLocal> _envLocals = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IrLocal> _allLocals = new(StringComparer.OrdinalIgnoreCase);
@@ -159,6 +159,15 @@ public static partial class BatchFrontend {
       var reachableSource = this.CollectFrameLines(startSourceIndex, args.Length);
       var ordered = reachableSource.Order().ToArray();
 
+      // A label on the last line starts a subroutine without lines, which returns at once, as one that falls off the end.
+      if (ordered.Length == 0) {
+        var last = this._lines[^1].Number;
+        this.Mark(entryLabel);
+        this.Emit(new FrameUnwind(last, frameId));
+        this.Emit(new Jump(last, returnLabel!, null));
+        return;
+      }
+
       // Ensure the frame starts at startSourceIndex when entered.
       if (ordered[0] != startSourceIndex)
         this.Emit(new Jump(this._lines[startSourceIndex].Number, entryLabel, null));
@@ -208,7 +217,9 @@ public static partial class BatchFrontend {
           Enqueue(index + 1);
           continue;
         }
-        if (BatchGrammarParser.TryIfAssign(line.Text) is not null || BatchGrammarParser.TryIfTrapExit(line.Text) is not null) {
+        if (BatchGrammarParser.TryIfAssign(line.Text) is not null
+            || BatchGrammarParser.TryIfTrapExit(line.Text) is not null
+            || HasUnquotedPipe(line.Text)) {
           Enqueue(index + 1);
           continue;
         }
@@ -313,6 +324,11 @@ public static partial class BatchFrontend {
         return false;
       }
 
+      if (HasUnquotedPipe(line)) {
+        this.EmitPipeline(sourceLine, args);
+        return false;
+      }
+
       var stages = SplitChain(line, number);
       var parsedStages = stages.Select(stage => this.ParseStage(stage, number)).ToArray();
 
@@ -384,10 +400,9 @@ public static partial class BatchFrontend {
             break;
           case ExitStage exit:
             if (exit.Operand is not null) {
-              if (IsDelayed(exit.Operand))
-                this.Emit(new Assignment(number, this._errorLevel, this.Operand(exit.Operand, number, args), ReadsDelayedExpansion: true));
-              else
-                this.Emit(new Assignment(number, this._errorLevel, preExpanded[(i, 0)]));
+              var exitExpr = IsDelayed(exit.Operand) ? this.Operand(exit.Operand, number, args) : preExpanded[(i, 0)];
+              if (IsDelayed(exit.Operand) || exitExpr is not IrLocalRef { Local: var exitLocal } || exitLocal != this._errorLevel)
+                this.Emit(new Assignment(number, this._errorLevel, exitExpr, ReadsDelayedExpansion: IsDelayed(exit.Operand)));
             }
             this.EmitReturn(number, frameId, isSubroutine, returnLabel);
             terminated = true;
@@ -659,6 +674,12 @@ public static partial class BatchFrontend {
 
     private IrLocal Temp() {
       var temp = new IrLocal($"t{this._nextTemp++.ToString(CultureInfo.InvariantCulture)}", IrType.I32);
+      this._allLocals.Add("$" + temp.Name, temp);
+      return temp;
+    }
+
+    private IrLocal StringTemp() {
+      var temp = new IrLocal($"s{this._nextTemp++.ToString(CultureInfo.InvariantCulture)}", IrType.String);
       this._allLocals.Add("$" + temp.Name, temp);
       return temp;
     }

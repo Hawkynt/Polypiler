@@ -55,7 +55,7 @@ unrelated xors. The intermediate values `%a1`, `%b2` must have no user outside t
 `range+alias facts` (obligations 1–3 as `AliasFact` and `EffectFact`) plus
 `exhaustive-8bit` over all 65 536 value pairs of two distinct cells and `smt-bitvector` at 16, 32 and
 64 bit on the two-cell model. A failed, unknown or out-of-work obligation (a work budget each) leaves the
-IR unchanged and reports `not applied: proof work limit` or the failing precondition.
+IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

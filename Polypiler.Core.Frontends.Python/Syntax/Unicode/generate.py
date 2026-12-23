@@ -1,6 +1,9 @@
 import gzip, sys, os, re
 
 ucd, out = sys.argv[1], sys.argv[2]
+# The case tables are shared with the JavaScript frontend and live in Polypiler.Core.IR/String/Unicode,
+# the directory the optional third argument names.
+casing_out = sys.argv[3] if len(sys.argv) > 3 else out
 
 def ranges(path, prop):
     result = []
@@ -22,9 +25,9 @@ def ranges(path, prop):
             merged.append((lo, hi))
     return merged
 
-def write(name, lines):
+def write(name, lines, directory=None):
     data = ("\n".join(lines) + "\n").encode("utf-8")
-    with open(os.path.join(out, name), "wb") as f:
+    with open(os.path.join(directory or out, name), "wb") as f:
         with gzip.GzipFile(fileobj=f, mode="wb", mtime=0, compresslevel=9, filename="") as g:
             g.write(data)
 
@@ -95,4 +98,51 @@ for point in refused + [None]:
         props.append("N %X %X" % (start, previous))
     start = previous = point
 write("properties.txt.gz", props)
-print(len(names), len(patterns), len(props))
+
+# Case mappings, as CPython's Tools/unicode/makeunicodedata.py takes them: the full lower and upper
+# mapping of a code point is its line of SpecialCasing.txt without a condition, else the simple
+# mapping of UnicodeData.txt; its case folding is its line of CaseFolding.txt of status C or F, else the
+# code point itself (a Cherokee capital folds to itself, though it has a lower mapping). Each mapping that changes the code point is written as "L", "U" or "F", the code
+# point and the code points it maps to; Cased and Case_Ignorable, which the final sigma rule reads, as
+# ranges "A" and "I".
+simple_lower, simple_upper = {}, {}
+for line in open(os.path.join(ucd, "UnicodeData.txt"), encoding="utf-8"):
+    fields = line.rstrip("\n").split(";")
+    cp = int(fields[0], 16)
+    if fields[12]:
+        simple_upper[cp] = [int(fields[12], 16)]
+    if fields[13]:
+        simple_lower[cp] = [int(fields[13], 16)]
+full_lower, full_upper = dict(simple_lower), dict(simple_upper)
+for line in open(os.path.join(ucd, "SpecialCasing.txt"), encoding="utf-8"):
+    line = line.split("#")[0].strip()
+    if not line:
+        continue
+    parts = [part.strip() for part in line.split(";")]
+    if parts[4]:
+        continue
+    cp = int(parts[0], 16)
+    full_lower[cp] = [int(x, 16) for x in parts[1].split()]
+    full_upper[cp] = [int(x, 16) for x in parts[3].split()]
+folding = {}
+for line in open(os.path.join(ucd, "CaseFolding.txt"), encoding="utf-8"):
+    line = line.split("#")[0].strip()
+    if not line:
+        continue
+    code, status, mapping = [part.strip() for part in line.split(";")[:3]]
+    if status in ("C", "F"):
+        folding[int(code, 16)] = [int(x, 16) for x in mapping.split()]
+casing = []
+for tag, table in (("L", full_lower), ("U", full_upper)):
+    for cp in sorted(table):
+        if table[cp] != [cp]:
+            casing.append("%s %X %s" % (tag, cp, ",".join("%X" % x for x in table[cp])))
+for cp in sorted(folding):
+    if folding[cp] != [cp]:
+        casing.append("F %X %s" % (cp, ",".join("%X" % x for x in folding[cp])))
+for lo, hi in ranges("DerivedCoreProperties.txt", "Cased"):
+    casing.append("A %X %X" % (lo, hi))
+for lo, hi in ranges("DerivedCoreProperties.txt", "Case_Ignorable"):
+    casing.append("I %X %X" % (lo, hi))
+write("casing.txt.gz", casing, casing_out)
+print(len(names), len(patterns), len(props), len(casing))

@@ -22,7 +22,19 @@ internal sealed partial class FunctionLowering {
   private (IrExpr, PyType) Attribute(PyNode attribute) {
     var owner = attribute.Node("value")!;
     var name = attribute.Text("attr")!;
-    if (this.Scope.LibraryModule(owner) is not null) {
+    if (this.TypeCall(owner))
+      return name is "__name__" or "__qualname__" ? this.ClassName(owner) : throw this.Unsupported(attribute, $"the attribute {name} of the class {this.Quote(owner)}");
+
+    if (this.Scope.LibraryModule(owner) is { } library && owner.Is("Name")) {
+      if (library == "sys" && LibraryCallMap.SysValue(name) is not null)
+        return this.SysValue(attribute, name);
+
+      if (library == "os" && LibraryCallMap.OsValue(name) is { } osType)
+        return (this.OsValue(name), osType);
+
+      if (library == "time" && LibraryCallMap.TimeValue(name) is not null)
+        return this.TimeValue(attribute, name);
+
       return LibraryCallMap.Constant(this._module.Imports[owner.Text("id")!], name) is { } constant ? (constant.Value, constant.Type)
         : throw this.Refuse(attribute, PythonFrontend.EscapingFunctionDescriptor, SubsetCheck.Escaping(this.Quote(attribute)) + " (escaping function values: #753)");
     }
@@ -36,10 +48,26 @@ internal sealed partial class FunctionLowering {
       if (type.IsEnum && type.Members.FirstOrDefault(member => member.Name == name) is { Name: not null } member)
         return (new IrConst(type.EnumType!.Type, member.Value), PyType.Enum(type));
 
+      // A class attribute read through the class (#1933): its literal, which nothing assigns again.
+      if (type.ClassAttribute(name) is { } constant)
+        return (this.ClassAttributeValue(constant), constant.Type);
+
       throw this.Refuse(attribute, PythonFrontend.UnsupportedClassDescriptor, $"'{this.Quote(attribute)}, a class attribute,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481");
     }
 
+    this.Protocol(attribute, "__getattribute__");
     return this.ReadAttribute(attribute, this.Value(owner));
+  }
+
+  /// <summary>
+  /// Refuses a protocol operation of the data model while O0063, which resolves it statically, is
+  /// switched off: the frontend has no dynamic form of it, whatever the target.
+  /// </summary>
+  /// <param name="at">The operation.</param>
+  /// <param name="method">The special method Python calls for it.</param>
+  private void Protocol(PyNode at, string method) {
+    if (!this._context.Options.ResolveProtocols)
+      throw this.Refuse(at, PythonFrontend.ProtocolsOffDescriptor, $"the protocol operation '{this.Quote(at)}' ({method}) is not resolved: --disable-opt O0063 switches off its static resolution, and the Python frontend has no dynamic form of it");
   }
 
   /// <summary>An attribute of a value already evaluated: of an object or of a member of an enum; <c>None</c> raises <c>AttributeError</c>.</summary>
@@ -53,6 +81,15 @@ internal sealed partial class FunctionLowering {
       return name == "value" ? (Convert(IrType.I64, owner.Value), PyType.Int)
         : (this.Effect(this.Helpers.EnumName(owner.Value, owner.Type.Class!.EnumType!, owner.Type.Class.Members.Select(member => (member.Name, member.Value)).ToList())), PyType.Str);
 
+    if (this.FileAttribute(name, owner) is { } file)
+      return file;
+
+    if (owner.Type.Kind == PyKind.StructTime)
+      return this.StructTimeAttribute(attribute, name, owner);
+
+    if (PySys.ExitAttribute(owner.Type, name) is { } code)
+      return (new IrFieldLoad(new IrCast(IrType.Object(PySystemExit.Class.Type), owner.Value), PySystemExit.Class.Code), code);
+
     if (owner.Type.Kind != PyKind.Object)
       throw this.Unsupported(attribute, $"the attribute {name} of a value of the type {owner.Type}, which raises AttributeError,");
 
@@ -61,7 +98,11 @@ internal sealed partial class FunctionLowering {
       return (new IrFieldLoad(owner.Value, field), declared.Type);
 
     if (type.Method(name) is { IsProperty: true } property)
-      return (this.Effect(new IrMethodCall(PyTypes.Ir(property.Returns), type.IrMethods[name], owner.Value, [])), property.Returns);
+      return (this.Effect(MethodCall(PyTypes.Ir(property.Returns), property.Owner!.IrMethods[name], owner.Value, [], false)), property.Returns);
+
+    // A class attribute read through an object (#1933): of the object's class where a subclass shadows it.
+    if (type.ClassAttribute(name) is { } shadowed)
+      return (this.Effect(MethodCall(PyTypes.Ir(shadowed.Type), shadowed.Ir!, owner.Value, [], false)), shadowed.Type);
 
     if (type.IsException && name == "args")
       throw this.Refuse(attribute, PythonFrontend.UnsupportedExceptionDescriptor, "exception construct 'args of an exception' is not supported by the Python frontend; str(e) gives its message");
@@ -72,6 +113,7 @@ internal sealed partial class FunctionLowering {
 
   /// <summary><c>x.a = v</c>: the value first, then the object, then the store; a frozen dataclass or a named tuple refuses it, as it raises.</summary>
   private List<IrStmt> StoreAttribute(PyNode target, (IrExpr Value, PyType Type) value, (IrExpr Value, PyType Type)? heldOwner = null) {
+    this.Protocol(target, "__setattr__");
     var result = new List<IrStmt>();
     if (heldOwner is null && value.Value is not (IrConst or IrLocalRef or IrStrConst))
       value = this.Once(value, result);
@@ -86,7 +128,9 @@ internal sealed partial class FunctionLowering {
 
     // The inference refused an attribute the class does not have; the declaration one of a type no field can hold.
     var type = owner.Type.Class!;
-    var declared = type.Field(name)!;
+    // An object's own attribute would shadow a class attribute for that object alone (#1933).
+    var declared = type.Field(name) ?? throw this.Refuse(target, PythonFrontend.UnsupportedClassDescriptor,
+      $"'assignment to {this.Quote(target)}, which shadows the class attribute {name} of {type.Name} for one object,' is outside the first Python subset (dataclasses, simple final classes, enums); it is imported by #481");
     var field = declared.Ir!;
 
     var inConstructor = this._function is { Name: "__init__" } constructor && ReferenceEquals(constructor.Owner, type) && target.Node("value") is { Kind: "Name" } self
@@ -115,6 +159,13 @@ internal sealed partial class FunctionLowering {
       return (this.Effect(this.Helpers.EnumOf(this.Integer(value).Item1, type.EnumType!, type.Members.Select(member => member.Value).ToList(), type.Name)), PyType.Enum(type));
     }
 
+    if (type is { Name: PySystemExit.Name, Kind: ClassKind.BuiltinException }) {
+      if (call.Nodes("keywords").Count > 0 || arguments.Count > 1)
+        throw this.Refuse(call, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'a SystemExit made with other arguments than its code: {this.Quote(call)}' is not supported by the Python frontend");
+
+      return (this.SystemExitOf(arguments.Count == 0 ? null : arguments[0], false), PyType.Object(type));
+    }
+
     if (type.IsException) {
       if (call.Nodes("keywords").Count > 0 || arguments.Count > 1)
         throw this.Refuse(call, PythonFrontend.UnsupportedExceptionDescriptor, $"exception construct 'an exception made with other arguments than a message: {this.Quote(call)}' is not supported by the Python frontend");
@@ -132,16 +183,28 @@ internal sealed partial class FunctionLowering {
       return (this.NewException(type, message), PyType.Object(type));
     }
 
-    var constructed = new IrNew(type.Reference, type.Constructor!, this.Bind(call, type.InitParameters, type.Name));
+    var bound = this.Bind(call, type.InitParameters, type.Name);
+    // A class in a hierarchy is made by its factory, which calls __init__ as a method (#1933).
+    IrExpr constructed = type.Factory is { } factory ? new IrCall(factory, type.Reference, bound) : new IrNew(type.Reference, type.Constructor!, bound);
     return (this.Effect(constructed), PyType.Object(type));
   }
 
+  /// <summary>The value of a class attribute (#1933): its literal, of the type of the attribute.</summary>
+  public IrExpr ClassAttributeValue(ClassAttributeModel attribute) => this.Coerce(this.Value(attribute.Value), attribute.Type, attribute.Value);
+
   /// <summary>A new exception of a class with a message.</summary>
   private IrExpr NewException(ClassModel type, IrExpr message) {
+    // A subclass of OSError is the IR's error of the host of its kind (#2097), so that its handler catches it and its repr names it.
+    if (type.Kind == ClassKind.BuiltinException && PyOsErrors.Subclasses.TryGetValue(type.Name, out var kind))
+      return new IrNew(IrType.Object(IrExceptionClass.IoError), IrExceptionClass.IoErrorOfKind, [message, Int32((int)kind)]);
+
     if (type.Kind == ClassKind.BuiltinException && type.Ir is { IsLibrary: true } library)
       return new IrNew(IrType.Object(library), IrExceptionClass.Constructor(library, 1), [message]);
 
     var declared = type.Kind == ClassKind.BuiltinException ? ClassDeclarations.Exception(type, this._context) : new DeclaredException(type.Ir!, type.Constructor!);
+    if (declared.Type == PySystemExit.Class.Type)
+      return NewSystemExit(message, new IrNone(PySystemExit.Class.Code.Type), new IrNull(IrType.String));
+
     return new IrNew(IrType.Object(declared.Type), declared.Constructor, [message]);
   }
 

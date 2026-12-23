@@ -125,7 +125,7 @@ public static partial class CSharpEmitter {
           var reference = this.Helper(IndexOfReference);
           return (new CsInvocation(CSharpFragments.Name(reference), [this.Stored(arguments[0]), this.Stored(arguments[1])]), Primary);
         case IrCollectionOp.ListIndexOfStrict when arguments[0].Type.Element!.IsFloat:
-          var strict = this.Helper(arguments[0].Type.Element == IrType.F32 ? IndexOfStrictSingle : IndexOfStrictDouble);
+          var strict = this.Helper(arguments[0].Type.Element?.Representation == IrType.F32 ? IndexOfStrictSingle : IndexOfStrictDouble);
           return (new CsInvocation(CSharpFragments.Name(strict), [this.Stored(arguments[0]), this.Stored(arguments[1])]), Primary);
       }
 

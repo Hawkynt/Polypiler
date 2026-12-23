@@ -1,0 +1,15 @@
+# What the full cross-corpus layer (#30, job layer-corpus) runs for each pinned fixture: its own vectors
+# in its source language through a harness, then every registered translation pair, each translated with
+# --verify, rebuilt and licence-checked. An e2e issue that registers a pair appends it here. Hand-edited;
+# the format is spec/schemas/corpus-matrix.schema.json, and `polypiler-tooling ci audit` checks it against
+# tooling/corpus/corpus.yaml and tooling/toolchains.lock. Entries are sorted by fixture, pairs by to and
+# targetProfile.
+schema: 1
+entries:
+  - fixture: cipher.checksum.adler32
+    source:
+      language: javascript
+      profile: node-es2022
+      toolchain: node
+      harness: tests/fixtures/infra/ci/corpus/run-cipher-vectors.mjs
+    pairs: []

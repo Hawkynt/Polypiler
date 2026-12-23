@@ -74,7 +74,7 @@ prologue, body or epilogue; carried values are not used after the loop except by
 the collapsed loop after `t` complete iterations plus stage 1 of iteration `t`, discharged by SMT for
 one symbolic body execution; alias, bounds and range facts as obligations; bounded `exhaustive`
 interpretation for `n` ∈ 1..4 over all placements of `a` and `b` in a 6-byte buffer. If the solver
-exceeds its budget, the rule does not fire. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports `not applied: proof work limit` or the failing precondition.
+exceeds its budget, the rule does not fire. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

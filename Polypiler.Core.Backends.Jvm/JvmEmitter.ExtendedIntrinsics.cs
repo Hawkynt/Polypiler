@@ -364,7 +364,7 @@ public static partial class JvmEmitter {
       var underlying = enumType.Underlying;
       var vtype = this._names.VerificationType(underlying, this._pool);
       var code = new JvmCodeBuilder(this._pool, [vtype]);
-      if (underlying == IrType.U8) {
+      if (underlying.Representation == IrType.U8) {
         code.EmitLoad(0, VType.Int);
         code.EmitConstInt(0xFF);
         code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
@@ -409,7 +409,7 @@ public static partial class JvmEmitter {
       var vtype = this._names.VerificationType(underlying, this._pool);
       var strType = VType.Object(this._pool.AddClass("java/lang/String"));
       var code = new JvmCodeBuilder(this._pool, [vtype]);
-      if (underlying == IrType.U8) {
+      if (underlying.Representation == IrType.U8) {
         code.EmitLoad(0, VType.Int);
         code.EmitConstInt(0xFF);
         code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
@@ -443,10 +443,10 @@ public static partial class JvmEmitter {
         var fallbackLabel = code.DefineLabel();
 
         code.EmitLoad(0, vtype);
-        if (underlying == IrType.I8) {
+        if (underlying.Representation == IrType.I8) {
           code.EmitConstInt(0xFF);
           code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
-        } else if (underlying == IrType.I16) {
+        } else if (underlying.Representation == IrType.I16) {
           code.EmitConstInt(0xFFFF);
           code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
         }
@@ -671,13 +671,13 @@ public static partial class JvmEmitter {
       var nfeClassIdx = this._pool.AddClass("java/lang/NumberFormatException");
       code.MarkLabel(tryStart);
       code.EmitLoad(numStrSlot, strType);
-      if (underlying == IrType.I64) {
+      if (underlying.Representation == IrType.I64) {
         code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "parseLong", "(Ljava/lang/String;)J", 1, VType.Long);
         code.EmitReturn(JvmOpcode.Lreturn);
-      } else if (underlying == IrType.U64) {
+      } else if (underlying.Representation == IrType.U64) {
         code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "parseUnsignedLong", "(Ljava/lang/String;)J", 1, VType.Long);
         code.EmitReturn(JvmOpcode.Lreturn);
-      } else if (underlying == IrType.U32) {
+      } else if (underlying.Representation == IrType.U32) {
         code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "parseUnsignedInt", "(Ljava/lang/String;)I", 1, VType.Int);
         code.EmitReturn(JvmOpcode.Ireturn);
       } else {
@@ -873,7 +873,7 @@ public static partial class JvmEmitter {
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, this._owner._internalClassName, helper, $"(Ljava/lang/String;Z){this.Names.Descriptor(enumType.Underlying)}", 2, retVType);
-            if (enumType.Underlying == IrType.U8) {
+            if (enumType.Underlying.Representation == IrType.U8) {
               this.Code.EmitConstInt(0xFF);
               this.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
             }
@@ -937,7 +937,7 @@ public static partial class JvmEmitter {
 
           case IrIntrinsicOp.Atan2 or IrIntrinsicOp.Pow: {
             var method = intrinsic.Op == IrIntrinsicOp.Atan2 ? "atan2" : "pow";
-            var isF32 = args[0].Type == IrType.F32;
+            var isF32 = args[0].Type.Representation == IrType.F32;
             this.EmitExpr(args[0]);
             if (isF32)
               this.Code.EmitOp(JvmOpcode.F2d, 1, VType.Double);
@@ -951,7 +951,7 @@ public static partial class JvmEmitter {
           }
 
           case IrIntrinsicOp.FusedMultiplyAdd: {
-            var isDouble = args[0].Type == IrType.F64;
+            var isDouble = args[0].Type.Representation == IrType.F64;
             var desc = isDouble ? "(DDD)D" : "(FFF)F";
             var vtype = isDouble ? VType.Double : VType.Float;
             this.EmitExpr(args[0]);
@@ -1019,7 +1019,7 @@ public static partial class JvmEmitter {
             var method = intrinsic.Op == IrIntrinsicOp.StrStartsWith ? "startsWith" : "endsWith";
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            if (args[1].Type == IrType.U16)
+            if (args[1].Type.Representation == IrType.U16)
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/String", "valueOf", "(C)Ljava/lang/String;", 1, strType);
             this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/String", method, "(Ljava/lang/String;)Z", 1, VType.Int);
             return true;
@@ -1028,7 +1028,7 @@ public static partial class JvmEmitter {
           case IrIntrinsicOp.StrContains: {
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            if (args[1].Type == IrType.U16) {
+            if (args[1].Type.Representation == IrType.U16) {
               var trueLabel = this.Code.DefineLabel();
               var endLabel = this.Code.DefineLabel();
               this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/lang/String", "indexOf", "(I)I", 1, VType.Int);
@@ -1057,7 +1057,7 @@ public static partial class JvmEmitter {
           }
 
           case IrIntrinsicOp.StrReplaceAll: {
-            if (args[1].Type == IrType.U16) {
+            if (args[1].Type.Representation == IrType.U16) {
               this.EmitExpr(args[0]);
               this.EmitExpr(args[1]);
               this.EmitExpr(args[2]);
@@ -1148,7 +1148,7 @@ public static partial class JvmEmitter {
             var arrType = VType.Object(this.Pool.AddClass("[Ljava/lang/String;"));
             this.EmitExpr(args[0]);
             this.EmitExpr(args[1]);
-            if (args[1].Type == IrType.U16)
+            if (args[1].Type.Representation == IrType.U16)
               this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/String", "valueOf", "(C)Ljava/lang/String;", 1, strType);
             this.EmitExpr(args[2]);
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, this._owner._internalClassName, helper, "(Ljava/lang/String;Ljava/lang/String;I)[Ljava/lang/String;", 3, arrType);
@@ -1219,9 +1219,9 @@ public static partial class JvmEmitter {
         var takeHigh = this.Code.DefineLabel();
         var endLabel = this.Code.DefineLabel();
 
-        if (type == IrType.F32 || type == IrType.F64) {
-          var cmpl = type == IrType.F32 ? JvmOpcode.Fcmpl : JvmOpcode.Dcmpl;
-          var cmpg = type == IrType.F32 ? JvmOpcode.Fcmpg : JvmOpcode.Dcmpg;
+        if (type.Representation == IrType.F32 || type.Representation == IrType.F64) {
+          var cmpl = type.Representation == IrType.F32 ? JvmOpcode.Fcmpl : JvmOpcode.Dcmpl;
+          var cmpg = type.Representation == IrType.F32 ? JvmOpcode.Fcmpg : JvmOpcode.Dcmpg;
 
           // if (low > high) trap
           this.Code.EmitLoad(lowSlot, vtype);
@@ -1242,9 +1242,9 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(highSlot, vtype);
           this.Code.EmitOp(cmpl, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifgt, takeHigh);
-        } else if (type == IrType.U32 || type == IrType.U64) {
-          var cls = type == IrType.U64 ? "java/lang/Long" : "java/lang/Integer";
-          var desc = type == IrType.U64 ? "(JJ)I" : "(II)I";
+        } else if (type.Representation == IrType.U32 || type.Representation == IrType.U64) {
+          var cls = type.Representation == IrType.U64 ? "java/lang/Long" : "java/lang/Integer";
+          var desc = type.Representation == IrType.U64 ? "(JJ)I" : "(II)I";
 
           this.Code.EmitLoad(lowSlot, vtype);
           this.Code.EmitLoad(highSlot, vtype);
@@ -1262,7 +1262,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(highSlot, vtype);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, cls, "compareUnsigned", desc, 2, VType.Int);
           this.Code.EmitBranch(JvmOpcode.Ifgt, takeHigh);
-        } else if (type == IrType.I64) {
+        } else if (type.Representation == IrType.I64) {
           this.Code.EmitLoad(lowSlot, VType.Long);
           this.Code.EmitLoad(highSlot, VType.Long);
           this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
@@ -1308,7 +1308,7 @@ public static partial class JvmEmitter {
       private void EmitStrSearch(IrIntrinsic intrinsic) {
         var args = intrinsic.Arguments;
         var method = intrinsic.Op == IrIntrinsicOp.StrIndexOf ? "indexOf" : "lastIndexOf";
-        var isChar = args[1].Type == IrType.U16;
+        var isChar = args[1].Type.Representation == IrType.U16;
         if (args.Count == 2) {
           this.EmitExpr(args[0]);
           this.EmitExpr(args[1]);

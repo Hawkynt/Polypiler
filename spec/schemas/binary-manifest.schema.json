@@ -17,7 +17,7 @@
         "sha256": { "type": "string", "pattern": "^[0-9A-Fa-f]{64}$" }
       }
     },
-    "container": { "enum": ["com", "elf", "pe", "raw"], "description": "Omitted: detected by the file's magic." },
+    "container": { "enum": ["com", "elf", "mz", "pe", "raw"], "description": "Omitted: detected by the file's magic." },
     "isa": { "type": "string", "minLength": 1, "description": "The ID of a machine profile under spec/machine." },
     "mode": { "type": "string", "minLength": 1 },
     "byteOrder": { "enum": ["little", "big"] },

@@ -1,0 +1,2 @@
+- tests/fixtures/runner-java/adler32.vectors.json: added for the Java toolchain runner (#713), Adler-32 of no bytes (1), of "abc" (0x024D0127) and of "Wikipedia" (0x11E60398) by RFC 1950, as bytes images written by hand and checked by the real run on the pinned JDK (source: RFC 1950, section 8.2 and 9)
+- tests/fixtures/runner-java/mismatch.vectors.json: added for the Java toolchain runner (#713), the Adler-32 of "Wikipedia" off by one on purpose (0x11E60399 against 0x11E60398 of RFC 1950), the expectation the mismatch report names (source: RFC 1950, section 8.2 and 9)

@@ -6,11 +6,12 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Tests.Frontends.Batch;
 
 /// <summary>
-/// The IR as text, one statement per line, extended over <see cref="IrText"/> with the switch machine:
-/// a switch as <c>switch value</c> followed by its sections as <c>case 1, 2</c> / <c>default</c> with
-/// the body indented below. The Batch frontend lifts a label-jump machine (<c>Polypiler.Core.Frontends.Batch.Flow</c>),
-/// so its goldens must pin the cases, not merely the switch's presence; the renderer is kept here so
-/// the sealed goldens never drift with the shared one.
+/// The IR as text, one statement per line, extended over <see cref="IrText"/> with the statements of the
+/// structured form: loops, blocks (<c>do</c> … <c>while false</c>), <c>break</c> and <c>continue</c>, and a
+/// switch as <c>switch value</c> followed by its sections as <c>case 1, 2</c> / <c>default</c> with the body
+/// indented below. The Batch frontend structures its label graph (<c>Polypiler.Core.Frontends.Batch.Flow</c>),
+/// so its goldens must pin that structure, and an irreducible graph's dispatch loop case by case; the
+/// renderer is kept here so the sealed goldens never drift with the shared one.
 /// </summary>
 internal static class BatchIrText {
 
@@ -51,6 +52,11 @@ internal static class BatchIrText {
         text.Append(indent).Append($"while {IrText.Of(loop.Condition)}\n");
         Block(text, loop.Body, depth + 1);
         break;
+      case IrDoWhile loop:
+        text.Append(indent).Append("do\n");
+        Block(text, loop.Body, depth + 1);
+        text.Append(indent).Append($"while {IrText.Of(loop.Condition)}\n");
+        break;
       case IrSwitch choice:
         text.Append(indent).Append($"switch {IrText.Of(choice.Value)}\n");
         foreach (var section in choice.Sections) {
@@ -65,6 +71,8 @@ internal static class BatchIrText {
           IrAssign assign => $"{assign.Local.Name} = {IrText.Of(assign.Value)}",
           IrStore store => $"{IrText.Of(store.Array)}[{IrText.Of(store.Index)}] = {IrText.Of(store.Value)}",
           IrExprStmt expression => IrText.Of(expression.Expression),
+          IrBreak => "break",
+          IrContinue => "continue",
           IrReturn returned => "return" + (returned.Value is null ? "" : " " + IrText.Of(returned.Value)),
           _ => statement.GetType().Name
         }).Append('\n');

@@ -48,6 +48,13 @@ internal static class VBScriptHelpers {
   public const string RoundAway = "ply_round_away";
   public const string RoundHalfUp = "ply_round_hu";
   public const string CopySign = "ply_copysign";
+
+  /// <summary>
+  /// <c>IsNegative</c>: a number below zero, or a zero whose text has a minus sign, which is how
+  /// VBScript tells -0 from 0 - it has no bits of a <c>Double</c>, and 1 / 0 is error 11. Microsoft's
+  /// cscript writes -0 as <c>-0</c>; Wine's writes <c>0</c>, so there a -0 counts as positive.
+  /// </summary>
+  public const string IsNegative = "ply_isneg";
   public const string Rotl32 = "ply_rotl32";
   public const string Rotr32 = "ply_rotr32";
   public const string PopCnt32 = "ply_popcnt32";
@@ -77,6 +84,7 @@ internal static class VBScriptHelpers {
   public const string StrPad = "ply_str_pad";
   public const string CheckNull = "ply_chk_null";
   public const string VariantLet = "ply_let";
+  public const string VariantTag = "ply_vtag";
   public const string Unwrap = "ply_unwrap";
   public const string UnwrapObj = "ply_unwrap_o";
   public const string ErrSupport = "ply_err_support";
@@ -138,12 +146,12 @@ internal static class VBScriptHelpers {
     I8, U8, I16, U16, I32, U32, Mul32, And32, Or32, Xor32, Not32, Shl32, Shr32, UShr32,
     Div32, Rem32, UDiv32, URem32,
     I64, U64, Div64, Rem64, And64, Or64, Xor64, Not64, Shl64, Shr64, UShr64,
-    CheckRange, FloatRem, FloatToInt, Min, Max, AbsSigned, RoundAway, RoundHalfUp, CopySign,
+    CheckRange, FloatRem, FloatToInt, Min, Max, AbsSigned, RoundAway, RoundHalfUp, CopySign, IsNegative,
     Rotl32, Rotr32, PopCnt32, Clz32, Ctz32, Pext32, Pdep32, Pext64, Pdep64,
     NewArr, CheckIdx, ArrCopy, ArrFill, ArrEq, LoadEndian, StoreEndian,
     StrUnit, StrFromUnits, StrToUnits, StrRepeat, StrSub, StrIndexOf, StrLastIndexOf,
     StrStarts, StrEnds, StrContains, StrReplace, StrReplaceFirst, StrSplit, StrTrim, StrPad,
-    CheckNull, VariantLet, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
+    CheckNull, VariantLet, VariantTag, Unwrap, UnwrapObj, ErrSupport, WriteLine, FmtNum, FmtBool, FmtVb, FmtRadix, ParseNum,
     Cell, SharedArray, CollectionSupport, ArrSeq, TaskSupport, SpanSupport, PtrSupport
   ];
 
@@ -460,6 +468,12 @@ internal static class VBScriptHelpers {
     [CopySign] = """
       Function ply_copysign(ByVal x, ByVal y)
         If CDbl(y) < 0 Then ply_copysign = -Abs(CDbl(x)) Else ply_copysign = Abs(CDbl(x))
+      End Function
+      """,
+    [IsNegative] = """
+      Function ply_isneg(ByVal x)
+        x = CDbl(x)
+        If x = 0 Then ply_isneg = (Left(CStr(x), 1) = "-") Else ply_isneg = (x < 0)
       End Function
       """,
     [Rotl32] = """
@@ -826,6 +840,11 @@ internal static class VBScriptHelpers {
       Sub ply_let(ByRef d, ByVal s)
         If IsObject(s) Then Set d = s Else d = s
       End Sub
+      """,
+    [VariantTag] = """
+      Function ply_vtag(ByRef v)
+        If IsArray(v) Then ply_vtag = 257 Else ply_vtag = VarType(v)
+      End Function
       """,
     [Unwrap] = """
       Function ply_unwrap(ByVal v)

@@ -55,7 +55,7 @@ value equals the ordered tap sum), discharged by SMT for one symbolic tap step; 
 effect facts as obligations; bounded `exhaustive` interpretation for signal lengths up to 5 and
 kernels up to 3 taps (1-D) and 3×3 images with 2×2 kernels (2-D) over a small element range; floating
 point confirmed bit-exactly. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
-unchanged and reports `not applied: proof work limit` or the failing precondition.
+unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

@@ -55,6 +55,9 @@ internal sealed partial class PerlLrParser : IPerlLexerHost {
   private PerlLexer _lexer;
   private Scope _scope = new(null);
   private PerlUnit _unit;
+
+  /// <summary>The entries of the package variables the file names.</summary>
+  private readonly PerlPackageVariables _packageVariables;
   private readonly Dictionary<string, KnownSub> _subs = new(StringComparer.Ordinal);
   private readonly List<PerlSubDeclaration> _defined = [];
   private readonly HashSet<string> _unknownImporters = new(StringComparer.Ordinal);
@@ -64,6 +67,7 @@ internal sealed partial class PerlLrParser : IPerlLexerHost {
   private PerlLrParser(string file, string source) {
     this._file = file;
     this._unit = new PerlUnit("main", null);
+    this._packageVariables = new PerlPackageVariables(this._unit);
     this._lexer = new PerlLexer(new PerlText(source, 1), 0, source.Length, this, nested: false);
     foreach (var (name, prototype) in PerlPragmas.CoreFunctions)
       this._subs[name] = new KnownSub(prototype, false);
@@ -165,7 +169,7 @@ internal sealed partial class PerlLrParser : IPerlLexerHost {
     => name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_' && name.Length > 1) && !name.Contains("::", StringComparison.Ordinal);
 
   private PerlVariable Variable(char sigil, string name, int line)
-    => new(sigil, name, this.Lookup(sigil, name)) { Line = line };
+    => new(sigil, name, this.Lookup(sigil, name) ?? this._packageVariables.Entry(sigil, name, this.Package)) { Line = line };
 
   // ---- statements ----
 

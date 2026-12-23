@@ -38,10 +38,18 @@ public sealed class VisualBasicCapabilities {
   /// <summary><c>LongPtr</c>, the integer of a pointer's width, and <c>PtrSafe</c>: VBA 7.</summary>
   public const string LongPtr = "LongPtr";
 
+  /// <summary>
+  /// A closed union as a <c>Variant</c> (#1604): the member's value in the subtype of its type, the tag
+  /// read by <c>VarType</c>, a payload of another member error 13. Every dialect; a table without it
+  /// refuses a union by name.
+  /// </summary>
+  public const string UnionVariant = "UnionVariant";
+
   /// <summary>The table of the four dialects as their references state them.</summary>
   public static VisualBasicCapabilities Standard { get; } = new([
     new(LongLong, ["vba7-64"]),
-    new(LongPtr, ["vba7", "vba7-64"], "Long")
+    new(LongPtr, ["vba7", "vba7-64"], "Long"),
+    new(UnionVariant, ["vb6", "vba6", "vba7", "vba7-64"])
   ]);
 
   /// <summary>The entries, in the order given.</summary>

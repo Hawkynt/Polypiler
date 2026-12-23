@@ -1,4 +1,4 @@
-using System;
+using Polypiler.Core.Recognize;
 
 namespace Polypiler.Core.Verification.Proofs;
 
@@ -8,7 +8,7 @@ namespace Polypiler.Core.Verification.Proofs;
 /// want of time would make the output depend on the machine and its load. The compilation stops instead.
 /// </summary>
 /// <param name="diagnostic">The diagnostic, <c>PLY0400</c>.</param>
-public sealed class ProofTimeLimitException(Diagnostic diagnostic) : Exception(diagnostic.Message) {
+public sealed class ProofTimeLimitException(Diagnostic diagnostic) : RecognitionStopException(diagnostic.Message) {
 
   /// <summary><c>PLY0400</c>: a recognition proof ran out of time. Arguments: the rule, the time limit in milliseconds.</summary>
   [Diagnostic]

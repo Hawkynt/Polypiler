@@ -23,7 +23,7 @@ Optimization decisions SHALL distinguish: (1) instruction/operation semantics kn
 <a id="s17-2"></a>
 ### 17.2 Effects are data dependencies, not giant barriers
 
-Represent partial state explicitly, as per-function effect summaries over places and effect classes ([ADR 0009](../adr/0009-structured-tree-ir.md)); a pass that reorders proves non-interference from them. Core effect dimensions:
+Represent partial state explicitly, as per-function effect summaries over places and effect classes ([ADR 0009](../adr/0009-structured-tree-ir.md)); a pass that reorders proves non-interference from them. A pass that moves one operation asks for that operation's accesses instead: allocation, offset range, size, alignment, fault and order, and the dependence kinds between two of them ([ADR 0016](../adr/0016-effect-dependencies.md)); the summaries stay the unit across calls. Core effect dimensions:
 
 | Effect | Must describe | Required behavior |
 |---|---|---|
@@ -187,7 +187,7 @@ All recovered high-level ops preserve a machine-/source-level fallback graph wit
 <a id="s19-4"></a>
 ### 19.4 Analysis and proof engines
 
-Use pure-expression e-graphs/equality saturation with width- and signedness-typed rewrite rules and limited extraction budgets; SSA DAG reconstruction for interleaving; MemorySSA and alias/escape analysis for effects; affine/scalar-evolution analysis for iteration; bitvector SMT for finite-width idioms; bounded symbolic execution for intricate small basic blocks; translation validation for optimized output where feasible. No `Unknown`/timeout/failing proof may be treated as `Proven`.
+Use pure-expression e-graphs/equality saturation with width- and signedness-typed rewrite rules and limited extraction budgets ([ADR 0304](../adr/0304-equality-saturation.md): an egg-style e-graph per pure region, run after the greedy rule fixpoint, the recognizers as its appliers, extraction by the profile's cost model); SSA DAG reconstruction for interleaving; MemorySSA and alias/escape analysis for effects; affine/scalar-evolution analysis for iteration; bitvector SMT for finite-width idioms; bounded symbolic execution for intricate small basic blocks; translation validation for optimized output where feasible. No `Unknown`/timeout/failing proof may be treated as `Proven`.
 
 Every pass returns `(candidate, proofStatus, obligations, fallback, costEvidence)` and stores a structured optimization report. For transformation that lacks full automatic proof, permit only a specification-driven, previously validated rule with explicitly checked preconditions and rigorous differential/property tests; label proof class accurately. Proof checker should be independent of candidate generator for high-risk transformations.
 

@@ -38,7 +38,7 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
     switch (expression) {
       case IrConst constant when constant.Type.IsInteger:
         return ValueRange.Of(IrOperators.Number(constant.Type, constant.Value));
-      case IrConst constant when constant.Type == IrType.Bool:
+      case IrConst constant when constant.Type.Representation == IrType.Bool:
         return ValueRange.Of(constant.Value);
       case IrLocalRef reference:
         return RangeDomain.Instance.Meet(state.Fact(reference.Local), ValueRange.Of(reference.Type));
@@ -78,14 +78,14 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
         return Truth.Unknown;
       default:
         var range = this.Evaluate(condition, state);
-        return condition.Type != IrType.Bool || range.Min != range.Max ? Truth.Unknown : range.Min == 1 ? Truth.True : Truth.False;
+        return condition.Type.Representation != IrType.Bool || range.Min != range.Max ? Truth.Unknown : range.Min == 1 ? Truth.True : Truth.False;
     }
   }
 
   /// <inheritdoc/>
   protected override FactState<ValueRange> Refine(IrExpr condition, bool outcome, FactState<ValueRange> state, IrStmt branch) {
     switch (condition) {
-      case IrLocalRef reference when reference.Type == IrType.Bool:
+      case IrLocalRef reference when reference.Type.Representation == IrType.Bool:
         return state.With(reference.Local, ValueRange.Of(outcome ? 1 : 0), [branch]);
       case IrUnary { Op: IrUnaryOp.LogicalNot } negation:
         return this.Refine(negation.Operand, !outcome, state, branch);
@@ -180,7 +180,7 @@ public sealed class RangeAnalysis : TreeDataflow<ValueRange>, IFactProvider<Valu
     return op != IrBinaryOp.NotEqual ? truth : truth switch { Truth.True => Truth.False, Truth.False => Truth.True, _ => Truth.Unknown };
   }
 
-  private static bool Ordered(IrType type) => type.IsInteger || type == IrType.Bool;
+  private static bool Ordered(IrType type) => type.IsInteger || type.Representation == IrType.Bool;
 
   private static IrBinaryOp Negated(IrBinaryOp op) => op switch {
     IrBinaryOp.Less => IrBinaryOp.GreaterOrEqual,

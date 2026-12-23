@@ -1,0 +1,17 @@
+Origin: https://github.com/Hawkynt/Hawkynt.github.io/blob/b3a8a8e92cbca83475986391c3cac56f0b185d29/BitPerm/index.html
+Licence: LGPL-3.0-or-later
+
+MultiplyLanding.cs and the forms of MultiplyForm.cs are converted from BitPerm, part of
+Hawkynt/Hawkynt.github.io (https://github.com/Hawkynt/Hawkynt.github.io), commit
+b3a8a8e92cbca83475986391c3cac56f0b185d29:
+
+  BitPerm/index.html  lines 280-288 (mul.apply, the possible landing of the input bits)
+                      lines 296-308 (computeCarryRisk)
+                      lines 310-395 (the landing counts of mul.findRoutings, its forms mul_r and mul_l)
+
+BitPerm ORs shifted copies of the input to find where its bits may land and marks the columns above a
+collision as at risk of a carry, up to the first empty column. The conversion keeps the landing as
+analysis only, never as the value of the product, and replaces the carry risk by the column sums of
+binary multiplication (Knuth, TAOCP vol. 2, 4.3.1), whose carries pass empty columns. BitPerm is
+licensed under the GNU Lesser General Public License, version 3 or later (the LICENSE of the repository
+root at that commit).

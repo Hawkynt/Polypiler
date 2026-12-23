@@ -1,0 +1,12 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ErrConstructorBody"
+    (Modifiers 1:1)
+    (Body 1:26
+      (Constructor 2:3 "ErrConstructorBody"
+        (Modifiers 2:3)
+        (Parameters 2:21)
+        (Empty 2:24)
+      )
+    )
+  )
+)

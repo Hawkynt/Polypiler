@@ -74,8 +74,8 @@ def accumulate(n: int) -> int:
 
 
 def negate(n: int) -> float:
-    # The negation of an int or a float, and the floor of a division. x is a float from the start
-    # (py-number-widened), so -x of 0 is -0.0 where CPython negates the int 0; adding 0.0 gives 0.0 for both.
+    # The negation of an int or a float, and the floor of a division. x keeps the type of its value,
+    # so -x of 0 is the int 0 as in CPython; adding 0.0 gives 0.0 either way.
     x = n
     if n > 1:
         x = n + 0.5

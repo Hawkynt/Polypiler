@@ -1,0 +1,313 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "checksum.adler32",
+      "title": "Adler-32 checksum",
+      "summary": "Adler-32 checksum, a naming fixture whose source and vector stand in for the real ones",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "run",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "run",
+          "input": "",
+          "output": "00000001",
+          "origin": "independent",
+          "reference": "naming fixture"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    },
+    {
+      "id": "checksum.crc32",
+      "title": "CRC-32 checksum",
+      "summary": "CRC-32 checksum, a naming fixture whose source and vector stand in for the real ones",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "run",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "run",
+          "input": "",
+          "output": "00000001",
+          "origin": "independent",
+          "reference": "naming fixture"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    },
+    {
+      "id": "color.dithering.bayer-8x8",
+      "title": "Bayer 8x8 ordered dithering",
+      "summary": "Bayer 8x8 ordered dithering, a naming fixture whose source and vector stand in for the real ones",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "run",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "run",
+          "input": "",
+          "output": "00000001",
+          "origin": "independent",
+          "reference": "naming fixture"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    },
+    {
+      "id": "color.dithering.floyd-steinberg",
+      "title": "Floyd-Steinberg error diffusion",
+      "summary": "Floyd-Steinberg error diffusion, a naming fixture whose source and vector stand in for the real ones",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "run",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "run",
+          "input": "",
+          "output": "00000001",
+          "origin": "independent",
+          "reference": "naming fixture"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    },
+    {
+      "id": "file-formats.images.raster.qoi.reader",
+      "title": "QOI image reader",
+      "summary": "QOI image reader, a naming fixture whose source and vector stand in for the real ones",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "run",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "run",
+          "input": "",
+          "output": "00000001",
+          "origin": "independent",
+          "reference": "naming fixture"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    },
+    {
+      "id": "file-formats.images.raster.windows-bmp.reader",
+      "title": "Windows bitmap reader",
+      "summary": "Windows bitmap reader, a naming fixture whose source and vector stand in for the real ones",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "run",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "run",
+          "input": "",
+          "output": "00000001",
+          "origin": "independent",
+          "reference": "naming fixture"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    },
+    {
+      "id": "file-formats.images.raster.windows-bmp.writer",
+      "title": "Windows bitmap writer",
+      "summary": "Windows bitmap writer, a naming fixture whose source and vector stand in for the real ones",
+      "aliases": [],
+      "tags": [],
+      "source": {
+        "repository": "Hawkynt/Hawkynt.github.io",
+        "commit": "b3a8a8e92cbca83475986391c3cac56f0b185d29",
+        "path": "Cipher/algorithms/checksum/adler.js",
+        "language": "LANGUAGES.javascript",
+        "profile": null
+      },
+      "alternates": [],
+      "exports": [
+        {
+          "name": "run",
+          "signature": "(bytes: u8[]) -> u32"
+        }
+      ],
+      "variants": [],
+      "vectors": [
+        {
+          "export": "run",
+          "input": "",
+          "output": "00000001",
+          "origin": "independent",
+          "reference": "naming fixture"
+        }
+      ],
+      "vectorSets": [],
+      "determinism": "deterministic",
+      "exactness": "exact",
+      "licence": "LGPL-3.0-or-later",
+      "redistribution": "notice-required",
+      "obligations": [
+        {
+          "kind": "notice",
+          "text": "keep the LGPL-3.0-or-later notice of the source",
+          "appliesTo": "all"
+        }
+      ],
+      "targets": []
+    }
+  ]
+}

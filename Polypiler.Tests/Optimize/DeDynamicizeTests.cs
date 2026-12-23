@@ -129,11 +129,11 @@ public sealed class DeDynamicizeTests {
   }
 
   [Test]
-  public void AReadWhereTheLocalMayStillBeEmpty_KeepsItAVariant() {
+  public void AReadWhereTheLocalMayStillBeEmpty_MakesItAnOptionalOfEmpty() {
     const string source = "Public Function F(ByVal c As Boolean)\nDim v\nIf c Then v = CDbl(2)\nF = v\nEnd Function\n";
     var result = Typed(source);
-    Assert.That(TypeOf(result.Module, "F", "v"), Is.EqualTo(IrType.Variant));
-    Assert.That(result.Places.Single(place => place.Name == "v").Reason, Is.EqualTo("read where it may still be missing"));
+    Assert.That(TypeOf(result.Module, "F", "v"), Is.EqualTo(IrType.Optional(IrType.F64, IrMissing.Empty)));
+    Assert.That(result.Places.Single(place => place.Name == "v").Reason, Is.Null);
     SameResults(source, result.Module, ("F", [true]), ("F", [false]));
   }
 
@@ -159,7 +159,8 @@ public sealed class DeDynamicizeTests {
     foreach (var function in frontend.Functions.Where(function => !VisualBasicFrontend.Semantics.IsHelper(function.Name) && !function.Name.StartsWith("Probe", StringComparison.Ordinal))) {
       var other = typed.Functions.Single(candidate => candidate.Name == function.Name);
       Assert.That(Signature(other), Is.EqualTo(Signature(function)), "the signature, clones included");
-      foreach (var local in function.Locals.Where(local => other.Locals.Single(candidate => candidate.Name == local.Name).Type != local.Type))
+      // A temporary one side reads a value into, which the other has not, is no local of the source.
+      foreach (var local in function.Locals.Where(local => other.Locals.SingleOrDefault(candidate => candidate.Name == local.Name) is { } same && same.Type != local.Type))
         found.Add($"{function.Name}.{local.Name}:{local.Type}");
     }
 

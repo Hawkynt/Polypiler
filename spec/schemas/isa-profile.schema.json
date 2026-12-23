@@ -28,6 +28,27 @@
         }
       }
     },
+    "stack": {
+      "type": "object",
+      "required": ["pointer", "direction", "slotBytes", "redZoneBytes", "returnAddress"],
+      "additionalProperties": false,
+      "properties": {
+        "pointer": { "type": "string", "minLength": 1 },
+        "framePointer": { "type": "string", "minLength": 1 },
+        "direction": { "enum": ["down", "up"] },
+        "slotBytes": { "type": "integer", "minimum": 1 },
+        "redZoneBytes": { "type": "integer", "minimum": 0 },
+        "alignmentBytes": { "type": "integer", "minimum": 1, "description": "The alignment of the stack pointer at a call that the ABI requires, in bytes." },
+        "returnAddress": {
+          "type": "object",
+          "description": "Where the return address is at entry: a byte offset from the stack pointer, or the link register.",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": { "stackOffset": { "type": "integer", "minimum": 0 }, "register": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
     "flags": {
       "type": "array",
       "items": {

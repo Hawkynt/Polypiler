@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -145,7 +146,7 @@ public static partial class JavaScriptFrontend {
     "at an index that is not the integer of an element JavaScript reads undefined, lets an Array grow, and an element of new Array(n) "
     + "that was never stored is undefined; where such a value is returned, stored into an Array or computed with before a coercion, "
     + "and where an element is stepped or compounded, the imported code traps with 'index out of range' or 'integer overflow', takes "
-    + "an index that is a double without its fraction and reads 0 (a read directly under ToInt32, ToUint32 or ToNumber and a store "
+    + "an index that is a double without its fraction and reads 0, or the empty string for an element of strings (a read directly under ToInt32, ToUint32 or ToNumber and a store "
     + "into a typed array behave as in JavaScript)");
 
   /// <summary>The caveat of a module whose sort comparator returns a double, which a NaN makes inconsistent.</summary>
@@ -181,6 +182,40 @@ public static partial class JavaScriptFrontend {
     "an integer computed with +, -, * or Math.min/max is stored or passed where JSDoc states an integer type: JavaScript "
     + "keeps a value outside that type as it is, the imported code traps with 'integer overflow'");
 
+  /// <summary>
+  /// The caveat of a module that stores a Number that may have a fraction - a quotient, a square root -
+  /// where JSDoc states an integer type: JavaScript keeps the number as it is, the translation checks it.
+  /// </summary>
+  public const string StatedFraction = "js-stated-fraction";
+
+  /// <summary>
+  /// The caveat of an Array handed to <c>Object.freeze</c>, which the translation takes as the array
+  /// itself: a write to it afterwards is made, where JavaScript ignores it or throws a TypeError.
+  /// </summary>
+  public const string Frozen = "js-frozen";
+
+  /// <summary>
+  /// The caveat of an Array another place may hold that reaches a list (#2571): the translation copies it into the list, so a
+  /// write through the list is not seen through the Array, and the other way round, where JavaScript has the one object.
+  /// </summary>
+  public const string ArrayCopy = "js-array-copy";
+
+  private static readonly ImportCaveat _arrayCopy = new(
+    ArrayCopy,
+    "an Array another place may hold reaches a variable, a parameter or a field that grows as a list, or one that holds wider numbers "
+    + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
+    + "other, where JavaScript has the one Array");
+
+  private static readonly ImportCaveat _frozen = new(
+    Frozen,
+    "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
+    + "elements is made, where JavaScript leaves the frozen Array as it is and throws a TypeError in strict code");
+
+  private static readonly ImportCaveat _statedFraction = new(
+    StatedFraction,
+    "a number that may have a fraction, such as a quotient, is stored or passed where JSDoc states an integer type: JavaScript "
+    + "keeps a fraction or a NaN as it is, the imported code raises a RangeError there and traps with 'integer overflow' outside the type");
+
   private static readonly ImportCaveat _sortOrder = new(
     SortOrder,
     "a sort comparator returns a double: for inputs that make it inconsistent, such as a NaN, ECMA-262 leaves the order to the engine, the translation fixes the one of its stable merge sort");
@@ -214,33 +249,47 @@ public static partial class JavaScriptFrontend {
   /// with the files it requires (<see cref="Modules.ModuleGraph"/>), and diagnostics point into the
   /// file they are about.
   /// </param>
+  /// <param name="contracts">
+  /// Whether a JSDoc integer type of a parameter is a contract the calls of the file are checked against, trapping
+  /// where they pass more, rather than a hint the parameter widens past to hold what they pass (#2450, ADR 0300).
+  /// </param>
   /// <returns>The module, or the diagnostics that explain why there is none.</returns>
-  public static ImportResult Import(string path, string source, IReadOnlyCollection<string>? exports = null, System.Func<string, string?>? read = null) {
+  public static ImportResult Import(string path, string source, IReadOnlyCollection<string>? exports = null, System.Func<string, string?>? read = null, bool contracts = false) {
     if (read is null)
-      return Imported(path, source, exports, 0);
+      return Imported(path, source, exports, 0, contracts);
 
     var linked = Modules.ModuleGraph.Link(path, source, read, out var problems);
     if (problems.Count > 0)
       return Refused(problems);
     if (linked is null)
-      return Imported(path, source, exports, 0);
+      return Imported(path, source, exports, 0, contracts);
 
-    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine);
+    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts);
     return result with { Diagnostics = [.. result.Diagnostics.Select(linked.Locate)] };
   }
 
-  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine) {
+  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
     var comments = new List<Comment>();
-    if (Parse(source, comments, out var failure) is not { } program)
+    if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
+
+    // The probes of the host are decided as node decides them (#2687).
+    var program = HostProbes.Rewrite(ArrayCalls.Rewrite(parsed));
 
     if (exports is { Count: 0 })
       exports = null;
 
     // A function the file does not export that its calls pass values of two kinds is imported once more with a copy per kind.
-    var result = Imported(path, source, program, comments, exports, entryLine, [], out var copies);
-    return copies.Count == 0 ? result : Imported(path, source, program, comments, exports, entryLine, copies, out _);
+    // Each import with copies may group their calls again, a few times at most (#2647).
+    var result = Imported(path, source, program, comments, exports, entryLine, contracts, [], true, out var copies);
+    for (var round = 1; copies.Count > 0; ++round)
+      result = Imported(path, source, program, comments, exports, entryLine, contracts, copies, round < CopyRounds, out copies);
+
+    return result;
   }
+
+  /// <summary>How many imports with copies may group their calls again (#2647); the last one takes the copies it is given.</summary>
+  private const int CopyRounds = 3;
 
   /// <summary>
   /// Imports a parsed file, with a copy of a function for every call <paramref name="copies"/> names;
@@ -248,8 +297,8 @@ public static partial class JavaScriptFrontend {
   /// does not export pass values of other kinds than its other calls - each kind then gets a copy,
   /// and the file has to be imported again.
   /// </summary>
-  private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
+  private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
+      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
     wanted = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
@@ -264,7 +313,8 @@ public static partial class JavaScriptFrontend {
         .Concat(errors.ByName.Values.Where(error => classes.All(owner => owner.Name != error.Name))).ToDictionary(owner => owner.Name),
       Redirects = redirects,
       Enums = enums.ToDictionary(named => named.Name),
-      Typedefs = Typedefs.Read(program, source, comments)
+      Typedefs = Typedefs.Read(program, source, comments),
+      Contracts = contracts
     };
     var globals = collector.Globals;
     inference.DeclareGlobals(globals, program);
@@ -284,13 +334,21 @@ public static partial class JavaScriptFrontend {
       }
 
       // A class is imported whole, whichever of its members the functions exported use; so is what the module does when it is loaded.
-      chosen.AddRange(candidates.Where(candidate => (candidate.Class is not null || candidate == collector.Initializer) && !chosen.Contains(candidate)));
+      // A constructor function an object holds is imported where a function makes its objects, as the object's functions are (#2521).
+      chosen.AddRange(candidates.Where(candidate => (candidate.Class is { Path: null } || candidate == collector.Initializer) && !chosen.Contains(candidate)));
     }
 
     // With an export list the functions the named ones call are imported too; the types are found for all of them together.
     var models = inference.Solve(chosen, candidate => candidate != collector.Initializer && (exports is null ? candidate.IsPublic : exports.Contains(candidate.Name)));
+    classes = [.. classes.Where(type => type.Path is null || models.Exists(model => model.Candidate == type.Constructor))];
     if (copies.Count == 0 && Wanted(inference, models) is { Count: > 0 } split) {
       wanted = split;
+      return Refused([]);
+    }
+
+    // The copies may tell apart arrays the first pass saw joined: their calls are grouped again, and the file imported again (#2647).
+    if (regroup && copies.Count > 0 && Regrouped(inference, models, copies) is { Count: > 0 } regrouped) {
+      wanted = regrouped;
       return Refused([]);
     }
 
@@ -309,7 +367,12 @@ public static partial class JavaScriptFrontend {
     // The class of every typedef JSDoc names is a class of the module (#1409).
     classes = [.. classes, .. inference.Typedefs.Used];
     Classes.Declare(classes, inference, diagnostics);
-    var lowering = new Lowering(inference) { ModuleInitializer = collector.Initializer };
+    // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
+    var made = Made(program);
+    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && (other.IsPublic || made is null || made.Contains(other.Name)));
+    var lowering = new Lowering(inference) {
+      ModuleInitializer = collector.Initializer, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
+    };
     // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
     var initializer = collector.Initializer;
     if (initializer is not null && !classes.Any(owner => owner.Statics.Count > 0)
@@ -332,11 +395,27 @@ public static partial class JavaScriptFrontend {
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
+    // The module's initializer assigns the variables whose initializers are not static, in source order (#2641).
+    IrFunction? assigning = null;
+    if (lowering.Deferred.Count > 0) {
+      assigning = ModuleState.Assigning(initializer is null ? null : functions[initializer], lowering, candidates.Select(candidate => candidate.Name).Concat(globals.Select(global => global.Name)));
+      if (initializer is not null)
+        functions[initializer] = assigning;
+    }
+
     var lowered = candidates.Where(functions.ContainsKey).Select(candidate => functions[candidate]).ToList();
+    if (initializer is null && assigning is not null)
+      lowered.Add(assigning);
+
     // The functions that run the array callbacks (#1329).
     lowered.AddRange(lowering.Callbacks);
+    // The case mapping of toLowerCase and toUpperCase and the tables it reads (#2470).
+    var casing = Lowering.Casing.Closure(lowering.CaseMappings);
+    lowered.AddRange(casing);
 
     lowered.AddRange(Classes.Define(classes, inference));
+    // The helpers of JavaScript's semantics table the variants are computed with (#1593).
+    lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
     ModuleState.CheckInitializers(state, lowered, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
     if (diagnostics.Count > 0)
@@ -345,10 +424,11 @@ public static partial class JavaScriptFrontend {
     var module = new IrModule(
       Path.GetFileNameWithoutExtension(path),
       lowered,
-      constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant).ToList()) {
+      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
-      Initializer = initializer?.Name
+      Initializer = assigning?.Name ?? initializer?.Name,
+      DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
@@ -381,6 +461,15 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.TrapsRange)
       caveats.Add(_statedInteger);
+
+    if (lowering.TrapsFraction)
+      caveats.Add(_statedFraction);
+
+    if (lowering.Freezes)
+      caveats.Add(_frozen);
+
+    if (lowering.CopiesArray)
+      caveats.Add(_arrayCopy);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);
@@ -433,4 +522,31 @@ public static partial class JavaScriptFrontend {
     }
   }
 
+  /// <summary>
+  /// The names of the classes a file makes with <c>new C(…)</c>; <see langword="null"/> where it also makes
+  /// objects of a class it computes, <c>new this.constructor()</c>, so that any class may have objects.
+  /// </summary>
+  private static HashSet<string>? Made(Node node) {
+    var made = new HashSet<string>();
+    var nodes = new Stack<Node>([node]);
+    while (nodes.TryPop(out var current)) {
+      if (current is NewExpression creation) {
+        // A constructor function an object holds is named after its property, new OpCodes._BitStream(…) (#2521).
+        var name = creation.Callee switch {
+          Identifier { Name: var named } => named,
+          MemberExpression { Computed: false, Property: Identifier { Name: var property } } path when FunctionCollector.Path(path) is not null => property,
+          _ => null
+        };
+        if (name is null)
+          return null;
+
+        made.Add(name);
+      }
+
+      foreach (var child in current.ChildNodes)
+        nodes.Push(child);
+    }
+
+    return made;
+  }
 }

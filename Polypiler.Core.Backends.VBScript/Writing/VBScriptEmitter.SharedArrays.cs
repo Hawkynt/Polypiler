@@ -41,6 +41,9 @@ public static partial class VBScriptEmitter {
     private void AnalyzeSharedArrays(IrModule module) {
       foreach (var field in module.Types.OfType<IrStructType>().SelectMany(type => type.Fields))
         this._pinnedSlots.Add(field);
+      // An optional of an array holds a VBScript array of its own, or Null (#1798).
+      this._pinnedSlots.UnionWith(module.Types.OfType<IrClassType>().SelectMany(type => type.Fields).Where(field => IsOptionalArray(field.Type)));
+      this._pinnedSlots.UnionWith(module.Globals.Where(global => IsOptionalArray(global.Type)));
       foreach (var function in module.Functions)
         this.PinSlots(function);
 
@@ -75,8 +78,9 @@ public static partial class VBScriptEmitter {
         this._pinnedSlots.UnionWith(function.Locals);
       }
 
-      if (function.IsAsync)
+      if (function.IsAsync || IsOptionalArray(function.ReturnType))
         this._pinnedSlots.Add(function);
+      this._pinnedSlots.UnionWith(function.Parameters.Concat(function.Locals).Where(local => IsOptionalArray(local.Type)));
       this._pinnedSlots.UnionWith(IrClosures.Captured(function.Body));
       foreach (var node in IrTree.Nodes(function.Body))
         switch (node) {

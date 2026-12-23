@@ -74,7 +74,15 @@ public sealed record DynamicFunctionTyping(
   IReadOnlyDictionary<IrStmt, IReadOnlyDictionary<IrLocal, DynamicType>> Heads,
   IReadOnlyDictionary<IrCall, string> Calls,
   DynamicFact Returned,
-  IrType ReturnType);
+  IrType ReturnType) {
+
+  /// <summary>
+  /// The variant locals proven to hold one exact type or some missing values (#2029), each with the
+  /// optional it is stored as; a local of <see cref="Typed"/> is none of them.
+  /// </summary>
+  public IReadOnlyDictionary<IrLocal, IrMissingLocals.Storage> Optionals { get; init; } = new Dictionary<IrLocal, IrMissingLocals.Storage>();
+
+}
 
 /// <summary>The module the de-dynamicization made and what it found for every place of the functions it typed.</summary>
 /// <param name="Module">The module.</param>
@@ -96,9 +104,13 @@ public sealed record DeDynamicizeResult(IrModule Module, IReadOnlyList<DynamicPl
 /// function and found in at most <see cref="DeDynamicizeOptions.MostRounds"/> rounds over the call
 /// graph. A public function keeps its signature and gets the clones; a private one whose calls all
 /// agree is that clone under its own name.</item>
+/// <item>A lambda's body is walked where the lambda is made (#1976), and its locals are typed as the
+/// function's are. A local a lambda captures holds, in the closure, what it holds there joined with
+/// every value it is assigned anywhere, found round after round until it stops growing; where a closure
+/// writes it, the function's own reads see those values too.</item>
 /// </list>
-/// A local captured by a lambda, written by a binding or by a statement the pass does not model, a
-/// parameter the body writes and every place of a helper of the language stay as they are. The pass
+/// A local written by a binding or by a statement the pass does not model, a parameter the body writes
+/// or a lambda captures, and every place of a helper of the language stay as they are. The pass
 /// leaves a module without variants as the same object; every module it makes verifies.
 /// </summary>
 public static partial class DeDynamicize {
@@ -410,7 +422,7 @@ public static partial class DeDynamicize {
     }
 
     /// <summary>The exact element of a type, the dynamic one for a type no exact element has.</summary>
-    public static DynamicType Exact(IrType type) => type.IsVariant || type == IrType.Void || type.IsUnion ? DynamicType.Variant : DynamicType.Exact(type);
+    public static DynamicType Exact(IrType type) => type.IsVariant || type.Representation == IrType.Void || type.IsUnion ? DynamicType.Variant : DynamicType.Exact(type);
 
   }
 
@@ -459,6 +471,9 @@ public static partial class DeDynamicize {
     }
 
     Visit(body);
+    // What a block value's body writes or reads, no walk follows: the variable stays as it is (#1994).
+    if (body is IrBlock block)
+      written.UnionWith(IrBlockValues.Named(block));
     return written;
   }
 

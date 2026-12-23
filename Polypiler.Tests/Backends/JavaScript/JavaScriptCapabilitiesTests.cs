@@ -63,6 +63,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("Math.floor", 5, null)]
   [TestCase("Math.ceil", 5, null)]
   [TestCase("Math.round", 5, null)]
+  [TestCase("Math.random", 5, null)]
   [TestCase("Math.imul", 2015, "$imul")]
   [TestCase("Math.clz32", 2015, "LeadingZeroCount32")]
   [TestCase("Math.fround", 2015, "$fround")]
@@ -135,19 +136,20 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase(".indexOf", 5, null)]
   [TestCase(".lastIndexOf", 5, null)]
   [TestCase(".substring", 5, null)]
+  [TestCase(".substr", 5, null)]
   [TestCase(".split", 5, null)]
   [TestCase(".join", 5, null)]
   [TestCase(".replace", 5, null)]
   [TestCase(".trim", 5, null)]
-  [TestCase(".startsWith", 2015, "$startsWith")]
-  [TestCase(".endsWith", 2015, "$endsWith")]
+  [TestCase(".startsWith", 2015, "StringStartsWith")]
+  [TestCase(".endsWith", 2015, "StringEndsWith")]
   [TestCase(".includes", 2015, ".indexOf")]
-  [TestCase(".repeat", 2015, "$repeat")]
-  [TestCase(".codePointAt", 2015, "$codePointAt")]
-  [TestCase(".padStart", 2017, "$pad")]
-  [TestCase(".padEnd", 2017, "$pad")]
-  [TestCase(".trimStart", 2019, "$trimEcma")]
-  [TestCase(".trimEnd", 2019, "$trimEcma")]
+  [TestCase(".repeat", 2015, "StringRepeat")]
+  [TestCase(".codePointAt", 2015, "StringCodePointAt")]
+  [TestCase(".padStart", 2017, "StringPad")]
+  [TestCase(".padEnd", 2017, "StringPad")]
+  [TestCase(".trimStart", 2019, "StringTrimEcma")]
+  [TestCase(".trimEnd", 2019, "StringTrimEcma")]
   [TestCase(".replaceAll", 2021, ".split")]
   [TestCase("Array", 5, null)]
   [TestCase("Array.prototype", 5, null)]
@@ -188,8 +190,14 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("async function", 2017, "$async")]
   [TestCase("Promise.allSettled", 2020, "Promise.all")]
   [TestCase(".test", 5, null)]
+  [TestCase("RegExp hasIndices", 2022, null)]
   [TestCase("Array.isArray", 5, null)]
   [TestCase("process", 5, null)]
+  [TestCase("process.getBuiltinModule", 5, null)]
+  [TestCase(".randomBytes", 5, null)]
+  [TestCase("Atomics.wait", 2017, "a busy wait on Date.now")]
+  [TestCase("Atomics.load", 2017, null)]
+  [TestCase("Atomics.store", 2017, null)]
   public void Standard_ListsTheEntry(string name, int since, string? replacement) {
     var entry = _table[name];
     Assert.That((entry.Name, entry.Since, entry.Replacement), Is.EqualTo((name, since, replacement)));
@@ -221,13 +229,14 @@ public sealed class JavaScriptCapabilitiesTests {
   [Test]
   public void Standard_NamesWhatIsNeverEmitted()
     => Assert.That(_table.Entries.Where(entry => !entry.Emitted).Select(entry => entry.Name),
-      Is.EquivalentTo(new[] { "**", "numeric separators", "Number.isNaN", "globalThis", "Math.asin", "Math.acos", "Math.atan", "Math.asinh", "Math.acosh", "Math.atanh", "Math.expm1", "Math.log1p", "*p, a pointer" }));
+      Is.EquivalentTo(new[] { "**", "numeric separators", "Number.isNaN", "globalThis", "Math.asin", "Math.acos", "Math.atan", "Math.asinh", "Math.acosh", "Math.atanh", "Math.expm1", "Math.log1p", "*p, a pointer", ".repeat", ".codePointAt" }));
 
   /// <summary>Everything above ECMAScript 5 that the emitter writes has a replacement, so no module is refused today.</summary>
   [Test]
   public void Standard_ReplacesEverythingAboveEcmaScript5()
-    // The promises of the async functions of #1330 have no form at ECMAScript 5, which refuses them with PLY1152.
-    => Assert.That(_table.Entries.Where(entry => entry.Since > 5 && entry.Replacement is null).Select(entry => entry.Name), Is.EqualTo(new[] { "Promise", "Promise.resolve", "Promise.all", ".then" }));
+    // The promises of the async functions of #1330 have no form at ECMAScript 5, which refuses them with PLY1152,
+    // nor the indices of the groups of a match (#1895) before ECMAScript 2022, nor a volatile access (#2051) before 2017.
+    => Assert.That(_table.Entries.Where(entry => entry.Since > 5 && entry.Replacement is null).Select(entry => entry.Name), Is.EqualTo(new[] { "Atomics.load", "Atomics.store", "Promise", "Promise.resolve", "Promise.all", ".then", "RegExp hasIndices" }));
 
   /// <summary>Test design 3, the boundary of every level: on it, just below it, just above it.</summary>
   [TestCase("var", "es5", true)]
@@ -272,8 +281,8 @@ public sealed class JavaScriptCapabilitiesTests {
 
   [Test]
   public void UnknownName_IsAnError() {
-    Assert.That(() => _table["Math.random"], Throws.ArgumentException.With.Message.StartsWith("The capability table has no entry 'Math.random'."));
-    Assert.That(() => _table.Has("Math.random", JavaScriptProfile.Default), Throws.ArgumentException);
+    Assert.That(() => _table["Math.sumPrecise"], Throws.ArgumentException.With.Message.StartsWith("The capability table has no entry 'Math.sumPrecise'."));
+    Assert.That(() => _table.Has("Math.sumPrecise", JavaScriptProfile.Default), Throws.ArgumentException);
   }
 
   [Test]
@@ -301,7 +310,7 @@ public sealed class JavaScriptCapabilitiesTests {
     => Assert.That(_table.Globals(), Is.EquivalentTo(new[] {
       "NaN", "Infinity", "RangeError", "Error", "TypeError", "Math", "Number", "globalThis", "Int8Array", "Uint8Array", "Int16Array", "Uint16Array", "Int32Array",
       "Uint32Array", "Float32Array", "Float64Array", "ArrayBuffer", "DataView", "BigInt", "BigInt64Array", "BigUint64Array", "String", "Object", "Array", "Map", "Set",
-      "parseFloat", "parseInt", "Symbol", "Promise", "process"
+      "parseFloat", "parseInt", "Symbol", "Promise", "process", "Atomics"
     }));
 
   [Test]

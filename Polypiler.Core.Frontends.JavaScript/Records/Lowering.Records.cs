@@ -33,8 +33,11 @@ internal sealed partial class Lowering {
       values.Add(entry);
     }
 
+    // The record may be one of more keys, of literals that reach the same place: a key this literal lacks is undefined (#2385).
     var fields = type.StructType!.Fields;
-    return new IrStructNew(type, [.. fields.Select((field, index) => this.Value(values[index].Value, field.Type))]);
+    return new IrStructNew(type, [.. fields.Select(field => values.FindIndex(value => value.Key == field.Name) is var index and >= 0
+      ? this.Value(values[index].Value, field.Type)
+      : this.To(new Typed(AbsentValue, JsType.UndefinedValue), field.Type, literal))]);
   }
 
   /// <summary>
@@ -85,7 +88,7 @@ internal sealed partial class Lowering {
       if (values.TryGetValue(field.Key, out var value))
         arguments.Add(value);
       else if (field.Variable.Type.IsAbsent)
-        arguments.Add(type.IsOptional ? new IrNone(type) : new IrNull(type));
+        arguments.Add(type.IsOptional ? None(type, true) : new IrNull(type));
       else
         throw this.Refuse(literal, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(literal)}' is no {typedef.Name}: it leaves out {field.Key}, which {typedef.Name} requires");
     }
@@ -149,10 +152,51 @@ internal sealed partial class Lowering {
 
       var field = source.Type.StructType!.Field(key) ?? throw this.Unsupported(name, $"the property {key}, which {shape} does not have");
       var variable = (Variable)this._model.Bindings[name];
-      var local = new IrLocal(name.Name, this.Storable(variable.Type, name));
+      var local = new IrLocal(LocalName(variable), this.Storable(variable.Type, name));
       variable.Local = local;
       this._locals.Add(local);
       into.Add(new IrDeclare(local, this.To(new Typed(new IrFieldLoad(source, field), shape.TypeOf(key)!), local.Type, name)));
+    }
+  }
+
+  /// <summary>
+  /// <c>const [a, , b] = s</c> and <c>[a, b] = s</c> (#2524): every name a local - or a variable - with the element at its place,
+  /// read as <c>s[i]</c> reads it, past the end too. The array is evaluated once, into a temporary unless it is a variable
+  /// already. An array is all it takes apart: a string is taken apart by code points, which no
+  /// element read gives.
+  /// </summary>
+  private void Destructure(ArrayPattern pattern, Expression source, List<IrStmt> into, bool declares) {
+    foreach (var element in pattern.Elements)
+      if (element is not (null or Identifier))
+        throw this.Unsupported(element, element switch {
+          AssignmentPattern => "a default in a destructuring",
+          RestElement => "a rest element in a destructuring",
+          _ => "a nested destructuring"
+        });
+
+    if (types.Of(source).Kind != JsKind.Array)
+      throw this.Unsupported(source, $"a destructuring of {types.Of(source).Describe()}");
+
+    // An array is evaluated once. [s, t] = s cannot assign the array itself: s would hold an array and its element.
+    var names = pattern.Elements.OfType<Identifier>().ToList();
+    this._substitutes[source] = this.Once(this.Expression(source), into);
+    try {
+      foreach (var name in names) {
+        // A name the scoping rules refuse has no read of its own: its refusal comes first.
+        if (declares) {
+          this.Declared(name, this._model.Elements.GetValueOrDefault(name), into);
+          continue;
+        }
+
+        if (this._model.Bindings.GetValueOrDefault(name) is not Variable { IsConstant: false } variable)
+          throw this.Unsupported(name, this._model.Bindings.ContainsKey(name) ? $"an assignment to the constant {name.Name}" : $"an assignment to {name.Name}, which is not declared");
+
+        var value = this.Value(this._model.Elements[name], Read(variable).Type);
+        this._assigned = [.. this._assigned, variable];
+        into.Add(Write(variable, value));
+      }
+    } finally {
+      this._substitutes.Remove(source);
     }
   }
 
@@ -163,7 +207,8 @@ internal sealed partial class Lowering {
   /// or a variable.
   /// </summary>
   private IrExpr? Reshaped(Typed value, IrType type, Node node) {
-    if (value.Type.Shape is not { } shape || type.StructType is not { } target || !target.Fields.Select(field => field.Name).SequenceEqual(shape.Keys))
+    // A value of a shape whose keys the struct has, each, takes them; a key it lacks is undefined (#2385).
+    if (value.Type.Shape is not { } shape || type.StructType is not { } target || !shape.Keys.All(key => target.Fields.Any(field => field.Name == key)))
       return null;
 
     var from = value.Expr.Type.StructType!;
@@ -171,7 +216,9 @@ internal sealed partial class Lowering {
     if (value.Expr is not (IrStructNew or IrLocalRef))
       return null;
 
-    return new IrStructNew(type, [.. target.Fields.Select((field, index) => this.To(new Typed(Read(index), shape.Types[index]), field.Type, node))]);
+    return new IrStructNew(type, [.. target.Fields.Select(field => shape.Keys.ToList().IndexOf(field.Name) is var index and >= 0
+      ? this.To(new Typed(Read(index), shape.Types[index]), field.Type, node)
+      : this.To(new Typed(AbsentValue, JsType.UndefinedValue), field.Type, node))]);
   }
 
   /// <summary>The structs the functions of a module use, in the order they were made: every type of a variable, a result or a node, and the fields of those.</summary>

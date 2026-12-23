@@ -66,10 +66,10 @@ expression, followed through stable locals, holds the three SWAR mask families
 `0x55…`, `0x33…` and `0x0F…`. Every other expression, including each step of a
 sequence on its own, is left alone silently. The candidate must then:
 
-- read exactly one variable — otherwise `O0102 not applied: more than one variable`;
-- neither trap nor act — otherwise `O0102 not applied: operand may trap or have effects`;
-- have at most 24 operations — otherwise `O0102 not applied: expression too large`;
-- use `0x55…` masks of 16, 32 or 64 bits — otherwise `O0102 not applied: unsupported width`
+- read exactly one variable — otherwise `O0102 not applied (shape): 'F' statement 1: more than one variable`;
+- neither trap nor act — otherwise `O0102 not applied (effects): 'F' statement 1: operand may trap or have effects`;
+- have at most 24 operations — otherwise `O0102 not applied (profitability): 'F' statement 1: expression too large`;
+- use `0x55…` masks of 16, 32 or 64 bits — otherwise `O0102 not applied (shape): 'F' statement 1: unsupported width`
   (the 8-bit SWAR count is out of the work order's scope).
 
 The **proof** then decides: the host's `IRecognitionProver` must show the actual
@@ -78,7 +78,7 @@ counted value is the one variable at its own width — a `ushort` widened to 32
 bits is counted as the `ushort` — and the proof covers the widening.
 `SmtRecognitionProver` defines `PopCount`
 independently as the sum of every bit, one at a time; it shares nothing with the
-SWAR steps. A refuted proof is reported as `O0102 not applied: not equivalent to PopCount`;
+SWAR steps. A refuted proof is reported as `O0102 not applied (proof): 'F' statement 1: not equivalent to PopCount`;
 an out-of-work, unknown or unavailable proof keeps its own report. Each obligation
 has a solver work budget, the same on every machine, and a successful proof note is published only after
 the optimizer commits the replacement.

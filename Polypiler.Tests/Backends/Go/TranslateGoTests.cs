@@ -70,7 +70,7 @@ public sealed class TranslateGoTests {
 
   [Test]
   public void AConstructOutsideTheSubset_IsRefusedWithTheCodeOfTheBackend() {
-    var source = this.Source("public sealed class Box { public int V; } public static class Calc { public static int Get() => new Box().V; }");
+    var source = this.Source("public sealed class Box { public int V; public int Get() => V; } public static class Calc { public static int Get() => new Box().Get(); }");
     var (exitCode, _, error) = Invoke("translate", source, "--from", "csharp", "--to", "go", "--output", this._out);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.UnsupportedConstruct));
     Assert.That(error, Does.Contain("PLY2150"));

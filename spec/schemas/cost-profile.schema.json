@@ -4,7 +4,7 @@
   "title": "Polypiler target cost profile",
   "description": "spec/targets/<language>/<profile>/cost.yaml, written in YAML: the abstract integer costs the cost model ranks equivalent forms by (PRD §4.8, §23.5; spec/targets/README.md). A form the file does not list is unavailable. The loader TargetCostProfile also requires every operation name to be a member of IrBinaryOp, IrUnaryOp or IrIntrinsicOp.",
   "type": "object",
-  "required": ["profile", "unknownTripCount", "default", "loop"],
+  "required": ["profile", "unknownTripCount", "default", "loop", "source"],
   "additionalProperties": false,
   "properties": {
     "profile": { "type": "string", "minLength": 1 },
@@ -57,6 +57,32 @@
     },
     "gpu": { "$ref": "#/$defs/accelerator" },
     "npu": { "$ref": "#/$defs/accelerator" },
+    "source": {
+      "description": "Where the numbers come from (#2201): a run of the cost harness, or the tests of an issue. A file under spec/targets is measured.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "report", "run", "machine", "runtime"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "measured" },
+            "report": { "type": "string", "minLength": 1, "description": "The repository path of the harness report, docs/benchmarks/cost/<language>-<profile>.json." },
+            "run": { "type": "string", "minLength": 1, "description": "The URL of the cost-bench.yml run that measured it." },
+            "machine": { "type": "string", "minLength": 1, "description": "The runner image and CPU model." },
+            "runtime": { "type": "string", "minLength": 1, "description": "<toolchain key>@<version>, with the stand-in note where there is one." }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "issue"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "fixture" },
+            "issue": { "type": "string", "minLength": 1, "description": "The issue whose tests made the numbers up." }
+          }
+        }
+      ]
+    },
     "forms": {
       "description": "The optional forms the target's backend realizes, each registered in spec/optimize/forms.yaml (#1205).",
       "type": "array",

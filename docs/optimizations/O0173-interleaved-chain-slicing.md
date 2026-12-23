@@ -62,7 +62,7 @@ the dependence graph and verifies that the new order is one of its topological o
 `ValidatedRule` obligation — and `smt-bitvector` translation validation of the block's live-out values
 on symbolic inputs confirms it for blocks of up to 64 instructions; `exhaustive-8bit` on the narrowed
 fixture. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR unchanged and
-reports `not applied: proof work limit` or the failing precondition.
+reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

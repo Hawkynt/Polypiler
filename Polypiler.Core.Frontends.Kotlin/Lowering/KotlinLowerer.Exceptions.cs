@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Polypiler.Core.Frontends.Kotlin.Syntax;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Core.Frontends.Kotlin.Lowering;
+
+internal sealed partial class KotlinLowerer {
+
+  #region Exceptions
+
+  /// <summary>
+  /// The exception classes of Kotlin and <c>java.lang</c> a catch clause may name, each with the classes
+  /// of the IR's library it selects and those it leaves alone (<c>docs/reference/exceptions.md</c>,
+  /// "Kotlin"). A class selects an exception of the IR whose class derives from one of the first and from
+  /// none of the second: an <c>IllegalArgumentException</c> is also a <c>NumberFormatException</c>, which
+  /// the IR's <c>FormatException</c> is, but not an argument out of range, which an index of the IR's
+  /// collections throws and Kotlin reports as an <c>IndexOutOfBoundsException</c>. A class that shares its
+  /// IR class with another - <c>ArrayIndexOutOfBoundsException</c>, <c>StringIndexOutOfBoundsException</c>,
+  /// <c>ConcurrentModificationException</c> - has no row: its catch would catch the other's exceptions
+  /// (<c>docs/architecture/KOTLIN-FRONTEND.md</c>, "Exceptions as .NET types", #2600).
+  /// </summary>
+  private static readonly Dictionary<string, (IrClassType[] Selects, IrClassType[] Except)> _catchable = new(StringComparer.Ordinal) {
+    ["Throwable"] = ([IrExceptionClass.Exception], []),
+    ["Exception"] = ([IrExceptionClass.Exception], []),
+    ["RuntimeException"] = ([IrExceptionClass.Exception], []),
+    ["ArithmeticException"] = ([IrExceptionClass.ArithmeticException], []),
+    ["IllegalArgumentException"] = ([IrExceptionClass.ArgumentException, IrExceptionClass.FormatException], [IrExceptionClass.ArgumentOutOfRangeException]),
+    ["NumberFormatException"] = ([IrExceptionClass.FormatException], []),
+    ["IllegalStateException"] = ([IrExceptionClass.InvalidOperationException], []),
+    ["UnsupportedOperationException"] = ([IrExceptionClass.NotSupportedException], []),
+    ["IndexOutOfBoundsException"] = ([IrExceptionClass.IndexOutOfRangeException, IrExceptionClass.ArgumentOutOfRangeException], []),
+    ["NullPointerException"] = ([IrExceptionClass.NullReferenceException], []),
+    ["ClassCastException"] = ([IrExceptionClass.InvalidCastException], []),
+    ["NoSuchElementException"] = ([IrExceptionClass.KeyNotFoundException], [])
+  };
+
+  /// <summary>
+  /// The classes of the IR's library, each after every class that derives from it: the order in which
+  /// the catch clauses of an <see cref="IrTry"/> tell them apart.
+  /// </summary>
+  private static readonly IrClassType[] _exceptionOrder = [.. IrExceptionClass.All.OrderByDescending(type => type.Lineage.Count())];
+
+  /// <summary>
+  /// <c>try</c> as a statement, or as a value where <paramref name="branch"/> assigns the last expression
+  /// of a block: the body, the catch clauses that tell the classes of the IR apart as Kotlin's do, and the
+  /// finally block.
+  /// </summary>
+  private IrTry Try(KTry attempt, Action<KBlock, List<IrStmt>> branch) {
+    var body = new List<IrStmt>();
+    this.Scoped(() => {
+      branch(attempt.Body, body);
+      return 0;
+    });
+
+    var clauses = attempt.Catches.Select(this.Selection).ToList();
+    var catches = new List<IrCatch>();
+    foreach (var type in _exceptionOrder) {
+      var handler = clauses.FindIndex(selects => selects(type));
+      var inherited = type.Base is { } parent ? clauses.FindIndex(selects => selects(parent)) : -1;
+      if (handler == inherited)
+        continue;
+
+      if (handler < 0) {
+        // A class no clause selects whose base one does: past the base's clause, as Kotlin does.
+        catches.Add(new IrCatch(type, null, null, new IrBlock([new IrRethrow()])));
+        continue;
+      }
+
+      var clause = attempt.Catches[handler];
+      catches.Add(this.Scoped(() => {
+        // A clause runCatching stands for names no exception.
+        var local = this.NewLocal(clause.Name.Length > 0 ? clause.Name : "caught", IrType.Object(type));
+        if (clause.Name.Length > 0)
+          this.Scope.Add(clause.Name, new Variable(local, false));
+
+        var statements = new List<IrStmt>();
+        branch(clause.Body, statements);
+        return new IrCatch(type, local, null, new IrBlock(statements));
+      }));
+    }
+
+    IrBlock? @finally = null;
+    if (attempt.Finally is { } last) {
+      if (Leaves(last, 0) is { } jump)
+        throw Refuse(KotlinFrontend.Control, jump, "a jump out of a finally block, which replaces the result or the exception, is outside the imported subset");
+
+      @finally = this.Body(last);
+    }
+
+    return new IrTry(new IrBlock(body), catches, @finally);
+  }
+
+  /// <summary>Which classes of the IR's library a catch clause selects.</summary>
+  private Func<IrClassType, bool> Selection(KCatch clause) {
+    var type = clause.Type;
+    if (type.Nullable || type.Arguments.Count > 0 || type.IsFunction)
+      throw Refuse(KotlinFrontend.Type, type, $"a catch of {type.Name}, which is no exception class");
+
+    if (!_catchable.TryGetValue(type.Name, out var selection))
+      throw Refuse(KotlinFrontend.Type, type, this.TypeNamed(type.Name) is not null
+        ? $"a catch of the class {type.Name} of the module: an exception class of the module is outside the imported subset"
+        : $"a catch of {type.Name}, an exception class the imported subset does not have");
+
+    return candidate => selection.Selects.Any(candidate.DerivesFrom) && !selection.Except.Any(candidate.DerivesFrom);
+  }
+
+  /// <summary>The first jump that leaves a block - a return, or a break or continue of a loop outside it - or <see langword="null"/>.</summary>
+  private static KNode? Leaves(KNode node, int loops) => node switch {
+    KReturn { Label: null } result => result,
+    KBreak { Label: not null } or KContinue { Label: not null } => node,
+    KBreak or KContinue when loops == 0 => node,
+    KLocalFunction => null,
+    KWhile or KDoWhile or KFor => KotlinAstWalker.Children(node).Select(child => Leaves(child, loops + 1)).FirstOrDefault(found => found is not null),
+    _ => KotlinAstWalker.Children(node).Select(child => Leaves(child, loops)).FirstOrDefault(found => found is not null)
+  };
+
+  /// <summary>A <c>try</c> that stands inside an expression: a lambda of no parameters, called where it stands, whose body returns the value.</summary>
+  private IrExpr TryValue(KTry attempt, IrType? expected) {
+    var type = expected ?? this.BranchType(attempt)
+      ?? throw Refuse(KotlinFrontend.Control, attempt, "a try whose every branch throws has no value");
+    var lambda = new KLambda([], [new KExpressionStatement(attempt) { At = attempt.At }]) { At = attempt.At };
+    var function = this.LambdaValue(lambda, IrType.Function(new IrFunctionType([], type)));
+    return new IrInvoke(type, function, []);
+  }
+
+  /// <summary>
+  /// <c>runCatching { … }</c> as the <c>try</c> it stands for, which catches every exception: followed by
+  /// <c>getOrNull()</c>, <c>getOrDefault(value)</c> of a value read without an effect, <c>getOrElse { … }</c>,
+  /// <c>isSuccess</c> or <c>isFailure</c>; <see langword="null"/> for any other expression.
+  /// </summary>
+  private static KTry? Caught(KExpression expression) {
+    switch (expression) {
+      case KCall { Callee: KMember { Receiver: KCall { Callee: KName { Name: "runCatching" }, Arguments: [], Trailing: { Parameters: [] } } run, Name: var name, Safe: false } } call:
+        switch (name, call.Arguments, call.Trailing) {
+          case ("getOrNull", [], null):
+            return Everything(run, "", OneExpression(new KNull { At = call.At }), call);
+          case ("getOrDefault", [var fallback and (KName or KMember or KInteger or KFloat or KBoolean or KString or KNull or KChar or KPrefix { Operator: "-", Operand: KInteger or KFloat })], null):
+            return Everything(run, "", OneExpression(fallback), call);
+          case ("getOrElse", [], { Parameters.Count: <= 1 } handler):
+            return Everything(run, handler.Parameters is [var parameter] ? parameter.Name : "it", new KBlock(handler.Body) { At = handler.At }, call);
+          default:
+            return null;
+        }
+      case KMember { Receiver: KCall { Callee: KName { Name: "runCatching" }, Arguments: [], Trailing: { Parameters: [] } } run, Name: "isSuccess" or "isFailure", Safe: false } member: {
+        var success = member.Name == "isSuccess";
+        var body = new KBlock([.. run.Trailing!.Body, new KExpressionStatement(new KBoolean(success) { At = member.At }) { At = member.At }]) { At = run.Trailing.At };
+        return Everything(run with { Trailing = run.Trailing with { Body = body.Statements } }, "", OneExpression(new KBoolean(!success) { At = member.At }), member);
+      }
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>
+  /// <c>runCatching { … }</c> as a statement, whose result nobody reads: a <c>try</c> that catches every
+  /// exception and does nothing with it; <see langword="null"/> for any other expression.
+  /// </summary>
+  private static KTry? Ignored(KExpression expression)
+    => expression is KCall { Callee: KName { Name: "runCatching" }, Arguments: [], Trailing: { Parameters: [] } } run
+      ? Everything(run, "", new KBlock([]) { At = run.At }, run)
+      : null;
+
+  /// <summary>The <c>try</c> of the lambda of <c>runCatching</c> whose one clause catches every exception, under a name or none, and runs a block.</summary>
+  private static KTry Everything(KCall run, string name, KBlock handler, KExpression at) {
+    var body = new KBlock(run.Trailing!.Body) { At = run.Trailing.At };
+    var everything = new KTypeRef("Throwable", [], false) { At = at.At };
+    return new KTry(body, [new KCatch(name, everything, handler) { At = at.At }], null) { At = at.At };
+  }
+
+  /// <summary>A block of one expression.</summary>
+  private static KBlock OneExpression(KExpression value) => new([new KExpressionStatement(value) { At = value.At }]) { At = value.At };
+
+  /// <summary><c>e.message</c> of an exception: the message it was made with, or the library's text where it was made without one.</summary>
+  private static IrExpr? ExceptionMember(IrExpr receiver, KMember member)
+    => member.Name == "message" && receiver.Type.ClassType is { } type && IrExceptionClass.IsException(type)
+      ? new IrSome(new IrFieldLoad(receiver, IrExceptionClass.Message))
+      : null;
+
+  #endregion
+
+}

@@ -12,12 +12,12 @@ public static partial class JavaScriptEmitter {
     /// <c>[1]</c> for <c>Null</c>): JavaScript's own values cannot tell an <c>i16</c> from an
     /// <c>f64</c>, which the tag does. The tag is the first element, a tested payload the second, an
     /// untested one the helper <c>$variant</c>, which traps on another tag; a date is <c>[7, days]</c>. A
-    /// 64-bit integer is its <c>BigInt</c> (<c>[20, value]</c>, <c>[21, value]</c>) where the profile has the type;
-    /// a currency has no form here.
+    /// 64-bit integer is its <c>BigInt</c> (<c>[20, value]</c>, <c>[21, value]</c>) where the profile has the type,
+    /// and so is a currency, its ten-thousandths (<c>[6, 15000n]</c>); a profile without one has no form of either.
     /// </summary>
     private (JsExpression Node, bool Atomic) Variant(IrExpr expression) {
       var tag = expression switch { IrVariantOf made => made.Tag, IrVariantValue value => value.Tag, _ => IrVariantTag.Empty };
-      if (tag is IrVariantTag.Currency || (tag is IrVariantTag.I64 or IrVariantTag.U64 && this.Halves)) {
+      if (tag is IrVariantTag.Currency or IrVariantTag.I64 or IrVariantTag.U64 && this.Halves) {
         var what = $"a variant of the tag {tag}";
         if (this._refused.Add(what))
           this._problems.Add(InexpressibleDescriptor.At($"'{what}' cannot be expressed in JavaScript profile '{this._profile.LevelName}'"));

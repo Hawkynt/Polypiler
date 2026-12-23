@@ -1,0 +1,5 @@
+fn f(t: i64, v: i32) -> i32 {
+entry: indirect_jump t -> [a(v, 1:i32), b()]
+a(x: i32): return x
+b(): return 0
+}

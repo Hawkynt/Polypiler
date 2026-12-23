@@ -52,7 +52,7 @@ internal sealed partial class TypeInference {
     "includes" or "startsWith" or "endsWith" => JsType.Boolean,
     "split" => JsType.ArrayOf(JsType.String, true),
     "charAt" or "at" or "substring" or "substr" or "slice" or "concat" or "replace" or "replaceAll" or "trim" or "trimStart" or "trimEnd"
-      or "padStart" or "padEnd" or "repeat" => JsType.String,
+      or "padStart" or "padEnd" or "repeat" or "toUpperCase" or "toLowerCase" => JsType.String,
     _ => JsType.Unknown
   };
 
@@ -68,7 +68,9 @@ internal sealed partial class TypeInference {
 
     var both = first.Kind == JsKind.String && second.Kind == JsKind.String;
     // A number, a BigInt or a truth value joined to text is written as JavaScript writes it (#1315).
-    var written = first.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean && second.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean;
+    // A variant too, as ToString writes the value it holds (#1593).
+    var written = (first.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || first.IsDynamic)
+      && (second.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || second.IsDynamic);
     return op switch {
       Operator.Addition => written ? new(Plan.Concat, JsType.String, Polypiler.Core.IR.IrType.String) : new(Plan.Invalid, JsType.Unknown),
       Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality

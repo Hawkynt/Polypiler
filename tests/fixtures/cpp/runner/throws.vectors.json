@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "fixture": "cpp-runner-throws",
+  "provenance": { "kind": "published", "source": "fixture", "detail": "std::vector::at of {1, 2, 3} inside and one past the end", "generatedBy": "hand" },
+  "export": "at",
+  "signature": { "parameters": [{ "name": "v", "type": "seq<i32>" }, { "name": "i", "type": "u64" }], "result": "i32" },
+  "vectors": [
+    { "name": "last", "input": { "hex": "030000000100000002000000030000000200000000000000" }, "expected": { "hex": "03000000" } },
+    { "name": "past-the-end", "input": { "hex": "030000000100000002000000030000000300000000000000" }, "expectedTrap": "bounds" }
+  ]
+}

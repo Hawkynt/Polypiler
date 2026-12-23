@@ -47,7 +47,7 @@ non-finite arguments: both forms return NaN for ±∞ and NaN by [#648](https://
 same-argument and effect preconditions are checked structurally (`EffectFact`); confirmed by bit-exact
 differential interpretation over 10 000 arguments including 0, ±π/2 as doubles, huge arguments,
 subnormals, ±∞ and NaN. A failed, unknown or out-of-work obligation (a work budget each) leaves the IR
-unchanged and reports `not applied: proof work limit` or the failing precondition.
+unchanged and reports a `not applied (proof)` remark with the detail `proof work limit` or the failing precondition.
 
 ## When it must not fire
 

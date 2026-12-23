@@ -9,7 +9,7 @@
      "text": "CMC test - single block (AES-128)",
      "inverse": false,
      "steps": [
-      {"call":"setBlockCipher","args":[{"t":"object","v":"RijndaelInstance"}]},
+      {"call":"setBlockCipher","args":[{"t":"instance","file":"block/rijndael.js","algorithm":"Rijndael (AES)","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}}]}]},
       {"call":"setKey","args":[{"t":"bytes","v":"2b7e151628aed2a6abf7158809cf4f3c"}]},
       {"call":"setKey2","args":[{"t":"bytes","v":"603deb1015ca71be2b73aef0857d7781"}]},
       {"call":"setTweak","args":[{"t":"bytes","v":"000102030405060708090a0b0c0d0e0f"}]}

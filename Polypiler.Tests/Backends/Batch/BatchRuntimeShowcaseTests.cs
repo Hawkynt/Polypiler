@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using NUnit.Framework;
 using Polypiler.Cli;
@@ -839,6 +840,180 @@ public sealed class BatchRuntimeShowcaseTests {
     Assert.That(IrInterpreter.Call(imported.Module!, "Run", []), Is.EqualTo(50));
     var legalized = BatchEmitter.Legalize(imported.Module!, () => PrecomputedImplementations.Module);
     EmitValid(legalized);
+  }
+
+  [Test]
+  public void EmitsPureCmdSoftwareFloatingPointAndLegalizedMath() {
+    // 1. C# f32/f64 arithmetic, comparisons, conversions, rounding, classification, and FloatLegalization transcendentals.
+    const string mathSource = """
+      using System;
+      public static class FloatKernel {
+        public static double Calc(double a, float b) {
+          double sum = a + b;
+          double diff = a - b;
+          double prod = a * b;
+          double quot = a / b;
+          double rem = a % b;
+          float fneg = -b;
+          double dneg = -a;
+          float fsum = b + 1.5f;
+          float fmul = fsum * 2.0f;
+          float fdiv = fmul / 3.0f;
+          float frem = fdiv % 0.5f;
+          bool cmp = a < b && a <= b && a > b && a >= b && a == b && a != b && b < fsum;
+          double sq = Math.Sqrt(Math.Abs(sum));
+          float sqf = MathF.Sqrt(MathF.Abs(fneg));
+          double cs = Math.CopySign(a, dneg);
+          float csf = MathF.CopySign(b, fneg);
+          double mn = Math.Min(a, b);
+          double mx = Math.Max(a, b);
+          float mnf = MathF.Min(b, fsum);
+          double cl = Math.Clamp(a, 0.0, 10.0);
+          int sg = Math.Sign(a);
+          int sgf = MathF.Sign(b);
+          double r1 = Math.Truncate(a) + Math.Floor(a) + Math.Ceiling(a) + Math.Round(a);
+          double r2 = Math.Round(a, 2) + Math.Round(a, MidpointRounding.AwayFromZero);
+          float r3 = MathF.Round(b, 2);
+          double trig = Math.Sin(a) + Math.Cos(a) + Math.Exp(a) + Math.Log(Math.Abs(a) + 1.0) + Math.Pow(Math.Abs(a) + 1.0, 2.0);
+          bool cls = double.IsNaN(a) || double.IsInfinity(a) || double.IsFinite(a) || double.IsNegative(a)
+            || double.IsNormal(a) || double.IsSubnormal(a) || double.IsInteger(a);
+          long bits = BitConverter.DoubleToInt64Bits(a);
+          double back = BitConverter.Int64BitsToDouble(bits);
+          int fbits = BitConverter.SingleToInt32Bits(b);
+          float fback = BitConverter.Int32BitsToSingle(fbits);
+          int i32 = (int)a;
+          long i64 = (long)a;
+          uint u32 = (uint)a;
+          ulong u64 = (ulong)a;
+          double fromInts = (double)i32 + (double)i64 + (double)u32 + (double)u64;
+          string s = a.ToString() + ":" + b.ToString();
+          double parsed = double.Parse("3.25");
+          Console.WriteLine(s);
+          return sum + diff + prod + quot + rem + sq + sqf + cs + csf + mn + mx + mnf + cl + sg + sgf
+            + r1 + r2 + r3 + trig + back + fback + fromInts + parsed + (cmp || cls ? 1.0 : 0.0);
+        }
+
+        public static float SingleOut(float x) => x + 1.0f;
+      }
+      """;
+    var imported = CSharpFrontend.Import("FloatKernel.cs", mathSource);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    var legalized = BatchEmitter.Legalize(imported.Module!, () => PrecomputedImplementations.Module);
+    var script = EmitValid(legalized);
+    Assert.That(script, Does.Contain(":__ply_f32_to_f64")
+      .And.Contain(":__ply_f64_to_f32")
+      .And.Contain(":__ply_f64_add")
+      .And.Contain(":__ply_f64_mul")
+      .And.Contain(":__ply_f64_div")
+      .And.Contain(":__ply_f64_rem")
+      .And.Contain(":__ply_f64_sqrt")
+      .And.Contain(":__ply_f64_cmp")
+      .And.Contain(":__ply_f64_class")
+      .And.Contain(":__ply_f64_minmax")
+      .And.Contain(":__ply_f64_round")
+      .And.Contain(":__ply_f64_rdig")
+      .And.Contain(":__ply_i64_to_f64")
+      .And.Contain(":__ply_f64_to_int")
+      .And.Contain(":__ply_f64_fmt")
+      .And.Contain(":__ply_f64_parse"));
+
+    // 2. Crafted IR covering remaining float ops: RoundHalfUp, ToInt32/ToUint32, FormatEcma, FixedDotNet,
+    //    FixedEcma, FormatVisualBasic, ParseNumberEcma, ParseFloatEcma, ParseIntEcma (1-arg & 2-arg),
+    //    IrConversion.Trap/Saturate on float->int, GenericEquals/GenericCompare on f32/f64, float arrays/structs.
+    var pD = new IrLocal("d", IrType.F64);
+    var pF = new IrLocal("f", IrType.F32);
+    var pS = new IrLocal("s", IrType.String);
+    var fStruct = new IrStructType("Pair", [new("X", IrType.F64, false), new("Y", IrType.F32, false)]);
+    var fStructType = IrType.Struct(fStruct);
+    var fn = new IrFunction("FloatAll", true, IrType.F64, [pD, pF, pS], [], new([
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, IrType.F64, [new IrLocalRef(pD)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [new IrLocalRef(pD)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [new IrLocalRef(pD)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [new IrLocalRef(pD)])),
+      new IrExprStmt(NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, new IrLocalRef(pD), 2)),
+      new IrExprStmt(NumberTextOperations.Fixed(IrIntrinsicOp.FixedEcma, new IrLocalRef(pD), 3)),
+      new IrExprStmt(NumberTextOperations.VisualBasic(new IrLocalRef(pF), ',')),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseDotNet, IrType.F32, [new IrLocalRef(pS)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseNumberEcma, IrType.F64, [new IrLocalRef(pS)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseFloatEcma, IrType.F64, [new IrLocalRef(pS)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, [new IrLocalRef(pS)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, [new IrLocalRef(pS), new IrConst(IrType.I32, 16)])),
+      new IrExprStmt(new IrConvert(IrType.I32, new IrLocalRef(pD), IrConversion.Trap)),
+      new IrExprStmt(new IrConvert(IrType.U8, new IrLocalRef(pF), IrConversion.Saturate)),
+      new IrExprStmt(new IrConvert(IrType.F32, new IrConst(IrType.I8, 5), IrConversion.Wrap)),
+      new IrExprStmt(new IrConvert(IrType.F64, new IrLocalRef(pD), IrConversion.Wrap)),
+      new IrExprStmt(new IrGenericEquals(new IrLocalRef(pD), new IrLocalRef(pD))),
+      new IrExprStmt(new IrGenericEquals(new IrLocalRef(pF), new IrLocalRef(pF))),
+      new IrExprStmt(new IrGenericCompare(new IrLocalRef(pD), new IrLocalRef(pD))),
+      new IrExprStmt(new IrGenericCompare(new IrLocalRef(pF), new IrLocalRef(pF))),
+      new IrExprStmt(new IrNewArray(IrType.Array(IrType.F64), new IrConst(IrType.I32, 2))),
+      new IrExprStmt(new IrStructDefault(fStructType)),
+      new IrWriteLine(new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [new IrLocalRef(pD)])),
+      new IrReturn(new IrLocalRef(pD))
+    ]));
+    var craftedScript = EmitValid(new IrModule("FloatAllMod", [fn]) { Types = [fStruct] });
+    Assert.That(craftedScript, Does.Contain(":__ply_f64_to_ecma32").And.Contain(":__ply_parse_int_ecma"));
+  }
+
+  [Test]
+  public void EmitsPureCmdArbitraryPrecisionBigInt() {
+    var pA = new IrLocal("a", IrType.BigInt);
+    var pB = new IrLocal("b", IrType.BigInt);
+    var lDef = new IrLocal("defBig", IrType.BigInt);
+
+    IrExpr R(IrLocal l) => new IrLocalRef(l);
+    var huge = BigInteger.Parse("1234567890123456789012345678901234567890");
+    var fn = new IrFunction("BigAll", true, IrType.BigInt, [pA, pB], [lDef], new([
+      new IrDeclare(lDef, null),
+      new IrAssign(lDef, new IrBigConst(BigInteger.Zero)),
+      new IrExprStmt(new IrBigConst(huge)),
+      new IrExprStmt(new IrBigConst(-huge)),
+      new IrExprStmt(new IrUnary(IrUnaryOp.Negate, R(pA))),
+      new IrExprStmt(new IrUnary(IrUnaryOp.BitNot, R(pA))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Add, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Subtract, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Multiply, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Divide, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Remainder, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.And, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Or, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Xor, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.ShiftLeft, R(pA), new IrConst(IrType.I32, 33))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.ShiftRight, R(pA), new IrConst(IrType.I32, 17))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Equal, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.NotEqual, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Less, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.LessOrEqual, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.Greater, R(pA), R(pB))),
+      new IrExprStmt(new IrBinary(IrBinaryOp.GreaterOrEqual, R(pA), R(pB))),
+      new IrExprStmt(new IrConvert(IrType.BigInt, new IrConst(IrType.I32, -42), IrConversion.Wrap)),
+      new IrExprStmt(new IrConvert(IrType.BigInt, new IrConst(IrType.U32, 42), IrConversion.Wrap)),
+      new IrExprStmt(new IrConvert(IrType.BigInt, new IrConst(IrType.I64, -99), IrConversion.Wrap)),
+      new IrExprStmt(new IrConvert(IrType.BigInt, new IrConst(IrType.U64, 99), IrConversion.Wrap)),
+      new IrExprStmt(new IrConvert(IrType.BigInt, new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, 12.5f)), IrConversion.Trap)),
+      new IrExprStmt(new IrConvert(IrType.BigInt, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 123.75)), IrConversion.Trap)),
+      new IrExprStmt(new IrConvert(IrType.I32, R(pA), IrConversion.Wrap)),
+      new IrExprStmt(new IrConvert(IrType.I64, R(pA), IrConversion.Trap)),
+      new IrExprStmt(new IrConvert(IrType.U8, R(pA), IrConversion.Trap)),
+      new IrExprStmt(new IrConvert(IrType.F64, R(pA), IrConversion.Wrap)),
+      new IrReturn(R(lDef))
+    ]));
+    var script = EmitValid(new IrModule("BigAllMod", [fn]));
+    Assert.That(script, Does.Contain("_BI_b0_s=0,_BI_b0_n=0")
+      .And.Contain(":__ply_bi_neg")
+      .And.Contain(":__ply_bi_not")
+      .And.Contain(":__ply_bi_add")
+      .And.Contain(":__ply_bi_mul")
+      .And.Contain(":__ply_bi_divrem")
+      .And.Contain(":__ply_bi_bit")
+      .And.Contain(":__ply_bi_shift")
+      .And.Contain(":__ply_bi_cmp")
+      .And.Contain(":__ply_bi_from_i64")
+      .And.Contain(":__ply_bi_to_int")
+      .And.Contain(":__ply_bi_to_f64")
+      .And.Contain(":__ply_f64_to_bi")
+      .And.Contain(":__ply_bi_fmt")
+      .And.Contain(":__ply_bi_parse"));
   }
 
 }

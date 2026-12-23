@@ -14,6 +14,13 @@ public static partial class CSharpEmitter {
     _ => "private"
   };
 
+  /// <summary>
+  /// Who may name a type: a class or an interface stands at the namespace, where C# has no private
+  /// (CS1527), so a type only its declaration's members may name - a private class nested in another
+  /// class of the source, which the IR holds beside it - is internal to the assembly.
+  /// </summary>
+  private static string TypeVisibility(IrVisibility visibility) => visibility == IrVisibility.Private ? "internal" : Visibility(visibility);
+
   private sealed partial class Writer {
 
     private Dictionary<string, IrClassType>? _owners;
@@ -48,7 +55,7 @@ public static partial class CSharpEmitter {
 
     private bool IsMember(IrFunction function) => this.Owners.ContainsKey(function.Name) || this.Signatures.Contains(function.Name);
 
-    private bool IsOwned(IrGlobal global) => this._module.Types.OfType<IrClassType>().Any(type => type.StaticFields.Contains(global));
+    private bool IsOwned(IrGlobal global) => this.OwnerOf(global) is not null;
 
     /// <summary>Whether a property whose field the compiler declares can be written: from C# 3 on.</summary>
     private bool AutoProperties => this.Has(CSharpFeature.AutoProperty);
@@ -63,18 +70,22 @@ public static partial class CSharpEmitter {
       if (this._classMembers.TryGetValue(type, out var names))
         return names;
 
-      var owner = this._typeNames[type.Name].TrimStart('@');
-      var sources = new List<(object Member, string Name)>();
-      foreach (var field in type.Fields)
-        sources.Add((field, type.PropertyOf(field) is { } property ? (this.AutoProperties ? property.Name : "_" + property.Name) : field.Name));
-
-      sources.AddRange(type.Properties.Where(property => property.BackingField is null || !this.AutoProperties).Select(property => ((object)property, property.Name)));
-      sources.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, method.Name)));
-      sources.AddRange(type.StaticFields.Select(global => ((object)global, global.Name[(type.Name.Length + 1)..])));
-      var spelled = Names(sources.Select(source => source.Name), [owner]);
+      var owner = this.DeclaredName(type).TrimStart('@');
+      var fields = type.Fields.Select(field => ((object)field, type.PropertyOf(field) is { } property ? (this.AutoProperties ? property.Name : "_" + property.Name) : field.Name)).ToList();
+      var others = new List<(object Member, string Name)>();
+      others.AddRange(type.Properties.Where(property => property.BackingField is null || !this.AutoProperties).Select(property => ((object)property, property.Name)));
+      others.AddRange(type.Methods.Where(method => method.Kind == IrMethodKind.Method).Select(method => ((object)method, method.Name)));
+      others.AddRange(type.StaticFields.Select(global => ((object)global, global.Name[(type.Name.Length + 1)..])));
+      if (type.Instance is { } instance)
+        others.Add((instance, "Instance"));
+      // The members other than fields keep their names; a field that one of them already names takes a suffix (#1897).
+      var spelledOthers = Names(others.Select(source => source.Name), [owner]);
+      var spelledFields = Names(fields.Select(source => source.Item2), [owner, .. spelledOthers.Values.Select(name => name.TrimStart('@'))]);
       names = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
-      foreach (var (member, name) in sources)
-        names[member] = spelled[name];
+      foreach (var (member, name) in fields)
+        names[member] = spelledFields[name];
+      foreach (var (member, name) in others)
+        names[member] = spelledOthers[name];
 
       // An auto-property and its field are one name where the compiler declares the field.
       foreach (var property in type.Properties.Where(property => property.BackingField is not null && this.AutoProperties))
@@ -98,6 +109,67 @@ public static partial class CSharpEmitter {
         : this.MemberNames(owner)[field];
     }
 
+    /// <summary>
+    /// Whether a field is private to its class, belongs to no property and no record, and nothing of the
+    /// module reads it (#1897). C# warns of such a field (CS0414, CS0169), so it is not declared and a
+    /// store into it only evaluates what it stores.
+    /// </summary>
+    private bool WriteOnly(IrField field) => this.WriteOnlyFields.Contains(field.Name);
+
+    private HashSet<string>? _writeOnly;
+
+    // By name: a generic class gives each of its uses fields of its own, so a load and the field a class
+    // declares need not be the same object. A name that some field the rule does not cover shares stays.
+    private HashSet<string> WriteOnlyFields {
+      get {
+        if (this._writeOnly is not null)
+          return this._writeOnly;
+
+        var read = new HashSet<string>(System.StringComparer.Ordinal);
+        var nodes = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body))
+          .Concat(this._module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!)));
+        foreach (var node in nodes)
+          if (node is IrFieldLoad load)
+            read.Add(load.Field.Name);
+
+        var types = this._module.Types.OfType<IrClassType>().ToList();
+        bool Covered(IrClassType type, IrField member)
+          => !type.IsLibrary && !type.IsRecord && member.Visibility == IrVisibility.Private && type.PropertyOf(member) is null;
+        var kept = types.SelectMany(type => type.Fields.Where(member => !Covered(type, member)).Select(member => member.Name)).ToHashSet(System.StringComparer.Ordinal);
+        return this._writeOnly = [.. types.SelectMany(type => type.Fields.Where(member => Covered(type, member)).Select(member => member.Name))
+          .Where(name => !read.Contains(name) && !kept.Contains(name))];
+      }
+    }
+
+    /// <summary>The globals the initializer of the module assigns or copies into.</summary>
+    private HashSet<IrGlobal> InitializedGlobals {
+      get {
+        if (this._initializedGlobals is not null)
+          return this._initializedGlobals;
+
+        var found = new HashSet<IrGlobal>(ReferenceEqualityComparer.Instance);
+        void Visit(IrStmt statement) {
+          if (statement is IrGlobalAssign assignment)
+            found.Add(assignment.Global);
+
+          foreach (var reference in IrTree.Nodes(statement).OfType<IrGlobalRef>())
+            found.Add(reference.Global);
+
+          foreach (var block in IrTree.Blocks(statement))
+            foreach (var inner in block.Statements)
+              Visit(inner);
+        }
+
+        if (this._module.Initializer is { } name && this._module.Functions.FirstOrDefault(function => function.Name == name) is { } initializer)
+          foreach (var statement in initializer.Body.Statements)
+            Visit(statement);
+
+        return this._initializedGlobals = found;
+      }
+    }
+
+    private HashSet<IrGlobal>? _initializedGlobals;
+
     /// <summary>The C# name of a method or of the property of an accessor.</summary>
     private string MethodName(IrMethod method, IrClassType owner)
       => this.MemberNames(owner)[method.Kind == IrMethodKind.Method ? method : owner.PropertyOf(method)!];
@@ -116,20 +188,35 @@ public static partial class CSharpEmitter {
       var names = this.MemberNames(type);
       var functions = this._module.Functions.Where(function => this.Owners.GetValueOrDefault(function.Name) == type).ToDictionary(function => function.Name);
       var members = new List<CsMember>();
+      if (type.Instance is { } instance)
+        members.Add(this.InstanceField(type, instance, functions));
+
       foreach (var global in type.StaticFields)
-        members.Add(this.Global(global) with { Modifiers = ["public", "static"], Name = names[global] });
+        members.Add(this.Global(global) with { Modifiers = [this.StaticFieldVisibility(type, global), .. Storage(global)], Name = names[global] });
+
+      // A static field the initializer of the module assigns has its value once the module's class is initialized,
+      // which a use of this class alone does not cause: its static constructor causes it (#2579).
+      if (type.StaticFields.Any(this.InitializedGlobals.Contains))
+        members.Add(new CsConstructor(["static"], name, [], new CsBlock([new CsExpressionStatement(new CsInvocation(new CsName("global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor"),
+          [new CsMemberAccess(new CsTypeOf(new CsType(this._class)), "TypeHandle")]))])));
 
       var positional = type.IsRecord && this.Has(CSharpFeature.Record) && this._table.HasApi("IsExternalInit", this._profile) ? this.Positional(type, functions) : null;
-      foreach (var field in type.Fields.Where(field => type.PropertyOf(field) is null || !this.AutoProperties))
+      foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.AutoProperties) && !this.WriteOnly(field)))
         members.Add(new CsField([type.PropertyOf(field) is null ? Visibility(field.Visibility) : "private", .. field.IsReadOnly ? (string[])["readonly"] : []],
           new CsType(this.TypeName(field.Type)), names[field], this.EmptyMemory(field.Type)));
 
-      foreach (var property in type.Properties.Where(property => positional is null || property.BackingField is null))
+      foreach (var property in type.Properties.Where(property => positional is null || property.BackingField is null)) {
         members.Add(this.Property(type, property, functions));
+        if (property.Setter is { } apart && this.SetsApart(apart, type))
+          members.Add(this.SetterMethod(type, property, apart, functions[apart.Function]));
+      }
 
       if (positional is null)
-        foreach (var constructor in type.Constructors)
-          members.Add(this.Constructor(type, constructor, functions[constructor.Function]));
+        foreach (var constructor in type.Constructors) {
+          var written = this.Constructor(type, constructor, functions[constructor.Function]);
+          members.Add(written);
+          members.AddRange(this.DefaultConstructors(functions[constructor.Function], written));
+        }
 
       // A class below that skips its base classes' constructors reaches this one through a constructor that runs no code (#1388).
       if (this._module.Types.OfType<IrClassType>().Any(other => other != type && other.DerivesFrom(type) && other.Constructors.Any(constructor => constructor.SkipsBase)))
@@ -145,19 +232,23 @@ public static partial class CSharpEmitter {
         if (method.Dispatch == IrDispatch.Abstract)
           (body, expression) = (null, null);
 
-        members.Add(new CsMethod(Unsafe(this.MethodModifiers(method), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression));
+        var written = new CsMethod(Unsafe(this.MethodModifiers(method, !type.IsAbstract && !this.Derived(type)), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression);
+        members.Add(written);
+        members.AddRange(this.DefaultOverloads(function, written, !method.IsStatic).Where(overload => !SameSignature(members, overload)));
       }
 
-      IReadOnlyList<string> declared = [Visibility(type.Visibility), .. type.IsAbstract ? ["abstract"] : this.Derived(type) ? (string[])[] : ["sealed"]];
+      IReadOnlyList<string> declared = [TypeVisibility(type.Visibility), .. type.IsAbstract ? ["abstract"] : this.Derived(type) ? (string[])[] : ["sealed"]];
       List<CsType> bases = [.. type.Base is { } @base ? [new CsType(this.ClassTypeName(@base))] : (CsType[])[], .. type.Interfaces.Select(contract => new CsType(this._typeNames[contract.Name]))];
       if (positional is not null)
         return new CsTypeDeclaration(declared, "record", name, positional, [], members.Count == 0 ? null : [.. members.Select(member => member with { Leading = CsTrivia.Blank })]) {
           OpenBlank = false
         };
 
-      var equatable = type.IsRecord;
-      if (equatable)
+      var equatable = type.IsRecord || type.Equality is not null;
+      if (type.IsRecord)
         members.AddRange(this.ClassEqualityMembers(name, [.. type.Fields.Select(field => (this.TypeName(field.Type), names[field]))]));
+
+      members.AddRange(this.ValueMembers(type, name));
 
       return new CsTypeDeclaration(declared, "class", name, null, equatable ? [.. bases, new CsType($"{Base}IEquatable<{name}>")] : bases, [.. members.Select(member => member with { Leading = CsTrivia.Blank })]);
     }
@@ -189,7 +280,7 @@ public static partial class CSharpEmitter {
     private CsProperty Property(IrClassType type, IrProperty property, Dictionary<string, IrFunction> functions) {
       var names = this.MemberNames(type);
       // A computed property is as virtual as its accessors, which are both of one dispatch (#1368).
-      var modifiers = property.BackingField is null && (property.Getter ?? property.Setter) is { } accessor ? [.. this.MethodModifiers(accessor)] : new[] { Visibility(property.Visibility) };
+      var modifiers = property.BackingField is null && (property.Getter ?? property.Setter) is { } accessor ? [.. this.MethodModifiers(accessor, !type.IsAbstract && !this.Derived(type))] : new[] { Visibility(property.Visibility) };
       var propertyType = new CsType(this.TypeName(property.Type));
       if (property.BackingField is { } field) {
         if (this.AutoProperties) {
@@ -225,8 +316,30 @@ public static partial class CSharpEmitter {
 
       return new CsProperty(modifiers, propertyType, names[property], [
         .. property.Getter is { } getter ? (CsAccessor[])[Accessor(getter, "get")] : [],
-        .. property.Setter is { } set ? (CsAccessor[])[Accessor(set, "set")] : []
+        .. property.Setter is { } set && !this.SetsApart(set, type) ? (CsAccessor[])[Accessor(set, "set")] : []
       ], null);
+    }
+
+    /// <summary>
+    /// Whether a setter takes a value of another type than its property reads, as a JavaScript setter
+    /// that copies a list into the typed array its getter returns: a C# property has one type for both
+    /// accessors, so such a setter becomes a method of its own, <c>set_name(value)</c> (#2376).
+    /// </summary>
+    private bool SetsApart(IrMethod setter, IrClassType owner)
+      => owner.PropertyOf(setter) is { Getter: not null } property && this._module.Functions.First(function => function.Name == setter.Function).Parameters[1].Type != property.Type;
+
+    /// <summary>The name of the method a setter apart from its property becomes (see <see cref="SetsApart"/>).</summary>
+    private string SetterName(IrMethod setter, IrClassType owner) => "set_" + this.MethodName(setter, owner);
+
+    /// <summary>The method of a setter apart from its property, of the property's modifiers (see <see cref="SetsApart"/>).</summary>
+    private CsMethod SetterMethod(IrClassType type, IrProperty property, IrMethod setter, IrFunction function) {
+      this._receiver = function.Parameters[0];
+      var (parameters, body, _) = this.Body(function, 1, function.Body, false);
+      this._receiver = null;
+      if (setter.Dispatch == IrDispatch.Abstract)
+        body = null;
+
+      return new CsMethod(Unsafe(this.MethodModifiers(setter, !type.IsAbstract && !this.Derived(type)), function), new CsType("void"), this.SetterName(setter, type), [], parameters, body, null);
     }
 
     /// <summary>
@@ -261,7 +374,8 @@ public static partial class CSharpEmitter {
         (chained, toBase) = (new CsExpression[] { new CsCast(new CsType(this.Nested(CSharpCollectionClasses.UninitializedName)), new CsNullLiteral()) }, true);
 
       // : base() is what C# calls without being asked.
-      return new CsConstructor(Unsafe([Visibility(constructor.Visibility)], function), this._typeNames[type.Name], parameters, body!) {
+      // The class with one instance makes it itself (#2598).
+      return new CsConstructor(Unsafe([type.Instance is null ? Visibility(constructor.Visibility) : "private"], function), this._typeNames[type.Name], parameters, body!) {
         Chained = toBase && chained is [] ? null : chained, ChainsToBase = toBase && chained is not []
       };
     }
@@ -317,6 +431,8 @@ public static partial class CSharpEmitter {
           var member = new CsMemberAccess(target, owner is null ? this.InterfaceMemberName(call.Method) : this.MethodName(call.Method, owner)) { Type = call.Type };
           return call.Method.Kind switch {
             IrMethodKind.Getter => (member, Primary),
+            IrMethodKind.Setter when owner is not null && this.SetsApart(call.Method, owner)
+              => (new CsInvocation(member with { Member = this.SetterName(call.Method, owner) }, [this.Stored(call.Arguments[0])]), Primary),
             IrMethodKind.Setter => (new CsAssignment(member, "=", this.Stored(call.Arguments[0])), Loose),
             _ => (new CsInvocation(member, [.. call.Arguments.Select(this.Stored)]), Primary)
           };

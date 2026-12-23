@@ -19,6 +19,8 @@ internal enum VBScriptTokenKind {
   RParen,
   Comma,
   Dot,
+  /// <summary>A '.' that no name or closing parenthesis comes straight before: the start of a member of a With's subject (#1881).</summary>
+  WithDot,
   Caret,
   Star,
   Slash,

@@ -122,3 +122,53 @@ sequence, the result of an iterator or of an async function, an element of a set
 copied into one of them is refused with `PLY2650`, for example `the shared array b passed to a
 function value`. A list or a map of a shared class stores the holder itself, so `l(0)` is the array
 every place of the class sees.
+
+## An optional of an array
+
+An optional of an array is the array itself, or `Null` for none (#1756), so a place of an optional
+array keeps a VBScript array of its own and joins no class: a local, a parameter, a global, a field
+of a class and a function result of that type. Wrapping an array (`Some(a)`), unwrapping it (`o!`) and
+`??` hand over a copy, which the backend checks by the rules for a plain array above (#1798):
+
+- `o = Some(a)` after the block made `a` is a move and is written, as is `b = o!` that moves `o` on.
+  A copy that is only indexed and measured afterwards, through `o!` too, is written. So is the return
+  of `Some(a)` for an owned local `a`, and a parameter that only indexes and measures what it is
+  given.
+- `o = Some(a)` where `a` is read later is refused as `the array a assigned to o`, `b = o!` as `the
+  array o assigned to b`, and `b = p ?? a` names each side. Returning `Some(p)`, `p!` or `p ?? a` for
+  a parameter `p` is refused as `the array p assigned to the result`.
+- An optional passed to a parameter that changes the array, or `o!` and `??` passed to one, is
+  refused as `the array a passed to the parameter p of W`. The optional parameter is `ByVal`, and
+  the unwrap is a temporary.
+- The optional of a shared array is refused, and so is `p ?? a` for a shared `a`: `the shared array a
+  assigned to b`.
+
+`o!(i) = v` and `o!(i)++` store into `o` itself, after the unwrap's check for `Null`, since the unwrap
+gives a copy. A store through the unwrap of anything but a local or a global is refused.
+
+Sharing an optional array through a holder, as #1785 shares a plain one, is not done: an optional
+place would have to hold a `ply_Arr` or `Nothing`.
+
+## A variant that holds an array
+
+Every VBScript array is a `Variant` already, so a variant of the IR's tag `Sequence` (#1839) is the
+array itself: `IrVariantOf(Sequence, a)` writes `a`, and its payload writes the variant. Where the
+frontend has not tested the tag, the payload is read after `If Not IsArray(...)`, which raises the
+invalid cast. The payload of a local or a global is read where it lies, since a copy into a
+temporary would take the stores into its elements.
+
+VBScript's `VarType` of an array is 8204, which the IR does not know. In a module that makes a
+`Sequence` variant, the tag is read through `ply_vtag`, which gives 257 for an array and `VarType`
+otherwise. Other modules keep `VarType`.
+
+The IR shares the array of a variant; VBScript copies it on every assignment. The frontend writes
+the copies VBScript makes as copies in the IR, so the places that still share are the ones a
+procedure is handed. A variant parameter whose array the procedure stores into, and which it never
+gives another value, is `ByRef`: the caller's variable sees the stores, as it does in the source.
+
+```vb
+Sub SetFirst(ByRef a)
+  If Not IsArray(a) Then Err.Raise vbObjectError + 1006, "InvalidCastException", "Specified cast is not valid."
+  a(0) = CInt(9)
+End Sub
+```

@@ -73,7 +73,11 @@ public sealed class IrNumberTextTests {
     Assert.That(Problems(new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, [Text("1"), I32(36)])), Is.Empty);
   }
 
-  /// <summary>Visual Basic's text of a number (#1565): 15 or 7 significant digits, a tie to even, the layout of <c>%G</c>, the separator.</summary>
+  /// <summary>
+  /// Visual Basic's text of a number (#1565): 15 or 7 significant digits, a tie to even, the separator,
+  /// and the fixed form while it needs no more decimal places than the digits, as Microsoft's cscript
+  /// writes it.
+  /// </summary>
   [TestCase(1.0 / 3, '.', "0.333333333333333")]
   [TestCase(1e20, '.', "1E+20")]
   [TestCase(1e15, '.', "1E+15")]
@@ -83,7 +87,13 @@ public sealed class IrNumberTextTests {
   [TestCase(123456789012345.5, '.', "123456789012346")]
   [TestCase(999999999999999.5, '.', "1E+15")]
   [TestCase(0.0001, '.', "0.0001")]
-  [TestCase(0.00001, '.', "1E-05")]
+  [TestCase(0.00001, '.', "0.00001")]
+  [TestCase(0.00000015, '.', "0.00000015")]
+  [TestCase(1e-15, '.', "0.000000000000001")]
+  [TestCase(1e-16, '.', "1E-16")]
+  [TestCase(0.000123456789012345, '.', "1.23456789012345E-04")]
+  [TestCase(0.0123456789012345, '.', "1.23456789012345E-02")]
+  [TestCase(0.123456789012346, '.', "0.123456789012346")]
   [TestCase(-2.5, ',', "-2,5")]
   [TestCase(1.5e-100, ',', "1,5E-100")]
   [TestCase(0.1 + 0.2, '.', "0.3")]
@@ -102,6 +112,12 @@ public sealed class IrNumberTextTests {
   [TestCase(1234567f, "1234567")]
   [TestCase(0.1f, "0.1")]
   [TestCase(9999999.5f, "1E+07")]
+  [TestCase(0.0123456f, "0.0123456")]
+  [TestCase(0.01234567f, "1.234567E-02")]
+  [TestCase(0.03584582f, "3.584582E-02")]
+  [TestCase(0.00001f, "0.00001")]
+  [TestCase(1.5e-7f, "1.5E-07")]
+  [TestCase(12345678f, "1.234568E+07")]
   public void FormatVisualBasic_OfASingle_HasSevenDigits(float value, string expected) {
     Assert.That(NumberTextOperations.FormatVisualBasic(value, '.'), Is.EqualTo(expected));
     Assert.That(Evaluated(NumberTextOperations.VisualBasic(new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, value)), '.')), Is.EqualTo(expected));

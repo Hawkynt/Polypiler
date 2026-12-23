@@ -16,7 +16,10 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// <param name="IsConstructor">Whether the constructor is called.</param>
 /// <param name="Key">The key of the method called.</param>
 /// <param name="Arguments">The arguments, without the <c>this</c> of <c>call</c>.</param>
-internal sealed record BaseReference(ClassModel Owner, Candidate? Member, bool IsConstructor, string Key, IReadOnlyList<Node> Arguments);
+/// <param name="Receiver">
+/// The object of <c>C.prototype.m.call(o, …)</c> the method runs on (#2616), or <see langword="null"/> for <c>this</c>.
+/// </param>
+internal sealed record BaseReference(ClassModel Owner, Candidate? Member, bool IsConstructor, string Key, IReadOnlyList<Node> Arguments, Expression? Receiver = null);
 
 /// <summary>The forms in which a member of a class reaches the class it derives from.</summary>
 internal static class Inheritance {
@@ -27,6 +30,11 @@ internal static class Inheritance {
   /// <param name="classNamed">The class of the file a name names.</param>
   /// <returns>The reference.</returns>
   public static BaseReference? Of(Node node, ClassModel? current, Func<Node, ClassModel?> classNamed) {
+    // C.prototype.m.call(o, …) of an object o other than this runs the method of C on it (#2616).
+    if (node is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "call" }, Object: MemberExpression { Computed: false, Object: MemberExpression { Object: var prototypeOwner, Property: Identifier { Name: "prototype" } } } onPrototype } } onObject
+        && onObject.Arguments is [Expression receiver and not ThisExpression and not SpreadElement, ..] && classNamed(prototypeOwner) is { } declaring && Binder.KeyOf(onPrototype) is { } called)
+      return new(declaring, declaring.Member(MemberKind.Method, called), false, called, [.. onObject.Arguments.Skip(1)], receiver);
+
     if (current?.Base is not { } @base || node is not CallExpression call)
       return null;
 

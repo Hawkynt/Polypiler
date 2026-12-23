@@ -58,16 +58,16 @@ public static class NumberTextOperations {
       return null;
 
     bool Are(params Func<IrType, bool>[] rules) => arguments.Count == rules.Length && !rules.Where((rule, index) => !rule(arguments[index])).Any();
-    var text = result == IrType.String;
+    var text = result.Representation == IrType.String;
     return op switch {
-      IrIntrinsicOp.FormatEcma => text && Are(type => type == IrType.F64 || type.IsInteger),
+      IrIntrinsicOp.FormatEcma => text && Are(type => type.Representation == IrType.F64 || type.IsInteger),
       IrIntrinsicOp.FormatDotNet => text && Are(type => type.IsNumeric),
-      IrIntrinsicOp.FormatBoolEcma or IrIntrinsicOp.FormatBoolDotNet => text && Are(type => type == IrType.Bool),
-      IrIntrinsicOp.FormatRadix => text && Are(type => type.IsInteger, type => type == IrType.I32, type => type == IrType.I32, type => type == IrType.Bool, type => type == IrType.I32),
-      IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FixedDotNet => text && Are(type => type == IrType.F64, type => type == IrType.I32),
-      IrIntrinsicOp.ParseNumberEcma or IrIntrinsicOp.ParseFloatEcma => result == IrType.F64 && Are(type => type.IsString),
-      IrIntrinsicOp.ParseIntEcma => result == IrType.F64 && (Are(type => type.IsString) || Are(type => type.IsString, type => type == IrType.I32)),
-      IrIntrinsicOp.FormatVisualBasic => text && Are(type => type.IsFloat, type => type == IrType.I32),
+      IrIntrinsicOp.FormatBoolEcma or IrIntrinsicOp.FormatBoolDotNet => text && Are(type => type.Representation == IrType.Bool),
+      IrIntrinsicOp.FormatRadix => text && Are(type => type.IsInteger, type => type.Representation == IrType.I32, type => type.Representation == IrType.I32, type => type.Representation == IrType.Bool, type => type.Representation == IrType.I32),
+      IrIntrinsicOp.FixedEcma or IrIntrinsicOp.FixedDotNet => text && Are(type => type.Representation == IrType.F64, type => type.Representation == IrType.I32),
+      IrIntrinsicOp.ParseNumberEcma or IrIntrinsicOp.ParseFloatEcma => result.Representation == IrType.F64 && Are(type => type.IsString),
+      IrIntrinsicOp.ParseIntEcma => result.Representation == IrType.F64 && (Are(type => type.IsString) || Are(type => type.IsString, type => type.Representation == IrType.I32)),
+      IrIntrinsicOp.FormatVisualBasic => text && Are(type => type.IsFloat, type => type.Representation == IrType.I32),
       _ => result.IsNumeric && Are(type => type.IsString)
     };
   }
@@ -253,8 +253,10 @@ public static class NumberTextOperations {
   public static string FormatVisualBasic(float value, char separator) => VisualBasicText(value, 7, separator);
 
   /// <summary>
-  /// The exact value of a number rounded to significant digits, a tie to the even digit, laid out as C's
-  /// <c>%.&lt;n&gt;G</c> lays it out - the rule of oleaut32's <c>VarBstrFromR8</c> ([MS-VBAL] §5.5.1.2.4).
+  /// The exact value of a number rounded to significant digits, a tie to the even digit, laid out as
+  /// oleaut32's <c>VarBstrFromR8</c> lays it out ([MS-VBAL] §5.5.1.2.4): in the exponent form from the
+  /// precision's power of ten on, and where the fixed form would need more decimal places than the
+  /// precision.
   /// </summary>
   private static string VisualBasicText(double value, int precision, char separator) {
     if (double.IsNaN(value))
@@ -290,7 +292,9 @@ public static class NumberTextOperations {
     digits = digits.TrimEnd('0');
     var sign = value < 0 ? "-" : "";
     var point = separator.ToString();
-    if (first < -4 || first >= precision) {
+    // oleaut32 writes the fixed form while it needs no more decimal places than the precision, as
+    // Microsoft's cscript shows (0.00000015 a Double, 1.234567E-02 a Single), not C's %G (#1885).
+    if (first >= precision || digits.Length - 1 - first > precision) {
       var power = (first < 0 ? "E-" : "E+") + Math.Abs(first).ToString("00", CultureInfo.InvariantCulture);
       return sign + digits[..1] + (digits.Length > 1 ? point + digits[1..] : "") + power;
     }

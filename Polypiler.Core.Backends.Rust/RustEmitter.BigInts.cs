@@ -57,10 +57,16 @@ public static partial class RustEmitter {
     /// </summary>
     private RsExpression BigValue(IrLocalRef reference) => new RsMethodCall(new RsPath(this._locals[reference.Local]), "clone", []) { Type = IrType.BigInt };
 
-    /// <summary>An arbitrary-precision integer where a helper borrows it: <c>&amp;x</c> of a variable, the new value of an operation borrowed for the statement.</summary>
+    /// <summary>
+    /// An arbitrary-precision integer where a helper borrows it: <c>&amp;x</c> of a variable, <c>&amp;a[i]</c> of an
+    /// element or a field in place rather than its clone, the new value of an operation borrowed for the statement.
+    /// </summary>
     private RsExpression BigOperand(IrExpr value) => value is IrLocalRef reference
       ? new RsReference(false, new RsPath(this._locals[reference.Local]) { Type = IrType.BigInt }) { Type = IrType.BigInt }
-      : new RsReference(false, this.Operand(this.Expression(value), 15)) { Type = IrType.BigInt };
+      : new RsReference(false, this.Expression(value) switch {
+        RsMethodCall { Name: "clone", Arguments: [] } held => held.Receiver,
+        var made => this.Operand(made, 15)
+      }) { Type = IrType.BigInt };
 
     /// <summary>An arbitrary-precision integer as a comparison reads it: a variable in place, anything else as its value; the order is the type's own.</summary>
     private RsExpression BigPlace(IrExpr value) => value is IrLocalRef reference

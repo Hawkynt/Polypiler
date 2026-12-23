@@ -10,7 +10,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 /// The copies of a function that JavaScript uses as a generic: a function the file does not export,
 /// that is no member of a class and that its calls pass values of several kinds - an
 /// <c>Int32Array</c> here, a <c>Float64Array</c> there - gets one copy per combination of the kinds
-/// its calls pass, each typed on its own, and each call calls the copy of its kind. A copy is named
+/// its calls pass, each typed on its own, and each call calls the copy of its kind; so does one whose array parameter the function
+/// writes and its calls pass arrays of different elements, <c>ClearArray</c> of bytes and of words (#2611). A copy is named
 /// in the IR as an instantiation is, <c>middle&lt;i32[]&gt;</c>, without an origin. An exported
 /// function keeps one type per parameter, which a caller outside the file relies on.
 /// </summary>
@@ -26,13 +27,18 @@ public static partial class JavaScriptFrontend {
     var initialized = inference.Initializers.Flows.Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
     foreach (var model in models.Where(model => !model.IsPublic && model.Candidate is { Class: null, IsNested: false } && !initialized.Contains(model.Candidate)
         // A parameter JSDoc states keeps one type: calls that pass an Array and a typed array to its T[] are refused, not copied (#1374).
-        && model.Parameters.Exists(parameter => parameter.Entry.Kind == JsKind.Conflict && parameter.Declared is null))) {
+        && model.Parameters.Exists(parameter => (Undecided(parameter) && Split(parameter.Entry)) || inference.IsCopiedPerArray(model, parameter)))) {
+      // An array the function writes an element of is the caller's: a list of bytes and one of words are two copies, not one of words (#2611).
+      var fine = !model.Parameters.Exists(parameter => Undecided(parameter) && Split(parameter.Entry));
       var calls = models
         .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
         .DistinctBy(entry => entry.Call)
         .Select(entry => {
           inference.Enter(entry.Caller);
-          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => inference.Of(argument).Describe())));
+          // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
+          // A stated BigInt the calls pass Numbers and BigInts gets a copy per kind, a Number of any range being one (#2677).
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && IsStatedBigInt(parameter)
+            ? inference.Of(argument).Present.Kind.ToString() : Kind(inference.Of(argument), fine))));
         })
         .ToList();
       var kinds = calls.Select(call => call.Kinds).Distinct().ToList();
@@ -44,6 +50,62 @@ public static partial class JavaScriptFrontend {
     }
 
     return wanted;
+  }
+
+  /// <summary>
+  /// Whether the calls pass a parameter values of two kinds: a conflict, or a list and a typed array, which a copy each keeps as they are
+  /// rather than the typed array copied into a list where it enters (#2688).
+  /// </summary>
+  private static bool Split(JsType entry) => entry.Kind == JsKind.Conflict || entry.Present.Wrapped is not null;
+
+  /// <summary>Whether the calls decide a parameter: one JSDoc states nothing of, or a BigInt it states, which Numbers may take (#2677).</summary>
+  private static bool Undecided(Variable parameter) => parameter.Declared is null || IsStatedBigInt(parameter);
+
+  /// <summary>Whether JSDoc states a parameter as a BigInt of any magnitude, which Numbers may take (#2677); a stated int64 keeps its one kind (#1401).</summary>
+  internal static bool IsStatedBigInt(Variable parameter) => parameter.Declared is { Kind: JsKind.BigInt, IsStated: true, IsUnbounded: true };
+
+  /// <summary>
+  /// The calls of the copies of a function that writes its array parameter, grouped again by the kinds they pass once the copies
+  /// are made (#2647): the first pass sees the arrays its one function joined, a list of bytes as one of words, and the copies tell
+  /// them apart further. Empty where every copy's calls pass one kind and every kind goes to one copy.
+  /// </summary>
+  private static Dictionary<Node, (IFunction Function, int Copy)> Regrouped(TypeInference inference, List<FunctionModel> models, Dictionary<Node, (IFunction Function, int Copy)> copies) {
+    var regrouped = new Dictionary<Node, (IFunction Function, int Copy)>(copies);
+    var changed = false;
+    foreach (var function in copies.Values.Select(entry => entry.Function).Distinct()) {
+      var copied = models.Where(model => model.Candidate.Function == function).ToList();
+      if (!copied.Exists(model => model.Parameters.Exists(parameter => inference.IsCopiedPerArray(model, parameter))))
+        continue;
+
+      var calls = models
+        .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && copied.Exists(model => model.Candidate == flow.Callee) && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
+        .DistinctBy(entry => entry.Call)
+        .Select(entry => {
+          inference.Enter(entry.Caller);
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => Kind(inference.Of(argument), true))));
+        })
+        .ToList();
+      if (calls.GroupBy(call => copies[call.Call.Callee].Copy).All(copy => copy.Select(call => call.Kinds).Distinct().Count() == 1)
+          && calls.GroupBy(call => call.Kinds).All(kind => kind.Select(call => copies[call.Call.Callee].Copy).Distinct().Count() == 1))
+        continue;
+
+      var kinds = calls.Select(call => call.Kinds).Distinct().ToList();
+      foreach (var (call, kind) in calls)
+        regrouped[call.Callee] = (function, kinds.IndexOf(kind) + 1);
+
+      changed = true;
+    }
+
+    return changed ? regrouped : [];
+  }
+
+  /// <summary>
+  /// The kind of a value a call passes, as the copies tell them apart: what it is when it is present; with <paramref name="fine"/>,
+  /// an array or a list by the IR type of its elements as well (#2611).
+  /// </summary>
+  private static string Kind(JsType type, bool fine) {
+    var present = type.Kind != JsKind.Null && type.IsAbsent ? type.Present : type;
+    return fine && present is { Kind: JsKind.Array, Element.Ir: { } element } ? $"{present.Describe()} of {element}" : present.Describe();
   }
 
   /// <summary>

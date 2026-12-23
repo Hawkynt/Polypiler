@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Polypiler.Core.DataFlow;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Batch;
@@ -12,15 +13,19 @@ public static partial class BatchFrontend {
     IReadOnlyDictionary<string, IrLocal> locals, Action<int[][], int[]>? validate = null,
     IReadOnlySet<IrLocal>? preassigned = null, IReadOnlySet<IrLocal>? scopedLocals = null, bool initialDelayedExpansion = false) {
 
-    public IrModule Lift(string name) {
+    /// <summary>
+    /// Lifts the reachable statements: their label graph goes to the shared structurer (<see cref="DirToTree"/>) as
+    /// DIR, one block per statement, and comes back as loops, ifs and blocks, or as one dispatch loop with
+    /// <c>PLY4103</c> where the graph is irreducible. DIR has no strings, so a block carries what its statement
+    /// does as a call of a name of its own, a void call for its statements and a call with the value for a
+    /// GOTO's condition or an EXIT's status; the structured tree gets them back in those places.
+    /// </summary>
+    public IrModule Lift(string name, ICollection<Diagnostic> diagnostics) {
       var edges = Enumerable.Range(0, instructions.Count).Select(this.Successors).ToArray();
       var reachable = this.Reachable(edges);
       var (entryDepths, entryAssigned) = this.CheckAssignments(edges, reachable);
-      this.CheckReducible(edges, reachable);
       validate?.Invoke(edges, reachable);
 
-      var pc = new IrLocal("batchPc", IrType.I32);
-      var result = new IrLocal("batchResult", IrType.I32);
       var used = reachable.SelectMany(index => References(instructions[index])).ToHashSet();
       foreach (var index in reachable)
         if (instructions[index] is Assignment { Value: not (IrConst or IrStrConst) } assignment)
@@ -28,16 +33,90 @@ public static partial class BatchFrontend {
 
       var backups = this.BuildScopeBackups(reachable, entryDepths, entryAssigned, used);
       var storage = locals.Values.Where(used.Contains).Concat(backups.Values).Distinct().ToArray();
-      var sections = reachable.Select(index => this.Section(index, edges[index], pc, result, used, entryDepths, entryAssigned, backups)).ToArray();
-      CheckDecimalTextOperands(instructions, edges, reachable, sections, storage, pc);
-      var drive = new IrWhile(new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(pc), Number(-1)),
-        new([new IrSwitch(new IrLocalRef(pc), sections)]));
+      var bodies = reachable.ToDictionary(index => index, index => this.Statements(index, used, entryDepths, entryAssigned, backups));
+      CheckDecimalTextOperands(instructions, edges, reachable, bodies, storage);
+
+      var carried = new Carried();
+      var structured = DirToTree.Structure(this.Graph(edges, reachable, bodies, carried), diagnostics);
 
       // Definite assignment proves these storage initializers are never observable (except preassigned state like errorlevel).
       IrStmt[] statements = [.. storage.Select(local => new IrDeclare(local, local.Type.IsString ? new IrStrConst("") : Number(0))),
-        new IrDeclare(pc, Number(0)), new IrDeclare(result, Number(0)), drive, new IrReturn(new IrLocalRef(result))];
-      IrFunction run = new("Run", true, IrType.I32, [], [.. storage, pc, result], new(statements));
+        .. carried.Restore(structured.Body).Statements];
+      IrFunction run = new("Run", true, IrType.I32, [], [.. storage, .. structured.Locals], new(statements));
       return new(name, [run]);
+    }
+
+    /// <summary>
+    /// The label graph as DIR: an entry block, then one block per run of statements that only follow each
+    /// other (a statement that one edge reaches, from a statement with that one edge), in source order.
+    /// </summary>
+    private DirFunction Graph(int[][] edges, int[] reachable, Dictionary<int, IrStmt[]> bodies, Carried carried) {
+      var predecessors = reachable.ToDictionary(index => index, _ => 0);
+      foreach (var from in reachable)
+        foreach (var to in edges[from])
+          ++predecessors[to];
+
+      var followed = reachable.Where(from => edges[from].Length == 1).Select(from => edges[from][0]).ToHashSet();
+      var function = new DirFunction("Run", IrType.I32, "entry");
+      var blocks = new Dictionary<int, DirBlock>();
+      foreach (var index in reachable)
+        if (index == 0 || predecessors[index] != 1 || !followed.Contains(index))
+          blocks.Add(index, function.AddBlock($"s{index.ToString(CultureInfo.InvariantCulture)}"));
+
+      function.SetTerminator(function.Entry, new DirJump(DirEdge.To(blocks[0])));
+      foreach (var (leader, block) in blocks) {
+        var last = leader;
+        var statements = new List<IrStmt>(bodies[leader]);
+        while (edges[last] is [var next] && !blocks.ContainsKey(next)) {
+          last = next;
+          statements.AddRange(bodies[last]);
+        }
+
+        if (statements.Count > 0)
+          function.Append(block, new DirCall(carried.Add([.. statements])), IrType.Void, []);
+        DirEdge To(int successor) => DirEdge.To(blocks[edges[last][successor]]);
+        function.SetTerminator(block, instructions[last] switch {
+          Jump { Condition: { } condition } => new DirBranch(
+            function.Append(block, new DirCall(carried.Add(condition)), condition.Type, [], "batchTest"), To(0), To(1)),
+          Exit exit => new DirReturn(function.Append(block, new DirCall(carried.Add(exit.Status)), exit.Status.Type, [], "batchStatus")),
+          _ => new DirJump(To(0))
+        });
+      }
+      return function;
+    }
+
+    /// <summary>What the blocks of the label graph carry, by the name of the call that stands for it.</summary>
+    private sealed class Carried {
+
+      private readonly Dictionary<string, IrStmt[]> _statements = new(StringComparer.Ordinal);
+      private readonly Dictionary<string, IrExpr> _values = new(StringComparer.Ordinal);
+
+      public string Add(IrStmt[] statements) {
+        var name = this.Name();
+        this._statements.Add(name, statements);
+        return name;
+      }
+
+      public string Add(IrExpr value) {
+        var name = this.Name();
+        this._values.Add(name, value);
+        return name;
+      }
+
+      private string Name() => "batch:" + (this._statements.Count + this._values.Count).ToString(CultureInfo.InvariantCulture);
+
+      public IrBlock Restore(IrBlock block) => block with {
+        Statements = [.. block.Statements.SelectMany(statement => statement is IrExprStmt { Expression: IrCall call } && this._statements.TryGetValue(call.Function, out var carried)
+          ? carried : [this.Restore(statement)])]
+      };
+
+      // The structured form has no bare block: each of its blocks is the body of a loop, an if or a switch section.
+      private IrStmt Restore(IrStmt statement)
+        => IrTree.With(statement, [.. IrTree.Expressions(statement).Select(this.Restore)], [.. IrTree.Blocks(statement).Select(this.Restore)]);
+
+      private IrExpr Restore(IrExpr expression) => expression is IrCall call && this._values.TryGetValue(call.Function, out var carried)
+        ? carried : IrTree.With(expression, [.. IrTree.Operands(expression).Select(this.Restore)]);
+
     }
 
     private int[] Successors(int index) => instructions[index] switch {
@@ -185,117 +264,16 @@ public static partial class BatchFrontend {
       return expression is null ? [] : IrTree.Nodes(expression).OfType<IrLocalRef>().Select(reference => reference.Local);
     }
 
-    private void CheckReducible(int[][] edges, int[] reachable) {
-      var previous = reachable.ToDictionary(index => index, _ => new List<int>());
-      foreach (var from in reachable)
-        foreach (var to in edges[from])
-          previous[to].Add(from);
-
-      var (starts, ends) = DominatorIntervals(edges, previous);
-      var forward = reachable.ToDictionary(from => from,
-        from => edges[from].Where(to => starts[from] < starts[to] || starts[from] >= ends[to]).ToArray());
-      var indegree = reachable.ToDictionary(index => index, _ => 0);
-      foreach (var from in reachable)
-        foreach (var to in forward[from])
-          ++indegree[to];
-
-      var pending = new Queue<int>(reachable.Where(index => indegree[index] == 0));
-      while (pending.TryDequeue(out var from))
-        foreach (var to in forward[from])
-          if (--indegree[to] == 0)
-            pending.Enqueue(to);
-
-      foreach (var index in reachable)
-        if (indegree[index] != 0)
-          throw new Refusal(instructions[index].Line, "irreducible control flow");
-    }
-
-    private static (int[] Starts, int[] Ends) DominatorIntervals(int[][] edges, Dictionary<int, List<int>> predecessors) {
-      // Immediate dominators in reverse postorder (Cooper, Harvey and Kennedy, Rice TR-06-33870).
-      var order = new List<int>();
-      WalkDepthFirst(edges, order.Add);
-      order.Reverse();
-      var ranks = new int[edges.Length];
-      for (var rank = 0; rank < order.Count; ++rank)
-        ranks[order[rank]] = rank;
-
-      var immediate = new int[edges.Length];
-      Array.Fill(immediate, -1);
-      immediate[0] = 0;
-      bool changed;
-      do {
-        changed = false;
-        foreach (var block in order.Skip(1)) {
-          var parent = -1;
-          foreach (var predecessor in predecessors[block]) {
-            if (immediate[predecessor] < 0)
-              continue;
-            parent = parent < 0 ? predecessor : IntersectDominators(parent, predecessor, immediate, ranks);
-          }
-          if (immediate[block] == parent)
-            continue;
-          immediate[block] = parent;
-          changed = true;
-        }
-      } while (changed);
-
-      var tree = Enumerable.Range(0, edges.Length).Select(_ => new List<int>()).ToArray();
-      foreach (var block in order.Skip(1))
-        tree[immediate[block]].Add(block);
-
-      // A node dominates exactly the nodes in its subtree's preorder interval.
-      var starts = new int[edges.Length];
-      var ends = new int[edges.Length];
-      var next = 0;
-      WalkDepthFirst(tree, block => ends[block] = next, block => starts[block] = next++);
-      return (starts, ends);
-    }
-
-    private static int IntersectDominators(int left, int right, int[] immediate, int[] ranks) {
-      while (left != right)
-        if (ranks[left] > ranks[right])
-          left = immediate[left];
-        else
-          right = immediate[right];
-      return left;
-    }
-
-    private static void WalkDepthFirst(IReadOnlyList<int>[] graph, Action<int> leave, Action<int>? enter = null) {
-      var visited = new bool[graph.Length];
-      var pending = new Stack<(int Node, bool Exiting)>([(0, false)]);
-      while (pending.TryPop(out var current)) {
-        if (current.Exiting) {
-          leave(current.Node);
-          continue;
-        }
-        if (visited[current.Node])
-          continue;
-        visited[current.Node] = true;
-        enter?.Invoke(current.Node);
-        pending.Push((current.Node, true));
-        foreach (var successor in graph[current.Node])
-          pending.Push((successor, false));
-      }
-    }
-
-    private IrSwitchSection Section(int index, int[] edges, IrLocal pc, IrLocal result, IReadOnlySet<IrLocal> used,
-      Dictionary<int, int> entryDepths, Dictionary<int, List<(int FrameId, HashSet<IrLocal> Assigned)>> entryAssigned,
-      Dictionary<(int Depth, IrLocal Local), IrLocal> backups) {
-      IrAssign Go(int destination) => new(pc, Number(destination));
-      IrStmt[] statements = instructions[index] switch {
-        Assignment assignment when used.Contains(assignment.Destination) => [new IrAssign(assignment.Destination, assignment.Value), Go(edges[0])],
-        Assignment => [Go(edges[0])],
-        WriteLine write => [new IrWriteLine(write.Text), Go(edges[0])],
-        Jump { Condition: { } condition } => [new IrIf(condition, new([Go(edges[0])]), new([Go(edges[1])]))],
-        Jump => [Go(edges[0])],
-        Exit exit => [new IrAssign(result, exit.Status), Go(-1)],
-        ScopePush => [.. SaveStatements(entryDepths[index] + 1, entryAssigned[index][^1].Assigned, backups), Go(edges[0])],
-        ScopePop => [.. RestoreStatements(entryDepths[index], entryAssigned[index][^2].Assigned, backups), Go(edges[0])],
-        FrameUnwind unwind => [.. UnwindStatements(entryAssigned[index], unwind.FrameId, backups), Go(edges[0])],
-        _ => throw new InvalidOperationException("unexpected Batch instruction")
+    private IrStmt[] Statements(int index, IReadOnlySet<IrLocal> used, Dictionary<int, int> entryDepths,
+      Dictionary<int, List<(int FrameId, HashSet<IrLocal> Assigned)>> entryAssigned, Dictionary<(int Depth, IrLocal Local), IrLocal> backups)
+      => instructions[index] switch {
+        Assignment assignment when used.Contains(assignment.Destination) => [new IrAssign(assignment.Destination, assignment.Value)],
+        WriteLine write => [new IrWriteLine(write.Text)],
+        ScopePush => [.. SaveStatements(entryDepths[index] + 1, entryAssigned[index][^1].Assigned, backups)],
+        ScopePop => [.. RestoreStatements(entryDepths[index], entryAssigned[index][^2].Assigned, backups)],
+        FrameUnwind unwind => [.. UnwindStatements(entryAssigned[index], unwind.FrameId, backups)],
+        _ => []
       };
-      return new([index], false, new(statements));
-    }
 
     private static IEnumerable<IrStmt> SaveStatements(int depth, HashSet<IrLocal> outerAssigned,
       Dictionary<(int Depth, IrLocal Local), IrLocal> backups) {

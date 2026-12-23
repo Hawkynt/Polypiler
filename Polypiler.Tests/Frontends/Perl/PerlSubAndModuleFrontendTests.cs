@@ -118,6 +118,63 @@ public sealed class PerlSubAndModuleFrontendTests {
     Assert.That(IrInterpreter.Call(result.Module!, "f", arguments), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// #1765: a sub that reads <c>@_</c> beyond its unpacking takes every argument in its <c>@_</c> list,
+  /// as perl passes them; its unpacked scalars and leading <c>shift</c>s read the list. The list holds the
+  /// one type every caller passes, scalars of any kind where the callers' arguments are mixed or no caller
+  /// passes any. The expected values are perl 5's.
+  /// </summary>
+  [TestCase("sub _n { my ($a) = @_; return scalar(@_); }\nsub f { return _n(1, 2, 3); }", 3, "list<i32>")]
+  [TestCase("sub _l { my ($a) = @_; return $_[1]; }\nsub f { return _l(1, 2); }", 2, "list<i32>")]
+  [TestCase("sub _s { my $t = 0; foreach my $v (@_) { $t += $v; } return $t; }\nsub f { return _s(1, 2, 3); }", 6, "list<i32>")]
+  [TestCase("sub _s { my $a = shift; return scalar(@_) + $a; }\nsub f { return _s(10, 1, 2); }", 12, "list<i32>")]
+  [TestCase("sub _s { my $a = shift; return scalar(@_); }\nsub f { return _s(); }", 0, "list<variant>")]
+  [TestCase("sub _d { my ($a, $b) = @_; return defined($b) ? scalar(@_) : -scalar(@_); }\nsub f { return _d(1); }", -1, "list<i32>")]
+  [TestCase("sub _z { return $_[-1]; }\nsub f { return _z(4, 5, 6); }", 6, "list<i32>")]
+  [TestCase("sub _p { my ($a) = @_; my $i = 2; return $_[$i] + $_[5]; }\nsub f { return _p(1, 2, 3); }", 3, "list<i32>")]
+  [TestCase("sub _e { my ($a) = @_; return $_[$a - 4] + $_[$_[0] - 7]; }\nsub f { return _e(5, 6); }", 11, "list<i32>")]
+  [TestCase("sub _c { my $a = shift; return scalar(@_); }\nsub f { return _c('a', 'b') + _c('c'); }", 1, "list<str>")]
+  [TestCase("sub _m { return scalar(@_); }\nsub f { return _m(1, 'a') + _m(2); }", 3, "list<variant>")]
+  [TestCase("sub _m { return scalar(@_); }\nsub f { return _m(1, 2) + _m(); }", 2, "list<i32>")]
+  public void ASubThatReadsItsArgumentList_TakesEveryArgument(string source, int expected, string list) {
+    var result = ImportRaw(source, "f.return: i32\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    Assert.That(result.Module!.Functions.Single(function => function.Name.StartsWith('_')).Parameters.Select(parameter => parameter.Type.ToString()), Is.EqualTo(new[] { list }));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Callers that pass the @_ list of a sub different types get a copy each, as array parameters do; a sub
+  /// others may call keeps its list of scalars of any kind and gets a copy for its callers' type.
+  /// </summary>
+  [TestCase("sub _m { return scalar(@_); }\nsub f { return _m(1, 2) + _m('a'); }", "_m__", 3, new[] { "list<i32>", "list<str>" })]
+  [TestCase("sub cnt { return scalar(@_); }\nsub f { return cnt(1, 2); }", "cnt__", 2, new[] { "list<i32>" })]
+  public void CallersThatPassTheArgumentListDifferentTypes_GetACopyEach(string source, string prefix, int expected, string[] lists) {
+    var result = ImportRaw(source, "f.return: i32\n");
+    Assert.That(result.Diagnostics, Is.Empty, string.Join("\n", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    var copies = result.Module!.Functions.Where(function => function.Name.StartsWith(prefix, System.StringComparison.Ordinal));
+    Assert.That(copies.Select(copy => copy.Parameters.Single().Type.ToString()), Is.EquivalentTo(lists));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", []), Is.EqualTo(expected));
+  }
+
+  /// <summary>What a sub that reads its @_ as a list cannot take is refused by the frontend, never left as ill-typed IR.</summary>
+  [TestCase("sub _n { return scalar(@_); }\nsub f { my @x = (1, 2); return _n(@x); }", "a list flattened into the @_")]
+  [TestCase("sub _n { my ($a, @r) = @_; return scalar(@_); }\nsub f { return _n(1, 2); }", "the array @r unpacked from an @_")]
+  public void WhatTheArgumentListCannotTake_IsRefused(string source, string refusal) {
+    var result = ImportRaw(source, "f.return: i32\n");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Some.EqualTo("PLY1730"));
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(refusal));
+  }
+
+  /// <summary>An anonymous sub inside one that reads its @_ as a list has an @_ of its own.</summary>
+  [Test]
+  public void TheArgumentListOfTheSubAround_IsNotAnAnonymousSubs() {
+    var result = ImportRaw("sub _n { my $g = sub { return scalar(@_); }; return scalar(@_); }\nsub f { return _n(1, 2); }", "f.return: i32\n");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("@_ outside parameter unpacking"));
+  }
+
   /// <summary>An extra argument with an effect runs once, in its place, though the sub drops it.</summary>
   [Test]
   public void AnExtraArgumentWithAnEffect_IsEvaluatedAndDropped() {

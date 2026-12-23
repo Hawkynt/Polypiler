@@ -31,7 +31,7 @@ public sealed class IntegrityCheckerTests {
 
   private string[] Check() => [.. this.Checker.Check().Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}")];
 
-  private string LockText => this._tree.Read(GoldenLock.RepositoryPath);
+  private GoldenLock Locked => GoldenLock.Load(this._tree.Root);
 
   [Test]
   public void RepositoryGoldenFiles_MatchTheLock_AndHaveIndependentProvenance() {
@@ -49,17 +49,17 @@ public sealed class IntegrityCheckerTests {
   public void SealedReferenceRun_Passes() {
     this._tree.Write(GoldenTree.Adler32, GoldenTree.RepositoryAdler32).Seal(GoldenTree.Adler32);
     Assert.That(this.Check(), Is.Empty);
-    Assert.That(GoldenLock.Parse(this.LockText).Entries.Single(), Is.EqualTo(GoldenLock.Load(Path.Combine(PrototypeFixture.RepositoryRoot, GoldenLock.RepositoryPath)).Find(GoldenTree.Adler32)));
+    Assert.That(this.Locked.Entries.Single(), Is.EqualTo(GoldenLock.Load(PrototypeFixture.RepositoryRoot).Find(GoldenTree.Adler32)));
   }
 
   [Test]
   public void DeliberateChange_SealedAgain_Passes_AndOnlyItsEntryChanges() {
     this._tree.Write(GoldenTree.Adler32, GoldenTree.RepositoryAdler32).Write("tests/fixtures/x/golden/out.bin", "o").Seal(GoldenTree.Adler32, "tests/fixtures/x/golden/out.bin");
-    var before = GoldenLock.Parse(this.LockText);
+    var before = this.Locked;
     this._tree.Write(GoldenTree.Adler32, GoldenTree.WithoutVectorA(GoldenTree.RepositoryAdler32));
     Assert.That(this.Check(), Is.EqualTo(new[] { $"PLY0027: golden file '{GoldenTree.Adler32}' was modified: hash differs from the golden lock" }));
     this._tree.Seal(GoldenTree.Adler32);
-    var after = GoldenLock.Parse(this.LockText);
+    var after = this.Locked;
     Assert.That(this.Check(), Is.Empty);
     Assert.That(after.Find("tests/fixtures/x/golden/out.bin"), Is.EqualTo(before.Find("tests/fixtures/x/golden/out.bin")));
     Assert.That(after.Find(GoldenTree.Adler32), Is.Not.EqualTo(before.Find(GoldenTree.Adler32)));
@@ -81,7 +81,7 @@ public sealed class IntegrityCheckerTests {
       "PLY0027: golden file 'tests/fixtures/x/golden/out.bin' was modified: not in the golden lock"
     }));
     this._tree.Seal("tests/fixtures/x/a.vectors.json", "tests/fixtures/x/golden/out.bin");
-    Assert.That(GoldenLock.Parse(this.LockText).Entries.Select(entry => entry.Path), Is.EqualTo(new[] { "tests/fixtures/x/a.vectors.json", "tests/fixtures/x/golden/out.bin" }));
+    Assert.That(this.Locked.Entries.Select(entry => entry.Path), Is.EqualTo(new[] { "tests/fixtures/x/a.vectors.json", "tests/fixtures/x/golden/out.bin" }));
     Assert.That(this.Check(), Is.Empty);
     Assert.That(() => this.Checker.Seal(["tests/fixtures/x/input.txt"]), Throws.ArgumentException.With.Message.EqualTo("'tests/fixtures/x/input.txt' is not a golden file"));
   }
@@ -92,8 +92,32 @@ public sealed class IntegrityCheckerTests {
     File.Delete(this._tree.Resolve("tests/fixtures/x/golden/out.bin"));
     Assert.That(this.Check(), Is.EqualTo(new[] { "PLY0027: golden file 'tests/fixtures/x/golden/out.bin' was modified: missing on disk" }));
     this._tree.Seal("tests/fixtures/x/golden/out.bin");
-    Assert.That((this.Check(), GoldenLock.Parse(this.LockText).Entries.Count), Is.EqualTo((Array.Empty<string>(), 0)));
+    Assert.That((this.Check(), this.Locked.Entries.Count), Is.EqualTo((Array.Empty<string>(), 0)));
     Assert.That(() => this.Checker.Seal(["tests/fixtures/x/golden/out.bin"]), Throws.ArgumentException.With.Message.EqualTo("'tests/fixtures/x/golden/out.bin' does not exist and is not in the golden lock"));
+  }
+
+  /// <summary>
+  /// Two branches of one base that seal different golden files of one folder - one changed, one added
+  /// next to it, one removed - merge without a conflict, and the merge passes the check (#2085).
+  /// </summary>
+  [Test]
+  public void Branches_ThatSealDifferentGoldenFiles_MergeWithoutAConflict() {
+    const string A = "tests/fixtures/x/golden/a", B = "tests/fixtures/x/golden/b", C = "tests/fixtures/x/golden/c", Ab = "tests/fixtures/x/golden/ab";
+    var tree = this._tree.Init();
+    var git = new[] { "-C", tree.Root, "-c", "user.name=Polypiler Tests", "-c", "user.email=tests@polypiler.invalid", "-c", "commit.gpgsign=false" };
+    tree.Write(A, "a").Write(B, "b").Write(C, "c").Seal(A, B, C).Commit("base");
+    tree.Git([.. git, "checkout", "--quiet", "-b", "one"]);
+    tree.Write(A, "a2").Seal(A).Commit("one");
+    tree.Git([.. git, "checkout", "--quiet", "main"]);
+    tree.Git([.. git, "checkout", "--quiet", "-b", "two"]);
+    tree.Write(Ab, "ab").Write(B, "b2").Seal(Ab, B);
+    File.Delete(tree.Resolve(C));
+    tree.Seal(C).Commit("two");
+    tree.Git([.. git, "checkout", "--quiet", "main"]);
+    tree.Git([.. git, "merge", "--quiet", "--no-edit", "one"]);
+    tree.Git([.. git, "merge", "--quiet", "--no-edit", "two"]);
+    Assert.That(this.Check(), Is.Empty);
+    Assert.That(this.Locked.Entries.Select(entry => entry.Path), Is.EqualTo(new[] { A, Ab, B }));
   }
 
   [TestCase("\"provenance\"", "\"origin\"", "no provenance")]
@@ -107,11 +131,11 @@ public sealed class IntegrityCheckerTests {
     var text = GoldenTree.RepositoryAdler32.Replace("\n    \"source\"", " \"source\"", StringComparison.Ordinal);
     Assert.That(text, Does.Contain(original));
     this._tree.Write(GoldenTree.Adler32, GoldenTree.RepositoryAdler32).Seal(GoldenTree.Adler32);
-    var sealedLock = this.LockText;
+    var sealedLock = this.Locked.Entries;
     this._tree.Write(GoldenTree.Adler32, text.Replace(original, replacement, StringComparison.Ordinal));
     Assert.That(this.Check(), Does.Contain($"PLY0028: vectors '{GoldenTree.Adler32}' lack independent provenance: {reason}"));
     Assert.That(this.Checker.Seal([GoldenTree.Adler32]).Select(diagnostic => diagnostic.Message), Does.Contain($"vectors '{GoldenTree.Adler32}' lack independent provenance: {reason}"));
-    Assert.That(this.LockText, Is.EqualTo(sealedLock));
+    Assert.That(this.Locked.Entries, Is.EqualTo(sealedLock));
   }
 
   [Test]
@@ -123,7 +147,7 @@ public sealed class IntegrityCheckerTests {
       "vectors 'tests/fixtures/a.vectors.json' lack independent provenance: source is not a toolchain key of tooling/toolchains.lock: 'python'",
       $"vectors 'tests/fixtures/b.vectors.json' lack independent provenance: source is not in the corpus lock: '{Upstream}adler.js'"
     }));
-    Assert.That(File.Exists(this._tree.Resolve(GoldenLock.RepositoryPath)), Is.False);
+    Assert.That(Directory.Exists(this._tree.Resolve(GoldenLock.Folder)), Is.False);
   }
 
   [Test]
@@ -157,8 +181,8 @@ public sealed class IntegrityCheckerTests {
 
   [Test]
   public void InvalidLock_IsReported_ByCheckAndBySeal() {
-    this._tree.Write(GoldenLock.RepositoryPath, "{");
-    Assert.That(this.Check().Single(), Does.StartWith($"PLY0027: golden file '{GoldenLock.RepositoryPath}' was modified: not a valid golden lock: not JSON"));
+    this._tree.Write(GoldenLock.PathOf("tests/fixtures/a.vectors.json"), "{");
+    Assert.That(this.Check().Single(), Is.EqualTo("PLY0027: golden file 'tests/fixtures/golden.lock/tests/fixtures/a.vectors.json.sha256' was modified: not a valid golden lock file: not '<sha256> <bytes>' and a line break"));
     Assert.That(this.Checker.Seal(["tests/fixtures/a.vectors.json"]).Single().Code, Is.EqualTo(IntegrityDiagnostics.GoldenModified));
   }
 

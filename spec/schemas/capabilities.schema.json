@@ -24,10 +24,10 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["from", "sourceProfile", "to", "targetProfile", "state", "fixtures", "evidence", "limitations"],
+        "required": ["from", "sourceProfile", "to", "targetProfile", "state", "fixtures", "evidence", "fallbackRung", "evidenceClass", "limitations"],
         "additionalProperties": false,
         "if": { "properties": { "state": { "const": "planned" } } },
-        "then": { "properties": { "fixtures": { "const": 0 }, "evidence": { "type": "null" } } },
+        "then": { "properties": { "fixtures": { "const": 0 }, "evidence": { "type": "null" }, "fallbackRung": { "type": "null" }, "evidenceClass": { "type": "null" } } },
         "else": { "properties": { "fixtures": { "minimum": 1 }, "evidence": { "type": "string" } } },
         "properties": {
           "from": { "type": "string", "minLength": 1 },
@@ -37,6 +37,8 @@
           "state": { "enum": ["planned", "parsed", "lifted", "recognized", "proved", "legalized", "emitted", "compiled", "executed", "verified", "performance-validated"] },
           "fixtures": { "type": "integer", "minimum": 0 },
           "evidence": { "type": ["string", "null"], "minLength": 1 },
+          "fallbackRung": { "enum": ["native", "recovered", "synthesized", "emulated", "interpreted", null], "description": "The weakest fallback rung of the functions of the evidence manifests (#2241); null for a planned pair or one whose evidence holds no manifest." },
+          "evidenceClass": { "enum": ["tested", "bounded-checked", "proved", null], "description": "The weakest evidence class of the verification chains of the evidence manifests; null for a planned pair or one whose evidence holds no manifest." },
           "limitations": {
             "type": "array",
             "items": {

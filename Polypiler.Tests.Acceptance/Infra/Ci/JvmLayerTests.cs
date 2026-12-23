@@ -87,7 +87,7 @@ public sealed class JvmLayerTests {
   public async Task ClassDirectoryAndRunnableJar_PrintTheSame() {
     var classes = await Run("Adler32.java");
     var jar = await Run("adler32.kt");
-    var jarOnClassPath = await Run("adler32.kt", execute: new(JvmCommands.Java, "-cp", JvmCommands.Jar, JvmCommands.MainClass("adler32.kt")));
+    var jarOnClassPath = await Run("adler32.kt", execute: new(JvmCommands.Java, JvmCommands.NoPerfData, "-cp", JvmCommands.Jar, JvmCommands.MainClass("adler32.kt")));
     Assert.Multiple(() => {
       AssertCompleted(classes, "38600999\n");
       Assert.That(JvmCommands.Difference(classes.Stdout.Span, jar.Stdout.Span), Is.Null);
@@ -217,6 +217,24 @@ public sealed class JvmLayerTests {
     return home;
   }
 
+  /// <summary>The disassembler of the JVM oracle (#843) is found where the launcher is: beside <c>javac</c>; a JDK without it is <c>PLY0021</c>.</summary>
+  [Test]
+  public void Javap_IsTheDisassemblerBesideTheJdksJavac() {
+    var home = FakeJdk(withJava: true);
+    try {
+      var commands = new JvmCommands(new JdkOnly(Path.Combine(home, "bin", "javac")));
+      var missing = commands.Toolchains.Resolve(JvmCommands.Javap);
+      File.WriteAllText(Path.Combine(home, "bin", "javap"), "");
+      Assert.Multiple(() => {
+        Assert.That(missing.Problem!.Code, Is.EqualTo("PLY0021"));
+        Assert.That(missing.Problem.Message, Does.Contain("has no javap launcher"));
+        Assert.That(new JvmCommands(new JdkOnly(Path.Combine(home, "bin", "javac"))).Toolchains.Resolve(JvmCommands.Javap).Executable, Is.EqualTo(Path.Combine(home, "bin", "javap")));
+      });
+    } finally {
+      Directory.Delete(home, true);
+    }
+  }
+
   [Test]
   public void Java_IsTheLauncherBesideTheJdksJavac() {
     var home = FakeJdk(withJava: true);
@@ -277,8 +295,8 @@ public sealed class JvmLayerTests {
     Assert.Multiple(() => {
       Assert.That(commands.Compile("Adler32.java").ToString(), Is.EqualTo("jdk -Xlint:all -Werror -d out Adler32.java"));
       Assert.That(commands.Compile("adler32.kt").ToString(), Is.EqualTo("kotlinc adler32.kt -Werror -include-runtime -d out.jar"));
-      Assert.That(JvmCommands.Execute("Adler32.java", "--empty").ToString(), Is.EqualTo("java -cp out Adler32 --empty"));
-      Assert.That(JvmCommands.Execute("adler32.kt", "--empty").ToString(), Is.EqualTo("java -jar out.jar --empty"));
+      Assert.That(JvmCommands.Execute("Adler32.java", "--empty").ToString(), Is.EqualTo("java -XX:-UsePerfData -cp out Adler32 --empty"));
+      Assert.That(JvmCommands.Execute("adler32.kt", "--empty").ToString(), Is.EqualTo("java -XX:-UsePerfData -jar out.jar --empty"));
       Assert.That(commands.Plan("Adler32.java", Fixture("Adler32.java")).Collect, Is.EqualTo(new[] { "out", "out.jar" }));
     });
   }
