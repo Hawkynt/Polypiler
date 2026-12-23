@@ -399,6 +399,8 @@ public static partial class PerlEmitter {
     private string EmitConvert(IrConvert convert) {
       if (this.TryEmitFloatThroughBigInt(convert) is { } direct)
         return direct;
+      if (this.TryEmitLowBitsConversion(convert) is { } low)
+        return low;
 
       var operand = this.EmitExpr(convert.Operand);
       var target = convert.Type.Integral;
@@ -424,6 +426,13 @@ public static partial class PerlEmitter {
           : target.IsLong ? "18446744073709551616.0" : (1UL << target.Bits).ToString(CultureInfo.InvariantCulture) + ".0";
         var trap = convert.Contract == IrConversion.Trap;
         var fail = $"die(\"Overflow: conversion outside {target}\\n\")";
+        // A plain float is read twice rather than held in a do block: a number between the bounds just outside the
+        // range truncates into it, and NaN and the infinities fail both comparisons.
+        if (trap && !target.IsLong && !this._integerFunction && IsPlainNumber(operand)) {
+          var below = (long.Parse(Minimum(target), CultureInfo.InvariantCulture) - 1).ToString(CultureInfo.InvariantCulture);
+          var above = (long.Parse(Maximum(target), CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
+          return $"({operand} > {below} && {operand} < {above} ? int({operand}) : {fail})";
+        }
         var nanVal = trap ? fail : "0";
         var lowVal = trap ? fail : Minimum(target);
         var highVal = trap ? fail : Maximum(target);

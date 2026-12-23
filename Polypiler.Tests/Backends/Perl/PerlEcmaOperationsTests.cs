@@ -758,7 +758,7 @@ public sealed class PerlEcmaOperationsTests {
         new IrReturn(Bin(IrBinaryOp.And, Bin(IrBinaryOp.ShiftLeft, R(v), R(n)), new IrConvert(IrType.BigInt, R(other), IrConversion.Wrap))))
     ]);
     var source = Emit(module);
-    Assert.That(source, Does.Contain("_ply_big_shift_low($v, $n, 18446744073709551615) | _ply_bi_and("));
+    Assert.That(source, Does.Contain("_ply_big_shift_low($v, $n, 18446744073709551615) | _ply_big_shift_low($v, -("));
     Assert.That(source, Does.Contain("_ply_bi_wrap_add($v, $w, 65535)"));
     Assert.That(source, Does.Contain("_ply_bi_and(_ply_big_shift($v, $n), $other)"), "a variable assigned again is no mask");
     RunPerl(source, "Low", """
@@ -769,6 +769,8 @@ public sealed class PerlEcmaOperationsTests {
       is(Low::rotate(Math::BigInt->new('18446744073709551617'), 4), '16', 'a Math::BigInt beyond 64 bits');
       is(Low::rotate(-1, 7), '18446744073709551615', 'a negative value is its two complement');
       is(Low::rotate(5, 65), '10', 'a count of 64 or more shifts exactly');
+      is(Low::rotate(5, 0), '5', 'a shift to the right by 64');
+      is(Low::rotate(18446744073709551615, 1), '18446744073709551615', 'a shift to the right by 63');
       is(Low::mixed(65535, 3), '2', 'a sum, an and and a shift beyond 64 bits under a constant mask');
       is(Low::reassigned(1, 4), '0', 'the value the variable holds');
       """);
@@ -850,6 +852,7 @@ public sealed class PerlEcmaOperationsTests {
     Assert.That(source, Does.Contain("return _ply_bi_and($a_, 65535);"), "a mask that u16 holds converts as it is");
     Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_and(65535, $a_), 16, 1, 0, 'i16');"), "one that i16 does not hold is converted");
     Assert.That(source, Does.Contain("return do { no integer; my $_v = int($d);"), "a float through a BigInt to i32 makes no BigInt");
+    Assert.That(source, Does.Contain("return ($d > -2147483649 && $d < 2147483648 ? int($d) : die(\"Overflow: conversion outside i32\\n\"));"), "a plain float is checked without a do block");
     Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_float_to_big($d), 32, 1, 0, 'i32');"), "unless the conversion wraps");
     Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_float_to_big($d), 64, 1, 1, 'i64');"), "or the target is 64 bits wide");
     Assert.That(source, Does.Contain("return _ply_bi_to_f64(_ply_bi_and($a_, 255));"), "a masked BigInt made a float is converted");
@@ -869,6 +872,9 @@ public sealed class PerlEcmaOperationsTests {
       is(Masks::to_i32(-2147483648.5), '-2147483648', 'just above -2^31 - 1');
       dies(sub { Masks::to_i32(2147483648.0) }, 'Overflow', '2^31');
       dies(sub { Masks::to_i32(-2147483649.0) }, 'Overflow', '-2^31 - 1');
+      dies(sub { Masks::to_i32(9**9**9) }, 'Overflow', 'infinity');
+      dies(sub { Masks::to_i32(9**9**9 / 9**9**9) }, 'Overflow', 'NaN');
+      is(Masks::to_i32(-0.5), '0', 'a fraction above zero');
       plain(Masks::low_u16(B('100000000000000065535')), '65535', 'the low bits of a Math::BigInt');
       is(Masks::low_u16(-1), '65535', 'of a negative number');
       is(Masks::low_i16(65535), '-1', 'a mask i16 does not hold wraps');
@@ -884,6 +890,54 @@ public sealed class PerlEcmaOperationsTests {
       is(Masks::wrapped(4294967297.0), '1', 'a wrapping conversion');
       is(Masks::wide(4294967297.0), '4294967297', 'a conversion to 64 bits');
       is(Masks::low_f64(B('100000000000000000255')), '255', 'the low bits as a float');
+      """);
+  }
+
+  /// <summary>
+  /// A BigInt operation converted with wrapping to an unsigned type, and the operands of a masked sum, are only
+  /// wanted to their low bits: a 64-bit rotation and a chain of additions make no <c>Math::BigInt</c>.
+  /// </summary>
+  [Test]
+  public void BigInts_WrappedToAnUnsignedType_ComputeTheirLowBitsNatively() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var c = L("c", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var all = new IrBigConst(ulong.MaxValue);
+    var module = new IrModule("Wraps", [
+      Function("rotr", IrType.U64, [a, n], new IrReturn(new IrConvert(IrType.U64,
+        Bin(IrBinaryOp.Or, Bin(IrBinaryOp.ShiftRight, R(a), R(n)), Bin(IrBinaryOp.ShiftLeft, R(a), Bin(IrBinaryOp.Subtract, I(64), R(n)))), IrConversion.Wrap))),
+      Function("sum", IrType.BigInt, [a, b, c], new IrReturn(Bin(IrBinaryOp.And,
+        Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, R(a), R(b)), Bin(IrBinaryOp.Xor, R(a), R(c))), R(c)), all))),
+      Function("product", IrType.U32, [a, b], new IrReturn(new IrConvert(IrType.U32, Bin(IrBinaryOp.Multiply, R(a), R(b)), IrConversion.Wrap))),
+      Function("signed", IrType.I32, [a, b], new IrReturn(new IrConvert(IrType.I32, Bin(IrBinaryOp.Add, R(a), R(b)), IrConversion.Wrap))),
+      Function("trapped", IrType.U32, [a, b], new IrReturn(new IrConvert(IrType.U32, Bin(IrBinaryOp.Add, R(a), R(b)), IrConversion.Trap))),
+      Function("negated", IrType.U32, [a], new IrReturn(new IrConvert(IrType.U32, new IrUnary(IrUnaryOp.Negate, R(a)), IrConversion.Wrap))),
+      Function("divided", IrType.U32, [a, b], new IrReturn(new IrConvert(IrType.U32, Bin(IrBinaryOp.Divide, R(a), R(b)), IrConversion.Wrap)))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return (_ply_big_shift_low($a_, -($n), 18446744073709551615) | _ply_big_shift_low($a_, "), "a rotation");
+    Assert.That(source, Does.Contain("_ply_bi_wrap_add(_ply_bi_wrap_add(_ply_bi_wrap_add($a_, $b_, 18446744073709551615), (_ply_bi_and($a_, 18446744073709551615) ^ _ply_bi_and($c, 18446744073709551615)), 18446744073709551615), $c, 18446744073709551615)"), "a chain of additions");
+    Assert.That(source, Does.Contain("return _ply_bi_wrap_mul($a_, $b_, 4294967295);"), "a product to u32");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_add($a_, $b_), 32, 1, 0, 'i32');"), "not to a signed type");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_add($a_, $b_), 32, 0, 1, 'u32');"), "nor a trapping conversion");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_neg($a_), 32, 0, 0, 'u32');"), "nor of another operation");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_big_divide($a_, $b_, 0), 32, 0, 0, 'u32');"), "nor of a division");
+    RunPerl(source, "Wraps", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; die "$what: a Math::BigInt\n" if ref $got; }
+      is(Wraps::rotr(1, 1), '9223372036854775808', 'the low bit to the top');
+      is(Wraps::rotr(81985529216486895, 8), '17222085231038278605', 'a rotation by 8');
+      is(Wraps::rotr(18446744073709551615, 63), '18446744073709551615', 'all bits');
+      is(Wraps::rotr(B('18446744073709551617'), 1), '9223372036854775808', 'a Math::BigInt beyond 64 bits');
+      is(Wraps::sum(18446744073709551615, 18446744073709551615, 18446744073709551615), '18446744073709551613', 'sums beyond 2^64 wrap');
+      is(Wraps::sum(1, 2, 3), '8', 'small sums');
+      is(Wraps::sum(B('-1'), 1, B('36893488147419103232')), '18446744073709551615', 'negative and long operands');
+      is(Wraps::product(4294967296 + 3, 5), '15', 'a product to u32');
+      is(Wraps::signed(2147483647, 1), '-2147483648', 'a sum to i32 wraps signed');
+      is(Wraps::negated(1), '4294967295', 'a negation to u32');
+      is(Wraps::divided(B('42949672970'), 2), '5', 'a quotient to u32');
       """);
   }
 

@@ -603,8 +603,12 @@ internal static class PerlHelpers {
     [BigShiftLow] = """
       sub _ply_big_shift_low {
           my ($value, $count, $mask) = @_;
-          # The low bits of a shift to the left: perl's shift of a plain integer keeps the low 64 of them.
-          return ($value << $count) & $mask if !ref($value) && $count >= 0 && $count < 64;
+          # The low bits of a shift: perl's shift of a plain integer to the left keeps the low 64 of them, and one
+          # of a value that is not negative to the right (a negative count) is exact.
+          unless (ref($value)) {
+              return ($value << $count) & $mask if $count >= 0 && $count < 64;
+              return ($value >> -$count) & $mask if $count < 0 && $count > -64 && $value >= 0;
+          }
           return _ply_bi_and(_ply_big_shift($value, $count), $mask);
       }
       """,
