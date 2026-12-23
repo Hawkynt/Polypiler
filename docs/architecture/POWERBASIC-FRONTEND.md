@@ -397,7 +397,9 @@ Architectures Software Developer's Manual, vol. 2, gives it: `MOV`, `XCHG`, `ADD
 a `BYTE`, an `INTEGER` or a `WORD`. A place in memory is the memory `PEEK` and `POKE` see, and a place
 through `BP`, like the stack of `PUSH` and `POP`, lies in segment &H9000. A jump, `LOOP` and `JCXZ`
 become an `IF` with a `GOTO`, so their targets are the labels of the program. `INT` asks the services
-`CALL INTERRUPT` answers. A division by zero, or one whose quotient does not fit, is error 11. Ports,
+`CALL INTERRUPT` answers. A division by zero, or one whose quotient does not fit, is error 11, as
+PB-Compiler's lifted targets give it; that is a hypothesis, since the processor raises INT 0 and what
+PowerBASIC 3.5's run time does with it, error 11 or DOS's "Divide overflow" abort, is not established. Ports,
 `CLI`, `STI`, `HLT`, `PUSHF` and `POPF`, the coprocessor, the vector units, far jumps, `INT` of another
 vector and any other instruction are refused with PLY1201 naming the instruction. A malformed line, or
 one whose width is unknown, is PLY1202.

@@ -198,6 +198,10 @@ internal static class PbAsmHelpers {
 
     ' DIV and IDIV of AX by a byte or of DX:AX by a word: the quotient and the remainder. A divisor of
     ' zero, or a quotient that does not fit, is the processor's divide error, error 11 here.
+    ' HYPOTHESIS: the 8086 raises INT 0 there, and whether PowerBASIC 3.5's run time answers it with
+    ' error 11 or leaves it to DOS's "Divide overflow" abort is not established. Error 11 is what
+    ' PB-Compiler's lifted targets give (InlineAsmLiftingTests.Run_GivenADivideError_ThenItIsError11);
+    ' its DOS run time hooks no INT 0, so its DOS target cannot settle the question.
     SUB PlyAsmDiv(BYVAL signed AS LONG, BYVAL v AS LONG, BYVAL bits AS LONG)
       DIM n AS QUAD, d AS QUAD, q AS QUAD, r AS QUAD
       IF bits = 8 THEN
