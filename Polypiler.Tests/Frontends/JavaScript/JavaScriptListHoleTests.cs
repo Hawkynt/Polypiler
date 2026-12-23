@@ -24,7 +24,6 @@ public sealed class JavaScriptListHoleTests {
     export function past() { const a = []; a[3] = 7; return a.length * 10 + a[3]; }
     export function hole() { const a = []; a[3] = 7; return a[1] === undefined; }
     export function atLength() { const a = []; a[0] = 5; a[1] = 6; return a.length * 10 + a[1]; }
-    export function justPast() { const a = [1, 2]; a[3] = 4; return a.length * 10 + (a[2] === undefined ? 1 : 0); }
     export function onLength() { const a = [1, 2]; a[2] = 4; return a.length * 10 + a[2]; }
     export function far() { const a = []; a[100] = 1; return a.length; }
     export function inside() { const a = [1, 2, 3]; a[2] = 9; return a[2] + a.length; }
@@ -56,7 +55,6 @@ public sealed class JavaScriptListHoleTests {
   [TestCase("past", 47.0)]
   [TestCase("hole", true)]
   [TestCase("atLength", 26.0)]
-  [TestCase("justPast", 41.0)]
   [TestCase("onLength", 34.0)]
   [TestCase("far", 101)]
   [TestCase("inside", 12.0)]
@@ -125,52 +123,94 @@ public sealed class JavaScriptListHoleTests {
     => Assert.That(Assert.Throws<IrTrapException>(() => IrInterpreter.Call(Imported("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = a[i] ^ 1; return a.length; }"), "f", [2.0]))!.Trap, Is.EqualTo(IrTrap.ArgumentOutOfRange));
 
   /// <summary>
-  /// Equivalence classes of the proof: a store a fill proves at or inside the length keeps the elements present, an unproven one
-  /// makes them optional; an Array that also grows otherwise, a parameter and a store of a value that is no number leave them as they were.
+  /// Boundaries of the checked store into an Array made with elements, against node where it holds no hole: on the length it appends,
+  /// just inside it sets, and the elements stay numbers. Just past the length JavaScript would leave a hole; the translation throws the
+  /// RangeError "store past the end leaves a hole", which a catch catches.
   /// </summary>
-  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) a[i] = i; return a; }", false)]
-  [TestCase("export function f() { const a = []; let p = 0; for (let i = 0; i < 5; i++) { a[p++] = i; } return a; }", false)]
-  [TestCase("export function f() { const a = new Array(4); for (let i = 0; i < 4; i++) a[i] = i; return a; }", false)]
-  [TestCase("export function f() { const a = []; a[a.length] = 1; return a; }", false)]
-  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { if (i === 2) continue; a[i] = i; } return a; }", true)]
-  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { a[i] = i; a[i] = 2; } return a; }", false)]
-  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { a[i] = i; i++; } return a; }", true)]
-  [TestCase("export function f() { const a = []; for (let i = 1; i < 5; i++) a[i] = i; return a; }", true)]
-  [TestCase("export function f() { const a = []; let p = 1; for (let i = 0; i < 5; i++) a[p++] = i; return a; }", true)]
-  [TestCase("export function f() { const a = []; let p = 0; for (let i = 0; i < 5; i++) { a[p++] = i; p++; } return a; }", true)]
-  [TestCase("export function f() { const a = [1]; a.push(2); a[1] = 3; return a; }", false)]
-  [TestCase("export function f() { const a = new Array(2); a[3] = 1; return a; }", false)]
-  [TestCase("export function f() { const T = [3, 1, 2, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", false)]
-  [TestCase("export function f() { const T = [2, 1, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 3; ++i) a[T[i]] = i; return a; }", false)]
-  [TestCase("export function f() { const T = [4, 1, 2, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
-  [TestCase("export function f() { const T = [3, 1, 2, 0]; const a = [0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
-  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 0; i < s.length; i++) a[i] = s[i]; return a; }", false)]
-  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; let p = 0; for (let i = 0; i < s.length; i++) a[p++] = s[i]; return a; }", false)]
-  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 1; i < s.length; i++) a[i] = s[i]; return a; }", true)]
-  [TestCase("export function f() { const a = []; for (var i = 0; i < 4; ++i) { a[i] = i; } for (var i = 0; i < 2; ++i) { a[4 + i] = 9; } for (var i = 4 + 2; i < 8; ++i) { a[i] = 1; } return a; }", false)]
-  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; } a[n] = 128; for (let i = n + 1; i < 6; ++i) { a[i] = 0; } return a; }", false)]
-  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; } a[n + 1] = 5; return a; }", true)]
-  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; if (i === 1) break; } a[n] = 1; return a; }", true)]
-  [TestCase("export function f(n) { const a = []; for (let i = 0; i <= n; ++i) { a[i] = 2; } a[n] = 1; a[n + 2] = 1; return a; }", true)]
-  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; n--; } a[n] = 1; return a; }", true)]
-  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", false)]
-  [TestCase("const T = [4, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", true)]
-  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0]; for (let i = 4; i < s.length; ++i) { a[i - 4] = s[i]; } return a; }", false)]
-  [TestCase("/** @param {number[]} s */ export function f(s) { const a = []; for (let i = 4; i < s.length; ++i) { a[i - 3] = s[i]; } return a; }", true)]
-  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[(T[i] + 1) % 4] = i; return a; }", false)]
-  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[(T[i] + 1) % 5] = i; return a; }", true)]
-  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i] % 9] = i; return a; }", false)]
-  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) { const b = (T[i] + 1) % 4; a[b] = i; } return a; }", false)]
-  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = a[i] ^ 1; return a; }", false)]
-  [TestCase("/** @param {number} i @param {number} j */ export function f(i, j) { const a = [1, 2, 3]; const t = a[i]; a[i] = a[j]; a[j] = t; return a; }", false)]
-  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = i > 0 ? a[i] : 1; return a; }", true)]
-  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; const t = a[i]; i++; a[i] = t; return a; }", true)]
-  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; if (i > 0) { a[0] = a[i]; } a[i] = 1; return a; }", true)]
-  [TestCase("/** @param {number} n */ export function f(n) { const a = []; for (let i = 0; i < 4; i++) a[i] = 0; let p = 0; for (let k = 0; k < n; k++) { a[p++] = k; a[p++] = 1; } return a; }", false)]
-  [TestCase("/** @param {number} n */ export function f(n) { const a = []; let p = 0; for (let k = 0; k < n; k++) { a[p++] = k; p++; } return a; }", true)]
-  [TestCase("/** @param {number} n */ export function f(n) { const a = []; let p = 0; function put(v) { a[p++] = v; } for (let k = 0; k < n; k++) put(k); return a; }", false)]
-  public void TheProof_DecidesWhetherTheElementsAreOptional(string source, bool optional)
-    => Assert.That(ElementOf(source)?.IsOptional, Is.EqualTo(optional));
+  [TestCase(2.0, 34.0)]
+  [TestCase(1.0, 24.0)]
+  public void ACheckedStore_StoresWhatNodeStores(double index, double expected) {
+    var module = Imported(Checked);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "store", [index])), Is.EqualTo(expected));
+    Assert.That(System.Convert.ToDouble(compiled.Method("store").Invoke(null, [index])), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void ACheckedStorePastTheLength_ThrowsARangeError()
+    => Assert.That(() => IrInterpreter.Call(Imported(Checked), "store", [3.0]), Throws.Exception.With.Message.Contains("store past the end leaves a hole"));
+
+  [Test]
+  public void ACheckedStorePastTheLength_IsCaught()
+    => Assert.That(System.Convert.ToDouble(IrInterpreter.Call(Imported(Checked), "caught", [3.0])), Is.EqualTo(-1.0));
+
+  [Test]
+  public void ACheckedStore_KeepsTheElementsAndRustWritesIt() {
+    // The catch stays out: Rust refuses a catch around code that may trap, whatever it catches.
+    var module = Imported(Checked.Split('\n')[0] + "\n" + Checked.Split('\n')[1]);
+    Assert.That(module.Functions.Single().Locals.Single(local => local.Name == "a").Type.Element!.IsOptional, Is.False);
+    Assert.That(RustEmitter.Check(module, RustProfile.Default), Is.Empty);
+  }
+
+  private const string Checked = """
+    /** @param {number} i */
+    export function store(i) { const a = [1, 2]; a[i] = 4; return a.length * 10 + a[i]; }
+    /** @param {number} i */
+    export function caught(i) { const a = [1, 2]; try { a[i] = 4; return a.length; } catch (e) { return -1; } }
+    """;
+
+  /// <summary>
+  /// Equivalence classes of the proof: a store a fill proves at or inside the length is a plain store; an unproven one into an Array
+  /// built from nothing makes the elements optional, and one into an Array made with elements is checked, throwing past the length; an
+  /// Array that also grows otherwise, a parameter and a store of a value that is no number leave the store as it was.
+  /// </summary>
+  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) a[i] = i; return a; }", "proven")]
+  [TestCase("export function f() { const a = []; let p = 0; for (let i = 0; i < 5; i++) { a[p++] = i; } return a; }", "proven")]
+  [TestCase("export function f() { const a = new Array(4); for (let i = 0; i < 4; i++) a[i] = i; return a; }", "proven")]
+  [TestCase("export function f() { const a = []; a[a.length] = 1; return a; }", "proven")]
+  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { if (i === 2) continue; a[i] = i; } return a; }", "holes")]
+  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { a[i] = i; a[i] = 2; } return a; }", "proven")]
+  [TestCase("export function f() { const a = []; for (let i = 0; i < 5; i++) { a[i] = i; i++; } return a; }", "holes")]
+  [TestCase("export function f() { const a = []; for (let i = 1; i < 5; i++) a[i] = i; return a; }", "holes")]
+  [TestCase("export function f() { const a = []; let p = 1; for (let i = 0; i < 5; i++) a[p++] = i; return a; }", "holes")]
+  [TestCase("export function f() { const a = []; let p = 0; for (let i = 0; i < 5; i++) { a[p++] = i; p++; } return a; }", "holes")]
+  [TestCase("export function f() { const a = [1]; a.push(2); a[1] = 3; return a; }", "proven")]
+  [TestCase("export function f() { const a = new Array(2); a[3] = 1; return a; }", "proven")]
+  [TestCase("export function f() { const T = [3, 1, 2, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", "proven")]
+  [TestCase("export function f() { const T = [2, 1, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 3; ++i) a[T[i]] = i; return a; }", "proven")]
+  [TestCase("export function f() { const T = [4, 1, 2, 0]; const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", "checked")]
+  [TestCase("export function f() { const T = [3, 1, 2, 0]; const a = [0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", "checked")]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 0; i < s.length; i++) a[i] = s[i]; return a; }", "proven")]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; let p = 0; for (let i = 0; i < s.length; i++) a[p++] = s[i]; return a; }", "proven")]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0, 0]; for (let i = 1; i < s.length; i++) a[i] = s[i]; return a; }", "checked")]
+  [TestCase("export function f() { const a = []; for (var i = 0; i < 4; ++i) { a[i] = i; } for (var i = 0; i < 2; ++i) { a[4 + i] = 9; } for (var i = 4 + 2; i < 8; ++i) { a[i] = 1; } return a; }", "proven")]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; } a[n] = 128; for (let i = n + 1; i < 6; ++i) { a[i] = 0; } return a; }", "proven")]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; } a[n + 1] = 5; return a; }", "holes")]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; if (i === 1) break; } a[n] = 1; return a; }", "holes")]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i <= n; ++i) { a[i] = 2; } a[n] = 1; a[n + 2] = 1; return a; }", "holes")]
+  [TestCase("export function f(n) { const a = []; for (let i = 0; i < n; ++i) { a[i] = 2; n--; } a[n] = 1; return a; }", "holes")]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", "proven")]
+  [TestCase("const T = [4, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i]] = i; return a; }", "checked")]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = [0, 0]; for (let i = 4; i < s.length; ++i) { a[i - 4] = s[i]; } return a; }", "proven")]
+  [TestCase("/** @param {number[]} s */ export function f(s) { const a = []; for (let i = 4; i < s.length; ++i) { a[i - 3] = s[i]; } return a; }", "holes")]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[(T[i] + 1) % 4] = i; return a; }", "proven")]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[(T[i] + 1) % 5] = i; return a; }", "checked")]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) a[T[i] % 9] = i; return a; }", "proven")]
+  [TestCase("const T = [3, 1, 2, 0]; export function f() { const a = [0, 0, 0, 0]; for (let i = 0; i < 4; ++i) { const b = (T[i] + 1) % 4; a[b] = i; } return a; }", "proven")]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = a[i] ^ 1; return a; }", "proven")]
+  [TestCase("/** @param {number} i @param {number} j */ export function f(i, j) { const a = [1, 2, 3]; const t = a[i]; a[i] = a[j]; a[j] = t; return a; }", "proven")]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; a[i] = i > 0 ? a[i] : 1; return a; }", "checked")]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; const t = a[i]; i++; a[i] = t; return a; }", "checked")]
+  [TestCase("/** @param {number} i */ export function f(i) { const a = [0, 0]; if (i > 0) { a[0] = a[i]; } a[i] = 1; return a; }", "checked")]
+  [TestCase("/** @param {number} n */ export function f(n) { const a = []; for (let i = 0; i < 4; i++) a[i] = 0; let p = 0; for (let k = 0; k < n; k++) { a[p++] = k; a[p++] = 1; } return a; }", "proven")]
+  [TestCase("/** @param {number} n */ export function f(n) { const a = []; let p = 0; for (let k = 0; k < n; k++) { a[p++] = k; p++; } return a; }", "holes")]
+  [TestCase("/** @param {number} n */ export function f(n) { const a = []; let p = 0; function put(v) { a[p++] = v; } for (let k = 0; k < n; k++) put(k); return a; }", "proven")]
+  public void TheProof_DecidesHowTheStoreIsLowered(string source, string outcome) {
+    var function = Imported(source).Functions.Single();
+    var optional = function.Locals.FirstOrDefault(local => local.Name == "a")?.Type.Element?.IsOptional == true;
+    var checkedStore = IrTree.Nodes(function.Body).OfType<IrStrConst>().Any(text => text.Value == "store past the end leaves a hole");
+    Assert.That(optional ? "holes" : checkedStore ? "checked" : "proven", Is.EqualTo(outcome));
+  }
 
   /// <summary>
   /// Statements that fill an Array in sequence against node: loops from the length the one before reached, a store at the bound of
